@@ -438,3 +438,61 @@ class TestSnapshot:
         assert snap.on_the_clock is None
         assert snap.picks_left == 0
         assert engine.is_complete()
+
+
+# ---------------------------------------------------------- review follow-ups
+
+
+class TestKeeperReservations:
+    def keeper_engine(self) -> DraftEngine:
+        ctx = make_context(keepers=(Keeper(manager_id="m1", player_platform_id="K1", round=1),))
+        return DraftEngine(ctx, player_pool=[make_player("K1"), make_player("p2")])
+
+    def test_reserved_pick_filled_by_someone_else_keeps_the_keeper(self) -> None:
+        engine = self.keeper_engine()
+        engine.apply(PickMade(pick=make_pick(engine.context, 1, make_player("p2"))))
+        assert engine.available_players() == []
+        assert {e.player.platform_id for e in engine.team("m1").entries} == {"K1", "p2"}
+        assert "expected to be keeper K1" in engine.snapshot().anomalies[0]
+
+    def test_reservation_released_when_keeper_lands_elsewhere(self) -> None:
+        engine = self.keeper_engine()
+        clock = engine.on_the_clock()
+        assert clock is not None
+        assert clock.pick_no == 2  # pick 1 reserved for the keeper
+        engine.apply(PickMade(pick=make_pick(engine.context, 8, make_player("K1"), is_keeper=True)))
+        clock = engine.on_the_clock()
+        assert clock is not None
+        assert clock.pick_no == 1
+        assert engine.picks_until_next_turn("m1").next_pick_no == 1
+        assert len(engine.team("m1").entries) == 1
+
+
+class TestReviewEdgeCases:
+    def test_stale_context_cannot_move_status_backwards(self) -> None:
+        ctx = make_context(status=DraftStatus.DRAFTING)
+        engine = DraftEngine(ctx)
+        engine.apply(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+        assert not engine.apply(ContextLoaded(context=ctx))
+        assert engine.status is DraftStatus.COMPLETE
+
+    def test_status_changed_can_still_reopen(self) -> None:
+        engine = DraftEngine(make_context(status=DraftStatus.COMPLETE))
+        engine.apply(StatusChanged(previous=DraftStatus.COMPLETE, current=DraftStatus.DRAFTING))
+        assert engine.status is DraftStatus.DRAFTING
+
+    def test_pick_by_unknown_team_is_noted(self) -> None:
+        base = make_context()
+        engine = DraftEngine(base)
+        bigger = make_context(teams=5)
+        engine.apply(PickMade(pick=make_pick(bigger, 1, "a", manager_id="m5")))
+        assert "unknown team 'm5'" in engine.snapshot().anomalies[0]
+
+    def test_shrinking_board_drops_picks_past_it(self) -> None:
+        ctx = make_context(teams=2, rounds=3)
+        engine = DraftEngine(ctx)
+        picks_through(engine, 6)
+        smaller = make_context(teams=2, rounds=2)
+        engine.apply(ContextLoaded(context=smaller))
+        assert [p.pick_no for p in engine.picks] == [1, 2, 3, 4]
+        assert "board shrank" in engine.snapshot().anomalies[0]

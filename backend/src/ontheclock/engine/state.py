@@ -24,6 +24,7 @@ import logging
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import assert_never
 
 from pydantic import Field
 
@@ -43,6 +44,13 @@ from ontheclock.engine.lineup import fill_lineup
 log = logging.getLogger(__name__)
 
 MIN_AUCTION_BID = 1
+
+_STATUS_RANK = {
+    DraftStatus.PRE_DRAFT: 0,
+    DraftStatus.DRAFTING: 1,
+    DraftStatus.PAUSED: 1,
+    DraftStatus.COMPLETE: 2,
+}
 
 
 # ------------------------------------------------------------------ snapshot models
@@ -113,7 +121,8 @@ class DraftSnapshot(DomainModel):
     picks_left: int | None
     """``None`` for auctions, which have no fixed number of turns left."""
     anomalies: tuple[str, ...] = ()
-    """Things the source sent that don't add up (e.g. one player drafted twice)."""
+    """Things the source sent that don't add up (e.g. one player drafted twice). An audit
+    log: entries stay after a later undo resolves them."""
 
 
 # ----------------------------------------------------------------------- engine
@@ -163,15 +172,16 @@ class DraftEngine:
         """Apply one event. Returns True if the state changed."""
         match event:
             case ContextLoaded(context=context):
-                if context == self._context and context.status is self._status:
-                    return False
                 if context.draft_id != self._context.draft_id:
                     raise ValueError(
                         f"context for draft {context.draft_id} sent to engine for "
                         f"{self._context.draft_id}"
                     )
+                status = self._status_from_context(context.status)
+                if context == self._context and status is self._status:
+                    return False
                 self._set_context(context)
-                self._status = context.status
+                self._status = status
             case PickMade(pick=pick):
                 if not self._add_pick(pick):
                     return False
@@ -193,6 +203,8 @@ class DraftEngine:
                 if not self._stale:
                     return False
                 self._stale = False
+            case _:  # pragma: no cover - mypy proves this is unreachable
+                assert_never(event)
         self._version += 1
         return True
 
@@ -200,8 +212,26 @@ class DraftEngine:
         """Apply events in order; returns how many changed the state."""
         return sum(1 for event in events if self.apply(event))
 
+    def _status_from_context(self, status: DraftStatus) -> DraftStatus:
+        """A reloaded context may come from a fetch that raced a status change; never let
+        it move the draft backwards (e.g. complete -> drafting). An explicit
+        :class:`StatusChanged` event can still do that."""
+        if _STATUS_RANK[status] < _STATUS_RANK[self._status]:
+            log.info("ignoring stale status %s (now %s)", status, self._status)
+            return self._status
+        return status
+
     def _set_context(self, context: DraftContext) -> None:
         self._context = context
+        if context.settings.draft_type is not DraftType.AUCTION:
+            beyond = [n for n in self._picks if n > context.settings.total_picks]
+            if beyond:
+                self._note(
+                    f"board shrank to {context.settings.total_picks} picks; "
+                    f"dropped {len(beyond)} picks past it"
+                )
+                for n in beyond:
+                    del self._picks[n]
         self._reserved = {}
         pre_draft: list[Keeper] = []
         for keeper in context.keepers:
@@ -248,8 +278,20 @@ class DraftEngine:
                     f"{pick.player.name} drafted twice (picks {other.pick_no} and {pick.pick_no})"
                 )
                 break
+        if pick.manager.platform_id not in self._manager_ids:
+            self._note(f"pick {pick.pick_no} is by unknown team {pick.manager.platform_id!r}")
+        reserved = self._reserved.get(pick.pick_no)
+        if reserved is not None and reserved.player_platform_id != pick.player.platform_id:
+            self._note(
+                f"pick {pick.pick_no} was expected to be keeper {reserved.player_platform_id} "
+                f"but is {pick.player.name}; the keeper stays on team {reserved.manager_id}"
+            )
         self._picks[pick.pick_no] = pick
         return True
+
+    @property
+    def _manager_ids(self) -> set[str]:
+        return {m.platform_id for m in self._context.managers}
 
     def _note(self, message: str) -> None:
         log.warning("draft %s: %s", self._context.draft_id, message)
@@ -294,11 +336,17 @@ class DraftEngine:
             nfl_team=None,
         )
 
+    def _picked_platform_ids(self) -> set[str]:
+        return {p.player.platform_id for p in self._picks.values()}
+
     def _keepers_without_picks(self) -> list[Keeper]:
-        """Keepers that are not (yet) on the board as a pick, so they sit on rosters."""
-        picked = {p.player.platform_id for p in self._picks.values()}
-        keepers = [*self._pre_draft_keepers]
-        keepers += [k for n, k in sorted(self._reserved.items()) if n not in self._picks]
+        """Keepers whose player is not on the board as a pick, so they sit on rosters.
+
+        This includes a keeper whose reserved pick was filled by someone else: the
+        player is still kept, we just guessed the wrong pick for it.
+        """
+        picked = self._picked_platform_ids()
+        keepers = [*self._pre_draft_keepers, *(k for _, k in sorted(self._reserved.items()))]
         return [k for k in keepers if k.player_platform_id not in picked]
 
     def taken_player_keys(self) -> set[str]:
@@ -319,8 +367,16 @@ class DraftEngine:
             return all(t.roster_spots_left == 0 for t in self._team_states())
         return self.has_pick_order and self.current_pick_no() is None
 
-    def _occupied(self, pick_no: int) -> bool:
-        return pick_no in self._picks or pick_no in self._reserved
+    def _occupied(self, pick_no: int, picked: set[str]) -> bool:
+        """Made, or reserved for a keeper that hasn't shown up anywhere on the board.
+
+        Once the keeper's player appears as a pick (at any pick number), its
+        reservation is released: the platform's placement wins over our guess.
+        """
+        if pick_no in self._picks:
+            return True
+        keeper = self._reserved.get(pick_no)
+        return keeper is not None and keeper.player_platform_id not in picked
 
     def current_pick_no(self) -> int | None:
         """The first pick on the board nobody has made yet (keeper-occupied picks count
@@ -329,7 +385,8 @@ class DraftEngine:
         if not self.has_pick_order:
             return None
         total = self._context.settings.total_picks
-        return next((n for n in range(1, total + 1) if not self._occupied(n)), None)
+        picked = self._picked_platform_ids()
+        return next((n for n in range(1, total + 1) if not self._occupied(n, picked)), None)
 
     def _upcoming(self, pick_no: int) -> UpcomingPick:
         ctx = self._context
@@ -347,8 +404,9 @@ class DraftEngine:
         """Every pick not yet made, in order (keeper-occupied picks skipped)."""
         if not self.has_pick_order:
             return
+        picked = self._picked_platform_ids()
         for n in range(1, self._context.settings.total_picks + 1):
-            if not self._occupied(n):
+            if not self._occupied(n, picked):
                 yield self._upcoming(n)
 
     def on_the_clock(self) -> UpcomingPick | None:
