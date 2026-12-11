@@ -19,6 +19,12 @@ any other season is refused before anything is read. The store has its own floor
 well: once it holds ``max_seasons`` seasons, a read that would push one of them out
 happens at most once per ``projections_retry_seconds``.
 
+**Before next season is projected.** Drafts for next season are held months before
+the platform projects it (mock drafts above all; in December 2026 the 2027 payload
+is every player with draft positions and no points). Such a draft is advised on the
+projections of the season being played, and the answer says so
+(``projections.stands_in_for``). One step back only, and only for next season.
+
 **Research is optional too.** With a research folder (:mod:`.findings`), the findings
 in it are applied to the projections, after they have passed the check of a researched
 board. Without one, or when the findings fail the check or are too old, every player's
@@ -131,6 +137,12 @@ class Payload:
     stamp: int
     """Goes up with every read: two payloads with the same stamp are the same rows."""
     read_at: float
+
+    @property
+    def projected(self) -> int:
+        """Rows that carry a projection. A season the platform has not projected yet
+        can come back as no rows, or as rows of players with nothing in them."""
+        return sum("pts_std" in row.stats for row in self.rows)
 
 
 def _scoring_key(scoring: ScoringSettings) -> tuple[object, ...]:
@@ -271,6 +283,10 @@ class ProjectionsUsed(DomainModel):
     """League scoring rules no projection has a stat for; nobody's points include
     them."""
     standard_stats_unpaid: tuple[str, ...]
+    stands_in_for: str | None = None
+    """The draft's own season, when these are the season before's projections because
+    its own are not out yet (a mock draft held months ahead). ``None``: they are the
+    draft's season's."""
 
 
 class ServedAdvice(DomainModel):
@@ -327,6 +343,13 @@ def seasons_with_projections(today: date) -> tuple[str, str]:
     before.)"""
     playing = today.year if today.month >= 3 else today.year - 1
     return str(playing), str(playing + 1)
+
+
+MIN_PROJECTED = 10
+"""A season's payload with fewer projected players than this is not projected yet."""
+MIN_SHARE = 0.5
+"""Next season's own projections are used once they cover at least this share of the
+players projected for the season being played; until then that season stands in."""
 
 
 def _today() -> date:
@@ -408,11 +431,12 @@ class AdviceService:
             )
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        payload = await store.payload(context.season)
+        payload = await self._payload_for(store, context.season, seasons)
         researched = None
         if self._findings is not None:
+            # Findings adjust the projections they were made on: the payload's season.
             researched = await self._findings.researched(
-                context.season, payload.rows, payload.stamp
+                payload.season, payload.rows, payload.stamp
             )
         report, no_odds_because = await self._odds(session, manager_id, client)
         if self._closed:
@@ -530,6 +554,46 @@ class AdviceService:
             self._kept.popitem(last=False)
 
     @staticmethod
+    async def _payload_for(
+        store: ProjectionStore, season: str, seasons: tuple[str, str]
+    ) -> Payload:
+        """The projections to advise a draft of ``season`` on: its own, or, for next
+        season before its projections are out, the season's being played.
+
+        Drafts are held for next season months before anyone projects it (mock
+        drafts above all), and last season's projections are then the best there
+        are. The advice says so (``stands_in_for``). Only that one step back: a
+        draft of the season being played with nothing to go on is refused."""
+        playing, upcoming = seasons
+        if season != upcoming:
+            return await store.payload(season)
+        try:
+            payload: Payload | None = await store.payload(season)
+        except ProjectionsUnavailableError:
+            payload = None
+        own = payload is not None and payload.projected >= MIN_PROJECTED
+        try:
+            stand_in = await store.payload(playing)
+        except ProjectionsUnavailableError as exc:
+            if payload is not None and own:
+                return payload
+            raise ProjectionsUnavailableError(
+                f"there are no projections for the {season} season yet, and {exc}"
+            ) from None
+        # Projections can come out in batches (rookies first, say). A board of the
+        # few players projected so far is worse advice than last season's whole one.
+        if payload is not None and own and payload.projected >= stand_in.projected * MIN_SHARE:
+            return payload
+        if stand_in.projected < MIN_PROJECTED:
+            if payload is not None and own:
+                return payload
+            raise AdviceUnavailableError(
+                f"there are no projections for the {season} season yet, "
+                f"nor for {playing} to stand in"
+            )
+        return stand_in
+
+    @staticmethod
     def _work(
         store: ProjectionStore,
         engine: DraftEngine,
@@ -560,6 +624,9 @@ class AdviceService:
                 players=len(board.baselines),
                 rules_not_applied=board.rules_not_applied,
                 standard_stats_unpaid=board.standard_stats_unpaid,
+                stands_in_for=(
+                    engine.context.season if engine.context.season != payload.season else None
+                ),
             ),
             no_odds_because=no_odds_because,
             research=researched.summary if researched is not None else None,

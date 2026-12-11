@@ -1295,6 +1295,7 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
             # The league's own rules that these made-up rows have no stats for.
             "rulesNotApplied": {"bonus_rec_te": 0.5, "pass_int": -2.0},
             "standardStatsUnpaid": body["projections"]["standardStatsUnpaid"],
+            "standsInFor": None,  # the draft's own season's projections
         }
         assert "sack" in body["projections"]["standardStatsUnpaid"]
         # The made-up league pays a point per catch.

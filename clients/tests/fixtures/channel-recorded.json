@@ -1271,7 +1271,8 @@
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
-   "standardStatsUnpaid": []
+   "standardStatsUnpaid": [],
+   "standsInFor": null
   },
   "research": {
    "findings": 3,
@@ -2515,7 +2516,8 @@
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
-   "standardStatsUnpaid": []
+   "standardStatsUnpaid": [],
+   "standsInFor": null
   },
   "research": {
    "findings": 3,
@@ -3803,7 +3805,8 @@
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
-   "standardStatsUnpaid": []
+   "standardStatsUnpaid": [],
+   "standsInFor": null
   },
   "research": {
    "findings": 3,

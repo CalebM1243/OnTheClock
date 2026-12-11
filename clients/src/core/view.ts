@@ -580,6 +580,12 @@ function adviceView(
   } else if (!draft.advice.lookedAhead && draft.advice.whyNotAhead) {
     notes.push(`Not compared with your following pick: ${draft.advice.whyNotAhead}.`);
   }
+  const standsInFor = served.projections.standsInFor;
+  if (standsInFor !== null && standsInFor !== undefined) {
+    // A draft held before its season is projected (a mock draft months ahead).
+    const used = served.projections.season ?? "last season's";
+    notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
+  }
   const research = researchNote(served);
   if (research !== null) notes.push(research);
   if (draft.rosterWithoutProjection.length > 0) {

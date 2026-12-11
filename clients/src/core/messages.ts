@@ -248,6 +248,12 @@ function checkAdvice(problems: string[], message: Json): void {
     const projections = message.projections as Json;
     need(problems, isNullOr(projections.season, isText), "projections.season");
     need(problems, isNullOr(projections.source, isText), "projections.source");
+    // Absent on a server from before stand-in seasons: that is not a fault.
+    need(
+      problems,
+      projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
+      "projections.standsInFor",
+    );
   }
   if (!need(problems, isObject(message.advice), "advice is not an object")) return;
   const draft = message.advice as Json;

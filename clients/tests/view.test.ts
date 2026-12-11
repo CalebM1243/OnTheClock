@@ -231,6 +231,12 @@ describe("buildView: what can be missing or wrong", () => {
       "No projection for 1 of your players; they count as replacement level.",
     ]);
     expect(view.advice.best?.reasons[0]).toBe("Fills your TE slot.");
+    // A mock draft for a season nobody has projected yet says whose numbers it shows.
+    const early = structuredClone(advice);
+    early.projections = { ...early.projections, season: "2026", standsInFor: "2027" };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes[1]).toBe(
+      "Using 2026 projections: 2027 projections are not out yet.",
+    );
     advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
     advice.advice.rosterWithoutProjection = [];
     advice.noOddsBecause = null;

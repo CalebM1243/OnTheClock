@@ -1548,6 +1548,17 @@
       },
       "title": "Standardstatsunpaid",
       "type": "array"
+     },
+     "standsInFor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsinfor"
      }
     },
     "required": [
