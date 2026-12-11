@@ -76,7 +76,9 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
   row, or when it runs out of users. Ctrl-C (or even a crash) is safe: every finished
   draft is already saved, each run writes its own shard file in `--out`, and running the
-  same command again resumes and skips drafts it has.
+  same command again resumes and skips drafts it has. Because of that, a corpus crawled
+  with an older version is never refreshed: after an upgrade that adds a field (such as
+  the draft's week), crawl into a new, empty directory.
 * Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
   leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
 * Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted

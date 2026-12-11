@@ -176,13 +176,17 @@ class TestSleeperConversion:
             (1798761600000, "2027-01", "2026-W53"),  # 1 Jan 2027 is in ISO week 53 of 2026
             (1757289600000, "2025-09", "2025-W37"),  # Monday 8 Sep 2025, 00:00 UTC
             (1757289599000, "2025-09", "2025-W36"),  # one second earlier: Sunday
+            (1786000000, None, None),  # seconds, not milliseconds: reads as 1970
+            (1880000000000, None, None),  # 2029: not this season or its neighbours
+            (10**19, None, None),  # nonsense
         ],
     )
     def test_start_time_is_kept_as_a_month_and_an_iso_week(
         self, start_time: int | None, month: str | None, week: str | None
     ) -> None:
         users = [user_id(n) for n in range(1, 5)]
-        raw = draft_json("D", users, league_id="L9") | {"start_time": start_time}
+        season = month[:4] if month else "2026"
+        raw = draft_json("D", users, league_id="L9") | {"start_time": start_time, "season": season}
         picks = [SleeperPick.model_validate(p) for p in picks_json("D", users)]
         draft = SleeperDraft.model_validate(raw)
         corpus = to_corpus_draft(draft, picks, league=None, hasher=HASH)

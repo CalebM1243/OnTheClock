@@ -26,18 +26,33 @@ NO_LEAGUE_IDS = frozenset({"0", ""})
 """Sleeper marks mock drafts with no league id (or ``"0"``)."""
 
 
-def _month(epoch_ms: int | None) -> str | None:
+def _started(epoch_ms: int | None, season: str) -> datetime | None:
+    """When the draft started (UTC), or ``None`` if unknown or not believable: a time
+    outside the season's year or its neighbours (e.g. a timestamp sent in seconds, which
+    reads as 1970) would silently put the draft in the wrong week."""
     if not epoch_ms:
         return None
-    return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).strftime("%Y-%m")
+    try:
+        started = datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+    if season.isdigit() and abs(started.year - int(season)) > 1:
+        return None
+    return started
 
 
-def _week(epoch_ms: int | None) -> str | None:
+def _month(started: datetime | None) -> str | None:
+    return None if started is None else started.strftime("%Y-%m")
+
+
+def _week(started: datetime | None) -> str | None:
     """ISO week (``2026-W33``). Coarser than the day on purpose: enough to order drafts
-    in time, not enough to single one out."""
-    if not epoch_ms:
+    in time, not enough to single one out. Weeks are cut in UTC, so a Sunday-evening
+    draft in the US lands in the next week; that only makes its ADP a little fresher
+    than the lookup assumes, never from its own future."""
+    if started is None:
         return None
-    iso = datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).isocalendar()
+    iso = started.isocalendar()
     return f"{iso.year}-W{iso.week:02d}"
 
 
@@ -106,13 +121,14 @@ def to_corpus_draft(
     draft_hash = hasher(draft.draft_id)
     if draft_hash is None:
         raise ValueError("draft has no id")
+    started = _started(draft.start_time, draft.season)
     return CorpusDraft(
         platform="sleeper",
         draft_hash=draft_hash,
         league_hash=None if is_mock(draft) else hasher(draft.league_id),
         season=draft.season,
-        start_month=_month(draft.start_time),
-        start_week=_week(draft.start_time),
+        start_month=_month(started),
+        start_week=_week(started),
         draft_type=draft_type,
         league_kind=_league_kind(draft, league),
         teams=teams,
