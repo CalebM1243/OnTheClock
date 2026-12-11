@@ -25,8 +25,10 @@ from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.models import save_model
 from ontheclock.privacy import ExclusionList
+from ontheclock.research.store import ResearchStore
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions import advice as advice_module
+from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.advice import AdviceBusyError
 from ontheclock.sessions.history import SleeperHistory
 from tests.conftest import FakeSleeperAPI, load_sleeper
@@ -36,6 +38,7 @@ from tests.prediction_helpers import (
     make_table,
     write_sleeper_models,
 )
+from tests.research_helpers import keep_findings, made_up_finding
 
 
 @pytest.fixture
@@ -1202,6 +1205,7 @@ def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
     """The fixture drafts are of the 2027 season, and advice is for the season being
     played and the next: these tests must not start failing when the calendar moves."""
     monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
+    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 8, 20))
 
 
 def projection_rows() -> list[dict[str, Any]]:
@@ -1416,6 +1420,83 @@ def test_advice_needs_the_token_too(fake_sleeper: FakeSleeperAPI) -> None:
         assert api.get(ADVICE, params={"slot": 3}).status_code == 401
         headers = {"Authorization": "Bearer s3cret-token"}
         assert api.get(ADVICE, params={"slot": 3}, headers=headers).status_code == 200
+
+
+def drafted_rows() -> list[dict[str, Any]]:
+    """The made-up projections with a draft position for each player of the board
+    (``p000`` goes first): what the check of the research ranks players by."""
+    rows = projection_rows()
+    for row in rows:
+        if row["player_id"].startswith("p"):
+            row["stats"]["adp_ppr"] = float(int(row["player_id"][1:]) + 1)
+    return rows
+
+
+def test_a_server_with_a_research_folder_applies_findings_that_pass_the_check(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper, drafted_rows())
+    folder = tmp_path / "research"
+    keep_findings(ResearchStore(folder), made_up_finding("p000", -0.02), season="2027")
+    with live_api(advice_projections="sleeper") as api:
+        without = api.get(ADVICE, params={"slot": 3, "top": 200}).json()
+    assert without["research"] is None  # no folder: the answer has nothing to say
+    with live_api(advice_projections="sleeper", research_dir=folder) as api:
+        response = api.get(ADVICE, params={"slot": 3, "top": 200})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["research"] == {
+            "used": True,
+            "findings": 1,
+            "players": 1,
+            "newest": "2027-08-20",
+            "leftOutAsOld": 0,
+            "leftOutAsStale": 0,
+            "reason": None,
+        }
+
+        def points(answer: dict[str, Any]) -> float:
+            options = answer["advice"]["advice"]["options"]
+            (option,) = [one for one in options if one["playerId"] == "sleeper:p000"]
+            return float(option["points"])
+
+        assert points(without) == pytest.approx(240.0 + 30.0)
+        assert points(body) == pytest.approx((240.0 + 30.0) * 0.98)
+    assert sorted(path.name for path in folder.iterdir()) == ["2027"]  # only read
+
+
+def test_research_the_server_will_not_use_is_explained_in_the_answer(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper, drafted_rows())
+    keep_findings(
+        ResearchStore(tmp_path),
+        made_up_finding("p000", -0.02).model_copy(update={"as_of": date(2027, 8, 10)}),
+        season="2027",
+    )
+    with live_api(
+        advice_projections="sleeper", research_dir=tmp_path, research_max_age_days=7
+    ) as api:
+        body = api.get(ADVICE, params={"slot": 3}).json()
+        assert body["research"] == {
+            "used": False,
+            "findings": 0,
+            "players": 0,
+            "newest": None,
+            "leftOutAsOld": 1,
+            "leftOutAsStale": 0,
+            "reason": "the research for 2027 is more than 7 days old",
+        }
+        assert body["advice"]["advice"]["options"]  # advice all the same
+
+
+def test_research_settings_have_limits() -> None:
+    assert (Settings().research_dir, Settings().research_max_age_days) == (None, 21)
+    for days in (0, 367):
+        with pytest.raises(ValidationError):
+            Settings(research_max_age_days=days)
 
 
 def test_advice_settings_have_limits() -> None:

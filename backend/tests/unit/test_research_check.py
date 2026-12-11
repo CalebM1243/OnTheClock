@@ -5,19 +5,22 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ontheclock import cli
-from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.research import cli as research_cli
 from ontheclock.research.check import (
+    EXTREME,
     FORMATS,
+    MAX_EXTREME_SHARE,
     MAX_LISTED,
+    MAX_NEWLY_FAR_SHARE,
+    MAX_POSITION_LEAN,
     MAX_TEAMS,
     BoardCheck,
     check_board,
@@ -25,54 +28,12 @@ from ontheclock.research.check import (
     standard_lineup,
 )
 from ontheclock.research.players import ADP_KEYS, players_from_rows
-from ontheclock.research.store import ResearchStore, StoredFinding
+from ontheclock.research.store import ResearchStore
 from ontheclock.valuation.checks import CheckSettings
 from ontheclock.valuation.findings import Finding
-from tests.research_helpers import NOW, SEASON, TODAY
-
-
-def board(
-    count: int,
-    *,
-    positions: tuple[str, ...] = ("RB",),
-    points: Mapping[int, float | None] | None = None,
-) -> list[SleeperStatRow]:
-    """``count`` made-up players. Player ``n`` is drafted ``n``-th and is projected
-    ``300 - n`` points, so the projections and the market agree unless ``points`` says
-    otherwise for a player (``None``: no projection at all)."""
-    rows: list[dict[str, Any]] = []
-    for n in range(1, count + 1):
-        projected = (points or {}).get(n, 300.0 - n)
-        stats: dict[str, float] = {key: float(n) for key in ADP_KEYS}
-        if projected is not None:
-            stats["pts_std"] = projected
-        rows.append(
-            {
-                "player_id": str(n),
-                "stats": stats,
-                "player": {
-                    "first_name": "Player",
-                    "last_name": str(n),
-                    "position": positions[n % len(positions)],
-                    "team": "KC",
-                },
-            }
-        )
-    return STAT_ROWS.validate_python(rows)
-
-
-def finding(n: int, points_pct: float, *, criterion: str = "usage_role", **fields: Any) -> Finding:
-    """A finding about player ``n``. With usage's weight of 1 and full confidence the
-    player's points change by ``points_pct``, up to a quarter either way."""
-    return Finding(
-        player_id=f"sleeper:{n}",
-        criterion=criterion,
-        points_pct=points_pct,
-        confidence=fields.pop("confidence", 1.0),
-        summary=fields.pop("summary", f"Made-up reason {n}."),
-        as_of=TODAY,
-        **fields,
-    )
+from tests.research_helpers import SEASON, keep_findings
+from tests.research_helpers import board_rows as board
+from tests.research_helpers import made_up_finding as finding
 
 
 def checked(
@@ -163,11 +124,12 @@ def test_findings_that_move_too_many_players_far_are_refused() -> None:
         "the findings moved 8 of 40 players (20%) more than 24 spots on our board; "
         "at most 15% may be"
     )
-    # The projections alone pass the market check, so its failures are the findings'.
+    # They are also eight more players far from the market than the projections had.
     assert check.projections_alone.passed
-    assert any(
-        failure.startswith("with the findings, 8 of 40 players") for failure in check.failures
-    )
+    assert (
+        "the findings put 8 more players more than 24 spots from the market (0 without "
+        "them, 8 with them); at most 10% of the 40 players may be added"
+    ) in check.failures
     text = describe_check(check)
     assert "FAILED: the findings moved 8 of 40 players (20%)" in text
     assert text.endswith("do not use these findings until the players above are understood")
@@ -189,6 +151,132 @@ def test_findings_that_lower_the_agreement_with_the_market_too_far_are_refused()
         f"agreement with the market fell from {before:.2f} to {after:.2f} with the "
         "findings; a fall of more than 0.00 is refused",
     )
+
+
+def close_to_the_line() -> list[SleeperStatRow]:
+    """Sixty players of whom eight sit 25 spots from the market on the projections
+    alone: one more and the market check (at most 15%, nine of sixty) still passes,
+    two more and it fails."""
+    points: dict[int, float | None] = {}
+    for early in (1, 2, 3, 4):
+        points[early], points[early + 25] = 300.0 - (early + 25), 300.0 - early
+    return board(60, points=points)
+
+
+def test_findings_are_judged_on_what_they_change_not_on_which_side_of_a_line_they_end() -> None:
+    # Measured on a real payload: projections alone can sit one player under the
+    # market check's cap. Findings that add two players to those far from the market
+    # then tip it over, and they are still two players' worth of change.
+    rows = close_to_the_line()
+    alone = checked(rows, [])
+    assert alone.projections_alone.passed
+    assert len(alone.projections_alone.movers) == 8
+    check = checked(rows, [finding(59, 0.11), finding(60, 0.12)])
+    assert len(check.researched.movers) == 10
+    assert not check.researched.passed  # ten of sixty is over the cap...
+    assert check.passed  # ...and the findings are not refused for it
+    assert check.failures == ()
+    (note,) = check.notes
+    assert note == (
+        "with the findings the board does not pass the market check (10 of 60 players "
+        "(17%) are more than 24 spots from the consensus; at most 15% may be). The "
+        "projections alone were close to that line already; what the findings changed is "
+        "judged by the limits above."
+    )
+    text = describe_check(check)
+    assert f"note: {note}" in text
+    assert text.endswith("PASSED: the findings may be used")
+
+
+def far_but_not_moved_far(findings: int) -> BoardCheck:
+    """Sixteen players sit twenty spots below the market on the projections alone (not
+    "far"). Findings take a little off the first ``findings`` of them: none moves 24
+    spots on our board, and each ends up more than 24 from the market."""
+    points: dict[int, float | None] = {}
+    for early in range(1, 17):
+        points[early], points[early + 20] = 300.0 - (early + 20), 300.0 - early
+    rows = board(150, points=points)
+    return checked(rows, [finding(n, -0.08) for n in range(1, findings + 1)])
+
+
+def test_findings_that_put_too_many_more_players_far_from_the_market_are_refused() -> None:
+    check = far_but_not_moved_far(16)
+    assert check.moved == ()  # the rule about our own board sees nothing
+    assert (len(check.projections_alone.movers), len(check.researched.movers)) == (0, 16)
+    assert check.failures == (
+        "the findings put 16 more players more than 24 spots from the market (0 without "
+        "them, 16 with them); at most 10% of the 150 players may be added",
+    )
+    # Fifteen of a hundred and fifty is the most that may be added.
+    assert far_but_not_moved_far(15).passed
+    assert MAX_NEWLY_FAR_SHARE == 0.10
+
+
+def test_findings_that_bring_players_back_towards_the_market_count_in_their_favour() -> None:
+    # The count is net: the eight far players of this board are moved back by the
+    # findings, so two others moved far away are not two more.
+    rows = close_to_the_line()
+    back = [finding(n, 0.09) for n in (1, 2, 3, 4)]
+    check = checked(rows, [*back, finding(59, 0.11), finding(60, 0.12)])
+    assert len(check.researched.movers) < 10
+    assert check.passed
+
+
+# ---------------------------------------------------------- a position that leans
+
+
+def test_a_whole_position_moved_one_way_is_refused() -> None:
+    # Every running back a quarter up: within the position no rank changes, and on a
+    # real payload this moved under 15% of the board far. It is a prompt that leans.
+    rows = board(60, positions=("RB", "WR"))  # even numbers are the running backs
+    check = checked(rows, [finding(n, 0.25) for n in range(2, 61, 2)])
+    assert check.position_lean == {"RB": pytest.approx(0.25), "WR": 0.0}
+    assert not check.passed
+    assert (
+        "the findings change the points of the typical RB by +25%; a whole position moved "
+        "by more than 10% is a prompt that leans, not research about players"
+    ) in check.failures
+    text = describe_check(check)
+    assert (
+        "change to the typical player's points, by position: RB +25%, WR +0% (at most 10% "
+        "either way)"
+    ) in text
+    down = checked(rows, [finding(n, -0.25) for n in range(1, 61, 2)])
+    assert any("the typical WR by -25%" in failure for failure in down.failures)
+
+
+def test_a_tenth_is_the_most_a_position_may_lean() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    assert checked(rows, [finding(n, 0.10) for n in range(2, 61, 2)]).passed
+    over = checked(rows, [finding(n, 0.11) for n in range(2, 61, 2)])
+    assert [failure.split(";")[0] for failure in over.failures] == [
+        "the findings change the points of the typical RB by +11%"
+    ]
+    assert MAX_POSITION_LEAN == 0.10
+
+
+def test_a_lean_is_of_the_typical_player_so_a_few_large_findings_are_not_one() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    # Under half of the running backs: the median running back is unchanged.
+    check = checked(rows, [finding(n, 0.25) for n in range(40, 61, 2)])
+    assert check.position_lean == {"RB": 0.0, "WR": 0.0}
+    assert not any("typical" in failure for failure in check.failures)
+
+
+def test_games_a_position_is_expected_to_miss_are_not_a_lean() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    check = checked(rows, [finding(n, None, games_expected=14.0) for n in range(2, 61, 2)])
+    assert check.position_lean == {"RB": 0.0, "WR": 0.0}
+    assert not any("typical" in failure for failure in check.failures)
+
+
+def test_a_position_with_a_handful_of_players_has_no_typical_player() -> None:
+    rows = board(60, positions=("RB",) * 19 + ("QB",))  # three passers among sixty
+    check = checked(rows, [finding(n, 0.12) for n in (20, 40, 60)])
+    assert check.position_lean == {"RB": 0.0}
+    assert not any("typical" in failure for failure in check.failures)
+    # With no findings there is nothing to print about it.
+    assert "typical player" not in describe_check(checked(rows, []))
 
 
 def test_projections_that_disagree_with_the_market_are_noted_not_blamed_on_research() -> None:
@@ -260,14 +348,22 @@ def test_a_listed_player_with_no_projection_is_left_out_and_named() -> None:
     assert ", ...)" in describe_check(many)
 
 
-def test_too_few_players_cannot_be_measured() -> None:
+def test_findings_on_a_board_too_small_to_compare_are_refused() -> None:
+    # Findings that cannot be checked are not findings that passed.
     check = checked(board(5), [finding(1, 0.1)])
     assert check.researched.correlation is None
-    assert check.passed  # nothing can be held against the findings
+    assert check.failures == (
+        "the findings cannot be checked against the market: only 5 players are on both "
+        "lists; 10 are needed",
+    )
     assert "only 5 players are on both lists" in check.notes[0]
     assert "rank agreement with the market: not measurable (projections alone: not measurable" in (
         describe_check(check)
     )
+    # Without findings there is nothing to refuse, and the small board is a note.
+    empty = checked(board(5), [])
+    assert empty.passed
+    assert len(empty.notes) == 1
 
 
 def test_the_position_mix_at_the_top_is_shown_where_it_differs() -> None:
@@ -316,7 +412,85 @@ def test_settings_that_make_no_sense_are_refused() -> None:
         check_board(rows, [*players, players[0]], [])
 
 
-# ------------------------------------------------------------------ the command
+# ------------------------------------------------------- findings near the edge
+
+
+@pytest.mark.parametrize(
+    ("fields", "extreme"),
+    [
+        ({"points_pct": 0.5}, True),
+        ({"points_pct": -0.5}, True),
+        ({"points_pct": 0.49}, False),
+        ({"points_pct": None, "spread_pct": 0.75}, True),
+        ({"points_pct": None, "spread_pct": 0.74}, False),
+        ({"points_pct": None, "upside_pct": 1.5}, True),
+        ({"points_pct": None, "upside_pct": 1.49}, False),
+        ({"points_pct": None, "games_expected": 4.0}, True),
+        ({"points_pct": None, "games_expected": 4.5}, False),
+    ],
+)
+def test_what_counts_as_a_finding_near_the_edge(fields: dict[str, Any], extreme: bool) -> None:
+    points = fields.pop("points_pct", 0.0)
+    check = checked(board(60), [finding(5, points, **fields)])
+    assert check.extreme == (("Player 5",) if extreme else ())
+    assert EXTREME == {
+        "points_pct": 0.5,
+        "spread_pct": 0.75,
+        "upside_pct": 1.5,
+        "games_expected": 4.0,
+    }
+
+
+def test_a_few_findings_near_the_edge_pass_and_are_named() -> None:
+    # Six of sixty is the most that may be: the rule is "more than a tenth".
+    findings = [finding(n, 0.0, spread_pct=1.0) for n in range(55, 61)]
+    check = checked(board(60), findings)
+    assert check.passed
+    assert check.extreme == tuple(f"Player {n}" for n in range(55, 61))
+    text = describe_check(check)
+    assert (
+        "with a finding near the edge of its range: 6 of 60 players (at most 10% may): "
+        "Player 55, Player 56, Player 57, Player 58, Player 59, Player 60"
+    ) in text
+    assert MAX_EXTREME_SHARE == 0.10
+
+
+def test_a_pass_full_of_findings_near_the_edge_fails_though_no_rank_moved() -> None:
+    # Every late player is given the largest upside and spread: the order of the board
+    # is as it was, so only this rule can see that the pass went wrong.
+    findings = [finding(n, 0.0, upside_pct=2.0, spread_pct=1.0) for n in range(40, 61)]
+    check = checked(board(60), findings)
+    assert check.moved == ()
+    assert not check.passed
+    assert check.failures == (
+        "21 of 60 players (35%) have a finding near the edge of what a finding may say; "
+        "at most 10% may",
+    )
+    text = describe_check(check)
+    assert "Player 48, Player 49, ..." in text  # ten names, then no more
+    assert "Player 50" not in text.split("near the edge of its range")[1].splitlines()[0]
+    assert (
+        "FAILED: 21 of 60 players (35%) have a finding near the edge of what a finding may "
+        "say; at most 10% may"
+    ) in text
+
+
+def test_a_player_with_several_findings_near_the_edge_counts_once() -> None:
+    findings = [
+        finding(7, 0.0, upside_pct=2.0),
+        finding(7, 0.0, criterion="age_arc", games_expected=2.0),
+    ]
+    assert checked(board(60), findings).extreme == ("Player 7",)
+
+
+def test_findings_near_the_edge_about_other_players_are_not_counted() -> None:
+    findings = [finding(n, 0.0, upside_pct=2.0) for n in range(100, 140)]
+    check = checked(board(60), findings)
+    assert check.passed
+    assert (check.extreme, check.findings_about_others) == ((), 40)
+
+
+# ------------------------------------------------------------- the command
 
 
 def save(folder: Path, rows: list[SleeperStatRow]) -> Path:
@@ -326,17 +500,7 @@ def save(folder: Path, rows: list[SleeperStatRow]) -> Path:
 
 
 def keep(store: ResearchStore, *findings: Finding) -> None:
-    for one in findings:
-        store.save_finding(
-            SEASON,
-            StoredFinding(
-                finding=one,
-                model="judge",
-                judged_at=NOW,
-                pack_digest="a" * 64,
-                prompt_version="1",
-            ),
-        )
+    keep_findings(store, *findings)
 
 
 def command(payload: Path, cache: Path, *more: str) -> list[str]:
@@ -427,3 +591,27 @@ def test_checking_calls_nothing(
     assert cli.main(command(payload, tmp_path / "cache")) == 0
     assert not (tmp_path / "cache").exists()  # and it writes nothing
     capsys.readouterr()
+
+
+def test_the_command_leaves_stale_findings_out_and_says_how_many(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = save(tmp_path, board(40))
+    cache = tmp_path / "cache"
+    store = ResearchStore(cache)
+    # What broke the board in the test above, but judged with an older prompt...
+    keep_findings(store, *(finding(n, 0.25) for n in range(33, 40)), version="0")
+    # ...and one judged from notes that have been gathered again since.
+    keep(store, finding(40, 0.25), finding(2, 0.01))
+    pack = store.pack(SEASON, "sleeper:40")
+    assert pack is not None
+    store.save_pack(pack.model_copy(update={"text": pack.text + " And something new."}))
+    assert cli.main(command(payload, cache)) == 0
+    out = capsys.readouterr().out
+    assert "findings in the cache: 1 about 1 of these players (39 have none)" in out
+    assert (
+        "(8 stale findings were left out: judged from older notes or with an older prompt)"
+    ) in out
+    assert cli.main(command(payload, cache, "--json")) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["findings"], printed["stale_left_out"], printed["extreme"]) == (1, 8, [])

@@ -5,17 +5,20 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
+from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.domain.enums import Position
 from ontheclock.research.client import ModelReply, ModelRequest, Prompt
 from ontheclock.research.costs import ModelPrice, PriceList, Usage
 from ontheclock.research.plan import CriterionSpec, ResearchPlayer, ResearchSettings
-from ontheclock.research.store import SourcePack
+from ontheclock.research.players import ADP_KEYS
+from ontheclock.research.prompts import JUDGE_VERSION
+from ontheclock.research.store import ResearchStore, SourcePack, StoredFinding
 from ontheclock.valuation.findings import Finding
 
 TODAY = date(2027, 8, 20)
@@ -80,6 +83,84 @@ def pack_for(
         model="gatherer",
         prompt_version=version,
     )
+
+
+def board_rows(
+    count: int,
+    *,
+    positions: tuple[str, ...] = ("RB",),
+    points: Mapping[int, float | None] | None = None,
+) -> list[SleeperStatRow]:
+    """``count`` made-up players. Player ``n`` is drafted ``n``-th and is projected
+    ``300 - n`` points, so the projections and the market agree unless ``points`` says
+    otherwise for a player (``None``: no projection at all)."""
+    rows: list[dict[str, Any]] = []
+    for n in range(1, count + 1):
+        projected = (points or {}).get(n, 300.0 - n)
+        stats: dict[str, float] = {key: float(n) for key in ADP_KEYS}
+        if projected is not None:
+            stats["pts_std"] = projected
+        rows.append(
+            {
+                "player_id": str(n),
+                "stats": stats,
+                "player": {
+                    "first_name": "Player",
+                    "last_name": str(n),
+                    "position": positions[n % len(positions)],
+                    "team": "KC",
+                },
+            }
+        )
+    return STAT_ROWS.validate_python(rows)
+
+
+def made_up_finding(
+    n: int | str, points_pct: float | None, *, criterion: str = "usage_role", **fields: Any
+) -> Finding:
+    """A finding about player ``n``. With usage's weight of 1 and full confidence the
+    player's points change by ``points_pct``, up to a quarter either way."""
+    return Finding(
+        player_id=f"sleeper:{n}",
+        criterion=criterion,
+        points_pct=points_pct,
+        confidence=fields.pop("confidence", 1.0),
+        summary=fields.pop("summary", f"Made-up reason {n}."),
+        as_of=TODAY,
+        **fields,
+    )
+
+
+def keep_findings(
+    store: ResearchStore,
+    *findings: Finding,
+    season: str = SEASON,
+    version: str = JUDGE_VERSION,
+    judged_at: datetime = NOW,
+) -> None:
+    """File ``findings`` the way a finished run leaves them: each player's notes are
+    in the folder, and each finding remembers the notes it was judged from."""
+    for one in findings:
+        pack = store.pack(season, one.player_id)
+        if pack is None:
+            about = ResearchPlayer(
+                player_id=one.player_id,
+                name=f"Player {one.player_id.split(':')[1]}",
+                position=Position.RB,
+                team="KC",
+            )
+            pack = pack_for(about).model_copy(update={"season": season})
+            store.save_pack(pack)
+        store.save_finding(
+            season,
+            StoredFinding(
+                finding=one,
+                model="judge",
+                judged_at=judged_at,
+                pack_digest=pack.digest,
+                prompt_version=version,
+            ),
+        )
 
 
 def finding_reply(spec: CriterionSpec, evidence: Sequence[object], **fields: Any) -> str:
@@ -211,8 +292,11 @@ __all__ = [
     "TODAY",
     "PlainPrompts",
     "ScriptedModel",
+    "board_rows",
     "finding_reply",
+    "keep_findings",
     "links",
+    "made_up_finding",
     "model_for",
     "pack_for",
     "player",

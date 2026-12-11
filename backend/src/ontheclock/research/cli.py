@@ -36,7 +36,7 @@ from pydantic import ValidationError
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.research.anthropic_client import AnthropicResearchClient
-from ontheclock.research.check import MAX_TEAMS, check_board, describe_check
+from ontheclock.research.check import MAX_TEAMS, check_board, current_findings, describe_check
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
 from ontheclock.research.plan import (
     CostEstimate,
@@ -191,9 +191,11 @@ def _check(args: argparse.Namespace) -> int:
     except ValueError as exc:
         raise SystemExit(f"cannot check research: {exc}") from None
     rows, players = _players(args)
-    findings = ResearchStore(args.dir).findings(season)
+    findings, stale = current_findings(ResearchStore(args.dir), season)
     try:
-        check = check_board(rows, players, findings, adp_key=args.adp, teams=args.teams)
+        check = check_board(
+            rows, players, findings, adp_key=args.adp, teams=args.teams, stale_left_out=stale
+        )
     except ValueError as exc:  # weekly rows, or a payload no board can be made of
         raise SystemExit(f"cannot check {args.projections}: {exc}") from None
     if args.json:

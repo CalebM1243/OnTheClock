@@ -13,9 +13,17 @@ payload as read in December 2026, with no findings at all, 11% to 26% of the top
 sat more than two rounds from their draft position, depending on the format: the
 design's 15% cap on such players was used up before any research. A payload read
 before a season may agree better; none has been measured yet.) So the findings are
-judged on what *they* change: how many players they move far on our own board, and
-whether they lower the agreement with the market. A board that fails the market check
-on the projections alone is reported, and not blamed on the research.
+judged on what *they* change: how many players they move far on our own board, how
+many they add to those far from the market, and whether they lower the agreement with
+the market. A board that fails the market check on the projections alone is reported,
+and not blamed on the research.
+
+**Every limit is on a change, never on which side of a line the board ends up.** An
+earlier rule failed findings when the board passed the market check without them and
+failed it with them. On that 2026 payload the projections alone sat one player under
+the 15% cap in PPR, so made-up findings that changed every player's points by about
+one percent failed two times in three, while in standard scoring (already over the
+cap) nothing was held against a whole position raised by a quarter.
 
 Nothing here calls a model or the network. The league is a made-up standard one
 (:func:`standard_lineup`), in the scoring the chosen draft positions are for: the
@@ -26,11 +34,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from statistics import median
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements, ScoringSettings
-from ontheclock.research.plan import ResearchPlayer
+from ontheclock.research.plan import DEFAULT_CRITERIA, ResearchPlayer
+from ontheclock.research.prompts import JUDGE_VERSION
+from ontheclock.research.store import ResearchStore
 from ontheclock.valuation.checks import CheckSettings, ConsensusCheck, consensus_check
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.replacement import Demand
@@ -39,6 +50,30 @@ from ontheclock.valuation.value import PlayerValue, value_board
 MAX_TEAMS = 32
 MAX_AGREEMENT_DROP = 0.05
 """The most the findings may lower the rank agreement with the market."""
+MAX_NEWLY_FAR_SHARE = 0.10
+"""The most players the findings may add to those far from the market, as a share of
+the board (the count with the findings less the count without them)."""
+MAX_POSITION_LEAN = 0.10
+"""The most the findings may change the points of the typical (median) player of one
+position. Research is about players: when half of a position or more is moved the same
+way by more than this, the prompt leans, and nearly every rank within the position
+stays where it was, so the other tests can miss it. Expected games are not counted: a
+whole position can honestly be expected to miss a game or two."""
+MIN_POSITION_PLAYERS = 5
+"""Positions with fewer listed players than this have no typical player to speak of."""
+MAX_EXTREME_SHARE = 0.10
+"""The most players that may have a finding near the edge of what a finding may say."""
+EXTREME: dict[str, float] = {
+    "points_pct": 0.5,
+    "spread_pct": 0.75,
+    "upside_pct": 1.5,
+    "games_expected": 4.0,
+}
+"""Where "near the edge" begins: a change to points of half or more either way, three
+quarters of the points as extra spread, one and a half times the points as upside, or
+four games or fewer. Single findings like these can be right. A pass full of them is a
+prompt gone wrong, and it can leave the order of the board alone (every late pick given
+the largest upside), which the other tests would not see."""
 MAX_LISTED = 30
 """Lines of one list in the printed check; the JSON has them all."""
 
@@ -122,6 +157,14 @@ class BoardCheck:
     moved: tuple[Moved, ...]
     """Players whose rank the findings changed by more than the mover distance,
     furthest first."""
+    position_lean: dict[str, float]
+    """The change the findings make to the points of the median player of each
+    position, as a share (positions with enough listed players only)."""
+    extreme: tuple[str, ...]
+    """Players (names) with a finding near the edge of its range, best drafted first."""
+    stale_left_out: int
+    """Findings in the cache that were not checked because they are stale (judged from
+    older notes or with an older prompt), as the caller counted them."""
     spots_before: dict[str, int]
     """How far each player now far from the market was from it before the findings, by
     player id (positive: we rated the player above the market already)."""
@@ -178,6 +221,7 @@ def check_board(
     teams: int = 12,
     settings: CheckSettings | None = None,
     max_agreement_drop: float = MAX_AGREEMENT_DROP,
+    stale_left_out: int = 0,
 ) -> BoardCheck:
     """Check the board that ``findings`` make of the projections in ``rows``.
 
@@ -185,10 +229,14 @@ def check_board(
     :func:`~ontheclock.research.players.players_from_rows` returns for ``adp_key``.
 
     The findings fail when they move too many players far on our own board, when they
-    lower the agreement with the market by more than ``max_agreement_drop``, or when
-    the board fails the market check with them and passes it without them. A board
-    that fails the market check on the projections alone is noted, not failed: the
-    findings did not do that.
+    lower the agreement with the market by more than ``max_agreement_drop``, when
+    they add too many players to those far from the market
+    (:data:`MAX_NEWLY_FAR_SHARE`), when they move the typical player of a position too
+    much (:data:`MAX_POSITION_LEAN`), when too many players have a finding near the
+    edge of its range (:data:`EXTREME`), or when there are findings and the board is
+    too small to compare with the market at all. A board that fails the market check
+    is noted, not failed: on the projections alone the findings did not do that, and
+    with the findings the limits above have already judged what they changed.
     """
     if adp_key not in FORMATS:
         raise ValueError(f"adp_key must be one of {', '.join(FORMATS)}")
@@ -234,14 +282,47 @@ def check_board(
                 f"{researched.correlation:.2f} with the findings; a fall of more than "
                 f"{max_agreement_drop:.2f} is refused"
             )
-    if alone.passed:
-        failures += [f"with the findings, {failure}" for failure in researched.failures]
-    else:
+    newly_far = len(researched.movers) - len(alone.movers)
+    if newly_far > MAX_NEWLY_FAR_SHARE * len(ours):
+        failures.append(
+            f"the findings put {newly_far} more players more than {settings.mover_spots} "
+            f"spots from the market ({len(alone.movers)} without them, "
+            f"{len(researched.movers)} with them); at most {MAX_NEWLY_FAR_SHARE:.0%} of the "
+            f"{len(ours)} players may be added"
+        )
+    lean = _position_lean(ours)
+    for position, change in lean.items():
+        if abs(change) > MAX_POSITION_LEAN:
+            failures.append(
+                f"the findings change the points of the typical {position} by {change:+.0%}; "
+                f"a whole position moved by more than {MAX_POSITION_LEAN:.0%} is a prompt "
+                "that leans, not research about players"
+            )
+    edge = {finding.player_id for finding in mine if _is_extreme(finding)}
+    extreme = tuple(player.name for player in players if player.player_id in edge)
+    if len(extreme) > MAX_EXTREME_SHARE * len(consensus):
+        failures.append(
+            f"{len(extreme)} of {len(consensus)} players "
+            f"({len(extreme) / len(consensus):.0%}) have a finding near the edge of what a "
+            f"finding may say; at most {MAX_EXTREME_SHARE:.0%} may"
+        )
+    if mine and researched.correlation is None:
+        failures.append(
+            "the findings cannot be checked against the market: " + "; ".join(researched.failures)
+        )
+    if not alone.passed:
         notes.append(
             "the projections alone do not pass the market check ("
             + "; ".join(alone.failures)
             + "). The findings did not cause that: look at the projections, the lineup "
             "assumed and the value settings."
+        )
+    elif not researched.passed:
+        notes.append(
+            "with the findings the board does not pass the market check ("
+            + "; ".join(researched.failures)
+            + "). The projections alone were close to that line already; what the "
+            "findings changed is judged by the limits above."
         )
     return BoardCheck(
         adp_key=adp_key,
@@ -257,9 +338,42 @@ def check_board(
         researched=researched,
         projections_alone=alone,
         moved=moved,
+        position_lean=lean,
+        extreme=extreme,
+        stale_left_out=stale_left_out,
         spots_before={mover.player_id: before[mover.player_id] for mover in researched.movers},
         failures=tuple(failures),
         notes=tuple(notes),
+    )
+
+
+def current_findings(store: ResearchStore, season: str) -> tuple[list[Finding], int]:
+    """The findings in ``store`` that today's prompts and notes stand behind, and how
+    many stale ones were left out (see ``ResearchStore.current_findings``). What the
+    check reads, and so what anything that uses the findings must read."""
+    team = {spec.criterion for spec in DEFAULT_CRITERIA if spec.per_team}
+    return store.current_findings(season, JUDGE_VERSION, team)
+
+
+def _position_lean(ours: Sequence[PlayerValue]) -> dict[str, float]:
+    """The findings' change to the points of each position's median player."""
+    changes: dict[str, list[float]] = {}
+    for player in ours:
+        changes.setdefault(_place(player.position), []).append(player.points_change)
+    return {
+        position: float(median(of_position))
+        for position, of_position in sorted(changes.items())
+        if len(of_position) >= MIN_POSITION_PLAYERS
+    }
+
+
+def _is_extreme(finding: Finding) -> bool:
+    points, games = finding.points_pct, finding.games_expected
+    return (
+        (points is not None and abs(points) >= EXTREME["points_pct"])
+        or (finding.spread_pct or 0.0) >= EXTREME["spread_pct"]
+        or (finding.upside_pct or 0.0) >= EXTREME["upside_pct"]
+        or (games is not None and games <= EXTREME["games_expected"])
     )
 
 
@@ -292,6 +406,11 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
         )
     if check.findings_about_others:
         lines.append(f"  ({check.findings_about_others} more are about other players)")
+    if check.stale_left_out:
+        lines.append(
+            f"  ({check.stale_left_out} stale findings were left out: judged from older "
+            "notes or with an older prompt)"
+        )
     if check.without_projection:
         lines.append(
             f"left out, no projected points: {len(check.without_projection)} ("
@@ -336,6 +455,21 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
             for mover in far
         ]
     )
+    if check.findings and check.position_lean:
+        lines.append(
+            "change to the typical player's points, by position: "
+            + ", ".join(
+                f"{position} {change:+.0%}" for position, change in check.position_lean.items()
+            )
+            + f" (at most {MAX_POSITION_LEAN:.0%} either way)"
+        )
+    if check.extreme:
+        lines.append(
+            f"with a finding near the edge of its range: {len(check.extreme)} of "
+            f"{check.players} players (at most {MAX_EXTREME_SHARE:.0%} may): "
+            + ", ".join(check.extreme[:10])
+            + (", ..." if len(check.extreme) > 10 else "")
+        )
     for position, (ours, market) in researched.position_mix.items():
         lines.append(
             f"top {min(settings.top, researched.players)} by position, {position.value}: "
@@ -354,13 +488,18 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
 
 
 __all__ = [
+    "EXTREME",
     "FORMATS",
     "MAX_AGREEMENT_DROP",
+    "MAX_EXTREME_SHARE",
+    "MAX_NEWLY_FAR_SHARE",
+    "MAX_POSITION_LEAN",
     "MAX_TEAMS",
     "BoardCheck",
     "Format",
     "Moved",
     "check_board",
+    "current_findings",
     "describe_check",
     "standard_lineup",
 ]

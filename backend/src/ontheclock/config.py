@@ -72,6 +72,13 @@ class Settings(BaseSettings):
     """How long a request waits for its advice before it is told to ask again."""
     advice_per_client: int = Field(default=4, ge=1, le=64)
     """Advice calculations one client address may have running or waiting at once."""
+    research_dir: Path | None = None
+    """The folder a research run filled (``ontheclock research run --dir``). Its
+    findings are applied to the projections behind pick advice once they pass the
+    check of a researched board. Not set: advice is from the projections alone. The
+    server only reads this folder; it never runs research and never calls a model."""
+    research_max_age_days: int = Field(default=21, ge=1, le=366)
+    """Findings dated longer ago than this are not used."""
     channel_connections: int = Field(default=300, ge=1, le=10_000)
     """Live channels (websockets) open at once, all clients together."""
     channel_connections_per_client: int = Field(default=20, ge=1, le=1000)
