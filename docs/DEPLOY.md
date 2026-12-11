@@ -60,7 +60,8 @@ On <https://railway.com/dashboard>:
 
 1. **New Project**, then **Empty Project**. Rename it `OnTheClock` (top left).
 2. In the project, **Create**, then **Empty Service**. Open the service, **Settings**,
-   and rename it `ontheclock` (the deploy script uses this name).
+   and rename it `ontheclock` (any name works: the script deploys to the service this
+   folder is linked to).
 3. Leave the service's **Source** unconnected. You deploy from your PC with the script
    (step 7), because the prediction models are on your PC and never go to GitHub.
 
@@ -171,6 +172,9 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 
 ## If something goes wrong
 
+* **"Service not found"**: the folder's link doesn't match a service. `railway status`
+  shows the link; run `railway link` again and pick the project, environment and
+  service. (`-Service <name>` deploys to another service of the linked project.)
 * **Build fails**: the script prints Railway's build log. The same image is built and
   smoke-tested by CI on every pull request, so a failure that CI didn't see is usually
   the bundle (a wrong `-Models` folder).

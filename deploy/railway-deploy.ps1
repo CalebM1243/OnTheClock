@@ -27,8 +27,9 @@ param(
     [string]$Research,
     # The list `ontheclock sleeper exclude` writes. Past drafts are read only when it is set.
     [string]$Exclusions,
-    # The Railway service to deploy to (as named in the Railway project).
-    [string]$Service = "ontheclock"
+    # The Railway service to deploy to, by name or id. Default: the service this folder
+    # is linked to (`railway link`), which is what `railway status` shows.
+    [string]$Service
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,6 +40,11 @@ Push-Location $repo
 try {
     if (-not (Get-Command railway -ErrorAction SilentlyContinue)) {
         throw "The Railway CLI is not installed (see docs\DEPLOY.md, step 1)."
+    }
+    # Where this would go: the project, environment and service this folder is linked to.
+    railway status
+    if ($LASTEXITCODE -ne 0) {
+        throw "This folder is not linked to a Railway project: run ``railway link`` here first (docs\DEPLOY.md, step 3)."
     }
     $commit = (git rev-parse --short HEAD).Trim()
     if (git status --porcelain --untracked-files=no) {
@@ -66,12 +72,17 @@ try {
             Write-Host "bundle: $($item.Name) <- $source"
         }
         $size = (Get-ChildItem $staging -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
-        Write-Host ("Uploading commit {0} ({1:N1} MB) to Railway service '{2}'..." -f $commit, $size, $Service)
+        $target = if ($Service) { "service '$Service'" } else { "the linked service" }
+        Write-Host ("Uploading commit {0} ({1:N1} MB) to {2}..." -f $commit, $size, $target)
 
         # --no-gitignore: the bundle sits where .gitignore keeps it out of the repo; the
         # folder holds only the commit's files and the bundle, so nothing else goes.
-        railway up $staging --path-as-root --no-gitignore --ci --service $Service --message "commit $commit"
-        if ($LASTEXITCODE -ne 0) { throw "railway up failed (exit $LASTEXITCODE)" }
+        $upArgs = @($staging, "--path-as-root", "--no-gitignore", "--ci", "--message", "commit $commit")
+        if ($Service) { $upArgs += @("--service", $Service) }
+        railway up @upArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "railway up failed (exit $LASTEXITCODE). If it says 'Service not found', run ``railway link`` and pick the project, environment and service again."
+        }
         Write-Host "Deployed commit $commit."
     }
     finally {
