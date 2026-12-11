@@ -1733,8 +1733,11 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   never go into the public repository. The script uploads one commit (`git archive`)
   plus a bundle folder (`deploy/bundle/`) that the image copies to `/app/bundle`; the
   entrypoint points the settings at what the bundle holds unless a variable says
-  otherwise. Railway config-as-code: `railway.json` (Dockerfile path, `/healthz`
-  health check, restart on failure).
+  otherwise. Railway settings as Infrastructure as Code:
+  `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
+  draining, one replica), applied with `railway config apply`; the deploy script
+  refuses to upload while the service differs from it. It replaced `railway.json`,
+  which Railway stops reading on 2027-01-01.
 * **Accounts are invite only** (`ontheclock/accounts.py`). The operator creates them
   through the admin API (`/api/v1/admin/accounts`, on only when
   `ONTHECLOCK_ADMIN_TOKEN` is set, left out of the OpenAPI document) with

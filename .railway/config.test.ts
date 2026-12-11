@@ -1,0 +1,116 @@
+// Checks .railway/railway.ts without Railway: it evaluates the file the way the CLI does
+// (the default export, given a context) and checks the result against the repository.
+// What it can't check, the live service, `railway config plan` checks before every
+// deploy (deploy/railway-deploy.ps1).
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { createRailwayContext, type ServiceNode } from "railway/iac";
+
+import program, { HEALTHCHECK_PATH, SERVICE_NAME, partial } from "./railway.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+
+const definition = await program(
+  createRailwayContext({ environment: "production" }),
+  (name, rest) => ({ name, ...rest }),
+);
+const services = (definition.resources ?? []).flat();
+
+function theService(): ServiceNode {
+  assert.equal(services.length, 1, "exactly one resource: the server");
+  const [only] = services;
+  assert.ok(only !== undefined && only.type === "service");
+  return only;
+}
+
+test("one service, named as Railway shows it", () => {
+  const server = theService();
+  assert.equal(server.name, SERVICE_NAME);
+  assert.equal(server.name, "OnTheClock");
+});
+
+test("a named partial, so nothing undeclared (the /data volume) is planned for deletion", () => {
+  assert.equal(partial, "OnTheClock");
+  assert.ok(
+    services.every((resource) => resource.type !== "volume"),
+    "declaring the volume would hand it to this file; a wrong name would delete it",
+  );
+  assert.equal(theService().volumeAttachments, undefined);
+  assert.equal(theService().volumeMounts, undefined);
+});
+
+test("no source: deploys come from the PC with the models, never from GitHub", () => {
+  const server = theService();
+  assert.equal(server.kind, "empty");
+  assert.equal(server.source, undefined);
+});
+
+test("the Dockerfile build from the repository root", () => {
+  const build = theService().build;
+  assert.ok(build);
+  assert.equal(build.builder, "DOCKERFILE");
+  assert.equal(build.dockerfilePath, "backend/Dockerfile");
+  assert.ok(existsSync(join(ROOT, "backend/Dockerfile")));
+  assert.equal(build.buildCommand, undefined, "the Dockerfile is the build");
+});
+
+test("watch patterns name folders that exist, and not the retired railway.json", () => {
+  const patterns = theService().build?.watchPatterns ?? [];
+  assert.ok(patterns.length > 0);
+  for (const pattern of patterns) {
+    assert.ok(!pattern.includes("railway.json"), pattern);
+    const top = pattern.split("/")[0] ?? "";
+    assert.ok(existsSync(join(ROOT, top)), `${pattern}: ${top} is missing`);
+  }
+});
+
+test("the health check is the route the server serves and CI's smoke test calls", () => {
+  const deploy = theService().deploy;
+  assert.ok(deploy);
+  assert.equal(deploy.healthcheckPath, HEALTHCHECK_PATH);
+  assert.equal(HEALTHCHECK_PATH, "/healthz");
+  assert.match(read("backend/src/ontheclock/main.py"), /@app\.get\("\/healthz"/);
+  assert.match(read("deploy/smoke-test.sh"), /\/healthz/);
+  assert.equal(deploy.healthcheckTimeout, 120);
+});
+
+test("restart on failure a bounded number of times, and drain before stopping", () => {
+  const deploy = theService().deploy;
+  assert.ok(deploy);
+  assert.equal(deploy.restartPolicyType, "ON_FAILURE");
+  assert.equal(deploy.restartPolicyMaxRetries, 5);
+  assert.equal(deploy.drainingSeconds, 15);
+  assert.equal(deploy.startCommand, undefined, "the image's entrypoint starts the server");
+  assert.equal(deploy.sleepApplication, undefined);
+  assert.equal(deploy.cronSchedule, undefined);
+});
+
+test("one replica: sessions, limits and the accounts file live in one process", () => {
+  const deploy = theService().deploy;
+  assert.ok(deploy);
+  const regions = Object.values(deploy.multiRegionConfig ?? {});
+  const replicas = regions.reduce((sum, region) => sum + (region?.numReplicas ?? 0), 0);
+  assert.equal(deploy.numReplicas ?? replicas, 1);
+});
+
+test("variables are left to the dashboard: no secrets in the public repository", () => {
+  assert.deepEqual(definition.variables, { managed: false });
+  assert.equal(theService().variables, undefined);
+});
+
+test("Config as Code is gone, so only one config can apply", () => {
+  assert.ok(!existsSync(join(ROOT, "railway.json")));
+  assert.ok(!existsSync(join(ROOT, "railway.toml")));
+});
+
+test("the SDK version is pinned exactly", () => {
+  const pkg = JSON.parse(read(".railway/package.json")) as {
+    dependencies: Record<string, string>;
+  };
+  assert.match(pkg.dependencies["railway"] ?? "", /^\d+\.\d+\.\d+$/);
+});

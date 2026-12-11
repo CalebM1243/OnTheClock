@@ -1,0 +1,159 @@
+<#
+.SYNOPSIS
+Runs deploy/railway-deploy.ps1 against stand-ins for the Railway CLI, npm and node, and
+checks what it does: it deploys only when the service's settings match
+.railway/railway.ts, applies them only when asked, and stops before uploading
+otherwise. Nothing here reaches Railway. Runs in CI on Linux (bash stand-ins); exits 1
+on any failed check.
+#>
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+$source = (Resolve-Path (Join-Path $PSScriptRoot "../railway-deploy.ps1")).Path
+$failures = [System.Collections.Generic.List[string]]::new()
+
+function New-Sandbox {
+    # A throwaway repository holding the deploy script and .railway/package.json, and a
+    # bin folder of stand-ins that log each call and answer from a script of exit codes.
+    param([string]$CliVersion = "railway 5.80.5", [int[]]$PlanExits = @(0), [string]$InstalledSdk = "3.22.0", [int]$ApplyExit = 0)
+    $root = Join-Path ([IO.Path]::GetTempPath()) ("otc-deploy-test-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    $repo = Join-Path $root "repo"
+    $bin = Join-Path $root "bin"
+    New-Item -ItemType Directory -Path (Join-Path $repo "deploy"), (Join-Path $repo ".railway"), $bin | Out-Null
+    Copy-Item $source (Join-Path $repo "deploy/railway-deploy.ps1")
+    Set-Content (Join-Path $repo ".railway/package.json") '{"dependencies": {"railway": "3.22.0"}}'
+    if ($InstalledSdk) {
+        $sdk = Join-Path $repo ".railway/node_modules/railway"
+        New-Item -ItemType Directory -Path $sdk | Out-Null
+        Set-Content (Join-Path $sdk "package.json") ('{"version": "' + $InstalledSdk + '"}')
+    }
+    Set-Content (Join-Path $repo ".gitignore") "node_modules/"
+    git -C $repo init -q
+    git -C $repo -c user.name=t -c user.email=t@example.invalid add -A
+    git -C $repo -c user.name=t -c user.email=t@example.invalid commit -q -m init
+
+    $log = Join-Path $root "calls.log"
+    Set-Content (Join-Path $root "plan-exits") ($PlanExits -join "`n")
+    $railway = @"
+#!/usr/bin/env bash
+echo "railway `$*" >> '$log'
+case "`$1 `$2" in
+  "--version "*) echo '$CliVersion' ;;
+  "config plan")
+    code=`$(head -n1 '$root/plan-exits'); sed -i 1d '$root/plan-exits'; exit `${code:-1} ;;
+  "config apply") exit $ApplyExit ;;
+esac
+exit 0
+"@
+    $npm = "#!/usr/bin/env bash`necho ""npm `$*"" >> '$log'`nexit 0`n"
+    $node = "#!/usr/bin/env bash`necho v22.20.0`n"
+    foreach ($stub in @(@{ Name = "railway"; Body = $railway }, @{ Name = "npm"; Body = $npm }, @{ Name = "node"; Body = $node })) {
+        $path = Join-Path $bin $stub.Name
+        [IO.File]::WriteAllText($path, $stub.Body.Replace("`r`n", "`n"))
+        chmod +x $path
+    }
+    return [pscustomobject]@{ Root = $root; Repo = $repo; Bin = $bin; Log = $log }
+}
+
+function Invoke-Deploy {
+    param($Sandbox, [string[]]$Arguments = @())
+    $savedPath = $env:PATH
+    $env:PATH = $Sandbox.Bin + [IO.Path]::PathSeparator + $env:PATH
+    try {
+        $output = & pwsh -NoProfile -NonInteractive -File (Join-Path $Sandbox.Repo "deploy/railway-deploy.ps1") @Arguments 2>&1 | Out-String
+        $exit = $LASTEXITCODE
+    }
+    finally { $env:PATH = $savedPath }
+    $calls = if (Test-Path $Sandbox.Log) { @(Get-Content $Sandbox.Log) } else { @() }
+    return [pscustomobject]@{ Exit = $exit; Output = $output; Calls = $calls }
+}
+
+function Check {
+    param([string]$Name, [scriptblock]$Setup, [string[]]$Arguments, [scriptblock]$Expect)
+    $sandbox = & $Setup
+    try {
+        $result = Invoke-Deploy $sandbox $Arguments
+        $problems = @(& $Expect $result)
+        if ($problems.Count -gt 0) {
+            $failures.Add("$Name`n  " + ($problems -join "`n  ") + "`n  calls: " + ($result.Calls -join " | ") + "`n  output: " + $result.Output)
+            Write-Host "FAIL $Name"
+        }
+        else { Write-Host "ok   $Name" }
+    }
+    finally { Remove-Item -Recurse -Force $sandbox.Root -ErrorAction SilentlyContinue }
+}
+
+function Uploaded($r) { @($r.Calls | Where-Object { $_ -like "railway up *" }).Count -gt 0 }
+function Called($r, [string]$pattern) { @($r.Calls | Where-Object { $_ -like $pattern }).Count }
+
+Check "settings match: plans, then uploads" { New-Sandbox -PlanExits 0 } @() {
+    param($r)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if ((Called $r "railway config plan --detailed-exit-code") -ne 1) { "expected one plan" }
+    if (-not (Uploaded $r)) { "expected railway up" }
+    if (Called $r "railway config apply*") { "applied without -ApplyConfig" }
+    if (Called $r "npm *") { "reinstalled an SDK that was already the pinned version" }
+}
+
+Check "settings differ: stops before uploading" { New-Sandbox -PlanExits 2 } @() {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Uploaded $r) { "uploaded although the service differs from the file" }
+    if (Called $r "railway config apply*") { "applied without -ApplyConfig" }
+    if ($r.Output -notmatch "ApplyConfig") { "the message does not say how to apply" }
+}
+
+Check "settings differ with -ApplyConfig: applies, re-plans, uploads" { New-Sandbox -PlanExits 2, 0 } @("-ApplyConfig") {
+    param($r)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if ((Called $r "railway config apply") -ne 1) { "expected one interactive apply (no --yes)" }
+    if ((Called $r "railway config plan*") -ne 2) { "expected a plan before and after the apply" }
+    if (-not (Uploaded $r)) { "expected railway up" }
+}
+
+Check "apply cancelled: nothing is uploaded" { New-Sandbox -PlanExits 2, 0 -ApplyExit 1 } @("-ApplyConfig") {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Uploaded $r) { "uploaded after a failed apply" }
+}
+
+Check "still differs after the apply: nothing is uploaded" { New-Sandbox -PlanExits 2, 2 } @("-ApplyConfig") {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Uploaded $r) { "uploaded although the service still differs" }
+}
+
+Check "plan errors (not linked, file broken): nothing is uploaded" { New-Sandbox -PlanExits 1 } @("-ApplyConfig") {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Uploaded $r) { "uploaded after a failed plan" }
+    if (Called $r "railway config apply*") { "applied after a failed plan" }
+}
+
+Check "CLI too old for the config: stops" { New-Sandbox -CliVersion "railway 5.40.0" } @() {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Uploaded $r) { "uploaded with a CLI that cannot read the config" }
+    if ($r.Output -notmatch "too old") { "the message does not say the CLI is too old" }
+}
+
+Check "SDK missing or another version: installs the pinned one from the lock file" { New-Sandbox -InstalledSdk "3.10.0" } @() {
+    param($r)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if ((Called $r "npm ci --prefix *") -ne 1) { "expected npm ci" }
+    if (-not (Uploaded $r)) { "expected railway up" }
+}
+
+Check "-SkipConfigCheck: no plan, uploads" { New-Sandbox -PlanExits 2 } @("-SkipConfigCheck") {
+    param($r)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if (Called $r "railway config *") { "checked the config although told to skip" }
+    if (-not (Uploaded $r)) { "expected railway up" }
+}
+
+if ($failures.Count -gt 0) {
+    Write-Host ""
+    $failures | ForEach-Object { Write-Host $_ }
+    exit 1
+}
+Write-Host "all deploy script checks passed"
