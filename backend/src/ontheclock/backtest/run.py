@@ -2,17 +2,19 @@
 teams really did.
 
 For every draft used, a few seats are chosen (the same ones for every strategy), and
-each strategy drafts the seat in its own replay of the draft. Every team of the replay
-is scored on the season's actual points (:mod:`ontheclock.backtest.scoring`), which
-gives the seat's points and its place in the league. Strategies are compared seat by
-seat, so the draft, the seat and the league's other managers are the same on both
-sides of every difference.
+each strategy drafts the seat in its own replay of the draft. The seat's team is
+scored on the season's actual points (:mod:`ontheclock.backtest.scoring`), and placed
+against the league's **real** other teams, as they really drafted. (Placing it against
+the replay's other teams would flatter a strategy that takes players others wanted:
+their stand-ins are usually worse.) Strategies are compared seat by seat, so the
+draft, the seat and the opponents are the same on both sides of every difference.
 
 Nothing a strategy sees comes from after the draft: the ADP behind the stand-ins and
 the ADP drafter is built from drafts of earlier weeks only (``AdpBook``), and the
 projections are one payload the caller vouches for (see ``docs/BACKTEST.md`` for how
-the 2025 one was checked). Research findings are never used: the models that write
-them know how past seasons went.
+the 2025 one was checked), and with a pick model only drafts its training run held out
+are replayed. Research findings are never used: the models that write them know how
+past seasons went.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import time
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -36,7 +39,7 @@ from ontheclock.backtest.replay import (
     ranking_from,
     replay,
 )
-from ontheclock.backtest.scoring import lineup_points, points_by_player, ranks
+from ontheclock.backtest.scoring import points_by_player, ranks, team_points, week_points
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.models import PlayerRef, ScoringSettings
 from ontheclock.prediction.adp import AdpTable
@@ -44,6 +47,7 @@ from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError, check_predictable
 from ontheclock.prediction.models import PickModel
+from ontheclock.prediction.pipeline import Split
 from ontheclock.valuation.value import Baseline
 
 ADVICE = "advice"
@@ -58,6 +62,10 @@ MAX_WORKERS = 64
 DRAFT_TIMEOUT_S = 1_800.0
 """Longer than any one draft's replays take (about a minute at most); past it the run
 is stuck, not slow."""
+
+
+class DraftTimeoutError(RuntimeError):
+    """A draft's replays took far longer than any should: the run is stuck."""
 
 
 class ReportModel(BaseModel):
@@ -109,8 +117,10 @@ class SeatResult(ReportModel):
     points: dict[str, float]
     """Strategy -> the seat's best-lineup points on actual results."""
     rank: dict[str, float]
-    """Strategy -> the seat's place in its replayed league (1 is first)."""
+    """Strategy -> the seat's place among the league's real other teams (1 is first)."""
     substitutions: dict[str, int] = Field(default_factory=dict)
+    gone: dict[str, int] = Field(default_factory=dict)
+    """Strategy -> the real manager's players that left the board unpicked by it."""
 
 
 class StrategySummary(ReportModel):
@@ -146,6 +156,10 @@ class GroupResult(ReportModel):
 class BacktestReport(ReportModel):
     season: str
     weeks: tuple[str, str] | None
+    scoring: str
+    """How teams were scored: weekly best ball over N weeks, or season totals."""
+    model_held_out: str | None = None
+    """Which drafts the pick model's training held out, if a model was used."""
     strategies: tuple[str, ...]
     drafts_seen: int
     drafts_used: int
@@ -171,8 +185,13 @@ class SeasonData:
     model: PickModel | None = None
     max_rounds: int | None = None
     team_range: tuple[int, int] | None = None
+    weekly: Sequence[Sequence[SleeperStatRow]] = ()
+    """Weekly stats, one list of rows per week (empty: score on season totals)."""
+    split: Split | None = None
+    """Which drafts the pick model was trained on (from its report.json). Required with
+    a model: a draft it was trained on is not replayed."""
     _baselines: dict[tuple[float, float], tuple[Baseline, ...]] = field(default_factory=dict)
-    _actual: dict[tuple[float, float], dict[str, float]] = field(default_factory=dict)
+    _actual: dict[tuple[float, float], tuple[dict[str, float], ...]] = field(default_factory=dict)
     _players: dict[str, PlayerRef] | None = None
 
     def baselines(self, ppr: float, te: float) -> tuple[Baseline, ...]:
@@ -182,10 +201,22 @@ class SeasonData:
             self._baselines[key] = season_baselines(self.projections, scoring).baselines
         return self._baselines[key]
 
-    def actual(self, ppr: float, te: float) -> dict[str, float]:
+    @property
+    def scoring(self) -> str:
+        if self.weekly:
+            return f"weekly best ball, {len(self.weekly)} weeks"
+        return "season totals"
+
+    def actual(self, ppr: float, te: float) -> tuple[dict[str, float], ...]:
+        """Actual points per player id: one table per week, or one for the season."""
         key = (ppr, te)
         if key not in self._actual:
-            self._actual[key] = points_by_player(self.stats, ppr=ppr, te_premium=te)
+            if self.weekly:
+                self._actual[key] = tuple(
+                    week_points(rows, ppr=ppr, te_premium=te) for rows in self.weekly
+                )
+            else:
+                self._actual[key] = (points_by_player(self.stats, ppr=ppr, te_premium=te),)
         return self._actual[key]
 
     def players(self) -> dict[str, PlayerRef]:
@@ -321,6 +352,8 @@ def _usable(
     seen = 0
     usable: list[CorpusDraft] = []
     predicts = ADVICE in config.strategies and data.model is not None
+    if predicts and data.split is None:
+        raise ValueError("a pick model needs its split (which drafts it was trained on)")
     for draft in drafts:
         if draft.season != data.season:
             continue
@@ -328,13 +361,16 @@ def _usable(
         reason = left_out(draft, include_mocks=config.include_mocks, weeks=config.weeks)
         if reason is None and data.book.table_for(draft) is None:
             reason = "no ADP from earlier weeks"
-        if reason is None and predicts:
-            try:
-                check_predictable(
-                    context_for(draft), max_rounds=data.max_rounds, team_range=data.team_range
-                )
-            except PredictionUnavailableError:
-                reason = "outside what the pick model was fitted on"
+        if reason is None and predicts and data.split is not None:
+            if data.split.role(draft) != "test":
+                reason = "the pick model was trained on it"
+            else:
+                try:
+                    check_predictable(
+                        context_for(draft), max_rounds=data.max_rounds, team_range=data.team_range
+                    )
+                except PredictionUnavailableError:
+                    reason = "outside what the pick model was fitted on"
         if reason is None:
             usable.append(draft)
         else:
@@ -356,7 +392,7 @@ def replay_draft(
         raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
     players = data.players()
     baselines = data.baselines(draft.ppr, draft.te_premium)
-    actual = data.actual(draft.ppr, draft.te_premium)
+    weeks = data.actual(draft.ppr, draft.te_premium)
     ranking = ranking_from(
         (entry.player_id for entry in table.entries),
         players,
@@ -364,6 +400,14 @@ def replay_draft(
     )
     positions = {pick.player_id: pick.position for pick in draft.picks}
     positions.update({pid: player.position for pid, player in players.items()})
+
+    def score(roster: Sequence[str]) -> float:
+        return team_points(draft.roster_slots, roster, positions, weeks)
+
+    # The league as it really drafted: what every strategy's seat is placed against.
+    real = replay(draft, 1, None, players=players, ranking=ranking).rosters
+    real_scores = {team: score(roster) for team, roster in real.items()}
+
     picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
     count = min(config.seats_per_draft, draft.teams)
     seats = sorted(int(x) + 1 for x in picker.choice(draft.teams, size=count, replace=False))
@@ -373,21 +417,19 @@ def replay_draft(
         points: dict[str, float] = {}
         place: dict[str, float] = {}
         subs: dict[str, int] = {}
+        gone: dict[str, int] = {}
         for name in strategies:
             drafter, advice = _drafter(name, draft, seat, data, config, ranking, table)
-            result = replay(draft, seat, drafter, players=players, ranking=ranking)
+            if drafter is None:
+                mine, subs[name], gone[name] = real_scores[seat], 0, 0
+            else:
+                result = replay(draft, seat, drafter, players=players, ranking=ranking)
+                mine = score(result.rosters[seat])
+                subs[name], gone[name] = result.substitutions, len(result.gone)
             if advice is not None:
                 fell_back += advice.fell_back
-            scores = {
-                team: lineup_points(
-                    draft.roster_slots,
-                    [(positions.get(pid), actual.get(pid, 0.0)) for pid in roster],
-                )
-                for team, roster in result.rosters.items()
-            }
-            points[name] = round(scores[seat], 2)
-            place[name] = ranks(scores)[seat]
-            subs[name] = result.substitutions
+            points[name] = round(mine, 2)
+            place[name] = ranks({**real_scores, seat: mine})[seat]
         rows.append(
             SeatResult(
                 draft=draft.draft_hash,
@@ -398,6 +440,7 @@ def replay_draft(
                 points=points,
                 rank=place,
                 substitutions=subs,
+                gone=gone,
             )
         )
     return rows, fell_back
@@ -417,12 +460,34 @@ def _in_worker(draft: CorpusDraft) -> tuple[list[SeatResult], int]:
     return replay_draft(draft, *_WORKER)
 
 
+def _stop_now(pool: ProcessPoolExecutor) -> None:
+    """Shut ``pool`` down without waiting for a stuck worker: cancel what has not
+    started and end the worker processes."""
+    processes = list((getattr(pool, "_processes", None) or {}).values())
+    pool.shutdown(wait=False, cancel_futures=True)
+    for process in processes:
+        process.terminate()
+    for process in processes:
+        process.join(timeout=5)
+        if process.is_alive():  # pragma: no cover - terminate is refused
+            process.kill()
+
+
+Outcome = tuple[list[SeatResult], int] | str
+"""A draft's rows and fall-backs, or why its replay failed."""
+
+
+def _failed(exc: Exception) -> str:
+    return f"replay failed ({type(exc).__name__})"
+
+
 def run_backtest(
     drafts: Iterable[CorpusDraft],
     data: SeasonData,
     config: BacktestConfig,
     *,
-    workers: int = 1,
+    workers: int = 0,
+    draft_timeout_s: float = DRAFT_TIMEOUT_S,
     progress: Callable[[int, int], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> BacktestReport:
@@ -430,12 +495,17 @@ def run_backtest(
     strategies of ``config``. Without a pick model, ``advice`` is left out (it would be
     the same as ``advice-no-odds``).
 
-    ``workers`` > 1 replays drafts in that many processes. No new draft is started
-    once ``config.time_budget_s`` has passed, and a draft that takes longer than
-    :data:`DRAFT_TIMEOUT_S` stops the run with an error instead of hanging it.
+    ``workers`` >= 1 replays drafts in that many processes, and a draft that takes
+    longer than ``draft_timeout_s`` ends the workers and raises
+    :class:`DraftTimeoutError` instead of hanging. ``workers=0`` replays in this
+    process, with no such guard (for tests and debugging). No new draft is started once
+    ``config.time_budget_s`` has passed. A draft whose replay raises is left out and
+    counted under its error's type.
     """
-    if not 1 <= workers <= MAX_WORKERS:
-        raise ValueError(f"workers must be in 1..{MAX_WORKERS}")
+    if not 0 <= workers <= MAX_WORKERS:
+        raise ValueError(f"workers must be in 0..{MAX_WORKERS}")
+    if not draft_timeout_s > 0:
+        raise ValueError("draft_timeout_s must be > 0")
     start = clock()
     strategies = tuple(
         name for name in config.strategies if name != ADVICE or data.model is not None
@@ -451,22 +521,36 @@ def run_backtest(
     rows: list[SeatResult] = []
     fell_back = 0
     used = 0
+    done = 0
     started = 0
-    if workers == 1:
+
+    def take(outcome: Outcome) -> None:
+        nonlocal fell_back, used, done
+        done += 1
+        if isinstance(outcome, str):
+            reasons[outcome] += 1
+        else:
+            rows.extend(outcome[0])
+            fell_back += outcome[1]
+            used += 1
+        if progress is not None:
+            progress(done, len(usable))
+
+    if workers == 0:
         for draft in usable:
             if out_of_time():
                 break
             started += 1
-            seat_rows, missed = replay_draft(draft, data, config, strategies)
-            rows.extend(seat_rows)
-            fell_back += missed
-            used += 1
-            if progress is not None:
-                progress(used, len(usable))
+            try:
+                outcome: Outcome = replay_draft(draft, data, config, strategies)
+            except Exception as exc:
+                outcome = _failed(exc)
+            take(outcome)
     else:
-        with ProcessPoolExecutor(
+        pool = ProcessPoolExecutor(
             max_workers=workers, initializer=_start_worker, initargs=(data, config, strategies)
-        ) as pool:
+        )
+        try:
             waiting: deque[Future[tuple[list[SeatResult], int]]] = deque()
             queue = iter(usable)
             while True:
@@ -478,12 +562,19 @@ def run_backtest(
                     started += 1
                 if not waiting:
                     break
-                seat_rows, missed = waiting.popleft().result(timeout=DRAFT_TIMEOUT_S)
-                rows.extend(seat_rows)
-                fell_back += missed
-                used += 1
-                if progress is not None:
-                    progress(used, len(usable))
+                try:
+                    outcome = waiting.popleft().result(timeout=draft_timeout_s)
+                except FutureTimeout as exc:
+                    raise DraftTimeoutError(
+                        f"a draft took over {draft_timeout_s:.0f} s; the run is stuck"
+                    ) from exc
+                except Exception as exc:
+                    outcome = _failed(exc)
+                take(outcome)
+        except BaseException:
+            _stop_now(pool)
+            raise
+        pool.shutdown(wait=True)
     stopped = started < len(usable)
     if stopped:
         reasons["time budget ran out"] += len(usable) - started
@@ -493,9 +584,19 @@ def run_backtest(
     for row in rows:
         by_bucket[row.bucket].append(row)
         by_third[_seat_third(row.seat, row.teams)].append(row)
+    held_out = None
+    if data.model is not None and data.split is not None and ADVICE in strategies:
+        split = data.split
+        held_out = (
+            f"{split.test_share:.0%} of {split.test_season} by draft id"
+            if split.by_hash
+            else f"season {split.test_season} (trained on earlier seasons)"
+        )
     return BacktestReport(
         season=data.season,
         weeks=config.weeks,
+        scoring=data.scoring,
+        model_held_out=held_out,
         strategies=strategies,
         drafts_seen=seen,
         drafts_used=used,

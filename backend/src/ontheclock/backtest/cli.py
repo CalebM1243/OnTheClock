@@ -35,7 +35,7 @@ from ontheclock.backtest.run import (
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
-from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
+from ontheclock.prediction.pipeline import Split, trained_max_rounds, trained_team_range
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 _WEEK = re.compile(r"^\d{4}-W\d{2}$")
@@ -62,6 +62,22 @@ def _payload(path: Path) -> list[SleeperStatRow]:
     return STAT_ROWS.validate_json(path.read_bytes())
 
 
+def _weekly(folder: Path | None, season: str, last: int) -> list[list[SleeperStatRow]]:
+    """Weeks 1..``last`` from ``folder`` (all of them, or a clear error)."""
+    if folder is None:
+        return []
+    weeks = []
+    for week in range(1, last + 1):
+        path = folder / f"{season}-w{week:02d}.json"
+        if not path.is_file():
+            raise SystemExit(f"missing {path} (weeks 1 to {last} are needed)")
+        rows = _payload(path)
+        if any(row.week not in (None, week) for row in rows):
+            raise SystemExit(f"{path} holds another week's stats")
+        weeks.append(rows)
+    return weeks
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     backtest = platforms.add_parser("backtest", help="replay past drafts with the advice")
     commands = backtest.add_subparsers(dest="command", required=True)
@@ -71,6 +87,15 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--season", required=True, help="the season to replay, e.g. 2025")
     run.add_argument("--projections", type=Path, required=True, help="preseason projections")
     run.add_argument("--stats", type=Path, required=True, help="the season's actual stats")
+    run.add_argument(
+        "--weekly-stats",
+        type=Path,
+        help="a folder of weekly stats payloads named <season>-w01.json ... (score week by "
+        "week, the fair way; without it teams are scored on season totals)",
+    )
+    run.add_argument(
+        "--last-week", type=_positive, default=17, help="the last week scored (default 17)"
+    )
     run.add_argument(
         "--weeks",
         type=_weeks,
@@ -126,8 +151,13 @@ def format_report(report: BacktestReport) -> str:
         f"Backtest {report.season}, {weeks}: {report.drafts_used} drafts replayed"
         f" of {report.drafts_seen} ({report.seconds:.0f} s)"
         + (", STOPPED EARLY (time budget)" if report.stopped_early else ""),
-        "Points: the best lineup's actual season points. Place: 1 is first in the league.",
+        f"Points: actual points of the best lineup, {report.scoring}."
+        " Place: against the league's real other teams, 1 is first.",
     ]
+    if report.model_held_out is not None:
+        lines.append(
+            f"Pick model: replayed only drafts its training held out ({report.model_held_out})."
+        )
     if report.advice_fell_back:
         lines.append(f"Advice had no option for {report.advice_fell_back} picks (ADP made them).")
     if report.overall is None:
@@ -163,11 +193,19 @@ def _run(args: argparse.Namespace) -> int:
         raise SystemExit(str(exc)) from exc
     drafts = list(read_drafts(args.corpus))
     book = AdpBook.build(drafts, DatasetConfig())
-    model = max_rounds = team_range = None
+    model = max_rounds = team_range = split = None
     if args.models is not None:
         model = load_model(args.models / "archetypes.json")
         max_rounds = trained_max_rounds(args.models)
         team_range = trained_team_range(args.models)
+        try:
+            info = json.loads((args.models / "report.json").read_text())["info"]
+            split = Split.from_info(info)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise SystemExit(
+                f"{args.models / 'report.json'} does not say which drafts the model was "
+                "trained on, so its odds can't be tested fairly"
+            ) from exc
     elif "advice" in strategies:
         print("No --models: the advice runs without pick odds only.", file=sys.stderr)
     data = SeasonData(
@@ -178,13 +216,18 @@ def _run(args: argparse.Namespace) -> int:
         model=model,
         max_rounds=max_rounds,
         team_range=team_range,
+        weekly=_weekly(args.weekly_stats, args.season, args.last_week),
+        split=split,
     )
 
     def progress(done: int, total: int) -> None:
         if done % 25 == 0 or done == total:
             print(f"  {done}/{total} drafts", file=sys.stderr, flush=True)
 
-    report = run_backtest(drafts, data, config, workers=args.workers, progress=progress)
+    try:
+        report = run_backtest(drafts, data, config, workers=args.workers, progress=progress)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(report.model_dump_json(indent=1))

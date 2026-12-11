@@ -1,11 +1,13 @@
-"""How a drafted team really did: its best starting lineup on actual season points.
+"""How a drafted team really did: its best starting lineup on actual points.
 
-A team is scored by the season points of the best lineup its roster can field, found
-exactly (an assignment of players to starting slots, flex slots included). That is a
-season-long "best ball" view: it rewards having the players who scored, and it counts
-a starter who missed half the season at the half he played, so a backup who outscored
-him starts in his place. It does not play weekly matchups, so it can't see weekly
-swings or byes; every strategy is scored the same way.
+With weekly stats (the fair way), a team scores, every week, the points of the best
+lineup its roster could field that week, summed over the weeks: "best ball". A
+starter who is hurt or on his bye scores nothing that week and his backup starts, so
+bench depth counts as it does in a real season. Lineups are found exactly (an
+assignment of players to starting slots, flex slots included).
+
+With only season totals, the same is done once on the totals. That is cruder: it
+can't see byes or which weeks a player missed, and it undervalues depth.
 """
 
 from __future__ import annotations
@@ -15,7 +17,12 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
+from ontheclock.adapters.sleeper.projections import (
+    SleeperStatRow,
+    league_points,
+    league_table,
+    season_baselines,
+)
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 
@@ -31,6 +38,33 @@ def points_by_player(
         rows, ScoringSettings(points_per_reception=ppr, te_reception_bonus=te_premium)
     )
     return {one.player_id.removeprefix("sleeper:"): one.points for one in board.baselines}
+
+
+def week_points(
+    rows: Sequence[SleeperStatRow], *, ppr: float, te_premium: float = 0.0
+) -> dict[str, float]:
+    """One week's points per Sleeper player id (rows of a weekly stats payload)."""
+    table = league_table(ScoringSettings(points_per_reception=ppr, te_reception_bonus=te_premium))
+    out: dict[str, float] = {}
+    for row in rows:
+        points = league_points(row, table)
+        if points is not None and row.player_id not in out:
+            out[row.player_id] = points
+    return out
+
+
+def team_points(
+    slots: Mapping[RosterSlot, int],
+    roster: Sequence[str],
+    positions: Mapping[str, Position | None],
+    weeks: Sequence[Mapping[str, float]],
+) -> float:
+    """The roster's best-lineup points summed over ``weeks`` (each: points per player
+    id; a player missing from a week scored nothing)."""
+    return sum(
+        lineup_points(slots, [(positions.get(pid), week.get(pid, 0.0)) for pid in roster])
+        for week in weeks
+    )
 
 
 def lineup_points(

@@ -146,9 +146,13 @@ class Ranking:
 
 
 class Drafter(Protocol):
-    """A strategy: the player to take for ``manager`` at the pick on the clock."""
+    """A strategy: the player to take for ``manager`` at the pick on the clock.
+    ``gone`` holds players that are off the board although no pick on the engine
+    took them (see :func:`replay`)."""
 
-    def choose(self, engine: DraftEngine, manager: str) -> PlayerRef: ...
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef: ...
 
 
 @dataclass
@@ -161,6 +165,9 @@ class Replay:
     substitutions: int = 0
     """Picks of other teams that needed a stand-in."""
     seat_picks: list[str] = field(default_factory=list)
+    gone: list[str] = field(default_factory=list)
+    """The real manager's players that left the board at their real pick (the
+    strategy had not taken them)."""
 
 
 class ReplayError(Exception):
@@ -179,6 +186,13 @@ def replay(
 
     ``drafter=None`` replays the draft as it happened. ``players``: what is known of
     every player by id (a player missing from it is built from the corpus pick).
+
+    The players the seat's real manager took leave the board at the pick he took
+    them, whether or not the strategy took them. Otherwise a strategy could pass on
+    a player the real manager reached for and get him rounds later, because the
+    other teams follow their real picks and nobody else would take him. Leaving
+    them on the board would flatter every strategy against the real manager; taking
+    them away errs the other way, a little against the strategies.
     """
     if not 1 <= seat <= draft.teams:
         raise ValueError(f"seat {seat} is not a column of a {draft.teams}-team board")
@@ -197,13 +211,18 @@ def replay(
                 nfl_team=pick.nfl_team,
             )
 
+    gone: set[str] = set()
     for pick in draft.picks:
         if pick.team == seat and drafter is not None:
-            player = drafter.choose(engine, manager_id(seat))
+            player = drafter.choose(engine, manager_id(seat), frozenset(gone))
             if player.platform_id in taken:
                 raise ReplayError(f"pick {pick.pick_no}: {player.platform_id} is already taken")
             known.setdefault(player.platform_id, player)
             result.seat_picks.append(player.platform_id)
+            if pick.player_id != player.platform_id and pick.player_id not in taken:
+                gone.add(pick.player_id)
+                taken.add(pick.player_id)
+                result.gone.append(pick.player_id)
         elif pick.player_id not in taken:
             player = known[pick.player_id]
         else:

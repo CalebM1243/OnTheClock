@@ -52,7 +52,9 @@ class AdpDrafter:
         self.ranking = ranking
         self.players = players
 
-    def choose(self, engine: DraftEngine, manager: str) -> PlayerRef:
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
         roster = engine.context.roster
         team = engine.team(manager)
         held = [entry.player.position for entry in team.entries]
@@ -62,7 +64,7 @@ class AdpDrafter:
         caps = position_caps(roster)
         late_open = sum(fill.open_dedicated_slots_for(position) for position in _LATE_ONLY)
         must_start = picks_left <= fill.open_starters
-        taken = {key.removeprefix("sleeper:") for key in engine.taken_player_keys()}
+        taken = {key.removeprefix("sleeper:") for key in engine.taken_player_keys()} | gone
 
         def allowed(player_id: str) -> bool:
             player = self.players.get(player_id)
@@ -107,16 +109,19 @@ class AdviceDrafter:
         self.fell_back = 0
         """Picks the advice had no option for, made by the ADP drafter instead."""
 
-    def choose(self, engine: DraftEngine, manager: str) -> PlayerRef:
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
         report = None
         if self.predictor is not None:
             report = self.predictor.predict(engine, manager, rng=self.rng)
-        advice = advise_draft(
-            engine, manager, self.baselines, report=report, settings=self.settings
-        ).advice
-        for option in advice.options:
+        baselines = self.baselines
+        if gone:
+            baselines = [b for b in baselines if b.player_id.removeprefix("sleeper:") not in gone]
+        advice = advise_draft(engine, manager, baselines, report=report, settings=self.settings)
+        for option in advice.advice.options:
             player = self.players.get(option.player_id.removeprefix("sleeper:"))
             if player is not None:
                 return player
         self.fell_back += 1
-        return self.fallback.choose(engine, manager)
+        return self.fallback.choose(engine, manager, gone)
