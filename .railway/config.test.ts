@@ -13,7 +13,9 @@ import { createRailwayContext, type ServiceNode } from "railway/iac";
 import program, {
   DATA_MOUNT_PATH,
   HEALTHCHECK_PATH,
+  REGION,
   SERVICE_NAME,
+  VOLUME_SIZE_MB,
   VOLUME_NAME,
   partial,
 } from "./railway.ts";
@@ -59,8 +61,12 @@ test("the accounts volume stays attached at /data, under its live name", () => {
   assert.equal(attachment.volume, `volume.${VOLUME_NAME}`);
   const declared = services.find((resource) => resource.type === "volume");
   assert.ok(declared && declared.type === "volume");
-  assert.equal(declared.config?.sizeMB, undefined, "size stays as Railway has it");
+  // Left out, the plan clears both (seen on the live service): they must match it.
+  assert.equal(declared.config?.sizeMB, VOLUME_SIZE_MB);
+  assert.equal(VOLUME_SIZE_MB, 500);
+  assert.equal(declared.config?.region, REGION);
   assert.equal(declared.config?.isDeleted, undefined);
+  assert.deepEqual(Object.keys(theService().deploy?.multiRegionConfig ?? {}), [REGION]);
   const env = read("docs/DEPLOY.md");
   assert.match(env, /ONTHECLOCK_ACCOUNTS_DB=\/data\//, "the accounts file lives on the volume");
 });

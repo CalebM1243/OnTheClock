@@ -165,10 +165,11 @@ How it differs from `railway.json`:
 * **It owns only what it declares** (`export const partial = "OnTheClock"`): the
   service's build and deploy settings and the `ontheclock-volume` volume attached at
   `/data`. The attachment has to be declared: it is a setting of the service, and a
-  file without it plans detaching the volume (and every account with it). The volume's
-  size, the domain and the variables stay as they are in the dashboard; variables are
+  file without it plans detaching the volume (and every account with it). So are the
+  volume's size (500 MB) and region, which a file without them plans to clear. The
+  domain and the variables stay as they are in the dashboard; variables are
   never read or written (`variables: { managed: false }`), so no secret goes into the
-  repository. If you rename the volume in Railway, rename it in the file too.
+  repository. If you rename, resize or move the volume in Railway, change the file too.
 * **The deploy script never applies a plan that removes or detaches anything**, even
   with `-ApplyConfig`: it stops and asks you to fix the file.
 

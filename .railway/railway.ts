@@ -19,6 +19,11 @@ export const partial = "OnTheClock";
 export const SERVICE_NAME = "OnTheClock";
 /** The volume holding the accounts file, as `railway volume list` shows it. */
 export const VOLUME_NAME = "ontheclock-volume";
+/** Its size in Railway now (the Free/Trial plan's 0.5 GB). Changing it here resizes
+ * it; a smaller number is a destructive change. */
+export const VOLUME_SIZE_MB = 500;
+/** Where the service and its volume run now. */
+export const REGION = "us-east4-eqdc4a";
 /** Where it is mounted (ONTHECLOCK_ACCOUNTS_DB=/data/accounts.sqlite3). */
 export const DATA_MOUNT_PATH = "/data";
 /** Served by the API without a key; deploy/smoke-test.sh checks it in CI. */
@@ -26,10 +31,10 @@ export const HEALTHCHECK_PATH = "/healthz";
 
 export default defineRailway(() => {
   // The attachment is a setting of the service: leaving it out would plan detaching
-  // the volume from /data, and the server would lose every account. A previewed plan
-  // against the live service showed exactly that, so it is declared here. Its size
-  // stays as Railway has it (no sizeMB: shrinking a volume is destructive).
-  const data = volume(VOLUME_NAME);
+  // the volume from /data, and the server would lose every account. Its size and
+  // region are declared too: left out, the plan clears them (a destructive change).
+  // Both were checked with a plan against the live service.
+  const data = volume(VOLUME_NAME, { region: REGION, sizeMB: VOLUME_SIZE_MB });
 
   // No source: the service is deployed from the operator's PC with `railway up`
   // (deploy/railway-deploy.ps1), because the trained models are never committed.
@@ -53,7 +58,7 @@ export default defineRailway(() => {
     },
     // One replica: sessions, limits and the accounts file live in one process and on
     // one volume (docs/ARCHITECTURE.md, Deployment). The region is where it runs now.
-    replicas: { "us-east4-eqdc4a": 1 },
+    replicas: { [REGION]: 1 },
     networking: { privateNetworkEndpoint: "ontheclock" },
     volumeMounts: { [DATA_MOUNT_PATH]: data },
   });
