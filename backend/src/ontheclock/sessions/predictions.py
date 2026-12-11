@@ -75,6 +75,7 @@ from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.sessions.history import Array, HistorySource, no_history
 from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.tasks import stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -515,10 +516,6 @@ class PredictionService:
             job.task for draft in self._drafts.values() for job in draft.running.values()
         ]
         tasks += [draft.reading for draft in self._drafts.values() if draft.reading is not None]
-        for task in tasks:
-            task.cancel()
-        for task in tasks:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
+        await stop_tasks(*tasks)
         self._drafts.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)

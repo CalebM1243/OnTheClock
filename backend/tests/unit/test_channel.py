@@ -670,6 +670,34 @@ async def test_a_client_that_leaves_takes_everything_of_its_own_with_it(room: Ro
     assert room.service.pending <= 1  # at most the simulation that had a worker
 
 
+@pytest.mark.parametrize("hello", [{}, {"slot": 1}])
+@pytest.mark.parametrize("turns", [0, 1, 2, 3])
+async def test_a_connection_cancelled_twice_ends_with_the_cancellers_own_message(
+    room: Room, hello: dict[str, int], turns: int
+) -> None:
+    # The web server cancels a connection's task when the client is gone, and keeps
+    # cancelling until it is over; it knows its own cancellation by the message. A
+    # second cancellation that arrives while the connection is stopping its tasks
+    # (one turn of the loop after the first) used to come out without the message, so
+    # the server took the connection for one that had been cancelled by someone else.
+    socket = room.connect(hello)
+    await socket.until(lambda: socket.of("availability" if hello else "live"))
+    (task,) = room.running
+    task.cancel("first")
+    for _ in range(turns):
+        await asyncio.sleep(0)
+    task.cancel("again")
+    with pytest.raises(asyncio.CancelledError) as caught:
+        async with asyncio.timeout(2.0):
+            await task
+    assert caught.value.args in {("first",), ("again",)}  # never a nameless one
+    if turns == 1:
+        assert caught.value.args == ("again",)  # the one that came during the stopping
+    await settle()
+    assert len(room.channels) == 0
+    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("channel-")]
+
+
 async def test_only_so_many_connections_in_all_and_per_client() -> None:
     limits = ChannelLimits(max_connections=3, per_client=2, tick_seconds=0.03)
     room = Room(limits=limits)

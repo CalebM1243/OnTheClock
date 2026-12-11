@@ -652,6 +652,47 @@ async def test_stopping_a_session_twice_or_before_it_starts_is_fine() -> None:
     assert again.error is None
 
 
+async def test_a_stop_that_is_given_up_on_is_given_up_and_the_feed_still_ends() -> None:
+    # A feed can take a moment to close (a request on its way out). Whoever stops the
+    # session may run out of time meanwhile; that must come out as their timeout, not
+    # be swallowed while the stop waits on.
+    let_go = asyncio.Event()
+
+    class SlowToClose(FakeSource):
+        async def events(self) -> AsyncIterator[DraftEvent]:
+            try:
+                async for event in super().events():
+                    yield event
+            finally:
+                for _ in range(3):  # (bounded: a failing test must not leave it behind)
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await let_go.wait()
+                        break
+
+    source = SlowToClose("d1")
+    source.catch_up()
+    session = DraftSession("d1", source, monotonic=lambda: 7.0)
+    session.start()
+    await settle()
+
+    async def stop_in_time() -> None:
+        async with asyncio.timeout(0.01):
+            await session.stop()
+
+    stopping = asyncio.create_task(stop_in_time())
+    try:
+        await asyncio.wait([stopping], timeout=1.0)
+        assert stopping.done(), "the timeout was swallowed"
+        assert isinstance(stopping.exception(), TimeoutError)
+        assert not session.ended  # the feed is still closing
+    finally:
+        let_go.set()
+    await settle()
+    assert session.ended
+    assert source.closed
+    await session.stop()  # and stopping it again is still fine
+
+
 @pytest.mark.parametrize(
     "limits",
     [
