@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -332,6 +332,41 @@ async def test_a_reason_is_said_again_after_advice_has_been_sent_in_between(room
     assert len(adviser.calls) == 3
 
 
+@pytest.mark.parametrize("during", ["adviceUnavailable", "availability"])
+async def test_a_pick_made_while_a_message_is_on_its_way_is_not_missed(
+    room: Room, during: str
+) -> None:
+    """There is no advice for the empty board, and the channel will not ask again until
+    the draft changes. The pick lands while a message is still being read by a slow
+    client. The channel must notice the change all the same: it used to start watching
+    only after its sends, and the advice stayed "unavailable" until the pick after."""
+    served = await real_advice(1)  # for the board after one pick
+    none = AdviceUnavailableError("there are no projections for the 2027 season yet")
+    adviser = Adviser(none, served).into(room)
+    moved: list[int] = []
+
+    async def reads_slowly(message: dict[str, Any]) -> None:
+        refused = bool(adviser.calls) and len(adviser.answers) == 1  # the "no" was given
+        if message["type"] != during or not refused or moved:
+            return
+        _, engine = await room.world.hub.engine("d1")
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        for _ in range(1000):  # bounded: the hub reads the pick within a few turns
+            if engine.version:
+                break
+            await asyncio.sleep(0)
+        moved.append(engine.version)
+
+    socket = room.connect(HELLO)
+    socket.slowly = reads_slowly
+    await socket.until(lambda: socket.of("advice"))
+    assert moved == [1]
+    assert advice_versions(socket) == [1]
+    assert len(refusals(socket)) == 1
+    assert socket.closed is None
+
+
 async def test_projections_that_cannot_be_read_are_asked_for_again(advised: Advised) -> None:
     advised.sleeper.error = PlatformUnavailableError("Sleeper is not answering")
     socket = advised.connect(HELLO)
@@ -409,6 +444,9 @@ async def test_advice_for_a_board_that_has_moved_on_is_not_sent(
     hold.hold()
     socket = advised.connect(HELLO)
     await hold.wait_started()  # the advice for the empty board is being worked out
+    # The odds for the empty board must be out before the board moves, or they are
+    # (rightly) never sent and the count below is one short.
+    await socket.until(lambda: socket.of("availability"))
     source = advised.world.source("d1")
     source.send(source.pick(1))
     await socket.until(lambda: len(socket.of("live")) == 2)

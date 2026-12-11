@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -64,6 +64,9 @@ class FakeSocket:
         self.reads = True
         self.broken: set[str] = set()
         """Calls that fail as they do on a connection that has dropped."""
+        self.slowly: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+        """Awaited with each message while it is on its way: a slow client, during
+        whose read the test can make things happen."""
         self._news = asyncio.Event()
         if hello is not None:
             self.say(hello if isinstance(hello, str) else json.dumps(hello))
@@ -81,8 +84,10 @@ class FakeSocket:
         return [message for message in self.sent if message["type"] == kind]
 
     async def until(self, ready: Callable[[], object], what: str = "it") -> None:
-        """Wait (two seconds at most) until ``ready()`` is true."""
-        async with asyncio.timeout(2.0):
+        """Wait until ``ready()`` is true. Ten seconds at most: far longer than it ever
+        takes, so that a machine busy with other test workers does not fail a test,
+        and well inside the per-test limit."""
+        async with asyncio.timeout(10.0):
             while not ready():
                 self._news.clear()
                 with_timeout = asyncio.wait_for(self._news.wait(), 0.01)
@@ -110,7 +115,10 @@ class FakeSocket:
             raise RuntimeError("the socket is closed")
         if not self.reads:
             await asyncio.Event().wait()  # a client that has stopped reading
-        self.sent.append(json.loads(data))
+        message = json.loads(data)
+        if self.slowly is not None:
+            await self.slowly(message)
+        self.sent.append(message)
         self._news.set()
 
     async def close(self, code: int = 1000, reason: str | None = None) -> None:

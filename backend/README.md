@@ -20,6 +20,7 @@ uv sync            # creates .venv with runtime + dev dependencies from uv.lock
 | Run the API with reload | `uv run uvicorn ontheclock.main:app --reload` then open http://127.0.0.1:8000/docs |
 | Tests | `uv run pytest` |
 | Tests with coverage | `uv run pytest --cov` |
+| Tests on every core (what CI runs) | `uv run pytest -n auto --dist loadfile --cov` |
 | Format | `uv run ruff format .` |
 | Lint | `uv run ruff check .` (`--fix` to auto-fix) |
 | Type-check | `uv run mypy` |

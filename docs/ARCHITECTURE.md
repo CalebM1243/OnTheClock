@@ -319,6 +319,13 @@ the protocol and the close codes. How it is built:
   a request would, so a room still costs one feed and one simulation per pick and team.
   The board is serialised once per change, not once per connection. A connected client
   keeps the draft followed (`touch`), like a client that polls.
+* **It starts watching before it looks.** Looking sends messages, and a send can wait
+  on a slow client. A connection therefore holds its wait for the next change from
+  before it looks at the draft until that change comes, and takes the next wait the
+  moment one has fired, so a pick made while a message is on its way is still seen.
+  (An earlier version began to watch only after its sends. A pick made during one was
+  then found at the next tick for the board, but an "ask again when the draft changes"
+  state, such as a season with no advice, stayed until the pick after.)
 * **The token is in the first message**, not the URL (logs) or a header (browsers can't
   set one). Nothing is taken from cookies, so another site's page can't open a channel
   with a user's standing. The check is the one the requests use (`token_problem`).
@@ -993,7 +1000,11 @@ dashboard/          (Later) web dashboard
   synthetic because the build environment cannot reach Sleeper; `ontheclock sleeper
   record` replaces them with recordings of real drafts.
 * **Live tests** (`tests/live`, opt-in) check the adapter against a real draft.
-* CI enforces formatting, lint, strict mypy, and at least 90% coverage.
+* CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
+  on every core (`pytest -n auto --dist loadfile`: a test file stays on one worker, so
+  what a file's tests share is built once). Tests must therefore pass in any order and
+  on a busy machine: a wait in a test is for a condition, with a generous bound, never
+  for an amount of time that "should be enough".
 
 ## API access (Built): `backend/src/ontheclock/api/security.py`
 

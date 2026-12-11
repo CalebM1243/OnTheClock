@@ -399,17 +399,25 @@ class _Connection:
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
+        watched: DraftSession | None = None
         try:
             while True:
                 if now() >= deadline:
                     await channels.close_socket(self.socket, TOO_OLD, "time limit; connect again")
                     return
-                if not await self._show():
-                    return
-                # Looked, then wait, with no await in between: no change is missed.
+                # Subscribe, then look. Looking sends things, and a send can wait on a
+                # slow client: a change made meanwhile must still wake the wait below.
                 # (The wait is bound to this moment by the call, not by when the task
                 # first runs.)
-                changed = asyncio.create_task(self.session.wait_changed())
+                if changed is None or watched is not self.session:
+                    if changed is not None:
+                        changed.cancel()
+                    watched = self.session
+                    changed = asyncio.create_task(watched.wait_changed())
+                if not await self._show():
+                    return
+                if watched is not self.session:
+                    continue  # the hub follows the draft as a new session: watch that one
                 waits: set[asyncio.Task[Any]] = {listening, closing, changed}
                 if self.asking is not None:
                     waits.add(self.asking)
@@ -417,7 +425,6 @@ class _Connection:
                     waits.add(self.advising)
                 pause = max(0.0, min(limits.tick_seconds, deadline - now()))
                 done, _ = await asyncio.wait(waits, timeout=pause, return_when="FIRST_COMPLETED")
-                changed.cancel()
                 if closing in done:
                     await channels.close_socket(self.socket, GOING_DOWN, "the server is going down")
                     return
@@ -425,8 +432,10 @@ class _Connection:
                     if listening.result():
                         await channels.close_socket(self.socket, SPOKE, "this channel only sends")
                     return
-                if changed in done:
-                    # Something changed: predictions and advice may have too.
+                if changed.done():
+                    # Something changed: predictions and advice may have too. Watch
+                    # for the next change at once, before the sends below.
+                    changed = asyncio.create_task(watched.wait_changed())
                     self.ask_after = self.advise_after = 0.0
                 if self.asking is not None and self.asking.done():
                     answer, self.asking = self.asking, None
