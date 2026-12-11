@@ -11,24 +11,12 @@
 import { render } from "preact";
 
 import type { ChannelStatus } from "../core/channel";
+import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
 import type { ToPage, ToWorker } from "./protocol";
 import { loadPanelMemory, rememberCollapsed, rememberSlot, type KeyValueStore } from "./settings";
-
-/** The draft a Sleeper page shows, from its address; null on any other page. */
-export function draftIdFromUrl(href: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(href);
-  } catch {
-    return null;
-  }
-  if (url.hostname !== "sleeper.com" && url.hostname !== "sleeper.app") return null;
-  const match = /^\/draft\/nfl\/(\d{1,25})(?:\/|$)/.exec(url.pathname);
-  return match?.[1] ?? null;
-}
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface WorkerPort {
@@ -37,6 +25,8 @@ export interface WorkerPort {
   onMessage(listener: (message: unknown) => void): void;
   onDisconnect(listener: () => void): void;
 }
+
+export { draftIdFromUrl };
 
 export interface OverlayDeps {
   readonly document: Document;

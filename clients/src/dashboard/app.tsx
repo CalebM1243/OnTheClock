@@ -1,0 +1,249 @@
+/**
+ * The dashboard: the same panel as the overlay, as a web page, for a phone or any
+ * browser without the extension. The person gives it a draft (its link or number)
+ * and, if the server wants one, the access token; it then holds the live channel
+ * itself.
+ *
+ * It is meant to be served by the backend, so the server is the page's own origin
+ * and nothing is asked across origins. What it remembers (the token, the last
+ * draft, the team per draft) is kept in this browser's local storage, on this
+ * device only.
+ */
+import type { JSX } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+
+import { ChannelClient, type ChannelOptions } from "../core/channel";
+import type { Hello } from "../core/messages";
+import { draftIdFromInput } from "../core/sleeper";
+import { DraftStore } from "../core/state";
+import { LivePanel } from "../ui/LivePanel";
+import { Logo } from "../ui/Panel";
+
+/** The least of `localStorage` that is used; tests pass their own. */
+export interface TextStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export interface Remembered {
+  readonly token: string;
+  readonly draftId: string | null;
+  readonly slots: Readonly<Record<string, number>>;
+}
+
+const KEY = "ontheclock.dashboard.v1";
+const MAX_DRAFTS = 50;
+export const PLAYERS_PER_REPORT = 150;
+export const OPTIONS_PER_ADVICE = 40;
+
+/** Read what was remembered. Anything that is not what we wrote is dropped: local
+ * storage can hold whatever an earlier version, or anyone at this browser, put there. */
+export function loadRemembered(store: TextStore): Remembered {
+  const empty: Remembered = { token: "", draftId: null, slots: {} };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store.getItem(KEY) ?? "null");
+  } catch {
+    return empty;
+  }
+  if (typeof raw !== "object" || raw === null) return empty;
+  const value = raw as Record<string, unknown>;
+  const slots: Record<string, number> = {};
+  if (typeof value.slots === "object" && value.slots !== null && !Array.isArray(value.slots)) {
+    for (const [draftId, slot] of Object.entries(value.slots)) {
+      if (
+        draftIdFromInput(draftId) === draftId &&
+        Number.isInteger(slot) &&
+        slot >= 1 &&
+        slot <= 64
+      ) {
+        slots[draftId] = slot as number;
+      }
+    }
+  }
+  return {
+    token: typeof value.token === "string" && value.token.length <= 512 ? value.token : "",
+    draftId: typeof value.draftId === "string" ? draftIdFromInput(value.draftId) : null,
+    slots,
+  };
+}
+
+export function saveRemembered(store: TextStore, remembered: Remembered): void {
+  const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
+  try {
+    store.setItem(KEY, JSON.stringify({ ...remembered, slots }));
+  } catch {
+    // Private browsing or a full store: the page works, it just forgets.
+  }
+}
+
+export interface ClientLike {
+  start(): void;
+  retry(): void;
+  stop(): void;
+}
+
+export interface AppProps {
+  /** The server: the page's own origin when the backend serves it. */
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  /** A draft named in the page's address (`?draft=`), if any. */
+  readonly draftFromAddress?: string | null;
+  readonly createClient?: (options: ChannelOptions) => ClientLike;
+}
+
+function Setup(props: {
+  readonly remembered: Remembered;
+  readonly onGo: (draftId: string, token: string) => void;
+}): JSX.Element {
+  const [draft, setDraft] = useState(props.remembered.draftId ?? "");
+  const [token, setToken] = useState(props.remembered.token);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <form
+      class="otd-setup"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        const draftId = draftIdFromInput(draft);
+        if (draftId === null) {
+          setProblem("That is not a Sleeper draft. Paste the draft's link, or its number.");
+          return;
+        }
+        if (token.trim().length > 512) {
+          setProblem("That token is too long to be right.");
+          return;
+        }
+        props.onGo(draftId, token.trim());
+      }}
+    >
+      <h1>
+        <Logo size={28} />
+        OnTheClock
+      </h1>
+      <p>Follow a Sleeper draft from this device: who to take, and who will still be there.</p>
+      <label>
+        Draft link or number
+        <input
+          name="draft"
+          value={draft}
+          onInput={(event) => setDraft(event.currentTarget.value)}
+          placeholder="https://sleeper.com/draft/nfl/…"
+          inputMode="url"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+        />
+      </label>
+      <label>
+        Access token
+        <input
+          name="token"
+          type="password"
+          value={token}
+          onInput={(event) => setToken(event.currentTarget.value)}
+          autocomplete="off"
+          spellcheck={false}
+        />
+        <small>The server's API token. It stays on this device.</small>
+      </label>
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+      <button type="submit">Follow the draft</button>
+    </form>
+  );
+}
+
+export function App(props: AppProps): JSX.Element {
+  const store = useMemo(() => new DraftStore(), []);
+  // A draft named in the address, if it is one: nonsense there is as good as nothing.
+  const named = useMemo(
+    () => (props.draftFromAddress ? draftIdFromInput(props.draftFromAddress) : null),
+    [props.draftFromAddress],
+  );
+  const [remembered, setRemembered] = useState(() => {
+    const loaded = loadRemembered(props.storage);
+    return named === null ? loaded : { ...loaded, draftId: named };
+  });
+  // Following starts by itself only for a draft named in the address: a link someone
+  // was sent should just work. Otherwise the person presses the button.
+  const [following, setFollowing] = useState(named !== null);
+  const [client, setClient] = useState<ClientLike | null>(null);
+  const draftId = remembered.draftId;
+  const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
+
+  const update = (next: Remembered): void => {
+    setRemembered(next);
+    saveRemembered(props.storage, next);
+  };
+
+  useEffect(() => {
+    if (!following || draftId === null) return undefined;
+    store.dispatch({ kind: "reset" });
+    const hello: Hello =
+      slot === null
+        ? { token: remembered.token }
+        : {
+            token: remembered.token,
+            slot,
+            top: PLAYERS_PER_REPORT,
+            advice: true,
+            adviceTop: OPTIONS_PER_ADVICE,
+          };
+    const options: ChannelOptions = {
+      baseUrl: props.serverUrl,
+      draftId,
+      hello,
+      onStatus: (status) => store.dispatch({ kind: "status", status }),
+      onMessage: (message) => store.dispatch({ kind: "message", message }),
+    };
+    let made: ClientLike;
+    try {
+      made = (props.createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "";
+      store.dispatch({
+        kind: "status",
+        status: { phase: "stopped", reason: "unconfigured", detail },
+      });
+      return undefined;
+    }
+    setClient(made);
+    made.start();
+    return () => {
+      made.stop();
+      setClient(null);
+    };
+  }, [following, draftId, slot, remembered.token, props.serverUrl, props.createClient, store]);
+
+  if (!following || draftId === null) {
+    return (
+      <Setup
+        remembered={remembered}
+        onGo={(nextDraft, token) => {
+          update({ ...remembered, draftId: nextDraft, token });
+          setFollowing(true);
+        }}
+      />
+    );
+  }
+  return (
+    <LivePanel
+      store={store}
+      slot={slot}
+      onChooseSlot={(chosen) => {
+        if (chosen === slot) return;
+        // What is held is another team's (or no team's): drop it now, not a frame later.
+        store.dispatch({ kind: "reset" });
+        // The newest choice goes last, so the oldest drafts are the ones forgotten.
+        const { [draftId]: _old, ...others } = remembered.slots;
+        update({ ...remembered, slots: { ...others, [draftId]: chosen } });
+      }}
+      onRetry={() => client?.retry()}
+      onOpenSettings={() => setFollowing(false)}
+    />
+  );
+}

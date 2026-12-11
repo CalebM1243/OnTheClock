@@ -7,14 +7,14 @@
 // Nothing here reaches the internet: sleeper.com is answered by the test, and the
 // server is a few lines of Node on 127.0.0.1. Every wait has a limit, and the whole
 // run is stopped after two minutes whatever happens.
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+
+import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const extension = join(root, "dist/extension");
@@ -34,56 +34,7 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-/** One websocket text frame, server to client (never masked). */
-function frame(text) {
-    const data = Buffer.from(text);
-    let head;
-    if (data.length < 126) {
-        head = Buffer.from([0x81, data.length]);
-    } else if (data.length < 65536) {
-        head = Buffer.alloc(4);
-        head[0] = 0x81;
-        head[1] = 126;
-        head.writeUInt16BE(data.length, 2);
-    } else {
-        head = Buffer.alloc(10);
-        head[0] = 0x81;
-        head[1] = 127;
-        head.writeBigUInt64BE(BigInt(data.length), 2);
-    }
-    return Buffer.concat([head, data]);
-}
-
-/** The client's first frame as text (short and masked, as a hello always is). */
-function firstFrameText(buffer) {
-    const length = buffer[1] & 127;
-    if (length >= 126) throw new Error("the hello was longer than expected");
-    const mask = buffer.subarray(2, 6);
-    const body = buffer.subarray(6, 6 + length);
-    return Buffer.from(body.map((byte, i) => byte ^ mask[i % 4])).toString("utf8");
-}
-
-const hellos = [];
-const server = createServer((request, response) => {
-    response.writeHead(request.url === "/healthz" ? 200 : 404, {
-        "content-type": "application/json",
-    });
-    response.end("{}");
-});
-server.on("upgrade", (request, socket) => {
-    const accept = createHash("sha1")
-        .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-        .digest("base64");
-    socket.write(
-        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-            `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
-    socket.once("data", (buffer) => {
-        hellos.push({ path: request.url, hello: JSON.parse(firstFrameText(buffer)) });
-        for (const message of recorded) socket.write(frame(JSON.stringify(message)));
-    });
-    socket.on("error", () => undefined);
-});
+const { server, hellos } = standInServer(recorded);
 
 /** The panel lives in a closed shadow root, which page script (and so Playwright's
  * own locators) cannot enter. The browser's debugging protocol can, as its developer

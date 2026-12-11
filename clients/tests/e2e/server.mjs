@@ -1,0 +1,109 @@
+// A stand-in for the backend, for the browser tests: a few lines of Node on
+// 127.0.0.1 that answer /healthz, optionally serve a folder of static files (as the
+// backend will serve the dashboard), and speak just enough websocket to take a hello
+// and send back what the backend's channel really sent (the recorded messages).
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join } from "node:path";
+
+/** One websocket text frame, server to client (never masked). */
+function frame(text) {
+    const data = Buffer.from(text);
+    let head;
+    if (data.length < 126) {
+        head = Buffer.from([0x81, data.length]);
+    } else if (data.length < 65536) {
+        head = Buffer.alloc(4);
+        head[0] = 0x81;
+        head[1] = 126;
+        head.writeUInt16BE(data.length, 2);
+    } else {
+        head = Buffer.alloc(10);
+        head[0] = 0x81;
+        head[1] = 127;
+        head.writeBigUInt64BE(BigInt(data.length), 2);
+    }
+    return Buffer.concat([head, data]);
+}
+
+/** The client's first frame as text (masked, and short, as a hello always is). */
+function firstFrameText(buffer) {
+    let length = buffer[1] & 127;
+    let at = 2;
+    if (length === 126) {
+        length = buffer.readUInt16BE(2);
+        at = 4;
+    } else if (length === 127) {
+        throw new Error("the hello was longer than expected");
+    }
+    const mask = buffer.subarray(at, at + 4);
+    const body = buffer.subarray(at + 4, at + 4 + length);
+    if (body.length !== length) throw new Error("the hello came in pieces");
+    return Buffer.from(body.map((byte, i) => byte ^ mask[i % 4])).toString("utf8");
+}
+
+const TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json",
+};
+
+/** Every file under `folder`, by the path it is served at. Read once, up front, so
+ * a request can only ever name one of them. */
+function filesIn(folder, prefix = "/") {
+    const found = new Map();
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        const path = join(folder, entry.name);
+        if (entry.isDirectory()) {
+            for (const [name, file] of filesIn(path, `${prefix}${entry.name}/`))
+                found.set(name, file);
+        } else {
+            found.set(`${prefix}${entry.name}`, {
+                body: readFileSync(path),
+                type: TYPES[extname(entry.name)] ?? "application/octet-stream",
+            });
+        }
+    }
+    return found;
+}
+
+/**
+ * @param {unknown[]} recorded the messages every hello is answered with
+ * @param {{ staticDir?: string }} [options]
+ * @returns the server (not yet listening) and the hellos it has been sent
+ */
+export function standInServer(recorded, options = {}) {
+    const files = options.staticDir ? filesIn(options.staticDir) : new Map();
+    const hellos = [];
+    const server = createServer((request, response) => {
+        const path = new URL(request.url ?? "/", "http://stand-in").pathname;
+        const file = files.get(path === "/" ? "/index.html" : path);
+        if (file !== undefined) {
+            response.writeHead(200, { "content-type": file.type, "cache-control": "no-store" });
+            response.end(file.body);
+            return;
+        }
+        response.writeHead(path === "/healthz" ? 200 : 404, {
+            "content-type": "application/json",
+        });
+        response.end("{}");
+    });
+    server.on("upgrade", (request, socket) => {
+        const accept = createHash("sha1")
+            .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+            .digest("base64");
+        socket.write(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+        socket.once("data", (buffer) => {
+            hellos.push({ path: request.url, hello: JSON.parse(firstFrameText(buffer)) });
+            for (const message of recorded) socket.write(frame(JSON.stringify(message)));
+        });
+        socket.on("error", () => undefined);
+    });
+    return { server, hellos };
+}
