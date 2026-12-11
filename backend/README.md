@@ -338,10 +338,21 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   `--top` says otherwise; `--adp` picks which scoring's draft position) and prints the
   calls a run would make, the expected cost, the most it could cost, and what a `--cap`
   would do. It makes no calls, spends nothing and writes nothing.
-- The expected cost uses list prices read on the date it prints and **guessed token
-  counts per call**. For 150 players it comes to about $43. The one paid run so far
-  (3 players) cost under half its estimate, so the guesses look high, but they stay
-  as they are until a run's report has measured tokens per step.
+- The expected cost uses list prices read on the date it prints and token counts per
+  call **measured on one small paid run (3 players)**. For 150 players it comes to
+  about $40, and the line under it says what the provider is likely to bill, about
+  $31. The first figure counts a call that searches at the dearest rate it could be
+  billed, and it is the one the cap is held to, so set `--cap` against it; the bill
+  comes in lower ("Two figures, and why" in `docs/ARCHITECTURE.md`).
+- Every finding about a player is checked against its notes by the cheapest model,
+  and a finding the checker objects to is given again once. The plan lists both
+  (`review`, `revise`); the run's summary says how many were checked, objected to
+  and given again. A finding that was objected to and could not be given again (the
+  second call failed) is kept out of advice and out of `research check`, both of
+  which count it, and the next run tries it once more.
+- The line a judge is shown about a player ("Consensus: drafted 3rd ...") gives the
+  drafted place on the list chosen with `--adp`, and projected points that are
+  always PPR.
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.
@@ -405,6 +416,19 @@ sent a terminate signal (`kill`) winds up and saves its report as it does for Ct
 it and stops it) leaves no report**: what it finished is still in `--dir`, but what it
 spent is only in the Anthropic Console. `--max-minutes` and `--cap` stop a run cleanly
 everywhere.
+
+## Comparing two runs of research
+
+```bash
+uv run ontheclock research compare --season 2027 --dir data/research --other data/research-again
+```
+
+This calls nothing and costs nothing. It lists the findings both folders have, how
+many differ in each number, the mean and largest difference, and every difference by
+player. Use it to see how much the judges vary by themselves: copy a finished run's
+`<season>/packs` folder into a new empty folder, run `research run` with `--dir` set
+to it (the notes are reused, so only the judges are paid for), then compare the two
+folders. A later change to the prompts has to move findings by more than that.
 
 ## Checking the research before it is used
 
@@ -584,7 +608,7 @@ slots.
   ```json
   "research": {"used": true, "findings": 412, "players": 148, "newest": "2027-08-20",
                "leftOutAsOld": 0, "leftOutAsMisdated": 0, "leftOutAsStale": 3,
-               "reason": null}
+               "leftOutAsDisputed": 1, "reason": null}
   ```
 
   With `"used": false` every player is his projection, and `reason` says why: there

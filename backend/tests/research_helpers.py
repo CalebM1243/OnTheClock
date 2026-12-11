@@ -41,6 +41,7 @@ GATHER_USED = Usage(input_tokens=50_000, output_tokens=4_000, searches=6)
 JUDGE_USED = Usage(input_tokens=9_000, output_tokens=1_000)
 TEAM_USED = Usage(input_tokens=20_000, output_tokens=1_000)
 ESCALATE_USED = Usage(input_tokens=10_000, output_tokens=2_000)
+REVIEW_USED = Usage(input_tokens=9_500, output_tokens=200)
 
 
 def settings(**changes: Any) -> ResearchSettings:
@@ -51,6 +52,9 @@ def settings(**changes: Any) -> ResearchSettings:
         "light_model": "light",
         "escalate_model": "strongest",
         "call_timeout_seconds": 5.0,
+        # Checking findings against their notes has tests of its own; the others are
+        # about the calls of a plain run.
+        "review": False,
     }
     return ResearchSettings(**{**base, **changes})
 
@@ -141,9 +145,11 @@ def keep_findings(
     season: str = SEASON,
     version: str = JUDGE_VERSION,
     judged_at: datetime = NOW,
+    disputed: bool = False,
 ) -> None:
     """File ``findings`` the way a finished run leaves them: each player's notes are
-    in the folder, and each finding remembers the notes it was judged from."""
+    in the folder, and each finding remembers the notes it was judged from.
+    ``disputed`` files them as a checker objected to them and no second answer came."""
     for one in findings:
         pack = store.pack(season, one.player_id)
         if pack is None:
@@ -163,6 +169,8 @@ def keep_findings(
                 judged_at=judged_at,
                 pack_digest=pack.digest,
                 prompt_version=version,
+                reviewed=disputed,
+                objections=int(disputed),
             ),
         )
 
@@ -212,6 +220,23 @@ class PlainPrompts:
         today: date,
     ) -> Prompt:
         return Prompt("system", f"escalate {player.player_id} {spec.criterion} {first.confidence}")
+
+    def review(
+        self, player: ResearchPlayer, pack: SourcePack, finding: Finding, today: date
+    ) -> Prompt:
+        return Prompt("system", f"review {player.player_id} {finding.criterion}")
+
+    def revise(
+        self,
+        spec: CriterionSpec,
+        player: ResearchPlayer,
+        pack: SourcePack,
+        finding: Finding,
+        objections: Sequence[str],
+        today: date,
+    ) -> Prompt:
+        said = " | ".join(objections)
+        return Prompt("system", f"revise {player.player_id} {spec.criterion} {said}")
 
 
 Answer = ModelReply | BaseException | Callable[[ModelRequest], ModelReply]
@@ -273,6 +298,8 @@ class ScriptedModel:
                 usage=GATHER_USED,
                 sources=links(subject),
             )
+        if kind == "review":
+            return ModelReply(json.dumps({"unsupported": []}), REVIEW_USED)
         spec = self.spec_of(words[2])
         if kind == "team":
             first_member = words[3].split(",")[0]
@@ -291,6 +318,7 @@ __all__ = [
     "JUDGE_USED",
     "NOW",
     "PRICES",
+    "REVIEW_USED",
     "SEASON",
     "TEAM_USED",
     "TODAY",

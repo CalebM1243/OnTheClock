@@ -1391,6 +1391,11 @@
       "title": "Findings",
       "type": "integer"
      },
+     "leftOutAsDisputed": {
+      "default": 0,
+      "title": "Leftoutasdisputed",
+      "type": "integer"
+     },
      "leftOutAsMisdated": {
       "default": 0,
       "title": "Leftoutasmisdated",

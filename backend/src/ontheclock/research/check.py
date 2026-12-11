@@ -256,6 +256,9 @@ class BoardCheck:
     """Why the findings are not to be used. Empty: they pass."""
     notes: tuple[str, ...]
     """Things to know that the findings did not cause."""
+    disputed_left_out: int = 0
+    """Current findings left out because a checker objected to them and no corrected
+    finding replaced them, as the caller counted them."""
 
     @property
     def passed(self) -> bool:
@@ -306,6 +309,7 @@ def check_board(
     settings: CheckSettings | None = None,
     max_agreement_drop: float = MAX_AGREEMENT_DROP,
     stale_left_out: int = 0,
+    disputed_left_out: int = 0,
 ) -> BoardCheck:
     """Check the board that ``findings`` make of the projections in ``rows``.
 
@@ -428,15 +432,17 @@ def check_board(
         positions=positions,
         extreme=extreme,
         stale_left_out=stale_left_out,
+        disputed_left_out=disputed_left_out,
         spots_before={mover.player_id: before[mover.player_id] for mover in researched.movers},
         failures=tuple(failures),
         notes=tuple(notes),
     )
 
 
-def current_findings(store: ResearchStore, season: str) -> tuple[list[Finding], int]:
-    """The findings in ``store`` that today's prompts and notes stand behind, and how
-    many stale ones were left out (see ``ResearchStore.current_findings``). What the
+def current_findings(store: ResearchStore, season: str) -> tuple[list[Finding], int, int]:
+    """The findings in ``store`` that today's prompts and notes stand behind, how many
+    stale ones were left out, and how many a checker objected to without a corrected
+    finding taking their place (see ``ResearchStore.current_findings``). What the
     check reads, and so what anything that uses the findings must read."""
     team = {spec.criterion for spec in DEFAULT_CRITERIA if spec.per_team}
     return store.current_findings(season, JUDGE_VERSION, team)
@@ -518,6 +524,11 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
         lines.append(
             f"  ({check.stale_left_out} stale findings were left out: judged from older "
             "notes or with an older prompt)"
+        )
+    if check.disputed_left_out:
+        lines.append(
+            f"  ({check.disputed_left_out} findings were left out: a checker objected to "
+            "them and they were not given again; the next run checks them once more)"
         )
     if check.without_projection:
         lines.append(

@@ -113,6 +113,25 @@ class ModelPrice:
             rate_in, rate_out = self.input, self.output
         return (rate_in * usage.input_tokens + rate_out * usage.output_tokens) / MTOK
 
+    def likely_tokens(self, usage: Usage) -> Decimal:
+        """The token part of a call's cost as the provider most likely billed it.
+
+        For a call that did not search this is :meth:`tokens`. For one that did, the
+        long rates are charged only if its largest single read was probably over the
+        threshold: the reads grow as results come in, so the last is taken as twice
+        the average of ``searches + 1`` reads. This is an estimate, for telling a
+        person what to expect; the cap never rests on it. It was right for the one
+        day it could be checked against the provider's own figure (2026-12-11: two
+        searching calls of 106K and 155K summed input, billed at the standard rate).
+        """
+        long = self.long_prompt
+        if long is None or usage.searches == 0:
+            return self.tokens(usage)
+        largest_read = 2 * usage.input_tokens / (usage.searches + 1)
+        if largest_read > long.over:
+            return self.tokens(usage)
+        return (self.input * usage.input_tokens + self.output * usage.output_tokens) / MTOK
+
 
 class UnknownModelError(LookupError):
     """A call names a model the price list has no price for. It is not made: a call
@@ -140,6 +159,11 @@ class PriceList:
     def cost(self, model: str, usage: Usage) -> Decimal:
         """What a call with this usage cost."""
         return self._price(model).tokens(usage) + self.search * usage.searches
+
+    def likely_cost(self, model: str, usage: Usage) -> Decimal:
+        """What the provider most likely billed for a call with this usage: never
+        more than :meth:`cost`. See :meth:`ModelPrice.likely_tokens`."""
+        return self._price(model).likely_tokens(usage) + self.search * usage.searches
 
     def ceiling(self, model: str, limits: Usage) -> Decimal:
         """The most a call can cost while it stays within ``limits``. Never below

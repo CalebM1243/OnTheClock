@@ -104,7 +104,12 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
     assert out[5].endswith("claude-haiku-5-5, claude-sonnet-5-5")
     assert out[6].split()[:2] == ["escalate", "3"]
     assert out[6].endswith("(a guess; at most 20)")
-    assert out[7] == "  web searches: about 80, at most 160"
+    # Every one of the 60 findings about a player is read by a checker, and some
+    # are expected to be given again.
+    assert out[7].split()[:2] == ["review", "60"]
+    assert out[8].split()[:2] == ["revise", "18"]
+    assert out[8].endswith("(a guess; at most 60)")
+    assert out[9] == "  web searches: about 70, at most 160"
     # The printed price is the estimate's own number, not a second sum.
     settings = ResearchSettings(season=SEASON)
     players = [player(n, TEAMS[n % 3], Position(POSITIONS[n % 4])) for n in range(1, 11)]
@@ -112,15 +117,20 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
         build_plan(players, ResearchStore(cache), settings, TODAY), LIST_PRICES, settings
     )
     assert (
-        out[8] == f"expected cost: about {dollars(cost.expected)} at list prices read on 2026-12-11"
+        out[10]
+        == f"expected cost: about {dollars(cost.expected)} at list prices read on 2026-12-11"
     )
-    assert "guesses until a paid pilot" in out[9]
-    assert out[10].endswith(f"was retried: {dollars(cost.ceiling)}")
+    assert "measured on three players" in out[11]
+    # Gathering is counted at the dearest rate it could be billed; what the provider
+    # is likely to charge is said beside it.
+    assert cost.likely < cost.expected
+    assert out[12].startswith(f"  the provider's bill is likely nearer {dollars(cost.likely)}:")
+    assert out[13].endswith(f"was retried: {dollars(cost.ceiling)}")
     room = (cost.expected + cost.largest_call).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
     assert room >= cost.expected + cost.largest_call
-    assert out[11].startswith(f"a cap of ${room} or more")
+    assert out[14].startswith(f"a cap of ${room} or more")
     assert out[-1] == "nothing was called and nothing was spent"
-    assert len(out) == 13
+    assert len(out) == 16
     # Planning only reads: it does not even make the cache folder.
     assert not cache.exists()
 
@@ -433,9 +443,13 @@ def test_with_spend_the_run_is_made_and_reported(
     assert lines[start + 1].endswith(f"season {SEASON}: completed")
     assert lines[start + 2].startswith("spent $")
     assert " of a $5.00 cap " in lines[start + 2]
-    # 3 players on 3 teams: 3 source packs, 3 team calls, 18 judges.
-    assert "steps: 24 done, 0 already cached, 0 failed, 0 not started" in lines[start + 3]
-    assert len(api.sent) == 24
+    # 3 players on 3 teams: 3 source packs, 3 team calls, 18 judges, and a checker
+    # for each of the 18 findings about a player.
+    assert "steps: 42 done, 0 already cached, 0 failed, 0 not started" in lines[start + 3]
+    assert lines[start + 4] == (
+        "checked against their notes: 18 findings, 0 objected to, 0 given again"
+    )
+    assert len(api.sent) == 42
     # The free check came first: one count per model, before any paid request.
     models = ["claude-haiku-5-5", "claude-sonnet-5-5"]
     assert [body["model"] for body in api.counts[:2]] == models
@@ -460,7 +474,7 @@ def test_with_spend_the_run_is_made_and_reported(
     assert cli.main(command) == 0
     again = capsys.readouterr().out
     assert "nothing to do: everything is cached" in again
-    assert len(api.sent) == 24
+    assert len(api.sent) == 42
 
 
 def test_a_cap_under_the_expected_cost_calls_nothing(

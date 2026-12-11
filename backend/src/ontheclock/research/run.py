@@ -55,6 +55,7 @@ from ontheclock.research.client import (
     PromptBook,
     ReplyError,
     parse_finding,
+    parse_review,
 )
 from ontheclock.research.costs import (
     ZERO,
@@ -66,12 +67,16 @@ from ontheclock.research.costs import (
     dollars,
 )
 from ontheclock.research.plan import (
+    CriterionSpec,
     Plan,
+    ResearchPlayer,
     ResearchSettings,
     Step,
     StepKind,
     escalate_step,
     estimate,
+    review_step,
+    revise_step,
 )
 from ontheclock.research.store import (
     MAX_PACK_CHARS,
@@ -133,6 +138,10 @@ class RunReport(BaseModel):
     stop_reason: StopReason
     cap: Decimal
     spent: Decimal
+    likely_spent: Decimal | None = None
+    """What the provider most likely billed, when that is less than ``spent``: the
+    cap is held against ``spent``, which reads a searching call's summed input the
+    dearest way. An estimate; the provider's usage page is the bill."""
     expected: Decimal
     """What the plan was expected to cost when the run began."""
     prices_as_of: date
@@ -142,6 +151,12 @@ class RunReport(BaseModel):
     searches: int
     by_model: dict[str, Decimal]
     escalations: int
+    reviews: int = 0
+    """Findings a checker read against their notes."""
+    objected: int = 0
+    """Of those, the findings it objected to."""
+    revisions: int = 0
+    """Of those, the findings their judge then gave again."""
     evidence_dropped: int
     """Links judges cited that were not in their source pack."""
     effects_dropped: int
@@ -161,6 +176,18 @@ class RunReport(BaseModel):
             f"cached, {self.count(Outcome.FAILED)} failed, "
             f"{self.count(Outcome.NOT_STARTED)} not started; {self.escalations} escalated",
         ]
+        if self.likely_spent is not None and self.likely_spent < self.spent:
+            lines.insert(
+                2,
+                f"the provider's bill is likely nearer {dollars(self.likely_spent)}: the "
+                "figure above counts calls that searched at the dearest rate they could "
+                "have been billed",
+            )
+        if self.reviews:
+            lines.append(
+                f"checked against their notes: {self.reviews} findings, {self.objected} "
+                f"objected to, {self.revisions} given again"
+            )
         for model, amount in sorted(self.by_model.items()):
             lines.append(f"  {model}: {dollars(amount)}")
         for kind in StepKind:
@@ -277,6 +304,11 @@ class _Run:
         self.searches = 0
         self.failed = 0
         self.escalations = 0
+        self.saved = ZERO
+        """How much less the provider likely billed than the ledger counted."""
+        self.reviews = 0
+        self.objected = 0
+        self.revisions = 0
         self.evidence_dropped = 0
         self.effects_dropped = 0
         self.by_model: dict[str, Decimal] = {}
@@ -352,9 +384,10 @@ class _Run:
                 )
             )
             if step.kind is StepKind.JUDGE:
-                escalated = self.records.get(step.key.replace("judge/", "escalate/", 1))
-                if escalated is not None:
-                    steps.append(escalated)
+                for later in ("escalate", "review", "revise"):
+                    followed = self.records.get(step.key.replace("judge/", f"{later}/", 1))
+                    if followed is not None:
+                        steps.append(followed)
         return RunReport(
             run_id=run_id,
             season=self.plan.season,
@@ -363,6 +396,7 @@ class _Run:
             stop_reason=self.stopped or StopReason.COMPLETED,
             cap=self.ledger.cap,
             spent=self.ledger.spent,
+            likely_spent=self.ledger.spent - self.saved if self.saved else None,
             expected=expected,
             prices_as_of=self.prices.as_of,
             calls=self.calls,
@@ -370,6 +404,9 @@ class _Run:
             searches=self.searches,
             by_model=dict(self.by_model),
             escalations=self.escalations,
+            reviews=self.reviews,
+            objected=self.objected,
+            revisions=self.revisions,
             evidence_dropped=self.evidence_dropped,
             effects_dropped=self.effects_dropped,
             steps=tuple(steps),
@@ -388,6 +425,11 @@ class _Run:
             self.money_back.set()
         charged = self.ledger.spent - before
         self.by_model[step.model] = self.by_model.get(step.model, ZERO) + charged
+        self.saved += (
+            ZERO
+            if usage is None
+            else charged - min(charged, self.prices.likely_cost(step.model, usage))
+        )
         if usage is None:
             self.unknown += 1
         else:
@@ -540,10 +582,13 @@ class _Run:
         first: ParsedFinding | None
         if stored is not None and stored.fresh_for(pack.digest, self.settings.judge_version):
             self.record(step, Outcome.CACHED)
-            if not self.settings.wants_escalation(spec, stored):
-                return
-            # Judged on an earlier run that stopped before it could be escalated.
+            # Judged on an earlier run that stopped before it could be escalated, or
+            # before a checker had read it.
             first = ParsedFinding(stored.finding, evidence_dropped=0, effects_dropped=())
+            if not self.settings.wants_escalation(spec, stored):
+                if self.settings.wants_review(stored):
+                    await self.review(player, spec, pack, first, escalated=stored.escalated)
+                return
         else:
 
             def accept(reply: ModelReply) -> ParsedFinding:
@@ -565,7 +610,10 @@ class _Run:
             and spec.escalates
             and first.finding.confidence < self.settings.escalate_below
         )
-        if first is None or not unsure or self.stopped is not None:
+        if first is None or self.stopped is not None:
+            return
+        if not unsure:
+            await self.review(player, spec, pack, first, escalated=False)
             return
         again = escalate_step(player, spec, self.settings)
 
@@ -577,8 +625,64 @@ class _Run:
             return parsed
 
         prompt = self.prompts.escalate(spec, player, pack, first.finding, self.today)
-        if await self.call(again, prompt, accept_second) is not None:
+        second = await self.call(again, prompt, accept_second)
+        if second is not None:
             self.escalations += 1
+        # A second opinion that failed leaves the first finding standing, and the next
+        # run asks for the second again: it is checked then, not now.
+        if second is not None and self.stopped is None:
+            await self.review(player, spec, pack, second, escalated=True)
+
+    async def review(
+        self,
+        player: ResearchPlayer,
+        spec: CriterionSpec,
+        pack: SourcePack,
+        given: ParsedFinding,
+        *,
+        escalated: bool,
+    ) -> None:
+        """Have a checker read the finding's summary against the notes and, if it
+        objects, have whoever gave the finding give it again, once. The second
+        answer is not checked again: one round is what a finding is worth, and it
+        cannot go on for ever."""
+        if not self.settings.review:
+            return
+        season = self.plan.season
+        check = review_step(player, spec, self.settings)
+        prompt = self.prompts.review(player, pack, given.finding, self.today)
+        objections = await self.call(check, prompt, parse_review)
+        filed = self.store.finding(season, player.player_id, spec.criterion)
+        if objections is None or filed is None or filed.finding != given.finding:
+            return  # the check failed (the next run tries again), or the file changed
+        self.reviews += 1
+        checked = filed.model_copy(update={"reviewed": True, "objections": len(objections)})
+        # Filed before the second try: if that fails, the finding stands as the one
+        # objected to, and says so.
+        self.store.save_finding(season, checked)
+        if not objections or self.stopped is not None:
+            return
+        self.objected += 1
+        again = revise_step(player, spec, self.settings, escalated=escalated)
+
+        def accept(reply: ModelReply) -> ParsedFinding:
+            parsed = parse_finding(
+                reply, subject=player.player_id, spec=spec, as_of=self.today, sources=pack.sources
+            )
+            fresh = self._stored(again, parsed, pack.digest)
+            kept = {
+                "escalated": checked.escalated,
+                "first_confidence": checked.first_confidence,
+                "reviewed": True,
+                "objections": len(objections),
+                "revised": True,
+            }
+            self.store.save_finding(season, fresh.model_copy(update=kept))
+            return parsed
+
+        prompt = self.prompts.revise(spec, player, pack, given.finding, objections, self.today)
+        if await self.call(again, prompt, accept) is not None:
+            self.revisions += 1
 
     async def team(self, step: Step) -> None:
         team = step.team

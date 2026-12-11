@@ -21,6 +21,7 @@ from ontheclock.research.plan import (
     estimate,
 )
 from ontheclock.research.players import players_from_rows
+from ontheclock.research.prompts import GATHER_VERSION, JUDGE_VERSION
 from ontheclock.research.store import ResearchStore, StoredFinding, packs_digest
 from ontheclock.valuation.combine import DEFAULT_WEIGHTS
 from ontheclock.valuation.findings import Criterion, Finding
@@ -35,7 +36,7 @@ def finding(subject: str, criterion: str, digest: str, **changes: object) -> Sto
         "model": "strong",
         "judged_at": NOW,
         "pack_digest": digest,
-        "prompt_version": "2",
+        "prompt_version": JUDGE_VERSION,
     }
     return StoredFinding.model_validate({**fields, **changes})
 
@@ -179,9 +180,9 @@ def test_a_new_judge_prompt_reuses_the_packs_and_a_new_gather_prompt_does_not(
         digest = packs_digest([pack]) if spec.per_team else pack.digest
         store.save_finding(SEASON, finding("sleeper:1", spec.criterion, digest))
     assert not build_plan([one], store, settings(), TODAY).steps
-    rejudge = build_plan([one], store, settings(judge_version="3"), TODAY)
+    rejudge = build_plan([one], store, settings(judge_version="next"), TODAY)
     assert [step.kind for step in rejudge.steps] == [StepKind.TEAM] + [StepKind.JUDGE] * 6
-    regather = build_plan([one], store, settings(gather_version="3"), TODAY)
+    regather = build_plan([one], store, settings(gather_version="next"), TODAY)
     assert len(regather.steps) == 8
 
 
@@ -213,11 +214,11 @@ def test_the_estimate_adds_up_by_hand(tmp_path: Path) -> None:
     plan = build_plan([player(1, "KC"), player(2, None)], ResearchStore(tmp_path), config, TODAY)
     got = estimate(plan, PRICES, config)
     assert got.calls == {"gather": 2, "team": 1, "judge": 12}
-    gather = D(100_000) / 1_000_000 * 1 + D(8_000) / 1_000_000 * 5 + D("0.08")
-    strong = D(10_000) / 1_000_000 * 2 + D(1_500) / 1_000_000 * 10
-    light = D(10_000) / 1_000_000 * 1 + D(1_500) / 1_000_000 * 5
-    team = D(40_000) / 1_000_000 * 2 + D(1_500) / 1_000_000 * 10
-    escalation = D(11_000) / 1_000_000 * 4 + D(3_000) / 1_000_000 * 20
+    gather = D(115_000) / 1_000_000 * 1 + D(8_500) / 1_000_000 * 5 + D("0.07")
+    strong = D(7_000) / 1_000_000 * 2 + D(400) / 1_000_000 * 10
+    light = D(7_000) / 1_000_000 * 1 + D(400) / 1_000_000 * 5
+    team = D(16_000) / 1_000_000 * 2 + D(500) / 1_000_000 * 10
+    escalation = D(7_500) / 1_000_000 * 4 + D(400) / 1_000_000 * 20
     assert got.expected_by_kind == {
         "gather": 2 * gather,
         "team": team,
@@ -227,7 +228,7 @@ def test_the_estimate_adds_up_by_hand(tmp_path: Path) -> None:
     assert got.expected == sum(got.expected_by_kind.values())
     assert got.escalations[0] == pytest.approx(0.6)
     assert got.escalations[1] == 4
-    assert got.searches == (16, 32)
+    assert got.searches == (14, 32)
     gather_most = D(400_000) / 1_000_000 * 1 + D(16_000) / 1_000_000 * 5 + D("0.08")
     strong_most = D(40_000) / 1_000_000 * 2 + D(6_000) / 1_000_000 * 10
     light_most = D(40_000) / 1_000_000 * 1 + D(6_000) / 1_000_000 * 5
@@ -260,23 +261,32 @@ def test_a_plan_with_a_model_nobody_priced_cannot_be_estimated(tmp_path: Path) -
 
 def test_a_full_pass_at_list_prices_costs_what_the_arithmetic_says(tmp_path: Path) -> None:
     """150 players on 32 teams with the default settings. The expected figure is only
-    as good as the token guesses in the settings; this pins the arithmetic."""
+    as good as the token counts in the settings (measured on three players); this
+    pins the arithmetic."""
     config = ResearchSettings(season=SEASON)
     teams = [f"T{chr(65 + n // 26)}{chr(65 + n % 26)}" for n in range(32)]
     players = [player(n, teams[n % 32]) for n in range(1, 151)]
     plan = build_plan(players, ResearchStore(tmp_path), config, TODAY)
     got = estimate(plan, LIST_PRICES, config)
     assert got.calls == {"gather": 150, "team": 32, "judge": 900}
-    assert got.searches == (1200, 2400)
-    haiku_judge = D("0.001") + D("0.00075")
-    sonnet_judge = D("0.02") + D("0.015")
+    assert got.searches == (1050, 2400)
+    haiku_judge = D("0.0007") + D("0.0002")
+    sonnet_judge = D("0.014") + D("0.004")
+    # Gathering reads 115K tokens, past the 100K where the cheapest model's price
+    # goes up five times, for all of the call.
     assert got.expected_by_kind == {
-        "gather": 150 * (D("0.01") + D("0.004") + D("0.08")),
-        "team": 32 * (D("0.08") + D("0.015")),
+        "gather": 150 * (D("0.0575") + D("0.02125") + D("0.07")),
+        "team": 32 * (D("0.032") + D("0.005")),
         "judge": 150 * (4 * sonnet_judge + 2 * haiku_judge),
-        "escalate": 300 * D("0.15") * (D("0.044") + D("0.06")),
+        "escalate": 300 * D("0.15") * (D("0.03") + D("0.008")),
+        # Every player finding is read by a checker (the cheapest model), and three
+        # in ten are expected to be given again by their judge.
+        "review": 900 * (D("0.0007") + D("0.00015")),
+        "revise": 150 * D("0.3") * (4 * sonnet_judge + 2 * haiku_judge),
     }
-    assert got.expected == D("43.345")
+    assert got.reviews == 900
+    assert got.revisions == pytest.approx(270.0)
+    assert got.expected == D("40.3625")
     assert got.ceiling > 5 * got.expected
 
 
@@ -439,7 +449,5 @@ def test_the_settings_start_at_the_prompts_own_versions() -> None:
     # The server reads findings with the default settings and a run files them under
     # the prompts' versions: if one moved without the other, the server would call
     # every finding stale, or none.
-    from ontheclock.research.prompts import GATHER_VERSION, JUDGE_VERSION
-
     defaults = ResearchSettings(season=SEASON)
     assert (defaults.gather_version, defaults.judge_version) == (GATHER_VERSION, JUDGE_VERSION)

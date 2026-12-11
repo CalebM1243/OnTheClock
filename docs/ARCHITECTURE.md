@@ -755,19 +755,33 @@ the account of whoever runs it.
   tight ends only (kickers and defenses are not researched).
 
 `ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
-prints the plan and its price and calls nothing. At the 2026-12-11 list prices and the
-design's token guesses, a full pass of 150 players on 32 teams is **about $43
-expected** (gathering $14.10, team outlooks $3.04, judges $21.53, escalations $4.68),
-with a ceiling of $543 if every call ran to its limits twice. The design's own figure
-was about $33; the difference is in the guesses, not in anything measured. **These are
-still estimates.** One small paid run has been made (2026-12-11: 3 players, 25 calls,
-all answered): it cost $0.47 where the plan expected $1.09, which would put a full
-pass nearer $20 to $25 if the rest of the board costs the same per player. That is
-three players, and that run's report did not yet record tokens per step, so the
-guesses in the plan have not been changed; the next run's report has the numbers to
-change them from. The gathering figure is the least certain: it assumes 100K input
-tokens per player, which sits right at the point where the cheapest model's price
-goes up five times. The batch discount (50%) is not
+prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
+full pass of 150 players on 32 teams is counted at **about $40** (gathering $22.31,
+team outlooks $1.18, judges $11.07, escalations $1.71, checks $0.77, findings given
+again $3.32), with a ceiling of about $893 if every call ran to its limits
+twice, and **the provider is likely to bill about $31 of it**. The token counts are
+no longer the design's guesses: they were measured on the second paid run
+(2026-12-11, three players, 25 calls), which recorded tokens per step. Judges turned
+out far cheaper than guessed (about 6K tokens in and 350 out, against 10K and 1,500)
+and gathering dearer. **Three players are a thin measure, and both figures are
+estimates still.**
+
+**Two figures, and why.** A gathering call reads what each of its searches returns,
+and the usage it reports is the sum over those reads: 80K to 155K tokens over 5 to 7
+searches. The cheapest model's price goes up five times for a prompt over 100K
+tokens. The ledger cannot tell from a sum whether any single read was over the line,
+so it charges the higher rate whenever the sum is (`ModelPrice.tokens`): that can
+overstate the cost and never understates it, and the cap is held against it. The
+provider does not bill that way. On the day both paid runs were made, its usage page
+showed $0.99 where the two reports came to $1.13, and the $0.14 between them is
+exactly the higher rate on the two calls that passed 100K. So beside what the ledger
+counts, the plan and the run's report say what the provider is likely to bill
+(`PriceList.likely_cost`, `CostEstimate.likely`, `RunReport.likely_spent`): a
+searching call pays the higher rate there only if its largest read was probably over
+the line, taking the last read as twice the average. That is an estimate checked
+against one day's bill, so nothing is capped by it. The practical effect: a run
+stops when the dear count reaches the cap, so a cap has to be set against the first
+figure, and the bill comes in under it. The batch discount (50%) is not
 used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
@@ -1002,10 +1016,94 @@ findings themselves had faults, and the prompts are at version 2 because of them
   its scheme. A weak scheme finding is still not sent to the stronger model; only
   usage and injury are (unchanged, by the design).
 
-Whether version 2 cures these is not known until a paid run uses it. Still not
-verified: real token counts per call (the next run records them); how often a
-low-effort judge is cut off at its output limit on a larger board; what a gathering
-call's input really comes to.
+**What the second paid run showed (the same three players, version 2), and what
+changed for it.** The injury was counted once, no summary was cut, the packs' links
+were the ones cited and the team notes were fuller. What was left is why the prompts
+are at version 3:
+
+* *Judges adjusted a consensus they could not see.* The player drafted first was
+  given 6% more points for a strong season. A judge is now shown where the player is
+  drafted (overall and at his position, among the players researched) and the points
+  projected for him, and is told that this line already expects a top pick to be
+  excellent (`ResearchPlayer.drafted`, `position_drafted`, `projected_points`, filled
+  by `players_from_rows`). The gatherer is not shown it. The points on that line
+  are always PPR points, and it says so, while the drafted place follows the list
+  the run was planned on (`--adp`).
+* *Numbers lost the words that say what they count.* "11 of 14 targets" became "11
+  targets"; 19 touchdowns of every kind were set against 13 rushing ones. The rule is
+  now to copy a number with what it counts and to compare two only when the notes say
+  they count the same thing over the same span.
+* *A judge counted games* (played and left), wrongly. Judges are told not to.
+* *One age was read two ways* (24: "early prime" for one running back, "where running
+  backs begin to fade" for another). The age question now carries ranges per
+  position, and a player inside his position's prime gets no adjustment for age.
+  The ranges are common knowledge put in round numbers, not something fitted.
+* *Notes differed in kind from run to run.* One set had no season totals. The
+  gatherer now opens with last season's totals and this season's so far, and keeps
+  single games to the last two.
+
+Prompts cannot make a model read correctly; they can only take away reasons to read
+wrongly. So every finding about a player is also **checked against its notes**
+(`ResearchSettings.review`, on unless turned off):
+
+* After a finding is settled (judged, and given a second opinion if the judge was
+  unsure), the cheapest model is shown the finding's summary and the notes, and asked
+  one thing: which statements of fact in the summary do the notes not support? It is
+  told what counts (a number without what it counts, two numbers compared that count
+  different things, a count the judge worked out, a disputed report stated as fact,
+  anything not in the notes) and what does not (the judge's opinion and numbers, a
+  true statement that is not in the notes is still unsupported). Its reply is a list,
+  empty when the summary stands (`parse_review`: at most five objections, each one
+  printable line).
+* With objections, whoever gave the finding gives it again, once, with the
+  objections listed as pointers into the notes and nothing more (`prompts.revise`).
+  The second answer replaces the first and is not checked again: a finding gets one
+  round, so the cost is bounded and nothing loops.
+* The stored finding says what happened: `reviewed`, `objections` (how many) and
+  `revised`. If the second try fails, the finding objected to is kept but is *in
+  dispute* (objections above zero, not revised; `StoredFinding.disputed`): its
+  numbers may rest on a misread fact, so nothing applies it. The server leaves it
+  out of advice and counts it (`research.leftOutAsDisputed`), `research check`
+  leaves it out and says how many, and each later run checks it once more and asks
+  for the second answer again (one try a run, so nothing loops). If the check itself
+  fails, the finding is left unchecked and the next run makes only the check. A
+  stored finding that needs only its check is planned as a judge step marked
+  `check_only`: the estimate expects no judge call for it, while the ceiling still
+  allows one.
+* A team's outlook is not checked (it is judged from several players' notes; the
+  check would read them all again). The check does not see the consensus line, the
+  player's projection or the finding's numbers: it compares words with words.
+
+Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
+targets". The checker returns that sentence with what the notes say; the judge is
+asked again, corrects it to "11 catches on 14 targets", and lowers the points it had
+given if they rested on the wrong reading.
+
+It costs about one cent a player to check (six short calls to the cheapest model)
+and, at a guessed three findings in ten objected to, about two cents a player to give
+them again. Whether a cheap model catches the misreadings a careful reader does is
+not known until a paid run uses it; the report counts findings checked, objected to
+and given again.
+
+**Noise is not measured yet.** Between the two runs one player's role finding went
+from 3% fewer points to 6% more, with new notes and new prompts at once, so nobody
+can say which caused it. `ontheclock research compare --season <year> --dir <a>
+--other <b>` (`compare.py`) puts two research folders side by side: findings in
+both, how many differ in each number, the mean and the largest difference, and each
+difference by player. An effect left out counts as no change (17 games, 0%). To
+measure the judges alone, copy a finished run's `packs` folder into an empty folder
+and run again with that folder: the notes are reused, only judges are paid for
+(under 10 cents a player in the second run), and what `compare` then shows is noise. A prompt change
+has to move findings by more than that to be called an improvement.
+
+Both paid runs were made in December for a season being played, which research is
+not for: the notes were mostly about the last game and the next one. A fair trial is
+a season that has not begun.
+
+Still not verified: what share of findings the checker objects to, and whether its
+objections are right; how
+often a low-effort judge is cut off at its output limit on a larger board; a team's
+call with several players' notes.
 
 The server applies findings to its advice only through this check (see "Serving
 advice"). Not built yet: deeper research between picks during a draft.
