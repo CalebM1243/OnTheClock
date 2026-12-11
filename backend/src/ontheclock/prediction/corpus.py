@@ -11,7 +11,8 @@ drafts* appear only as salted hashes (:class:`UserHasher`). Draft ids are hashed
 because a public ``/draft/<id>`` lookup returns its managers' account ids. Hashes are
 stable within one corpus (so a manager's drafts can be linked when testing cross-league
 profiles) but can't be reversed or matched against the platform without the salt.
-Start times are kept only to the month.
+Start times are kept only to the ISO week (the day and hour would help single out a
+draft; the week is enough to order drafts in time).
 """
 
 from __future__ import annotations
@@ -69,6 +70,9 @@ class CorpusDraft(CorpusModel):
     season: str
     start_month: str | None = None
     """``YYYY-MM`` the draft started."""
+    start_week: str | None = Field(default=None, pattern=r"^\d{4}-W\d{2}$")
+    """ISO week the draft started, e.g. ``2026-W33`` (sorts in time order). ADP for a
+    draft is built from drafts of earlier weeks only."""
     draft_type: DraftType
     league_kind: LeagueKind
     teams: int = Field(ge=2)

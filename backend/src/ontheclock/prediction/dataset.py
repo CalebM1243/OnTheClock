@@ -5,7 +5,7 @@
   default).
 * **ADP half vs model half**: each draft is assigned by a hash of its id to one of two
   disjoint sets. ADP comes only from the ADP half (and there only from drafts without
-  kept players, up to the month of the draft it is used for); models are fitted and
+  kept players, held in weeks before the draft it is used for); models are fitted and
   tested only on the model half, so a test draft never contributes to the ADP it is
   scored with.
 * **Train vs test seasons**: models are fitted on earlier seasons and tested on a later
@@ -71,25 +71,27 @@ def is_adp_draft(draft: CorpusDraft, share: float) -> bool:
 
 @dataclass
 class AdpBook:
-    """ADP tables per season and scoring bucket, as they stood in each month.
+    """ADP tables per season and scoring bucket, as they stood week by week.
 
-    A draft held in August must not be scored with an ADP that already knows what
-    September drafts did (injuries, depth-chart news), so a draft with a known start
-    month gets the table built from drafts up to and including that month:
+    A draft must not be scored with an ADP that already knows what later drafts did
+    (injuries, depth-chart news), and live we only ever know the drafts that are over.
+    So a draft with a known start week gets the table built from the ADP drafts of
+    **earlier weeks** of its season:
 
-    1. its season and scoring bucket as of its month (``2026/ppr@2026-08``);
-    2. else its season as of its month, all scoring formats pooled (``2026@2026-08``);
+    1. its season and scoring bucket through the week before (``2026/ppr@2026-W32`` for
+       a draft in week 33, or an earlier week if week 32 had no ADP drafts);
+    2. else its season through an earlier week, all scoring formats pooled
+       (``2026@2026-W32``);
     3. else nothing: the draft is left out rather than scored with later information.
 
     Drafts with kept players are not used for ADP at all (they are still fitted and
     tested on): with the best players off the board, everyone else goes earlier than
     they would in a full draft, which would pull the whole table forward.
 
-    A draft with no start month (some sources don't have one) uses the whole-season
-    tables (``2026/ppr``, then ``2026``), which also count the ADP drafts that have no
-    month. Every table needs at least ``min_adp_drafts`` drafts. The same month still
-    includes drafts held a few days later; the corpus keeps start times only to the
-    month.
+    The whole-season tables (``2026/ppr``, then ``2026``) hold everything, dated or
+    not. They are what a live draft uses, and what a corpus draft with no start week
+    falls back to (which lets it see later drafts; the pipeline reports how many).
+    Every table needs at least ``min_adp_drafts`` drafts.
     """
 
     tables: dict[str, AdpTable] = field(default_factory=dict)
@@ -97,63 +99,70 @@ class AdpBook:
     """Drafts :meth:`build` left out because they had kept players (not saved)."""
 
     @staticmethod
-    def key(season: str, bucket: str | None = None, month: str | None = None) -> str:
+    def key(season: str, bucket: str | None = None, week: str | None = None) -> str:
+        """``week`` is the last week included ("through week ...")."""
         base = season if bucket is None else f"{season}/{bucket}"
-        return base if month is None else f"{base}@{month}"
+        return base if week is None else f"{base}@{week}"
 
     @classmethod
     def build(cls, drafts: Iterable[CorpusDraft], config: DatasetConfig) -> AdpBook:
-        # One accumulator per (season, bucket or all, month or unknown).
-        monthly: dict[tuple[str, str | None], dict[str | None, AdpAccumulator]] = {}
+        # One accumulator per (season, bucket or all, week or unknown).
+        weekly: dict[tuple[str, str | None], dict[str | None, AdpAccumulator]] = {}
         skipped = 0
         for draft in drafts:
             if any(pick.is_keeper for pick in draft.picks):
                 skipped += 1
                 continue
             for bucket in (draft.scoring_bucket, None):
-                by_month = monthly.setdefault((draft.season, bucket), {})
-                by_month.setdefault(draft.start_month, AdpAccumulator()).add(draft)
+                by_week = weekly.setdefault((draft.season, bucket), {})
+                by_week.setdefault(draft.start_week, AdpAccumulator()).add(draft)
         book = cls(keeper_drafts_skipped=skipped)
-        for (season, bucket), by_month in monthly.items():
-            whole = AdpAccumulator(cls.key(season, bucket))
+        for (season, bucket), by_week in weekly.items():
             running = AdpAccumulator()
-            for month in sorted(m for m in by_month if m is not None):
-                running.absorb(by_month[month])
-                whole.absorb(by_month[month])
+            for week in sorted(w for w in by_week if w is not None):
+                running.absorb(by_week[week])
                 if running.drafts >= config.min_adp_drafts:
-                    running.key = cls.key(season, bucket, month)
+                    running.key = cls.key(season, bucket, week)
                     book.tables[running.key] = running.table(min_share=config.min_adp_share)
-            if None in by_month:
-                whole.absorb(by_month[None])
-            if whole.drafts >= config.min_adp_drafts:
-                book.tables[whole.key] = whole.table(min_share=config.min_adp_share)
+            if None in by_week:
+                running.absorb(by_week[None])
+            if running.drafts >= config.min_adp_drafts:
+                running.key = cls.key(season, bucket)
+                book.tables[running.key] = running.table(min_share=config.min_adp_share)
         return book
 
-    def to_dict(self) -> dict[str, Any]:
-        return {key: table.model_dump(mode="json") for key, table in self.tables.items()}
+    def to_dict(self, *, history: bool = True) -> dict[str, Any]:
+        """``history=False`` keeps only the whole-season tables, which is all a live
+        draft needs (the week-by-week ones are for fitting and testing)."""
+        return {
+            key: table.model_dump(mode="json")
+            for key, table in self.tables.items()
+            if history or "@" not in key
+        }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> AdpBook:
         return cls({key: AdpTable.model_validate(value) for key, value in data.items()})
 
     def table_for(self, draft: CorpusDraft) -> AdpTable | None:
-        return self.lookup(draft.season, draft.scoring_bucket, draft.start_month)
+        return self.lookup(draft.season, draft.scoring_bucket, draft.start_week)
 
-    def lookup(self, season: str, bucket: str, month: str | None) -> AdpTable | None:
-        """The table for a draft of ``season`` and ``bucket`` held in ``month``."""
-        if month is None:
-            keys = [self.key(season, bucket), self.key(season)]
-        else:
-            # The latest month on record at or before ``month`` (a month with no ADP
-            # drafts of its own still has everything that came before it).
-            keys = []
-            for base in (self.key(season, bucket), self.key(season)):
-                prefix = f"{base}@"
-                months = [k[len(prefix) :] for k in self.tables if k.startswith(prefix)]
-                earlier = [m for m in months if m <= month]
-                if earlier:
-                    keys.append(f"{prefix}{max(earlier)}")
-        return next((self.tables[k] for k in keys if k in self.tables), None)
+    def lookup(self, season: str, bucket: str, week: str | None = None) -> AdpTable | None:
+        """The table for a draft of ``season`` and ``bucket`` held in ``week``: what was
+        known before that week. With no week, everything known about the season."""
+        bases = (self.key(season, bucket), self.key(season))
+        if week is None:
+            return next((self.tables[b] for b in bases if b in self.tables), None)
+        for base in bases:
+            prefix = f"{base}@"
+            earlier = [
+                key[len(prefix) :]
+                for key in self.tables
+                if key.startswith(prefix) and key[len(prefix) :] < week
+            ]
+            if earlier:
+                return self.tables[f"{prefix}{max(earlier)}"]
+        return None
 
 
 def spec_for(draft: CorpusDraft) -> DraftSpec:

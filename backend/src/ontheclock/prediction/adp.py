@@ -12,8 +12,8 @@ neither a pick nor a "went undrafted").
 
 ADP is computed separately per season and scoring bucket (``ppr``, ``half``, ``std``,
 ``-sf`` for superflex), from a different set of drafts than the ones the models are
-fitted or tested on, and only from drafts held up to the month of the draft it is used
-for (see :class:`ontheclock.prediction.dataset.AdpBook`).
+fitted or tested on, and only from drafts held in weeks before the draft it is used for
+(see :class:`ontheclock.prediction.dataset.AdpBook`).
 """
 
 from __future__ import annotations

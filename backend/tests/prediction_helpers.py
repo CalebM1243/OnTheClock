@@ -53,7 +53,7 @@ def make_draft(
     keepers: frozenset[int] = frozenset(),
     roster_slots: dict[RosterSlot, int] | None = None,
     ppr: float = 1.0,
-    start_month: str | None = None,
+    start_week: str | None = None,
 ) -> CorpusDraft:
     """A draft whose pick ``n`` takes ``players[n - 1]`` (snake order by default)."""
     picks = []
@@ -77,7 +77,7 @@ def make_draft(
         draft_hash=draft_hash,
         league_hash=None if league_kind is LeagueKind.MOCK else f"league-{draft_hash}",
         season=season,
-        start_month=start_month,
+        start_week=start_week,
         draft_type=draft_type,
         league_kind=league_kind,
         teams=teams,

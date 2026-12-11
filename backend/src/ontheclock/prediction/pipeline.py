@@ -111,7 +111,7 @@ class PipelineResult:
         out_dir.mkdir(parents=True, exist_ok=True)
         for name, model in self.models.items():
             save_model(model, out_dir / f"{name}.json")
-        (out_dir / "adp.json").write_text(json.dumps(self.adp.to_dict()))
+        (out_dir / "adp.json").write_text(json.dumps(self.adp.to_dict(history=False)))
         summary = {
             "info": self.info,
             "scores": {name: score.to_dict() for name, score in self.scores.items()},
@@ -131,7 +131,7 @@ def _adp_hint(left_out: int, ds: DatasetConfig) -> str:
         return ""
     return (
         f"; {left_out} left out because fewer than {ds.min_adp_drafts} ADP drafts "
-        "existed by their month (see --min-adp-drafts)"
+        "existed before their week (see --min-adp-drafts)"
     )
 
 
@@ -205,7 +205,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             continue
         roles[role] += 1
         if not _has_adp(draft, book):
-            # Too few ADP drafts by this draft's month (or for its season).
+            # Too few ADP drafts before this draft's week (or for its season).
             without_adp[role] += 1
             continue
         bucket = candidates[role]
@@ -291,16 +291,23 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "test_season": split.test_season,
         "split": "same season, by draft id hash" if split.by_hash else "earlier seasons",
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
-        "adp_tables": {key: table.drafts for key, table in sorted(book.tables.items())},
+        "adp_tables": {
+            key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
+        },
+        "adp_weekly_tables": sum("@" in key for key in book.tables),
         "train_drafts_available": roles["train"],
         "test_drafts_available": roles["test"],
         "train_drafts": len(train_prep),
         "test_drafts": len(test_prep),
         "drafts_without_adp": {"train": without_adp["train"], "test": without_adp["test"]},
         "adp": (
-            "per season and scoring format, from drafts without keepers held up to "
-            "each draft's own month"
+            "per season and scoring format, from drafts without keepers held in "
+            "weeks before each draft's own week"
         ),
+        "undated_drafts_using_whole_season_adp": {
+            "train": sum(d.start_week is None for d, _, _ in train_prep),
+            "test": sum(d.start_week is None for d, _, _ in test_prep),
+        },
         "adp_drafts_skipped_for_keepers": book.keeper_drafts_skipped,
         "train_examples": examples.n,
         "choice_set": examples.choice_set,

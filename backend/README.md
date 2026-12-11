@@ -76,7 +76,9 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
   row, or when it runs out of users. Ctrl-C (or even a crash) is safe: every finished
   draft is already saved, each run writes its own shard file in `--out`, and running the
-  same command again resumes and skips drafts it has.
+  same command again resumes and skips drafts it has. Because of that, a corpus crawled
+  with an older version is never refreshed: after an upgrade that adds a field (such as
+  the draft's week), crawl into a new, empty directory.
 * Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
   leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
 * Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted
@@ -98,9 +100,11 @@ uv run ontheclock predict demo                             # same pipeline, made
 
 1. Splits the usable drafts in two by a hash of the draft id. One half only produces ADP;
    the models are fitted and tested on the other half, so no draft is scored with an ADP
-   it contributed to. Each draft gets the ADP as it stood in its own month, from at
-   least `--min-adp-drafts` drafts (default 30); drafts held before that many exist are
-   left out, and the report says how many (`drafts_without_adp`). Drafts with keepers
+   it contributed to. Each draft gets the ADP as it stood before its own week, from at
+   least `--min-adp-drafts` drafts (default 30) of earlier weeks; drafts held before
+   that many exist are left out, and the report says how many (`drafts_without_adp`).
+   A corpus crawled before draft weeks were recorded has no dates, falls back to
+   whole-season ADP, and is flagged in `stats` and in the report. Drafts with keepers
    give no ADP but are fitted and tested on, with the kept players off the board from
    the first pick.
 2. Holds out the latest season (or 20% of the drafts if there is only one season).

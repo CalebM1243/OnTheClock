@@ -78,7 +78,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         "--min-adp-drafts",
         type=_positive,
         default=DatasetConfig().min_adp_drafts,
-        help="drafts an ADP table needs; a draft with no table by its month is left out",
+        help="drafts an ADP table needs; a draft with no table before its week is left out",
     )
     _add_pipeline_options(train)
 
@@ -118,7 +118,7 @@ def _require_corpus(path: Path) -> None:
 def _stats(path: Path) -> None:
     _require_corpus(path)
     config = DatasetConfig()
-    total = usable = adp_half = 0
+    total = usable = adp_half = dated = 0
     by: dict[str, Counter[str]] = {
         "season": Counter(),
         "draft type": Counter(),
@@ -138,6 +138,7 @@ def _stats(path: Path) -> None:
             usable += 1
             usable_by_season[draft.season] += 1
             adp_half += is_adp_draft(draft, config.adp_share)
+            dated += draft.start_week is not None
     print(f"{total} drafts in {len(shard_files(path))} shard(s)")
     for label, counter in by.items():
         parts = ", ".join(f"{key}: {n}" for key, n in sorted(counter.items()))
@@ -149,6 +150,10 @@ def _stats(path: Path) -> None:
     )
     parts = ", ".join(f"{key}: {n}" for key, n in sorted(usable_by_season.items()))
     print(f"  usable by season: {parts or 'none'}")
+    print(
+        f"  usable with a start week: {dated} of {usable} "
+        "(the rest are scored with whole-season ADP, which knows later drafts)"
+    )
 
 
 def run(args: argparse.Namespace) -> int:

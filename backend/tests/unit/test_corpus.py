@@ -167,6 +167,40 @@ class TestHasher:
 
 
 class TestSleeperConversion:
+    @pytest.mark.parametrize(
+        ("start_time", "month", "week"),
+        [
+            (None, None, None),
+            (0, None, None),
+            (1786000000000, "2026-08", "2026-W32"),
+            (1798761600000, "2027-01", "2026-W53"),  # 1 Jan 2027 is in ISO week 53 of 2026
+            (1757289600000, "2025-09", "2025-W37"),  # Monday 8 Sep 2025, 00:00 UTC
+            (1757289599000, "2025-09", "2025-W36"),  # one second earlier: Sunday
+            (1786000000, None, None),  # seconds, not milliseconds: reads as 1970
+            (1880000000000, None, None),  # 2029: not this season or its neighbours
+            (10**19, None, None),  # nonsense
+        ],
+    )
+    def test_start_time_is_kept_as_a_month_and_an_iso_week(
+        self, start_time: int | None, month: str | None, week: str | None
+    ) -> None:
+        users = [user_id(n) for n in range(1, 5)]
+        season = month[:4] if month else "2026"
+        raw = draft_json("D", users, league_id="L9") | {"start_time": start_time, "season": season}
+        picks = [SleeperPick.model_validate(p) for p in picks_json("D", users)]
+        draft = SleeperDraft.model_validate(raw)
+        corpus = to_corpus_draft(draft, picks, league=None, hasher=HASH)
+        assert (corpus.start_month, corpus.start_week) == (month, week)
+        assert CorpusDraft.model_validate(corpus.model_dump(mode="json")) == corpus
+
+    def test_a_malformed_week_is_refused(self) -> None:
+        users = [user_id(n) for n in range(1, 5)]
+        draft = SleeperDraft.model_validate(draft_json("D", users, league_id="L9"))
+        picks = [SleeperPick.model_validate(p) for p in picks_json("D", users)]
+        data = to_corpus_draft(draft, picks, league=None, hasher=HASH).model_dump(mode="json")
+        with pytest.raises(ValueError, match="start_week"):
+            CorpusDraft.model_validate(data | {"start_week": "2026-8"})
+
     def test_league_draft(self) -> None:
         users = [user_id(n) for n in range(1, 5)]
         draft = SleeperDraft.model_validate(draft_json("D", users, league_id="L9"))
@@ -179,6 +213,7 @@ class TestSleeperConversion:
         assert corpus.league_hash == HASH("L9")
         assert corpus.draft_hash == HASH("D")
         assert corpus.start_month == "2026-08"
+        assert corpus.start_week == "2026-W32"  # 6 August 2026, a Thursday
         assert corpus.team_managers == {i + 1: HASH(u) for i, u in enumerate(users)}
         assert [p.team for p in corpus.picks] == [1, 2, 3, 4, 4, 3, 2, 1]
         assert corpus.picks[2].position is Position.QB

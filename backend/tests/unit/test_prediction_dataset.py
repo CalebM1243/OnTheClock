@@ -76,8 +76,8 @@ def test_adp_book_groups_by_season_and_scoring_with_a_fallback() -> None:
     assert AdpBook.from_dict(book.to_dict()).tables == book.tables
 
 
-def _month_drafts(
-    month: str | None, count: int, *, reverse: bool = False, ppr: float = 1.0
+def _week_drafts(
+    week: str | None, count: int, *, reverse: bool = False, ppr: float = 1.0
 ) -> list[CorpusDraft]:
     players = PLAYERS[::-1] if reverse else PLAYERS
     return [
@@ -85,111 +85,127 @@ def _month_drafts(
             players,
             teams=8,
             rounds=2,
-            draft_hash=f"{month}-{ppr}-{reverse}-{i}",
+            draft_hash=f"{week}-{ppr}-{reverse}-{i}",
             ppr=ppr,
-            start_month=month,
+            start_week=week,
         )
         for i in range(count)
     ]
 
 
-def test_adp_for_a_draft_only_knows_drafts_up_to_its_month() -> None:
-    """July drafts take p0 first; from August on everyone takes p15 first. A July draft
-    must be scored with July's ADP, not with what August and September did later."""
-    july = _month_drafts("2026-07", 3)
-    august = _month_drafts("2026-08", 3, reverse=True)
-    september = _month_drafts("2026-09", 3, reverse=True)
-    book = AdpBook.build([*september, *july, *august], DatasetConfig(min_adp_drafts=3))
+def _one(week: str | None, *, ppr: float = 1.0) -> CorpusDraft:
+    return _week_drafts(week, 1, ppr=ppr)[0]
+
+
+def test_adp_for_a_draft_only_knows_drafts_of_earlier_weeks() -> None:
+    """Week 31 drafts take p0 first; from week 32 on everyone takes p15 first. A draft
+    is scored with what was known before its own week, never with its own week or
+    anything later."""
+    w31 = _week_drafts("2026-W31", 3)
+    w32 = _week_drafts("2026-W32", 3, reverse=True)
+    w33 = _week_drafts("2026-W33", 3, reverse=True)
+    book = AdpBook.build([*w33, *w31, *w32], DatasetConfig(min_adp_drafts=3))
     assert set(book.tables) == {
-        "2026/ppr@2026-07",
-        "2026/ppr@2026-08",
-        "2026/ppr@2026-09",
-        "2026@2026-07",
-        "2026@2026-08",
-        "2026@2026-09",
+        "2026/ppr@2026-W31",
+        "2026/ppr@2026-W32",
+        "2026/ppr@2026-W33",
+        "2026@2026-W31",
+        "2026@2026-W32",
+        "2026@2026-W33",
         "2026/ppr",
         "2026",
     }
-    as_of = {m: book.table_for(_month_drafts(f"2026-{m}", 1)[0]) for m in ("07", "08", "09")}
-    assert [t.drafts for t in as_of.values() if t] == [3, 6, 9]
-    assert as_of["07"] is book.tables["2026/ppr@2026-07"]
+    assert book.table_for(_one("2026-W31")) is None  # nothing was known before week 31
+    before = {w: book.table_for(_one(f"2026-W{w}")) for w in (32, 33, 34)}
+    assert before[32] is book.tables["2026/ppr@2026-W31"]
+    assert before[33] is book.tables["2026/ppr@2026-W32"]
+    assert before[34] is book.tables["2026/ppr@2026-W33"]
+    assert [t.drafts for t in before.values() if t] == [3, 6, 9]
 
     def adp_of_p0(table: AdpTable | None) -> float:
         assert table is not None
         return next(e.adp for e in table.entries if e.player_id == "p0")
 
     # 12-team units: pick 1 of an 8-team draft is 1.5, pick 16 is 24.
-    assert adp_of_p0(as_of["07"]) == 1.5
-    assert adp_of_p0(as_of["08"]) == pytest.approx((1.5 + 24) / 2)
-    assert adp_of_p0(as_of["09"]) == pytest.approx((1.5 + 2 * 24) / 3)
-    assert book.tables["2026/ppr"].entries == book.tables["2026/ppr@2026-09"].entries
+    assert adp_of_p0(before[32]) == 1.5
+    assert adp_of_p0(before[33]) == pytest.approx((1.5 + 24) / 2)
+    assert adp_of_p0(before[34]) == pytest.approx((1.5 + 2 * 24) / 3)
+    assert book.tables["2026/ppr"].entries == book.tables["2026/ppr@2026-W33"].entries
 
 
-def test_adp_lookup_by_month_uses_the_latest_earlier_table_or_nothing() -> None:
-    drafts = [*_month_drafts("2026-07", 3), *_month_drafts("2026-09", 3)]
+def test_adp_lookup_by_week_uses_the_latest_earlier_table_or_nothing() -> None:
+    drafts = [*_week_drafts("2026-W31", 3), *_week_drafts("2026-W35", 3)]
     book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
-    assert book.lookup("2026", "ppr", "2026-06") is None  # before any ADP draft
-    assert book.lookup("2026", "ppr", "2026-07") is book.tables["2026/ppr@2026-07"]
-    assert book.lookup("2026", "ppr", "2026-08") is book.tables["2026/ppr@2026-07"]
-    assert book.lookup("2026", "ppr", "2026-12") is book.tables["2026/ppr@2026-09"]
-    assert book.lookup("2027", "ppr", "2027-08") is None  # another season
-    # No month known: the whole season.
-    assert book.lookup("2026", "ppr", None) is book.tables["2026/ppr"]
-    assert book.lookup("2026", "std", None) is book.tables["2026"]
-    assert book.lookup("2025", "ppr", None) is None
+    assert book.lookup("2026", "ppr", "2026-W30") is None  # before any ADP draft
+    assert book.lookup("2026", "ppr", "2026-W31") is None  # its own week does not count
+    assert book.lookup("2026", "ppr", "2026-W32") is book.tables["2026/ppr@2026-W31"]
+    assert book.lookup("2026", "ppr", "2026-W35") is book.tables["2026/ppr@2026-W31"]
+    assert book.lookup("2026", "ppr", "2026-W36") is book.tables["2026/ppr@2026-W35"]
+    assert book.lookup("2026", "ppr", "2027-W01") is book.tables["2026/ppr@2026-W35"]
+    assert book.lookup("2027", "ppr", "2027-W33") is None  # another season
+    # No week given (a live draft, or an undated one): the whole season.
+    assert book.lookup("2026", "ppr") is book.tables["2026/ppr"]
+    assert book.lookup("2026", "std") is book.tables["2026"]
+    assert book.lookup("2025", "ppr") is None
 
 
-def test_adp_by_month_needs_enough_drafts_so_far() -> None:
-    drafts = [*_month_drafts("2026-07", 2), *_month_drafts("2026-08", 2)]
+def test_adp_by_week_needs_enough_drafts_so_far() -> None:
+    drafts = [*_week_drafts("2026-W31", 2), *_week_drafts("2026-W32", 2)]
     book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
-    assert set(book.tables) == {"2026/ppr@2026-08", "2026@2026-08", "2026/ppr", "2026"}
-    assert book.tables["2026/ppr@2026-08"].drafts == 4  # July counts from August on
-    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None  # left out, not leaked
-    august = book.table_for(_month_drafts("2026-08", 1)[0])
-    assert august is book.tables["2026/ppr@2026-08"]
+    assert set(book.tables) == {"2026/ppr@2026-W32", "2026@2026-W32", "2026/ppr", "2026"}
+    assert book.tables["2026/ppr@2026-W32"].drafts == 4  # week 31 counts from week 32 on
+    assert book.table_for(_one("2026-W32")) is None  # only 2 drafts before week 32
+    assert book.table_for(_one("2026-W33")) is book.tables["2026/ppr@2026-W32"]
 
 
-def test_a_small_scoring_format_uses_the_seasons_table_as_of_the_same_month() -> None:
+def test_a_small_scoring_format_uses_the_seasons_table_of_the_same_weeks() -> None:
     drafts = [
-        *_month_drafts("2026-07", 3),
-        *_month_drafts("2026-08", 1, ppr=0.0),
-        *_month_drafts("2026-09", 3, ppr=0.0),
+        *_week_drafts("2026-W31", 3),
+        *_week_drafts("2026-W32", 1, ppr=0.0),
+        *_week_drafts("2026-W33", 3, ppr=0.0),
     ]
     book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
-    standard_august = _month_drafts("2026-08", 1, ppr=0.0)[0]
-    standard_september = _month_drafts("2026-09", 1, ppr=0.0)[0]
-    assert book.table_for(standard_august) is book.tables["2026@2026-08"]
-    assert book.tables["2026@2026-08"].drafts == 4
-    assert book.table_for(standard_september) is book.tables["2026/std@2026-09"]
-    assert book.tables["2026/std@2026-09"].drafts == 4
+    assert book.table_for(_one("2026-W33", ppr=0.0)) is book.tables["2026@2026-W32"]
+    assert book.tables["2026@2026-W32"].drafts == 4
+    assert book.table_for(_one("2026-W34", ppr=0.0)) is book.tables["2026/std@2026-W33"]
+    assert book.tables["2026/std@2026-W33"].drafts == 4
 
 
-def test_drafts_without_a_month_only_count_in_whole_season_tables() -> None:
-    drafts = [*_month_drafts(None, 3), *_month_drafts("2026-08", 3, reverse=True)]
+def test_undated_drafts_only_count_in_and_only_use_whole_season_tables() -> None:
+    drafts = [*_week_drafts(None, 3), *_week_drafts("2026-W32", 3, reverse=True)]
     book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
     assert book.tables["2026/ppr"].drafts == 6
-    assert book.tables["2026/ppr@2026-08"].drafts == 3
-    assert book.table_for(_month_drafts(None, 1)[0]) is book.tables["2026/ppr"]
-    assert book.table_for(_month_drafts("2026-08", 1)[0]) is book.tables["2026/ppr@2026-08"]
+    assert book.tables["2026/ppr@2026-W32"].drafts == 3
+    assert book.table_for(_one(None)) is book.tables["2026/ppr"]
+    assert book.table_for(_one("2026-W33")) is book.tables["2026/ppr@2026-W32"]
     # A dated draft never falls back to the whole season, which knows its future.
-    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None
+    assert book.table_for(_one("2026-W32")) is None
+
+
+def test_saving_without_history_keeps_only_whole_season_tables() -> None:
+    book = AdpBook.build(_week_drafts("2026-W32", 3), DatasetConfig(min_adp_drafts=3))
+    assert set(book.to_dict()) == {"2026/ppr@2026-W32", "2026@2026-W32", "2026/ppr", "2026"}
+    live = AdpBook.from_dict(book.to_dict(history=False))
+    assert set(live.tables) == {"2026/ppr", "2026"}
+    assert live.lookup("2026", "ppr") == book.tables["2026/ppr"]
 
 
 def test_drafts_with_keepers_are_left_out_of_adp() -> None:
-    plain = _month_drafts("2026-08", 3)
+    plain = _week_drafts("2026-W32", 3)
     with_keeper = [
         make_draft(
             PLAYERS[::-1],
             teams=8,
             rounds=2,
             draft_hash=f"k{i}",
-            start_month="2026-08",
+            start_week="2026-W33",
             keepers=frozenset({9}),
         )
         for i in range(2)
     ]
     book = AdpBook.build([*plain, *with_keeper], DatasetConfig(min_adp_drafts=3))
     assert book.keeper_drafts_skipped == 2
+    assert set(book.tables) == {"2026/ppr@2026-W32", "2026@2026-W32", "2026/ppr", "2026"}
     table = book.table_for(with_keeper[0])  # still gets a table to be scored with
     assert table is not None
     assert table.drafts == 3
