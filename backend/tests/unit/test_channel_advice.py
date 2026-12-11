@@ -1,0 +1,506 @@
+"""Pick advice on the live channel: asked for in the hello, pushed after every change,
+and never a reason to lose the board.
+
+The room is the one the channel's own tests use (a hub fed by the test, the real
+prediction service with a tiny model). The advice comes either from the real advice
+service over made-up projections, or from a stand-in the test tells what to answer.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from typing import Any, cast
+
+import pytest
+
+from ontheclock.adapters.errors import PlatformUnavailableError
+from ontheclock.api.channel import BAD_HELLO, GOING_DOWN
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sessions import DraftSession
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceLimits,
+    AdviceNotSetUpError,
+    AdviceService,
+    ProjectionStore,
+    ServedAdvice,
+)
+from ontheclock.sessions.predictions import PredictionBusyError
+from tests.unit.test_channel import QUICK, FakeSocket, Room
+from tests.unit.test_channel import room as room
+from tests.unit.test_sessions_advice import (
+    PLAYERS,
+    Clock,
+    Followed,
+    Hold,
+    Odds,
+    Sleeper,
+    draft_season,
+    report_for,
+)
+from tests.unit.test_sessions_advice import hold as hold
+
+ADVICE = AdviceLimits(timeout_seconds=5.0)
+HELLO = {"slot": 2, "advice": True}
+
+
+class Advised(Room):
+    """The room, with the real advice service over made-up projections."""
+
+    def __init__(self, *, odds: Odds | None = None, models: bool = True) -> None:
+        super().__init__(models=models)
+        self.sleeper = Sleeper()
+        self.clock = Clock()
+        self.store = ProjectionStore(self.sleeper.fetch, ADVICE, clock=self.clock)
+        self.advice = AdviceService(
+            self.store,
+            self.service if odds is None else odds.service,
+            ADVICE,
+            today=draft_season,
+        )
+        self.channels.advice = self.advice
+
+    async def close(self) -> None:
+        await self.channels.close(0.2)
+        await self.advice.close()
+        await super().close()
+
+
+@pytest.fixture
+async def advised() -> AsyncIterator[Advised]:
+    room = Advised()
+    yield room
+    await room.close()
+
+
+class Adviser:
+    """Stands in for the advice service: answers what the test lines up, then repeats
+    its last answer."""
+
+    def __init__(self, *answers: ServedAdvice | Exception) -> None:
+        self.answers = list(answers)
+        self.calls: list[tuple[int, str, str | None]] = []
+        self.gate = asyncio.Event()
+        self.gate.set()
+
+    async def advice(
+        self, session: DraftSession, manager_id: str, *, client: str | None = None
+    ) -> ServedAdvice:
+        self.calls.append((session.engine.version, manager_id, client))
+        await self.gate.wait()
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def into(self, room: Room) -> Adviser:
+        room.channels.advice = cast(AdviceService, self)
+        return self
+
+
+async def real_advice(version: int = 0) -> ServedAdvice:
+    """An advice as the service gives it, for a draft at ``version`` picks."""
+    followed, sleeper = Followed(), Sleeper()
+    for _ in range(version):
+        followed.pick()
+    store = ProjectionStore(sleeper.fetch, ADVICE)
+    service = AdviceService(store, Odds().service, ADVICE, today=draft_season)
+    try:
+        return await service.advice(followed.session, "m2")
+    finally:
+        await service.close()
+
+
+def advice_versions(socket: FakeSocket) -> list[int]:
+    return [message["advice"]["engineVersion"] for message in socket.of("advice")]
+
+
+def refusals(socket: FakeSocket) -> list[str]:
+    return [message["detail"] for message in socket.of("adviceUnavailable")]
+
+
+# ----------------------------------------------------------------- what is sent
+
+
+async def test_a_client_that_asks_gets_its_teams_advice_with_the_board(advised: Advised) -> None:
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: socket.of("advice") and socket.of("availability"))
+    board = socket.sent[0]
+    assert board["type"] == "live"  # the board comes first and waits for nothing
+    (message,) = socket.of("advice")
+    assert set(message) == {"type", "advice", "projections", "noOddsBecause"}
+    advice = message["advice"]
+    assert (advice["draftId"], advice["managerId"]) == ("d1", "m2")
+    assert advice["engineVersion"] == board["snapshot"]["version"]
+    assert advice["pickNo"] == 2
+    assert advice["advice"]["candidates"] == PLAYERS
+    # The one starting slot in this league is a quarterback's: the best one leads.
+    assert advice["advice"]["options"][0]["playerId"] == "sleeper:2"
+    # The chances behind it are the ones the same client was sent.
+    (report,) = socket.of("availability")
+    assert advice["oddsEngineVersion"] == report["report"]["engineVersion"]
+    assert message["noOddsBecause"] is None
+    assert (message["projections"]["season"], message["projections"]["players"]) == (
+        "2027",
+        PLAYERS,
+    )
+    assert socket.of("adviceUnavailable") == []
+    assert socket.closed is None
+
+
+async def test_advice_is_only_sent_to_those_who_ask(advised: Advised) -> None:
+    quiet = advised.connect({"slot": 2})
+    asked = advised.connect(HELLO, client="c2")
+    await asked.until(lambda: asked.of("advice"))
+    await quiet.until(lambda: quiet.of("availability"))
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert {message["type"] for message in quiet.sent} == {"live", "availability"}
+    assert advised.advice.calculations == 1
+
+
+async def test_every_pick_brings_new_advice_and_nothing_is_repeated(advised: Advised) -> None:
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: socket.of("advice"))
+    source = advised.world.source("d1")
+    for pick_no in (1, 2):
+        source.send(source.pick(pick_no))
+        await socket.until(lambda n=pick_no: len(socket.of("advice")) > n)  # type: ignore[misc]
+    boards = [message["snapshot"]["version"] for message in socket.of("live")]
+    assert advice_versions(socket) == boards
+    # (A snake draft of two teams: the second team picks second and third.)
+    assert [m["advice"]["onTheClock"] for m in socket.of("advice")] == [False, True, True]
+    # While nothing changes nothing is sent, however long the client stays.
+    await socket.until(lambda: len(socket.of("availability")) == 3)
+    sent = len(socket.sent)
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(socket.sent) == sent == 9
+    assert advised.advice.calculations == 3
+    assert advised.sleeper.calls == ["2027"]  # one read of the projections for all of it
+
+
+async def test_a_room_shares_one_calculation_per_team_and_pick(advised: Advised) -> None:
+    sockets = [
+        advised.connect({"slot": 1 + n % 2, "advice": True}, client=f"c{n}") for n in range(6)
+    ]
+    for socket in sockets:
+        await socket.until(lambda s=socket: s.of("advice"))  # type: ignore[misc]
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    for socket in sockets:
+        await socket.until(lambda s=socket: len(s.of("advice")) == 2)  # type: ignore[misc]
+    assert advised.advice.calculations == 4  # two teams, two states of the board
+    assert {m["advice"]["managerId"] for m in sockets[0].of("advice")} == {"m1"}
+    assert {m["advice"]["managerId"] for m in sockets[1].of("advice")} == {"m2"}
+
+
+async def test_the_hello_says_how_many_options_to_send(advised: Advised) -> None:
+    few = advised.connect({"slot": 2, "advice": True, "adviceTop": 3})
+    usual = advised.connect(HELLO, client="c2")
+    await few.until(lambda: few.of("advice"))
+    await usual.until(lambda: usual.of("advice"))
+    short, full = few.of("advice")[0]["advice"], usual.of("advice")[0]["advice"]
+    assert len(short["advice"]["options"]) == 3
+    assert len(full["advice"]["options"]) == 30  # the default, as /advice has it
+    assert short["advice"]["options"] == full["advice"]["options"][:3]
+    assert short["advice"]["candidates"] == full["advice"]["candidates"] == PLAYERS
+    assert advised.advice.calculations == 1  # the same advice, cut to size
+
+
+@pytest.mark.parametrize(
+    ("hello", "reason"),
+    [
+        ({"advice": True}, "advice is for a team: send its slot"),
+        ({"slot": 1, "advice": True, "adviceTop": 0}, "the first message must be a hello"),
+        ({"slot": 1, "advice": True, "adviceTop": 201}, "the first message must be a hello"),
+        ({"slot": 1, "advice": "yes please"}, "the first message must be a hello"),
+    ],
+)
+async def test_a_hello_that_asks_for_advice_badly_is_refused(
+    advised: Advised, hello: dict[str, object], reason: str
+) -> None:
+    socket = advised.connect(hello)
+    code, said = await advised.over(socket)
+    assert code == BAD_HELLO
+    assert said.startswith(reason)
+    assert socket.sent == []
+    assert advised.advice.calculations == 0
+    await advised.quiet()
+
+
+async def test_advice_is_sent_again_when_the_predictions_behind_it_change() -> None:
+    odds = Odds()
+    room = Advised(odds=odds)
+    try:
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("advice"))
+        first = socket.of("advice")[0]
+        assert first["noOddsBecause"] == "dynasty drafts are not predicted"
+        assert first["advice"]["oddsEngineVersion"] is None
+        # The same draft, now with chances (as when the managers' past drafts are read).
+        session, _engine = await room.world.hub.engine("d1")
+        followed = Followed()
+        odds.report = report_for(followed, "m2", 0.5).model_copy(
+            update={"engine_version": session.engine.version}
+        )
+        await socket.until(lambda: len(socket.of("advice")) == 2)
+        second = socket.of("advice")[1]
+        assert second["noOddsBecause"] is None
+        assert second["advice"]["oddsEngineVersion"] == session.engine.version
+        assert advice_versions(socket) == [session.engine.version] * 2
+        await asyncio.sleep(3 * QUICK.tick_seconds)
+        assert len(socket.of("advice")) == 2
+    finally:
+        await room.close()
+
+
+async def test_advice_without_predictions_says_why_it_has_no_odds() -> None:
+    room = Advised(models=False)
+    try:
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("advice") and socket.of("unavailable"))
+        (message,) = socket.of("advice")
+        (unavailable,) = socket.of("unavailable")
+        assert message["noOddsBecause"] == unavailable["detail"]
+        assert message["advice"]["oddsEngineVersion"] is None
+        assert message["advice"]["advice"]["lookedAhead"] is False
+        assert socket.of("adviceUnavailable") == []
+    finally:
+        await room.close()
+
+
+# -------------------------------------------------------------- when there is none
+
+
+async def test_a_server_without_advice_says_so_once_and_carries_on(room: Room) -> None:
+    assert room.channels.advice is None
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("adviceUnavailable") and socket.of("availability"))
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("availability")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert refusals(socket) == ["pick advice is not set up on this server"]
+    assert socket.closed is None
+
+
+async def test_a_service_that_is_not_set_up_is_asked_once(room: Room) -> None:
+    adviser = Adviser(AdviceNotSetUpError("pick advice is not set up on this server")).into(room)
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("adviceUnavailable") and socket.of("availability"))
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("availability")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert refusals(socket) == ["pick advice is not set up on this server"]
+    assert adviser.calls == [(0, "m2", "c1")]
+
+
+async def test_a_draft_there_is_no_advice_for_is_asked_about_once_per_change(room: Room) -> None:
+    reason = "auction drafts are not advised on yet"
+    adviser = Adviser(AdviceUnavailableError(reason)).into(room)
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("adviceUnavailable") and socket.of("availability"))
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(adviser.calls) == 1  # not at every tick: nothing has changed
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(adviser.calls) == 2)
+    await socket.until(lambda: len(socket.of("availability")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert [version for version, _manager, _client in adviser.calls] == [0, 1]
+    assert refusals(socket) == [reason]  # the same reason is not said twice
+    assert socket.closed is None
+
+
+async def test_a_reason_is_said_again_after_advice_has_been_sent_in_between(room: Room) -> None:
+    reason = "there are no projections for the 2027 season yet"
+    served = await real_advice(1)  # for the board after one pick
+    none = AdviceUnavailableError(reason)
+    adviser = Adviser(none, served, none).into(room)
+    socket = room.connect(HELLO)
+    await socket.until(lambda: len(socket.of("adviceUnavailable")) == 1)
+    assert socket.of("advice") == []
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: socket.of("advice"))
+    # At the next tick there is none again: the client is told, for the same reason.
+    await socket.until(lambda: len(socket.of("adviceUnavailable")) == 2)
+    assert refusals(socket) == [reason, reason]
+    assert len(socket.of("advice")) == 1
+    assert len(adviser.calls) == 3
+
+
+@pytest.mark.parametrize("during", ["adviceUnavailable", "availability"])
+async def test_a_pick_made_while_a_message_is_on_its_way_is_not_missed(
+    room: Room, during: str
+) -> None:
+    """There is no advice for the empty board, and the channel will not ask again until
+    the draft changes. The pick lands while a message is still being read by a slow
+    client. The channel must notice the change all the same: it used to start watching
+    only after its sends, and the advice stayed "unavailable" until the pick after."""
+    served = await real_advice(1)  # for the board after one pick
+    none = AdviceUnavailableError("there are no projections for the 2027 season yet")
+    adviser = Adviser(none, served).into(room)
+    moved: list[int] = []
+
+    async def reads_slowly(message: dict[str, Any]) -> None:
+        refused = bool(adviser.calls) and len(adviser.answers) == 1  # the "no" was given
+        if message["type"] != during or not refused or moved:
+            return
+        _, engine = await room.world.hub.engine("d1")
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        for _ in range(1000):  # bounded: the hub reads the pick within a few turns
+            if engine.version:
+                break
+            await asyncio.sleep(0)
+        moved.append(engine.version)
+
+    socket = room.connect(HELLO)
+    socket.slowly = reads_slowly
+    await socket.until(lambda: socket.of("advice"))
+    assert moved == [1]
+    assert advice_versions(socket) == [1]
+    assert len(refusals(socket)) == 1
+    assert socket.closed is None
+
+
+async def test_projections_that_cannot_be_read_are_asked_for_again(advised: Advised) -> None:
+    advised.sleeper.error = PlatformUnavailableError("Sleeper is not answering")
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: socket.of("adviceUnavailable") and socket.of("availability"))
+    await asyncio.sleep(4 * QUICK.tick_seconds)
+    (reason,) = refusals(socket)  # said once, however often it is asked
+    assert "projections" in reason
+    assert advised.sleeper.calls == ["2027"]  # the store waits before it reads again
+    assert socket.of("advice") == []
+    # They come back: the advice follows at a tick, without a pick being made.
+    advised.sleeper.error = None
+    advised.clock.now += ADVICE.projections_retry_seconds + 1
+    await socket.until(lambda: socket.of("advice"))
+    assert advised.sleeper.calls == ["2027", "2027"]
+    assert len(refusals(socket)) == 1
+    assert socket.closed is None
+
+
+@pytest.mark.parametrize(
+    "busy", [AdviceBusyError("the queue is full"), PredictionBusyError("still simulating")]
+)
+async def test_busy_advice_is_asked_for_again_without_a_word(room: Room, busy: Exception) -> None:
+    served = await real_advice()
+    adviser = Adviser(busy, busy, served).into(room)
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("advice"))
+    assert len(adviser.calls) == 3
+    assert socket.of("adviceUnavailable") == []
+    assert [message["advice"]["managerId"] for message in socket.of("advice")] == ["m2"]
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert len(socket.of("advice")) == 1  # the same advice is not sent twice
+
+
+async def test_advice_that_fails_does_not_take_the_board_away(
+    room: Room, caplog: pytest.LogCaptureFixture
+) -> None:
+    adviser = Adviser(RuntimeError("secret detail of a bug")).into(room)
+    with caplog.at_level(logging.WARNING, logger="ontheclock.api.channel"):
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("adviceUnavailable") and socket.of("availability"))
+        await asyncio.sleep(4 * QUICK.tick_seconds)
+        assert len(adviser.calls) == 1  # not again until the draft changes
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await socket.until(lambda: len(socket.of("adviceUnavailable")) == 2)
+        await socket.until(lambda: len(socket.of("availability")) == 2)
+    assert refusals(socket) == ["the advice could not be worked out for this pick"] * 2
+    assert len(socket.of("live")) == 2
+    assert socket.closed is None
+    logged = [record.getMessage() for record in caplog.records]
+    assert logged == ["no advice on the channel for draft d1 (RuntimeError)"] * 2
+    assert "secret" not in str(socket.sent)
+
+
+async def test_a_team_that_has_gone_from_the_draft_ends_the_advice_too(room: Room) -> None:
+    adviser = Adviser(KeyError("m2")).into(room)
+    room.workshop.hold()  # the predictions are still out when the advice finds out
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("unavailable"))
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert socket.of("unavailable") == [
+        {"type": "unavailable", "detail": "this team is not in the draft any more"}
+    ]
+    assert socket.of("adviceUnavailable") == []
+    assert len(adviser.calls) == 1
+    assert socket.closed is None
+
+
+# ----------------------------------------------------------------- timing, ending
+
+
+async def test_advice_for_a_board_that_has_moved_on_is_not_sent(
+    advised: Advised, hold: Hold
+) -> None:
+    hold.hold()
+    socket = advised.connect(HELLO)
+    await hold.wait_started()  # the advice for the empty board is being worked out
+    # The odds for the empty board must be out before the board moves, or they are
+    # (rightly) never sent and the count below is one short.
+    await socket.until(lambda: socket.of("availability"))
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("live")) == 2)
+    assert socket.of("advice") == []
+    hold.gate.set()
+    await socket.until(lambda: socket.of("advice"))
+    await socket.until(lambda: len(socket.of("availability")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert advice_versions(socket) == [socket.of("live")[-1]["snapshot"]["version"]]
+    assert advised.advice.calculations == 2
+
+
+async def test_a_client_that_leaves_while_its_advice_is_worked_out_leaves_nothing(
+    room: Room,
+) -> None:
+    adviser = Adviser(await real_advice()).into(room)
+    adviser.gate.clear()
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("availability"))
+    assert len(adviser.calls) == 1
+    socket.leave()
+    await room.quiet()  # no "channel-advise" task is left behind
+    adviser.gate.set()
+    assert socket.of("advice") == []
+
+
+async def test_a_server_going_down_ends_a_channel_that_waits_for_advice(room: Room) -> None:
+    adviser = Adviser(await real_advice()).into(room)
+    adviser.gate.clear()
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("availability"))
+    await room.channels.close(0.5)
+    assert await room.over(socket) == (GOING_DOWN, "the server is going down")
+    await room.quiet()
+
+
+async def test_advice_asked_of_a_feed_that_stopped_is_asked_of_the_new_one() -> None:
+    room = Room(retry_seconds=10.0)
+    try:
+        adviser = Adviser(await real_advice()).into(room)
+        adviser.gate.clear()
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("availability"))
+        first, _engine = await room.world.hub.engine("d1")
+        room.world.source("d1").send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await room.world.advance(11.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        await socket.until(lambda: len(adviser.calls) == 2)
+        second, _engine = await room.world.hub.engine("d1")
+        assert second is not first
+        adviser.gate.set()
+        await socket.until(lambda: socket.of("advice"))
+        assert len(socket.of("advice")) == 1
+        assert socket.closed is None
+    finally:
+        await room.close()

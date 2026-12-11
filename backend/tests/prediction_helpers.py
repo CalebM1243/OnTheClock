@@ -6,13 +6,22 @@ fitting and simulating in tests takes well under the per-test timeout.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from functools import cache
+from pathlib import Path
+
+import numpy as np
 
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.prediction.adp import AdpEntry, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, spec_for, universe_for
+from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.models import LogitMixture, save_model
+from ontheclock.prediction.pipeline import PipelineConfig, PipelineResult, run_pipeline
 from ontheclock.prediction.state import DraftSpec
 from ontheclock.prediction.synthetic import LINEUP, SyntheticWorld, generate_drafts, make_world
 from ontheclock.prediction.training import Examples, Prepared, build_examples
@@ -21,6 +30,14 @@ from ontheclock.prediction.universe import Universe
 TEAMS = 8
 ROUNDS = 10
 SMALL_DATASET = DatasetConfig(min_adp_drafts=3)
+FAST_PIPELINE = PipelineConfig(
+    dataset=SMALL_DATASET,
+    choice_set=40,
+    archetype_ks=(2,),
+    em_max_iter=3,
+    baseline_picks=80,
+    eval=EvalConfig(sim_runs=60),
+)
 
 POSITION_CYCLE = (Position.RB, Position.WR, Position.QB, Position.TE, Position.K, Position.DEF)
 
@@ -54,6 +71,7 @@ def make_draft(
     roster_slots: dict[RosterSlot, int] | None = None,
     ppr: float = 1.0,
     start_week: str | None = None,
+    position_limits: dict[Position, int] | None = None,
 ) -> CorpusDraft:
     """A draft whose pick ``n`` takes ``players[n - 1]`` (snake order by default)."""
     picks = []
@@ -84,6 +102,7 @@ def make_draft(
         rounds=rounds,
         ppr=ppr,
         roster_slots=roster_slots or LINEUP,
+        position_limits=position_limits,
         team_managers={slot: f"mgr{slot}" for slot in range(1, teams + 1)},
         picks=tuple(picks),
     )
@@ -126,3 +145,94 @@ def small_prepared(count: int = 36, seed: int = 5) -> tuple[Prepared, ...]:
 @cache
 def small_examples(count: int = 36, seed: int = 5, choice_set: int = 40) -> Examples:
     return build_examples(small_prepared(count, seed), choice_set=choice_set)
+
+
+@cache
+def fast_pipeline() -> PipelineResult:
+    """The whole training pipeline on :func:`small_drafts`, with settings small enough
+    for tests (a few seconds). Cached: every test module shares the one run."""
+    return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
+
+
+# ---------------------------------------------------- hand-made tables and models
+
+
+def make_table(size: int = 40, key: str = "2027/std") -> AdpTable:
+    """Players ``p000..`` with ADP 1, 2, 3, ... and positions cycling RB WR QB TE K DEF."""
+    return AdpTable(
+        key=key,
+        drafts=50,
+        entries=tuple(
+            AdpEntry(
+                player_id=f"p{i:03d}",
+                name=f"Player {i}",
+                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
+                adp=float(i + 1),
+                sd=3.0,
+                drafted_share=1.0,
+            )
+            for i in range(size)
+        ),
+    )
+
+
+def position_of(player_id: str) -> Position | None:
+    if not player_id.startswith("p"):
+        return Position.WR
+    return POSITION_CYCLE[int(player_id[1:]) % len(POSITION_CYCLE)]
+
+
+def follower(strength: float) -> LogitMixture:
+    """Takes the best player left (by ADP rank), more surely the higher ``strength``."""
+    theta = np.zeros(N_FEATURES)
+    theta[-5] = -strength
+    return LogitMixture.single(Weights.from_vector(theta), name=f"follower{strength}")
+
+
+def best_or_worst() -> LogitMixture:
+    best, worst = follower(8.0).components[0], follower(-8.0).components[0]
+    return LogitMixture(components=[best, worst], log_prior=np.log([0.5, 0.5]), name="two")
+
+
+# ------------------------------------------ a models folder for the Sleeper fixtures
+
+
+def write_sleeper_models(folder: Path) -> Path:
+    """What ``predict train --out`` writes, small: a model with one style and an
+    autopick style, and a 2027 ADP table that knows the Sleeper fixtures' players (ids
+    4984, 5000, 5001, ...)."""
+    ids = ["4984", *[str(5000 + i) for i in range(300)]]
+    table = AdpTable(
+        key="2027/ppr-sf",
+        drafts=40,
+        entries=tuple(
+            AdpEntry(
+                player_id=pid,
+                name=f"Player {pid}",
+                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
+                adp=float(i + 1),
+                sd=4.0,
+                drafted_share=1.0,
+            )
+            for i, pid in enumerate(ids)
+        ),
+    )
+    folder.mkdir(parents=True)
+    (folder / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
+    theta = np.zeros(N_FEATURES)
+    theta[-5] = -2.0  # prefers the best player left
+    style = Weights.from_vector(theta)
+    sharp = Weights.from_vector(theta * 4)
+    model = LogitMixture(
+        components=[style], log_prior=np.log([0.6, 0.4]), autopick=sharp, name="archetypes"
+    )
+    save_model(model, folder / "archetypes.json")
+    return folder
+
+
+def add_adp_season(models_dir: Path, key: str) -> None:
+    """Give the saved ADP book a table for another season (same players)."""
+    book = AdpBook.from_dict(json.loads((models_dir / "adp.json").read_text()))
+    (table,) = [t for k, t in book.tables.items() if k == "2027/ppr-sf"]
+    book.tables[key] = table.model_copy(update={"key": key})
+    (models_dir / "adp.json").write_text(json.dumps(book.to_dict()))

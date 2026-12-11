@@ -4,6 +4,9 @@
         what a crawled corpus holds and how much of it the models can use
     ontheclock predict train --corpus data/sleeper --out models/
         ADP -> baseline -> choice model -> archetypes, scored on held-out drafts
+    ontheclock predict history --corpus data/sleeper --models models/
+        does starting a manager from their earlier drafts beat starting from the
+        population? Scored on held-out drafts
     ontheclock predict demo
         the same pipeline on made-up drafts, to check the machinery works
 
@@ -18,13 +21,24 @@ from collections import Counter
 from pathlib import Path
 
 from ontheclock.prediction.corpus import read_drafts, shard_files
-from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, is_usable
+from ontheclock.prediction.dataset import (
+    MAX_ROUNDS,
+    DatasetConfig,
+    is_adp_draft,
+    left_out_reason,
+    position_limit_status,
+)
 from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_format_check
+from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
+from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
     PipelineConfig,
     PipelineResult,
+    Split,
     corpus_source,
     run_pipeline,
+    trained_max_rounds,
 )
 from ontheclock.prediction.synthetic import generate_drafts, make_world
 
@@ -51,6 +65,13 @@ def _ks(text: str) -> tuple[int, ...]:
     return ks
 
 
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return value
+
+
 def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, help="directory for models, ADP and the report")
     parser.add_argument("--archetypes", type=_ks, default=(3, 5, 7), help="Ks to try, e.g. 3,5,7")
@@ -59,6 +80,12 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-eval-drafts", type=_positive, default=300)
     parser.add_argument("--sim-runs", type=_positive, default=1000)
     parser.add_argument("--em-rounds", type=_positive, default=25)
+    parser.add_argument(
+        "--calibration-drafts",
+        type=_count,
+        default=150,
+        help="training drafts set aside to correct the availability odds (0: no correction)",
+    )
     parser.add_argument("--no-autopick", action="store_true")
     parser.add_argument("--seed", type=int, default=0)
 
@@ -70,6 +97,28 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     stats = commands.add_parser("stats", help="summarize a crawled corpus")
     stats.add_argument("--corpus", type=Path, required=True)
 
+    formats = commands.add_parser(
+        "formats",
+        help="compare how different kinds of draft in a corpus pick (before training on it)",
+    )
+    formats.add_argument("--corpus", type=Path, required=True)
+    formats.add_argument(
+        "--top", type=_positive, default=FormatCheckConfig().top_players, help="players compared"
+    )
+    formats.add_argument(
+        "--min-drafts",
+        type=_positive,
+        default=FormatCheckConfig().min_group_drafts,
+        help="drafts a group needs to be compared",
+    )
+    formats.add_argument(
+        "--min-week-drafts",
+        type=_positive,
+        default=FormatCheckConfig().min_week_drafts,
+        help="reference drafts a week needs for the group's drafts of that week to be compared",
+    )
+    formats.add_argument("--include-mocks", action="store_true")
+
     train = commands.add_parser("train", help="fit the models on a corpus and score them")
     train.add_argument("--corpus", type=Path, required=True)
     train.add_argument("--test-season", help="season to hold out (default: the latest)")
@@ -80,7 +129,27 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         default=DatasetConfig().min_adp_drafts,
         help="drafts an ADP table needs; a draft with no table before its week is left out",
     )
+    train.add_argument(
+        "--max-rounds",
+        type=int,
+        default=MAX_ROUNDS,
+        help="deeper boards are left out (they draft differently, see `predict formats`); "
+        "0 for no limit",
+    )
     _add_pipeline_options(train)
+
+    history = commands.add_parser(
+        "history", help="check on held-out drafts whether managers' earlier drafts help"
+    )
+    history.add_argument("--corpus", type=Path, required=True)
+    history.add_argument(
+        "--models", type=Path, required=True, help="folder written by `predict train --out`"
+    )
+    history.add_argument("--include-mocks", action="store_true")
+    history.add_argument("--min-adp-drafts", type=_positive, default=DatasetConfig().min_adp_drafts)
+    history.add_argument("--max-drafts", type=_positive, default=200, help="held-out drafts")
+    history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
+    history.add_argument("--seed", type=int, default=0)
 
     demo = commands.add_parser("demo", help="run the pipeline on synthetic drafts")
     demo.add_argument("--drafts", type=_positive, default=120)
@@ -96,6 +165,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         max_eval_drafts=args.max_eval_drafts,
         archetype_ks=args.archetypes,
         em_max_iter=args.em_rounds,
+        calibration_drafts=args.calibration_drafts,
         autopick=not args.no_autopick,
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
@@ -115,18 +185,33 @@ def _require_corpus(path: Path) -> None:
         raise SystemExit(f"no corpus shards (*.jsonl.gz) found at {path}")
 
 
+def _counts(counter: Counter[str]) -> str:
+    return ", ".join(f"{key}: {n}" for key, n in sorted(counter.items())) or "none"
+
+
 def _stats(path: Path) -> None:
+    """What is in the corpus, what of it is used, and why the rest is not. The format
+    table is there to catch a corpus that is not what it should be (a crawl that picked
+    up mostly one kind of league, or drafts labelled as something they are not)."""
     _require_corpus(path)
     config = DatasetConfig()
-    total = usable = adp_half = dated = 0
+    total = usable = adp_half = dated = with_keepers = 0
     by: dict[str, Counter[str]] = {
         "season": Counter(),
         "draft type": Counter(),
         "league kind": Counter(),
         "teams": Counter(),
         "scoring": Counter(),
+        "scoring label": Counter(),
+        "league type number": Counter(),
+        "rounds": Counter(),
+        "best ball": Counter(),
+        "position limits": Counter(),
     }
+    left_out: Counter[str] = Counter()
     usable_by_season: Counter[str] = Counter()
+    formats: Counter[tuple[str, str, str]] = Counter()
+    best_ball_in: Counter[tuple[str, str, str]] = Counter()
     for draft in read_drafts(path):
         total += 1
         by["season"][draft.season] += 1
@@ -134,38 +219,128 @@ def _stats(path: Path) -> None:
         by["league kind"][draft.league_kind.value] += 1
         by["teams"][str(draft.teams)] += 1
         by["scoring"][draft.scoring_bucket] += 1
-        if is_usable(draft, config):
-            usable += 1
-            usable_by_season[draft.season] += 1
-            adp_half += is_adp_draft(draft, config.adp_share)
-            dated += draft.start_week is not None
+        by["scoring label"][draft.scoring_type or "none"] += 1
+        league_type = draft.platform_league_type
+        by["league type number"]["not recorded" if league_type is None else str(league_type)] += 1
+        by["rounds"][rounds_bucket(draft.rounds)] += 1
+        best_ball = {None: "not recorded", True: "yes", False: "no"}[draft.best_ball]
+        by["best ball"][best_ball] += 1
+        by["position limits"][position_limit_status(draft)] += 1
+        reason = left_out_reason(draft, config)
+        if reason is not None:
+            left_out[reason] += 1
+            continue
+        usable += 1
+        usable_by_season[draft.season] += 1
+        adp_half += is_adp_draft(draft, config.adp_share)
+        dated += draft.start_week is not None
+        with_keepers += any(pick.is_keeper for pick in draft.picks)
+        key = (
+            draft.league_kind.value,
+            "superflex" if draft.superflex else "1 QB",
+            rounds_bucket(draft.rounds),
+        )
+        formats[key] += 1
+        best_ball_in[key] += bool(draft.best_ball)
     print(f"{total} drafts in {len(shard_files(path))} shard(s)")
     for label, counter in by.items():
-        parts = ", ".join(f"{key}: {n}" for key, n in sorted(counter.items()))
-        print(f"  by {label}: {parts}")
+        print(f"  by {label}: {_counts(counter)}")
+    print(f"  left out: {_counts(left_out)}")
     print(
         f"{usable} usable for training (complete snake/linear redraft or keeper, "
-        f"{config.min_teams}-{config.max_teams} teams): {adp_half} for ADP, "
-        f"{usable - adp_half} for fitting and testing"
+        f"{config.min_teams}-{config.max_teams} teams, up to {config.max_rounds} rounds, "
+        f"no dynasty rankings or IDP): "
+        f"{adp_half} for ADP, {usable - adp_half} for fitting and testing"
     )
-    parts = ", ".join(f"{key}: {n}" for key, n in sorted(usable_by_season.items()))
-    print(f"  usable by season: {parts or 'none'}")
+    print(f"  usable by season: {_counts(usable_by_season)}")
     print(
         f"  usable with a start week: {dated} of {usable} "
         "(the rest are scored with whole-season ADP, which knows later drafts)"
     )
+    print(f"  usable with kept players: {with_keepers} (they give no ADP)")
+    print("  usable by format:")
+    for key, n in sorted(formats.items()):
+        kind, quarterbacks, rounds = key
+        share = f"{n / usable:.0%}"
+        best = f", {best_ball_in[key]} best ball" if best_ball_in[key] else ""
+        print(f"    {kind:<8}{quarterbacks:<11}{rounds:<16}{n:>7} ({share}{best})")
+
+
+def _training_split(models_dir: Path) -> Split:
+    """The held-out split of the training run that wrote ``models_dir``. The check must
+    score the drafts that run held out, whatever the corpus looks like now."""
+    path = models_dir / "report.json"
+    try:
+        info = json.loads(path.read_text()).get("info")
+        if not isinstance(info, dict):
+            raise ValueError("no info block")
+        return Split.from_info(info)
+    except (OSError, ValueError, AttributeError) as exc:
+        reason = "is missing" if isinstance(exc, FileNotFoundError) else "can't be used"
+        raise ValueError(
+            f"{path} {reason}, so the drafts this model was trained on are not known "
+            "(run `ontheclock predict train --out` again, then this check)"
+        ) from None
+
+
+def _history(args: argparse.Namespace) -> None:
+    _require_corpus(args.corpus)
+    path = args.models / "archetypes.json"
+    if not path.is_file():
+        raise SystemExit(f"missing {path} (run `ontheclock predict train --out` first)")
+    model = load_model(path)
+    try:
+        if not isinstance(model, LogitMixture):
+            raise ValueError("the saved model has no draft styles")
+        config = HistoryCheckConfig(
+            dataset=DatasetConfig(
+                include_mocks=args.include_mocks,
+                min_adp_drafts=args.min_adp_drafts,
+                # The same boards the model was fitted on.
+                max_rounds=trained_max_rounds(args.models),
+            ),
+            split=_training_split(args.models),
+            max_targets=args.max_drafts,
+            seed=args.seed,
+        )
+        result = run_history_check(corpus_source(args.corpus), model, config)
+    except ValueError as exc:
+        raise SystemExit(f"cannot check history: {exc}") from None
+    print(result.report())
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(result.to_dict(), indent=1))
+        print(f"wrote {args.out}")
 
 
 def run(args: argparse.Namespace) -> int:
     if args.command == "stats":
         _stats(args.corpus)
         return 0
+    if args.command == "history":
+        _history(args)
+        return 0
+    if args.command == "formats":
+        _require_corpus(args.corpus)
+        try:
+            config = FormatCheckConfig(
+                dataset=DatasetConfig(include_mocks=args.include_mocks, max_rounds=None),
+                top_players=args.top,
+                min_group_drafts=args.min_drafts,
+                min_week_drafts=args.min_week_drafts,
+            )
+        except ValueError as exc:
+            raise SystemExit(f"cannot compare formats: {exc}") from None
+        print(run_format_check(read_drafts(args.corpus), config).report())
+        return 0
     if args.command == "train":
         _require_corpus(args.corpus)
-        dataset = DatasetConfig(
-            include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
-        )
         try:
+            dataset = DatasetConfig(
+                include_mocks=args.include_mocks,
+                min_adp_drafts=args.min_adp_drafts,
+                max_rounds=args.max_rounds or None,
+            )
             result = run_pipeline(corpus_source(args.corpus), _config(args, dataset))
         except ValueError as exc:
             raise SystemExit(f"cannot train: {exc}") from None
@@ -180,5 +355,21 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit(f"cannot run the demo: {exc} (try more --drafts)") from None
     result.info["data"] = "synthetic"
     _finish(result, args.out)
+    archetypes = result.models["archetypes"]
+    if isinstance(archetypes, LogitMixture) and archetypes.n_components > 1:
+        print()
+        try:
+            check = run_history_check(
+                lambda: drafts,
+                archetypes,
+                HistoryCheckConfig(
+                    dataset=DatasetConfig(min_adp_drafts=3),
+                    split=Split.from_info(result.info),
+                    seed=args.seed,
+                ),
+            )
+            print(check.report())
+        except ValueError as exc:
+            print(f"history check skipped: {exc}")
     print(SYNTHETIC_NOTICE)
     return 0

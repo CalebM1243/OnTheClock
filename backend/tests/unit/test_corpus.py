@@ -220,6 +220,27 @@ class TestSleeperConversion:
         assert corpus.picks[0].name == "Player 1"
         assert corpus.is_complete
 
+    def test_position_limits_are_recorded_when_the_draft_enforced_them(self) -> None:
+        users = [user_id(n) for n in range(1, 5)]
+        raw = draft_json("D", users, league_id="L9")
+        picks = [SleeperPick.model_validate(p) for p in picks_json("D", users)]
+
+        def limits(**settings: int) -> dict[Position, int] | None:
+            draft = SleeperDraft.model_validate(raw | {"settings": raw["settings"] | settings})
+            corpus = to_corpus_draft(draft, picks, league=None, hasher=HASH)
+            assert CorpusDraft.model_validate(corpus.model_dump(mode="json")) == corpus
+            return corpus.position_limits
+
+        assert limits() == {}  # known: none
+        assert limits(enforce_position_limits=1) == {}
+        assert limits(enforce_position_limits=1, position_limit_qb=2) == {Position.QB: 2}
+        assert limits(enforce_position_limits=0, position_limit_qb=2) == {}
+
+    def test_a_corpus_written_before_position_limits_reads_as_not_known(self) -> None:
+        data = make_draft().model_dump(mode="json")
+        assert data.pop("position_limits") is None
+        assert CorpusDraft.model_validate(data).position_limits is None
+
     def test_dynasty_guess_without_league(self) -> None:
         users = [user_id(n) for n in range(1, 3)]
         raw = draft_json("D", users)

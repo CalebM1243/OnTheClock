@@ -2,7 +2,9 @@
 
 * **Usable**: finished snake or linear drafts with every pick, in the size range and
   league kinds we model (auction is a later phase; mocks and dynasty are excluded by
-  default).
+  default), not a dynasty or IDP draft under another name (see :func:`format_problem`),
+  and not a deep board (see :data:`MAX_ROUNDS`). :func:`left_out_reason` says why a
+  draft is not used.
 * **ADP half vs model half**: each draft is assigned by a hash of its id to one of two
   disjoint sets. ADP comes only from the ADP half (and there only from drafts without
   kept players, held in weeks before the draft it is used for); models are fitted and
@@ -16,20 +18,48 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ontheclock.domain.enums import DraftType, LeagueKind
+import numpy as np
+from numpy.typing import NDArray
+
+from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
 from ontheclock.prediction.adp import AdpAccumulator, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.state import DraftSpec
-from ontheclock.prediction.universe import Universe, universe_size_for
+from ontheclock.prediction.state import DraftSpec, limits_array, limits_kept
+from ontheclock.prediction.universe import G, Universe, group_of, universe_size_for
+
+MAX_ROUNDS = 22
+"""Boards deeper than this are left out by default, and not predicted live.
+
+Measured on the first real corpus with ``predict formats`` (week against week): boards
+of 17 to 22 rounds draft like ordinary ones (1 to 4 picks apart over the top 100
+players), but superflex boards of 23 rounds or more do not, in any of three seasons (5
+to 12 picks apart, 4 to 6 times what chance gives; starting quarterbacks go 20 to 30
+picks later). They are leagues of their own kind: typically 26 rounds, 10 teams, no
+kicker or defense, 15 bench spots and a tight-end premium, the shape of a dynasty
+startup whatever the league is filed as. They were 59% of the superflex drafts, so
+pooled they would have set the superflex ADP for everyone. One-QB boards that deep are
+few (3% of the corpus) and are left out with them, to keep the rule one number."""
+
+MAX_RECEPTION_POINTS = 5.0
+"""Points per reception (and the tight-end bonus) above this are not a scoring format
+but a joke or a typing mistake; a real crawl had a tight-end bonus of 99,999."""
+
+
+MIN_TEAMS, MAX_TEAMS = 8, 16
+"""League sizes the models are fitted on. A 4-team or a 20-team draft runs differently
+(how long a player lasts between a team's picks is most of what is predicted), and the
+corpus has too few of them to learn from."""
 
 
 @dataclass(frozen=True)
 class DatasetConfig:
-    min_teams: int = 8
-    max_teams: int = 16
+    min_teams: int = MIN_TEAMS
+    max_teams: int = MAX_TEAMS
+    max_rounds: int | None = MAX_ROUNDS
+    """Deeper boards are left out; ``None`` for no limit."""
     include_mocks: bool = False
     league_kinds: frozenset[LeagueKind] = frozenset({LeagueKind.REDRAFT, LeagueKind.KEEPER})
     adp_share: float = 0.5
@@ -43,18 +73,85 @@ class DatasetConfig:
     def __post_init__(self) -> None:
         if not 0 < self.adp_share < 1:
             raise ValueError("adp_share must be in (0, 1)")
+        if self.max_rounds is not None and self.max_rounds < 1:
+            raise ValueError("max_rounds must be >= 1 (or None for no limit)")
+
+
+IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
+KNOWN_LEAGUE_TYPES = frozenset({0, 1, 2})
+"""Sleeper's documented league types (redraft, keeper, dynasty)."""
+
+DYNASTY_RANKINGS = "dynasty rankings"
+IDP = "idp"
+UNKNOWN_LEAGUE_TYPE = "unknown league type"
+ODD_SCORING = "scoring out of range"
+DEEP_BOARD = "deep board"
+
+
+def scoring_in_range(ppr: float, te_premium: float) -> bool:
+    return 0 <= ppr <= MAX_RECEPTION_POINTS and 0 <= te_premium <= MAX_RECEPTION_POINTS
+
+
+def format_problem(draft: CorpusDraft) -> str | None:
+    """Why this draft is not the kind of draft the models are about, whatever its league
+    calls itself; ``None`` if nothing is wrong with it.
+
+    The league's type alone is not enough. Real crawls showed leagues set up as redraft
+    or keeper whose draft room ran on dynasty rankings (the draft's own ``scoring_type``
+    says so: ``dynasty_2qb``, ``dynasty_ppr``...). Those are startup drafts: rookies go
+    early, older players late, and the room's own list (what autopick and most managers
+    follow) is a different list. Trained on, they bend the ADP of their scoring format
+    for everyone else. The same goes for IDP drafts, where a third of the picks are
+    players the models have no place for.
+
+    * ``dynasty rankings``: the draft's scoring label names dynasty.
+    * ``idp``: the label names IDP, or the lineup has defensive-player slots.
+    * ``unknown league type``: the platform gave a league type we have no name for
+      (``league_kind`` could only guess "redraft" for it).
+    * ``scoring out of range``: points per reception or the tight-end bonus is negative
+      or above :data:`MAX_RECEPTION_POINTS`.
+    """
+    label = (draft.scoring_type or "").lower()
+    if "dynasty" in label:
+        return DYNASTY_RANKINGS
+    if "idp" in label or any(draft.roster_slots.get(slot) for slot in IDP_SLOTS):
+        return IDP
+    if (
+        draft.platform_league_type is not None
+        and draft.platform_league_type not in KNOWN_LEAGUE_TYPES
+    ):
+        return UNKNOWN_LEAGUE_TYPE
+    if not scoring_in_range(draft.ppr, draft.te_premium):
+        return ODD_SCORING
+    return None
+
+
+def left_out_reason(draft: CorpusDraft, config: DatasetConfig) -> str | None:
+    """Why a draft is not used for ADP, training or testing (a short label, the same
+    for every draft left out for that reason), or ``None`` if it is used."""
+    if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR):
+        return f"{draft.draft_type.value} draft"
+    if draft.is_mock:
+        if not config.include_mocks:
+            return "mock"
+    elif draft.league_kind not in config.league_kinds:
+        return f"{draft.league_kind.value} league"
+    problem = format_problem(draft)
+    if problem == DYNASTY_RANKINGS and LeagueKind.DYNASTY in config.league_kinds:
+        problem = None  # whoever asks for dynasty leagues asks for dynasty drafts
+    if problem is not None:
+        return problem
+    if not config.min_teams <= draft.teams <= config.max_teams:
+        return "team count"
+    if config.max_rounds is not None and draft.rounds > config.max_rounds:
+        return DEEP_BOARD
+    if not draft.is_complete:
+        return "not complete"
+    return None
 
 
 def is_usable(draft: CorpusDraft, config: DatasetConfig) -> bool:
-    if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR):
-        return False
-    if draft.is_mock and not config.include_mocks:
-        return False
-    if not draft.is_mock and draft.league_kind not in config.league_kinds:
-        return False
-    if not config.min_teams <= draft.teams <= config.max_teams:
-        return False
-    return draft.is_complete
+    return left_out_reason(draft, config) is None
 
 
 def hash_uniform(draft: CorpusDraft, purpose: str = "") -> float:
@@ -166,19 +263,47 @@ class AdpBook:
 
 
 def spec_for(draft: CorpusDraft) -> DraftSpec:
-    """Pick order from the draft's own picks (exact, traded picks included)."""
+    """Pick order from the draft's own picks (exact, traded picks included).
+
+    The draft's position limits are applied only if its own picks kept to them: a
+    corpus draft is read after it finished, and a team over a limit shows the limit was
+    not what the draft room enforced (see :func:`~ontheclock.prediction.state.limits_kept`)."""
     order = [0] * draft.total_picks
     for pick in draft.picks:
         if pick.pick_no <= draft.total_picks:
             order[pick.pick_no - 1] = pick.team - 1
-    return DraftSpec.build(
+    spec = DraftSpec.build(
         teams=draft.teams,
         rounds=draft.rounds,
         roster_slots=draft.roster_slots,
         draft_type=draft.draft_type,
         reversal_round=draft.reversal_round,
         order=order,
+        position_limits=draft.position_limits,
     )
+    kept = limits_kept(spec.limits, _held(draft))
+    return spec if kept is spec.limits else replace(spec, limits=kept)
+
+
+def _held(draft: CorpusDraft) -> NDArray[np.int64]:
+    """(teams, G) players of each position group every team drafted (kept players are
+    not counted towards a limit, see :meth:`BatchState.open_to`)."""
+    counts = np.zeros((draft.teams, G), dtype=np.int64)
+    for pick in draft.picks:
+        if pick.pick_no <= draft.total_picks and not pick.is_keeper:
+            counts[pick.team - 1, group_of(pick.position)] += 1
+    return counts
+
+
+def position_limit_status(draft: CorpusDraft) -> str:
+    """What is known about the draft's position limits, for ``predict stats``."""
+    if draft.position_limits is None:
+        return "not recorded"
+    limits = limits_array(draft.position_limits)
+    if limits is None:
+        return "none"
+    kept = limits_kept(limits, _held(draft))
+    return "kept to" if kept is limits else "broken by the draft's own picks"
 
 
 def universe_for(draft: CorpusDraft, table: AdpTable) -> Universe:

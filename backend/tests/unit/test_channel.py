@@ -1,0 +1,826 @@
+"""The live channel, driven by hand: a hub fed by the test, the real prediction
+service with a tiny model, and a socket that records what it is sent.
+
+The limits are milliseconds here, so nothing waits long; every wait in a test is
+bounded and fails the test instead of hanging it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
+from ontheclock.api.channel import (
+    BAD_HELLO,
+    DRAFT_OVER,
+    GOING_DOWN,
+    NO_HELLO,
+    NOT_FOUND,
+    SPOKE,
+    TOO_MANY,
+    TOO_OLD,
+    UNAUTHORIZED,
+    UNAVAILABLE,
+    ChannelLimits,
+    LiveChannels,
+)
+from ontheclock.domain import DraftStatus
+from ontheclock.domain.events import StatusChanged
+from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.sessions import DraftSession
+from ontheclock.sessions.predictions import PredictionLimits, PredictionService
+from tests.prediction_helpers import best_or_worst
+from tests.unit.test_predictions_service import Past, Workshop
+from tests.unit.test_sessions import World, settle
+
+QUICK = ChannelLimits(
+    hello_seconds=0.2,
+    send_seconds=0.2,
+    tick_seconds=0.03,
+    retry_seconds=0.02,
+    reopen_seconds=0.02,
+    max_reopens=3,
+)
+PREDICT = PredictionLimits(runs=100, workers=2, timeout_seconds=5.0)
+
+
+class FakeSocket:
+    """A client: what it says is queued by the test, what it is sent is kept."""
+
+    def __init__(self, hello: object = None) -> None:
+        self.inbox: asyncio.Queue[Mapping[str, Any]] = asyncio.Queue()
+        self.sent: list[dict[str, Any]] = []
+        self.closed: tuple[int, str] | None = None
+        self.accepted = False
+        self.reads = True
+        self.broken: set[str] = set()
+        """Calls that fail as they do on a connection that has dropped."""
+        self.slowly: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+        """Awaited with each message while it is on its way: a slow client, during
+        whose read the test can make things happen."""
+        self._news = asyncio.Event()
+        if hello is not None:
+            self.say(hello if isinstance(hello, str) else json.dumps(hello))
+
+    # -- what the test does
+
+    def say(self, text: str | bytes) -> None:
+        kind = "text" if isinstance(text, str) else "bytes"
+        self.inbox.put_nowait({"type": "websocket.receive", kind: text})
+
+    def leave(self) -> None:
+        self.inbox.put_nowait({"type": "websocket.disconnect", "code": 1001})
+
+    def of(self, kind: str) -> list[dict[str, Any]]:
+        return [message for message in self.sent if message["type"] == kind]
+
+    async def until(self, ready: Callable[[], object], what: str = "it") -> None:
+        """Wait until ``ready()`` is true. Ten seconds at most: far longer than it ever
+        takes, so that a machine busy with other test workers does not fail a test,
+        and well inside the per-test limit."""
+        async with asyncio.timeout(10.0):
+            while not ready():
+                self._news.clear()
+                with_timeout = asyncio.wait_for(self._news.wait(), 0.01)
+                try:
+                    await with_timeout
+                except TimeoutError:
+                    continue
+        assert ready(), what
+
+    # -- the protocol
+
+    async def accept(self) -> None:
+        if "accept" in self.broken:
+            raise RuntimeError("the client left during the handshake")
+        self.accepted = True
+
+    async def receive(self) -> Mapping[str, Any]:
+        message = await self.inbox.get()
+        if "receive" in self.broken:
+            raise RuntimeError("the connection dropped")
+        return message
+
+    async def send_text(self, data: str) -> None:
+        if self.closed is not None:
+            raise RuntimeError("the socket is closed")
+        if not self.reads:
+            await asyncio.Event().wait()  # a client that has stopped reading
+        message = json.loads(data)
+        if self.slowly is not None:
+            await self.slowly(message)
+        self.sent.append(message)
+        self._news.set()
+
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        if self.closed is None:
+            self.closed = (code, reason or "")
+        self._news.set()
+
+
+class Room:
+    """A hub with one draft ("d1": two teams, three rounds), predictions, channels."""
+
+    def __init__(
+        self,
+        *,
+        limits: ChannelLimits = QUICK,
+        token: str | None = None,
+        models: bool = True,
+        past: Past | None = None,
+        predict: PredictionLimits = PREDICT,
+        **hub_limits: float,
+    ) -> None:
+        self.world = World(**hub_limits)
+        self.world.auto_catch_up = 0
+        self.workshop = Workshop()
+        self.workshop.model = best_or_worst()
+        self.service = PredictionService(
+            self.workshop.predictor_for if models else None, predict, history=past
+        )
+
+        def check(sent: str | None) -> tuple[int, str] | None:
+            return None if token is None or sent == token else (401, "Missing or wrong API token.")
+
+        self.channels = LiveChannels(self.world.hub, self.service, check, limits)
+        self.running: list[asyncio.Task[None]] = []
+
+    def connect(
+        self, hello: object = None, *, client: str = "c1", draft_id: str = "d1", **kwargs: bool
+    ) -> FakeSocket:
+        socket = FakeSocket({"slot": 1} if hello is None else hello)
+        serve = self.channels.serve(socket, draft_id, client, **kwargs)
+        self.running.append(asyncio.create_task(serve))
+        return socket
+
+    async def over(self, socket: FakeSocket) -> tuple[int, str]:
+        await socket.until(lambda: socket.closed is not None, "the socket was never closed")
+        assert socket.closed is not None
+        return socket.closed
+
+    async def quiet(self) -> None:
+        """Every connection has ended and left nothing behind."""
+        async with asyncio.timeout(2.0):
+            await asyncio.gather(*self.running)
+        assert len(self.channels) == 0
+        await settle()
+        names = [task.get_name() for task in asyncio.all_tasks()]
+        # (A simulation that has a worker is the service's and may still be running.)
+        assert not [name for name in names if name.startswith("channel-")]
+
+    async def close(self) -> None:
+        await self.channels.close(0.2)
+        for task in self.running:
+            task.cancel()
+        await asyncio.gather(*self.running, return_exceptions=True)
+        self.workshop.gate.set()
+        await self.service.close()
+        await self.world.hub.close()
+
+
+@pytest.fixture
+async def room() -> AsyncIterator[Room]:
+    room = Room()
+    yield room
+    await room.close()
+
+
+def versions(socket: FakeSocket, kind: str = "live") -> list[int]:
+    if kind == "live":
+        return [message["snapshot"]["version"] for message in socket.of("live")]
+    return [message["report"]["engineVersion"] for message in socket.of(kind)]
+
+
+# ----------------------------------------------------------------- what is sent
+
+
+async def test_a_client_gets_the_board_then_its_teams_predictions(room: Room) -> None:
+    socket = room.connect({"slot": 2})
+    await socket.until(lambda: socket.of("availability"))
+    first = socket.sent[0]
+    assert first["type"] == "live"  # the board comes first; it never waits for a simulation
+    assert (first["feed"], first["feedError"]) == ("following", None)
+    assert first["snapshot"]["context"]["draftId"] == "d1"
+    (prediction,) = socket.of("availability")
+    report = prediction["report"]
+    assert (report["managerId"], report["draftId"]) == ("m2", "d1")
+    assert report["engineVersion"] == first["snapshot"]["version"]
+    assert socket.accepted
+    assert socket.closed is None
+    assert (len(room.channels), room.channels.connections_of("c1")) == (1, 1)
+
+
+async def test_every_pick_is_pushed_with_new_predictions(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    for pick_no in (1, 2):
+        source.send(source.pick(pick_no))
+        await socket.until(lambda n=pick_no: len(socket.of("availability")) > n)  # type: ignore[misc]
+    boards = socket.of("live")
+    assert [board["snapshot"]["picksMade"] for board in boards] == [0, 1, 2]
+    assert versions(socket, "availability") == versions(socket)
+    # Nothing is repeated while nothing changes, however long the client stays.
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(socket.sent) == 6
+    assert room.service.simulations == 3
+
+
+async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -> None:
+    sockets = [room.connect({"slot": 1 + n % 2}, client=f"c{n}") for n in range(6)]
+    for socket in sockets:
+        await socket.until(lambda s=socket: s.of("availability"))  # type: ignore[misc]
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    for socket in sockets:
+        await socket.until(lambda s=socket: len(s.of("availability")) == 2)  # type: ignore[misc]
+    assert room.channels.frames_built == 2  # two states of the board, six clients
+    assert room.service.simulations == 4  # two teams, two states
+    assert len({json.dumps(socket.of("live")) for socket in sockets}) == 1
+    assert room.world.made == 1  # and one feed
+
+
+async def test_a_change_right_after_the_look_does_not_wait_for_the_tick() -> None:
+    # The connection looks at the draft, then waits for a change. A change that lands
+    # just after the look (here: as the wait is asked for) must bring it round again at
+    # once, not at the next tick, which is an hour away in this test.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0))
+    try:
+        session, _engine = await room.world.hub.engine("d1")
+        asked = 0
+        waits = session.wait_changed
+
+        def wait_and_change() -> Any:
+            nonlocal asked
+            asked += 1
+            wait = waits()
+            if asked == 1:
+                session.notify()
+            return wait
+
+        session.wait_changed = wait_and_change  # type: ignore[method-assign]
+        socket = room.connect({})
+        await socket.until(lambda: asked >= 2, "the connection slept through a change")
+        assert [message["type"] for message in socket.sent] == ["live"]
+    finally:
+        await room.close()
+
+
+def test_the_image_caps_what_a_client_can_make_the_server_read() -> None:
+    # The hello's size is checked by the app only after the web server has read the
+    # whole message, so the web server's own cap has to be set where it is started.
+    dockerfile = Path(__file__).parents[2] / "Dockerfile"
+    (cap,) = re.findall(r"--ws-max-size (\d+)", dockerfile.read_text())
+    assert ChannelLimits().max_hello_bytes <= int(cap) <= 16_384
+
+
+async def test_without_a_team_only_the_board_is_sent(room: Room) -> None:
+    socket = room.connect({})
+    await socket.until(lambda: socket.of("live"))
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("live")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert [message["type"] for message in socket.sent] == ["live", "live"]
+    assert room.service.simulations == 0
+
+
+async def test_top_limits_the_players_in_a_report(room: Room) -> None:
+    few, many = room.connect({"slot": 1, "top": 3}), room.connect({"slot": 1})
+    for socket in (few, many):
+        await socket.until(lambda s=socket: s.of("availability"))  # type: ignore[misc]
+    assert len(few.of("availability")[0]["report"]["players"]) == 3
+    assert len(many.of("availability")[0]["report"]["players"]) == 40
+    assert room.service.simulations == 1
+
+
+async def test_a_connected_client_keeps_the_draft_followed() -> None:
+    room = Room(idle_seconds=10.0)
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        for _ in range(5):
+            await asyncio.sleep(2 * QUICK.tick_seconds)
+            await room.world.advance(8.0)  # nearly the idle time, again and again
+        assert room.world.hub.following == 1
+        assert socket.closed is None
+        socket.leave()
+        await room.quiet()
+        await room.world.advance(11.0)
+        assert room.world.hub.following == 0  # nobody is connected: it goes
+    finally:
+        await room.close()
+
+
+# -------------------------------------------------------------------- the hello
+
+
+@pytest.mark.parametrize(
+    "hello",
+    [
+        "not json",
+        "[]",
+        '{"slot": 0}',
+        '{"slot": 65}',
+        '{"slot": "three"}',
+        '{"top": 0}',
+        '{"top": 5000}',
+        '{"draft": "d2"}',  # nothing but the three fields
+        json.dumps({"token": "x" * 600}),
+        json.dumps({"slot": 1, "token": " " * 3000}),  # too big to read at all
+        b"\x00\x01",
+    ],
+)
+async def test_a_first_message_that_is_not_a_hello_ends_the_connection(
+    room: Room, hello: str | bytes
+) -> None:
+    socket = FakeSocket()
+    socket.say(hello)
+    task = asyncio.create_task(room.channels.serve(socket, "d1", "c1"))
+    room.running.append(task)
+    code, reason = await room.over(socket)
+    assert code == BAD_HELLO
+    assert "hello" in reason
+    assert socket.sent == []
+    assert room.world.made == 0  # no draft is followed for it
+    await room.quiet()
+
+
+async def test_a_client_that_says_nothing_is_not_kept(room: Room) -> None:
+    socket = FakeSocket()
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", "c1")))
+    assert await room.over(socket) == (NO_HELLO, "no hello in time")
+    assert socket.sent == []
+    await room.quiet()
+
+
+async def test_a_client_that_leaves_before_its_hello_is_forgotten(room: Room) -> None:
+    socket = FakeSocket()
+    socket.leave()
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", "c1")))
+    await room.quiet()
+    assert socket.closed is None
+    assert socket.sent == []
+
+
+async def test_a_connection_that_drops_at_any_point_is_just_over(room: Room) -> None:
+    during_handshake = FakeSocket({"slot": 1})
+    during_handshake.broken.add("accept")
+    await room.channels.serve(during_handshake, "d1", "c1")
+    assert not during_handshake.accepted
+
+    before_hello = FakeSocket({"slot": 1})
+    before_hello.broken.add("receive")
+    await room.channels.serve(before_hello, "d1", "c1")
+    assert room.world.made == 0
+
+    later = room.connect()
+    await later.until(lambda: later.of("availability"))
+    later.broken.add("receive")
+    later.say("anything")  # the read fails instead of returning
+    await room.quiet()
+    for socket in (during_handshake, before_hello, later):
+        assert socket.closed is None
+
+
+async def test_the_token_is_checked_before_anything_is_followed() -> None:
+    room = Room(token="s3cret-token")
+    try:
+        for hello in ({"slot": 1}, {"slot": 1, "token": "wrong"}, {"token": ""}):
+            socket = room.connect(hello)
+            assert await room.over(socket) == (UNAUTHORIZED, "Missing or wrong API token.")
+            assert socket.sent == []
+        assert room.world.made == 0
+        allowed = room.connect({"slot": 1, "token": "s3cret-token"})
+        await allowed.until(lambda: allowed.of("availability"))
+        assert "s3cret-token" not in json.dumps(allowed.sent)
+    finally:
+        await room.close()
+
+
+async def test_a_closed_api_closes_the_channel_too(room: Room) -> None:
+    channels = LiveChannels(
+        room.world.hub, room.service, lambda _token: (503, "The API is closed."), QUICK
+    )
+    socket = FakeSocket({"slot": 1})
+    await channels.serve(socket, "d1", "c1")
+    assert socket.closed == (UNAVAILABLE, "The API is closed.")
+
+
+# ------------------------------------------------------- drafts, teams, the feed
+
+
+async def test_a_draft_that_does_not_exist_or_cannot_be_read_says_so(room: Room) -> None:
+    room.world.auto_catch_up = None
+    missing = room.connect(draft_id="404")
+    await settle()
+    room.world.source("404").send(NotFoundError("draft 404 not found"))
+    assert await room.over(missing) == (NOT_FOUND, "draft 404 not found")
+    down = room.connect(draft_id="503")
+    await settle()
+    room.world.source("503").send(PlatformUnavailableError("Sleeper is not answering"))
+    assert await room.over(down) == (UNAVAILABLE, "Sleeper is not answering")
+    slow = room.connect(draft_id="slow")  # never finishes its first read
+    code, reason = await room.over(slow)
+    assert (code, "still being read" in reason) == (UNAVAILABLE, True)
+    await room.quiet()
+
+
+async def test_a_team_that_is_not_on_the_board_is_refused(room: Room) -> None:
+    socket = room.connect({"slot": 3})  # the draft has two teams
+    assert await room.over(socket) == (NOT_FOUND, "no team in slot 3 of this draft")
+    assert socket.sent == []
+    await room.quiet()
+
+
+async def test_the_final_board_is_sent_and_the_connection_ends(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+    source.finish()
+    assert await room.over(socket) == (DRAFT_OVER, "the draft is over")
+    last = socket.of("live")[-1]
+    assert (last["feed"], last["snapshot"]["status"]) == ("finished", "complete")
+    await room.quiet()
+    # Someone connecting afterwards gets the final board and the same goodbye.
+    late = room.connect({})
+    assert await room.over(late) == (DRAFT_OVER, "the draft is over")
+    assert [message["feed"] for message in late.sent] == ["finished"]
+
+
+async def test_when_the_feed_stops_the_last_board_stays_and_a_new_feed_is_picked_up() -> None:
+    room = Room(retry_seconds=10.0)
+    try:
+        socket = room.connect()
+        await socket.until(lambda: socket.of("availability"))
+        first = room.world.source("d1")
+        first.send(first.pick(1))
+        await socket.until(lambda: len(socket.of("live")) == 2)
+        first.send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        stopped = socket.of("live")[-1]
+        assert stopped["feedError"] == "gave up on Sleeper"
+        assert stopped["snapshot"]["picksMade"] == 1  # the last board it saw
+        sent = len(socket.sent)
+        await asyncio.sleep(2 * QUICK.reopen_seconds)
+        assert room.world.made == 1  # the hub isn't ready to try again yet
+        assert socket.closed is None
+
+        await room.world.advance(11.0)  # now it is: the next look starts a new feed
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        assert room.world.made == 2
+        fresh = socket.of("live")[-1]
+        assert fresh["snapshot"]["picksMade"] == 0  # the new feed's own board
+        await socket.until(lambda: len(socket.of("availability")) > 1)
+        assert len(socket.sent) > sent
+        second = room.world.source("d1")
+        second.send(second.pick(1))
+        await socket.until(lambda: socket.of("live")[-1]["snapshot"]["picksMade"] == 1)
+    finally:
+        await room.close()
+
+
+async def test_predictions_asked_of_a_feed_that_stopped_are_asked_of_the_new_one() -> None:
+    room = Room(retry_seconds=10.0)
+    try:
+        room.workshop.hold()
+        socket = room.connect()
+        await room.workshop.wait_started()  # its first predictions are being worked out
+        room.world.source("d1").send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await room.world.advance(11.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        assert socket.of("availability") == []
+        room.workshop.gate.set()
+        await socket.until(lambda: socket.of("availability"))
+        assert socket.closed is None
+    finally:
+        await room.close()
+
+
+async def test_a_new_feed_that_fails_too_leaves_the_last_board_until_the_tries_run_out() -> None:
+    room = Room(retry_seconds=10.0)
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        room.world.source("d1").send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        room.world.auto_catch_up = None  # from now on, a new feed never gets a board
+        for _ in range(QUICK.max_reopens + 2):
+            await room.world.advance(11.0)
+            await settle()
+            if room.world.source("d1").streams and not room.world.source("d1").closed:
+                room.world.source("d1").send(PlatformUnavailableError("still down"))
+            await asyncio.sleep(2 * QUICK.reopen_seconds)
+        assert await room.over(socket) == (UNAVAILABLE, "the draft can't be read right now")
+        assert [message["feed"] for message in socket.sent] == ["following", "stopped"]
+        assert room.world.made > 1  # it did try
+        await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_a_feed_that_stays_down_ends_the_connection_after_a_few_tries() -> None:
+    room = Room(retry_seconds=1e9)  # the hub never tries again
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        room.world.source("d1").send(PlatformUnavailableError("gave up on Sleeper"))
+        assert await room.over(socket) == (UNAVAILABLE, "the draft can't be read right now")
+        assert [message["feed"] for message in socket.sent] == ["following", "stopped"]
+        await room.quiet()
+    finally:
+        await room.close()
+
+
+# ------------------------------------------------------------------ predictions
+
+
+async def test_a_draft_that_cannot_be_predicted_says_why_once(room: Room) -> None:
+    room.workshop.error = PredictionUnavailableError("dynasty drafts are not predicted yet")
+    socket = room.connect()
+    await socket.until(lambda: socket.of("unavailable"))
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert socket.of("unavailable") == [
+        {"type": "unavailable", "detail": "dynasty drafts are not predicted yet"}
+    ]
+    assert room.workshop.calls == 1  # asked once, not on every look
+    # The board still comes, and when the reason goes away so do the refusals.
+    room.workshop.error = None
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: socket.of("availability"))
+    assert len(socket.of("live")) == 2
+    assert len(socket.of("unavailable")) == 1
+
+
+async def test_a_server_without_models_says_so_once_and_sends_the_board() -> None:
+    room = Room(models=False)
+    try:
+        socket = room.connect()
+        await socket.until(lambda: socket.of("unavailable"))
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await socket.until(lambda: len(socket.of("live")) == 2)
+        await asyncio.sleep(3 * QUICK.tick_seconds)
+        assert socket.of("unavailable") == [
+            {"type": "unavailable", "detail": "predictions are not set up on this server"}
+        ]
+    finally:
+        await room.close()
+
+
+async def test_predictions_that_are_not_ready_are_asked_for_again() -> None:
+    room = Room(predict=PredictionLimits(runs=100, workers=1, timeout_seconds=0.03))
+    try:
+        room.workshop.hold()
+        socket = room.connect()
+        await socket.until(lambda: socket.of("live"))
+        await room.workshop.wait_started()
+        await asyncio.sleep(0.15)  # several "not ready yet" answers
+        assert socket.of("availability") == []
+        assert socket.closed is None
+        room.workshop.gate.set()
+        await socket.until(lambda: socket.of("availability"))
+        assert room.service.simulations == 1  # it joined the one that was running
+    finally:
+        await room.close()
+
+
+async def test_a_report_for_a_board_that_has_moved_on_is_not_sent(room: Room) -> None:
+    room.workshop.hold()
+    socket = room.connect()
+    await room.workshop.wait_started()
+    source = room.world.source("d1")
+    source.send(source.pick(1))  # while the first simulation is still running
+    await socket.until(lambda: len(socket.of("live")) == 2)
+    room.workshop.gate.set()
+    await socket.until(lambda: socket.of("availability"))
+    assert versions(socket, "availability") == [versions(socket)[-1]]
+
+
+async def test_new_predictions_are_pushed_when_the_past_drafts_are_in() -> None:
+    past = Past()
+    past.gate.clear()
+    room = Room(past=past)
+    try:
+        socket = room.connect({"slot": 2})
+        await socket.until(lambda: socket.of("availability"))
+        early = socket.of("availability")[0]["report"]
+        assert early["history"]["notes"] == ["past drafts are still being read"]
+        past.gate.set()
+        await socket.until(lambda: len(socket.of("availability")) == 2)
+        late = socket.of("availability")[1]["report"]
+        # No pick was made: the same board, better predictions.
+        assert late["engineVersion"] == early["engineVersion"]
+        assert late["history"]["draftsUsed"] == 1
+        assert len(socket.of("live")) == 1
+    finally:
+        await room.close()
+
+
+async def test_a_team_that_has_gone_from_the_draft_ends_the_predictions(room: Room) -> None:
+    class NoSuchTeam:
+        calls = 0
+
+        async def availability(self, *_args: object, **_kwargs: object) -> object:
+            self.calls += 1
+            raise KeyError("m1")
+
+    gone = NoSuchTeam()
+    channels = LiveChannels(
+        room.world.hub, cast(PredictionService, gone), lambda _token: None, QUICK
+    )
+    socket = FakeSocket({"slot": 1})
+    task = asyncio.create_task(channels.serve(socket, "d1", "c1"))
+    try:
+        await socket.until(lambda: socket.of("unavailable"))
+        await asyncio.sleep(3 * QUICK.tick_seconds)
+        assert socket.of("unavailable") == [
+            {"type": "unavailable", "detail": "this team is not in the draft any more"}
+        ]
+        assert gone.calls == 1
+    finally:
+        socket.leave()
+        await asyncio.wait_for(task, 2.0)
+
+
+# ----------------------------------------------------------------------- limits
+
+
+async def test_the_channel_only_sends(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    socket.say('{"slot": 2}')  # a second message, whatever it says
+    assert await room.over(socket) == (SPOKE, "this channel only sends")
+    await room.quiet()
+
+
+async def test_a_client_that_leaves_takes_everything_of_its_own_with_it(room: Room) -> None:
+    room.workshop.hold()
+    socket = room.connect()
+    await room.workshop.wait_started()
+    socket.leave()  # while its predictions are being worked out
+    await room.quiet()
+    assert socket.closed is None  # it left; nothing to close
+    room.workshop.gate.set()
+    await settle()
+    assert room.service.pending <= 1  # at most the simulation that had a worker
+
+
+@pytest.mark.parametrize("hello", [{}, {"slot": 1}])
+@pytest.mark.parametrize("turns", [0, 1, 2, 3])
+async def test_a_connection_cancelled_twice_ends_with_the_cancellers_own_message(
+    room: Room, hello: dict[str, int], turns: int
+) -> None:
+    # The web server cancels a connection's task when the client is gone, and keeps
+    # cancelling until it is over; it knows its own cancellation by the message. A
+    # second cancellation that arrives while the connection is stopping its tasks
+    # (one turn of the loop after the first) used to come out without the message, so
+    # the server took the connection for one that had been cancelled by someone else.
+    socket = room.connect(hello)
+    await socket.until(lambda: socket.of("availability" if hello else "live"))
+    (task,) = room.running
+    task.cancel("first")
+    for _ in range(turns):
+        await asyncio.sleep(0)
+    task.cancel("again")
+    with pytest.raises(asyncio.CancelledError) as caught:
+        async with asyncio.timeout(2.0):
+            await task
+    assert caught.value.args in {("first",), ("again",)}  # never a nameless one
+    if turns == 1:
+        assert caught.value.args == ("again",)  # the one that came during the stopping
+    await settle()
+    assert len(room.channels) == 0
+    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("channel-")]
+
+
+async def test_only_so_many_connections_in_all_and_per_client() -> None:
+    limits = ChannelLimits(max_connections=3, per_client=2, tick_seconds=0.03)
+    room = Room(limits=limits)
+    try:
+        mine = [room.connect({}, client="me") for _ in range(2)]
+        for socket in mine:
+            await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+        third = room.connect({}, client="me")
+        assert await room.over(third) == (TOO_MANY, "too many connections")
+        assert third.sent == []
+        other = room.connect({}, client="you")
+        await other.until(lambda: other.of("live"))
+        full = room.connect({}, client="them")
+        assert await room.over(full) == (TOO_MANY, "too many connections")
+        assert (len(room.channels), room.channels.connections_of("me")) == (3, 2)
+
+        mine[0].leave()  # a place is given back when its connection ends
+        await mine[0].until(lambda: room.channels.connections_of("me") == 1)
+        again = room.connect({}, client="me")
+        await again.until(lambda: again.of("live"))
+        assert room.channels.connections_of("them") == 0
+    finally:
+        await room.close()
+
+
+async def test_a_client_over_its_request_limit_is_turned_away(room: Room) -> None:
+    socket = room.connect(limited=True)
+    code, reason = await room.over(socket)
+    assert (code, reason) == (TOO_MANY, "too many requests; try again in a minute")
+    assert room.world.made == 0
+    await room.quiet()
+
+
+async def test_a_client_that_stops_reading_is_dropped() -> None:
+    room = Room(limits=ChannelLimits(send_seconds=0.05, tick_seconds=0.03))
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        socket.reads = False
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await room.quiet()  # nothing is left holding the board for it
+        assert len(socket.sent) == 1
+    finally:
+        await room.close()
+
+
+async def test_no_connection_lives_for_ever() -> None:
+    room = Room(limits=ChannelLimits(max_seconds=0.1, tick_seconds=0.03))
+    try:
+        socket = room.connect()
+        assert await room.over(socket) == (TOO_OLD, "time limit; connect again")
+        assert socket.of("live")
+        await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_shutdown_tells_everyone_and_turns_newcomers_away(room: Room) -> None:
+    sockets = [room.connect({"slot": 1 + n % 2}, client=f"c{n}") for n in range(4)]
+    for socket in sockets:
+        await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+    await room.channels.close()
+    assert [socket.closed for socket in sockets] == [(GOING_DOWN, "the server is going down")] * 4
+    await room.quiet()
+    late = room.connect()
+    assert await room.over(late) == (GOING_DOWN, "the server is going down")
+    assert late.sent == []
+
+
+async def test_a_bug_in_one_connection_closes_that_connection_only(
+    room: Room, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    healthy = room.connect({})
+    await healthy.until(lambda: healthy.of("live"))
+
+    async def broken(_draft_id: str) -> tuple[DraftSession, object]:
+        raise RuntimeError("a bug with account 800000000000000001 in it")
+
+    monkeypatch.setattr(room.world.hub, "engine", broken)
+    with caplog.at_level(logging.ERROR):
+        socket = room.connect()
+        code, reason = await room.over(socket)
+    assert (code, reason) == (UNAVAILABLE, "something went wrong; connect again")
+    assert "live channel for draft d1 failed (RuntimeError)" in caplog.text
+    assert healthy.closed is None
+    assert room.channels.connections_of("c1") == 1
+
+
+async def test_a_long_reason_still_fits_a_close_frame(room: Room) -> None:
+    room.world.auto_catch_up = None
+    socket = room.connect(draft_id="77")
+    await settle()
+    room.world.source("77").send(NotFoundError("é" * 300))
+    code, reason = await room.over(socket)
+    assert code == NOT_FOUND
+    assert len(reason.encode()) <= 123
+    assert reason == "é" * 60
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_connections": 0},
+        {"per_client": 0},
+        {"max_reopens": -1},
+        {"max_hello_bytes": 1},
+        {"hello_seconds": 0},
+        {"send_seconds": 0},
+        {"tick_seconds": 0},
+        {"retry_seconds": 0},
+        {"reopen_seconds": 0},
+        {"max_seconds": 0},
+    ],
+)
+def test_limits_cannot_be_switched_off(limits: dict[str, float]) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        ChannelLimits(**limits)  # type: ignore[arg-type]

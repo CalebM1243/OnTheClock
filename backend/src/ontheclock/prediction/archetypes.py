@@ -4,7 +4,9 @@ Each (draft, team) "unit" is assumed to follow one of K draft styles for the who
 draft. EM alternates:
 
 * **M-step**: refit every style's weights on all picks, weighted by how likely each
-  unit is to follow that style (a few L-BFGS steps from the previous weights);
+  unit is to follow that style (one Newton step from the previous weights: it lowers
+  the loss, which is all EM needs, and a second step in the same round buys less than
+  the next round's does);
 * **E-step**: for every unit, the posterior over styles given all its picks
   (prior x product of the pick likelihoods under each style), and the prior becomes the
   average posterior.
@@ -116,9 +118,9 @@ def _warm_start_autopick(ex: Examples, base: Weights, l2: float) -> tuple[Weight
         if round_no == AUTOPICK_WARMUP_ROUNDS:
             break
         weight = np.stack([1 - share, share], axis=1)[ex.unit]
-        auto = fit_components(
-            ex, [base, auto], sample_weight=weight, free=free, l2=l2, max_iter=20
-        )[1]
+        auto = fit_components(ex, [base, auto], sample_weight=weight, free=free, l2=l2, max_iter=3)[
+            1
+        ]
         prior_odds = float(np.log(np.clip(share.mean(), 0.01, 0.99) / (1 - share.mean())))
     return auto, share
 
@@ -145,7 +147,7 @@ def fit_archetypes(
     seed: int = 0,
     init: Weights | None = None,
     l2: float = 1e-3,
-    m_step_iter: int = 10,
+    m_step_iter: int = 1,
 ) -> tuple[LogitMixture, EmTrace]:
     """Fit ``k`` learned archetypes (plus the autopick style if enabled)."""
     if k < 1:

@@ -7,12 +7,16 @@ place the app reads them. Example: ``ONTHECLOCK_LOG_LEVEL=DEBUG``.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
+from ontheclock.adapters.sleeper.history import MAX_SEASONS
+from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.prediction.simulate import MAX_RUNS
 
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
@@ -31,13 +35,72 @@ class Settings(BaseSettings):
     blocks an IP above 1,000 a minute. The budget is per process: with several
     processes behind one address (uvicorn ``--workers``, replicas), divide it by their
     number."""
+    sleeper_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=30)
+    """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
+    """The part of the budget that everything except following live drafts may use
+    (one-off lookups, reading past drafts). The rest is kept for live polling, so a
+    burst of lookups can never make a running draft's board fall behind."""
+    max_live_drafts: int = Field(default=15, ge=1, le=100)
+    """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
+    which is lower if the Sleeper budget can't pay for this many."""
+    live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
+    """A followed draft nobody has asked about for this long is dropped."""
+    live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    """How long the first request for a draft waits for the first full read of it
+    before it is told to come back."""
+    models_dir: Path | None = None
+    """The folder ``ontheclock predict train --out`` wrote. Without it the server
+    follows drafts but answers that predictions are not set up."""
+    prediction_runs: int = Field(default=3000, ge=100, le=MAX_RUNS)
+    """Simulated drafts per availability report (about a second for 5,000)."""
+    prediction_workers: int = Field(default=2, ge=1, le=16)
+    """Simulations running at once; each uses one processor core while it runs."""
+    prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    """How long a request waits for its report before it is told to ask again."""
+    advice_projections: Literal["off", "sleeper"] = "off"
+    """Where pick advice gets projected season points from. ``off``: the server gives
+    no advice. ``sleeper``: Sleeper's own season projections, read from the endpoint
+    its apps use (``sleeper_projections_url``), which is not part of Sleeper's
+    published API and can change without notice."""
+    sleeper_projections_url: str = "https://api.sleeper.com"
+    advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
+    """How long a season's projections are used before they are read again."""
+    advice_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    """How long a request waits for its advice before it is told to ask again."""
+    advice_per_client: int = Field(default=4, ge=1, le=64)
+    """Advice calculations one client address may have running or waiting at once."""
+    channel_connections: int = Field(default=300, ge=1, le=10_000)
+    """Live channels (websockets) open at once, all clients together."""
+    channel_connections_per_client: int = Field(default=20, ge=1, le=1000)
+    """Live channels one client address may hold. A household drafting together shares
+    an address, so this is well above one."""
+    prediction_per_client: int = Field(default=2, ge=1, le=64)
+    """Simulations one client address may have running or waiting at once, so one
+    client can't fill the short queue. Asking for a report someone else's request is
+    already working out is free."""
+    profile_exclusions_file: Path | None = None
+    """The list of accounts that asked not to be profiled (``sleeper exclude`` writes
+    it). Served predictions use managers' past drafts **only if this is set**: a server
+    that can't know who asked to be left out leaves everyone out. The file may not
+    exist yet; that is an empty list."""
+    profile_salt_file: Path | None = None
+    """The secret the exclusion list is hashed with, if not ``ONTHECLOCK_PROFILE_SALT``."""
+    history_seasons: int = Field(default=3, ge=0, le=MAX_SEASONS)
+    """Earlier seasons of a league read for its managers' starting styles; 0 turns
+    past drafts off."""
+    history_timeout_seconds: float = Field(default=180.0, gt=0, le=600)
+    """Reading a draft's past drafts is given up after this long (counted from when
+    the read starts; drafts are read one at a time)."""
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""
-    api_requests_per_minute: int = Field(default=60, ge=1)
-    """Per client address, across the ``/api`` routes."""
+    api_requests_per_minute: int = Field(default=240, ge=1)
+    """Per client address, across the ``/api`` routes. A client following a draft asks
+    for the board every second or two and for predictions after every pick, so this
+    has to leave room for that (it was 60 before the live endpoints existed)."""
 
     @field_validator("api_token", mode="before")
     @classmethod
@@ -48,6 +111,28 @@ class Settings(BaseSettings):
         if isinstance(text, str):
             return text.strip() or None
         return value
+
+    @field_validator("models_dir", "profile_exclusions_file", "profile_salt_file", mode="before")
+    @classmethod
+    def _blank_folder_is_no_folder(cls, value: object) -> object:
+        """An empty variable must not mean "the folder the server was started in"."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @property
+    def sleeper_background_calls_per_minute(self) -> float:
+        return self.sleeper_calls_per_minute * self.sleeper_background_share
+
+    @property
+    def live_drafts_limit(self) -> int:
+        """How many drafts the live part of the Sleeper budget pays for, at what one
+        followed draft costs while it is drafting; never more than ``max_live_drafts``.
+        At least 1: the shared limiter is what keeps the total under the budget, this
+        only stops the server from taking on drafts it couldn't keep up with."""
+        live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
+        affordable = int(live_budget // PollingConfig().calls_per_minute)
+        return max(1, min(self.max_live_drafts, affordable))
 
     @property
     def api_token_problem(self) -> str | None:

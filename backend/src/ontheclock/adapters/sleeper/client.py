@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from types import TracebackType
 from typing import Any, Self
 
@@ -24,7 +26,13 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.adapters.ratelimit import RateLimiter
+from ontheclock.adapters.ratelimit import Limiter
+from ontheclock.adapters.sleeper.projections import (
+    MAX_ROWS,
+    SEASON_POSITIONS,
+    STAT_ROWS,
+    SleeperStatRow,
+)
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperDraftSummary,
@@ -38,13 +46,58 @@ from ontheclock.adapters.sleeper.schemas import (
 log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
+DEFAULT_PROJECTIONS_URL = "https://api.sleeper.com"
+"""Where Sleeper's own apps read projections. Not part of the published API."""
+MAX_PROJECTION_BYTES = 20_000_000
+"""The payload is about 3 MB. Much more than that is not it."""
+_SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
+_ACCOUNT = re.compile(r"/user/[^/\s?#\"']+")
 
 
 def redact_ids(text: str) -> str:
-    """Replace Sleeper ids (long digit runs: user, league, draft ids) with ``<id>``."""
-    return _LONG_ID.sub("<id>", text)
+    """Replace Sleeper ids (long digit runs: user, league, draft ids) with ``<id>``,
+    and whatever names an account in a ``/user/...`` path (an id or a username)."""
+    return _LONG_ID.sub("<id>", _ACCOUNT.sub("/user/<id>", text))
+
+
+_REDACT_ALL: ContextVar[bool] = ContextVar("ontheclock_sleeper_redact_all", default=False)
+
+
+@contextmanager
+def redacting_logs() -> Iterator[None]:
+    """While this is open (in this task and the tasks it starts), no Sleeper id reaches
+    a log line or an error message, whatever client is used: not ours, and not httpx's
+    own request log. Code that reads other people's drafts wraps itself in this, so its
+    privacy does not depend on how its caller built the client or set up logging."""
+    token = _REDACT_ALL.set(True)
+    try:
+        yield
+    finally:
+        _REDACT_ALL.reset(token)
+
+
+def _must_redact(path: str) -> bool:
+    """Account lookups are always redacted: the path names somebody's account."""
+    return _REDACT_ALL.get() or path.startswith("/user/")
+
+
+class _RedactRequestLog(logging.Filter):
+    """httpx logs every request's full URL at INFO. This rewrites those lines for
+    account lookups, and for everything inside :func:`redacting_logs`."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:  # a log line we can't format is not ours to judge
+            return True
+        if _REDACT_ALL.get() or "/user/" in message:
+            record.msg, record.args = redact_ids(message), None
+        return True
+
+
+logging.getLogger("httpx").addFilter(_RedactRequestLog())
 
 
 _DRAFTS = TypeAdapter(list[SleeperDraft])
@@ -67,13 +120,14 @@ class SleeperClient:
         self,
         *,
         base_url: str = DEFAULT_BASE_URL,
+        projections_url: str = DEFAULT_PROJECTIONS_URL,
         http: httpx.AsyncClient | None = None,
         timeout_seconds: float = 10.0,
         max_attempts: int = 3,
         backoff_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         redact_logs: bool = False,
-        limiter: RateLimiter | None = None,
+        limiter: Limiter | None = None,
     ) -> None:
         """``redact_logs`` keeps account ids out of logs and error messages (crawling).
         ``limiter`` is asked before every request, retries included; share one between
@@ -86,6 +140,7 @@ class SleeperClient:
             headers={"User-Agent": f"OnTheClock/{__version__}"},
         )
         self._base_url = base_url.rstrip("/")
+        self._projections_url = projections_url.rstrip("/")
         self._max_attempts = max_attempts
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
@@ -136,16 +191,63 @@ class SleeperClient:
 
     async def get_user(self, username_or_id: str) -> SleeperUser:
         data = await self._get_json(f"/user/{username_or_id}")
-        return _parse_one(SleeperUser, data, "user")
+        return _parse_one(SleeperUser, data, "user", private=True)
 
-    async def get_user_drafts(self, user_id: str, season: str) -> list[SleeperDraftSummary]:
-        """Every NFL draft the user was in for a season (league drafts and mocks)."""
+    async def get_user_drafts(
+        self,
+        user_id: str,
+        season: str,
+        *,
+        on_bad_entry: Callable[[UnexpectedPayloadError], None] | None = None,
+    ) -> list[SleeperDraftSummary]:
+        """Every NFL draft the user was in for a season (league drafts and mocks).
+
+        One entry we can't read normally fails the whole list. With ``on_bad_entry``
+        the entry is left out instead and reported to that function, so a crawl does
+        not lose a user's other drafts to one odd one."""
         data = await self._get_json(f"/user/{user_id}/drafts/nfl/{season}")
-        return _parse_list(_DRAFT_SUMMARIES, data, "user drafts")
+        if on_bad_entry is None or not isinstance(data, list):
+            return _parse_list(_DRAFT_SUMMARIES, data, "user drafts", private=True)
+        summaries: list[SleeperDraftSummary] = []
+        for entry in data:
+            try:
+                summaries.append(_parse_one(SleeperDraftSummary, entry, "user draft", private=True))
+            except UnexpectedPayloadError as exc:
+                on_bad_entry(exc)
+        return summaries
 
     async def get_user_leagues(self, user_id: str, season: str) -> list[SleeperLeague]:
         data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")
-        return _parse_list(_LEAGUES, data, "user leagues")
+        return _parse_list(_LEAGUES, data, "user leagues", private=True)
+
+    async def get_season_projections(
+        self, season: str, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> list[SleeperStatRow]:
+        """Every player's projected season totals (see
+        :mod:`ontheclock.adapters.sleeper.projections`). One call, about 3 MB."""
+        data = await self.get_raw_season_projections(season, positions)
+        if isinstance(data, list) and len(data) > MAX_ROWS:
+            raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
+        # Thousands of rows take tens of milliseconds to check: not on the event loop,
+        # where every live draft would wait for it.
+        return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
+
+    async def get_raw_season_projections(
+        self, season: str, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> Any:
+        """The same payload, unparsed (to save it)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/projections/nfl/{season}?season_type=regular&{asked}&order_by=adp_ppr",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+        )
 
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
@@ -153,9 +255,20 @@ class SleeperClient:
 
     # --------------------------------------------------------------- transport
 
-    async def _get_json(self, path: str) -> Any:
-        url = f"{self._base_url}{path}"
-        shown = redact_ids(path) if self._redact else path
+    async def _get_json(
+        self,
+        path: str,
+        *,
+        base_url: str | None = None,
+        max_bytes: int | None = None,
+        off_loop: bool = False,
+    ) -> Any:
+        """``max_bytes``: a longer body is refused before it is parsed (it has been
+        received by then; this bounds what parsing it would cost). ``off_loop``: the
+        body is megabytes, so it is parsed on a thread."""
+        url = f"{base_url or self._base_url}{path}"
+        redact = self._redact or _must_redact(path)
+        shown = redact_ids(path) if redact else path
         last_error = "no attempts made"
         for attempt in range(1, self._max_attempts + 1):
             if self._limiter is not None:
@@ -164,7 +277,7 @@ class SleeperClient:
                 response = await self._http.get(url)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
-                if self._redact:
+                if redact:
                     last_error = redact_ids(last_error)
             else:
                 if response.status_code == 404:
@@ -176,8 +289,15 @@ class SleeperClient:
                         f"Sleeper returned HTTP {response.status_code} for {shown}"
                     )
                 else:
+                    if max_bytes is not None and len(response.content) > max_bytes:
+                        raise UnexpectedPayloadError(
+                            f"response for {shown} is {len(response.content)} bytes"
+                        )
                     try:
-                        data = response.json()
+                        if off_loop:
+                            data = await asyncio.to_thread(response.json)
+                        else:
+                            data = response.json()
                     except ValueError as exc:
                         raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc
                     # Sleeper answers unknown ids with 200 and a literal ``null`` body.
@@ -198,15 +318,38 @@ class SleeperClient:
         )
 
 
-def _parse_one[M: BaseModel](model: type[M], data: Any, what: str) -> M:
+def _unparsable(what: str, exc: ValidationError, private: bool) -> UnexpectedPayloadError:
+    """The validation error quotes the payload, ids included. For an account's own
+    data, and inside :func:`redacting_logs`, the message keeps only where the problems
+    are and of what kind (field names and error types, never a value)."""
+    if not (private or _REDACT_ALL.get()):
+        return UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}")
+    errors = exc.errors(include_input=False, include_url=False, include_context=False)
+    shown = "; ".join(
+        " ".join([".".join(str(part) for part in error["loc"]), error["type"]]).strip()
+        for error in errors[:3]
+    )
+    count = len(errors)
+    return UnexpectedPayloadError(
+        f"could not parse Sleeper {what} "
+        f"({count} problem{'' if count == 1 else 's'}: {redact_ids(shown)})"
+    )
+
+
+def _parse_one[M: BaseModel](model: type[M], data: Any, what: str, *, private: bool = False) -> M:
     try:
         return model.model_validate(data)
     except ValidationError as exc:
-        raise UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}") from exc
+        error = _unparsable(what, exc, private)
+    # Raised outside the handler: a chained cause would print the payload in a traceback.
+    raise error
 
 
-def _parse_list[T](adapter: TypeAdapter[list[T]], data: Any, what: str) -> list[T]:
+def _parse_list[T](
+    adapter: TypeAdapter[list[T]], data: Any, what: str, *, private: bool = False
+) -> list[T]:
     try:
         return adapter.validate_python(data)
     except ValidationError as exc:
-        raise UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}") from exc
+        error = _unparsable(what, exc, private)
+    raise error

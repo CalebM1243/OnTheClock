@@ -18,9 +18,11 @@ take now.
 Early development. Built so far: the shared draft model; the Sleeper adapter, which
 follows a live Sleeper draft (league or mock) and streams picks; the draft engine; a
 crawler that collects finished public drafts for training; and the pick-prediction
-models with their training and evaluation pipeline, and a live availability report for a
-running Sleeper draft. Next: league history and opponent profiles, research, the in-page
-overlay, then ESPN.
+models with their training and evaluation pipeline, a live availability report for a
+running Sleeper draft, and starting points for each manager from the league's past
+drafts and from their drafts in other Sleeper leagues (with an opt-out and an exclusion
+list). Next: serving predictions to the overlay, research, the in-page overlay, then
+ESPN.
 
 ## Repository
 

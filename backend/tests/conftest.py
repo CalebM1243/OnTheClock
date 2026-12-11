@@ -13,6 +13,7 @@ import httpx
 import pytest
 import respx
 
+from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -35,6 +36,8 @@ class FakeSleeperAPI:
     router: respx.MockRouter
     responses: dict[str, Any] = field(default_factory=dict)
     failures: list[int] = field(default_factory=list)
+    broken: dict[str, int] = field(default_factory=dict)
+    """``path -> status code`` for paths that fail every time."""
     calls: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -45,6 +48,8 @@ class FakeSleeperAPI:
         self.calls.append(path)
         if self.failures:
             return httpx.Response(self.failures.pop(0))
+        if path in self.broken:
+            return httpx.Response(self.broken[path])
         if path not in self.responses:
             return httpx.Response(200, content=b"null")  # Sleeper's "not found"
         return httpx.Response(200, json=self.responses[path])
@@ -61,6 +66,194 @@ class FakeSleeperAPI:
             self.responses[f"/league/{league_id}/users"] = load_sleeper(scenario, "users")
             self.responses[f"/league/{league_id}/rosters"] = load_sleeper(scenario, "rosters")
             self.responses[f"/league/{league_id}/drafts"] = [draft]
+
+    def add_past_season(
+        self,
+        scenario: str,
+        *,
+        league_id: str,
+        season: str,
+        current_league_id: str | None = None,
+        previous_league_id: str | None = None,
+        rounds: int = 6,
+        status: str = "complete",
+        draft_order: dict[str, int] | None = None,
+        picks: int | None = None,
+    ) -> str:
+        """Add an earlier season of ``scenario``'s league: same teams, a finished snake
+        draft in which every team took the best player left (ids 5000, 5001, ...).
+        Links ``current_league_id`` back to it when given. Returns the past draft's id.
+        ``draft_order`` (user id -> slot) seats the managers differently that year."""
+        league = load_sleeper(scenario, "league")
+        draft = load_sleeper(scenario, "draft")
+        draft_id = f"{league_id}9"
+        teams = draft["settings"]["teams"]
+        draft = draft | {
+            "draft_id": draft_id,
+            "league_id": league_id,
+            "season": season,
+            "status": status,
+            "start_time": int(datetime(int(season), 8, 20, tzinfo=UTC).timestamp() * 1000),
+            "settings": draft["settings"] | {"rounds": rounds, "reversal_round": 0},
+            "draft_order": draft_order if draft_order is not None else draft["draft_order"],
+        }
+        user_of_slot = {slot: user for user, slot in draft["draft_order"].items()}
+        made = []
+        for n in range(1, (teams * rounds if picks is None else picks) + 1):
+            rnd, idx = (n - 1) // teams + 1, (n - 1) % teams
+            slot = idx + 1 if rnd % 2 == 1 else teams - idx
+            made.append(
+                {
+                    "draft_id": draft_id,
+                    "pick_no": n,
+                    "round": rnd,
+                    "draft_slot": slot,
+                    "roster_id": draft["slot_to_roster_id"][str(slot)],
+                    "picked_by": user_of_slot.get(slot),
+                    "player_id": str(4999 + n),
+                    "is_keeper": None,
+                    "metadata": {
+                        "first_name": "Player",
+                        "last_name": str(4999 + n),
+                        "position": "RB",
+                    },
+                }
+            )
+        self.responses[f"/league/{league_id}"] = league | {
+            "league_id": league_id,
+            "season": season,
+            "status": "complete",
+            "draft_id": draft_id,
+            "previous_league_id": previous_league_id,
+        }
+        self.responses[f"/league/{league_id}/drafts"] = [draft]
+        self.responses[f"/league/{league_id}/rosters"] = load_sleeper(scenario, "rosters")
+        self.responses[f"/league/{league_id}/users"] = load_sleeper(scenario, "users")
+        self.responses[f"/draft/{draft_id}"] = draft
+        self.responses[f"/draft/{draft_id}/picks"] = made
+        if current_league_id is not None:
+            current = self.responses[f"/league/{current_league_id}"]
+            self.responses[f"/league/{current_league_id}"] = current | {
+                "previous_league_id": league_id
+            }
+        return draft_id
+
+    def add_other_draft(
+        self,
+        members: dict[str, int],
+        *,
+        draft_id: str,
+        league_id: str | None = "730000000000000001",
+        season: str = "2026",
+        teams: int = 12,
+        rounds: int = 6,
+        draft_type: str = "snake",
+        status: str = "complete",
+        scoring_type: str = "ppr",
+        rec: float = 1.0,
+        superflex: bool = True,
+        league_type: int = 0,
+        best_ball: int = 0,
+        claimed: int | None = None,
+        day: int = 20,
+        listed: bool = True,
+    ) -> None:
+        """A finished draft in **another** league. ``members`` (user id -> slot) are the
+        accounts under test; the other teams belong to strangers (ids starting ``66``),
+        ``claimed`` of them in all (default: every team has a manager). Every team took
+        the best player left (ids 5000, 5001, ...). The draft is listed under each
+        member's ``/user/<id>/drafts/nfl/<season>`` unless ``listed`` is false."""
+        order = dict(members)
+        taken = set(members.values())
+        free = [slot for slot in range(1, teams + 1) if slot not in taken]
+        for slot in free[: (teams if claimed is None else claimed) - len(members)]:
+            order[f"66{draft_id[-8:]}{slot:02d}"] = slot
+        user_of_slot = {slot: user for user, slot in order.items()}
+        start = int(datetime(int(season), 8, day, tzinfo=UTC).timestamp() * 1000)
+        draft = {
+            "draft_id": draft_id,
+            "league_id": league_id,
+            "type": draft_type,
+            "status": status,
+            "season": season,
+            "sport": "nfl",
+            "start_time": start,
+            # Sleeper repeats the lineup in the draft's settings.
+            "settings": {
+                "teams": teams,
+                "rounds": rounds,
+                "reversal_round": 0,
+                "slots_qb": 1,
+                "slots_rb": 2,
+                "slots_wr": 2,
+                "slots_te": 1,
+                "slots_flex": 1,
+                "slots_super_flex": int(superflex),
+                "slots_k": 1,
+                "slots_def": 1,
+                "slots_bn": 2,
+            },
+            "metadata": {"scoring_type": scoring_type, "name": "Some Other League"},
+            "draft_order": order,
+            "slot_to_roster_id": {str(slot): slot for slot in range(1, teams + 1)},
+        }
+        made = []
+        for n in range(1, teams * rounds + 1):
+            rnd, idx = (n - 1) // teams + 1, (n - 1) % teams
+            slot = idx + 1 if rnd % 2 == 1 else teams - idx
+            made.append(
+                {
+                    "draft_id": draft_id,
+                    "pick_no": n,
+                    "round": rnd,
+                    "draft_slot": slot,
+                    "roster_id": slot,
+                    "picked_by": user_of_slot.get(slot),
+                    "player_id": str(4999 + n),
+                    "is_keeper": None,
+                    "metadata": {
+                        "first_name": "Player",
+                        "last_name": str(4999 + n),
+                        "position": "RB",
+                    },
+                }
+            )
+        self.responses[f"/draft/{draft_id}"] = draft
+        self.responses[f"/draft/{draft_id}/picks"] = made
+        if league_id is not None:
+            lineup = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"]
+            self.responses[f"/league/{league_id}"] = {
+                "league_id": league_id,
+                "name": "Some Other League",
+                "season": season,
+                "status": "complete",
+                "draft_id": draft_id,
+                "previous_league_id": None,
+                "total_rosters": teams,
+                "roster_positions": [*lineup, *(["SUPER_FLEX"] if superflex else []), "BN", "BN"],
+                "scoring_settings": {"rec": rec, "pass_td": 4.0},
+                "settings": {"type": league_type, "best_ball": best_ball, "num_teams": teams},
+            }
+        if listed:
+            keys = ("draft_id", "league_id", "type", "status", "season", "sport", "start_time")
+            for user in members:
+                path = f"/user/{user}/drafts/nfl/{season}"
+                self.responses[path] = [
+                    *self.responses.get(path, []),
+                    {key: draft[key] for key in keys},
+                ]
+
+
+@pytest.fixture(autouse=True)
+def private_files_stay_in_the_test(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The exclusion list and its salt default to files in the home folder. Tests must
+    neither read the developer's own nor leave any behind."""
+    folder = tmp_path_factory.mktemp("ontheclock-home")
+    monkeypatch.setattr(privacy, "DEFAULT_EXCLUSIONS_FILE", folder / "profile_exclusions")
+    monkeypatch.setattr(privacy, "DEFAULT_SALT_FILE", folder / "profile_salt")
+    monkeypatch.delenv(privacy.SALT_ENV, raising=False)
 
 
 @pytest.fixture

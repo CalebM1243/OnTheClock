@@ -211,6 +211,35 @@ class TestMockLinear:
             ctx = context_for(self.scenario, metadata={"scoring_type": "bespoke"})
         assert ctx.scoring.points_per_reception == 1.0
         assert "bespoke" in caplog.text
+        assert ctx.scoring.platform_label == "bespoke"
+
+    @pytest.mark.parametrize(
+        ("label", "ppr"),
+        [
+            ("ppr", 1.0),
+            ("half_ppr", 0.5),
+            ("std", 0.0),
+            ("2qb", 1.0),
+            # Seen in the first real crawl, where each one logged a warning.
+            ("dynasty_2qb", 1.0),
+            ("dynasty_half_ppr", 0.5),
+            ("dynasty_std", 0.0),
+            ("dynasty", 1.0),
+            ("idp", 1.0),
+            ("idp_1qb", 1.0),
+        ],
+    )
+    def test_known_scoring_labels_are_read_without_a_warning(
+        self, label: str, ppr: float, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING):
+            ctx = context_for(self.scenario, metadata={"scoring_type": label})
+        assert ctx.scoring.points_per_reception == ppr
+        assert ctx.scoring.platform_label == label
+        assert "scoring_type" not in caplog.text
+
+    def test_a_draft_without_a_label_has_none(self) -> None:
+        assert context_for(self.scenario, metadata=None).scoring.platform_label is None
 
 
 # ------------------------------------------------------------------------ auction
@@ -262,6 +291,36 @@ class TestAuction:
 def test_unexpected_values_raise(overrides: dict[str, str], message: str) -> None:
     with pytest.raises(UnexpectedPayloadError, match=message):
         context_for("mock_linear", **overrides)
+
+
+def _limits(**settings: Any) -> dict[Position, int]:
+    base = load_sleeper("league_snake_3rr", "draft")["settings"]
+    return context_for("league_snake_3rr", settings=base | settings).roster.position_limits
+
+
+def test_a_draft_that_enforces_no_limits_has_none() -> None:
+    # Sleeper sends the switch with every draft; most leagues set no limits to enforce.
+    assert load_sleeper("league_snake_3rr", "draft")["settings"]["enforce_position_limits"] == 1
+    assert _limits() == {}
+    assert context_for("mock_linear").roster.position_limits == {}
+
+
+def test_position_limits_are_read_for_the_positions_that_have_one() -> None:
+    limits = _limits(position_limit_qb=3, position_limit_k="1", position_limit_def=2)
+    assert limits == {Position.QB: 3, Position.K: 1, Position.DEF: 2}
+    assert _limits(position_limit_lb=4) == {Position.LB: 4}
+
+
+@pytest.mark.parametrize("switch", [0, None, "0"])
+def test_limits_the_draft_does_not_enforce_are_not_rules(switch: object) -> None:
+    # The league still has them (for the season's rosters); the draft room lets a
+    # team go past them, so they must not make any pick impossible.
+    assert _limits(enforce_position_limits=switch, position_limit_qb=3) == {}
+
+
+def test_a_limit_of_nothing_is_no_limit() -> None:
+    assert _limits(position_limit_qb=0, position_limit_rb=None, position_limit_te=-1) == {}
+    assert _limits(position_limit_qb=0, position_limit_wr=8) == {Position.WR: 8}
 
 
 def test_dynasty_is_mapped() -> None:

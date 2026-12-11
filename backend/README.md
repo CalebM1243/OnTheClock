@@ -20,6 +20,7 @@ uv sync            # creates .venv with runtime + dev dependencies from uv.lock
 | Run the API with reload | `uv run uvicorn ontheclock.main:app --reload` then open http://127.0.0.1:8000/docs |
 | Tests | `uv run pytest` |
 | Tests with coverage | `uv run pytest --cov` |
+| Tests on every core (what CI runs) | `uv run pytest -n auto --dist loadfile --cov` |
 | Format | `uv run ruff format .` |
 | Lint | `uv run ruff check .` (`--fix` to auto-fix) |
 | Type-check | `uv run mypy` |
@@ -49,7 +50,9 @@ Sleeper's API is public, so the easiest end-to-end check is a mock draft:
    ```
 
 3. Or through the API: `GET /api/v1/sleeper/drafts/<draft_id>/context` and `/picks`, or
-   `GET /api/v1/sleeper/leagues/<league_id>/draft` for a league's current draft.
+   `GET /api/v1/sleeper/leagues/<league_id>/draft` for a league's current draft. To have
+   the server follow the draft, ask for `GET /api/v1/sleeper/drafts/<draft_id>/live`
+   (see "Following a live draft through the server" below).
 4. Run the live test suite against it to check our assumptions about Sleeper's data:
 
    ```bash
@@ -80,21 +83,95 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
   with an older version is never refreshed: after an upgrade that adds a field (such as
   the draft's week), crawl into a new, empty directory.
 * Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
-  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
+  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`). "Dynasty" means
+  a dynasty league, and also any draft whose room ran on dynasty rankings (its scoring
+  label says `dynasty_...`) whatever the league calls itself: those are startup drafts.
+  A draft that won't be kept is dropped as early as possible (often without a single
+  call), and its managers are still queued.
+* The last line of a run says how many drafts were skipped and why. For answers that
+  could not be read ("bad payload", "bad list entry") and drafts that could not be
+  converted ("unusable") it also lists the most common problems as field names and
+  error kinds, with every value and number removed. Send that line along when something
+  looks off: it is what tells us what Sleeper sends that the code does not expect.
 * Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted
   hashes; the salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is
   git-ignored.
 
 ## Training and checking the pick-prediction models
 
-Once a corpus exists, three commands cover the modelling work. They are plain statistics
+Once a corpus exists, five commands cover the modelling work. They are plain statistics
 on your own machine: no API calls and no cost.
 
 ```bash
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
+uv run ontheclock predict formats --corpus data/sleeper    # do its groups draft alike?
 uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```
+
+`stats` is the first thing to look at after a crawl. It counts the corpus by season,
+league kind, team count, scoring, the platform's own scoring label and league type
+number, board depth and best ball; then says how many drafts are usable, how many are
+left out and why, and breaks the usable ones down by format (league kind, one QB or
+superflex, rounds). A snowball crawl is not a random sample, so check that table before
+trusting anything trained on it: if most of it is one kind of league, the ADP and the
+models describe that kind of league.
+
+Not used for ADP, training or testing, whatever the league calls itself: drafts run on
+dynasty rankings, IDP drafts (by label or by lineup), and leagues of a type number
+Sleeper does not document (the corpus keeps the number; older corpora did not record it,
+so there the label is all there is to go by). The same goes for boards of more than 22
+rounds ("deep board", see below) and for scoring nobody plays with (more than 5 points a
+reception; a real crawl had a tight-end bonus of 99,999). These rules apply when the
+corpus is read, so they also clean up a corpus that was crawled before they existed.
+
+`formats` answers the question the `stats` table raises: is a large group of unusual
+drafts (say, 23-round superflex boards in leagues that call themselves redraft) more of
+the same data, or a different kind of draft that would bend the ADP for everyone else?
+For each season and scoring format it compares every group's ADP for the top 100
+players with the ordinary group (redraft, up to 16 rounds).
+
+The comparison goes week by week. ADP moves through the year with every injury, and
+groups don't draft at the same time (the first real corpus showed stars who got hurt in
+September as the players that "differ most", which is the calendar and not the format).
+So a group's drafts of a week are compared with the ordinary drafts of the same week,
+and the weeks are averaged by how many of the group's drafts they hold. Weeks with fewer
+than 5 ordinary drafts are left out (`--min-week-drafts`). It prints:
+
+- `drafts`: how many of the group's drafts could be compared, of how many it has, and on
+  the next line when the group drafted;
+- `gap`: the average difference in a player's ADP, in picks of a 12-team draft;
+- `by chance`: the gap samples of those sizes from the same kind of draft would show,
+  and `x chance`, the ratio (about 1 means no real difference);
+- `season`: the gap over the whole season with timing ignored. Where it is much larger
+  than `gap`, the group simply drafted at another time of year;
+- a first row with two random halves of the ordinary group, which is chance and nothing
+  else, so you can see what "no difference" looks like on this corpus;
+- the players whose ADP differs most, by name. Rookies and young players many rounds
+  earlier and veterans later is what a dynasty startup looks like.
+
+It decides nothing. With thousands of drafts even a one-pick difference is many times
+chance, so read `gap` first: a few picks is more of the same, tens of picks is another
+kind of draft. Groups and formats with too few drafts to judge are listed at the end.
+Drafts with kept players are left out and counted: with stars off the board everyone
+else goes earlier, and training takes no ADP from those drafts either.
+
+What it found on the first real corpus (7,700 usable drafts, three seasons): boards of
+17 to 22 rounds draft like ordinary ones, 1 to 4 picks apart. Superflex boards of 23
+rounds or more do not, in any season: 5 to 12 picks apart, 4 to 6 times chance, with
+starting quarterbacks going 20 to 30 picks later. They are a league type of their own
+(typically 26 rounds, 10 teams, no kicker or defense, 15 bench spots, tight-end
+premium), and they were 59% of the superflex drafts, so pooled in they would have set
+the superflex ADP for everyone. So `train` leaves out boards of more than 22 rounds
+(`--max-rounds`, 0 for no limit), `stats` counts them as "deep board", and `formats`
+keeps comparing them so the decision can be checked again on the next crawl. Nothing
+is lost by it today: training samples 1,500 drafts and the ordinary ones fill that.
+
+`sleeper predict` refuses a live draft the models were never fitted on (a dynasty
+league, a draft room running on dynasty rankings, an IDP draft, a board deeper than the
+training run's `--max-rounds`, scoring out of range) and says so, instead of giving
+numbers that only look like predictions.
 
 `train` does the whole build order and prints a report:
 
@@ -111,16 +188,42 @@ uv run ontheclock predict demo                             # same pipeline, made
 3. Fits the ADP-plus-noise baseline, the choice model, then archetypes (trying
    `--archetypes 3,5,7` and keeping the K that does best on a validation slice of the
    training data).
-4. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
+4. Fits the availability correction for the choice and archetype models on training
+   drafts that were set aside before fitting (`--calibration-drafts`, default 150, at
+   most a fifth of the training drafts; 0 for none). Simulated odds ran too low at
+   the bottom on real drafts (a "4%" player was still there 10% of the time); the
+   correction is a monotone lookup from simulated odds to what really happened, saved
+   inside the model file and applied to live odds.
+5. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
    hit rates, the Brier score and calibration of "will this player still be available at
    my next pick", and the streak checks. A model is reported as **BEATS** the one before
    only if its log-loss is lower beyond what resampling the held-out drafts can explain
-   and its availability score is not worse.
+   and its availability score is not worse. Availability is shown as simulated and
+   corrected, with a line saying whether the correction **HELPS** (same rule: beyond
+   what resampling can explain), and broken down by how many picks ahead the window
+   looks and by how overdue the player already was.
 
 `--out` gets `baseline.json`, `choice.json`, `archetypes.json`, `adp.json`,
 `report.json` and `report.txt`. Expect minutes to an hour depending on
 `--max-train-drafts` (default 1,500) and the machine. `demo` runs on synthetic drafts and
 says so in its output: it proves the pipeline works, not that the models are good.
+
+### Checking whether a manager's past drafts help
+
+`predict history` answers one question on held-out drafts: is a manager's pick predicted
+better when the model starts from what their **earlier** drafts showed, instead of from
+the population? It uses the trained `archetypes.json` and only drafts strictly before each
+held-out draft (an earlier season, or an earlier week of the same one). The held-out
+drafts are the ones the training run held out: the check reads that split from
+`report.json` in the models folder and refuses to run without it. It never plans a split
+of its own, because a corpus that has grown since training (the crawl adds a season) would
+plan a different one, and drafts the model was trained on would be scored as if it had
+never seen them. So keep `report.json` next to the models. It prints the log-loss with no
+history, with same-league history only, and with all history at half, full and double the
+default weights, each with a 95% interval against "no history", overall and for rounds 1
+to 3 (where a starting point matters most). The last line is the verdict. `--out FILE`
+saves the numbers as JSON. Run it after `train` and send the output back with the training
+report: it decides whether history stays on by default and how strong it should be.
 
 ### Trying it on a live draft
 
@@ -139,6 +242,369 @@ teams look like they are on autopick. Run it again after more picks for fresh nu
 `--runs` sets the number of simulated drafts (default 5,000), `--model` picks
 `archetypes`, `choice` or `baseline`.
 
+If the league has position limits and its draft room enforces them (Sleeper's
+`position_limit_qb` and so on, with `enforce_position_limits` on), they are hard rules
+here too: a team that has drafted that many players of a position is given no chance
+of taking another, now or in any simulated draft. (Kept players are not counted: it is
+not yet confirmed that Sleeper counts them, and wrongly ruling a pick out is worse than
+leaving a small chance on one that can't happen.) The report lists the
+limits it applied (`position limits: QB 3, K 1 ...`, `positionLimits` in the JSON). A
+limit the draft has already gone past (a team has drafted more than it allows) is not
+applied and not listed: something let that pick through, so it is not a rule to rely
+on.
+
+For a league draft it also reads the league's last three seasons from Sleeper (a few
+calls) and starts each manager from the style their own past drafts showed, lightly: one
+past season moves a manager at most 30% of the way from the population towards it, all
+seasons together at most 60%, and this draft's picks take over from there. Managers are
+matched by Sleeper account, never by team name or draft slot. The report says what it
+found, for example `league history: 10 of 12 managers matched in 1 past draft (2026)`, and
+why a season was left out (most often: the crawl has no drafts of that season, so there is
+no ADP to replay it with; also a past draft of a kind the model was not trained on, such
+as fewer than 8 teams or a dynasty league). History can't stop a prediction: a past draft
+that can't be read or replayed is left out and noted. `--no-history` turns it off;
+`--history-seasons N` reads more or fewer seasons (1 to 5).
+
+It also looks at each opponent's drafts in their **other** Sleeper leagues (this season
+and the last, up to three finished snake or linear league drafts each; mocks, auctions
+and dynasty leagues are skipped). Those count for less than the league's own history:
+15% for a league with the same format, 6% for a different one, inside the same 60% cap.
+The first line then reads, for example,
+`past drafts: 11 of 12 managers matched in 1 league draft and 9 drafts from their other leagues (2026)`.
+This costs up to about 120 Sleeper calls for a 12-team league. The calls are paced at 10
+a second, so allow up to about 12 seconds. The rules it keeps to:
+
+- It only runs for a real league draft that is under way or scheduled within a week,
+  and only for that draft's managers. Your own account is not looked up.
+- Nothing is saved. Other people in those leagues are dropped as soon as a draft is
+  read, and no account id is printed or logged.
+- `--no-profiles` turns it off (`--no-history` turns off the league's history too).
+- Anyone can ask to be left out: `uv run ontheclock sleeper exclude <username>` adds
+  their account to the exclusion list (`~/.ontheclock/profile_exclusions`, stored as
+  keyed hashes with the secret in `~/.ontheclock/profile_salt`; keep both files
+  together). An excluded account is never looked up and starts every draft like a
+  manager nobody has seen before. If the list can't be read, nobody is profiled; that
+  includes a list read with a different secret than it was written with (for example
+  `ONTHECLOCK_PROFILE_SALT` set to something else), which is refused instead of being
+  read as empty. `--remove` takes an account off again.
+- The exclusion list covers these profiles only. It does not remove anyone's drafts
+  from the training corpus (ids there are hashed with a different secret, so the two
+  can't be matched); that is a separate step that is not built yet.
+
+## Projected points in a league's scoring
+
+Player value and pick advice start from each player's projected season points. The
+first source is Sleeper's own season projections:
+
+```bash
+uv run ontheclock sleeper projections 2027 --league <league_id>     # that league's scoring table
+uv run ontheclock sleeper projections 2027 --scoring half --top 100  # or std / half / ppr
+uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
+uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.json --json
+```
+
+- It reads `https://api.sleeper.com/projections/nfl/<season>` (one call, about 3 MB).
+  That endpoint is what Sleeper's apps use and is **not in Sleeper's published API**:
+  it can change without notice. A network that only allows `api.sleeper.app` must
+  allow `api.sleeper.com` too.
+- The third line of the output is a self-check: how many rows' stats add up to the
+  total Sleeper itself gives under standard scoring. It should be nearly all of them
+  (643 of 645 when first tried). If it drops, Sleeper changed something and league
+  points would be off.
+- Kicker and defense totals run low: the projections have no field goals under 40
+  yards, and no points allowed or touchdowns for defenses. That is the same for the
+  whole position, so rankings within it hold.
+- League rules the projections have no stat for (a bonus per 100-yard game, for
+  example) are listed and not counted.
+- Do not commit a saved payload: the numbers belong to the company that supplies them
+  to Sleeper. `data/` is ignored by git.
+
+The server uses the same projections for its pick advice when it is told to (see
+"Advice for a team" below).
+
+## What player research would cost
+
+Research (models reading about each player and writing findings) costs money per call.
+The tests never call a model (they use a fake API), and no paid call has been made yet.
+The cost is worked out before the first one:
+
+```bash
+uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
+uv run ontheclock research plan --projections data/projections-2027.json --season 2027
+uv run ontheclock research plan --projections data/projections-2027.json --season 2027 --top 10 --cap 5
+```
+
+- `plan` reads the saved payload, takes the top players by draft position (150 unless
+  `--top` says otherwise; `--adp` picks which scoring's draft position) and prints the
+  calls a run would make, the expected cost, the most it could cost, and what a `--cap`
+  would do. It makes no calls, spends nothing and writes nothing.
+- The expected cost uses list prices read on the date it prints and **guessed token
+  counts per call**. It is an estimate until a small paid run measures them. For 150
+  players it comes to about $43.
+- `--dir` is the research cache (`data/research/` by default, which git ignores).
+  Anything already there is not planned again, so the plan after a partial run is the
+  cost of finishing it.
+
+## Running player research (this one costs money)
+
+```bash
+# A dry run: prints the plan and its price, calls nothing.
+uv run ontheclock research run --projections data/projections-2027.json --season 2027 --top 10 --cap 5
+# The real thing: the same line with --spend.
+uv run ontheclock research run --projections data/projections-2027.json --season 2027 --top 10 --cap 5 --spend
+```
+
+**`--spend` makes paid calls to Anthropic's API on the account the SDK finds on this
+machine** (`ANTHROPIC_API_KEY`, or a profile from `ant auth login`). Nothing else in
+this repository spends money, and nothing runs this command for you.
+
+Before you use it:
+
+1. Set a spend limit on the account in the Anthropic Console (a workspace can have
+   its own). The cap below is this program's own; the provider's limit is the stop that
+   holds even if this program is wrong.
+2. Start with `--top 10`. Token counts per call are guesses until a small run has
+   measured them, and the run's report shows what each call really used.
+3. Read the dry run. It names the models, the number of calls and searches, the
+   expected cost and the most the run could cost.
+
+What the command does to keep the bill under `--cap`:
+
+- A call is made only if the most it could cost under its limits still fits under the
+  cap with everything spent and reserved so far. One kind of call can go over its
+  limits (a gathering call reads what its web searches return, and no request setting
+  caps that); it is paid, and the run stops there. See "How firm the limits are" in
+  `docs/ARCHITECTURE.md`.
+- It refuses to start, having called nothing, when the cap is 0, when the expected
+  cost is over the cap (`--allow-partial` starts anyway and stops at the cap), or when
+  the price list in `research/costs.py` is more than 45 days old.
+- Before the first paid call it checks for free that the account can use every model
+  in the plan. A wrong key, a missing key or a model the account cannot reach ends the
+  command with "nothing was spent".
+- It stops after `--max-minutes` (180 unless told), on Ctrl-C, at the cap, or after
+  five failed steps. What was finished is kept in `--dir`, the run's report is written
+  to `<dir>/runs/<run id>.json`, the command prints what was spent, and the same
+  command goes on from there without paying for finished work twice. A call that was
+  still out when you stopped the run is counted at the most it could have cost, so the
+  provider's bill can be lower than the figure printed, not higher.
+
+Exit codes: 0 the plan was completed (or it was a dry run, or everything was cached
+already); 2 the run stopped early (the summary says why); 130 it was stopped by hand;
+143 it was stopped by a terminate signal.
+
+Run it in a terminal you can see. On Linux and macOS a run in the background that is
+sent a terminate signal (`kill`) winds up and saves its report as it does for Ctrl-C.
+**On Windows a run that is killed (Task Manager, a closed window, a tool that started
+it and stops it) leaves no report**: what it finished is still in `--dir`, but what it
+spent is only in the Anthropic Console. `--max-minutes` and `--cap` stop a run cleanly
+everywhere.
+
+## Checking the research before it is used
+
+```bash
+uv run ontheclock research check --projections data/projections-2027.json --season 2027
+```
+
+This calls nothing and costs nothing. It applies the findings in `--dir` to the
+projections, ranks the top players (`--top`, 150 unless told) by the value that
+results, and compares the ranking with where those players are drafted (`--adp`), in a
+standard league of `--teams` teams (12 unless told). It does that with and without the
+findings and prints:
+
+- how well each ranking agrees with the market (1.00 is the same order);
+- every player the findings moved more than 24 spots on our own board, with the
+  findings' own summaries as the reason;
+- every player more than 24 spots from the market, and how far he was before the
+  findings;
+- `PASSED` or `FAILED`. The findings fail when they move more than 15% of the players
+  that far, when they lower the agreement with the market by more than 0.05, or when
+  the board fails the market check with them and passed without them.
+
+With an empty cache it checks the projections alone, which is worth a look by itself:
+projections ranked by value never match draft position exactly. A board that is
+already far from the market without any findings is printed as a note and is not held
+against the research. Exit code 0 is a pass, 1 a fail. `--json` prints everything.
+
+## Following a live draft through the server
+
+`GET /api/v1/sleeper/drafts/<draft_id>/live` answers with the draft as the server sees
+it: the settings, every pick, each team's roster, who is on the clock and the picks
+still to come.
+
+```bash
+uv run uvicorn ontheclock.main:app
+curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
+```
+
+```json
+{"feed": "following", "feedError": null, "snapshot": {"version": 41, "stale": false, ...}}
+```
+
+* The first request for a draft starts a feed for it (the server polls Sleeper every 3
+  seconds while the draft runs) and waits for the first full read. Everyone asking about
+  the same draft shares that one feed, so more viewers cost Sleeper nothing extra.
+* Keep asking every second or two with `?since=<snapshot.version>`: the answer is an
+  empty `204` while nothing has changed and the full board when something has.
+* `feed` is `following` while the server keeps the board up to date
+  (`snapshot.stale` is true while Sleeper can't be reached), `finished` once the draft
+  is over, and `stopped` if the server gave up on Sleeper (`feedError` says why; asking
+  again a little later starts a new attempt).
+* A draft nobody has asked about for 5 minutes is dropped, and the server follows at
+  most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
+  first read is not done after 15 seconds; ask again.
+
+### Predictions for a team
+
+With a models folder (`ONTHECLOCK_MODELS_DIR`, what `predict train --out` wrote), the
+server also answers "who will still be there?" for any team in a draft it follows:
+
+```bash
+ONTHECLOCK_MODELS_DIR=models uv run uvicorn ontheclock.main:app
+curl "http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/availability?slot=3"
+```
+
+The answer is the same report `sleeper predict --json` prints: for every player on the
+board the chance they are still there at that team's next pick and the one after, the
+likeliest picks of the team on the clock, how each opponent has been drafting, and the
+position limits every team was held to (`positionLimits`, empty when the draft enforces
+none). `oddsCorrected` is true when the odds went through the model's availability
+correction (models trained before it existed have none, and their odds are the raw
+share of simulated drafts).
+
+* `slot` is the team's column on the board. `top` limits the players returned (150 by
+  default, best ADP first).
+* Pass `since=<engineVersion>` of the report you have: the answer is an empty `204`
+  until the draft changes.
+* A report is a simulation (about a second for a few thousand simulated drafts). It
+  runs once per pick and team however many people ask, off the server's main loop, at
+  most `ONTHECLOCK_PREDICTION_WORKERS` at a time. If it is not ready within 10 seconds
+  the answer is `503` with `Retry-After`; the simulation carries on and the retry gets
+  it.
+* The queue is short on purpose: a few simulations may wait for a worker (twice the
+  workers), and one client address may have `ONTHECLOCK_PREDICTION_PER_CLIENT` of its
+  own running or waiting. Past either limit the answer is `503` with `Retry-After`
+  straight away and nothing is queued, so one client asking for every team of every
+  draft can't make everyone else wait. Ask for your own team and retry when told to.
+* `409` means this draft can't be predicted, and the message says why (an auction, a
+  dynasty or IDP draft, a league of fewer than 8 or more than 16 teams, a board deeper
+  than the models were fitted on, no ADP for its season, the draft order not set yet). `503` without `Retry-After` means the server has
+  no models folder, or one it can't read.
+* It uses the feed `/live` uses, so asking for predictions also keeps the draft followed.
+* **Past drafts.** If the server has an exclusion list
+  (`ONTHECLOCK_PROFILE_EXCLUSIONS_FILE`: the list `sleeper exclude` writes, described
+  under "Trying it on a live draft"), the
+  managers' starting styles come from the league's earlier drafts and their drafts in
+  other leagues, as with `sleeper predict`. They are read once per followed draft, in
+  the background, after the draft's first report; nothing is stored. Until they are in,
+  `history.notes` says "past drafts are still being read" and everyone starts from the
+  population; the next report after that uses them. A client that sees that note
+  should ask again without `since` a little later (a `since` request answers `204`
+  until the next pick, even though a better report is ready). Without an exclusion
+  list the server reads no past drafts at all, because it can't know who asked to be
+  left out, and `history` is `null`.
+
+### Advice for a team
+
+With a projection source the server also answers "who should this team take?":
+
+```bash
+ONTHECLOCK_ADVICE_PROJECTIONS=sleeper uv run uvicorn ontheclock.main:app
+curl "http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/advice?slot=3"
+```
+
+The answer lists the players left, best first, by what each adds to this team now plus
+what the team can expect from its following pick if he is taken (`score`), with the
+parts shown (`teamValue`, `nextBest`), the slot he would fill, and the team's open
+slots.
+
+* **It is off by default.** `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper` makes the server
+  read Sleeper's season projections from `https://api.sleeper.com`, the endpoint
+  Sleeper's own apps use. It is not in Sleeper's published API and can change without
+  notice; the host's network rules must allow it. Without the setting the route
+  answers `503` and the endpoint is never called.
+* The projections are read once per season and kept for
+  `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` (6). If a later read fails, the ones held keep
+  being used and Sleeper is asked again at most once a minute. If none are held, the
+  answer is `503` with `Retry-After: 60`.
+* There is advice for drafts of the season being played and of the next one (from
+  March on, that year's season and the one after). A draft of any other season gets
+  `409`, and nothing is read for it.
+* **Odds are optional.** With a models folder the advice uses the same report as
+  `/availability` (one simulation serves both) and looks one pick ahead. Without one,
+  or for a draft the models can't predict, players are ranked by what they add today
+  and `noOddsBecause` says why.
+* `projections` says what the numbers are: season, source, how many players, and the
+  league's scoring rules that no projection has a stat for (`rulesNotApplied`).
+* `slot`, `since` and `503` with `Retry-After` work as for `/availability`. `top`
+  limits the options returned (30 by default; the advice itself lists at most 60).
+  One client address may have `ONTHECLOCK_ADVICE_PER_CLIENT` calculations of its own
+  running or waiting.
+* `409` means there is no advice for this draft, and the message says why (an auction,
+  or no projections for the season yet).
+* There is no research behind the numbers yet: every player is his projection, with
+  no risk or upside. Kicker and defense points run low in Sleeper's projections (see
+  "Projected points in a league's scoring").
+
+### The live channel (websocket)
+
+A client that follows a draft doesn't have to poll. It can open one websocket and be
+sent the board, its team's predictions and (if it asks) pick advice whenever they
+change:
+
+```
+ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
+```
+
+1. Connect, then send one message within five seconds, the hello:
+   `{"token": "<api token>", "slot": 3, "top": 150}`. `slot` is the team to predict for
+   (leave it out to get the board only); `top` limits the players per report. Add
+   `"advice": true` to be sent pick advice for that team as well (`"adviceTop": 30`
+   limits its options). The token goes in this message, not in the URL or a header: a
+   browser can't set headers on a websocket, and a URL ends up in logs.
+2. The server then sends JSON messages, each with a `type`:
+   * `live`: the body `/live` gives (`feed`, `feedError`, `snapshot`), on connect and
+     after every change. Replace your board with each one; if the feed restarts, the
+     version numbers start again from zero.
+   * `availability`: `report` is the body `/availability` gives, after every change,
+     and once more when the managers' past drafts have been read.
+   * `unavailable`: `detail` says why there are no predictions (what `/availability`
+     answers `409` or `503` with). Sent once per reason; the board keeps coming.
+   * `advice`: the body `/advice` gives (`advice`, `projections`, `noOddsBecause`),
+     after every change, and again when the predictions behind it change. Only for a
+     hello with `"advice": true`.
+   * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
+     `409` or `503` with, or that it could not be worked out for this pick). Sent once
+     per reason; the board and the predictions keep coming.
+3. After the hello the channel only sends. A client that sends anything else is
+   disconnected.
+
+The server closes the connection with a code that says why:
+
+| Code | Meaning | What the client does |
+| --- | --- | --- |
+| `1000` | The draft is over (the final board was sent) | Nothing |
+| `1001`, `1012` | The server is going down or restarting (`1012` comes from the web server itself) | Connect again in a few seconds |
+| `1008` | The client sent a second message | Fix the client |
+| `1009` | The message was larger than the web server allows (4 KB in the Docker image) | Fix the client |
+| `4000` | The connection reached its age limit (six hours) | Connect again |
+| `4400` | The first message was not a hello (or it asked for advice without a `slot`) | Fix the client |
+| `4401` | Missing or wrong API token | Fix the token |
+| `4404` | No such draft, or no team in that slot | Check the id and slot |
+| `4408` | No hello within five seconds | Send it sooner |
+| `4429` | Too many connections or requests from this address, or the server is full | Wait a minute |
+| `4503` | The draft can't be read right now, or the API is closed | Try again later |
+
+A client that stops reading (a sleeping laptop) is dropped after ten seconds of unsent
+data and connects again when it wakes. Connecting counts as one request against the
+per-client request limit. Everyone connected to a draft shares its one feed, one copy of
+each board message, and one simulation and one advice calculation per pick and team,
+the same as with `/live`, `/availability` and `/advice`, which stay available.
+
+When the server faces the internet, start uvicorn with `--ws-max-size 4096`, as the
+Docker image does. The hello is the only message a client sends and it is at most 2 KB,
+but uvicorn reads a whole message into memory before the application can look at it,
+and its own limit is 16 MB per message.
+
 ## Layout
 
 ```
@@ -148,10 +614,25 @@ src/ontheclock/
     base.py          DraftSource protocol every platform implements
     sleeper/         client (HTTP) -> schemas (raw JSON) -> mapping (to domain) -> source (live polling)
                      crawler + corpus: collect finished drafts for training
+                     history: a league's earlier drafts, for managers' starting styles
+                     profiles: the managers' drafts in their other leagues, same purpose
+                     projections: Sleeper's season projections -> points in a league's scoring
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
+  sessions/          the drafts the server follows: one feed and one engine per draft id;
+                     predictions.py: availability reports for them, simulated off the main loop;
+                     advice.py: pick advice for them, and the projections it needs, read rarely;
+                     history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
-  api/               FastAPI routes; security.py: API token and per-client request limit
+  valuation/         what a player is worth: research findings + baseline -> value over replacement
+  research/          the run that writes findings: plan, prices, hard cost cap, cache, runner,
+                     the Claude client and the prompts (`research plan` prints what a
+                     run would cost; `research run --spend` is the only paid command)
+  recommend/         who to take: what each player adds to one team, now or at its next pick
+                     (served by `/advice`; see sessions/advice.py)
+  api/               FastAPI routes; security.py: API token and per-client request limit;
+                     channel.py: the websocket that pushes a draft's board, predictions and advice
+  privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
   cli.py             `ontheclock` command
@@ -172,9 +653,30 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
 | `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it (or with it left blank) the API answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
-| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `60` | Per client address; over it the API answers 429 with `Retry-After` |
+| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per client address; over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
+| `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
+| `ONTHECLOCK_SLEEPER_RETRY_BACKOFF_SECONDS` | `0.5` | Wait before the first retry of a failed Sleeper call; doubles per retry |
+| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a followed draft costs about 24 calls a minute) |
+| `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
+| `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
+| `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |
+| `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
+| `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
+| `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
+| `ONTHECLOCK_PROFILE_EXCLUSIONS_FILE` | (none) | The list of accounts that asked not to be profiled (`sleeper exclude --exclusions` writes it). Served predictions use past drafts only if this is set; the file may not exist yet |
+| `ONTHECLOCK_PROFILE_SALT_FILE` | (none) | The secret the exclusion list is hashed with, if it is not in `ONTHECLOCK_PROFILE_SALT`. Must be the one the list was written with |
+| `ONTHECLOCK_HISTORY_SEASONS` | `3` | Earlier seasons of a league read for starting styles (0 to 5; 0 turns past drafts off) |
+| `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` | `180` | Reading one draft's past drafts is given up after this long |
+| `ONTHECLOCK_CHANNEL_CONNECTIONS` | `300` | Live channels (websockets) open at once, all clients together |
+| `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_CLIENT` | `20` | Live channels one client address may hold |
+| `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
+| `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
+| `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
+| `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
+| `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
+| `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 

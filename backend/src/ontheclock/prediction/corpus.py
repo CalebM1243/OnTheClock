@@ -86,6 +86,12 @@ class CorpusDraft(CorpusModel):
     draft is built from drafts of earlier weeks only."""
     draft_type: DraftType
     league_kind: LeagueKind
+    platform_league_type: int | None = None
+    """The platform's own number for the league's type, as it sent it (Sleeper: 0
+    redraft, 1 keeper, 2 dynasty). ``None`` for mocks and for corpora written before
+    this field. Kept because ``league_kind`` has to guess for numbers it doesn't know."""
+    best_ball: bool | None = None
+    """``None`` if the platform didn't say (mocks, older corpora)."""
     teams: int = Field(ge=2)
     rounds: int = Field(ge=1)
     reversal_round: int = 0
@@ -95,6 +101,10 @@ class CorpusDraft(CorpusModel):
     superflex: bool = False
     te_premium: float = 0.0
     roster_slots: dict[RosterSlot, int]
+    position_limits: dict[Position, int] | None = None
+    """The most players of a position one team may hold, where the draft room enforced
+    it. Empty if the draft enforced none; ``None`` for corpora written before this
+    field, where it is not known."""
     auction_budget: int | None = None
     team_managers: dict[int, str | None]
     """Draft slot -> hashed account id of the team's manager (``None`` if unknown)."""
@@ -108,6 +118,9 @@ class CorpusDraft(CorpusModel):
         for pick in self.picks:
             if pick.team > self.teams:
                 raise ValueError(f"pick {pick.pick_no} has team {pick.team} > {self.teams}")
+        for position, limit in (self.position_limits or {}).items():
+            if limit < 1:
+                raise ValueError(f"position limit for {position} must be at least 1")
         return self
 
     @property
@@ -142,13 +155,14 @@ class UserHasher:
         self._salt = salt
 
     @classmethod
-    def from_file(cls, path: Path) -> UserHasher:
+    def from_file(cls, path: Path, *, env: str | None = None) -> UserHasher:
         """Use the salt in ``path``, creating a random one (mode 600) if it doesn't exist.
 
-        ``ONTHECLOCK_CORPUS_SALT`` (hex) overrides the file.
+        The environment variable ``env`` (hex; ``ONTHECLOCK_CORPUS_SALT`` unless another
+        name is given) overrides the file.
         """
-        if env := os.environ.get(cls.SALT_ENV):
-            return cls(bytes.fromhex(env))
+        if value := os.environ.get(env or cls.SALT_ENV):
+            return cls(bytes.fromhex(value))
         if path.exists():
             return cls(bytes.fromhex(path.read_text().strip()))
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -10,9 +10,10 @@ reaches) and keeper picks are not examples, but still update the rosters. Fittin
 truncated choice set is the conditional likelihood given that the pick fell inside it,
 which estimates the same weights as the full softmax does.
 
-The multinomial logit is fitted by L-BFGS on the exact log-likelihood and gradient, with
-a small L2 penalty. Several components (archetypes) are fitted in one pass over the data
-so the features are only read once per step. Every fit has an iteration cap.
+The multinomial logit is fitted by Newton's method on the exact log-likelihood, gradient
+and Hessian, with a small L2 penalty: the loss is convex, so a handful of steps reach
+the optimum. Several components (archetypes) are fitted in one pass over the data so the
+features are only read once per step. Every fit has an iteration cap.
 """
 
 from __future__ import annotations
@@ -20,19 +21,23 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
+from numpy.linalg import LinAlgError
 from numpy.typing import NDArray
-from scipy.optimize import minimize
+from scipy.linalg import cho_factor, cho_solve
+from scipy.sparse import csc_matrix
 from threadpoolctl import threadpool_limits
 
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.features import (
     FA,
     FG,
+    FR,
     N_FEATURES,
     Weights,
-    alt_features,
+    alt_features_by_feature,
     alt_raw,
     group_features,
     rank_features,
@@ -97,7 +102,7 @@ def replay(draft: CorpusDraft, universe: Universe, spec: DraftSpec) -> Iterator[
 @dataclass
 class Examples:
     """Training picks. ``C`` is the choice-set size; alternatives are in ADP order, so
-    alternative ``c`` has rank ``c + 1`` among the available players."""
+    alternative ``c`` has rank ``c + 1`` among the players the team may take."""
 
     value: F32
     """(N, C) see :class:`~ontheclock.prediction.features.AltRaw`."""
@@ -195,7 +200,7 @@ def build_examples(
         for step in replay(draft, universe, spec):
             if step.pick.is_keeper:
                 continue
-            alts = np.flatnonzero(step.state.available[0])[:c]
+            alts = np.flatnonzero(step.state.open_to(step.team, universe.group)[0])[:c]
             if step.chosen < 0 or alts.size < 2:
                 skipped += 1
                 continue
@@ -248,12 +253,13 @@ BLAS_THREADS = 1
 extra BLAS threads add nothing, and on machines with fewer real cores than they report
 (containers, CI) the threads fight each other and fitting gets several times slower."""
 
-_TARGET_CHUNK_CELLS = 3_000_000
-"""Rows per pass are sized so rows x alternatives x components stays near this."""
+_TARGET_CHUNK_CELLS = 200_000
+"""Rows per pass are sized so rows x alternatives x components stays near this: small
+enough that a pass's working arrays stay in the processor's cache."""
 
 
 def _chunk_rows(ex: Examples, k: int) -> int:
-    return max(64, _TARGET_CHUNK_CELLS // (ex.choice_set * max(k, 1)))
+    return max(16, _TARGET_CHUNK_CELLS // (ex.choice_set * max(k, 1)))
 
 
 _MIN_LOG_RATIO = np.float32(-80.0)
@@ -261,87 +267,243 @@ _MIN_LOG_RATIO = np.float32(-80.0)
 smaller would be a float32 denormal, which is extremely slow to compute with."""
 _NEGLIGIBLE = np.float32(1e-20)
 """Relative probabilities below this are set to exactly 0, so that their products with
-small weights and features in the gradient can't turn into denormals either."""
+small weights and features can't turn into denormals either. (Padding, whose utility
+is ``-inf``, ends up here too.)"""
 
 
-def _chunk_softmax(u: F32, valid: NDArray[np.bool_]) -> tuple[F32, F32]:
-    """Softmax over alternatives (axis 1) of utilities (n, C, K): the probabilities
-    (exactly 0 for padding) and the log normalizer (n, K)."""
-    m = u.max(axis=1, keepdims=True)
+@dataclass(frozen=True)
+class _Chunk:
+    """A block of picks laid out for the fits: everything that does not depend on the
+    weights. A **cell** is one alternative of one pick; cells are in row order."""
+
+    n: int
+    alt_t: F32
+    """(FA, n*C) the alt features of every cell, one row per feature (cheap to build
+    and all the utilities need)."""
+    xg: F32
+    """(n*G, FG) per pick and position group."""
+    cell_group: NDArray[np.int32]
+    """(n*C,) which row of ``xg`` each cell reads: ``pick * G + group``."""
+    padding: NDArray[np.intp]
+    """Cells that are not real alternatives."""
+    y: NDArray[np.intp]
+    """(n,) which alternative of each pick was taken."""
+    chosen: NDArray[np.intp]
+    """(n,) the cell of that alternative."""
+
+    def alt(self) -> F32:
+        """(n*C, FA) the alt features again, one row per cell (a copy)."""
+        return np.ascontiguousarray(self.alt_t.T)
+
+
+def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
+    c = ex.choice_set
+    step = _chunk_rows(ex, k)
+    for start in range(0, ex.n, step):
+        sl = slice(start, min(start + step, ex.n))
+        n = sl.stop - sl.start
+        rows = np.arange(n, dtype=np.int32)
+        y = ex.y[sl].astype(np.intp)
+        yield (
+            sl,
+            _Chunk(
+                n=n,
+                alt_t=alt_features_by_feature(ex.value[sl], ex.rounds[sl], ex.rel_spread[sl]),
+                xg=np.ascontiguousarray(ex.xg[sl].reshape(n * G, FG)),
+                cell_group=(rows[:, None] * np.int32(G) + ex.group[sl]).reshape(n * c),
+                padding=np.flatnonzero(~ex.valid(sl).reshape(n * c)),
+                y=y,
+                chosen=rows.astype(np.intp) * c + y,
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class _Theta:
+    """K weight vectors, split into the blocks a pass uses, in float32."""
+
+    alt: F32
+    group: F32
+    rank_utility: F32
+    """(K, C) the rank block's part of every alternative's utility."""
+
+    @classmethod
+    def of(cls, theta: NDArray[np.floating[Any]], rank_table: F32) -> _Theta:
+        t = theta.astype(np.float32)
+        return cls(
+            np.ascontiguousarray(t[:, :FA]),
+            np.ascontiguousarray(t[:, FA : FA + FG]),
+            t[:, FA + FG :] @ rank_table.T,
+        )
+
+    @property
+    def k(self) -> int:
+        return int(self.alt.shape[0])
+
+
+def _rank_table(c: int) -> F32:
+    return rank_features(np.arange(1, c + 1)).astype(np.float32)
+
+
+def _utilities(chunk: _Chunk, theta: _Theta) -> F32:
+    """Utilities (K, n, C) under K weight vectors, ``-inf`` for padding."""
+    u = theta.alt @ chunk.alt_t  # (K, n*C)
+    u += np.take(theta.group @ chunk.xg.T, chunk.cell_group, axis=1)
+    u[:, chunk.padding] = -np.inf
+    u3 = u.reshape(theta.k, chunk.n, -1)
+    u3 += theta.rank_utility[:, None, :]
+    return np.asarray(u3)
+
+
+def _relative(u: F32) -> tuple[F32, F32, F32]:
+    """From utilities (K, n, C): each alternative's probability relative to the pick's
+    best (exactly 0 for padding), their sum per pick (K, n, 1), and the log of the
+    softmax's normalizer (K, n)."""
+    m = u.max(axis=2, keepdims=True)
     d = u - m
     np.maximum(d, _MIN_LOG_RATIO, out=d)
-    p = np.exp(d)
-    p[~valid] = 0.0
-    p[p < _NEGLIGIBLE] = 0.0
-    z = p.sum(axis=1, keepdims=True)
-    p /= z
-    return p, m[:, 0, :] + np.log(z[:, 0, :])
+    np.exp(d, out=d)
+    d[d < _NEGLIGIBLE] = 0.0
+    z = d.sum(axis=2, keepdims=True)
+    return d, z, m[:, :, 0] + np.log(z[:, :, 0])
 
 
-def _chunk_utilities(ex: Examples, sl: slice, theta: F32) -> tuple[F32, F32, NDArray[np.bool_]]:
-    """Utilities (n, C, K) of rows ``sl`` under K weight vectors ``theta`` (K, F), with
-    ``-inf`` for padding; the alt features (n, C, FA) they were built from; and the
-    padding mask (n, C)."""
-    k = theta.shape[0]
-    c = ex.choice_set
-    alt = alt_features(ex.value[sl], ex.rounds[sl], ex.rel_spread[sl])
-    n = alt.shape[0]
-    u = (alt.reshape(n * c, FA) @ theta[:, :FA].T).reshape(n, c, k)
-    ug = (ex.xg[sl].reshape(n * G, FG) @ theta[:, FA : FA + FG].T).reshape(n, G, k)
-    u += np.take_along_axis(ug, ex.group[sl].astype(np.intp)[:, :, None], axis=1)
-    rank_table = rank_features(np.arange(1, c + 1)).astype(np.float32)
-    u += (rank_table @ theta[:, FA + FG :].T)[None, :, :]
-    valid = ex.valid(sl)
-    u[~valid] = -np.inf
-    return u, alt, valid
+def _chosen_log_probs(chunk: _Chunk, theta: _Theta) -> F32:
+    """(K, n) log P(actual pick | component) for the chunk's picks."""
+    u = _utilities(chunk, theta)
+    _, _, log_z = _relative(u)
+    return np.asarray(u.reshape(theta.k, -1)[:, chunk.chosen] - log_z)
 
 
 def chosen_log_probs(ex: Examples, components: list[Weights]) -> Array:
     """(N, K) log P(actual pick | component)."""
-    theta = np.stack([w.vector() for w in components]).astype(np.float32)
-    out = np.empty((ex.n, theta.shape[0]))
-    step = _chunk_rows(ex, theta.shape[0])
+    theta = _Theta.of(np.stack([w.vector() for w in components]), _rank_table(ex.choice_set))
+    out = np.empty((ex.n, theta.k))
     with threadpool_limits(limits=BLAS_THREADS, user_api="blas"):
-        for start in range(0, ex.n, step):
-            sl = slice(start, start + step)
-            u, _, valid = _chunk_utilities(ex, sl, theta)
-            _, log_z = _chunk_softmax(u, valid)
-            y = ex.y[sl]
-            out[sl] = u[np.arange(y.shape[0]), y, :] - log_z
+        for sl, chunk in _chunks(ex, theta.k):
+            out[sl] = _chosen_log_probs(chunk, theta).T
     return out
 
 
-def _loss_grad(theta: Array, ex: Examples, sample_weight: Array) -> tuple[Array, Array]:
-    """Weighted negative log-likelihood (K,) and its gradient (K, F), as sums over
-    examples, for K weight vectors at once."""
+def _loss(theta: Array, ex: Examples, sample_weight: Array) -> Array:
+    """Weighted negative log-likelihood (K,), as a sum over examples."""
+    split = _Theta.of(theta, _rank_table(ex.choice_set))
+    nll = np.zeros(split.k)
+    for sl, chunk in _chunks(ex, split.k):
+        nll -= (sample_weight[sl].T * _chosen_log_probs(chunk, split)).sum(axis=1)
+    return nll
+
+
+def _curvature(
+    theta: Array, ex: Examples, sample_weight: Array, wanted: NDArray[np.bool_] | None = None
+) -> tuple[Array, Array, Array]:
+    """Weighted negative log-likelihood (K,), its gradient (K, F) and its Hessian
+    (K, F, F), as sums over examples, for K weight vectors at once. Components that are
+    not ``wanted`` get the loss only (their gradient and Hessian stay zero).
+
+    With ``x`` a cell's features, ``p`` its probability and ``w`` the pick's weight,
+    the gradient is ``sum w (mean_p x - x_chosen)`` and the Hessian
+    ``sum w (mean_p x x' - mean_p x mean_p x')``. A cell's features are its own alt
+    features, the rank features of its place in the list and the group features of its
+    position, so every product is built from sums per pick and group and sums per
+    place, never from a (cells x F) matrix.
+    """
     k = theta.shape[0]
     c = ex.choice_set
-    theta32 = theta.astype(np.float32)
-    rank_table = rank_features(np.arange(1, c + 1)).astype(np.float32)
-    eye = np.eye(G, dtype=np.float32)
+    rank_table = _rank_table(c)
+    split = _Theta.of(theta, rank_table)
+    todo = np.flatnonzero(np.ones(k, dtype=bool) if wanted is None else wanted)
     nll = np.zeros(k)
     grad = np.zeros((k, N_FEATURES))
-    step = _chunk_rows(ex, k)
-    for start in range(0, ex.n, step):
-        sl = slice(start, start + step)
-        u, alt, valid = _chunk_utilities(ex, sl, theta32)
-        n = u.shape[0]
-        rows = np.arange(n)
-        y = ex.y[sl]
+    hess = np.zeros((k, N_FEATURES, N_FEATURES))
+    a, g, r = slice(0, FA), slice(FA, FA + FG), slice(FA + FG, N_FEATURES)
+    rank_cells: dict[int, F32] = {}  # per chunk size: every cell's rank features, and a 1
+    for sl, chunk in _chunks(ex, k):
+        n = chunk.n
         sw = sample_weight[sl]
-        p, log_z = _chunk_softmax(u, valid)
-        logp_y = u[rows, y, :] - log_z
-        nll -= (sw * logp_y).sum(axis=0)
+        u = _utilities(chunk, split)
+        rel, z, log_z = _relative(u)
+        nll -= (sw.T * (u.reshape(k, n * c)[:, chunk.chosen] - log_z)).sum(axis=1)
         sw32 = sw.astype(np.float32)
-        resid = -p * sw32[:, None, :]
-        resid[rows, y, :] += sw32
-        flat = resid.reshape(n * c, k)
-        grad[:, :FA] -= flat.T @ alt.reshape(n * c, FA)
-        grad[:, FA + FG :] -= resid.sum(axis=0).T @ rank_table
-        onehot = eye[ex.group[sl].astype(np.intp)]  # (n, C, G)
-        by_group = onehot.transpose(0, 2, 1) @ resid  # (n, G, K)
-        grad[:, FA : FA + FG] -= by_group.reshape(n * G, k).T @ ex.xg[sl].reshape(n * G, FG)
-    return nll, grad
+        if n not in rank_cells:
+            rank_cells[n] = np.tile(
+                np.concatenate([rank_table, np.ones((c, 1), dtype=np.float32)], axis=1), (n, 1)
+            )
+        rank1 = rank_cells[n]
+        # Multiplying by this sums cells per pick and group; its entries are set to
+        # each component's cell weights in turn.
+        per_group = csc_matrix(
+            (
+                np.ones(n * c, dtype=np.float32),
+                chunk.cell_group,
+                np.arange(n * c + 1, dtype=np.int32),
+            ),
+            shape=(n * G, n * c),
+        )
+        alt = chunk.alt()
+        chosen_alt = alt[chunk.chosen]
+        chosen_rank = rank_table[chunk.y]
+        chosen_xg = chunk.xg[chunk.cell_group[chunk.chosen]]
+        for j in todo:
+            weight = sw32[:, j]
+            # Per cell: the pick's weight times the cell's probability.
+            q = rel[j] * (weight[:, None] / z[j])  # (n, C)
+            per_group.data[:] = q.reshape(n * c)
+            alt_sums = np.asarray(per_group @ alt)  # (n*G, FA)
+            rank_sums = np.asarray(per_group @ rank1)  # (n*G, FR + 1)
+            mass = rank_sums[:, FR:]  # (n*G, 1): weighted probability of each group
+            xg_mass = chunk.xg * mass
+            weighted_alt = chunk.alt_t * q.reshape(1, n * c)  # (FA, n*C)
+            # Per pick: weight x the mean features under the model.
+            mean = np.empty((n, N_FEATURES), dtype=np.float32)
+            mean[:, a] = alt_sums.reshape(n, G, FA).sum(axis=1)
+            mean[:, g] = xg_mass.reshape(n, G, FG).sum(axis=1)
+            mean[:, r] = rank_sums[:, :FR].reshape(n, G, FR).sum(axis=1)
+            grad[j] += mean.sum(axis=0, dtype=np.float64)
+            grad[j, a] -= (weight @ chosen_alt).astype(np.float64)
+            grad[j, g] -= (weight @ chosen_xg).astype(np.float64)
+            grad[j, r] -= (weight @ chosen_rank).astype(np.float64)
+            alt_rank = weighted_alt.reshape(FA, n, c).sum(axis=1) @ rank_table  # (FA, FR)
+            alt_group = alt_sums.T @ chunk.xg  # (FA, FG)
+            rank_group = rank_sums[:, :FR].T @ chunk.xg  # (FR, FG)
+            h = hess[j]
+            h[a, a] += weighted_alt @ alt
+            h[a, r] += alt_rank
+            h[r, a] += alt_rank.T
+            h[r, r] += (rank_table * q.sum(axis=0)[:, None]).T @ rank_table
+            h[g, g] += chunk.xg.T @ xg_mass
+            h[a, g] += alt_group
+            h[g, a] += alt_group.T
+            h[r, g] += rank_group
+            h[g, r] += rank_group.T
+            scaled = mean / np.where(weight > 0, weight, np.float32(1.0))[:, None]
+            h -= scaled.T @ mean
+    return nll, grad, hess
+
+
+NEWTON_TOL = 1e-9
+"""A component is fitted when a full Newton step would lower its mean loss per pick by
+less than this."""
+_ARMIJO = 1e-4
+_MAX_HALVINGS = 12
+_LAST_STEP_GAIN = 1e-6
+
+
+def _newton_direction(h: Array, g: Array) -> Array:
+    """The step ``-h^-1 g`` for a positive (semi)definite ``h``. If it is singular (no
+    L2 penalty and a feature that never varies, say), a small ridge is added until it
+    is not."""
+    trace = float(np.trace(h)) / max(h.shape[0], 1)
+    scale = max(trace, 1e-6) if np.isfinite(trace) else 1.0
+    ridge = 0.0
+    for _ in range(8):
+        try:
+            factor = cho_factor(h + ridge * np.eye(h.shape[0]), lower=True)
+            return np.asarray(-cho_solve(factor, g), dtype=np.float64)
+        except (LinAlgError, ValueError):  # not positive definite, or not finite
+            pass
+        ridge = scale * 1e-8 if ridge == 0.0 else ridge * 100.0
+    return np.asarray(-g / scale, dtype=np.float64)  # steepest descent: still downhill
 
 
 def fit_components(
@@ -351,13 +513,18 @@ def fit_components(
     sample_weight: Array | None = None,
     free: NDArray[np.bool_] | None = None,
     l2: float = 1e-3,
-    max_iter: int = 200,
+    max_iter: int = 50,
+    tol: float = NEWTON_TOL,
 ) -> list[Weights]:
     """Maximum-likelihood weights (L2-penalized) for K multinomial logits at once.
 
     ``sample_weight`` is (N, K): how much each pick counts for each component (the EM
     responsibilities). ``free`` is (K, F): weights that may change; the rest stay at
     ``init``. A component whose total weight is zero keeps its ``init``.
+
+    Newton's method with the exact Hessian and a backtracking line search. The loss is
+    convex, so every step taken lowers it and a handful of steps reach the optimum;
+    ``max_iter`` caps the steps (the EM takes one or two per round).
     """
     k = len(init)
     if k < 1:
@@ -371,32 +538,55 @@ def fit_components(
     active = totals > 1e-9
     if not active.any():
         raise ValueError("sample_weight is zero everywhere")
-    theta0 = np.stack([w.vector() for w in init])
+    theta = np.stack([w.vector() for w in init])
     mask = np.ones((k, N_FEATURES), dtype=bool) if free is None else np.array(free, dtype=bool)
     if mask.shape != (k, N_FEATURES):
         raise ValueError("free must be (K, F)")
     mask &= active[:, None]
     safe_totals = np.where(active, totals, 1.0)
+    open_ = mask.any(axis=1)  # components still being fitted
 
-    def objective(x: Array) -> tuple[float, Array]:
-        theta = theta0.copy()
-        theta[mask] = x
-        nll, grad = _loss_grad(theta, ex, sw)
-        loss = float((nll / safe_totals)[active].sum() + 0.5 * l2 * float(x @ x))
-        return loss, (grad / safe_totals[:, None])[mask] + l2 * x
+    def penalty(at: Array) -> Array:
+        return np.asarray(0.5 * l2 * np.where(mask, at * at, 0.0).sum(axis=1))
 
     with threadpool_limits(limits=BLAS_THREADS, user_api="blas"):
-        result = minimize(
-            objective,
-            theta0[mask],
-            jac=True,
-            method="L-BFGS-B",
-            options={"maxiter": max_iter, "maxfun": 2 * max_iter + 10},
-        )
-    if not result.success:
-        log.info("logit fit stopped early: %s", result.message)
-    theta = theta0.copy()
-    theta[mask] = np.asarray(result.x)
+        for _ in range(max_iter):
+            if not open_.any():
+                break
+            nll, grad, hess = _curvature(theta, ex, sw, open_)
+            value = nll / safe_totals + penalty(theta)
+            step = np.zeros_like(theta)
+            gain = np.zeros(k)  # what a full step promises, per component
+            for j in np.flatnonzero(open_):
+                m = mask[j]
+                g = grad[j, m] / safe_totals[j] + l2 * theta[j, m]
+                h = hess[j][np.ix_(m, m)] / safe_totals[j] + l2 * np.eye(int(m.sum()))
+                step[j, m] = _newton_direction(h, g)
+                gain[j] = -float(g @ step[j, m])
+                if gain[j] <= 2.0 * tol:
+                    open_[j] = False
+                    step[j] = 0.0
+            # Backtracking, for all components at once: each keeps halving its own step
+            # until its own loss has gone down enough.
+            size = np.where(open_, 1.0, 0.0)
+            moving = open_.copy()
+            for _ in range(_MAX_HALVINGS):
+                if not moving.any():
+                    break
+                trial = theta + size[:, None] * step
+                trial_value = _loss(trial, ex, sw) / safe_totals + penalty(trial)
+                good = trial_value <= value - _ARMIJO * size * gain
+                accepted = moving & good
+                theta[accepted] = trial[accepted]
+                moving &= ~good
+                # Newton's steps square their error: after a full step that promised
+                # this little, the next would promise less than ``tol``.
+                open_ &= ~(accepted & (size == 1.0) & (gain < _LAST_STEP_GAIN))
+                size[moving] *= 0.5
+            # No step lowers the loss (as far as float32 can tell): it is at its optimum.
+            open_ &= ~moving
+    if open_.any():  # (what the EM does on purpose, every round)
+        log.debug("logit fit stopped at the cap of %d Newton steps", max_iter)
     return [Weights.from_vector(row) for row in theta]
 
 
@@ -406,7 +596,7 @@ def fit_logit(
     sample_weight: Array | None = None,
     init: Weights | None = None,
     l2: float = 1e-3,
-    max_iter: int = 200,
+    max_iter: int = 50,
 ) -> Weights:
     """Maximum-likelihood weights for a single multinomial logit."""
     sw = None if sample_weight is None else np.asarray(sample_weight, float)[:, None]

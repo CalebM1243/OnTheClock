@@ -20,6 +20,7 @@ applies traded picks.
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
@@ -207,6 +208,16 @@ class DraftEngine:
                 assert_never(event)
         self._version += 1
         return True
+
+    def copy(self) -> DraftEngine:
+        """An independent engine in the same state. Everything it holds is immutable
+        (picks, keepers, the context), so only the containers are copied. Use it to read
+        the state on another thread while this engine keeps applying events."""
+        twin = copy.copy(self)
+        twin._picks = dict(self._picks)
+        twin._anomalies = list(self._anomalies)
+        twin._reserved = dict(self._reserved)
+        return twin
 
     def apply_all(self, events: Iterable[DraftEvent]) -> int:
         """Apply events in order; returns how many changed the state."""

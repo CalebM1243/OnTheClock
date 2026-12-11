@@ -164,10 +164,30 @@ class RosterRequirements(DomainModel):
     slots: dict[RosterSlot, int]
     reserve_slots: int = Field(default=0, ge=0)
     """IR/taxi slots: not filled in the draft, informational only."""
+    position_limits: dict[Position, int] = Field(default_factory=dict)
+    """The most players of a position one team may hold, where the platform's draft
+    room refuses a pick past it. Empty when the league sets none, or sets them but does
+    not enforce them during the draft. A position without an entry has no limit."""
+
+    @model_validator(mode="after")
+    def _check_limits(self) -> Self:
+        for position, limit in self.position_limits.items():
+            if limit < 1:
+                raise ValueError(f"position limit for {position} must be at least 1")
+        return self
 
     @classmethod
-    def from_slot_list(cls, slots: list[RosterSlot], reserve_slots: int = 0) -> RosterRequirements:
-        return cls(slots=dict(Counter(slots)), reserve_slots=reserve_slots)
+    def from_slot_list(
+        cls,
+        slots: list[RosterSlot],
+        reserve_slots: int = 0,
+        position_limits: Mapping[Position, int] | None = None,
+    ) -> RosterRequirements:
+        return cls(
+            slots=dict(Counter(slots)),
+            reserve_slots=reserve_slots,
+            position_limits=dict(position_limits or {}),
+        )
 
     @property
     def starters(self) -> int:
@@ -194,6 +214,10 @@ class ScoringSettings(DomainModel):
     passing_td_points: float = 4.0
     te_reception_bonus: float = 0.0
     """Extra points per TE reception on top of PPR ("TE premium")."""
+    platform_label: str | None = None
+    """The platform's own name for the draft's format, if it has one (Sleeper:
+    ``ppr``, ``2qb``, ``dynasty_2qb``, ``idp``...). It names the ranking list the draft
+    room shows, which is what autopick and many managers follow."""
 
 
 # ------------------------------------------------------------------------- ownership

@@ -1,15 +1,32 @@
 from __future__ import annotations
 
+import itertools
+import logging
+from typing import Any
+
 import numpy as np
 import pytest
+from scipy.optimize import minimize
 
 from ontheclock.domain.enums import Position
+from ontheclock.prediction import training
 from ontheclock.prediction.dataset import spec_for
-from ontheclock.prediction.features import FG, N_FEATURES, Weights
+from ontheclock.prediction.features import (
+    FA,
+    FG,
+    FR,
+    N_FEATURES,
+    Weights,
+    alt_features,
+    logsumexp,
+    rank_features,
+)
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture
 from ontheclock.prediction.training import (
     Examples,
-    _loss_grad,
+    _curvature,
+    _loss,
+    _newton_direction,
     build_examples,
     chosen_log_probs,
     fit_adp_noise,
@@ -46,13 +63,53 @@ def _random_examples(n: int = 400, c: int = 6, units: int = 20, seed: int = 0) -
     )
 
 
+def _dense(ex: Examples) -> np.ndarray:
+    """(N, C, F) every alternative's features in float64, built the slow, obvious way:
+    what the fits must agree with."""
+    c = ex.choice_set
+    alt = alt_features(
+        ex.value.astype(np.float64), ex.rounds.astype(np.float64), ex.rel_spread.astype(np.float64)
+    )
+    group = ex.xg.astype(np.float64)[np.arange(ex.n)[:, None], ex.group.astype(np.intp)]
+    rank = np.broadcast_to(rank_features(np.arange(1, c + 1)), (ex.n, c, FR))
+    dense = np.concatenate([alt, group, rank], axis=2)
+    assert dense.shape == (ex.n, c, FA + FG + FR)
+    return dense
+
+
+def _all_utilities(ex: Examples, theta: np.ndarray) -> np.ndarray:
+    """(N, C) utilities under one weight vector, ``-inf`` for padding."""
+    u = _dense(ex) @ theta
+    u[~ex.valid()] = -np.inf
+    return np.asarray(u)
+
+
+def _reference(
+    theta: np.ndarray, ex: Examples, sw: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Loss (K,), gradient (K, F) and Hessian (K, F, F) straight from the definitions."""
+    x = _dense(ex)
+    rows = np.arange(ex.n)
+    nll, grad, hess = [], [], []
+    for k in range(theta.shape[0]):
+        u = _all_utilities(ex, theta[k])
+        logp = u - logsumexp(u, axis=1, keepdims=True)
+        p = np.exp(logp)
+        w = sw[:, k]
+        mean = np.einsum("nc,ncf->nf", p, x)
+        nll.append(-(w * logp[rows, ex.y]).sum())
+        grad.append((w[:, None] * (mean - x[rows, ex.y])).sum(axis=0))
+        cells = x.reshape(-1, x.shape[2])
+        weighted = cells * (w[:, None] * p).reshape(-1, 1)
+        hess.append(cells.T @ weighted - mean.T @ (mean * w[:, None]))
+    return np.array(nll), np.array(grad), np.array(hess)
+
+
 def _sample_choices(ex: Examples, weights: Weights, seed: int) -> Examples:
     """Replace ``y`` with picks drawn from the softmax under ``weights``."""
-    from ontheclock.prediction.training import _chunk_utilities
-
     rng = np.random.default_rng(seed)
-    u, _, _ = _chunk_utilities(ex, slice(None), weights.vector()[None, :].astype(np.float32))
-    y = np.argmax(u[:, :, 0] + rng.gumbel(size=u.shape[:2]), axis=1)
+    u = _all_utilities(ex, weights.vector())
+    y = np.argmax(u + rng.gumbel(size=u.shape), axis=1)
     return Examples(
         ex.value, ex.rounds, ex.rel_spread, ex.group, ex.n_alts, ex.xg, y, ex.unit, ex.n_units
     )
@@ -226,23 +283,162 @@ def test_training_and_prediction_agree_on_probabilities() -> None:
 # ------------------------------------------------------------------------ fitting
 
 
-def test_gradient_matches_finite_differences() -> None:
-    ex = _random_examples(60, c=5)
+def _weighted_problem(n: int = 90, c: int = 6, k: int = 3) -> tuple[Examples, Any, Any]:
+    ex = _random_examples(n, c=c)
     rng = np.random.default_rng(1)
-    theta = rng.normal(scale=0.2, size=(2, N_FEATURES))
-    sw = rng.uniform(0.2, 1.0, size=(ex.n, 2))
-    _, grad = _loss_grad(theta, ex, sw)
+    theta = rng.normal(scale=0.2, size=(k, N_FEATURES))
+    sw = rng.uniform(0.2, 1.0, size=(ex.n, k))
+    sw[rng.random(ex.n) < 0.2, 0] = 0.0  # picks that count for nothing in one style
+    return ex, theta, sw
+
+
+def test_loss_gradient_and_hessian_match_their_definitions() -> None:
+    ex, theta, sw = _weighted_problem()
+    assert (ex.n_alts < ex.choice_set).any()  # some picks have padding
+    nll, grad, hess = _curvature(theta, ex, sw)
+    want_nll, want_grad, want_hess = _reference(theta, ex, sw)
+    # (The pass runs in float32.)
+    assert nll == pytest.approx(want_nll, rel=1e-5)
+    assert grad == pytest.approx(want_grad, abs=2e-3)
+    assert hess == pytest.approx(want_hess, abs=2e-3)
+    assert np.abs(want_grad).max() > 1.0  # the comparison means something
+    assert np.abs(want_hess).max() > 1.0
+    assert hess == pytest.approx(hess.transpose(0, 2, 1), abs=1e-4)
+    assert _loss(theta, ex, sw) == pytest.approx(want_nll, rel=1e-5)
+    # Components don't interact: changing one leaves the other's loss alone.
+    moved = theta.copy()
+    moved[0] += 1.0
+    assert _loss(moved, ex, sw)[1] == pytest.approx(nll[1])
+    assert _loss(moved, ex, sw)[0] != pytest.approx(nll[0])
+
+
+def test_gradient_matches_finite_differences_of_the_loss() -> None:
+    ex, theta, sw = _weighted_problem(60, c=5, k=2)
+    _, grad, _ = _curvature(theta, ex, sw)
     eps = 2e-2  # the pass runs in float32, so the step must be coarse
     for k, j in [(0, 0), (0, 7), (1, 12), (1, 40), (0, N_FEATURES - 1), (1, N_FEATURES - 4)]:
         up, down = theta.copy(), theta.copy()
         up[k, j] += eps
         down[k, j] -= eps
-        numeric = (_loss_grad(up, ex, sw)[0][k] - _loss_grad(down, ex, sw)[0][k]) / (2 * eps)
+        numeric = (_loss(up, ex, sw)[k] - _loss(down, ex, sw)[k]) / (2 * eps)
         assert grad[k, j] == pytest.approx(numeric, rel=0.03, abs=0.05)
-    # Components don't interact: changing one leaves the other's loss alone.
-    moved = theta.copy()
-    moved[0] += 1.0
-    assert _loss_grad(moved, ex, sw)[0][1] == pytest.approx(_loss_grad(theta, ex, sw)[0][1])
+
+
+def test_only_the_wanted_components_get_a_gradient_and_hessian() -> None:
+    ex, theta, sw = _weighted_problem()
+    full = _curvature(theta, ex, sw)
+    some = _curvature(theta, ex, sw, np.array([True, False, True]))
+    assert some[0] == pytest.approx(full[0])  # every loss all the same
+    assert not some[1][1].any()
+    assert not some[2][1].any()
+    for j in (0, 2):
+        assert np.array_equal(some[1][j], full[1][j])
+        assert np.array_equal(some[2][j], full[2][j])
+
+
+@pytest.mark.parametrize("cells", [1, 700, 10**7])
+def test_the_pass_gives_the_same_sums_however_it_is_cut_up(
+    cells: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ex, theta, sw = _weighted_problem(n=130)
+    want = _reference(theta, ex, sw)
+    monkeypatch.setattr(training, "_TARGET_CHUNK_CELLS", cells)
+    got = _curvature(theta, ex, sw)
+    assert got[0] == pytest.approx(want[0], rel=1e-5)
+    assert got[1] == pytest.approx(want[1], abs=3e-3)
+    assert got[2] == pytest.approx(want[2], abs=3e-3)
+    assert _loss(theta, ex, sw) == pytest.approx(want[0], rel=1e-5)
+    per_pick = chosen_log_probs(ex, [Weights.from_vector(row) for row in theta])
+    assert -(sw * per_pick).sum(axis=0) == pytest.approx(want[0], rel=1e-5)
+
+
+def test_fit_reaches_the_optimum_in_a_few_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    ex = _sample_choices(_random_examples(800, c=8, seed=2), Weights.zeros(), seed=3)
+    passes = 0
+    real = training._curvature
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        nonlocal passes
+        passes += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(training, "_curvature", counting)
+    l2 = 1e-3
+    fitted = fit_logit(ex, l2=l2).vector()
+    assert passes <= 10
+    # At the optimum the penalized loss has no slope left, by the exact gradient.
+    _, grad, _ = _reference(fitted[None, :], ex, np.ones((ex.n, 1)))
+    slope = grad[0] / ex.n + l2 * fitted
+    assert np.abs(slope).max() < 2e-5
+
+    # And a general-purpose optimizer on the exact loss ends in the same place.
+    def exact(x: np.ndarray) -> tuple[float, np.ndarray]:
+        nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)))
+        return float(nll[0] / ex.n + 0.5 * l2 * x @ x), grad[0] / ex.n + l2 * x
+
+    other = minimize(exact, np.zeros(N_FEATURES), jac=True, method="L-BFGS-B", tol=1e-12)
+    assert fitted == pytest.approx(other.x, abs=5e-3)
+    assert exact(fitted)[0] <= other.fun + 1e-7
+
+
+def test_every_step_lowers_the_loss_and_the_cap_holds() -> None:
+    ex = small_examples()
+    losses = [-mean_log_likelihood(ex, Weights.zeros())]
+    for steps in (1, 2, 3, 8):
+        losses.append(-mean_log_likelihood(ex, fit_logit(ex, max_iter=steps, l2=0.0)))
+    assert all(later < earlier for earlier, later in itertools.pairwise(losses[:4]))
+    assert losses[4] <= losses[3]
+
+
+def test_a_fit_that_cannot_lower_the_loss_stops_where_it_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # (As at the optimum, where float32 can no longer tell better from worse.)
+    ex = _random_examples(80)
+    start = Weights.from_vector(np.random.default_rng(8).normal(scale=0.1, size=N_FEATURES))
+    passes = 0
+    real = training._curvature
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        nonlocal passes
+        passes += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(training, "_curvature", counting)
+    monkeypatch.setattr(training, "_loss", lambda theta, *_: np.full(theta.shape[0], np.inf))
+    fitted = fit_logit(ex, init=start, max_iter=30)
+    assert np.array_equal(fitted.vector(), start.vector())
+    assert passes == 1  # it does not keep trying
+
+
+def test_the_cap_on_steps_is_logged_for_debugging(caplog: pytest.LogCaptureFixture) -> None:
+    ex = _random_examples(80)
+    with caplog.at_level(logging.DEBUG, logger="ontheclock.prediction.training"):
+        fit_logit(ex, max_iter=1)
+        assert [r.getMessage() for r in caplog.records] == [
+            "logit fit stopped at the cap of 1 Newton steps"
+        ]
+        caplog.clear()
+        fit_logit(ex, max_iter=30)
+        assert caplog.records == []
+
+
+def test_a_flat_or_singular_curvature_still_gives_a_usable_step() -> None:
+    g = np.array([1.0, -2.0])
+    assert _newton_direction(np.array([[2.0, 0.0], [0.0, 4.0]]), g) == pytest.approx([-0.5, 0.5])
+    singular = _newton_direction(np.array([[1.0, 1.0], [1.0, 1.0]]), np.array([1.0, 1.0]))
+    assert np.all(np.isfinite(singular))
+    assert singular @ np.array([1.0, 1.0]) < 0  # downhill
+    for odd in (np.zeros((2, 2)), -np.eye(2), np.full((2, 2), np.nan)):
+        step = _newton_direction(odd, g)
+        assert np.all(np.isfinite(step))
+        assert step @ g < 0
+    # Without a penalty the softmax has directions that change nothing (the same amount
+    # added to every position's intercept): the fit still ends, at finite weights.
+    ex = _sample_choices(_random_examples(300, c=6, seed=6), Weights.zeros(), seed=7)
+    fitted = fit_logit(ex, l2=0.0, max_iter=30)
+    assert np.all(np.isfinite(fitted.vector()))
+    assert mean_log_likelihood(ex, fitted) > mean_log_likelihood(ex, Weights.zeros())
 
 
 def test_fit_recovers_known_weights() -> None:

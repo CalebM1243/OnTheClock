@@ -112,7 +112,7 @@ def _run_adp_noise(
 ) -> None:
     draws = model.draw(universe, batch.spec, batch.runs, rng)  # once per run
     for done, (team, _pick_no) in enumerate(upcoming, start=1):
-        masked = np.where(batch.available, draws, np.inf)
+        masked = np.where(batch.open_to(team, universe.group), draws, np.inf)
         _apply_choice(batch, universe, team, np.argmin(masked, axis=1))
         record(done)
 
@@ -150,11 +150,12 @@ def _run_mixture(
         group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
         u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]
-        u += rank_table[arch[:, None], batch.ranks()]
+        allowed = batch.open_to(team, universe.group)
+        u += rank_table[arch[:, None], batch.ranks(allowed)]
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.
         noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
         u -= np.log(np.maximum(noise, _TINY))
-        u[~batch.available] = -np.inf
+        u[~allowed] = -np.inf
         _apply_choice(batch, universe, team, np.argmax(u, axis=1))
         record(done)
 

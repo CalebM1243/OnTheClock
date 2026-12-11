@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import logging
+
 import httpx
 import pytest
 import respx
@@ -11,7 +14,12 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.ratelimit import RateLimiter
-from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_BASE_URL,
+    SleeperClient,
+    redact_ids,
+    redacting_logs,
+)
 from tests.conftest import FakeSleeperAPI
 
 DRAFT_ID = "1180000000000000101"
@@ -135,9 +143,197 @@ def test_rejects_zero_attempts() -> None:
 
 
 def test_redact_ids() -> None:
-    from ontheclock.adapters.sleeper.client import redact_ids
-
     assert redact_ids("/user/123456789012/drafts/nfl/2026") == "/user/<id>/drafts/nfl/2026"
+    assert redact_ids("/draft/1180000000000000101/picks") == "/draft/<id>/picks"
+    # A username names an account just as well as an id does.
+    assert redact_ids("GET https://x/v1/user/some_name") == "GET https://x/v1/user/<id>"
+    assert redact_ids('/user/some_name "HTTP/1.1 200 OK"') == '/user/<id> "HTTP/1.1 200 OK"'
+    assert redact_ids("round 12, 2026") == "round 12, 2026"
+
+
+# ------------------------------------------------------------- ids stay out of logs
+
+ACCOUNT = "800000000000000001"
+
+
+async def _failing_calls(client: SleeperClient, fake: FakeSleeperAPI) -> list[str]:
+    """One of everything that can put a path or a payload in a message: a retry, a
+    failure after retries, nothing there, a 404, an HTTP error, a body of the wrong
+    shape."""
+    fake.failures.extend([500, 500, 500])
+    with pytest.raises(PlatformUnavailableError) as gave_up:
+        await client.get_user_drafts(ACCOUNT, "2026")
+    with pytest.raises(NotFoundError) as no_user:
+        await client.get_user("some_name")
+    with pytest.raises(NotFoundError) as no_draft:
+        await client.get_draft(DRAFT_ID)
+    fake.failures.append(404)
+    with pytest.raises(NotFoundError) as missing:
+        await client.get_user_leagues(ACCOUNT, "2026")
+    fake.failures.append(403)
+    with pytest.raises(PlatformUnavailableError) as refused:
+        await client.get_league(LEAGUE_ID)
+    fake.responses[f"/draft/{DRAFT_ID}/picks"] = [{"draft_id": DRAFT_ID, "picked_by": ACCOUNT}]
+    with pytest.raises(UnexpectedPayloadError) as unparsable:
+        await client.get_draft_picks(DRAFT_ID)
+    fake.responses[f"/user/{ACCOUNT}"] = {"user_id": [ACCOUNT]}
+    with pytest.raises(UnexpectedPayloadError) as bad_user:
+        await client.get_user(ACCOUNT)
+    failed = (gave_up, no_user, no_draft, missing, refused, unparsable, bad_user)
+    return [str(e.value) for e in failed]
+
+
+async def test_account_lookups_are_redacted_whatever_the_client(
+    fake_sleeper: FakeSleeperAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A client built without ``redact_logs`` (the server's, the CLI's) still never
+    writes an account id or a username: not in our lines, not in httpx's."""
+    caplog.set_level(logging.DEBUG, logger="httpx")  # the app quiets it; undo that here
+    with caplog.at_level(logging.DEBUG):
+        async with SleeperClient(sleep=_no_wait, backoff_seconds=0) as client:
+            fake_sleeper.failures.extend([500, 500, 500])
+            with pytest.raises(PlatformUnavailableError) as gave_up:
+                await client.get_user_drafts(ACCOUNT, "2026")
+            fake_sleeper.failures.append(404)
+            with pytest.raises(NotFoundError) as missing:
+                await client.get_user("some_name")
+            with pytest.raises(NotFoundError) as nothing:
+                await client.get_user_leagues(ACCOUNT, "2026")
+            # A draft is not an account: outside redacting_logs its id may be shown.
+            with pytest.raises(NotFoundError) as draft:
+                await client.get_draft(DRAFT_ID)
+    assert "/user/<id>/drafts/nfl/2026" in str(gave_up.value)
+    assert "retry 1/2" in caplog.text
+    assert "HTTP Request: GET" in caplog.text  # httpx's own line was captured too
+    text = caplog.text + " ".join(str(e.value) for e in (gave_up, missing, nothing))
+    assert ACCOUNT not in text
+    assert "some_name" not in text
+    assert DRAFT_ID in str(draft.value)
+
+
+async def test_inside_redacting_logs_no_id_is_written_at_all(
+    fake_sleeper: FakeSleeperAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="httpx")  # the app quiets it; undo that here
+    with caplog.at_level(logging.DEBUG):
+        async with SleeperClient(sleep=_no_wait, backoff_seconds=0) as client:
+            with redacting_logs():
+                messages = await _failing_calls(client, fake_sleeper)
+    text = caplog.text + " ".join(messages)
+    assert "HTTP Request: GET" in caplog.text
+    assert "retry 1/2" in caplog.text
+    assert "could not parse Sleeper picks (" in text
+    for secret in (ACCOUNT, DRAFT_ID, LEAGUE_ID, "some_name", "8000000", "1180000"):
+        assert secret not in text
+
+
+async def test_redacting_logs_ends_with_its_block_and_covers_tasks_started_in_it(
+    fake_sleeper: FakeSleeperAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def look(client: SleeperClient) -> str:
+        with pytest.raises(NotFoundError) as nothing:
+            await client.get_draft(DRAFT_ID)
+        return str(nothing.value)
+
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        async with SleeperClient(sleep=_no_wait, backoff_seconds=0) as client:
+            with redacting_logs():
+                inside = await asyncio.gather(look(client), asyncio.create_task(look(client)))
+            hidden = caplog.text
+            caplog.clear()
+            after = await look(client)
+    assert all(DRAFT_ID not in message for message in inside)
+    assert DRAFT_ID not in hidden
+    assert "<id>" in hidden
+    # Outside the block nothing changed for anybody else: operators still see which
+    # draft a failing poll was for.
+    assert DRAFT_ID in after
+    assert DRAFT_ID in caplog.text
+
+
+async def test_a_connection_error_that_quotes_the_url_is_redacted_too(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    url = f"{DEFAULT_BASE_URL}/user/{ACCOUNT}"
+    with respx.mock() as router, caplog.at_level(logging.WARNING):
+        router.get(url).mock(side_effect=httpx.ConnectError(f"cannot reach {url}"))
+        async with SleeperClient(sleep=_no_wait, backoff_seconds=0, max_attempts=2) as client:
+            with pytest.raises(PlatformUnavailableError) as down:
+                await client.get_user(ACCOUNT)
+    assert "ConnectError: cannot reach" in str(down.value)
+    assert "retry 1/1" in caplog.text
+    assert ACCOUNT not in str(down.value) + caplog.text
+
+
+def test_a_log_line_that_cannot_be_formatted_is_left_to_logging() -> None:
+    """The filter on httpx's logger must never be the thing that breaks a request."""
+    record = logging.LogRecord("httpx", logging.INFO, __file__, 1, "%d requests", ("many",), None)
+    assert logging.getLogger("httpx").filters
+    assert logging.getLogger("httpx").filter(record)
+    assert record.args == ("many",)
+
+
+async def test_a_parse_error_says_where_but_only_shows_values_for_drafts_and_leagues(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.responses[f"/draft/{DRAFT_ID}/picks"] = [{"player_id": ACCOUNT}, 7]
+    with pytest.raises(UnexpectedPayloadError, match="Field required") as plain:
+        await sleeper_client.get_draft_picks(DRAFT_ID)
+    assert ACCOUNT in str(plain.value)  # pydantic quotes the input
+
+    with redacting_logs(), pytest.raises(UnexpectedPayloadError) as hidden:
+        await sleeper_client.get_draft_picks(DRAFT_ID)
+    message = str(hidden.value)
+    assert message.startswith("could not parse Sleeper picks (5 problems: 0.draft_id missing; ")
+    assert "; 0.pick_no missing; " in message
+    assert ACCOUNT not in message
+
+    # An account's own data is never quoted, inside the block or not.
+    fake_sleeper.responses[f"/user/{ACCOUNT}"] = {"user_id": [ACCOUNT], "display_name": 7}
+    fake_sleeper.responses[f"/user/{ACCOUNT}/drafts/nfl/2026"] = {ACCOUNT: 1}
+    fake_sleeper.responses[f"/user/{ACCOUNT}/leagues/nfl/2026"] = [{"league_id": [ACCOUNT]}]
+    for call, what in (
+        (sleeper_client.get_user(ACCOUNT), "user (2 problems: user_id string_type; "),
+        (sleeper_client.get_user_drafts(ACCOUNT, "2026"), "user drafts (1 problem: list_type)"),
+        (sleeper_client.get_user_leagues(ACCOUNT, "2026"), "user leagues ("),
+    ):
+        with pytest.raises(UnexpectedPayloadError) as private:
+            await call
+        assert what in str(private.value)
+        assert ACCOUNT not in str(private.value)
+        # Not chained either: the cause would print the payload in a traceback.
+        assert private.value.__cause__ is None
+        assert private.value.__context__ is None
+
+
+async def test_one_bad_entry_in_a_users_list_can_be_left_out(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    path = f"/user/{ACCOUNT}/drafts/nfl/2026"
+    fake_sleeper.responses[path] = [
+        {"draft_id": "11", "status": "complete", "metadata": {"scoring_type": "dynasty_2qb"}},
+        {"draft_id": {"not": ACCOUNT}},
+        {"draft_id": 12, "metadata": "junk"},
+        {"draft_id": "13", "metadata": {"scoring_type": 7, "name": ["x"]}},
+        None,
+    ]
+    # Strict by default: the caller did not say what to do with a bad entry.
+    with pytest.raises(UnexpectedPayloadError, match="user drafts"):
+        await sleeper_client.get_user_drafts(ACCOUNT, "2026")
+
+    bad: list[UnexpectedPayloadError] = []
+    drafts = await sleeper_client.get_user_drafts(ACCOUNT, "2026", on_bad_entry=bad.append)
+    assert [d.draft_id for d in drafts] == ["11", "12", "13"]
+    labels = [d.metadata.scoring_type if d.metadata else None for d in drafts]
+    assert labels == ["dynasty_2qb", None, None]  # junk labels read as "not given"
+    assert len(bad) == 2
+    assert all("user draft (" in str(error) and ACCOUNT not in str(error) for error in bad)
+
+    # An answer that is not a list at all is still an error.
+    fake_sleeper.responses[path] = {"draft_id": "11"}
+    with pytest.raises(UnexpectedPayloadError, match="user drafts"):
+        await sleeper_client.get_user_drafts(ACCOUNT, "2026", on_bad_entry=bad.append)
+    assert len(bad) == 2
 
 
 # ------------------------------------------------------------------ shared budget

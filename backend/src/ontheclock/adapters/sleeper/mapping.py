@@ -23,7 +23,14 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperTradedPick,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
+from ontheclock.domain.enums import (
+    DraftStatus,
+    DraftType,
+    LeagueKind,
+    Platform,
+    Position,
+    RosterSlot,
+)
 from ontheclock.domain.models import (
     DraftContext,
     DraftPick,
@@ -72,8 +79,10 @@ _SETTINGS_SLOTS: tuple[tuple[str, RosterSlot], ...] = (
     ("slots_bn", RosterSlot.BENCH),
 )
 
-# Mock drafts only carry a scoring "type" label, not the full table.
-_MOCK_PPR = {"std": 0.0, "half_ppr": 0.5, "ppr": 1.0, "2qb": 1.0, "dynasty_ppr": 1.0}
+# Mock drafts only carry a scoring "type" label, not the full table. The labels are
+# made of these words: std, half_ppr, ppr, 2qb, idp, idp_1qb, dynasty, dynasty_ppr,
+# dynasty_half_ppr, dynasty_2qb, dynasty_std...
+_LABEL_WORDS = frozenset({"std", "half", "ppr", "2qb", "1qb", "idp", "dynasty"})
 
 
 # ------------------------------------------------------------------- scalar fields
@@ -143,10 +152,42 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
             slots.extend([slot] * (getattr(settings, key) or 0))
     if not slots:
         raise UnexpectedPayloadError("draft has no roster positions")
-    return RosterRequirements.from_slot_list(slots, reserve_slots=reserve)
+    return RosterRequirements.from_slot_list(
+        slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
+    )
+
+
+def map_position_limits(settings: SleeperDraftSettings) -> dict[Position, int]:
+    """The position limits this draft enforces.
+
+    Sleeper sends ``position_limit_<position>`` for the positions a league limits, and
+    ``enforce_position_limits`` for whether its draft room holds teams to them. Only
+    limits the draft is known to enforce are returned: treating a limit as binding when
+    it is not would call a pick impossible that can happen, which is the worse mistake.
+    """
+    if not settings.enforce_position_limits:
+        return {}
+    limits: dict[Position, int] = {}
+    for position in Position:
+        limit = getattr(settings, f"position_limit_{position.value.lower()}")
+        if limit is not None and limit >= 1:
+            limits[position] = limit
+    return limits
+
+
+def _label_ppr(label: str) -> float | None:
+    """Points per reception a scoring label stands for; ``None`` for a label we have
+    never seen. Sleeper builds them from a few words (``dynasty_half_ppr``, ``idp_1qb``)."""
+    words = set(label.lower().split("_"))
+    if not words <= _LABEL_WORDS:
+        return None
+    if "half" in words:
+        return 0.5
+    return 0.0 if "std" in words else 1.0
 
 
 def map_scoring(league: SleeperLeague | None, draft: SleeperDraft) -> ScoringSettings:
+    label = draft.metadata.scoring_type if draft.metadata else None
     if league is not None and league.scoring_settings:
         raw = league.scoring_settings
         return ScoringSettings(
@@ -154,13 +195,13 @@ def map_scoring(league: SleeperLeague | None, draft: SleeperDraft) -> ScoringSet
             points_per_reception=raw.get("rec", 0.0),
             passing_td_points=raw.get("pass_td", 4.0),
             te_reception_bonus=raw.get("bonus_rec_te", 0.0),
+            platform_label=label,
         )
-    scoring_type = (draft.metadata.scoring_type if draft.metadata else None) or "ppr"
-    ppr = _MOCK_PPR.get(scoring_type)
+    ppr = _label_ppr(label or "ppr")
     if ppr is None:
-        log.warning("unknown Sleeper scoring_type %r; assuming PPR", scoring_type)
+        log.warning("unknown Sleeper scoring_type %r; assuming PPR", label)
         ppr = 1.0
-    return ScoringSettings(points_per_reception=ppr)
+    return ScoringSettings(points_per_reception=ppr, platform_label=label)
 
 
 def _from_epoch_ms(value: int | None) -> datetime | None:

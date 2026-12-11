@@ -498,6 +498,60 @@ class TestReviewEdgeCases:
         assert "board shrank" in engine.snapshot().anomalies[0]
 
 
+class TestCopy:
+    """A copy is what another thread reads while the original keeps applying events."""
+
+    def test_a_copy_is_the_same_draft(self) -> None:
+        keeper = Keeper(manager_id="m2", player_platform_id="k1", round=2)
+        engine = DraftEngine(make_context(teams=3, rounds=4, keepers=(keeper,)))
+        picks_through(engine, 4)
+        engine.apply(SourceDegraded(consecutive_failures=2, message="down"))
+        twin = engine.copy()
+        assert twin.snapshot() == engine.snapshot()
+        assert twin.version == engine.version
+        assert twin.stale
+        assert order(twin) == order(engine)
+
+    def test_changes_to_one_do_not_reach_the_other(self) -> None:
+        engine = DraftEngine(make_context(teams=3, rounds=4))
+        picks_through(engine, 4)
+        twin = engine.copy()
+        before = twin.snapshot()
+
+        picks_through(engine, 7, start=5)
+        engine.apply(PicksInvalidated(from_pick_no=2))
+        engine.apply(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.PAUSED))
+        assert twin.snapshot() == before
+        assert [p.pick_no for p in twin.picks] == [1, 2, 3, 4]
+
+        # And the other way round.
+        after = engine.snapshot()
+        picks_through(twin, 6, start=5)
+        twin.apply(ContextLoaded(context=make_context(teams=3, rounds=5)))
+        assert engine.snapshot() == after
+
+    def test_keeper_reservations_and_anomalies_are_copied_not_shared(self) -> None:
+        keeper = Keeper(manager_id="m1", player_platform_id="K1", round=1)
+        engine = DraftEngine(
+            make_context(keepers=(keeper,)), player_pool=[make_player("K1"), make_player("p2")]
+        )
+        twin = engine.copy()
+        # Someone else lands on the keeper's reserved pick, in the copy only.
+        twin.apply(PickMade(pick=make_pick(twin.context, 1, make_player("p2"))))
+        assert twin.snapshot().anomalies
+        assert engine.snapshot().anomalies == ()
+        clock = engine.on_the_clock()
+        assert clock is not None
+        assert clock.pick_no == 2  # pick 1 is still reserved in the original
+
+    def test_a_copy_keeps_working_as_an_engine(self) -> None:
+        engine = DraftEngine(make_context(teams=2, rounds=2))
+        twin = engine.copy()
+        picks_through(twin, 4)
+        assert twin.is_complete()
+        assert not engine.picks
+
+
 def test_status_rank_covers_every_status() -> None:
     from ontheclock.engine.state import _STATUS_RANK
 

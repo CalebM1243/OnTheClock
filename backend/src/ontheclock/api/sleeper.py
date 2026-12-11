@@ -1,23 +1,43 @@
-"""Read-only Sleeper endpoints, mainly for checking the adapter against real drafts.
+"""Read-only Sleeper endpoints.
 
-The live push channel (websockets) arrives with the draft engine; these are plain
-request/response views of the same data.
+``/live`` is the server's shared view of a draft it follows (one feed per draft, see
+:mod:`ontheclock.sessions`), ``/availability`` the predictions for one team in it and
+``/advice`` who that team should take; a client polls them, or uses the websocket
+channel for the first two. The others are one-off lookups, mainly for checking the
+adapter against real drafts.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
-from ontheclock.api.security import limit_client, require_token
-from ontheclock.domain.models import DraftContext, DraftPick
+from ontheclock.api.security import client_address, limit_client, require_token
+from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
+from ontheclock.engine import DraftSnapshot
+from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    ProjectionsUnavailableError,
+    ServedAdvice,
+)
+from ontheclock.sessions.predictions import (
+    PredictionBusyError,
+    PredictionService,
+    PredictionsNotSetUpError,
+)
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -37,11 +57,40 @@ def get_sleeper_client(request: Request) -> SleeperClient:
 Client = Annotated[SleeperClient, Depends(get_sleeper_client)]
 
 
+def get_draft_hub(request: Request) -> DraftHub:
+    hub: DraftHub = request.app.state.draft_hub
+    return hub
+
+
+Hub = Annotated[DraftHub, Depends(get_draft_hub)]
+
+
+def get_predictions(request: Request) -> PredictionService:
+    service: PredictionService = request.app.state.predictions
+    return service
+
+
+Predictions = Annotated[PredictionService, Depends(get_predictions)]
+
+
+def get_advice(request: Request) -> AdviceService:
+    service: AdviceService = request.app.state.advice
+    return service
+
+
+Advice = Annotated[AdviceService, Depends(get_advice)]
+
+
 def _to_http(exc: Exception) -> HTTPException:
     if isinstance(exc, NotFoundError):
         return HTTPException(status_code=404, detail=str(exc))
     if isinstance(exc, UnexpectedPayloadError):
         return HTTPException(status_code=502, detail=f"Unexpected data from Sleeper: {exc}")
+    # Ours, not Sleeper's: say so, and say when it is worth asking again.
+    if isinstance(exc, TooManySessionsError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
+    if isinstance(exc, SessionNotReadyError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"})
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
@@ -72,3 +121,167 @@ async def league_draft_context(league_id: SleeperIdPath, client: Client) -> Draf
         return await source.load_context()
     except _ADAPTER_ERRORS as exc:
         raise _to_http(exc) from exc
+
+
+# ------------------------------------------------------------------ live drafts
+
+
+class LiveDraft(DomainModel):
+    """A draft the server is following, as of its last look at the platform."""
+
+    feed: Literal["following", "finished", "stopped"]
+    """``following``: the board is kept up to date (``snapshot.stale`` says if the
+    platform can't be reached right now). ``finished``: the draft is over and this is
+    the final board. ``stopped``: the server gave up on the platform; this is the last
+    board it saw, and asking again in a little while starts a new attempt."""
+    feed_error: str | None = None
+    """Why the feed stopped, for ``stopped``."""
+    snapshot: DraftSnapshot
+
+
+def feed_state(session: DraftSession) -> Literal["following", "finished", "stopped"]:
+    if not session.ended:
+        return "following"
+    return "finished" if session.error is None else "stopped"
+
+
+@router.get(
+    "/drafts/{draft_id}/live",
+    response_model=LiveDraft,
+    responses={204: {"description": "Nothing has changed since version `since`."}},
+)
+async def live_draft(
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `snapshot.version` the client already has."),
+    ] = None,
+) -> LiveDraft | Response:
+    """The draft's board, teams and turn order, from the feed everyone watching this
+    draft shares. The first request for a draft starts the feed and waits for its first
+    full read; asking keeps it running, and it is dropped after a few minutes without
+    requests. Pass ``since`` to get an empty 204 while nothing has changed."""
+    try:
+        session, engine = await hub.engine(draft_id)
+    except AdapterError as exc:
+        raise _to_http(exc) from exc
+    feed = feed_state(session)
+    if since == engine.version and feed == "following":
+        return Response(status_code=204)
+    return LiveDraft(
+        feed=feed,
+        feed_error=None if session.error is None else str(session.error),
+        snapshot=engine.snapshot(),
+    )
+
+
+# ------------------------------------------------------------------ predictions
+
+
+@router.get(
+    "/drafts/{draft_id}/availability",
+    response_model=AvailabilityReport,
+    responses={
+        204: {"description": "The draft has not changed since version `since`."},
+        409: {"description": "This draft can't be predicted; the detail says why."},
+        503: {
+            "description": "Predictions are not set up on this server, or (with "
+            "`Retry-After`) the report is not ready yet or the queue is full."
+        },
+    },
+)
+async def draft_availability(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    predictions: Predictions,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `engineVersion` of the report the client already has."),
+    ] = None,
+    top: Annotated[
+        int, Query(ge=1, le=1000, description="Players to return, best ADP first.")
+    ] = 150,
+) -> AvailabilityReport | Response:
+    """For the team in ``slot``: the chance each player on the board is still there at
+    its next pick and at the one after, the likeliest pick of the team on the clock, and
+    how each opponent has been drafting. Worked out from the shared feed of the draft
+    (see ``/live``), once per pick however many people ask."""
+    try:
+        session, engine = await hub.engine(draft_id)
+    except AdapterError as exc:
+        raise _to_http(exc) from exc
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    if since == engine.version:
+        return Response(status_code=204)
+    try:
+        report = await predictions.availability(session, manager_id, client=client_address(request))
+    except PredictionsNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except PredictionUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PredictionBusyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    if len(report.players) > top:
+        report = report.model_copy(update={"players": report.players[:top]})
+    return report
+
+
+# ----------------------------------------------------------------------- advice
+
+
+@router.get(
+    "/drafts/{draft_id}/advice",
+    response_model=ServedAdvice,
+    responses={
+        204: {"description": "The draft has not changed since version `since`."},
+        409: {"description": "There is no advice for this draft; the detail says why."},
+        503: {
+            "description": "Advice is not set up on this server, or (with `Retry-After`) "
+            "it is not ready yet, the queue is full, or the projections can't be read."
+        },
+    },
+)
+async def draft_advice(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    advice: Advice,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `advice.engineVersion` the client already has."),
+    ] = None,
+    top: Annotated[int, Query(ge=1, le=200, description="Options to return, best first.")] = 30,
+) -> ServedAdvice | Response:
+    """Who the team in ``slot`` should take at its next pick: every player left, by
+    what he adds to this team now plus what the team can expect from its following
+    pick if he is taken. It uses projected season points in the league's own scoring
+    and, when the draft can be predicted, the chances from ``/availability``. Without
+    them players are ranked by what they add today and ``noOddsBecause`` says why."""
+    try:
+        session, engine = await hub.engine(draft_id)
+    except AdapterError as exc:
+        raise _to_http(exc) from exc
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    if since == engine.version:
+        return Response(status_code=204)
+    try:
+        served = await advice.advice(session, manager_id, client=client_address(request))
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except (AdviceBusyError, PredictionBusyError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    return served.top(top)

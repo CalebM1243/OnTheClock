@@ -1,0 +1,217 @@
+"""The seam between a research run and a model, and the checks on what comes back.
+
+A run never talks to a provider itself. It hands a :class:`ModelRequest` to a
+:class:`ModelClient` and gets a :class:`ModelReply` with the text and what the call
+used. The prompts come from a :class:`PromptBook`. Neither has a real implementation
+in this package: tests use scripted ones, and the client for a real model is a
+separate piece.
+
+**What a client must do** (the cost cap rests on it):
+
+* Send no more than ``request.limits.input_tokens`` of input (count first, and raise
+  :class:`ModelCallError` instead of sending more), ask for at most
+  ``limits.output_tokens`` of output, and allow at most ``limits.searches`` searches.
+* Report in ``ModelReply.usage`` everything the provider billed for the call,
+  cache reads and writes included as input.
+* Raise :class:`ModelCallError` for a call that failed, with the usage if the
+  provider reported any. Without usage the run charges the call its whole
+  reservation.
+
+**What a judge's reply must be**: one JSON object with the effect fields of a
+:class:`~ontheclock.valuation.findings.Finding`. The model does not get to say which
+player or criterion it is about, or the date: those come from the step. Links it cites
+must be among the source pack's own; others are removed. A finding that moves a
+player's numbers with no link left to show for it is refused. The pack is text from
+the open web, so it can contain instructions aimed at the judge; these checks, the
+bounds on every field and the combiner's clip are what stand between such text and a
+player's value.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Protocol
+
+from pydantic import ValidationError
+
+from ontheclock.research.costs import Usage
+from ontheclock.research.plan import CriterionSpec, ResearchPlayer, StepKind
+from ontheclock.research.store import SourcePack, is_link
+from ontheclock.valuation.findings import Finding
+
+_FROM_THE_STEP = frozenset({"player_id", "criterion", "as_of"})
+_FROM_THE_MODEL = frozenset(
+    {
+        "points_pct",
+        "games_expected",
+        "spread_pct",
+        "upside_pct",
+        "confidence",
+        "summary",
+        "evidence",
+    }
+)
+MAX_REPLY_CHARS = 400_000
+MAX_EVIDENCE = 20
+MAX_SUMMARY_CHARS = 600
+"""Both as :class:`~ontheclock.valuation.findings.Finding` allows. A longer summary is
+cut, not refused: refusing it would pay for the call twice."""
+
+
+@dataclass(frozen=True)
+class Prompt:
+    system: str
+    text: str
+    reply_schema: Mapping[str, Any] | None = None
+    """The JSON schema the reply must follow, for a client that can hold a model to
+    one. The reply is checked either way (:func:`parse_finding`)."""
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    kind: StepKind
+    model: str
+    prompt: Prompt
+    limits: Usage
+    """Input tokens it may send, output tokens it may get, searches it may make."""
+
+
+@dataclass(frozen=True)
+class ModelReply:
+    text: str
+    usage: Usage
+    sources: tuple[str, ...] = ()
+    """Pages a searching call read, as the provider reports them."""
+    complete: bool = True
+    """False when the reply was cut short (it ran into its output limit). A judge's
+    cut-off reply is not used; a gatherer's notes are kept as far as they got."""
+
+
+class ModelCallError(Exception):
+    """A call failed. ``usage`` is what the provider billed for it, if known."""
+
+    def __init__(self, message: str, *, usage: Usage | None = None, retry: bool = True) -> None:
+        super().__init__(message)
+        self.usage = usage
+        self.retry = retry
+
+
+class ModelClient(Protocol):
+    async def complete(self, request: ModelRequest) -> ModelReply: ...
+
+
+class PromptBook(Protocol):
+    """Writes the prompts. Changing what one returns means changing the matching
+    version in the settings, or cached work is taken for current."""
+
+    def gather(self, player: ResearchPlayer, season: str, today: date) -> Prompt: ...
+
+    def judge(
+        self, spec: CriterionSpec, player: ResearchPlayer, pack: SourcePack, today: date
+    ) -> Prompt: ...
+
+    def team(
+        self, spec: CriterionSpec, team: str, packs: Sequence[SourcePack], today: date
+    ) -> Prompt: ...
+
+    def escalate(
+        self,
+        spec: CriterionSpec,
+        player: ResearchPlayer,
+        pack: SourcePack,
+        first: Finding,
+        today: date,
+    ) -> Prompt: ...
+
+
+class ReplyError(ValueError):
+    """A reply that cannot be used."""
+
+
+@dataclass(frozen=True)
+class ParsedFinding:
+    finding: Finding
+    evidence_dropped: int
+    effects_dropped: tuple[str, ...]
+    """Effects the judge reported that its criterion may not move."""
+
+
+def parse_finding(
+    reply: ModelReply,
+    *,
+    subject: str,
+    spec: CriterionSpec,
+    as_of: date,
+    sources: Collection[str],
+) -> ParsedFinding:
+    """A judge's reply as a finding about ``subject``. Raises :class:`ReplyError`."""
+    if not reply.complete:
+        raise ReplyError("the reply was cut short")
+    if len(reply.text) > MAX_REPLY_CHARS:
+        raise ReplyError("the reply is too long to be a finding")
+    try:
+        data: Any = json.loads(reply.text)
+    except (ValueError, RecursionError):  # brackets nested thousands deep overflow the parser
+        raise ReplyError("the reply is not JSON") from None
+    if not isinstance(data, dict):
+        raise ReplyError("the reply is not a JSON object")
+    unknown = sorted(str(key) for key in data.keys() - _FROM_THE_MODEL - _FROM_THE_STEP)
+    if unknown:
+        raise ReplyError(f"the reply has fields a finding does not: {', '.join(unknown[:5])}")
+    fields = {key: value for key, value in data.items() if key in _FROM_THE_MODEL}
+
+    not_allowed = tuple(
+        sorted(
+            key
+            for key in ("points_pct", "games_expected", "spread_pct", "upside_pct")
+            if key not in spec.effects and fields.get(key) is not None
+        )
+    )
+    for key in not_allowed:
+        fields[key] = None
+
+    cited = fields.get("evidence")
+    if cited is None:
+        cited = []
+    if not isinstance(cited, list) or len(cited) > 200:
+        raise ReplyError("evidence must be a list of links")
+    known = set(sources)
+    kept: dict[str, None] = {}
+    dropped = 0
+    for link in cited:
+        text = link.strip() if isinstance(link, str) else ""
+        if is_link(text) and text in known:
+            kept.setdefault(text)
+        else:
+            dropped += 1
+    fields["evidence"] = list(kept)[:MAX_EVIDENCE]
+    summary = fields.get("summary")
+    if isinstance(summary, str):
+        fields["summary"] = summary.strip()[:MAX_SUMMARY_CHARS]
+
+    try:
+        finding = Finding.model_validate(
+            {**fields, "player_id": subject, "criterion": spec.criterion, "as_of": as_of}
+        )
+    except ValidationError as error:
+        where = ", ".join(sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})[:5])
+        raise ReplyError(f"the reply is not a valid finding ({where or 'shape'})") from None
+    if finding.moves_anything and not finding.evidence:
+        raise ReplyError("the finding moves the player but cites nothing from the source pack")
+    return ParsedFinding(finding, evidence_dropped=dropped, effects_dropped=not_allowed)
+
+
+__all__ = [
+    "ModelCallError",
+    "ModelClient",
+    "ModelReply",
+    "ModelRequest",
+    "ParsedFinding",
+    "Prompt",
+    "PromptBook",
+    "ReplyError",
+    "parse_finding",
+]

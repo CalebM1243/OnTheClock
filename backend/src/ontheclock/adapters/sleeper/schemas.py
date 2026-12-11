@@ -43,6 +43,13 @@ def _to_int_or_none(value: Any) -> Any:
     return value
 
 
+def _dict_or_none(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return None
+    label = value.get("scoring_type")
+    return {"scoring_type": label if isinstance(label, str) else None}
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
@@ -63,6 +70,8 @@ class SleeperLeagueSettings(SleeperModel):
     draft_rounds: LooseInt = None
     reserve_slots: LooseInt = None
     taxi_slots: LooseInt = None
+    best_ball: LooseInt = None
+    """1 for a best-ball league (unverified)."""
 
 
 class SleeperLeague(SleeperModel):
@@ -127,6 +136,20 @@ class SleeperDraftSettings(SleeperModel):
     slots_db: LooseInt = None
     slots_idp_flex: LooseInt = None
     slots_bn: LooseInt = None
+    enforce_position_limits: LooseInt = None
+    """1 when the draft room refuses a pick past a position limit (Sleeper's default
+    when a league sets limits)."""
+    # The most players of a position one team may hold. Only the positions the league
+    # set a limit for are sent.
+    position_limit_qb: LooseInt = None
+    position_limit_rb: LooseInt = None
+    position_limit_wr: LooseInt = None
+    position_limit_te: LooseInt = None
+    position_limit_k: LooseInt = None
+    position_limit_def: LooseInt = None
+    position_limit_dl: LooseInt = None
+    position_limit_lb: LooseInt = None
+    position_limit_db: LooseInt = None
 
 
 class SleeperDraftMetadata(SleeperModel):
@@ -165,6 +188,11 @@ class SleeperDraftSummary(SleeperModel):
     status: str | None = None
     season: str | None = None
     sport: str | None = None
+    start_time: LooseInt = None
+    """Unix epoch milliseconds, when the list carries it."""
+    metadata: Annotated[SleeperDraftMetadata | None, BeforeValidator(_dict_or_none)] = None
+    """The draft's labels (scoring type), when the list carries them. Only a hint for
+    skipping early, so anything unexpected here reads as "not given"."""
 
 
 class SleeperPickMetadata(SleeperModel):

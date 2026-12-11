@@ -28,31 +28,44 @@ Auctions have no pick order and are refused (:class:`PredictionUnavailableError`
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.enums import DraftType, LeagueKind, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
-from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.dataset import (
+    IDP_SLOTS,
+    MAX_ROUNDS,
+    MAX_TEAMS,
+    MIN_TEAMS,
+    AdpBook,
+    scoring_in_range,
+)
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
+from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
+from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
-from ontheclock.prediction.state import BatchState, DraftSpec
+from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
+    G,
     Universe,
     group_of,
     universe_size_for,
 )
 
 Array = NDArray[np.float64]
+
+log = logging.getLogger(__name__)
 
 
 class PredictionUnavailableError(Exception):
@@ -114,15 +127,59 @@ class AvailabilityReport(DomainModel):
     manager, or the draft is over)."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
+    position_limits: dict[Position, int] = Field(default_factory=dict)
+    """The position limits this prediction held every team to: a team that has this
+    many players of a position is given no chance of taking another. Empty when the
+    draft enforces none. A limit the draft itself has broken is not listed and not
+    applied."""
+    odds_corrected: bool = False
+    """True if the odds went through the model's availability correction (fitted on
+    real drafts, see ``prediction/calibration.py``); False means they are the raw
+    share of simulated drafts."""
+    history: HistoryReport | None = None
+    """Which past drafts set the managers' starting styles, if any were looked up."""
 
 
 # ------------------------------------------------------------------------- loading
 
 
-def check_predictable(context: DraftContext) -> None:
-    """Raise :class:`PredictionUnavailableError` if this draft can't be predicted."""
+TEAM_RANGE = (MIN_TEAMS, MAX_TEAMS)
+
+
+def check_predictable(
+    context: DraftContext,
+    *,
+    max_rounds: int | None = MAX_ROUNDS,
+    team_range: tuple[int, int] | None = TEAM_RANGE,
+) -> None:
+    """Raise :class:`PredictionUnavailableError` if this draft can't be predicted.
+    ``max_rounds`` is the deepest board the models were fitted on and ``team_range`` the
+    smallest and largest league (``None``: no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError("auction drafts are not predicted yet")
+    # The models were fitted on redraft and keeper drafts of offensive players. For
+    # anything else they would give confident numbers about a draft they know nothing
+    # of, so say so instead (the same rules as the training corpus).
+    label = (context.scoring.platform_label or "").lower()
+    if context.league_kind is LeagueKind.DYNASTY or "dynasty" in label:
+        raise PredictionUnavailableError("dynasty drafts are not predicted yet")
+    if "idp" in label or any(context.roster.slots.get(slot) for slot in IDP_SLOTS):
+        raise PredictionUnavailableError("IDP drafts are not predicted yet")
+    teams = context.settings.teams
+    if team_range is not None and not team_range[0] <= teams <= team_range[1]:
+        raise PredictionUnavailableError(
+            f"drafts with {teams} teams are not predicted yet "
+            f"(the models were fitted on {team_range[0]} to {team_range[1]})"
+        )
+    rounds = context.settings.rounds
+    if max_rounds is not None and rounds > max_rounds:
+        # Measured, not assumed: boards this deep draft differently (dataset.MAX_ROUNDS).
+        raise PredictionUnavailableError(
+            f"drafts of more than {max_rounds} rounds are not predicted yet (this one has {rounds})"
+        )
+    scoring = context.scoring
+    if not scoring_in_range(scoring.points_per_reception, scoring.te_reception_bonus):
+        raise PredictionUnavailableError("this league's reception scoring is out of range")
     if not context.has_pick_order:
         raise PredictionUnavailableError("the draft order has not been set")
     slots = set(context.slot_to_manager_id)
@@ -162,14 +219,31 @@ def load_predictor(
     runs: int = 5000,
 ) -> LivePredictor:
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
-    ``<model>.json`` and ``adp.json``."""
-    check_predictable(context)
-    model_path, adp_path = models_dir / f"{model}.json", models_dir / "adp.json"
-    for path in (model_path, adp_path):
-        if not path.is_file():
-            raise PredictionUnavailableError(f"missing {path}")
-    book = AdpBook.from_dict(json.loads(adp_path.read_text()))
-    return LivePredictor(load_model(model_path), adp_for(book, context), runs=runs)
+    ``<model>.json``, ``adp.json`` and, for the deepest board and the league sizes
+    trained on, ``report.json``."""
+    max_rounds = trained_max_rounds(models_dir)
+    team_range = trained_team_range(models_dir)
+    check_predictable(context, max_rounds=max_rounds, team_range=team_range)
+    model_path = models_dir / f"{model}.json"
+    if not model_path.is_file():
+        raise PredictionUnavailableError(f"missing {model_path}")
+    book = load_book(models_dir)
+    return LivePredictor(
+        load_model(model_path),
+        adp_for(book, context),
+        runs=runs,
+        max_rounds=max_rounds,
+        team_range=team_range,
+    )
+
+
+def load_book(models_dir: Path) -> AdpBook:
+    """The ADP tables ``ontheclock predict train --out`` wrote (one per season and
+    scoring format)."""
+    adp_path = models_dir / "adp.json"
+    if not adp_path.is_file():
+        raise PredictionUnavailableError(f"missing {adp_path}")
+    return AdpBook.from_dict(json.loads(adp_path.read_text()))
 
 
 # ----------------------------------------------------------------------- predictor
@@ -202,9 +276,12 @@ class LivePredictor:
         runs: int = 5000,
         likely_picks: int = 8,
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
+        max_rounds: int | None = MAX_ROUNDS,
+        team_range: tuple[int, int] | None = TEAM_RANGE,
     ) -> None:
         """``player_id_of`` maps a pick's player to the id used in the ADP table (for
-        Sleeper they are the same id)."""
+        Sleeper they are the same id). ``max_rounds`` and ``team_range`` as in
+        :func:`check_predictable`."""
         if not 1 <= runs <= MAX_RUNS:
             raise ValueError(f"runs must be in 1..{MAX_RUNS}")
         if not adp.entries:
@@ -213,6 +290,8 @@ class LivePredictor:
         self.adp = adp
         self.runs = runs
         self.likely_picks = likely_picks
+        self.max_rounds = max_rounds
+        self.team_range = team_range
         self._player_id_of = player_id_of
 
     # ------------------------------------------------------------------ set-up
@@ -236,16 +315,38 @@ class LivePredictor:
             draft_type=settings.draft_type,
             reversal_round=settings.reversal_round,
             order=order,
+            position_limits=context.roster.position_limits,
         )
+
+    def _drafted(self, engine: DraftEngine, teams: Mapping[str, int]) -> NDArray[np.int64]:
+        """(teams, G) how many players of each position group every team has drafted,
+        counted the way :meth:`rebuild` replays the picks. Kept players are not counted
+        towards a limit (see :meth:`BatchState.open_to`)."""
+        counts = np.zeros((len(teams), G), dtype=np.int64)
+        for pick in engine.picks:
+            owner = teams.get(pick.manager.platform_id)
+            if owner is not None and not pick.is_keeper:
+                counts[owner, group_of(pick.player.position)] += 1
+        return counts
 
     def rebuild(self, engine: DraftEngine, priors: Mapping[str, Array] | None = None) -> LiveState:
         """The prediction state after every pick so far, and each team's style
         probabilities given its picks. ``priors`` as in :meth:`predict`."""
         context = engine.context
-        check_predictable(context)
+        check_predictable(context, max_rounds=self.max_rounds, team_range=self.team_range)
         teams = self._teams(context)
         universe = self._universe(context)
         spec = self._spec(context, teams)
+        if spec.limits is not None:
+            # A limit some team is already over is not one the draft room enforces.
+            kept = limits_kept(spec.limits, self._drafted(engine, teams))
+            if kept is not spec.limits:
+                spec = replace(spec, limits=kept)
+                log.debug(
+                    "draft %s has gone past its own position limits; still applying %s",
+                    context.draft_id,
+                    {position.value: n for position, n in spec.position_limits.items()},
+                )
         priors = priors or {}
         model = self.model
         state = BatchState(spec, universe.size)
@@ -301,12 +402,14 @@ class LivePredictor:
         *,
         rng: np.random.Generator | None = None,
         priors: Mapping[str, Array] | None = None,
+        history: HistoryReport | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
 
         ``priors`` gives starting log-probabilities over draft styles per manager id
-        (from league history or profiles); managers without one start from the model's
-        population shares.
+        (from :func:`ontheclock.prediction.priors.starting_points`); managers without
+        one start from the model's population shares. ``history`` is that function's
+        report, passed through to the result so the user can see what was matched.
         """
         context = engine.context
         live = self.rebuild(engine, priors)
@@ -335,6 +438,9 @@ class LivePredictor:
         if following_pick_no is None:
             second = []  # no later turn to predict for
 
+        correction = (
+            self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
+        )
         if next_pick_no is None:
             p_next = np.ones(universe.size)
             p_following: Array | None = None
@@ -353,6 +459,13 @@ class LivePredictor:
                 raise RuntimeError("simulation returned no checkpoint")
             p_next = result.at_checkpoints[0]
             p_following = result.p_available if following_pick_no is not None else None
+            # A window with no picks in it is certain and stays so: the correction
+            # was fitted on windows in which somebody picks.
+            if correction is not None:
+                if first:
+                    p_next = correction.apply(p_next)
+                if p_following is not None and (first or second):
+                    p_following = correction.apply(p_following)
 
         expected = universe.expected_pick(spec.teams)
         players = tuple(
@@ -382,6 +495,9 @@ class LivePredictor:
             opponents=self._opponents(teams, me, first, posteriors),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             unknown_players_drafted=live.unknown_players_drafted,
+            position_limits=spec.position_limits,
+            odds_corrected=correction is not None and next_pick_no is not None,
+            history=history,
         )
 
     def _opponents(

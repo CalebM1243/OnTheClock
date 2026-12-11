@@ -212,6 +212,18 @@ class TestSmallModels:
         assert roster.size == 5
         assert roster.is_superflex
 
+    def test_position_limits(self) -> None:
+        roster = RosterRequirements.from_slot_list(
+            [RosterSlot.QB, RosterSlot.BENCH], position_limits={Position.QB: 3, Position.K: 1}
+        )
+        assert roster.position_limits == {Position.QB: 3, Position.K: 1}
+        data = roster.model_dump(mode="json")
+        assert data["positionLimits"] == {"QB": 3, "K": 1}
+        assert RosterRequirements.model_validate(data) == roster
+        assert RosterRequirements.from_slot_list([RosterSlot.QB]).position_limits == {}
+        with pytest.raises(ValueError, match="position limit for QB must be at least 1"):
+            RosterRequirements.from_slot_list([RosterSlot.QB], position_limits={Position.QB: 0})
+
     def test_two_qb_counts_as_superflex(self) -> None:
         assert RosterRequirements.from_slot_list([RosterSlot.QB, RosterSlot.QB]).is_superflex
         assert not RosterRequirements.from_slot_list([RosterSlot.QB]).is_superflex

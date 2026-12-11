@@ -13,6 +13,10 @@ Held-out means: a different set of drafts than the ADP was computed from, and
 K (the number of archetypes) is chosen on a validation slice of the *training* units, not
 on the held-out drafts, so the held-out numbers stay honest.
 
+The correction for simulated availability odds (:mod:`ontheclock.prediction.calibration`)
+is fitted on a third set: training-side drafts that are set aside before any model is
+fitted. The held-out report then shows the odds both as simulated and corrected.
+
 The corpus is streamed twice and never held in memory whole: the first pass builds ADP
 and counts drafts, the second keeps a fixed-size sample (by id hash, so it is the same
 on every run) for training and for evaluation.
@@ -24,7 +28,7 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,8 +36,12 @@ from typing import Any
 import numpy as np
 
 from ontheclock.prediction.archetypes import fit_archetypes, mixture_log_likelihood
+from ontheclock.prediction.calibration import MIN_BIN, MIN_POINTS, fit_calibration
 from ontheclock.prediction.corpus import CorpusDraft, read_drafts
 from ontheclock.prediction.dataset import (
+    MAX_ROUNDS,
+    MAX_TEAMS,
+    MIN_TEAMS,
     AdpBook,
     DatasetConfig,
     hash_uniform,
@@ -46,6 +54,7 @@ from ontheclock.prediction.evaluate import (
     EvalConfig,
     ModelScore,
     compare,
+    correction_effect,
     evaluate,
     format_report,
 )
@@ -83,10 +92,21 @@ class PipelineConfig:
     baseline_picks: int = 600
     baseline_sim_drafts: int = 20
     """Training drafts used to fit the baseline's simulation spread."""
+    calibration_drafts: int = 150
+    """Training-side drafts set aside (never fitted on) to fit the availability
+    correction; 0 fits none. Never more than a fifth of the training drafts."""
+    calibration_min_points: int = MIN_POINTS
+    calibration_min_bin: int = MIN_BIN
+    """With fewer scored points than the first, no correction is fitted; the second is
+    how many points stand behind each knot of one."""
     eval: EvalConfig = field(default_factory=EvalConfig)
     seed: int = 0
 
     def __post_init__(self) -> None:
+        if self.calibration_drafts < 0:
+            raise ValueError("calibration_drafts must be >= 0")
+        if min(self.calibration_min_points, self.calibration_min_bin) < 1:
+            raise ValueError("calibration_min_points and calibration_min_bin must be >= 1")
         if not 0 < self.test_share < 1 or not 0 < self.validation_share < 1:
             raise ValueError("test_share and validation_share must be in (0, 1)")
         if not self.archetype_ks or min(self.archetype_ks) < 1:
@@ -102,9 +122,13 @@ class PipelineResult:
     comparisons: list[dict[str, Any]]
     adp: AdpBook
     info: dict[str, Any]
+    """Includes ``split_plan``: which drafts were held out (see :meth:`Split.from_info`)."""
+    corrections: list[dict[str, Any]] = field(default_factory=list)
+    """Per model with an availability correction: what it did to the held-out Brier
+    score (:func:`ontheclock.prediction.evaluate.correction_effect`)."""
 
     def report(self) -> str:
-        return format_report(self.scores, self.comparisons)
+        return format_report(self.scores, self.comparisons, self.corrections)
 
     def save(self, out_dir: Path) -> None:
         """Write the models, the ADP tables and the evaluation report to ``out_dir``."""
@@ -116,6 +140,7 @@ class PipelineResult:
             "info": self.info,
             "scores": {name: score.to_dict() for name, score in self.scores.items()},
             "comparisons": self.comparisons,
+            "corrections": self.corrections,
         }
         (out_dir / "report.json").write_text(json.dumps(summary, indent=1))
         (out_dir / "report.txt").write_text(self.report() + "\n")
@@ -143,8 +168,12 @@ def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]
         yield draft, universe_for(draft, table), spec_for(draft)
 
 
+SPLIT_BY_HASH = "same season, by draft id hash"
+SPLIT_BY_SEASON = "earlier seasons"
+
+
 @dataclass(frozen=True)
-class _Split:
+class Split:
     test_season: str
     by_hash: bool
     """True when train and test share the season and are split by id hash."""
@@ -152,23 +181,71 @@ class _Split:
 
     def role(self, draft: CorpusDraft) -> str | None:
         """``"train"``, ``"test"`` or ``None`` (a season after the test season)."""
+        return self.role_of(draft.season, hash_uniform(draft, "test"))
+
+    def role_of(self, season: str, test_draw: float) -> str | None:
+        """:meth:`role` from a draft's season and its ``hash_uniform(draft, "test")``."""
         if self.by_hash:
-            if draft.season != self.test_season:
+            if season != self.test_season:
                 return None
-            return "test" if hash_uniform(draft, "test") < self.test_share else "train"
-        if draft.season == self.test_season:
+            return "test" if test_draw < self.test_share else "train"
+        if season == self.test_season:
             return "test"
-        return "train" if draft.season < self.test_season else None
+        return "train" if season < self.test_season else None
+
+    @property
+    def description(self) -> str:
+        return SPLIT_BY_HASH if self.by_hash else SPLIT_BY_SEASON
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "test_season": self.test_season,
+            "by_hash": self.by_hash,
+            "test_share": self.test_share,
+        }
+
+    @classmethod
+    def from_info(cls, info: Mapping[str, Any]) -> Split:
+        """The split a training run used, from the ``info`` block of its
+        ``report.json``. Anything that checks a saved model on "held-out" drafts must
+        use this and not plan a new split: a corpus that has grown since training (the
+        crawl adds an earlier season, say) plans a different one, and drafts the model
+        was trained on would count as held out.
+
+        Reports written before ``split_plan`` existed carry the same facts as text
+        (``test_season`` and ``split``); their share was always the default.
+        """
+        plan = info.get("split_plan")
+        if isinstance(plan, Mapping):
+            season, by_hash, share = (
+                plan.get("test_season"),
+                plan.get("by_hash"),
+                plan.get("test_share"),
+            )
+        else:
+            season = info.get("test_season")
+            by_hash = {SPLIT_BY_HASH: True, SPLIT_BY_SEASON: False}.get(str(info.get("split")))
+            share = PipelineConfig.test_share
+        if (
+            not isinstance(season, str)
+            or not season
+            or not isinstance(by_hash, bool)
+            or isinstance(share, bool)
+            or not isinstance(share, int | float)
+            or not 0 < share < 1
+        ):
+            raise ValueError("the training report does not say which drafts were held out")
+        return cls(season, by_hash=by_hash, test_share=float(share))
 
 
-def _plan_split(seasons: Counter[str], config: PipelineConfig) -> _Split:
+def plan_split(seasons: Counter[str], config: PipelineConfig) -> Split:
     if not seasons:
         raise ValueError("the corpus has no usable drafts outside the ADP half")
     test_season = config.test_season or max(seasons)
     if seasons[test_season] == 0:
         raise ValueError(f"no held-out drafts in season {test_season}")
     has_earlier = any(s < test_season for s in seasons)
-    return _Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
+    return Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
 
 
 def run_pipeline(source: Source, config: PipelineConfig | None = None) -> PipelineResult:
@@ -190,7 +267,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
                 seasons[draft.season] += 1
 
     book = AdpBook.build(adp_half(), ds)
-    split = _plan_split(seasons, config)
+    split = plan_split(seasons, config)
 
     # Pass 2: a hash-chosen sample of the model half for training and for evaluation.
     roles: Counter[str] = Counter()
@@ -228,7 +305,16 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         raise ValueError(
             f"no held-out drafts in season {split.test_season}" + _adp_hint(without_adp["test"], ds)
         )
-    log.info("train drafts %d, held-out drafts %d", len(train_prep), len(test_prep))
+    # Set aside before anything is fitted: the last drafts of the hash-ordered sample.
+    set_aside = min(config.calibration_drafts, len(train_prep) // 5)
+    calibration_prep = train_prep[len(train_prep) - set_aside :]
+    train_prep = train_prep[: len(train_prep) - set_aside]
+    log.info(
+        "train drafts %d, calibration drafts %d, held-out drafts %d",
+        len(train_prep),
+        len(calibration_prep),
+        len(test_prep),
+    )
 
     # 1. Baseline.
     total_train_picks = sum(len(d.picks) for d, _, _ in train_prep)
@@ -277,19 +363,46 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     )
     archetypes.name = "archetypes"
 
+    # 4. The availability correction, on the drafts set aside for it.
+    mixtures = {"choice": choice, "archetypes": archetypes}
+    if calibration_prep:
+        settings = EvalConfig(
+            sim_runs=config.eval.sim_runs,
+            availability_top=config.eval.availability_top,
+            seed=config.seed + 1,
+            score_picks=False,
+        )
+        for name, score in evaluate(mixtures, calibration_prep, settings).items():
+            mixtures[name].availability_calibration = fit_calibration(
+                score.calibration_fine,
+                drafts=len(calibration_prep),
+                min_points=config.calibration_min_points,
+                min_bin=config.calibration_min_bin,
+            )
+
     models: dict[str, PickModel] = {
         "baseline": baseline,
         "choice": choice,
         "archetypes": archetypes,
     }
     scores = evaluate(models, test_prep, config.eval)
+    # Models are compared as simulated, like for like (the baseline has no correction).
     comparisons = [
         compare(scores, "choice", "baseline", seed=config.seed),
         compare(scores, "archetypes", "choice", seed=config.seed),
     ]
+    corrections = [
+        effect
+        for name in mixtures
+        if (effect := correction_effect(scores[name], seed=config.seed + 2)) is not None
+    ]
     info: dict[str, Any] = {
         "test_season": split.test_season,
-        "split": "same season, by draft id hash" if split.by_hash else "earlier seasons",
+        "split": split.description,
+        "split_plan": split.to_dict(),
+        "max_rounds": ds.max_rounds,
+        "min_teams": ds.min_teams,
+        "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
         "adp_tables": {
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
@@ -298,6 +411,11 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "train_drafts_available": roles["train"],
         "test_drafts_available": roles["test"],
         "train_drafts": len(train_prep),
+        "calibration_drafts": len(calibration_prep),
+        "availability_calibration": {
+            name: None if (fitted := m.availability_calibration) is None else fitted.to_dict()
+            for name, m in mixtures.items()
+        },
         "test_drafts": len(test_prep),
         "drafts_without_adp": {"train": without_adp["train"], "test": without_adp["test"]},
         "adp": (
@@ -321,7 +439,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "autopick_share": float(archetypes.shares[-1]) if config.autopick else None,
         "seconds": round(time.monotonic() - started, 1),
     }
-    return PipelineResult(models, scores, comparisons, book, info)
+    return PipelineResult(models, scores, comparisons, book, info, corrections)
 
 
 BASELINE_SIM_SCALES = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
@@ -347,6 +465,36 @@ def _fit_baseline_sim_scale(
     return candidates[min(usable, key=lambda name: usable[name])]
 
 
+def trained_max_rounds(models_dir: Path) -> int | None:
+    """The deepest board the training run in ``models_dir`` used (``None``: it had no
+    limit). A folder that doesn't say gets the default: it can only make the answer
+    more careful."""
+    try:
+        info = json.loads((models_dir / "report.json").read_text())["info"]
+        value = info["max_rounds"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MAX_ROUNDS
+    if value is None:
+        return None
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1
+        else MAX_ROUNDS
+    )
+
+
+def trained_team_range(models_dir: Path) -> tuple[int, int]:
+    """The smallest and largest league the training run in ``models_dir`` used. A folder
+    that doesn't say (or says something that is not a range) gets the default."""
+    try:
+        info = json.loads((models_dir / "report.json").read_text())["info"]
+        low, high = info["min_teams"], info["max_teams"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MIN_TEAMS, MAX_TEAMS
+    whole = all(isinstance(value, int) and not isinstance(value, bool) for value in (low, high))
+    return (low, high) if whole and 2 <= low <= high else (MIN_TEAMS, MAX_TEAMS)
+
+
 def corpus_source(path: Path) -> Source:
     def source() -> Iterable[CorpusDraft]:
         return read_drafts(path)
@@ -354,4 +502,11 @@ def corpus_source(path: Path) -> Source:
     return source
 
 
-__all__ = ["PipelineConfig", "PipelineResult", "corpus_source", "run_pipeline"]
+__all__ = [
+    "PipelineConfig",
+    "PipelineResult",
+    "corpus_source",
+    "run_pipeline",
+    "trained_max_rounds",
+    "trained_team_range",
+]

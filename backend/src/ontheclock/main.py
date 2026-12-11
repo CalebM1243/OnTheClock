@@ -9,19 +9,40 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ontheclock import __version__
-from ontheclock.adapters.ratelimit import RateLimiter
-from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.api import sleeper
+from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
+from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.client import redacting_logs
+from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.api import channel, sleeper
+from ontheclock.api.channel import ChannelLimits, channels_for
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
+from ontheclock.sessions import DraftHub, SessionLimits
+from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
+from ontheclock.sessions.history import HistorySettings, SleeperHistory
+from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
+
+BACKGROUND_BURST = 20
+"""Calls outside live polling that may go without waiting on each other."""
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, polling: PollingConfig | None = None
+) -> FastAPI:
+    """``polling`` sets how the server follows live drafts (the defaults suit Sleeper;
+    tests pass faster ones)."""
     settings = settings or get_settings()
     logging.basicConfig(
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # httpx logs every outgoing URL at INFO: one line per poll, and some URLs hold
+    # account ids. The Sleeper client redacts those lines; the server doesn't want the
+    # rest either.
+    # httpx2 is the same library under its new name (the model SDK and the test
+    # client use it); it logs the same line per request.
+    for noisy in ("httpx", "httpcore", "httpx2", "httpcore2"):
+        logging.getLogger(noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -30,14 +51,116 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.sleeper_calls_per_minute,
             max_wait_seconds=settings.sleeper_max_wait_seconds,
         )
-        async with SleeperClient(
-            base_url=settings.sleeper_base_url,
-            timeout_seconds=settings.sleeper_timeout_seconds,
-            limiter=limiter,
-        ) as client:
+        # Following live drafts is what must not fall behind, so everything else takes a
+        # turn at a slower limiter first and can only ever use its share of the budget.
+        # A lookup is a handful of calls: they go together (the shared limiter still
+        # spaces them), and the share is what holds over a minute.
+        background = RateLimiter(
+            settings.sleeper_background_calls_per_minute,
+            burst=BACKGROUND_BURST,
+            max_wait_seconds=settings.sleeper_max_wait_seconds,
+        )
+
+        def client_with(limit: Limiter) -> SleeperClient:
+            return SleeperClient(
+                base_url=settings.sleeper_base_url,
+                projections_url=settings.sleeper_projections_url,
+                timeout_seconds=settings.sleeper_timeout_seconds,
+                backoff_seconds=settings.sleeper_retry_backoff_seconds,
+                limiter=limit,
+            )
+
+        # Reading a draft's past drafts is up to about 130 calls in no hurry. It waits
+        # its turn at a limiter of its own, at half the background share and with no
+        # time limit on the wait, so it neither fails for queueing nor crowds out
+        # lookups. (A league's own history is a dozen calls: those go together.)
+        patient = RateLimiter(
+            settings.sleeper_background_calls_per_minute / 2, burst=BACKGROUND_BURST
+        )
+
+        async with (
+            client_with(limiter) as live,
+            client_with(LimiterChain(background, limiter)) as client,
+            client_with(LimiterChain(patient, background, limiter)) as reader,
+        ):
+            hub = DraftHub(
+                lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
+                SessionLimits(
+                    max_sessions=settings.live_drafts_limit,
+                    idle_seconds=settings.live_idle_seconds,
+                    ready_timeout_seconds=settings.live_ready_timeout_seconds,
+                ),
+                # A feed's error text is sent to clients (`feedError`) and logged.
+                feed_scope=redacting_logs,
+            )
+            store = (
+                ModelStore(settings.models_dir, runs=settings.prediction_runs)
+                if settings.models_dir is not None
+                else None
+            )
+            history = None
+            exclusions = settings.profile_exclusions_file
+            if store is not None and exclusions is not None and settings.history_seasons > 0:
+                history = SleeperHistory(
+                    reader,
+                    store.loaded,
+                    HistorySettings(
+                        exclusions_file=exclusions,
+                        salt_file=settings.profile_salt_file,
+                        seasons=settings.history_seasons,
+                    ),
+                )
+            predictions = PredictionService(
+                store.predictor_for if store is not None else None,
+                PredictionLimits(
+                    runs=settings.prediction_runs,
+                    workers=settings.prediction_workers,
+                    timeout_seconds=settings.prediction_timeout_seconds,
+                    max_drafts=2 * settings.live_drafts_limit,
+                    per_client=settings.prediction_per_client,
+                    history_timeout_seconds=settings.history_timeout_seconds,
+                ),
+                history=history,
+            )
+            advice_limits = AdviceLimits(
+                timeout_seconds=settings.advice_timeout_seconds,
+                per_client=settings.advice_per_client,
+                projections_ttl_seconds=settings.advice_projections_hours * 3600,
+            )
+            advice = AdviceService(
+                # One call every few hours, from the share that is not live polling.
+                ProjectionStore(client.get_season_projections, advice_limits)
+                if settings.advice_projections == "sleeper"
+                else None,
+                predictions,
+                advice_limits,
+            )
+            app.state.advice = advice
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
-            yield
+            app.state.sleeper_background_limiter = background
+            app.state.draft_hub = hub
+            app.state.predictions = predictions
+            channels = channels_for(
+                hub,
+                predictions,
+                settings,
+                ChannelLimits(
+                    max_connections=settings.channel_connections,
+                    per_client=settings.channel_connections_per_client,
+                ),
+                advice=advice,
+            )
+            app.state.live_channels = channels
+            try:
+                yield
+            finally:
+                # First the people watching: they are told, then nothing asks any more.
+                await channels.close()
+                await advice.close()
+                await predictions.close()
+                # Before the clients close: a feed must not poll with a closed client.
+                await hub.close()
 
     if problem := settings.api_token_problem:
         # Refuse to start with a token that could be guessed; the message has no token.
@@ -50,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ONTHECLOCK_API_TOKEN is not set: the API answers 503 until it is"
         )
     app.include_router(sleeper.router)
+    app.include_router(channel.router)
 
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:

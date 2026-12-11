@@ -82,6 +82,17 @@ class PollingConfig:
         if not 1 <= self.degrade_after_failures <= self.give_up_after_failures:
             raise ValueError("need 1 <= degrade_after_failures <= give_up_after_failures")
 
+    @property
+    def calls_per_minute(self) -> float:
+        """The most calls following one draft costs per minute, which is while it is
+        drafting: the picks every ``picks_seconds``, and the draft with its traded picks
+        every ``draft_seconds``. (League data is read once. Before the draft starts it
+        is the draft and traded picks every ``idle_seconds``, which is less with the
+        defaults; this takes the larger of the two.)"""
+        drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds
+        waiting = 2 * 60 / self.idle_seconds
+        return max(drafting, waiting)
+
 
 @dataclass(slots=True)
 class _LeagueData:
@@ -118,10 +129,21 @@ class SleeperDraftSource:
         self._empty_polls = 0
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
+        self._synced = asyncio.Event()
 
     @property
     def draft_id(self) -> str:
         return self._draft_id
+
+    @property
+    def synced(self) -> bool:
+        """True once the stream has sent the result of a successful poll: from then on
+        a consumer's board is the platform's board as of the last poll."""
+        return self._synced.is_set()
+
+    async def wait_synced(self) -> None:
+        """Return once :attr:`synced` is true."""
+        await self._synced.wait()
 
     @classmethod
     async def for_league(
@@ -215,6 +237,7 @@ class SleeperDraftSource:
         self._unmapped.clear()
         self._stuck.clear()
         self._empty_polls = 0
+        self._synced.clear()
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
 
@@ -248,6 +271,8 @@ class SleeperDraftSource:
             failures = 0
             for event in self._drain():
                 yield event
+            # The consumer asked for the next event, so it has handled all of these.
+            self._synced.set()
             if done:
                 return
             await self._sleep(self._interval())

@@ -24,6 +24,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import log_ndtr
 
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
     FA,
     FEATURE_NAMES,
@@ -92,6 +93,10 @@ class LogitMixture:
     autopick: Weights | None = None
     name: str = "choice"
     meta: dict[str, Any] = field(default_factory=dict)
+    availability_calibration: AvailabilityCalibration | None = None
+    """The correction for this model's simulated availability odds, if one was fitted
+    (see :mod:`ontheclock.prediction.calibration`). It belongs to these weights: a
+    refitted model needs a refitted correction."""
 
     def __post_init__(self) -> None:
         if not self.components:
@@ -126,13 +131,15 @@ class LogitMixture:
     def component_log_probs(
         self, universe: Universe, state: BatchState, team: int, pick_no: int
     ) -> Array:
-        """(K, runs, players) log P(player | component); ``-inf`` for taken players."""
+        """(K, runs, players) log P(player | component); ``-inf`` for players the team
+        can't take (already drafted, or of a position the team is full at)."""
         raw = alt_raw(universe, state.spec, pick_no)
         group_f = group_features(state, team, pick_no)
-        ranks = state.ranks()
+        allowed = state.open_to(team, universe.group)
+        ranks = state.ranks(allowed)
         u = np.stack(
             [
-                utilities(w, raw, group_f, ranks, universe.group, state.available)
+                utilities(w, raw, group_f, ranks, universe.group, allowed)
                 for w in self.all_components
             ]
         )
@@ -176,6 +183,11 @@ class LogitMixture:
             "components": [w.vector().tolist() for w in self.components],
             "autopick": None if self.autopick is None else self.autopick.vector().tolist(),
             "meta": self.meta,
+            "availability_calibration": (
+                None
+                if self.availability_calibration is None
+                else self.availability_calibration.to_dict()
+            ),
         }
 
     @classmethod
@@ -185,12 +197,16 @@ class LogitMixture:
         if tuple(data.get("feature_names", ())) != FEATURE_NAMES:
             raise ValueError("model was trained with a different feature set; retrain it")
         auto = data.get("autopick")
+        correction = data.get("availability_calibration")
         return cls(
             components=[Weights.from_vector(np.asarray(c)) for c in data["components"]],
             log_prior=np.asarray(data["log_prior"]),
             autopick=None if auto is None else Weights.from_vector(np.asarray(auto)),
             name=str(data.get("name", "model")),
             meta=dict(data.get("meta", {})),
+            availability_calibration=(
+                None if correction is None else AvailabilityCalibration.from_dict(correction)
+            ),
         )
 
 
@@ -224,11 +240,11 @@ class AdpNoiseModel:
         return mean, sd
 
     def log_probs(self, universe: Universe, state: BatchState, team: int, pick_no: int) -> Array:
-        """(players,) log P(player is the earliest draw among the available)."""
-        del team, pick_no  # the baseline ignores who picks and when
+        """(players,) log P(player is the earliest draw among those the team may take)."""
+        del pick_no  # the baseline ignores when; who matters only for position limits
         if state.runs != 1:
             raise ValueError("log_probs needs a single-run state")
-        avail = state.available[0]
+        avail = state.open_to(team, universe.group)[0]
         mean, sd = self._params(universe, state.spec, self.scale)
         m, s = mean[avail], sd[avail]
         out = np.full(universe.size, -np.inf)
