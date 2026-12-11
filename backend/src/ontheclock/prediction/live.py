@@ -16,7 +16,10 @@ live draft it
 When the manager is on the clock, "next" is right now (everyone on the board is
 available) and the useful number is the one for the pick after: who can wait a round.
 The simulation skips the manager's own picks, so each number reads "if I don't take
-him".
+him". Because we don't know yet who the manager will take, that pick is left out of the
+simulated draft altogether: it removes nobody, and it does not count towards the recent
+run of positions that the teams picking after it react to. The effect on the pick after
+next is small (one pick among a round's worth).
 
 It does no I/O and every loop is bounded by the size of the draft, so it can't hang.
 Auctions have no pick order and are refused (:class:`PredictionUnavailableError`).
@@ -125,6 +128,16 @@ def check_predictable(context: DraftContext) -> None:
     slots = set(context.slot_to_manager_id)
     if slots != set(range(1, context.settings.teams + 1)):
         raise PredictionUnavailableError("not every draft slot has a team yet")
+    # A traded pick can belong to a team that has no column on the board (it left the
+    # league, or the league has more teams than the draft). We have no roster to predict
+    # for it, so say so instead of failing halfway through.
+    drafting = set(context.slot_to_manager_id.values())
+    for pick_no in range(1, context.settings.total_picks + 1):
+        owner = context.owner_of_pick(pick_no)
+        if owner not in drafting:
+            raise PredictionUnavailableError(
+                f"pick {pick_no} belongs to a team with no draft slot ({owner})"
+            )
 
 
 def adp_for(book: AdpBook, context: DraftContext) -> AdpTable:

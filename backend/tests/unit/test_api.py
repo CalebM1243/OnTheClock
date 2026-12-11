@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
+from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from tests.conftest import FakeSleeperAPI
+from tests.conftest import FakeSleeperAPI, load_sleeper
 
 
 @pytest.fixture
@@ -56,7 +59,7 @@ def test_league_draft(api: TestClient, fake_sleeper: FakeSleeperAPI) -> None:
     [
         ([], None, 404),  # unknown draft
         ([503, 503, 503], None, 503),  # Sleeper down
-        ([], {"draft_id": "x"}, 502),  # Sleeper changed its API
+        ([], {"draft_id": "42"}, 502),  # Sleeper changed its API
     ],
 )
 def test_errors_map_to_http(
@@ -68,5 +71,227 @@ def test_errors_map_to_http(
 ) -> None:
     fake_sleeper.failures.extend(failures)
     if payload is not None:
-        fake_sleeper.responses["/draft/x"] = payload
-    assert api.get("/api/v1/sleeper/drafts/x/context").status_code == status
+        fake_sleeper.responses["/draft/42"] = payload
+    assert api.get("/api/v1/sleeper/drafts/42/context").status_code == status
+
+
+def test_a_pick_that_does_not_fit_the_draft_is_a_502_not_a_crash(
+    api: TestClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    draft_id = "1180000000000000202"
+    picks = copy.deepcopy(load_sleeper("mock_linear", "picks"))
+    picks[2]["pick_no"] = 4000  # far past the last pick
+    fake_sleeper.responses[f"/draft/{draft_id}/picks"] = picks
+    response = api.get(f"/api/v1/sleeper/drafts/{draft_id}/picks")
+    assert response.status_code == 502
+    assert "pick 4000 does not fit draft" in response.json()["detail"]
+
+
+def test_league_without_drafts_is_a_404(api: TestClient, fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.responses["/league/77/drafts"] = []
+    assert api.get("/api/v1/sleeper/leagues/77/draft").status_code == 404
+
+
+# ----------------------------------------------------------------------- id checks
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/sleeper/drafts/x/context",
+        "/api/v1/sleeper/drafts/12%3Fy/picks",  # an encoded "?" would change the query
+        "/api/v1/sleeper/drafts/..%2F..%2Fuser%2F1/context",
+        "/api/v1/sleeper/drafts/12%2Fpicks/context",
+        "/api/v1/sleeper/drafts/-1/picks",
+        "/api/v1/sleeper/drafts/" + "1" * 26 + "/context",
+        "/api/v1/sleeper/leagues/12%20/draft",
+        "/api/v1/sleeper/leagues/abc/draft",
+    ],
+)
+def test_ids_that_are_not_numbers_never_reach_sleeper(
+    api: TestClient, fake_sleeper: FakeSleeperAPI, path: str
+) -> None:
+    response = api.get(path)
+    assert response.status_code in (404, 422)  # 404 when the path no longer matches a route
+    assert fake_sleeper.calls == []
+
+
+# --------------------------------------------------------------------------- token
+
+
+def make_api(**settings: object) -> TestClient:
+    return TestClient(create_app(Settings(environment="test", **settings)))  # type: ignore[arg-type]
+
+
+CONTEXT = "/api/v1/sleeper/drafts/1180000000000000101/context"
+
+
+@pytest.mark.parametrize(
+    ("header", "status"),
+    [
+        (None, 401),
+        ("Bearer wrong", 401),
+        ("Bearer ", 401),
+        ("Bearer s3cret-token-extra", 401),
+        ("Basic s3cret-token", 401),
+        ("s3cret-token", 401),
+        ("Bearer s3cret-token", 200),
+        ("bearer s3cret-token", 200),  # the scheme name is case-insensitive
+    ],
+)
+def test_token_is_required_when_one_is_set(
+    fake_sleeper: FakeSleeperAPI, header: str | None, status: int
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    headers = {} if header is None else {"Authorization": header}
+    with make_api(api_token="s3cret-token") as client:
+        response = client.get(CONTEXT, headers=headers)
+        assert response.status_code == status
+        if status == 401:
+            assert response.headers["WWW-Authenticate"] == "Bearer"
+            assert "s3cret" not in response.text
+            assert fake_sleeper.calls == []  # refused before any work
+        assert client.get("/healthz").status_code == 200  # the probe needs no token
+
+
+def test_non_ascii_token_guess_is_refused_not_an_error(fake_sleeper: FakeSleeperAPI) -> None:
+    with make_api(api_token="s3cret-token") as client:
+        response = client.get(CONTEXT, headers={"Authorization": b"Bearer caf\xe9"})
+        assert response.status_code == 401
+
+
+def test_production_without_a_token_is_closed(
+    fake_sleeper: FakeSleeperAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A fresh deploy must not be an open proxy to Sleeper."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with caplog.at_level("WARNING"):
+        app = create_app(Settings(environment="production", api_token=None))
+    assert any("ONTHECLOCK_API_TOKEN is not set" in r.message for r in caplog.records)
+    with TestClient(app) as client:
+        response = client.get(CONTEXT)
+        assert response.status_code == 503
+        assert "ONTHECLOCK_API_TOKEN" in response.json()["detail"]
+        assert client.get(CONTEXT, headers={"Authorization": "Bearer x"}).status_code == 503
+        assert fake_sleeper.calls == []
+        assert client.get("/healthz").status_code == 200  # the deploy's health check passes
+
+
+def test_production_with_a_token_works(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    app = create_app(Settings(environment="production", api_token="s3cret-token"))  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        assert client.get(CONTEXT).status_code == 401
+        ok = client.get(CONTEXT, headers={"Authorization": "Bearer s3cret-token"})
+        assert ok.status_code == 200
+
+
+def test_the_token_is_not_shown_when_settings_are_printed() -> None:
+    settings = Settings(environment="test", api_token="s3cret-token")  # type: ignore[arg-type]
+    assert "s3cret" not in repr(settings)
+    assert "s3cret" not in settings.model_dump_json()
+
+
+# ------------------------------------------------------------------ request limits
+
+
+def test_each_client_has_its_own_request_limit(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    app = create_app(Settings(environment="test", api_requests_per_minute=3))
+    with TestClient(app, client=("10.0.0.1", 5000)) as one:
+        assert [one.get(CONTEXT).status_code for _ in range(5)] == [200, 200, 200, 429, 429]
+        refused = one.get(CONTEXT)
+        assert refused.status_code == 429
+        assert 1 <= int(refused.headers["Retry-After"]) <= 20
+        calls = len(fake_sleeper.calls)
+        one.get(CONTEXT)
+        assert len(fake_sleeper.calls) == calls  # a refused request costs Sleeper nothing
+        assert one.get("/healthz").status_code == 200  # the probe is never limited
+        other = TestClient(app, client=("10.0.0.2", 5000))
+        assert other.get(CONTEXT).status_code == 200  # someone else is unaffected
+
+
+def test_wrong_tokens_do_not_use_up_the_request_limit(fake_sleeper: FakeSleeperAPI) -> None:
+    """The token check runs first, so guesses are refused as 401 every time."""
+    with make_api(api_token="s3cret-token", api_requests_per_minute=2) as client:
+        assert [client.get(CONTEXT).status_code for _ in range(4)] == [401] * 4
+
+
+def test_sleeper_budget_is_shared_by_every_request(fake_sleeper: FakeSleeperAPI) -> None:
+    """One budget for the whole process: when it is used up the API says 503 at once
+    instead of sending more to Sleeper."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    settings = Settings(environment="test", sleeper_calls_per_minute=1, sleeper_max_wait_seconds=0)
+    with TestClient(create_app(settings)) as client:
+        first = client.get(CONTEXT)  # needs several Sleeper calls; only one fits
+        assert first.status_code == 503
+        assert "too many requests queued" in first.json()["detail"]
+        assert len(fake_sleeper.calls) == 1
+        assert client.get(CONTEXT).status_code == 503
+        assert len(fake_sleeper.calls) == 1  # nothing more went out
+        assert client.app.state.sleeper_limiter.refused >= 2  # type: ignore[attr-defined]
+
+
+def test_limits_cannot_be_configured_away() -> None:
+    with pytest.raises(ValidationError):
+        Settings(sleeper_calls_per_minute=5000)  # above what Sleeper allows
+    with pytest.raises(ValidationError):
+        Settings(sleeper_calls_per_minute=0)
+    with pytest.raises(ValidationError):
+        Settings(api_requests_per_minute=0)
+    with pytest.raises(ValidationError):
+        Settings(sleeper_max_wait_seconds=-1)
+
+
+# ------------------------------------------------------------- the per-client bucket
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_bucket_allows_a_burst_then_refills_steadily() -> None:
+    clock = Clock()
+    limit = ClientRateLimit(60, monotonic=clock)
+    assert [limit.retry_after("a") for _ in range(60)] == [None] * 60
+    assert limit.retry_after("a") == pytest.approx(1.0)
+    clock.now = 0.5
+    assert limit.retry_after("a") == pytest.approx(0.5)
+    clock.now = 1.0
+    assert limit.retry_after("a") is None  # one request a second from here on
+    assert limit.retry_after("a") == pytest.approx(1.0)
+    clock.now = 10_000.0  # a long break never banks more than one minute's worth
+    assert [limit.retry_after("a") for _ in range(61)].count(None) == 60
+
+
+def test_bucket_tracks_clients_separately() -> None:
+    limit = ClientRateLimit(1, monotonic=Clock())
+    assert limit.retry_after("a") is None
+    assert limit.retry_after("b") is None
+    assert limit.retry_after("a") == pytest.approx(60.0)
+
+
+def test_bucket_memory_is_bounded() -> None:
+    clock = Clock()
+    limit = ClientRateLimit(1, max_clients=3, monotonic=clock)
+    for name in "abc":
+        assert limit.retry_after(name) is None
+    assert limit.retry_after("a") is not None  # still remembered, and now the newest
+    assert limit.retry_after("d") is None  # pushes out "b", the one seen longest ago
+    assert len(limit) == 3
+    assert limit.retry_after("b") is None  # forgotten: starts afresh (and pushes out "c")
+    assert limit.retry_after("a") is not None  # the busy client was never forgotten
+    for n in range(10_000):
+        limit.retry_after(f"client-{n}")
+    assert len(limit) == 3
+
+
+@pytest.mark.parametrize(("per_minute", "max_clients"), [(0, 10), (5, 0), (-1, -1)])
+def test_bucket_rejects_settings_that_disable_it(per_minute: int, max_clients: int) -> None:
+    with pytest.raises(ValueError, match="must be >= 1"):
+        ClientRateLimit(per_minute, max_clients=max_clients)

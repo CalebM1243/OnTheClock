@@ -9,8 +9,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ontheclock import __version__
+from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.api import sleeper
+from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 
 
@@ -23,14 +25,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # One budget for every Sleeper call this process makes, whoever asked for it.
+        limiter = RateLimiter(
+            settings.sleeper_calls_per_minute,
+            max_wait_seconds=settings.sleeper_max_wait_seconds,
+        )
         async with SleeperClient(
             base_url=settings.sleeper_base_url,
             timeout_seconds=settings.sleeper_timeout_seconds,
+            limiter=limiter,
         ) as client:
             app.state.sleeper_client = client
+            app.state.sleeper_limiter = limiter
             yield
 
     app = FastAPI(title="OnTheClock", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
+    if settings.environment == "production" and settings.api_token is None:
+        logging.getLogger(__name__).warning(
+            "ONTHECLOCK_API_TOKEN is not set: the API answers 503 until it is"
+        )
     app.include_router(sleeper.router)
 
     @app.get("/healthz", tags=["ops"])

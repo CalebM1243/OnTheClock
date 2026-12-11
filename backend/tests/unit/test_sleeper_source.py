@@ -16,7 +16,12 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.base import DraftSource
-from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError, WatchTimeoutError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+    WatchTimeoutError,
+)
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.events import (
@@ -454,3 +459,213 @@ def test_polling_config_rejects_values_that_could_spin_or_never_stop(
 ) -> None:
     with pytest.raises(ValueError, match=r"must be|need"):
         PollingConfig(**overrides)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------- data that doesn't fit
+
+
+def set_rounds(rounds: int) -> Change:
+    def apply(fake: FakeSleeperAPI) -> None:
+        draft = copy.deepcopy(fake.responses[DRAFT])
+        draft["settings"]["rounds"] = rounds
+        fake.responses[DRAFT] = draft
+
+    return apply
+
+
+async def test_picks_past_the_board_wait_for_the_draft_to_be_reread(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Our copy of the draft says 2 rounds (24 picks) but the commissioner has just
+    added rounds and Sleeper already shows picks 25 to 30. The stream must not die: it
+    sends what fits, re-reads the draft at once, then sends the rest."""
+    set_rounds(2)(driver.fake)
+    driver.fake.responses[PICKS] = all_picks[:20]
+    driver.at(3, set_picks(all_picks), set_rounds(16))  # 6 s: first poll that sees them
+    driver.at(15, set_status("complete"))
+    events: list[DraftEvent] = []
+    seen_at: list[float] = []
+    with caplog.at_level("WARNING"):
+        async for event in driver.source(sleeper_client).events():
+            events.append(event)
+            seen_at.append(driver.now)
+
+    assert picks_made(events) == list(range(1, 31))  # every pick once, none lost
+    contexts = [e.context.settings.rounds for e in events if isinstance(e, ContextLoaded)]
+    assert contexts == [2, 16]
+    reread = next(i for i, e in enumerate(events) if isinstance(e, ContextLoaded) and i > 0)
+    last_before = max(e.pick.pick_no for e in events[:reread] if isinstance(e, PickMade))
+    assert last_before == 24  # picks 25+ were held back until the board had room
+    # The draft was re-read on the very next poll (6 s), not at the regular 30 s check.
+    assert seen_at[reread] == 6
+    assert driver.fake.calls.count(DRAFT) == 3  # start, the forced re-read, "complete"
+    warnings = [r.message for r in caplog.records if "does not fit draft" in r.message]
+    assert len(warnings) == 1  # one line for the six held-back picks
+    assert "pick 25" in warnings[0]
+    assert "5 more" in warnings[0]
+
+
+async def test_a_pick_that_never_fits_is_held_back_without_ending_the_stream(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    bad = copy.deepcopy(all_picks[0]) | {"pick_no": 999, "player_id": "7777", "round": 84}
+    driver.fake.responses[PICKS] = [*all_picks[:5], bad]
+    driver.at(9, set_picks([*all_picks[:8], bad]))
+    driver.at(40, set_status("complete"))
+    with caplog.at_level("WARNING"):
+        events = await collect(driver.source(sleeper_client))
+
+    assert picks_made(events) == list(range(1, 9))
+    assert not [e for e in events if isinstance(e, PicksInvalidated | SourceDegraded)]
+    warnings = [r.message for r in caplog.records if "does not fit draft" in r.message]
+    assert len(warnings) == 1  # said once, not on every poll
+    assert "pick 999" in warnings[0]
+    # One extra read of the draft right away; after that only the regular 30 s checks.
+    assert driver.fake.calls.count(DRAFT) == 4  # start, forced, 30 s, 60 s (complete at 40)
+
+
+async def test_one_shot_reads_report_data_that_does_not_fit(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    draft_id = load_sleeper("mock_linear", "draft")["draft_id"]
+    source = SleeperDraftSource(sleeper_client, draft_id)
+    context = await source.load_context()
+    picks = copy.deepcopy(load_sleeper("mock_linear", "picks"))
+    picks[3]["draft_slot"] = 99  # a team that isn't in the draft
+    fake_sleeper.responses[f"/draft/{draft_id}/picks"] = picks
+    with pytest.raises(UnexpectedPayloadError, match="pick 4 does not fit draft"):
+        await source.fetch_picks(context)
+    picks[3] = picks[3] | {"draft_slot": 4, "pick_no": 400}
+    with pytest.raises(UnexpectedPayloadError, match="pick 400 does not fit draft"):
+        await source.fetch_picks(context)
+    # Settings no league could have are refused too (they bound every loop we run).
+    huge = copy.deepcopy(fake_sleeper.responses[f"/draft/{draft_id}"])
+    huge["settings"]["rounds"] = 5000
+    fake_sleeper.responses[f"/draft/{draft_id}"] = huge
+    with pytest.raises(UnexpectedPayloadError, match="settings we can't use"):
+        await source.load_context()
+
+
+async def test_an_unreadable_answer_mid_draft_is_retried(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(3, set_picks({"error": "not a list"}))  # type: ignore[arg-type]
+    driver.at(6, set_picks(all_picks[:12]))
+    driver.at(20, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert picks_made(events) == list(range(1, 13))
+    assert not [e for e in events if isinstance(e, SourceDegraded | PicksInvalidated)]
+
+
+async def test_unreadable_answers_that_never_stop_give_up(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(3, set_picks({"error": "not a list"}))  # type: ignore[arg-type]
+    events: list[DraftEvent] = []
+
+    async def watch() -> None:
+        async for event in driver.source(sleeper_client, give_up_after_failures=4).events():
+            events.append(event)
+
+    with pytest.raises(PlatformUnavailableError, match="gave up on draft"):
+        await watch()
+    assert picks_made(events) == list(range(1, 11))
+    assert sum(isinstance(e, SourceDegraded) for e in events) == 1
+
+
+# ------------------------------------------------------------------- empty glitches
+
+
+async def test_one_empty_answer_does_not_wipe_the_board(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:12]
+    driver.at(3, set_picks([]))  # a glitch
+    driver.at(6, set_picks(all_picks[:13]))
+    driver.at(20, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert picks_made(events) == list(range(1, 14))
+
+
+async def test_a_board_that_stays_empty_is_a_real_reset(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:12]
+    driver.at(3, set_picks([]))  # the commissioner reset the draft
+    driver.at(12, set_picks(all_picks[:2]))
+    driver.at(20, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [1]
+    assert picks_made(events) == [*range(1, 13), 1, 2]
+    reset = next(i for i, e in enumerate(events) if isinstance(e, PicksInvalidated))
+    assert picks_made(events[:reset]) == list(range(1, 13))
+
+
+async def test_a_single_pick_undone_is_believed_at_once(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """An empty answer when only one pick was on the board is an ordinary undo."""
+    driver.fake.responses[PICKS] = all_picks[:1]
+    driver.at(3, set_picks([]))
+    driver.at(9, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [1]
+
+
+# ----------------------------------------------------------------- a league's draft
+
+
+@pytest.mark.parametrize(
+    ("drafts", "chosen"),
+    [
+        ([("1", "complete", "2026", 10), ("2", "drafting", "2027", 5)], "2"),
+        ([("2", "drafting", "2027", 5), ("1", "complete", "2026", 10)], "2"),
+        ([("1", "complete", "2027", 10), ("2", "pre_draft", "2027", None)], "2"),
+        ([("1", "paused", "2027", 1), ("2", "pre_draft", "2027", 2)], "1"),
+        ([("1", "complete", "2026", 99), ("2", "complete", "2027", 1)], "2"),
+        ([("1", "complete", "2027", 5), ("2", "complete", "2027", 9)], "2"),
+        ([("1", "something_new", "2027", 5), ("2", "complete", "2026", 9)], "2"),
+    ],
+)
+async def test_for_league_chooses_the_current_draft_whatever_the_order(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    drafts: list[tuple[str, str, str, int | None]],
+    chosen: str,
+) -> None:
+    template = load_sleeper(SCENARIO, "draft")
+    fake_sleeper.responses["/league/77/drafts"] = [
+        template | {"draft_id": draft_id, "status": status, "season": season, "start_time": start}
+        for draft_id, status, season, start in drafts
+    ]
+    source = await SleeperDraftSource.for_league(sleeper_client, "77")
+    assert source.draft_id == chosen
+
+
+async def test_events_from_a_poll_that_then_fails_are_not_lost(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """The 30 s check sees "complete", then the picks answer in the same poll is
+    unreadable: the status change is still delivered (once), and the stream finishes on
+    the retry."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(30, set_status("complete"), set_picks({"error": "not a list"}))  # type: ignore[arg-type]
+    driver.at(31, set_picks(all_picks[:11]))
+    events = await collect(driver.source(sleeper_client))
+    changes = [e for e in events if isinstance(e, StatusChanged)]
+    assert [(e.previous, e.current) for e in changes] == [
+        (DraftStatus.DRAFTING, DraftStatus.COMPLETE)
+    ]
+    assert picks_made(events) == list(range(1, 12))
+    assert events.index(changes[0]) < len(events) - 1  # sent before the last pick arrived
+    assert not [e for e in events if isinstance(e, SourceDegraded)]

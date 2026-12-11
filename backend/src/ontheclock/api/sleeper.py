@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -16,9 +16,17 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DraftContext, DraftPick
 
-router = APIRouter(prefix="/api/v1/sleeper", tags=["sleeper"])
+router = APIRouter(
+    prefix="/api/v1/sleeper",
+    tags=["sleeper"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+SleeperIdPath = Annotated[str, Path(pattern=r"^\d{1,25}$")]
+"""Sleeper ids are numbers. Anything else never reaches the outbound URL."""
 
 
 def get_sleeper_client(request: Request) -> SleeperClient:
@@ -41,7 +49,7 @@ _ADAPTER_ERRORS = (NotFoundError, PlatformUnavailableError, UnexpectedPayloadErr
 
 
 @router.get("/drafts/{draft_id}/context", response_model=DraftContext)
-async def draft_context(draft_id: str, client: Client) -> DraftContext:
+async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext:
     try:
         return await SleeperDraftSource(client, draft_id).load_context()
     except _ADAPTER_ERRORS as exc:
@@ -49,7 +57,7 @@ async def draft_context(draft_id: str, client: Client) -> DraftContext:
 
 
 @router.get("/drafts/{draft_id}/picks", response_model=list[DraftPick])
-async def draft_picks(draft_id: str, client: Client) -> list[DraftPick]:
+async def draft_picks(draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
     try:
         source = SleeperDraftSource(client, draft_id)
         return await source.fetch_picks(await source.load_context())
@@ -58,7 +66,7 @@ async def draft_picks(draft_id: str, client: Client) -> list[DraftPick]:
 
 
 @router.get("/leagues/{league_id}/draft", response_model=DraftContext)
-async def league_draft_context(league_id: str, client: Client) -> DraftContext:
+async def league_draft_context(league_id: SleeperIdPath, client: Client) -> DraftContext:
     try:
         source = await SleeperDraftSource.for_league(client, league_id)
         return await source.load_context()

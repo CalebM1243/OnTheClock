@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -217,6 +218,18 @@ def test_predict_explains_what_it_cannot_do(
         cli.main(_predict_args(models_dir, "--slot", "1"))
     with pytest.raises(SystemExit, match="cannot load draft 123: "):
         cli.main(["sleeper", "predict", "123", "--models", str(models_dir), "--slot", "1"])
+
+
+def test_predict_reports_draft_data_that_does_not_fit(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    """A pick past the board is a clear message, not a traceback."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    picks = copy.deepcopy(fake_sleeper.responses[f"/draft/{SNAKE_DRAFT}/picks"])
+    picks[4]["pick_no"] = 5000
+    fake_sleeper.responses[f"/draft/{SNAKE_DRAFT}/picks"] = picks
+    with pytest.raises(SystemExit, match=f"cannot load draft {SNAKE_DRAFT}: pick 5000 does not"):
+        cli.main(_predict_args(models_dir, "--slot", "1"))
 
 
 def test_predict_refuses_auctions(fake_sleeper: FakeSleeperAPI, models_dir: Path) -> None:

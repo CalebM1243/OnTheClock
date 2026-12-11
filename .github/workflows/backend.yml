@@ -61,9 +61,25 @@ jobs:
         working-directory: .
         run: |
           docker run -d --name api -p 8000:8000 ontheclock-backend:ci
+          up=0
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8000/healthz; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8000/healthz; then up=1; break; fi
             sleep 1
           done
+          if [ "$up" != 1 ]; then docker logs api; exit 1; fi
+          # The image runs in production mode: with no token configured the API must be
+          # closed, and with one it must ask for it. (Neither request reaches Sleeper.)
+          url=http://127.0.0.1:8000/api/v1/sleeper/drafts/1/context
+          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url")
+          if [ "$code" != 503 ]; then echo "no token set: expected 503, got $code"; docker logs api; exit 1; fi
+          docker rm -f api
+          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN=ci-only-token ontheclock-backend:ci
+          code=000
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url" || true)
+            if [ "$code" = 401 ]; then exit 0; fi
+            sleep 1
+          done
+          echo "token set, none sent: expected 401, got $code"
           docker logs api
           exit 1

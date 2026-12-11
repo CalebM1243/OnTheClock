@@ -7,8 +7,10 @@ import respx
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
+    RequestBudgetExceededError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from tests.conftest import FakeSleeperAPI
 
@@ -136,3 +138,46 @@ def test_redact_ids() -> None:
     from ontheclock.adapters.sleeper.client import redact_ids
 
     assert redact_ids("/user/123456789012/drafts/nfl/2026") == "/user/<id>/drafts/nfl/2026"
+
+
+# ------------------------------------------------------------------ shared budget
+
+
+async def _no_wait(_: float) -> None:
+    return None
+
+
+async def test_every_attempt_goes_through_the_limiter(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    fake_sleeper.failures.extend([503, 503])
+    limiter = RateLimiter(600, sleep=_no_wait)
+    async with SleeperClient(sleep=_no_wait, backoff_seconds=0, limiter=limiter) as client:
+        await client.get_draft("1180000000000000202")
+        await client.get_draft_picks("1180000000000000202")
+    assert limiter.requests == len(fake_sleeper.calls) == 4  # two retries count too
+
+
+async def test_a_used_up_budget_fails_without_calling_sleeper(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    limiter = RateLimiter(60, max_wait_seconds=0, monotonic=lambda: 0.0, sleep=_no_wait)
+    async with SleeperClient(sleep=_no_wait, backoff_seconds=0, limiter=limiter) as client:
+        await client.get_draft("1180000000000000202")
+        with pytest.raises(RequestBudgetExceededError, match="too many requests queued"):
+            await client.get_draft_picks("1180000000000000202")
+    assert len(fake_sleeper.calls) == 1  # refused before anything was sent, and not retried
+    assert limiter.refused == 1
+
+
+async def test_two_clients_can_share_one_budget(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    limiter = RateLimiter(60, max_wait_seconds=0, monotonic=lambda: 0.0, sleep=_no_wait)
+    async with (
+        SleeperClient(sleep=_no_wait, limiter=limiter) as first,
+        SleeperClient(sleep=_no_wait, limiter=limiter) as second,
+    ):
+        await first.get_draft("1180000000000000202")
+        with pytest.raises(PlatformUnavailableError):
+            await second.get_draft("1180000000000000202")
+    assert len(fake_sleeper.calls) == 1
