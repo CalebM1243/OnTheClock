@@ -83,6 +83,37 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
   hashes; the salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is
   git-ignored.
 
+## Training and checking the pick-prediction models
+
+Once a corpus exists, three commands cover the modelling work. They are plain statistics
+on your own machine: no API calls and no cost.
+
+```bash
+uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
+uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict demo                             # same pipeline, made-up drafts
+```
+
+`train` does the whole build order and prints a report:
+
+1. Splits the usable drafts in two by a hash of the draft id. One half only produces ADP;
+   the models are fitted and tested on the other half, so no draft is scored with an ADP
+   it contributed to.
+2. Holds out the latest season (or 20% of the drafts if there is only one season).
+3. Fits the ADP-plus-noise baseline, the choice model, then archetypes (trying
+   `--archetypes 3,5,7` and keeping the K that does best on a validation slice of the
+   training data).
+4. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
+   hit rates, the Brier score and calibration of "will this player still be available at
+   my next pick", and the streak checks. A model is reported as **BEATS** the one before
+   only if its log-loss is lower beyond what resampling the held-out drafts can explain
+   and its availability score is not worse.
+
+`--out` gets `baseline.json`, `choice.json`, `archetypes.json`, `adp.json`,
+`report.json` and `report.txt`. Expect minutes to an hour depending on
+`--max-train-drafts` (default 1,500) and the machine. `demo` runs on synthetic drafts and
+says so in its output: it proves the pipeline works, not that the models are good.
+
 ## Layout
 
 ```
@@ -94,7 +125,7 @@ src/ontheclock/
                      crawler + corpus: collect finished drafts for training
     ratelimit.py     request spacing for bulk crawling
   engine/            live draft state from events (rosters, order, picks until next turn)
-  prediction/        training corpus, pick models, availability simulation
+  prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   api/               FastAPI routes
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables

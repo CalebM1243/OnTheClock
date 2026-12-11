@@ -11,6 +11,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "scipy>=1.18.1",
+    "threadpoolctl>=3.8.0",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -64,6 +65,10 @@ strict = true
 python_version = "3.13"
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["threadpoolctl"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

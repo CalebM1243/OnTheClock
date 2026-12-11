@@ -12,7 +12,10 @@ For every model, on every held-out draft, replayed pick by pick with the true hi
 * **Run tests**: after a team took 2, 3, 4 or 5+ players of one position in a row, the
   predicted chance it takes that position again, against how often it really did.
 
-All models see the same picks, so the numbers are directly comparable.
+All models see the same picks, so the numbers are directly comparable. :func:`compare`
+says one model beats another only if its log-loss is lower by more than resampling the
+held-out drafts can explain (a paired bootstrap), and its availability Brier score is no
+worse.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
+from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.training import replay
@@ -37,6 +40,17 @@ Array = NDArray[np.float64]
 
 CALIBRATION_BINS = 10
 RUN_LENGTHS = (2, 3, 4, 5)
+BOOTSTRAP_SAMPLES = 2000
+
+
+@dataclass(frozen=True)
+class DraftTotals:
+    """One model's sums over one held-out draft (what the bootstrap resamples)."""
+
+    nll: float
+    picks: int
+    brier_sum: float
+    brier_n: int
 
 
 @dataclass
@@ -53,6 +67,7 @@ class _Acc:
     run_p: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_hit: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_n: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+    per_draft: list[DraftTotals] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -68,6 +83,8 @@ class ModelScore:
     """Per bin: (mean predicted P(available), observed rate, count)."""
     run_tests: dict[int, tuple[float, float, int]]
     """Run length -> (mean predicted P(same position again), observed rate, count)."""
+    per_draft: tuple[DraftTotals, ...] = ()
+    """Sums per held-out draft, in evaluation order."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -119,6 +136,7 @@ def _finalize(name: str, a: _Acc) -> ModelScore:
         brier=a.brier_sum / a.brier_n if a.brier_n else float("nan"),
         calibration=calib,
         run_tests=runs,
+        per_draft=tuple(a.per_draft),
     )
 
 
@@ -132,7 +150,17 @@ def evaluate(
     rng = np.random.default_rng(config.seed)
     accs = {name: _Acc() for name in models}
     for draft, universe, spec in drafts:
+        before = {
+            name: (acc.nll, acc.picks, acc.brier_sum, acc.brier_n) for name, acc in accs.items()
+        }
         _evaluate_draft(models, accs, draft, universe, spec, config, rng)
+        for name, acc in accs.items():
+            b = before[name]
+            acc.per_draft.append(
+                DraftTotals(
+                    acc.nll - b[0], acc.picks - b[1], acc.brier_sum - b[2], acc.brier_n - b[3]
+                )
+            )
     return {name: _finalize(name, acc) for name, acc in accs.items()}
 
 
@@ -168,13 +196,13 @@ def _evaluate_draft(
                     comp = model.component_log_probs(universe, step.state, step.team, pick_no)[
                         :, 0, :
                     ]
-                    post = posteriors[name][step.team]
-                    lp = np.logaddexp.reduce(comp + post[:, None], axis=0)
-                    posteriors[name][step.team] = model.update(post, comp[:, step.chosen])
+                    prior = posteriors[name][step.team]
+                    lp = np.logaddexp.reduce(comp + prior[:, None], axis=0)
+                    posteriors[name][step.team] = model.update(prior, comp[:, step.chosen])
                 else:
                     lp = model.log_probs(universe, step.state, step.team, pick_no)
                 acc.picks += 1
-                acc.nll -= float(max(lp[step.chosen], -50.0))
+                acc.nll -= float(max(lp[step.chosen], -MAX_SURPRISE))
                 order = np.argsort(-lp)
                 acc.top1 += int(order[0] == step.chosen)
                 acc.top5 += int(step.chosen in order[:5])
@@ -206,7 +234,6 @@ def _evaluate_draft(
         upcoming = [(int(spec.order[n - 1]), n) for n in window]
         windows += 1
         for name, model in models.items():
-            post = posteriors.get(name)
             result = simulate_availability(
                 model,
                 universe,
@@ -214,7 +241,7 @@ def _evaluate_draft(
                 upcoming,
                 runs=config.sim_runs,
                 rng=rng,
-                log_posteriors=post,
+                log_posteriors=posteriors.get(name),
             )
             p = result.p_available[avail]
             acc = accs[name]
@@ -234,19 +261,66 @@ def _current_run(state: BatchState, team: int) -> tuple[int, int] | None:
     return last, int(state.run_length[0, team])
 
 
-def compare(scores: Mapping[str, ModelScore], challenger: str, incumbent: str) -> dict[str, Any]:
-    """Does ``challenger`` beat ``incumbent``? Needs lower log-loss and a Brier score no
-    worse (within 0.5%)."""
+def _bootstrap_interval(
+    delta_sums: Array, counts_a: Array, counts_b: Array, seed: int
+) -> tuple[float, float]:
+    """95% interval of a difference in means (a - b), resampling drafts in pairs.
+    ``delta_sums`` is each draft's (sum for a) - (sum for b); the counts are how many
+    points each sum covers and must match between the two models."""
+    usable = len(delta_sums) >= 2 and counts_a.sum() > 0 and np.array_equal(counts_a, counts_b)
+    if not usable:
+        return (math.nan, math.nan)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(len(delta_sums), size=(BOOTSTRAP_SAMPLES, len(delta_sums)))
+    deltas = delta_sums[idx].sum(axis=1) / np.maximum(counts_a[idx].sum(axis=1), 1.0)
+    lo, hi = np.percentile(deltas, [2.5, 97.5])
+    return (float(lo), float(hi))
+
+
+def compare(
+    scores: Mapping[str, ModelScore], challenger: str, incumbent: str, *, seed: int = 0
+) -> dict[str, Any]:
+    """Does ``challenger`` beat ``incumbent``?
+
+    Its log-loss must be lower, with the whole 95% bootstrap interval of the difference
+    below zero, and its availability Brier score must not be worse by more than
+    resampling the held-out drafts can explain (interval not entirely above zero). With
+    fewer than two drafts there are no intervals and the plain differences decide.
+    """
     a, b = scores[challenger], scores[incumbent]
-    better_ll = a.log_loss < b.log_loss
-    no_brier = math.isnan(a.brier) or math.isnan(b.brier)
-    brier_ok = no_brier or a.brier <= b.brier * 1.005
+    pa, pb = a.per_draft, b.per_draft
+    if len(pa) != len(pb):
+        pa = pb = ()
+
+    def column(rows: Sequence[DraftTotals], name: str) -> Array:
+        return np.asarray([getattr(r, name) for r in rows], dtype=np.float64)
+
+    ll_delta = a.log_loss - b.log_loss
+    ll_lo, ll_hi = _bootstrap_interval(
+        column(pa, "nll") - column(pb, "nll"), column(pa, "picks"), column(pb, "picks"), seed
+    )
+    brier_delta = a.brier - b.brier
+    br_lo, br_hi = _bootstrap_interval(
+        column(pa, "brier_sum") - column(pb, "brier_sum"),
+        column(pa, "brier_n"),
+        column(pb, "brier_n"),
+        seed + 1,
+    )
+    ll_better = ll_delta < 0 and (math.isnan(ll_hi) or ll_hi < 0)
+    if math.isnan(brier_delta):
+        brier_ok = True  # no availability windows were scored
+    elif math.isnan(br_lo):
+        brier_ok = brier_delta <= 0
+    else:
+        brier_ok = br_lo <= 0
     return {
         "challenger": challenger,
         "incumbent": incumbent,
-        "log_loss_delta": a.log_loss - b.log_loss,
-        "brier_delta": a.brier - b.brier,
-        "beats": bool(better_ll and brier_ok),
+        "log_loss_delta": ll_delta,
+        "log_loss_delta_ci95": [ll_lo, ll_hi],
+        "brier_delta": brier_delta,
+        "brier_delta_ci95": [br_lo, br_hi],
+        "beats": bool(ll_better and brier_ok),
     }
 
 
@@ -265,7 +339,10 @@ def format_report(
         verdict = "BEATS" if c["beats"] else "does NOT beat"
         lines.append(
             f"{c['challenger']} {verdict} {c['incumbent']} "
-            f"(log-loss {c['log_loss_delta']:+.4f}, brier {c['brier_delta']:+.4f})"
+            f"(log-loss {c['log_loss_delta']:+.4f}, 95% interval "
+            f"{c['log_loss_delta_ci95'][0]:+.4f} to {c['log_loss_delta_ci95'][1]:+.4f}; "
+            f"brier {c['brier_delta']:+.4f}, 95% interval "
+            f"{c['brier_delta_ci95'][0]:+.4f} to {c['brier_delta_ci95'][1]:+.4f})"
         )
     for s in scores.values():
         if s.run_tests:
@@ -277,4 +354,4 @@ def format_report(
     return "\n".join(lines)
 
 
-__all__ = ["AdpNoiseModel", "EvalConfig", "ModelScore", "compare", "evaluate", "format_report"]
+__all__ = ["DraftTotals", "EvalConfig", "ModelScore", "compare", "evaluate", "format_report"]

@@ -17,14 +17,15 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ontheclock.prediction.features import position_features, static_features
+from ontheclock.prediction.features import alt_features, alt_raw, group_features, rank_features
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
 from ontheclock.prediction.state import BatchState
-from ontheclock.prediction.universe import Universe
+from ontheclock.prediction.universe import OTHER, Universe
 
 Array = NDArray[np.float64]
 
 MAX_RUNS = 100_000
+_TINY = np.float32(1e-30)
 DEFAULT_CHUNK = 2_000
 
 
@@ -61,6 +62,10 @@ def simulate_availability(
         raise ValueError(f"runs must be in 1..{MAX_RUNS}")
     if chunk < 1:
         raise ValueError("chunk must be >= 1")
+    if any(not 0 <= team < state.spec.teams for team, _ in upcoming):
+        raise ValueError("upcoming picks name a team outside the draft")
+    if universe.size != state.size:
+        raise ValueError("state and universe have different sizes")
     rng = rng or np.random.default_rng()
     survived = np.zeros(universe.size)
     done = 0
@@ -83,13 +88,11 @@ def _run_adp_noise(
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
 ) -> None:
-    draws = model.draw(universe, batch.spec, batch.runs, rng)
     for team, _pick_no in upcoming:
+        # Fresh draws at every pick: exactly the process AdpNoiseModel.log_probs scores.
+        draws = model.draw(universe, batch.spec, batch.runs, rng)
         masked = np.where(batch.available, draws, np.inf)
-        choice = np.argmin(masked, axis=1)
-        exhausted = ~batch.available.any(axis=1)
-        choice = np.where(exhausted, -1, choice)
-        batch.apply(team, choice, np.where(choice >= 0, universe.group[np.maximum(choice, 0)], 0))
+        _apply_choice(batch, universe, team, np.argmin(masked, axis=1))
 
 
 def _run_mixture(
@@ -102,30 +105,41 @@ def _run_mixture(
 ) -> None:
     comps = model.all_components
     k = len(comps)
-    ws = np.stack([c.static for c in comps])  # (K, FS)
-    wp = np.stack([c.position for c in comps])  # (K, FP)
+    wa = np.stack([c.alt for c in comps])  # (K, FA)
+    wg = np.stack([c.group for c in comps])  # (K, FG)
     wr = np.stack([c.rank for c in comps])  # (K, FR)
     archetype: dict[int, NDArray[np.int64]] = {}
-    for team in {t for t, _ in upcoming}:
-        log_post = log_posteriors.get(team, model.log_prior)
+    for team in sorted({t for t, _ in upcoming}):
+        log_post = np.asarray(log_posteriors.get(team, model.log_prior), dtype=np.float64)
+        if log_post.shape != (k,):
+            raise ValueError(f"team {team}: expected {k} archetype probabilities")
         p = np.exp(log_post - np.max(log_post))
         archetype[team] = rng.choice(k, size=batch.runs, p=p / p.sum())
 
-    log10 = np.log(10.0)
+    # Rank utilities depend only on the rank, so look them up instead of recomputing
+    # logs for runs x players values at every pick.
+    rank_table = (rank_features(np.arange(universe.size + 1)) @ wr.T).T.astype(np.float32)
     for team, pick_no in upcoming:
         arch = archetype[team]
-        static_u = static_features(universe, batch.spec, pick_no) @ ws.T  # (P, K)
-        pos_f = position_features(batch, team)  # (R, G, FP)
-        pos_u = np.einsum("rgf,rf->rg", pos_f, wp[arch])  # (R, G)
-        r = np.maximum(batch.ranks(), 1).astype(np.float64)
-        log_r = np.log(r)
-        w = wr[arch]  # (R, FR)
-        u = static_u[:, arch].T + pos_u[:, universe.group]
-        u += w[:, 0:1] * log_r + w[:, 4:5] * np.maximum(log_r - log10, 0.0)
-        u += w[:, 1:2] * (r == 1) + w[:, 2:3] * (r <= 3) + w[:, 3:4] * (r <= 10)
-        u = np.where(batch.available, u, -np.inf)
-        u += rng.gumbel(size=u.shape)  # Gumbel-max: one softmax sample per run
-        choice = np.argmax(u, axis=1)
-        exhausted = ~batch.available.any(axis=1)
-        choice = np.where(exhausted, -1, choice)
-        batch.apply(team, choice, np.where(choice >= 0, universe.group[np.maximum(choice, 0)], 0))
+        raw = alt_raw(universe, batch.spec, pick_no)
+        alt_u = (alt_features(raw.value, raw.rounds, raw.rel_spread) @ wa.T).T  # (K, P)
+        group_f = group_features(batch, team, pick_no)  # (R, G, FG)
+        group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
+        u = alt_u.astype(np.float32)[arch]  # (R, P)
+        u += group_u.astype(np.float32)[:, universe.group]
+        u += rank_table[arch[:, None], batch.ranks()]
+        # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.
+        noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
+        u -= np.log(np.maximum(noise, _TINY))
+        u[~batch.available] = -np.inf
+        _apply_choice(batch, universe, team, np.argmax(u, axis=1))
+
+
+def _apply_choice(
+    batch: BatchState, universe: Universe, team: int, choice: NDArray[np.int64]
+) -> None:
+    """Record ``choice`` per run; a run with nobody left takes "nobody" (-1)."""
+    exhausted = ~batch.available.any(axis=1)
+    choice = np.where(exhausted, -1, choice)
+    group = np.where(choice >= 0, universe.group[np.maximum(choice, 0)], OTHER)
+    batch.apply(team, choice, group)

@@ -2,15 +2,28 @@
 
 The build order from the design doc is enforced here: the ADP-plus-noise baseline, then
 the single choice model, then archetypes, and each later model is reported as beating the
-one before only if it does so on held-out drafts from the test season.
+one before only if it does so on held-out drafts.
+
+Held-out means: a different set of drafts than the ADP was computed from, and
+
+* a later season than the training drafts when the corpus has more than one season (like
+  predicting a new year), or
+* a fixed share of the drafts, chosen by id hash, when it has only one.
 
 K (the number of archetypes) is chosen on a validation slice of the *training* units, not
-on the test season, so the test numbers stay honest.
+on the held-out drafts, so the held-out numbers stay honest.
+
+The corpus is streamed twice and never held in memory whole: the first pass builds ADP
+and counts drafts, the second keeps a fixed-size sample (by id hash, so it is the same
+on every run) for training and for evaluation.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,36 +36,61 @@ from ontheclock.prediction.corpus import CorpusDraft, read_drafts
 from ontheclock.prediction.dataset import (
     AdpBook,
     DatasetConfig,
+    hash_uniform,
     is_adp_draft,
     is_usable,
     spec_for,
     universe_for,
 )
-from ontheclock.prediction.evaluate import EvalConfig, ModelScore, compare, evaluate
-from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
-from ontheclock.prediction.state import DraftSpec
-from ontheclock.prediction.training import build_examples, fit_adp_noise, fit_logit, replay
-from ontheclock.prediction.universe import Universe
+from ontheclock.prediction.evaluate import (
+    EvalConfig,
+    ModelScore,
+    compare,
+    evaluate,
+    format_report,
+)
+from ontheclock.prediction.models import LogitMixture, PickModel, save_model
+from ontheclock.prediction.training import (
+    Prepared,
+    build_examples,
+    fit_adp_noise,
+    fit_logit,
+    replay,
+)
 
 log = logging.getLogger(__name__)
 
-Prepared = tuple[CorpusDraft, Universe, DraftSpec]
+Source = Callable[[], Iterable[CorpusDraft]]
 
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    test_season: str
+    test_season: str | None = None
+    """Season held out for evaluation; ``None`` means the latest one in the corpus."""
+    test_share: float = 0.2
+    """Share of drafts held out when the test season is also the only season."""
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
-    choice_set: int = 50
-    max_train_examples: int = 60_000
+    choice_set: int = 150
+    max_train_drafts: int = 1500
+    max_train_examples: int = 200_000
     max_eval_drafts: int = 300
     archetype_ks: tuple[int, ...] = (3, 5, 7)
     validation_share: float = 0.2
-    em_max_iter: int = 20
+    em_max_iter: int = 25
+    em_select_iter: int = 10
+    """EM rounds when comparing values of K (the chosen K is then refitted in full)."""
     autopick: bool = True
     baseline_picks: int = 600
     eval: EvalConfig = field(default_factory=EvalConfig)
     seed: int = 0
+
+    def __post_init__(self) -> None:
+        if not 0 < self.test_share < 1 or not 0 < self.validation_share < 1:
+            raise ValueError("test_share and validation_share must be in (0, 1)")
+        if not self.archetype_ks or min(self.archetype_ks) < 1:
+            raise ValueError("archetype_ks must list at least one K >= 1")
+        if min(self.max_train_drafts, self.max_train_examples, self.max_eval_drafts) < 1:
+            raise ValueError("size limits must be >= 1")
 
 
 @dataclass
@@ -63,6 +101,23 @@ class PipelineResult:
     adp: AdpBook
     info: dict[str, Any]
 
+    def report(self) -> str:
+        return format_report(self.scores, self.comparisons)
+
+    def save(self, out_dir: Path) -> None:
+        """Write the models, the ADP tables and the evaluation report to ``out_dir``."""
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name, model in self.models.items():
+            save_model(model, out_dir / f"{name}.json")
+        (out_dir / "adp.json").write_text(json.dumps(self.adp.to_dict()))
+        summary = {
+            "info": self.info,
+            "scores": {name: score.to_dict() for name, score in self.scores.items()},
+            "comparisons": self.comparisons,
+        }
+        (out_dir / "report.json").write_text(json.dumps(summary, indent=1))
+        (out_dir / "report.txt").write_text(self.report() + "\n")
+
 
 def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]:
     for draft in drafts:
@@ -72,70 +127,124 @@ def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]
         yield draft, universe_for(draft, table), spec_for(draft)
 
 
-def run_pipeline(
-    source: Callable[[], Iterable[CorpusDraft]], config: PipelineConfig
-) -> PipelineResult:
+@dataclass(frozen=True)
+class _Split:
+    test_season: str
+    by_hash: bool
+    """True when train and test share the season and are split by id hash."""
+    test_share: float
+
+    def role(self, draft: CorpusDraft) -> str | None:
+        """``"train"``, ``"test"`` or ``None`` (a season after the test season)."""
+        if self.by_hash:
+            if draft.season != self.test_season:
+                return None
+            return "test" if hash_uniform(draft, "test") < self.test_share else "train"
+        if draft.season == self.test_season:
+            return "test"
+        return "train" if draft.season < self.test_season else None
+
+
+def _plan_split(seasons: Counter[str], config: PipelineConfig) -> _Split:
+    if not seasons:
+        raise ValueError("the corpus has no usable drafts outside the ADP half")
+    test_season = config.test_season or max(seasons)
+    if seasons[test_season] == 0:
+        raise ValueError(f"no held-out drafts in season {test_season}")
+    has_earlier = any(s < test_season for s in seasons)
+    return _Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
+
+
+def run_pipeline(source: Source, config: PipelineConfig | None = None) -> PipelineResult:
     """``source`` is called once per pass over the corpus (it is streamed twice)."""
+    config = config or PipelineConfig()
     ds = config.dataset
+    started = time.monotonic()
 
-    def usable() -> Iterator[CorpusDraft]:
-        return (d for d in source() if is_usable(d, ds))
+    # Pass 1: ADP from the ADP half; count the model half per season.
+    seasons: Counter[str] = Counter()
 
-    book = AdpBook.build((d for d in usable() if is_adp_draft(d, ds.adp_share)), ds)
-    model_half = (d for d in usable() if not is_adp_draft(d, ds.adp_share))
-    train: list[CorpusDraft] = []
-    test: list[CorpusDraft] = []
-    for draft in model_half:
-        if draft.season == config.test_season:
-            if len(test) < config.max_eval_drafts:
-                test.append(draft)
-        elif draft.season < config.test_season:
-            train.append(draft)
-    if not train:
-        raise ValueError("no training drafts before the test season")
-    if not test:
-        raise ValueError(f"no held-out drafts in season {config.test_season}")
-    train_prep = list(_prepare(train, book))
-    test_prep = list(_prepare(test, book))
-    log.info("train drafts %d, test drafts %d", len(train_prep), len(test_prep))
+    def adp_half() -> Iterator[CorpusDraft]:
+        for draft in source():
+            if not is_usable(draft, ds):
+                continue
+            if is_adp_draft(draft, ds.adp_share):
+                yield draft
+            else:
+                seasons[draft.season] += 1
+
+    book = AdpBook.build(adp_half(), ds)
+    split = _plan_split(seasons, config)
+
+    # Pass 2: a hash-chosen sample of the model half for training and for evaluation.
+    roles: Counter[str] = Counter()
+    candidates: dict[str, list[tuple[float, CorpusDraft]]] = {"train": [], "test": []}
+    limits = {"train": config.max_train_drafts, "test": config.max_eval_drafts}
+    for draft in source():
+        if not is_usable(draft, ds) or is_adp_draft(draft, ds.adp_share):
+            continue
+        role = split.role(draft)
+        if role is None:
+            continue
+        roles[role] += 1
+        bucket = candidates[role]
+        bucket.append((hash_uniform(draft, "sample"), draft))
+        if len(bucket) > 2 * limits[role]:  # keep memory bounded while streaming
+            bucket.sort(key=lambda item: item[0])
+            del bucket[limits[role] :]
+    chosen = {
+        role: [d for _, d in sorted(bucket, key=lambda item: item[0])[: limits[role]]]
+        for role, bucket in candidates.items()
+    }
+    train_prep = list(_prepare(chosen["train"], book))
+    test_prep = list(_prepare(chosen["test"], book))
+    if not train_prep:
+        raise ValueError("no training drafts (need drafts before or beside the test season)")
+    if not test_prep:
+        raise ValueError(f"no held-out drafts in season {split.test_season}")
+    log.info("train drafts %d, held-out drafts %d", len(train_prep), len(test_prep))
 
     # 1. Baseline.
+    total_train_picks = sum(len(d.picks) for d, _, _ in train_prep)
     baseline = fit_adp_noise(
         ((u, step) for d, u, s in train_prep for step in replay(d, u, s)),
         max_picks=config.baseline_picks,
+        every=max(total_train_picks // config.baseline_picks, 1),
     )
     # 2. Single choice model.
     examples = build_examples(
         train_prep, choice_set=config.choice_set, max_examples=config.max_train_examples
     )
-    choice = LogitMixture.single(fit_logit(examples), name="choice")
+    choice_weights = fit_logit(examples)
+    choice = LogitMixture.single(choice_weights, name="choice")
     # 3. Archetypes, K chosen on held-out training units.
     rng = np.random.default_rng(config.seed)
     val_units = rng.random(examples.n_units) < config.validation_share
+    if val_units.all() or not val_units.any():  # tiny corpora: force both sides non-empty
+        val_units[:] = False
+        val_units[:: max(int(1 / config.validation_share), 2)] = True
     is_val = val_units[examples.unit]
     fit_ex, val_ex = examples.subset(~is_val), examples.subset(is_val)
-    best: tuple[int, float] | None = None
     k_scores: dict[int, float] = {}
     for k in config.archetype_ks:
-        model, _ = fit_archetypes(
+        candidate, _ = fit_archetypes(
             fit_ex,
             k,
             autopick=config.autopick,
-            max_iter=config.em_max_iter,
+            max_iter=min(config.em_select_iter, config.em_max_iter),
             seed=config.seed,
-            init=choice.components[0],
+            init=choice_weights,
         )
-        k_scores[k] = mixture_log_likelihood(val_ex, model)
-        if best is None or k_scores[k] > best[1]:
-            best = (k, k_scores[k])
-    assert best is not None
+        k_scores[k] = mixture_log_likelihood(val_ex, candidate)
+        log.info("archetypes K=%d: validation log-lik %.5f", k, k_scores[k])
+    best_k = max(k_scores, key=lambda k: k_scores[k])
     archetypes, trace = fit_archetypes(
         examples,
-        best[0],
+        best_k,
         autopick=config.autopick,
         max_iter=config.em_max_iter,
         seed=config.seed,
-        init=choice.components[0],
+        init=choice_weights,
     )
     archetypes.name = "archetypes"
 
@@ -145,25 +254,38 @@ def run_pipeline(
         "archetypes": archetypes,
     }
     scores = evaluate(models, test_prep, config.eval)
-    comparisons = [compare(scores, "choice", "baseline"), compare(scores, "archetypes", "choice")]
-    info = {
+    comparisons = [
+        compare(scores, "choice", "baseline", seed=config.seed),
+        compare(scores, "archetypes", "choice", seed=config.seed),
+    ]
+    info: dict[str, Any] = {
+        "test_season": split.test_season,
+        "split": "same season, by draft id hash" if split.by_hash else "earlier seasons",
+        "model_half_drafts_by_season": dict(sorted(seasons.items())),
+        "adp_tables": {key: table.drafts for key, table in sorted(book.tables.items())},
+        "train_drafts_available": roles["train"],
+        "test_drafts_available": roles["test"],
         "train_drafts": len(train_prep),
         "test_drafts": len(test_prep),
         "train_examples": examples.n,
+        "choice_set": examples.choice_set,
         "baseline_scale": baseline.scale,
-        "archetype_k_validation": k_scores,
-        "archetype_k": best[0],
+        "archetype_k_validation": {str(k): v for k, v in k_scores.items()},
+        "archetype_k": best_k,
         "em_iterations": trace.iterations,
-        "archetype_shares": np.exp(archetypes.log_prior).round(4).tolist(),
+        "em_converged": trace.converged,
+        "archetype_shares": archetypes.shares.round(4).tolist(),
+        "autopick_share": float(archetypes.shares[-1]) if config.autopick else None,
+        "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info)
 
 
-def corpus_source(path: Path) -> Callable[[], Iterable[CorpusDraft]]:
+def corpus_source(path: Path) -> Source:
     def source() -> Iterable[CorpusDraft]:
         return read_drafts(path)
 
     return source
 
 
-__all__ = ["AdpNoiseModel", "PipelineConfig", "PipelineResult", "corpus_source", "run_pipeline"]
+__all__ = ["PipelineConfig", "PipelineResult", "corpus_source", "run_pipeline"]

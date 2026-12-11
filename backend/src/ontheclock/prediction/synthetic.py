@@ -11,7 +11,8 @@ Each simulated manager has a fixed draft style:
 * ``rb_heavy``: balanced, plus a strong pull toward RBs;
 * ``zero_rb``: balanced, but avoids RBs in the first five rounds;
 * ``early_qb_te``: balanced, but grabs a QB and a TE in the first four rounds;
-* ``autopick``: the best-ranked player that fits the roster.
+* ``autopick``: the best player on the season's fixed platform ranking that fits the
+  roster, with no randomness.
 
 Results on synthetic drafts say nothing about how the models do on real drafts; they
 only show the machinery works.
@@ -105,6 +106,24 @@ def _season_values(world: SyntheticWorld, season: int) -> np.ndarray:
     return values
 
 
+def _autopick_choice(
+    platform_rank: np.ndarray, positions: list[Position], counts: dict[Position, int], late: bool
+) -> int:
+    """Index (into the candidates) of the best platform-ranked player that fits: no
+    kicker or defense before the last rounds, no second one ever, no third QB or TE."""
+    best: int | None = None
+    for i, position in enumerate(positions):
+        have = counts.get(position, 0)
+        if position in (Position.K, Position.DEF):
+            if have >= 1 or not late:
+                continue
+        elif position in (Position.QB, Position.TE) and have >= 2:
+            continue
+        if best is None or platform_rank[i] < platform_rank[best]:
+            best = i
+    return best if best is not None else int(np.argmin(platform_rank))
+
+
 def _utility(
     style: str,
     rank: np.ndarray,
@@ -135,19 +154,6 @@ def _utility(
             and have == 0
         ):
             u[i] += 3.0
-    if style == "autopick":
-        fits = np.array(
-            [
-                not (
-                    p in (Position.K, Position.DEF) and (counts.get(p, 0) >= 1 or rnd < rounds - 2)
-                )
-                for p in positions
-            ]
-        )
-        best = np.flatnonzero(fits)
-        out = np.full(len(positions), -1e9)
-        out[best[0] if best.size else 0] = 0.0
-        return out
     return u
 
 
@@ -168,7 +174,9 @@ def generate_drafts(
     for d in range(drafts):
         season = seasons[d % len(seasons)]
         market = values[season] + rng.normal(scale=3, size=len(world.player_ids))
-        order = np.argsort(-market)  # market rank order
+        order = np.argsort(-market)  # this room's own ranking
+        # The platform's list is the same in every draft of a season; autopick follows it.
+        platform_rank = np.argsort(np.argsort(-values[season]))
         members = rng.choice(len(world.managers), size=teams, replace=False)
         counts: list[dict[Position, int]] = [{} for _ in range(teams)]
         available = np.ones(len(order), dtype=bool)
@@ -180,10 +188,14 @@ def generate_drafts(
             style = world.styles[members[slot]]
             cands = order[available[order]][:40]
             positions = [world.positions[c] for c in cands]
-            u = _utility(style, np.arange(1, len(cands) + 1), positions, counts[slot], rnd, rounds)
-            u = u / temperature
-            p = np.exp(u - u.max())
-            j = cands[rng.choice(len(cands), p=p / p.sum())]
+            if style == "autopick":
+                late = rnd >= rounds - 1
+                j = cands[_autopick_choice(platform_rank[cands], positions, counts[slot], late)]
+            else:
+                ranks = np.arange(1, len(cands) + 1)
+                u = _utility(style, ranks, positions, counts[slot], rnd, rounds) / temperature
+                p = np.exp(u - u.max())
+                j = cands[rng.choice(len(cands), p=p / p.sum())]
             available[j] = False
             pos = world.positions[j]
             counts[slot][pos] = counts[slot].get(pos, 0) + 1

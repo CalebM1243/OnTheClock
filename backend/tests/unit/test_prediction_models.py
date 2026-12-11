@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from ontheclock.prediction.features import N_FEATURES, RANK_NAMES, Weights
+from ontheclock.prediction.models import (
+    MAX_SURPRISE,
+    AdpNoiseModel,
+    LogitMixture,
+    autopick_free_mask,
+    autopick_init,
+    load_model,
+    save_model,
+)
+from ontheclock.prediction.state import BatchState
+from tests.prediction_helpers import make_spec, make_universe
+
+K, DEF = 4, 5
+
+
+def _weights(seed: int, scale: float = 0.3) -> Weights:
+    return Weights.from_vector(np.random.default_rng(seed).normal(scale=scale, size=N_FEATURES))
+
+
+def _rank_follower(strength: float = 1.5) -> Weights:
+    theta = np.zeros(N_FEATURES)
+    theta[N_FEATURES - len(RANK_NAMES) + RANK_NAMES.index("log_rank")] = -strength
+    return Weights.from_vector(theta)
+
+
+def _state(size: int = 30, teams: int = 4) -> BatchState:
+    return BatchState(make_spec(teams=teams, rounds=6), universe_size=size)
+
+
+# ----------------------------------------------------------------- logit mixture
+
+
+def test_mixture_validates_its_shape() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        LogitMixture(components=[], log_prior=np.zeros(0))
+    with pytest.raises(ValueError, match="2 entries"):
+        LogitMixture(components=[_weights(0)], log_prior=np.zeros(1), autopick=autopick_init())
+    with pytest.raises(ValueError, match="finite"):
+        LogitMixture(components=[_weights(0), _weights(1)], log_prior=np.array([0.0, -np.inf]))
+
+
+def test_mixture_normalizes_the_prior() -> None:
+    model = LogitMixture(components=[_weights(0), _weights(1)], log_prior=np.log([2.0, 6.0]))
+    assert model.shares.tolist() == pytest.approx([0.25, 0.75])
+    assert model.n_components == 2
+    assert LogitMixture.single(_weights(0)).shares.tolist() == [1.0]
+
+
+def test_log_probs_are_a_distribution_over_available_players() -> None:
+    universe = make_universe(30)
+    state = _state()
+    state.apply(0, 4, int(universe.group[4]))
+    model = LogitMixture(
+        components=[_weights(0), _weights(1)], log_prior=np.log([0.3, 0.7]), autopick=None
+    )
+    lp = model.log_probs(universe, state, team=1, pick_no=2)
+    assert lp.shape == (30,)
+    assert lp[4] == -np.inf
+    assert np.exp(lp).sum() == pytest.approx(1.0)
+    per_component = model.component_log_probs(universe, state, 1, 2)
+    assert per_component.shape == (2, 1, 30)
+    assert np.exp(per_component).sum(axis=-1) == pytest.approx(np.ones((2, 1)))
+    mixed = 0.3 * np.exp(per_component[0, 0]) + 0.7 * np.exp(per_component[1, 0])
+    assert np.exp(lp) == pytest.approx(mixed)
+    # A manager known to follow component 0 gets exactly that component's prediction.
+    certain = model.log_probs(universe, state, 1, 2, log_posterior=np.log([1.0, 1e-300]))
+    assert np.exp(certain) == pytest.approx(np.exp(per_component[0, 0]))
+    with pytest.raises(ValueError, match="single-run"):
+        model.log_probs(universe, state.copy(runs=2), 1, 2)
+
+
+def test_rank_follower_prefers_the_best_available_player() -> None:
+    universe = make_universe(20)
+    state = _state(20)
+    state.apply(0, 0, int(universe.group[0]))
+    lp = LogitMixture.single(_rank_follower()).log_probs(universe, state, 1, 2)
+    assert int(np.argmax(lp)) == 1  # the best ADP still on the board
+    assert np.all(np.diff(lp[1:]) < 0)
+
+
+def test_bayes_update_moves_toward_the_style_that_explains_the_pick() -> None:
+    model = LogitMixture(components=[_weights(0), _weights(1)], log_prior=np.log([0.5, 0.5]))
+    post = model.update(model.log_prior, np.log([0.4, 0.1]))
+    assert np.exp(post).tolist() == pytest.approx([0.8, 0.2])
+    again = model.update(post, np.log([0.4, 0.1]))
+    assert np.exp(again).tolist() == pytest.approx([16 / 17, 1 / 17])
+
+
+def test_bayes_update_survives_impossible_picks() -> None:
+    model = LogitMixture(components=[_weights(0), _weights(1)], log_prior=np.log([0.5, 0.5]))
+    # Every style says "impossible": no information, the probabilities stay put.
+    post = model.update(model.log_prior, np.array([-np.inf, -np.inf]))
+    assert np.exp(post).tolist() == pytest.approx([0.5, 0.5])
+    # One style says impossible: it is heavily, but finitely, penalized.
+    post = model.update(model.log_prior, np.array([-np.inf, np.log(0.2)]))
+    assert np.all(np.isfinite(post))
+    assert post[0] == pytest.approx(-MAX_SURPRISE - np.log(0.2), abs=1e-6)
+
+
+def test_autopick_takes_the_top_player_that_fits() -> None:
+    universe = make_universe(30)  # positions cycle RB, WR, QB, TE, K, DEF
+    spec = make_spec(teams=2, rounds=15)
+    state = BatchState(spec, universe_size=30)
+    model = LogitMixture.single(autopick_init())
+    lp = model.log_probs(universe, state, 0, 1)
+    assert int(np.argmax(lp)) == 0
+    assert np.exp(lp[0]) > 0.5
+    # With the four best gone, the kicker is next by ADP, but autopick skips kickers
+    # and defenses until the last two rounds.
+    for player in range(4):
+        state.apply(player % 2, player, int(universe.group[player]))
+    assert universe.group[4] == K
+    assert universe.group[5] == DEF
+    assert int(np.argmax(model.log_probs(universe, state, 0, 5))) == 6
+    assert int(np.argmax(model.log_probs(universe, state, 0, 27))) == 4  # round 14 of 15
+
+
+def test_autopick_may_only_learn_ranking_and_roster_fit() -> None:
+    free = autopick_free_mask()
+    named = dict(zip(Weights.zeros().named(), free.tolist(), strict=True))
+    assert named["log_rank"]
+    assert named["rank1"]
+    assert named["no_slot"]
+    assert named["has_starters_g0"]
+    assert named["final_two_rounds_g4"]
+    assert not named["value"]
+    assert not named["streak3"]
+    assert not named["progress_g1"]
+    assert not named["run6_g0"]
+    # Every weight the starting point sets is one it is allowed to keep learning.
+    assert not np.any((autopick_init().vector() != 0) & ~free)
+
+
+def test_mixture_round_trips_through_a_file(tmp_path: Path) -> None:
+    model = LogitMixture(
+        components=[_weights(0), _weights(1)],
+        log_prior=np.log([0.2, 0.3, 0.5]),
+        autopick=autopick_init(),
+        name="archetypes",
+        meta={"k": 2},
+    )
+    path = tmp_path / "models" / "archetypes.json"
+    save_model(model, path)
+    loaded = load_model(path)
+    assert isinstance(loaded, LogitMixture)
+    assert loaded.name == "archetypes"
+    assert loaded.meta == {"k": 2}
+    assert np.allclose(loaded.log_prior, model.log_prior)
+    assert loaded.autopick is not None
+    assert np.array_equal(loaded.autopick.vector(), autopick_init().vector())
+    assert np.array_equal(loaded.components[1].vector(), model.components[1].vector())
+
+
+def test_model_files_from_another_feature_set_are_refused(tmp_path: Path) -> None:
+    data = LogitMixture.single(_weights(0)).to_dict()
+    data["feature_names"] = data["feature_names"][:-1]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="different feature set"):
+        load_model(path)
+    with pytest.raises(ValueError, match="not a logit mixture"):
+        LogitMixture.from_dict({"kind": "logit_mixture", "format": 1})
+
+
+# -------------------------------------------------------------------- baseline
+
+
+def test_baseline_probabilities_sum_to_one_and_favor_early_adp() -> None:
+    universe = make_universe(40, sd=4.0)
+    state = _state(40, teams=12)
+    state.apply(0, 1, int(universe.group[1]))
+    lp = AdpNoiseModel().log_probs(universe, state, team=1, pick_no=2)
+    assert lp[1] == -np.inf
+    assert np.exp(lp).sum() == pytest.approx(1.0)
+    available = np.delete(lp, 1)
+    assert np.all(np.diff(available[:15]) < 0)  # equal spreads: earlier ADP is likelier
+
+
+def test_baseline_probabilities_match_its_own_simulation() -> None:
+    """The closed-form P(player has the earliest draw) agrees with drawing the slots."""
+    universe = make_universe(12, spacing=2.0, sd=5.0)
+    spec = make_spec(teams=12, rounds=1)
+    state = BatchState(spec, universe_size=12)
+    model = AdpNoiseModel(scale=1.3)
+    draws = model.draw(universe, spec, runs=40_000, rng=np.random.default_rng(0))
+    assert draws.shape == (40_000, 12)
+    simulated = np.bincount(np.argmin(draws, axis=1), minlength=12) / 40_000
+    assert np.exp(model.log_probs(universe, state, 0, 1)) == pytest.approx(simulated, abs=0.01)
+
+
+def test_baseline_spread_scale_changes_confidence() -> None:
+    universe = make_universe(20, sd=3.0)
+    state = _state(20)
+    tight = AdpNoiseModel(scale=0.5).log_probs(universe, state, 0, 1)
+    loose = AdpNoiseModel(scale=3.0).log_probs(universe, state, 0, 1)
+    assert tight[0] > loose[0]
+    with pytest.raises(ValueError, match="scale"):
+        AdpNoiseModel(scale=0)
+
+
+def test_baseline_edge_cases() -> None:
+    universe = make_universe(3)
+    state = _state(3)
+    model = AdpNoiseModel()
+    with pytest.raises(ValueError, match="single-run"):
+        model.log_probs(universe, state.copy(runs=2), 0, 1)
+    for player in range(2):
+        state.apply(0, player, 0)
+    assert np.exp(model.log_probs(universe, state, 0, 3)).tolist() == pytest.approx([0, 0, 1])
+    state.apply(0, 2, 0)
+    assert np.all(model.log_probs(universe, state, 0, 4) == -np.inf)
+
+
+def test_baseline_round_trips_through_a_file(tmp_path: Path) -> None:
+    path = tmp_path / "baseline.json"
+    save_model(AdpNoiseModel(scale=1.25), path)
+    loaded = load_model(path)
+    assert isinstance(loaded, AdpNoiseModel)
+    assert loaded.scale == 1.25
+    with pytest.raises(ValueError, match="not an ADP-noise"):
+        AdpNoiseModel.from_dict({"kind": "other"})

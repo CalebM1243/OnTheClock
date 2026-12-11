@@ -13,8 +13,9 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from ontheclock.domain.enums import DraftType, LeagueKind
 from ontheclock.prediction.adp import AdpAccumulator, AdpTable
@@ -52,9 +53,16 @@ def is_usable(draft: CorpusDraft, config: DatasetConfig) -> bool:
     return draft.is_complete
 
 
+def hash_uniform(draft: CorpusDraft, purpose: str = "") -> float:
+    """A number in [0, 1) fixed by the draft's id and ``purpose``. Splitting and sampling
+    by it gives the same answer on every run and in any corpus order, and different
+    purposes are independent of each other."""
+    digest = hashlib.sha256(f"{purpose}:{draft.draft_hash}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") / 2**64
+
+
 def is_adp_draft(draft: CorpusDraft, share: float) -> bool:
-    digest = hashlib.sha256(draft.draft_hash.encode()).digest()
-    return int.from_bytes(digest[:4], "big") / 2**32 < share
+    return hash_uniform(draft, "adp") < share
 
 
 @dataclass
@@ -80,6 +88,13 @@ class AdpBook:
                 continue
             book.tables[key] = acc.table(min_share=config.min_adp_share)
         return book
+
+    def to_dict(self) -> dict[str, Any]:
+        return {key: table.model_dump(mode="json") for key, table in self.tables.items()}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> AdpBook:
+        return cls({key: AdpTable.model_validate(value) for key, value in data.items()})
 
     def table_for(self, draft: CorpusDraft) -> AdpTable | None:
         return self.tables.get(

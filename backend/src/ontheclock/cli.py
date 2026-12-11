@@ -5,6 +5,7 @@
     ontheclock sleeper record <draft_id> <dir>     save raw Sleeper JSON as test fixtures
     ontheclock sleeper crawl --seed <username> --season 2026 --out data/sleeper
                                                    collect finished public drafts for training
+    ontheclock predict stats|train|demo ...        train and check the pick-prediction models
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
 """
@@ -40,6 +41,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.prediction import cli as predict_cli
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
 
 
@@ -193,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    predict_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -201,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
         stream=sys.stderr,
     )
     try:
+        if args.platform == "predict":
+            return predict_cli.run(args)
         if args.command == "watch":
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":

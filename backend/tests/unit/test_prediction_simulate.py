@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
+from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
+from ontheclock.prediction.state import BatchState
+from tests.prediction_helpers import make_spec, make_universe
+
+
+def _weights(seed: int, scale: float = 0.5) -> Weights:
+    return Weights.from_vector(np.random.default_rng(seed).normal(scale=scale, size=N_FEATURES))
+
+
+def _setup(size: int = 24, teams: int = 4) -> tuple[BatchState, list[tuple[int, int]]]:
+    spec = make_spec(teams=teams, rounds=6)
+    state = BatchState(spec, universe_size=size)
+    state.apply(0, 0, 1)
+    upcoming = [(int(spec.order[n - 1]), n) for n in range(2, 2 * teams)]
+    return state, upcoming
+
+
+MODELS: list[PickModel] = [
+    AdpNoiseModel(scale=1.5),
+    LogitMixture.single(_weights(0)),
+    LogitMixture(
+        components=[_weights(1), _weights(2)],
+        log_prior=np.log([0.3, 0.5, 0.2]),
+        autopick=autopick_init(),
+    ),
+]
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
+def test_one_pick_matches_the_models_own_probabilities(model: PickModel) -> None:
+    """After a single simulated pick, P(available) must be 1 - P(picked)."""
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    team, pick_no = upcoming[0]
+    result = simulate_availability(
+        model, universe, state, [upcoming[0]], runs=40_000, rng=np.random.default_rng(0)
+    )
+    expected = 1 - np.exp(model.log_probs(universe, state, team, pick_no))
+    assert result.p_available[1:] == pytest.approx(expected[1:], abs=0.012)
+    assert result.p_available[0] == 0.0  # already taken before the simulation
+    assert result.runs == 40_000
+    assert result.picks_simulated == 1
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
+def test_each_simulated_pick_removes_exactly_one_player(model: PickModel) -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    result = simulate_availability(
+        model, universe, state, upcoming, runs=500, rng=np.random.default_rng(1)
+    )
+    assert result.p_available.sum() == pytest.approx(24 - 1 - len(upcoming))
+    assert np.all((result.p_available >= 0) & (result.p_available <= 1))
+    # The start state is untouched.
+    assert state.picks_made == 1
+    assert state.available[0].sum() == 23
+
+
+def test_simulation_is_reproducible_and_chunking_does_not_matter() -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    model = MODELS[2]
+
+    def run(seed: int, chunk: int) -> np.ndarray:
+        return simulate_availability(
+            model, universe, state, upcoming, runs=600, rng=np.random.default_rng(seed), chunk=chunk
+        ).p_available
+
+    assert np.array_equal(run(3, 600), run(3, 600))
+    assert not np.array_equal(run(3, 600), run(4, 600))
+    # Different chunking draws different random numbers but estimates the same thing.
+    assert run(3, 100) == pytest.approx(run(3, 600), abs=0.12)
+    assert simulate_availability(model, universe, state, upcoming, runs=50).runs == 50  # no rng
+
+
+def test_archetype_probabilities_steer_the_simulation() -> None:
+    """A team believed to follow the ranking takes the top player; one believed to
+    follow a random style spreads its picks."""
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    follower = np.zeros(N_FEATURES)
+    follower[-5] = -6.0  # log_rank: all but certain to take the best available
+    model = LogitMixture(
+        components=[Weights.from_vector(follower), Weights.zeros()], log_prior=np.log([0.5, 0.5])
+    )
+    team, pick_no = upcoming[0]
+
+    def top_player_available(posterior: list[float]) -> float:
+        result = simulate_availability(
+            model,
+            universe,
+            state,
+            [(team, pick_no)],
+            runs=4000,
+            rng=np.random.default_rng(5),
+            log_posteriors={team: np.log(posterior)},
+        )
+        return float(result.p_available[1])
+
+    assert top_player_available([0.999, 0.001]) < 0.05
+    assert top_player_available([0.001, 0.999]) > 0.9
+    with pytest.raises(ValueError, match="archetype probabilities"):
+        simulate_availability(
+            model, universe, state, upcoming, runs=10, log_posteriors={team: np.zeros(3)}
+        )
+
+
+def test_a_team_keeps_one_style_for_the_whole_run() -> None:
+    """With two picks by the same team, the style is drawn once per run: a team that is
+    50/50 between "always the best" and "always the worst" takes two from the same end."""
+    universe = make_universe(10)
+    spec = make_spec(teams=2, rounds=5)
+    state = BatchState(spec, universe_size=10)
+    best = np.zeros(N_FEATURES)
+    best[-5] = -400.0
+    worst = np.zeros(N_FEATURES)
+    worst[-5] = 400.0
+    model = LogitMixture(
+        components=[Weights.from_vector(best), Weights.from_vector(worst)],
+        log_prior=np.log([0.5, 0.5]),
+    )
+    result = simulate_availability(
+        model, universe, state, [(1, 2), (1, 3)], runs=4000, rng=np.random.default_rng(6)
+    )
+    # Either players 0 and 1 go, or players 8 and 9; never one from each end.
+    assert result.p_available[[0, 1, 8, 9]] == pytest.approx([0.5] * 4, abs=0.04)
+    assert result.p_available[2:8] == pytest.approx(np.ones(6))
+
+
+def test_running_out_of_players_is_not_an_error() -> None:
+    universe = make_universe(3)
+    spec = make_spec(teams=2, rounds=4)
+    state = BatchState(spec, universe_size=3)
+    upcoming = [(int(spec.order[n - 1]), n) for n in range(1, 6)]
+    for model in MODELS:
+        result = simulate_availability(model, universe, state, upcoming, runs=20)
+        assert np.all(result.p_available == 0)
+
+
+def test_no_upcoming_picks_means_everyone_left_stays() -> None:
+    universe = make_universe(24)
+    state, _ = _setup()
+    result = simulate_availability(MODELS[1], universe, state, [], runs=10)
+    assert result.p_available[0] == 0
+    assert np.all(result.p_available[1:] == 1)
+    assert np.all(result.standard_error() == 0)
+
+
+def test_standard_error_shrinks_with_runs() -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    few = simulate_availability(MODELS[1], universe, state, upcoming, runs=100)
+    many = simulate_availability(MODELS[1], universe, state, upcoming, runs=4000)
+    assert many.standard_error().max() < few.standard_error().max()
+    assert many.standard_error().max() <= 0.5 / np.sqrt(4000) + 1e-12
+
+
+def test_bad_arguments_are_rejected() -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    with pytest.raises(ValueError, match="single-run"):
+        simulate_availability(MODELS[0], universe, state.copy(runs=2), upcoming)
+    with pytest.raises(ValueError, match="runs"):
+        simulate_availability(MODELS[0], universe, state, upcoming, runs=0)
+    with pytest.raises(ValueError, match="runs"):
+        simulate_availability(MODELS[0], universe, state, upcoming, runs=MAX_RUNS + 1)
+    with pytest.raises(ValueError, match="chunk"):
+        simulate_availability(MODELS[0], universe, state, upcoming, chunk=0)
+    with pytest.raises(ValueError, match="team"):
+        simulate_availability(MODELS[0], universe, state, [(9, 2)], runs=10)
