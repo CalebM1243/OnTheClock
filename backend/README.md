@@ -98,7 +98,11 @@ uv run ontheclock predict demo                             # same pipeline, made
 
 1. Splits the usable drafts in two by a hash of the draft id. One half only produces ADP;
    the models are fitted and tested on the other half, so no draft is scored with an ADP
-   it contributed to.
+   it contributed to. Each draft gets the ADP as it stood in its own month, from at
+   least `--min-adp-drafts` drafts (default 30); drafts held before that many exist are
+   left out, and the report says how many (`drafts_without_adp`). Drafts with keepers
+   give no ADP but are fitted and tested on, with the kept players off the board from
+   the first pick.
 2. Holds out the latest season (or 20% of the drafts if there is only one season).
 3. Fits the ADP-plus-noise baseline, the choice model, then archetypes (trying
    `--archetypes 3,5,7` and keeping the K that does best on a validation slice of the

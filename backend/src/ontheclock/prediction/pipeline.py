@@ -121,6 +121,20 @@ class PipelineResult:
         (out_dir / "report.txt").write_text(self.report() + "\n")
 
 
+def _has_adp(draft: CorpusDraft, book: AdpBook) -> bool:
+    table = book.table_for(draft)
+    return table is not None and bool(table.entries)
+
+
+def _adp_hint(left_out: int, ds: DatasetConfig) -> str:
+    if not left_out:
+        return ""
+    return (
+        f"; {left_out} left out because fewer than {ds.min_adp_drafts} ADP drafts "
+        "existed by their month (see --min-adp-drafts)"
+    )
+
+
 def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]:
     for draft in drafts:
         table = book.table_for(draft)
@@ -180,6 +194,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
 
     # Pass 2: a hash-chosen sample of the model half for training and for evaluation.
     roles: Counter[str] = Counter()
+    without_adp: Counter[str] = Counter()
     candidates: dict[str, list[tuple[float, CorpusDraft]]] = {"train": [], "test": []}
     limits = {"train": config.max_train_drafts, "test": config.max_eval_drafts}
     for draft in source():
@@ -189,6 +204,10 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         if role is None:
             continue
         roles[role] += 1
+        if not _has_adp(draft, book):
+            # Too few ADP drafts by this draft's month (or for its season).
+            without_adp[role] += 1
+            continue
         bucket = candidates[role]
         bucket.append((hash_uniform(draft, "sample"), draft))
         if len(bucket) > 2 * limits[role]:  # keep memory bounded while streaming
@@ -201,9 +220,14 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     train_prep = list(_prepare(chosen["train"], book))
     test_prep = list(_prepare(chosen["test"], book))
     if not train_prep:
-        raise ValueError("no training drafts (need drafts before or beside the test season)")
+        raise ValueError(
+            "no training drafts (need drafts before or beside the test season)"
+            + _adp_hint(without_adp["train"], ds)
+        )
     if not test_prep:
-        raise ValueError(f"no held-out drafts in season {split.test_season}")
+        raise ValueError(
+            f"no held-out drafts in season {split.test_season}" + _adp_hint(without_adp["test"], ds)
+        )
     log.info("train drafts %d, held-out drafts %d", len(train_prep), len(test_prep))
 
     # 1. Baseline.
@@ -228,6 +252,8 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         val_units[:: max(int(1 / config.validation_share), 2)] = True
     is_val = val_units[examples.unit]
     fit_ex, val_ex = examples.subset(~is_val), examples.subset(is_val)
+    # The starting point for the K comparison must not have seen the validation units.
+    select_init = fit_logit(fit_ex)
     k_scores: dict[int, float] = {}
     for k in config.archetype_ks:
         candidate, _ = fit_archetypes(
@@ -236,7 +262,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             autopick=config.autopick,
             max_iter=min(config.em_select_iter, config.em_max_iter),
             seed=config.seed,
-            init=choice_weights,
+            init=select_init,
         )
         k_scores[k] = mixture_log_likelihood(val_ex, candidate)
         log.info("archetypes K=%d: validation log-lik %.5f", k, k_scores[k])
@@ -270,6 +296,12 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "test_drafts_available": roles["test"],
         "train_drafts": len(train_prep),
         "test_drafts": len(test_prep),
+        "drafts_without_adp": {"train": without_adp["train"], "test": without_adp["test"]},
+        "adp": (
+            "per season and scoring format, from drafts without keepers held up to "
+            "each draft's own month"
+        ),
+        "adp_drafts_skipped_for_keepers": book.keeper_drafts_skipped,
         "train_examples": examples.n,
         "choice_set": examples.choice_set,
         "baseline_scale": baseline.scale,

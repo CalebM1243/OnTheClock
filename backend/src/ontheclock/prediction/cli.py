@@ -74,6 +74,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     train.add_argument("--corpus", type=Path, required=True)
     train.add_argument("--test-season", help="season to hold out (default: the latest)")
     train.add_argument("--include-mocks", action="store_true")
+    train.add_argument(
+        "--min-adp-drafts",
+        type=_positive,
+        default=DatasetConfig().min_adp_drafts,
+        help="drafts an ADP table needs; a draft with no table by its month is left out",
+    )
     _add_pipeline_options(train)
 
     demo = commands.add_parser("demo", help="run the pipeline on synthetic drafts")
@@ -151,7 +157,9 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "train":
         _require_corpus(args.corpus)
-        dataset = DatasetConfig(include_mocks=args.include_mocks)
+        dataset = DatasetConfig(
+            include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
+        )
         try:
             result = run_pipeline(corpus_source(args.corpus), _config(args, dataset))
         except ValueError as exc:
@@ -162,7 +170,7 @@ def run(args: argparse.Namespace) -> int:
     drafts = generate_drafts(world, drafts=args.drafts, seed=args.seed + 1)
     print(SYNTHETIC_NOTICE)
     try:
-        result = run_pipeline(lambda: drafts, _config(args, DatasetConfig(min_bucket_drafts=5)))
+        result = run_pipeline(lambda: drafts, _config(args, DatasetConfig(min_adp_drafts=3)))
     except ValueError as exc:
         raise SystemExit(f"cannot run the demo: {exc} (try more --drafts)") from None
     result.info["data"] = "synthetic"

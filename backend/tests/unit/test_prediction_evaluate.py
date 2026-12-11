@@ -19,7 +19,10 @@ from ontheclock.prediction.evaluate import (
 )
 from ontheclock.prediction.features import N_FEATURES, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
+from ontheclock.prediction.simulate import simulate_availability
+from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.training import fit_logit
+from ontheclock.prediction.universe import Universe, group_of
 from tests.prediction_helpers import (
     POSITION_CYCLE,
     make_draft,
@@ -213,6 +216,61 @@ def test_evaluate_is_reproducible() -> None:
     assert 0 < limited.availability_points < a.availability_points
 
 
+def test_one_models_scores_do_not_depend_on_the_other_models_or_draft_order() -> None:
+    """Each draft has its own random streams per purpose, so the same model on the same
+    drafts scores the same whoever it is compared with."""
+    drafts = small_prepared()[:3]
+    config = EvalConfig(sim_runs=50, seed=3)
+    follower: PickModel = _follower(1.5)
+    alone = evaluate({"m": follower}, drafts, config)["m"]
+    first = evaluate({"m": follower, "other": AdpNoiseModel()}, drafts, config)["m"]
+    last = evaluate({"other": _follower(0.2), "m": follower}, drafts, config)["m"]
+    assert alone == first == last
+    backwards = evaluate({"m": follower}, drafts[::-1], config)["m"]
+    for a, b in zip(backwards.per_draft, alone.per_draft[::-1], strict=True):
+        assert (a.picks, a.brier_n) == (b.picks, b.brier_n)
+        assert (a.nll, a.brier_sum) == pytest.approx((b.nll, b.brier_sum), rel=1e-12)
+    other_seed = evaluate({"m": follower}, drafts, EvalConfig(sim_runs=50, seed=4))["m"]
+    assert other_seed.brier != alone.brier
+
+
+def test_an_unknown_players_position_still_counts_on_the_roster(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every pick is a kicker the ADP table has never heard of. The state the
+    availability simulation starts from must show kickers on each roster, not the
+    position of whichever player happens to be first in the table (a running back)."""
+    universe = make_universe(20)
+    players = [(f"unknown-kicker-{i}", Position.K) for i in range(12)]
+    draft = make_draft(players, teams=4, rounds=3)
+    spec = spec_for(draft)
+    kicker, running_back = group_of(Position.K), group_of(Position.RB)
+    assert universe.group[0] == running_back
+    seen: list[tuple[int, int, int]] = []
+
+    def spy(
+        model: PickModel,
+        universe: Universe,
+        state: BatchState,
+        upcoming: list[tuple[int, int]],
+        **kwargs: object,
+    ) -> object:
+        counts = state.counts[0]
+        seen.append(
+            (state.picks_made, int(counts[:, kicker].sum()), int(counts[:, running_back].sum()))
+        )
+        return real(model, universe, state, upcoming, **kwargs)  # type: ignore[arg-type]
+
+    real = simulate_availability
+    monkeypatch.setattr("ontheclock.prediction.evaluate.simulate_availability", spy)
+    result = evaluate({"m": _follower(1.0)}, [(draft, universe, spec)], EvalConfig(sim_runs=20))
+    assert seen  # at least one window was simulated
+    for picks_made, kickers, running_backs in seen:
+        assert (kickers, running_backs) == (picks_made, 0)
+    assert result["m"].picks == 0  # unknown players are not scored as picks
+    assert result["m"].availability_points > 0
+
+
 def test_a_sharper_correct_model_scores_better() -> None:
     """Drafts where everyone takes the best player left: the model most sure of that
     wins, and its availability odds are near certain and right."""
@@ -262,6 +320,57 @@ def test_keepers_and_unknown_players_are_not_scored() -> None:
     empty = evaluate({"m": _follower(1.0)}, [])
     assert math.isnan(empty["m"].log_loss)
     assert math.isnan(empty["m"].brier)
+
+
+def test_keeper_slots_are_not_simulated_and_kept_players_are_never_on_offer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Four teams, three rounds; every team keeps a player with its second-round slot.
+    Each user's window runs from their first pick to their third-round pick: the keeper
+    slots in between are nobody's decision, and the kept players are gone from the
+    start."""
+    universe = make_universe(30)
+    ids = universe.player_ids
+    kept = [ids[0], ids[1], ids[2], ids[3]]  # the four best players
+    players = [
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(4, 8)],
+        *[(pid, POSITION_CYCLE[i % 6]) for i, pid in enumerate(kept)],
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(8, 12)],
+    ]
+    draft = make_draft(players, teams=4, rounds=3, keepers=frozenset({5, 6, 7, 8}))
+    spec = spec_for(draft)
+    calls: list[tuple[list[int], bool, int]] = []
+
+    def spy(
+        model: PickModel,
+        universe: Universe,
+        state: BatchState,
+        upcoming: list[tuple[int, int]],
+        **kwargs: object,
+    ) -> object:
+        calls.append(
+            (
+                [n for _, n in upcoming],
+                bool(state.available[0, :4].any()),
+                int(state.counts[0].sum()),
+            )
+        )
+        return real(model, universe, state, upcoming, **kwargs)  # type: ignore[arg-type]
+
+    real = simulate_availability
+    monkeypatch.setattr("ontheclock.prediction.evaluate.simulate_availability", spy)
+    for seed in range(6):  # different seeds play different teams as the user
+        evaluate({"m": _follower(1.0)}, [(draft, universe, spec)], EvalConfig(seed=seed))
+    assert calls
+    for upcoming, kept_on_offer, rostered in calls:
+        assert not set(upcoming) & {5, 6, 7, 8}
+        assert not kept_on_offer
+        assert upcoming == list(range(upcoming[0], 5)) + list(range(9, upcoming[-1] + 1))
+        # Four keepers plus the real picks so far, the user's included.
+        real_picks_so_far = sum(n not in {5, 6, 7, 8} for n in range(1, upcoming[0]))
+        assert rostered == 4 + real_picks_so_far
+    result = evaluate({"m": _follower(1.0)}, [(draft, universe, spec)], EvalConfig(seed=0))
+    assert result["m"].picks == 8  # keeper slots are not scored as picks
 
 
 def test_availability_only_scoring_skips_pick_scores_but_still_adapts() -> None:

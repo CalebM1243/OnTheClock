@@ -18,7 +18,7 @@ from ontheclock.prediction.training import (
     mean_log_likelihood,
     replay,
 )
-from ontheclock.prediction.universe import G
+from ontheclock.prediction.universe import G, group_of
 from tests.prediction_helpers import (
     POSITION_CYCLE,
     make_draft,
@@ -73,6 +73,55 @@ def test_replay_gives_the_state_before_each_pick() -> None:
     assert not final.available[0, 0]
     assert not final.available[0, 3]
     assert final.available[0].sum() == 10
+
+
+def test_kept_players_are_off_the_board_and_on_the_roster_from_the_first_pick() -> None:
+    """Team 2 keeps p000 (the best player, a RB) with its second-round slot (pick 3).
+    Nobody could draft him at picks 1 and 2, and team 2 already has its RB."""
+    universe = make_universe(12)
+    players = [
+        ("p001", Position.WR),
+        ("p002", Position.QB),
+        ("p000", Position.RB),  # kept
+        ("p003", Position.TE),
+    ]
+    draft = make_draft(players, teams=2, rounds=2, keepers=frozenset({3}))
+    rb = group_of(Position.RB)
+    seen = []
+    for step in replay(draft, universe, spec_for(draft)):
+        state = step.state
+        seen.append(
+            (
+                step.chosen,
+                bool(state.available[0, 0]),
+                int(state.counts[0, 1, rb]),
+                state.picks_made,
+                int(state.own_picks[0, 1]),
+            )
+        )
+        after = step.state_after()
+        assert after is not state
+        assert after.picks_made == state.picks_made + (0 if step.pick.is_keeper else 1)
+    # (chosen, p000 available, team 2 RBs, picks made, team 2's own picks) before each pick
+    assert seen == [
+        (1, False, 1, 0, 0),
+        (2, False, 1, 1, 0),
+        (-1, False, 1, 2, 1),  # the keeper's slot: not a choice
+        (3, False, 1, 2, 1),  # and it changed nothing
+    ]
+    ex = build_examples([(draft, universe, spec_for(draft))], choice_set=4)
+    assert ex.n == 3
+    assert ex.y.tolist() == [0, 0, 0]  # each took the best player actually available
+    assert ex.group[0].tolist() == [2, 0, 3, 4]  # WR QB TE K: the kept RB is not offered
+
+
+def test_a_kept_player_outside_the_adp_table_still_counts_on_the_roster() -> None:
+    universe = make_universe(12)
+    players = [("p000", Position.RB), ("rookie", Position.K)]
+    draft = make_draft(players, teams=2, rounds=1, keepers=frozenset({2}))
+    first = next(iter(replay(draft, universe, spec_for(draft))))
+    assert first.state.counts[0, 1, group_of(Position.K)] == 1
+    assert first.state.available[0].all()
 
 
 def test_replay_ignores_picks_past_the_board() -> None:

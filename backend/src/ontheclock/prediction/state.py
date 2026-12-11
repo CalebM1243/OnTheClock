@@ -202,6 +202,14 @@ class BatchState:
         self.recent[:, self.picks_made % RECENT_WINDOW] = group_arr
         self.picks_made += 1
 
+    def seed_roster(self, team: int, player: int, group: int) -> None:
+        """Put a player on ``team`` before the draft (a keeper): they leave the pool and
+        count toward the roster, but are not a pick, so streaks, pick counts and
+        league-wide runs are untouched."""
+        if player >= 0:
+            self.available[:, player] = False
+        self.counts[:, team, group] += 1
+
     def ranks(self) -> NDArray[np.int64]:
         """(runs, size) rank of each player among the available ones (1 = best ADP).
         Meaningless for unavailable players."""

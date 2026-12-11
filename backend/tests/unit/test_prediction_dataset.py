@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 
 from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import (
     AdpBook,
     DatasetConfig,
@@ -63,17 +65,136 @@ def test_adp_book_groups_by_season_and_scoring_with_a_fallback() -> None:
         make_draft(PLAYERS, teams=8, rounds=2, draft_hash="b", ppr=0.0),
         make_draft(PLAYERS, teams=8, rounds=2, draft_hash="c", ppr=0.5, season="2025"),
     ]
-    book = AdpBook.build(drafts, DatasetConfig(min_bucket_drafts=3))
-    assert set(book.tables) == {"2026/ppr", "2026", "2025"}  # small buckets fall back
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {"2026/ppr", "2026"}  # too few drafts: no table
     assert book.tables["2026/ppr"].drafts == 4
     assert book.tables["2026"].drafts == 5
     ppr, standard, old = drafts[0], drafts[4], drafts[5]
     assert book.table_for(ppr) is book.tables["2026/ppr"]
-    assert book.table_for(standard) is book.tables["2026"]
-    assert book.table_for(old) is book.tables["2025"]
-    other_season = make_draft(PLAYERS, teams=8, rounds=2, season="2030")
-    assert book.table_for(other_season) is None
+    assert book.table_for(standard) is book.tables["2026"]  # small bucket falls back
+    assert book.table_for(old) is None
     assert AdpBook.from_dict(book.to_dict()).tables == book.tables
+
+
+def _month_drafts(
+    month: str | None, count: int, *, reverse: bool = False, ppr: float = 1.0
+) -> list[CorpusDraft]:
+    players = PLAYERS[::-1] if reverse else PLAYERS
+    return [
+        make_draft(
+            players,
+            teams=8,
+            rounds=2,
+            draft_hash=f"{month}-{ppr}-{reverse}-{i}",
+            ppr=ppr,
+            start_month=month,
+        )
+        for i in range(count)
+    ]
+
+
+def test_adp_for_a_draft_only_knows_drafts_up_to_its_month() -> None:
+    """July drafts take p0 first; from August on everyone takes p15 first. A July draft
+    must be scored with July's ADP, not with what August and September did later."""
+    july = _month_drafts("2026-07", 3)
+    august = _month_drafts("2026-08", 3, reverse=True)
+    september = _month_drafts("2026-09", 3, reverse=True)
+    book = AdpBook.build([*september, *july, *august], DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {
+        "2026/ppr@2026-07",
+        "2026/ppr@2026-08",
+        "2026/ppr@2026-09",
+        "2026@2026-07",
+        "2026@2026-08",
+        "2026@2026-09",
+        "2026/ppr",
+        "2026",
+    }
+    as_of = {m: book.table_for(_month_drafts(f"2026-{m}", 1)[0]) for m in ("07", "08", "09")}
+    assert [t.drafts for t in as_of.values() if t] == [3, 6, 9]
+    assert as_of["07"] is book.tables["2026/ppr@2026-07"]
+
+    def adp_of_p0(table: AdpTable | None) -> float:
+        assert table is not None
+        return next(e.adp for e in table.entries if e.player_id == "p0")
+
+    # 12-team units: pick 1 of an 8-team draft is 1.5, pick 16 is 24.
+    assert adp_of_p0(as_of["07"]) == 1.5
+    assert adp_of_p0(as_of["08"]) == pytest.approx((1.5 + 24) / 2)
+    assert adp_of_p0(as_of["09"]) == pytest.approx((1.5 + 2 * 24) / 3)
+    assert book.tables["2026/ppr"].entries == book.tables["2026/ppr@2026-09"].entries
+
+
+def test_adp_lookup_by_month_uses_the_latest_earlier_table_or_nothing() -> None:
+    drafts = [*_month_drafts("2026-07", 3), *_month_drafts("2026-09", 3)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert book.lookup("2026", "ppr", "2026-06") is None  # before any ADP draft
+    assert book.lookup("2026", "ppr", "2026-07") is book.tables["2026/ppr@2026-07"]
+    assert book.lookup("2026", "ppr", "2026-08") is book.tables["2026/ppr@2026-07"]
+    assert book.lookup("2026", "ppr", "2026-12") is book.tables["2026/ppr@2026-09"]
+    assert book.lookup("2027", "ppr", "2027-08") is None  # another season
+    # No month known: the whole season.
+    assert book.lookup("2026", "ppr", None) is book.tables["2026/ppr"]
+    assert book.lookup("2026", "std", None) is book.tables["2026"]
+    assert book.lookup("2025", "ppr", None) is None
+
+
+def test_adp_by_month_needs_enough_drafts_so_far() -> None:
+    drafts = [*_month_drafts("2026-07", 2), *_month_drafts("2026-08", 2)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {"2026/ppr@2026-08", "2026@2026-08", "2026/ppr", "2026"}
+    assert book.tables["2026/ppr@2026-08"].drafts == 4  # July counts from August on
+    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None  # left out, not leaked
+    august = book.table_for(_month_drafts("2026-08", 1)[0])
+    assert august is book.tables["2026/ppr@2026-08"]
+
+
+def test_a_small_scoring_format_uses_the_seasons_table_as_of_the_same_month() -> None:
+    drafts = [
+        *_month_drafts("2026-07", 3),
+        *_month_drafts("2026-08", 1, ppr=0.0),
+        *_month_drafts("2026-09", 3, ppr=0.0),
+    ]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    standard_august = _month_drafts("2026-08", 1, ppr=0.0)[0]
+    standard_september = _month_drafts("2026-09", 1, ppr=0.0)[0]
+    assert book.table_for(standard_august) is book.tables["2026@2026-08"]
+    assert book.tables["2026@2026-08"].drafts == 4
+    assert book.table_for(standard_september) is book.tables["2026/std@2026-09"]
+    assert book.tables["2026/std@2026-09"].drafts == 4
+
+
+def test_drafts_without_a_month_only_count_in_whole_season_tables() -> None:
+    drafts = [*_month_drafts(None, 3), *_month_drafts("2026-08", 3, reverse=True)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert book.tables["2026/ppr"].drafts == 6
+    assert book.tables["2026/ppr@2026-08"].drafts == 3
+    assert book.table_for(_month_drafts(None, 1)[0]) is book.tables["2026/ppr"]
+    assert book.table_for(_month_drafts("2026-08", 1)[0]) is book.tables["2026/ppr@2026-08"]
+    # A dated draft never falls back to the whole season, which knows its future.
+    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None
+
+
+def test_drafts_with_keepers_are_left_out_of_adp() -> None:
+    plain = _month_drafts("2026-08", 3)
+    with_keeper = [
+        make_draft(
+            PLAYERS[::-1],
+            teams=8,
+            rounds=2,
+            draft_hash=f"k{i}",
+            start_month="2026-08",
+            keepers=frozenset({9}),
+        )
+        for i in range(2)
+    ]
+    book = AdpBook.build([*plain, *with_keeper], DatasetConfig(min_adp_drafts=3))
+    assert book.keeper_drafts_skipped == 2
+    table = book.table_for(with_keeper[0])  # still gets a table to be scored with
+    assert table is not None
+    assert table.drafts == 3
+    assert table.entries[0].player_id == "p0"  # the reversed keeper drafts had no say
+    assert AdpBook.from_dict(book.to_dict()).keeper_drafts_skipped == 0  # not saved
 
 
 def test_spec_and_universe_come_from_the_draft_itself() -> None:
@@ -81,7 +202,7 @@ def test_spec_and_universe_come_from_the_draft_itself() -> None:
     spec = spec_for(draft)
     assert spec.order.tolist() == [*range(8), *reversed(range(8))]
     assert spec.bench == LINEUP[next(s for s in LINEUP if s.value == "BN")]
-    book = AdpBook.build([draft], DatasetConfig(min_bucket_drafts=1))
+    book = AdpBook.build([draft], DatasetConfig(min_adp_drafts=1))
     table = book.table_for(draft)
     assert table is not None
     universe = universe_for(draft, table)

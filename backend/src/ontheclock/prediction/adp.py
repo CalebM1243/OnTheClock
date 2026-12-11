@@ -3,12 +3,17 @@
 ADP is stored in **12-team pick units** so drafts of different sizes can be pooled: a
 player taken at pick 30 of a 10-team draft counts as pick 36. A draft of ``T`` teams
 expects the player at ``adp12 * T / 12``. Players a draft didn't take count as taken
-just after its last pick (censored), so a player drafted in only half the drafts gets a
-late ADP instead of an optimistic one.
+just after that draft's last pick (censored), so a player drafted in only half the
+drafts gets a late ADP instead of an optimistic one.
+
+A draft in which a player was **kept** says nothing about where they would have gone:
+nobody could draft them. It is left out of that player's average altogether (it is
+neither a pick nor a "went undrafted").
 
 ADP is computed separately per season and scoring bucket (``ppr``, ``half``, ``std``,
 ``-sf`` for superflex), from a different set of drafts than the ones the models are
-fitted or tested on (see :mod:`ontheclock.prediction.dataset`).
+fitted or tested on, and only from drafts held up to the month of the draft it is used
+for (see :class:`ontheclock.prediction.dataset.AdpBook`).
 """
 
 from __future__ import annotations
@@ -41,7 +46,8 @@ class AdpEntry(BaseModel):
     """Mean draft position, 12-team pick units (censored at the end of each draft)."""
     sd: float = Field(ge=0)
     drafted_share: float = Field(ge=0, le=1)
-    """Share of drafts in which the player was taken."""
+    """Share of the drafts where the player could be drafted (not kept) in which they
+    were taken."""
 
 
 class AdpTable(BaseModel):
@@ -70,6 +76,12 @@ class _Acc:
     total: float = 0.0
     total_sq: float = 0.0
     drafted: int = 0
+    kept: int = 0
+    """Drafts in which the player was a keeper (not part of their average)."""
+    end_seen: float = 0.0
+    """Sum of the censoring points of the drafts where the player was drafted or kept;
+    the drafts that left them undrafted are all the others."""
+    end_sq_seen: float = 0.0
 
 
 class AdpAccumulator:
@@ -92,19 +104,42 @@ class AdpAccumulator:
         self._n += 1
         self._sum_end += end
         self._sum_end_sq += end * end
+        kept = {pick.player_id for pick in draft.picks if pick.is_keeper}
         seen: set[str] = set()
         for pick in draft.picks:
-            if pick.is_keeper or pick.player_id in seen:
+            if pick.player_id in seen:
                 continue
             seen.add(pick.player_id)
             a = self._acc[pick.player_id]
+            a.end_seen += end
+            a.end_sq_seen += end * end
+            a.name = a.name or pick.name
+            a.position = a.position or pick.position
+            a.nfl_team = pick.nfl_team or a.nfl_team
+            if pick.player_id in kept:
+                a.kept += 1
+                continue
             value = pick.pick_no * scale
             a.total += value
             a.total_sq += value * value
             a.drafted += 1
-            a.name = a.name or pick.name
-            a.position = a.position or pick.position
-            a.nfl_team = pick.nfl_team or a.nfl_team
+
+    def absorb(self, other: AdpAccumulator) -> None:
+        """Add every draft ``other`` has seen (``other`` is left unchanged)."""
+        self._n += other._n
+        self._sum_end += other._sum_end
+        self._sum_end_sq += other._sum_end_sq
+        for player_id, b in other._acc.items():
+            a = self._acc[player_id]
+            a.total += b.total
+            a.total_sq += b.total_sq
+            a.drafted += b.drafted
+            a.kept += b.kept
+            a.end_seen += b.end_seen
+            a.end_sq_seen += b.end_sq_seen
+            a.name = a.name or b.name
+            a.position = a.position or b.position
+            a.nfl_team = b.nfl_team or a.nfl_team
 
     def table(self, *, min_share: float = 0.05) -> AdpTable:
         """Players taken in fewer than ``min_share`` of the drafts are left out (they
@@ -112,17 +147,18 @@ class AdpAccumulator:
         n = self._n
         if n == 0:
             return AdpTable(key=self.key, drafts=0, entries=())
-        # Each player's undrafted drafts count at that draft's end.
-        mean_end = self._sum_end / n
-        mean_end_sq = self._sum_end_sq / n
         entries: list[AdpEntry] = []
         for player_id, a in self._acc.items():
-            share = a.drafted / n
-            if share < min_share:
+            could = n - a.kept  # drafts in which the player could be drafted
+            if a.drafted == 0 or a.drafted / could < min_share:
                 continue
-            missing = n - a.drafted
-            mean = (a.total + missing * mean_end) / n
-            var = max((a.total_sq + missing * mean_end_sq) / n - mean * mean, 0.0)
+            share = a.drafted / could
+            # Each draft that left the player undrafted counts at its own end.
+            undrafted = could > a.drafted
+            late = max(self._sum_end - a.end_seen, 0.0) if undrafted else 0.0
+            late_sq = max(self._sum_end_sq - a.end_sq_seen, 0.0) if undrafted else 0.0
+            mean = (a.total + late) / could
+            var = max((a.total_sq + late_sq) / could - mean * mean, 0.0)
             entries.append(
                 AdpEntry(
                     player_id=player_id,

@@ -57,19 +57,41 @@ class ReplayStep:
     state: BatchState
     """State *before* the pick (do not modify; it is advanced after the step)."""
 
+    def advance(self, state: BatchState) -> None:
+        """Apply this pick to ``state``. A keeper is on the roster from the start (see
+        :func:`replay`), so its slot changes nothing."""
+        if not self.pick.is_keeper:
+            state.apply(self.team, self.chosen, group_of(self.pick.position))
+
+    def state_after(self) -> BatchState:
+        """A copy of the state with this pick applied."""
+        after = self.state.copy()
+        self.advance(after)
+        return after
+
 
 def replay(draft: CorpusDraft, universe: Universe, spec: DraftSpec) -> Iterator[ReplayStep]:
-    """Yield every pick of ``draft`` with the state before it, then apply it."""
+    """Yield every pick of ``draft`` with the state before it, then apply it.
+
+    Kept players are known before the first pick: nobody can draft them and their team
+    plans around them. So every keeper is off the board and on its team's roster from
+    the start, and the keeper's own slot is yielded (``chosen`` is -1) but changes
+    nothing."""
     state = BatchState(spec, universe.size)
-    for pick in draft.picks:
-        if pick.pick_no > spec.total_picks:
-            break
+    picks = [pick for pick in draft.picks if pick.pick_no <= spec.total_picks]
+    for pick in picks:
+        if pick.is_keeper:
+            state.seed_roster(
+                pick.team - 1, universe.index.get(pick.player_id, -1), group_of(pick.position)
+            )
+    for pick in picks:
         team = pick.team - 1
         chosen = universe.index.get(pick.player_id, -1)
         if chosen >= 0 and not state.available[0, chosen]:
-            chosen = -1  # drafted twice in the source data; treat as unknown
-        yield ReplayStep(pick=pick, team=team, chosen=chosen, state=state)
-        state.apply(team, chosen, group_of(pick.position))
+            chosen = -1  # kept, or drafted twice in the source data; treat as unknown
+        step = ReplayStep(pick=pick, team=team, chosen=chosen, state=state)
+        yield step
+        step.advance(state)
 
 
 @dataclass

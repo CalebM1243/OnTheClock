@@ -20,6 +20,7 @@ worse.
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -51,6 +52,18 @@ class DraftTotals:
     picks: int
     brier_sum: float
     brier_n: int
+
+
+@dataclass(frozen=True)
+class _Rng:
+    """Independent, reproducible random streams for one draft."""
+
+    seed: int
+    draft_hash: str
+
+    def for_(self, purpose: str) -> np.random.Generator:
+        digest = hashlib.sha256(f"{self.draft_hash}:{purpose}".encode()).digest()
+        return np.random.default_rng([abs(self.seed), int.from_bytes(digest[:8], "big")])
 
 
 @dataclass
@@ -150,9 +163,12 @@ def evaluate(
 ) -> dict[str, ModelScore]:
     """Score every model on the same held-out drafts."""
     config = config or EvalConfig()
-    rng = np.random.default_rng(config.seed)
     accs = {name: _Acc() for name in models}
     for draft, universe, spec in drafts:
+        # Randomness depends only on the seed, the draft and the model's name, so adding
+        # or removing a model never changes which team plays the user or another
+        # model's simulations.
+        rng = _Rng(config.seed, draft.draft_hash)
         before = {
             name: (acc.nll, acc.picks, acc.brier_sum, acc.brier_n) for name, acc in accs.items()
         }
@@ -174,11 +190,19 @@ def _evaluate_draft(
     universe: Universe,
     spec: DraftSpec,
     config: EvalConfig,
-    rng: np.random.Generator,
+    rng: _Rng,
 ) -> None:
-    user = int(rng.integers(spec.teams))
-    user_picks = [n for n in range(1, spec.total_picks + 1) if spec.order[n - 1] == user]
+    user = int(rng.for_("user").integers(spec.teams))
+    sim_rngs = {name: rng.for_(f"model:{name}") for name in models}
+    # Keeper slots are not decisions: the user's windows run between their real picks,
+    # and nobody picks at another team's keeper slot (the player is already off the
+    # board, see ``replay``).
     keeper_picks = {p.pick_no for p in draft.picks if p.is_keeper}
+    user_picks = [
+        n
+        for n in range(1, spec.total_picks + 1)
+        if spec.order[n - 1] == user and n not in keeper_picks
+    ]
     taken_at = {
         universe.index[p.player_id]: p.pick_no for p in draft.picks if p.player_id in universe.index
     }
@@ -225,18 +249,18 @@ def _evaluate_draft(
         if config.max_windows_per_draft is not None and windows >= config.max_windows_per_draft:
             continue
         nxt = next((n for n in user_picks if n > pick_no), None)
-        if nxt is None or nxt == pick_no + 1:
+        if nxt is None:
             continue
-        window = range(pick_no + 1, nxt)
-        if any(n in keeper_picks for n in window):
+        upcoming = [
+            (int(spec.order[n - 1]), n) for n in range(pick_no + 1, nxt) if n not in keeper_picks
+        ]
+        if not upcoming:
             continue
-        after = step.state.copy()
-        after.apply(step.team, step.chosen, int(universe.group[max(step.chosen, 0)]))
+        after = step.state_after()
         avail = np.flatnonzero(after.available[0])[: config.availability_top]
         if avail.size == 0:
             continue
         outcome = np.array([taken_at.get(int(j), 10**9) >= nxt for j in avail], dtype=float)
-        upcoming = [(int(spec.order[n - 1]), n) for n in window]
         windows += 1
         for name, model in models.items():
             result = simulate_availability(
@@ -245,7 +269,7 @@ def _evaluate_draft(
                 after,
                 upcoming,
                 runs=config.sim_runs,
-                rng=rng,
+                rng=sim_rngs[name],
                 log_posteriors=posteriors.get(name),
             )
             p = result.p_available[avail]
