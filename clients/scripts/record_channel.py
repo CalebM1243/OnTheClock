@@ -1,0 +1,48 @@
+"""Record what the backend's live channel really sends, for the client's contract tests.
+
+Run from ``backend/`` (it uses the backend's own test room: a two-team, three-round
+draft with a tiny model and made-up projections, so there is no network and no cost):
+
+    uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
+
+The players and numbers are made up by the backend's tests. The file is the server's
+JSON exactly as a client receives it, which is what the client's parser is tested on.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path.cwd()))
+
+from tests.unit.test_channel_advice import HELLO, Advised  # noqa: E402
+
+
+async def record() -> list[dict[str, object]]:
+    room = Advised()
+    try:
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("advice") and socket.of("availability"))
+        source = room.world.source("d1")
+        for pick_no in (1, 2):
+            source.send(source.pick(pick_no))
+            await socket.until(
+                lambda n=pick_no: len(socket.of("advice")) > n and len(socket.of("availability")) > n
+            )
+        return list(socket.sent)
+    finally:
+        await room.close()
+
+
+def main() -> None:
+    out = Path(sys.argv[1])
+    messages = asyncio.run(asyncio.wait_for(record(), 60))
+    out.write_text(json.dumps(messages, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"{len(messages)} messages -> {out}")
+
+
+if __name__ == "__main__":
+    main()

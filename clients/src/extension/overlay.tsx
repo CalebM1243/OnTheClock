@@ -1,0 +1,271 @@
+/**
+ * The overlay on a draft page: finds the draft in the page's address, puts the panel
+ * in a shadow root on top of the page, and keeps it fed through a port to the
+ * background worker.
+ *
+ * It reads one thing from the page (its address) and writes one element to it (the
+ * panel's host). It never touches the page's own elements, cookies or requests.
+ * Everything it depends on is passed in, so the tests run it without a browser
+ * extension around it.
+ */
+import { render } from "preact";
+
+import type { ChannelStatus } from "../core/channel";
+import { DraftStore } from "../core/state";
+import { LivePanel } from "../ui/LivePanel";
+import { PANEL_CSS } from "../ui/styles";
+import type { ToPage, ToWorker } from "./protocol";
+import { loadPanelMemory, rememberCollapsed, rememberSlot, type KeyValueStore } from "./settings";
+
+/** The draft a Sleeper page shows, from its address; null on any other page. */
+export function draftIdFromUrl(href: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.hostname !== "sleeper.com" && url.hostname !== "sleeper.app") return null;
+  const match = /^\/draft\/nfl\/(\d{1,25})(?:\/|$)/.exec(url.pathname);
+  return match?.[1] ?? null;
+}
+
+/** The part of a `chrome.runtime.Port` that is used. */
+export interface WorkerPort {
+  postMessage(message: ToWorker): void;
+  disconnect(): void;
+  onMessage(listener: (message: unknown) => void): void;
+  onDisconnect(listener: () => void): void;
+}
+
+export interface OverlayDeps {
+  readonly document: Document;
+  readonly href: () => string;
+  /** Opens a port to the worker. Throws when the extension has been reloaded or
+   * removed under this page ("context invalidated"). */
+  readonly connect: () => WorkerPort;
+  readonly storage: KeyValueStore;
+  readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly clearInterval: (handle: unknown) => void;
+  readonly setTimeout: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout: (handle: unknown) => void;
+}
+
+export const HOST_ID = "ontheclock-overlay";
+const URL_CHECK_MS = 1_000;
+const PING_MS = 20_000;
+const RECONNECT_START_MS = 1_000;
+const RECONNECT_MAX_MS = 30_000;
+/** Tries to reach the worker in a row before the panel says it is offline. */
+export const MAX_PORT_FAILURES = 10;
+
+const HOST_CSS_OPEN =
+  "all: initial; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid #2a323d; box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
+const HOST_CSS_FOLDED =
+  "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
+
+export class Overlay {
+  private readonly store = new DraftStore();
+  private draftId: string | null = null;
+  private slot: number | null = null;
+  private collapsed = false;
+  private host: HTMLElement | null = null;
+  private root: ShadowRoot | null = null;
+  private port: WorkerPort | null = null;
+  private urlTimer: unknown = null;
+  private pingTimer: unknown = null;
+  private reconnectTimer: unknown = null;
+  private portFailures = 0;
+  /** Counts mounts, so a slow storage read for an earlier page is dropped. */
+  private generation = 0;
+  private dead = false;
+
+  constructor(private readonly deps: OverlayDeps) {}
+
+  /** Begin watching the page's address. Sleeper is a single-page app: the address
+   * changes without the page loading again, so it is looked at once a second. */
+  start(): void {
+    if (this.urlTimer !== null || this.dead) return;
+    this.urlTimer = this.deps.setInterval(() => this.sync(), URL_CHECK_MS);
+    this.sync();
+  }
+
+  /** Remove everything and stop for good. */
+  stop(): void {
+    this.dead = true;
+    if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
+    this.urlTimer = null;
+    this.unmount();
+  }
+
+  get mounted(): boolean {
+    return this.host !== null;
+  }
+
+  sync(): void {
+    if (this.dead) return;
+    const draftId = draftIdFromUrl(this.deps.href());
+    if (draftId === this.draftId) {
+      // Some pages rebuild their <body>; put the panel back if it was dropped.
+      if (this.host !== null && !this.host.isConnected)
+        this.deps.document.documentElement.append(this.host);
+      return;
+    }
+    this.unmount();
+    if (draftId !== null) void this.mount(draftId);
+  }
+
+  private async mount(draftId: string): Promise<void> {
+    this.draftId = draftId;
+    this.generation += 1;
+    const generation = this.generation;
+    let slot: number | null = null;
+    let collapsed = false;
+    try {
+      const memory = await loadPanelMemory(this.deps.storage);
+      slot = memory.slots[draftId] ?? null;
+      collapsed = memory.collapsed;
+    } catch {
+      // Nothing remembered: the person is asked for their team again.
+    }
+    if (this.dead || this.generation !== generation) return;
+    this.slot = slot;
+    this.collapsed = collapsed;
+    const host = this.deps.document.createElement("div");
+    host.id = HOST_ID;
+    this.host = host;
+    this.root = host.attachShadow({ mode: "open" });
+    this.deps.document.documentElement.append(host);
+    this.draw();
+    this.openPort();
+  }
+
+  private unmount(): void {
+    this.generation += 1;
+    this.draftId = null;
+    this.closePort();
+    if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.portFailures = 0;
+    if (this.root !== null) render(null, this.root);
+    this.host?.remove();
+    this.host = null;
+    this.root = null;
+    this.store.dispatch({ kind: "reset" });
+  }
+
+  private draw(): void {
+    if (this.root === null || this.host === null) return;
+    this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
+    render(
+      <>
+        <style>{PANEL_CSS}</style>
+        <LivePanel
+          store={this.store}
+          slot={this.slot}
+          collapsed={this.collapsed}
+          onChooseSlot={(slot) => this.chooseSlot(slot)}
+          onRetry={() => this.retry()}
+          onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+          onOpenSettings={() => this.say({ kind: "openSettings" })}
+        />
+      </>,
+      this.root,
+    );
+  }
+
+  private chooseSlot(slot: number): void {
+    if (this.draftId === null || slot === this.slot) return;
+    this.slot = slot;
+    void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
+    // The predictions and advice held are another team's.
+    this.store.dispatch({ kind: "reset" });
+    this.draw();
+    this.say({ kind: "watch", draftId: this.draftId, slot });
+  }
+
+  private setCollapsed(collapsed: boolean): void {
+    this.collapsed = collapsed;
+    void rememberCollapsed(this.deps.storage, collapsed).catch(() => undefined);
+    this.draw();
+  }
+
+  private retry(): void {
+    if (this.port === null) {
+      this.portFailures = 0;
+      this.openPort();
+    } else {
+      this.say({ kind: "retry" });
+    }
+  }
+
+  private say(message: ToWorker): void {
+    try {
+      this.port?.postMessage(message);
+    } catch {
+      this.portLost();
+    }
+  }
+
+  private status(status: ChannelStatus): void {
+    this.store.dispatch({ kind: "status", status });
+  }
+
+  private openPort(): void {
+    if (this.draftId === null || this.dead) return;
+    let port: WorkerPort;
+    try {
+      port = this.deps.connect();
+    } catch {
+      // The extension was reloaded or removed under this page. The old content
+      // script can never reach the new worker; the page has to be loaded again.
+      this.status({ phase: "stopped", reason: "reload", detail: "" });
+      return;
+    }
+    this.port = port;
+    port.onMessage((raw) => {
+      if (this.port !== port) return;
+      const message = raw as ToPage | null;
+      if (typeof message !== "object" || message === null) return;
+      this.portFailures = 0;
+      if (message.kind === "status") this.status(message.status);
+      else if (message.kind === "message")
+        this.store.dispatch({ kind: "message", message: message.message });
+    });
+    port.onDisconnect(() => {
+      if (this.port === port) this.portLost();
+    });
+    this.pingTimer = this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
+    this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+  }
+
+  private closePort(): void {
+    if (this.pingTimer !== null) this.deps.clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    const port = this.port;
+    this.port = null;
+    try {
+      port?.disconnect();
+    } catch {
+      // Already gone.
+    }
+  }
+
+  /** The worker went away (the browser stops idle workers; an update restarts
+   * them). Connect again, a little later each time, and not for ever. */
+  private portLost(): void {
+    this.closePort();
+    if (this.draftId === null || this.dead || this.reconnectTimer !== null) return;
+    this.portFailures += 1;
+    if (this.portFailures > MAX_PORT_FAILURES) {
+      this.status({ phase: "stopped", reason: "gaveUp", detail: "" });
+      return;
+    }
+    const wait = Math.min(RECONNECT_MAX_MS, RECONNECT_START_MS * 2 ** (this.portFailures - 1));
+    this.status({ phase: "waiting", attempt: this.portFailures, retryInMs: wait, why: "" });
+    this.reconnectTimer = this.deps.setTimeout(() => {
+      this.reconnectTimer = null;
+      this.openPort();
+    }, wait);
+  }
+}

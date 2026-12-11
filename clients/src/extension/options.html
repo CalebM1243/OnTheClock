@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>OnTheClock settings</title>
+        <style>
+            html {
+                background: #0f1318;
+                color: #eef1f5;
+                font:
+                    15px/1.5 Inter,
+                    system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    sans-serif;
+            }
+            body {
+                margin: 0 auto;
+                max-width: 520px;
+                padding: 48px 24px;
+            }
+            h1 {
+                font-size: 24px;
+                margin: 0 0 6px;
+                display: flex;
+                gap: 10px;
+                align-items: center;
+            }
+            h1 svg {
+                color: #ffb224;
+            }
+            p {
+                color: #a7b1bf;
+                margin: 0 0 24px;
+            }
+            form {
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+            }
+            label {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                font-weight: 600;
+                font-size: 14px;
+            }
+            label small {
+                font-weight: 400;
+                color: #a7b1bf;
+            }
+            input {
+                height: 42px;
+                border-radius: 10px;
+                border: 1px solid #2a323d;
+                background: #171c23;
+                color: #eef1f5;
+                padding: 0 12px;
+                font: inherit;
+            }
+            input:focus-visible,
+            button:focus-visible {
+                outline: 2px solid #8ab8ff;
+                outline-offset: 2px;
+            }
+            .row {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            button {
+                height: 42px;
+                padding: 0 18px;
+                border-radius: 10px;
+                border: 1px solid #2a323d;
+                background: #1b212a;
+                color: #eef1f5;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            button[type="submit"] {
+                background: #eef1f5;
+                color: #14181f;
+                border-color: #eef1f5;
+            }
+            button:disabled {
+                opacity: 0.6;
+                cursor: default;
+            }
+            #result {
+                min-height: 24px;
+                font-size: 14px;
+                color: #a7b1bf;
+                overflow-wrap: anywhere;
+            }
+            #result[data-kind="good"] {
+                color: #5fe3b5;
+            }
+            #result[data-kind="bad"] {
+                color: #ff8a5c;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>
+            <svg
+                width="26"
+                height="26"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                aria-hidden="true"
+            >
+                <circle cx="12" cy="13" r="8" />
+                <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+            </svg>
+            OnTheClock
+        </h1>
+        <p>
+            Where the extension gets its predictions and advice. Both values stay on this computer.
+        </p>
+        <form id="form" novalidate>
+            <label>
+                Server address
+                <input
+                    id="serverUrl"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="https://your-server.example"
+                    required
+                />
+                <small
+                    >The OnTheClock server. Use http://127.0.0.1:8000 for one running on this
+                    computer.</small
+                >
+            </label>
+            <label>
+                Access token
+                <input id="token" type="password" autocomplete="off" spellcheck="false" />
+                <small>The server's API token. Leave empty for a local server without one.</small>
+            </label>
+            <div class="row">
+                <button type="submit" id="save">Save</button>
+                <button type="button" id="test">Test connection</button>
+            </div>
+            <div id="result" role="status" aria-live="polite"></div>
+        </form>
+        <script type="module" src="./options.ts"></script>
+    </body>
+</html>

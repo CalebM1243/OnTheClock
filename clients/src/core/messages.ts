@@ -1,0 +1,342 @@
+/**
+ * What the live channel sends (`WS /api/v1/sleeper/drafts/{id}/channel`), and the one
+ * message a client sends: the hello. The bodies are the REST bodies of `/live`,
+ * `/availability` and `/advice`, typed in `api.gen.ts`.
+ *
+ * Everything that arrives is checked before the rest of the client sees it. The
+ * check is of shape, not of meaning: enough that the code which reads a message
+ * can't trip over a missing list or a string where an object should be.
+ */
+import type { AvailabilityReport, LiveDraft, ServedAdvice } from "./api.gen";
+
+export interface Hello {
+  readonly token?: string;
+  /** The team to predict for (its column on the board). Without it: the board only. */
+  readonly slot?: number;
+  /** Players per availability report. */
+  readonly top?: number;
+  /** Ask for pick advice as well (needs `slot`). */
+  readonly advice?: boolean;
+  readonly adviceTop?: number;
+}
+
+export type LiveMessage = LiveDraft & { readonly type: "live" };
+export interface AvailabilityMessage {
+  readonly type: "availability";
+  readonly report: AvailabilityReport;
+}
+export interface UnavailableMessage {
+  readonly type: "unavailable";
+  readonly detail: string;
+}
+export type AdviceMessage = ServedAdvice & { readonly type: "advice" };
+export interface AdviceUnavailableMessage {
+  readonly type: "adviceUnavailable";
+  readonly detail: string;
+}
+
+export type ChannelMessage =
+  LiveMessage | AvailabilityMessage | UnavailableMessage | AdviceMessage | AdviceUnavailableMessage;
+
+export type ParseResult =
+  | { readonly ok: true; readonly message: ChannelMessage }
+  /** A `type` this client does not know: a newer server. Ignored, not an error. */
+  | { readonly ok: false; readonly unknownType: string }
+  | { readonly ok: false; readonly unknownType?: undefined; readonly problem: string };
+
+/** The largest message read. A 16-team, 22-round board with every pick is well under
+ * 1 MB; anything far past that is not ours. */
+export const MAX_MESSAGE_CHARS = 8_000_000;
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function need(problems: string[], ok: boolean, what: string): boolean {
+  if (!ok) problems.push(what);
+  return ok;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNullOr(value: unknown, check: (value: unknown) => boolean): boolean {
+  return value === null || check(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function each(
+  problems: string[],
+  value: unknown,
+  what: string,
+  check: (item: Json, where: string) => void,
+): void {
+  if (!need(problems, Array.isArray(value), `${what} is not a list`)) return;
+  (value as unknown[]).forEach((item, index) => {
+    const where = `${what}[${index}]`;
+    if (need(problems, isObject(item), `${where} is not an object`)) check(item as Json, where);
+  });
+}
+
+function checkPlayerRef(problems: string[], value: unknown, where: string): void {
+  if (!need(problems, isObject(value), `${where} is not an object`)) return;
+  const player = value as Json;
+  need(problems, isText(player.name), `${where}.name`);
+  need(problems, isText(player.playerKey), `${where}.playerKey`);
+  need(problems, isNullOr(player.position, isText), `${where}.position`);
+  need(problems, isNullOr(player.nflTeam, isText), `${where}.nflTeam`);
+}
+
+function checkSnapshot(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "snapshot is not an object")) return;
+  const snapshot = value as Json;
+  need(problems, isCount(snapshot.version), "snapshot.version");
+  need(problems, isText(snapshot.status), "snapshot.status");
+  need(problems, typeof snapshot.stale === "boolean", "snapshot.stale");
+  need(problems, isCount(snapshot.picksMade), "snapshot.picksMade");
+  need(problems, isNullOr(snapshot.picksLeft, isCount), "snapshot.picksLeft");
+  const context = snapshot.context;
+  if (need(problems, isObject(context), "snapshot.context is not an object")) {
+    const c = context as Json;
+    need(problems, isText(c.draftId), "context.draftId");
+    need(problems, isText(c.season), "context.season");
+    need(problems, isObject(c.slotToManagerId), "context.slotToManagerId");
+    if (isObject(c.slotToManagerId)) {
+      need(
+        problems,
+        Object.values(c.slotToManagerId).every(isText),
+        "context.slotToManagerId values",
+      );
+    }
+    if (need(problems, isObject(c.settings), "context.settings is not an object")) {
+      const s = c.settings as Json;
+      need(problems, isText(s.draftType), "settings.draftType");
+      need(problems, isCount(s.teams) && s.teams >= 1, "settings.teams");
+      need(problems, isCount(s.rounds), "settings.rounds");
+      need(problems, isNullOr(s.pickTimerSeconds, isNumber), "settings.pickTimerSeconds");
+    }
+    if (need(problems, isObject(c.roster), "context.roster is not an object")) {
+      need(problems, isObject((c.roster as Json).slots), "roster.slots");
+    }
+    each(problems, c.managers, "context.managers", (manager, where) => {
+      need(problems, isText(manager.platformId), `${where}.platformId`);
+      need(problems, isNullOr(manager.displayName, isText), `${where}.displayName`);
+      need(problems, isNullOr(manager.teamName, isText), `${where}.teamName`);
+      need(problems, isNullOr(manager.draftSlot, isCount), `${where}.draftSlot`);
+    });
+  }
+  each(problems, snapshot.picks, "snapshot.picks", (pick, where) => {
+    need(problems, isCount(pick.pickNo), `${where}.pickNo`);
+    need(problems, isCount(pick.round), `${where}.round`);
+    need(problems, isCount(pick.draftSlot), `${where}.draftSlot`);
+    need(problems, isText(pick.observedAt), `${where}.observedAt`);
+    need(problems, typeof pick.isKeeper === "boolean", `${where}.isKeeper`);
+    if (need(problems, isObject(pick.manager), `${where}.manager is not an object`)) {
+      need(problems, isText((pick.manager as Json).platformId), `${where}.manager.platformId`);
+    }
+    checkPlayerRef(problems, pick.player, `${where}.player`);
+  });
+  each(problems, snapshot.teams, "snapshot.teams", (team, where) => {
+    need(problems, isText(team.managerId), `${where}.managerId`);
+    need(problems, isObject(team.openSlots), `${where}.openSlots`);
+    need(problems, isObject(team.positionCounts), `${where}.positionCounts`);
+    need(problems, isCount(team.rosterSpotsLeft), `${where}.rosterSpotsLeft`);
+    each(problems, team.entries, `${where}.entries`, (entry, at) => {
+      checkPlayerRef(problems, entry.player, `${at}.player`);
+      need(problems, isNullOr(entry.pickNo, isCount), `${at}.pickNo`);
+    });
+  });
+  each(problems, snapshot.turns, "snapshot.turns", (turn, where) => {
+    need(problems, isText(turn.managerId), `${where}.managerId`);
+    need(problems, isNullOr(turn.nextPickNo, isCount), `${where}.nextPickNo`);
+    need(problems, isNullOr(turn.picksBefore, isCount), `${where}.picksBefore`);
+  });
+  if (snapshot.onTheClock !== null) {
+    if (need(problems, isObject(snapshot.onTheClock), "snapshot.onTheClock is not an object")) {
+      const up = snapshot.onTheClock as Json;
+      need(problems, isCount(up.pickNo), "onTheClock.pickNo");
+      need(problems, isCount(up.round), "onTheClock.round");
+      need(problems, isCount(up.roundPick), "onTheClock.roundPick");
+      need(problems, isCount(up.slot), "onTheClock.slot");
+      need(problems, isText(up.managerId), "onTheClock.managerId");
+    }
+  }
+}
+
+function isChance(value: unknown): boolean {
+  return isNumber(value) && value >= 0 && value <= 1;
+}
+
+function checkReport(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "report is not an object")) return;
+  const report = value as Json;
+  need(problems, isCount(report.engineVersion), "report.engineVersion");
+  need(problems, isText(report.managerId), "report.managerId");
+  need(problems, typeof report.onTheClock === "boolean", "report.onTheClock");
+  need(problems, isNullOr(report.nextPickNo, isCount), "report.nextPickNo");
+  need(problems, isNullOr(report.followingPickNo, isCount), "report.followingPickNo");
+  need(problems, isCount(report.picksBeforeNext), "report.picksBeforeNext");
+  each(problems, report.players, "report.players", (player, where) => {
+    need(problems, isText(player.playerId), `${where}.playerId`);
+    need(problems, isText(player.name), `${where}.name`);
+    need(problems, isNullOr(player.position, isText), `${where}.position`);
+    need(problems, isNumber(player.adp), `${where}.adp`);
+    need(problems, isChance(player.pNext), `${where}.pNext`);
+    need(problems, isNullOr(player.pFollowing, isChance), `${where}.pFollowing`);
+  });
+  each(problems, report.opponents, "report.opponents", (opponent, where) => {
+    need(problems, isText(opponent.managerId), `${where}.managerId`);
+    need(problems, isCount(opponent.picksBeforeNext), `${where}.picksBeforeNext`);
+    need(problems, isNullOr(opponent.autopickProbability, isChance), `${where}.autopick`);
+  });
+  each(problems, report.currentPickLikely, "report.currentPickLikely", (likely, where) => {
+    need(problems, isText(likely.playerId), `${where}.playerId`);
+    need(problems, isText(likely.name), `${where}.name`);
+    need(problems, isNullOr(likely.position, isText), `${where}.position`);
+    need(problems, isChance(likely.probability), `${where}.probability`);
+  });
+  if (report.history !== null && report.history !== undefined) {
+    if (need(problems, isObject(report.history), "report.history is not an object")) {
+      const notes = (report.history as Json).notes;
+      need(problems, Array.isArray(notes) && notes.every(isText), "report.history.notes");
+    }
+  }
+}
+
+function checkAdvice(problems: string[], message: Json): void {
+  need(problems, isNullOr(message.noOddsBecause, isText), "noOddsBecause");
+  if (message.research !== null && message.research !== undefined) {
+    if (need(problems, isObject(message.research), "research is not an object")) {
+      const research = message.research as Json;
+      need(problems, typeof research.used === "boolean", "research.used");
+      need(problems, isNullOr(research.reason, isText), "research.reason");
+    }
+  }
+  if (need(problems, isObject(message.projections), "projections is not an object")) {
+    const projections = message.projections as Json;
+    need(problems, isNullOr(projections.season, isText), "projections.season");
+    need(problems, isNullOr(projections.source, isText), "projections.source");
+  }
+  if (!need(problems, isObject(message.advice), "advice is not an object")) return;
+  const draft = message.advice as Json;
+  need(problems, isCount(draft.engineVersion), "advice.engineVersion");
+  need(problems, isText(draft.managerId), "advice.managerId");
+  need(problems, typeof draft.onTheClock === "boolean", "advice.onTheClock");
+  need(problems, isNullOr(draft.pickNo, isCount), "advice.pickNo");
+  need(problems, isNullOr(draft.followingPickNo, isCount), "advice.followingPickNo");
+  if (!need(problems, isObject(draft.advice), "advice.advice is not an object")) return;
+  const advice = draft.advice as Json;
+  need(problems, typeof advice.lookedAhead === "boolean", "advice.lookedAhead");
+  need(problems, isNullOr(advice.whyNotAhead, isText), "advice.whyNotAhead");
+  need(
+    problems,
+    Array.isArray(advice.openSlots) && advice.openSlots.every(isText),
+    "advice.openSlots",
+  );
+  each(problems, advice.options, "advice.options", (option, where) => {
+    need(problems, isText(option.playerId), `${where}.playerId`);
+    need(problems, isText(option.name), `${where}.name`);
+    need(problems, isNullOr(option.position, isText), `${where}.position`);
+    need(problems, isNumber(option.points), `${where}.points`);
+    need(problems, isNumber(option.teamValue), `${where}.teamValue`);
+    need(problems, isNumber(option.score), `${where}.score`);
+    need(problems, isText(option.role), `${where}.role`);
+    need(problems, isNullOr(option.slot, isText), `${where}.slot`);
+    need(problems, isNullOr(option.depth, isCount), `${where}.depth`);
+    need(problems, isNullOr(option.replaces, isText), `${where}.replaces`);
+    need(problems, isChance(option.pHere), `${where}.pHere`);
+    need(problems, isNullOr(option.stays, isChance), `${where}.stays`);
+    need(problems, isNullOr(option.nextBest, isNumber), `${where}.nextBest`);
+    need(problems, isNullOr(option.behindBest, isNumber), `${where}.behindBest`);
+    need(problems, isNullOr(option.pTop, isChance), `${where}.pTop`);
+    need(problems, isNullOr(option.value, isNumber), `${where}.value`);
+  });
+}
+
+/** Read one message off the channel. Never throws. */
+export function parseMessage(text: unknown): ParseResult {
+  if (typeof text !== "string") return { ok: false, problem: "not a text message" };
+  if (text.length > MAX_MESSAGE_CHARS) return { ok: false, problem: "message too large" };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, problem: "not JSON" };
+  }
+  if (!isObject(value)) return { ok: false, problem: "not an object" };
+  const type = value.type;
+  if (typeof type !== "string") return { ok: false, problem: "no type" };
+  const problems: string[] = [];
+  switch (type) {
+    case "live":
+      need(
+        problems,
+        value.feed === "following" || value.feed === "finished" || value.feed === "stopped",
+        "feed",
+      );
+      need(problems, isNullOr(value.feedError, isText), "feedError");
+      checkSnapshot(problems, value.snapshot);
+      break;
+    case "availability":
+      checkReport(problems, value.report);
+      break;
+    case "advice":
+      checkAdvice(problems, value);
+      break;
+    case "unavailable":
+    case "adviceUnavailable":
+      need(problems, isText(value.detail), "detail");
+      break;
+    default:
+      return { ok: false, unknownType: type.slice(0, 40) };
+  }
+  if (problems.length > 0) {
+    const shown = problems.slice(0, 3).join("; ");
+    const more = problems.length > 3 ? ` (+${problems.length - 3} more)` : "";
+    return { ok: false, problem: `bad ${type} message: ${shown}${more}` };
+  }
+  return { ok: true, message: value as unknown as ChannelMessage };
+}
+
+/** The hello as the server wants it. Throws on values the server would refuse, so a
+ * mistake shows up where it is made and not as a closed socket. */
+export function encodeHello(hello: Hello): string {
+  const out: Record<string, unknown> = {};
+  if (hello.token !== undefined && hello.token !== "") out.token = hello.token;
+  if (hello.slot !== undefined) {
+    if (!Number.isInteger(hello.slot) || hello.slot < 1 || hello.slot > 64) {
+      throw new RangeError("slot must be a whole number from 1 to 64");
+    }
+    out.slot = hello.slot;
+  }
+  if (hello.top !== undefined) {
+    if (!Number.isInteger(hello.top) || hello.top < 1 || hello.top > 1000) {
+      throw new RangeError("top must be a whole number from 1 to 1000");
+    }
+    out.top = hello.top;
+  }
+  if (hello.advice) {
+    if (hello.slot === undefined) throw new RangeError("advice needs a slot");
+    out.advice = true;
+    if (hello.adviceTop !== undefined) {
+      if (!Number.isInteger(hello.adviceTop) || hello.adviceTop < 1 || hello.adviceTop > 200) {
+        throw new RangeError("adviceTop must be a whole number from 1 to 200");
+      }
+      out.adviceTop = hello.adviceTop;
+    }
+  }
+  const text = JSON.stringify(out);
+  // The Docker image's web server refuses messages over 4 KB (close code 1009).
+  if (text.length > 2000) throw new RangeError("hello too large (is the token right?)");
+  return text;
+}

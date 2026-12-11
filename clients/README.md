@@ -1,0 +1,128 @@
+# OnTheClock clients
+
+The browser extension that puts the OnTheClock panel on a Sleeper draft page, and the
+start of the web dashboard. TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
+See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) ("Clients") for how it fits with
+the backend.
+
+The panel shows, for your team in a live draft:
+
+- **Advice**: the best pick now with plain-word reasons, the other options with how far
+  behind they are, and the chance each one is still there at your next pick.
+- **Who lasts**: every player's chance to still be on the board at your next pick and
+  the one after.
+- **Opponents**: who picks before your next turn, what they have drafted, who is likely
+  on autopick, and the likeliest picks of the team on the clock.
+
+## Setup
+
+Node 22 or newer.
+
+```bash
+cd clients
+npm ci
+```
+
+## Everyday commands
+
+| Task                                    | Command                                                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| The panel in a browser, on made-up data | `npm run dev`, then open http://127.0.0.1:5173                                               |
+| Tests                                   | `npm test`                                                                                   |
+| Tests with coverage (what CI runs)      | `npm run test:coverage`                                                                      |
+| Type-check                              | `npm run typecheck`                                                                          |
+| Lint                                    | `npm run lint`                                                                               |
+| Format                                  | `npm run format`                                                                             |
+| Build the extension and the demo page   | `npm run build`                                                                              |
+| The built extension in a real Chromium  | `npm run build:extension && npm run test:e2e` (once: `npx playwright-core install chromium`) |
+
+The demo page needs no server: it feeds the real panel a made-up 12-team draft. Its
+links switch between the panel's states (on the clock, waiting, choosing a team,
+connecting, offline), and "Make the next pick" moves the draft along. The player names
+are real; every number is invented.
+
+## Trying the extension
+
+1. `npm run build:extension`
+2. In Chrome open `chrome://extensions`, switch on "Developer mode", choose "Load
+   unpacked" and pick `clients/dist/extension`.
+3. Start the backend (`backend/README.md`): for advice it needs
+   `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper`, for predictions a models folder.
+4. Click the extension's icon to open its settings. Enter the server's address
+   (`http://127.0.0.1:8000` for a local one) and its API token, if it has one. Save.
+5. Open a Sleeper draft (a mock draft works): `https://sleeper.com/draft/nfl/<id>`. The
+   panel appears on the right; choose your team in it.
+
+The extension asks the browser for two things: to run on `sleeper.com`, and to reach
+the server address you save (asked when you save it). It reads the draft's id from the
+page's address and nothing else from the page.
+
+## How it is put together
+
+```
+api/openapi.json     the backend's description of its JSON (written by scripts/dump_openapi.py)
+src/core/            no browser, no framework: everything here is plain functions and classes
+  api.gen.ts         types generated from api/openapi.json (npm run gen:api)
+  messages.ts        the live channel's messages; every incoming one is checked here
+  channel.ts         the websocket client: hello, reconnects with back-off, gives up after a limit
+  state.ts           the last board, predictions and advice, folded from messages
+  view.ts            state -> what the panel shows (every word and number is decided here)
+  format.ts          pick labels, percentages, names
+src/ui/              the panel (Preact) and its stylesheet; renders a view, decides nothing
+src/extension/       Manifest V3 extension
+  background.ts      service worker: holds the server address, the token and the websocket
+  relay.ts           ...its logic, without chrome
+  content.ts         content script on sleeper.com
+  overlay.tsx        ...its logic: finds the draft in the address, mounts the panel in a shadow root
+  options.*          the settings page
+src/demo/            the demo page and the made-up draft (also the tests' fixture)
+tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
+tests/e2e/           the built extension in Chromium, with a stand-in page and server
+```
+
+Things that are deliberate:
+
+- **The page is not trusted, and neither is the server's text.** Team and player names
+  are other people's words. They are rendered as text only (lint forbids `innerHTML`
+  and friends), and nothing from the server is used as a link.
+- **The token stays in the background worker.** The content script, which runs in the
+  draft page, asks the worker for a draft by id and is sent only what the panel shows.
+  The worker checks every message a page sends it and serves a bounded number of pages.
+- **Nothing waits or retries without an end.** A socket that does not open is dropped
+  after 10 seconds; reconnects back off (1, 2, 4 ... 30 seconds, a minute when the
+  server says it is full) and stop after 12 failed tries in a row, with a "Try again"
+  button; a server that answers and hangs up straight away counts as failing. The
+  content script reconnects to a restarted worker the same way.
+- **The panel can't be restyled by the page** (shadow root, `all: initial`), and adds
+  one element to it.
+
+## The contract with the backend
+
+The clients' types are generated from the backend's OpenAPI document, and the tests
+check recorded server messages against it, with every property present. When a
+response shape changes in `backend/`:
+
+```bash
+cd backend
+uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json
+uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
+cd ../clients
+npm run gen:api
+npm run typecheck && npm test
+```
+
+CI does the same on every pull request that touches `backend/` or `clients/` and fails
+if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shape shows
+up as a type error here instead of as a broken panel during a draft. It also records
+the channel afresh and runs the contract tests on that recording.
+
+## Not built yet
+
+- The dashboard as a page of its own (the panel and all its logic are shared; the demo
+  page is its starting point). The backend will serve it from its own origin.
+- ESPN.
+- Finding the person's team by itself (today: a picker, remembered per draft).
+- Research evidence per player, every opponent's likely picks, and NFL teams on
+  options: the backend does not send these yet. The panel shows them as they arrive.
+- A try against real Sleeper with a real server. The browser test uses a stand-in
+  page and a stand-in server; nobody has yet watched the panel through a real draft.

@@ -1,0 +1,591 @@
+/**
+ * The OnTheClock panel: one component for the in-page overlay and the dashboard.
+ * It renders a `PanelView` and nothing else; all wording and numbers are decided in
+ * `core/view.ts`.
+ *
+ * Names in it come from other people. Everything is rendered as text nodes (JSX
+ * children), never as HTML, and no value from the server is used as a URL.
+ */
+import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
+
+import { clockText, percent, points } from "../core/format";
+import type {
+  AdviceView,
+  ClockView,
+  OddsView,
+  OpponentRow,
+  OpponentsView,
+  OptionRow,
+  PanelView,
+} from "../core/view";
+
+export type TabId = "advice" | "odds" | "opponents";
+
+export interface PanelProps {
+  readonly view: PanelView;
+  readonly onChooseSlot: (slot: number) => void;
+  readonly onRetry: () => void;
+  readonly onCollapse?: () => void;
+  readonly onOpenSettings?: () => void;
+  readonly initialTab?: TabId;
+}
+
+/** How many rows a list shows before "Show more". */
+const FIRST_ROWS = 12;
+const MORE_ROWS = 25;
+
+export function Logo({ size = 22 }: { readonly size?: number }): JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+    </svg>
+  );
+}
+
+function Pos({ position, big }: { readonly position: string | null; readonly big?: boolean }) {
+  return (
+    <span class="otc-pos" data-pos={position ?? ""} data-size={big ? "big" : "small"}>
+      {position ?? "?"}
+    </span>
+  );
+}
+
+export function chanceLevel(chance: number): "low" | "mid" | "high" {
+  if (chance < 0.25) return "low";
+  return chance < 0.6 ? "mid" : "high";
+}
+
+function Chance({ chance, label }: { readonly chance: number | null; readonly label: string }) {
+  if (chance === null) {
+    return (
+      <span class="otc-dash" aria-label={`${label}: unknown`}>
+        –
+      </span>
+    );
+  }
+  const width = `${Math.round(Math.min(1, Math.max(0, chance)) * 100)}%`;
+  return (
+    <span
+      class="otc-chance"
+      data-level={chanceLevel(chance)}
+      aria-label={`${label}: ${percent(chance)}`}
+    >
+      <span class="otc-bar" aria-hidden="true">
+        <i style={{ width }} />
+      </span>
+      <b class="num" aria-hidden="true">
+        {percent(chance)}
+      </b>
+    </span>
+  );
+}
+
+function Player(props: {
+  readonly name: string;
+  readonly position: string | null;
+  readonly sub?: string | null;
+}) {
+  return (
+    <span class="otc-player">
+      <Pos position={props.position} />
+      <span class="otc-player-text">
+        <span class="otc-player-name" title={props.name}>
+          {props.name}
+        </span>
+        {props.sub ? <span class="otc-player-sub">{props.sub}</span> : null}
+      </span>
+    </span>
+  );
+}
+
+function Empty(props: { readonly busy?: boolean; readonly children: ComponentChildren }) {
+  return (
+    <div class="otc-empty" role="status">
+      {props.busy ? <div class="otc-spinner" aria-hidden="true" /> : null}
+      <div>{props.children}</div>
+    </div>
+  );
+}
+
+function Notes({ notes }: { readonly notes: readonly string[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <div class="otc-notes">
+      {notes.map((note) => (
+        <span key={note}>{note}</span>
+      ))}
+    </div>
+  );
+}
+
+function useShown(total: number): [number, JSX.Element | null] {
+  const [shown, setShown] = useState(FIRST_ROWS);
+  const more =
+    total > shown ? (
+      <button type="button" class="otc-btn otc-more" onClick={() => setShown(shown + MORE_ROWS)}>
+        Show more
+      </button>
+    ) : null;
+  return [shown, more];
+}
+
+function Clock({ clock }: { readonly clock: ClockView }) {
+  const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
+  return (
+    <section class="otc-clock" data-mode={clock.mode} aria-label="Draft clock">
+      <div class="otc-clock-text">
+        <span class="otc-clock-head display" role="status">
+          {clock.headline}
+        </span>
+        {clock.sub ? <span class="otc-clock-sub">{clock.sub}</span> : null}
+      </div>
+      {clock.secondsLeft === null ? null : (
+        <span
+          class="otc-clock-time display num"
+          data-low={low ? "true" : "false"}
+          title="Estimated from when the last pick was seen"
+          aria-label={`About ${clock.secondsLeft} seconds left`}
+        >
+          {clockText(clock.secondsLeft)}
+        </span>
+      )}
+    </section>
+  );
+}
+
+function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label: string | null }) {
+  const [shown, more] = useShown(props.rows.length);
+  if (props.rows.length === 0) return null;
+  const label = props.label;
+  return (
+    <>
+      <div
+        class="otc-table"
+        data-cols={label === null ? "options-plain" : "options"}
+        role="table"
+        aria-label="Other options"
+      >
+        <div class="otc-row-head otc-label" role="row">
+          <span role="columnheader" aria-label="Rank" />
+          <span role="columnheader">Other options</span>
+          <span role="columnheader" class="otc-right">
+            vs best
+          </span>
+          {label === null ? null : <span role="columnheader">{label}</span>}
+        </div>
+        {props.rows.slice(0, shown).map((row) => (
+          <div class="otc-row" role="row" key={row.playerId}>
+            <span class="otc-rank num" role="cell">
+              {row.rank}
+            </span>
+            <span role="cell">
+              <Player
+                name={row.name}
+                position={row.position}
+                sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+              />
+            </span>
+            <span class="otc-behind otc-right num" role="cell">
+              {row.behind === null ? "–" : row.behind === 0 ? "0" : `-${points(row.behind)}`}
+            </span>
+            {label === null ? null : (
+              <span role="cell">
+                <Chance chance={row.chance} label={label} />
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      {more}
+    </>
+  );
+}
+
+function AdviceTab({ advice }: { readonly advice: AdviceView }) {
+  if (advice.status !== "ready" || advice.best === null) {
+    return (
+      <>
+        <Empty busy={advice.status === "pending"}>{advice.reason}</Empty>
+        <Notes notes={advice.notes} />
+      </>
+    );
+  }
+  const best = advice.best;
+  return (
+    <div class="otc-fade">
+      <section class="otc-card" aria-label={advice.title}>
+        <div class="otc-card-top">
+          <span class="otc-label">{advice.title}</span>
+          <span class="otc-card-role">{best.role}</span>
+        </div>
+        <div class="otc-best">
+          <Pos position={best.position} big />
+          <div class="otc-best-main">
+            <span class="otc-best-name display">{best.name}</span>
+            <span class="otc-best-meta num">
+              {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
+          <div class="otc-best-value">
+            <b class="display num">+{points(best.teamValue)}</b>
+            <span>team value</span>
+          </div>
+        </div>
+        <ul class="otc-reasons">
+          {best.reasons.map((reason) => (
+            <li key={reason}>
+              <span>{reason}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <OptionRows rows={advice.others} label={advice.oddsLabel} />
+      <Notes notes={advice.notes} />
+    </div>
+  );
+}
+
+function OddsTab({ odds }: { readonly odds: OddsView }) {
+  const [shown, more] = useShown(odds.rows.length);
+  if (odds.status !== "ready") {
+    return <Empty busy={odds.status === "pending"}>{odds.reason}</Empty>;
+  }
+  if (odds.rows.length === 0) return <Empty>No players left on the board.</Empty>;
+  const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
+  const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
+  return (
+    <div class="otc-fade">
+      <div
+        class="otc-table"
+        data-cols={odds.showNext ? "odds" : "odds-one"}
+        role="table"
+        aria-label="Chance each player is still available"
+      >
+        <div class="otc-row-head otc-label" role="row">
+          <span role="columnheader">Player</span>
+          <span role="columnheader" class="otc-right">
+            ADP
+          </span>
+          {odds.showNext ? <span role="columnheader">{next}</span> : null}
+          <span role="columnheader">{following}</span>
+        </div>
+        {odds.rows.slice(0, shown).map((row) => (
+          <div class="otc-row" role="row" key={row.playerId}>
+            <span role="cell">
+              <Player name={row.name} position={row.position} sub={row.nflTeam} />
+            </span>
+            <span class="otc-behind otc-right num" role="cell">
+              {row.adp.toFixed(1)}
+            </span>
+            {odds.showNext ? (
+              <span role="cell">
+                <Chance chance={row.next} label={next} />
+              </span>
+            ) : null}
+            <span role="cell">
+              <Chance chance={row.following} label={following} />
+            </span>
+          </div>
+        ))}
+      </div>
+      {more}
+      <Notes notes={odds.notes} />
+    </div>
+  );
+}
+
+function Opponent({ row }: { readonly row: OpponentRow }) {
+  return (
+    <article
+      class="otc-opp"
+      data-clock={row.onTheClock ? "true" : "false"}
+      data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
+    >
+      <div class="otc-opp-top">
+        <span class="otc-opp-name" title={row.name}>
+          {row.name}
+        </span>
+        <span class="otc-opp-pick num">
+          {row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`}
+        </span>
+      </div>
+      <div class="otc-opp-sub">
+        {row.onTheClock ? (
+          <span class="otc-badge" data-kind="clock">
+            On the clock
+          </span>
+        ) : null}
+        <span class="num">{row.roster}</span>
+        {row.autopick !== null && row.autopick >= 0.5 ? (
+          <span class="otc-badge" title={`${percent(row.autopick)} likely`}>
+            Likely autopick
+          </span>
+        ) : null}
+      </div>
+      {row.likely.length > 0 ? (
+        <div class="otc-chips" aria-label="Likeliest picks">
+          {row.likely.map((likely) => (
+            <span class="otc-chip num" key={likely.playerId}>
+              {likely.name} {percent(likely.chance)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function OpponentsTab({
+  opponents,
+  hasMe,
+}: {
+  readonly opponents: OpponentsView;
+  readonly hasMe: boolean;
+}) {
+  if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
+  const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);
+  const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
+  return (
+    <div class="otc-fade">
+      {hasMe && before.length > 0 ? (
+        <span class="otc-label">
+          {before.length === 1
+            ? "1 team picks before your next turn"
+            : `${before.length} teams pick before your next turn`}
+        </span>
+      ) : null}
+      {before.map((row) => (
+        <Opponent row={row} key={row.managerId} />
+      ))}
+      {hasMe && before.length > 0 && after.length > 0 ? (
+        <span class="otc-divider otc-label">After your next turn</span>
+      ) : null}
+      {after.map((row) => (
+        <Opponent row={row} key={row.managerId} />
+      ))}
+      {opponents.note ? <Notes notes={[opponents.note]} /> : null}
+    </div>
+  );
+}
+
+function TeamPicker(props: {
+  readonly view: PanelView;
+  readonly onChooseSlot: (slot: number) => void;
+}) {
+  return (
+    <div class="otc-empty">
+      <div>{props.view.slotProblem ?? "Which team is yours?"}</div>
+      <div class="otc-picker">
+        {props.view.teams.map((team) => (
+          <button type="button" key={team.slot} onClick={() => props.onChooseSlot(team.slot)}>
+            <span class="num">{team.slot}</span>
+            {team.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
+  { id: "advice", label: "Advice" },
+  { id: "odds", label: "Who lasts" },
+  { id: "opponents", label: "Opponents" },
+];
+
+export function Panel(props: PanelProps): JSX.Element {
+  const { view } = props;
+  const [tab, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const connection = view.connection;
+  const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
+  const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
+
+  let body: JSX.Element;
+  if (!view.hasBoard) {
+    body =
+      connection.tone === "problem" || connection.tone === "ended" ? (
+        <Empty>{connection.detail ?? connection.label}</Empty>
+      ) : (
+        <Empty busy>Connecting to the draft…</Empty>
+      );
+  } else if (needsTeam) {
+    body = <TeamPicker view={view} onChooseSlot={props.onChooseSlot} />;
+  } else if (tab === "advice") {
+    body = <AdviceTab advice={view.advice} />;
+  } else if (tab === "odds") {
+    body = <OddsTab odds={view.odds} />;
+  } else {
+    body = <OpponentsTab opponents={view.opponents} hasMe={view.me !== null} />;
+  }
+
+  return (
+    <div class="otc" data-testid="otc-panel">
+      <header class="otc-head">
+        <div class="otc-brand display">
+          <Logo />
+          <span>OnTheClock</span>
+        </div>
+        <div class="otc-head-right">
+          <span class="otc-status" role="status">
+            <span class="otc-dot" data-tone={connection.tone} aria-hidden="true" />
+            {connection.label}
+          </span>
+          {props.onOpenSettings ? (
+            <button
+              type="button"
+              class="otc-icon-btn"
+              aria-label="Settings"
+              onClick={props.onOpenSettings}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="8" cy="17" r="2" />
+              </svg>
+            </button>
+          ) : null}
+          {props.onCollapse ? (
+            <button
+              type="button"
+              class="otc-icon-btn"
+              aria-label="Collapse panel"
+              onClick={props.onCollapse}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {view.clock ? <Clock clock={view.clock} /> : null}
+
+      {connection.detail !== null && view.hasBoard ? (
+        <div class="otc-notice" role="alert">
+          <span>{connection.detail}</span>
+          {connection.canRetry ? (
+            <button type="button" class="otc-btn" onClick={props.onRetry}>
+              Try again
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {view.notices.map((notice) => (
+        <div class="otc-notice" data-kind="info" key={notice}>
+          <span>{notice}</span>
+        </div>
+      ))}
+
+      {view.hasBoard && !needsTeam ? (
+        <div class="otc-tabs" role="tablist" aria-label="Views">
+          {TABS.map((item) => (
+            <button
+              type="button"
+              role="tab"
+              class="otc-tab"
+              key={item.id}
+              aria-selected={tab === item.id ? "true" : "false"}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
+        {body}
+        {!view.hasBoard && (connection.canRetry || connection.needsSettings) ? (
+          <div class="otc-empty" style={{ margin: "0 auto", padding: 0, flexDirection: "row" }}>
+            {connection.canRetry ? (
+              <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+                Try again
+              </button>
+            ) : null}
+            {connection.needsSettings && props.onOpenSettings ? (
+              <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+                Open settings
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {view.me !== null ? (
+        <footer class="otc-foot">
+          <span class="otc-foot-text" title={view.me.needs.join(", ")}>
+            {view.me.needs.length === 0 ? "Lineup filled" : `Need ${view.me.needs.join(", ")}`}
+          </span>
+          <select
+            class="otc-select"
+            aria-label="Your team"
+            value={String(view.me.slot)}
+            onChange={(event) => {
+              const slot = Number(event.currentTarget.value);
+              if (Number.isInteger(slot)) props.onChooseSlot(slot);
+            }}
+          >
+            {view.teams.map((team) => (
+              <option value={String(team.slot)} key={team.slot}>
+                {team.slot}. {team.name}
+              </option>
+            ))}
+          </select>
+        </footer>
+      ) : null}
+    </div>
+  );
+}
+
+/** The collapsed panel: a small button that says whose turn it is. */
+export function Pill(props: {
+  readonly view: PanelView;
+  readonly onExpand: () => void;
+}): JSX.Element {
+  const clock = props.view.clock;
+  const text = clock === null ? props.view.connection.label : clock.headline;
+  return (
+    <button
+      type="button"
+      class="otc-pill"
+      data-mode={clock?.mode ?? ""}
+      onClick={props.onExpand}
+      aria-label={`OnTheClock: ${text}. Open panel`}
+    >
+      <Logo size={18} />
+      <span>{text}</span>
+    </button>
+  );
+}

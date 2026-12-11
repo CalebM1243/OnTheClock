@@ -1,0 +1,114 @@
+name: clients
+
+on:
+  push:
+    branches: [main]
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml"]
+  pull_request:
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clients-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: clients
+
+jobs:
+  check:
+    name: format, lint, type-check, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Format
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Test
+        timeout-minutes: 5
+        run: npm run test:coverage
+      - name: Build
+        timeout-minutes: 3
+        run: npm run build
+      - name: The built extension is complete
+        run: |
+          for file in manifest.json background.js content.js options.html options.js; do
+            test -s "dist/extension/$file" || { echo "missing dist/extension/$file"; exit 1; }
+          done
+          # A content script is one classic script: no imports may be left in it.
+          if grep -Eq '^(import|export) ' dist/extension/content.js; then
+            echo "content.js still has module syntax"; exit 1
+          fi
+
+  e2e:
+    name: the extension in a real browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        timeout-minutes: 5
+        run: npx playwright-core install --with-deps chromium
+      - name: Build the extension
+        timeout-minutes: 3
+        run: npm run build:extension
+      - name: Run it
+        timeout-minutes: 4
+        run: npm run test:e2e
+
+  contract:
+    name: types match the backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Write the backend's OpenAPI document and the types from it
+        timeout-minutes: 3
+        run: |
+          (cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json)
+          npm run gen:api
+      - name: They are the ones committed
+        run: |
+          if ! git diff --exit-code -- api/openapi.json src/core/api.gen.ts; then
+            echo "::error::The backend's response shapes changed. Run the commands in clients/README.md (\"The contract with the backend\") and commit the result."
+            exit 1
+          fi
+      - name: What the backend's channel sends today still fits
+        timeout-minutes: 3
+        run: |
+          (cd ../backend && uv run python ../clients/scripts/record_channel.py "$RUNNER_TEMP/channel.json")
+          OTC_RECORDED_CHANNEL="$RUNNER_TEMP/channel.json" npx vitest run tests/contract.test.ts

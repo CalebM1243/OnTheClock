@@ -1,0 +1,325 @@
+/**
+ * One live channel to the server: connect, say hello, pass on what arrives, and come
+ * back after a drop.
+ *
+ * Nothing here waits without an end, and nothing retries without a limit:
+ *
+ * - a socket that does not open within `connectSeconds` is closed and counted as a
+ *   failed try;
+ * - after a drop the next try waits (a little after a server restart, a minute when
+ *   the server says it is full, otherwise 1, 2, 4 ... up to 30 seconds), with some
+ *   randomness so a room of clients does not come back in the same instant;
+ * - after `maxFailures` tries in a row that did not hold, it stops and says so. A
+ *   try holds when the server answered and the connection then lasted
+ *   `stableSeconds`; a server that answers and hangs up straight away, again and
+ *   again, is therefore backed off from and given up on like one that is down.
+ *   `retry()` (a button for the person) starts over;
+ * - a close code that trying again cannot fix (wrong token, no such draft, a client
+ *   bug) stops it at once.
+ *
+ * The server never has to be asked for anything: after the hello it only sends, and
+ * a reconnecting client is sent the whole board again.
+ */
+import { encodeHello, parseMessage, type ChannelMessage, type Hello } from "./messages";
+
+/** What `WebSocket` gives us; tests pass their own. */
+export interface SocketLike {
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code: number; reason: string }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+}
+
+export interface Timers {
+  set(callback: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+  /** Milliseconds from any fixed point; only differences are used. */
+  now(): number;
+}
+
+export type StopReason =
+  /** The draft is over; the final board was sent. */
+  | "finished"
+  /** Missing or wrong API token. */
+  | "unauthorized"
+  /** No such draft, or no team in that slot. */
+  | "notFound"
+  /** The server refused what this client sent: a bug here, or a server too old/new. */
+  | "refused"
+  /** Too many tries in a row without a word from the server. */
+  | "gaveUp"
+  /** `stop()` was called. */
+  | "stopped"
+  /** There is no usable server address yet. Never set by `ChannelClient`: whoever
+   * would have created one says so in its place. */
+  | "unconfigured"
+  /** The extension was updated under an open page, which must be loaded again.
+   * Never set by `ChannelClient` either. */
+  | "reload";
+
+export type ChannelStatus =
+  | { readonly phase: "idle" }
+  | { readonly phase: "connecting"; readonly attempt: number }
+  | { readonly phase: "open" }
+  | {
+      readonly phase: "waiting";
+      readonly attempt: number;
+      readonly retryInMs: number;
+      readonly why: string;
+    }
+  | { readonly phase: "stopped"; readonly reason: StopReason; readonly detail: string };
+
+export interface ChannelOptions {
+  /** The server, e.g. `https://example.up.railway.app` or `http://127.0.0.1:8000`. */
+  readonly baseUrl: string;
+  readonly draftId: string;
+  readonly hello: Hello;
+  readonly onMessage: (message: ChannelMessage) => void;
+  readonly onStatus: (status: ChannelStatus) => void;
+  /** Told about messages that were dropped (bad shape, unknown type). For logging. */
+  readonly onProblem?: (problem: string) => void;
+  readonly createSocket?: (url: string) => SocketLike;
+  readonly timers?: Timers;
+  /** 0 <= x < 1. */
+  readonly random?: () => number;
+  readonly connectSeconds?: number;
+  readonly maxFailures?: number;
+  readonly stableSeconds?: number;
+}
+
+export const DRAFT_ID = /^\d{1,25}$/;
+
+/** The channel's address for a draft. Throws on anything that is not a server URL
+ * and a numeric draft id, so nothing a page hands us can change where we connect. */
+export function channelUrl(baseUrl: string, draftId: string): string {
+  if (!DRAFT_ID.test(draftId)) throw new RangeError("a draft id is a number");
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new RangeError("the server address is not a URL");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new RangeError("the server address must start with https:// or http://");
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new RangeError("the server address must not hold a name or password");
+  }
+  const scheme = url.protocol === "https:" ? "wss:" : "ws:";
+  const path = url.pathname.replace(/\/+$/, "");
+  return `${scheme}//${url.host}${path}/api/v1/sleeper/drafts/${draftId}/channel`;
+}
+
+type Plan =
+  | { readonly kind: "stop"; readonly reason: StopReason }
+  | { readonly kind: "retry"; readonly wait: "soon" | "minute" | "backoff" };
+
+/** What to do after the server (or the network) closed the socket. The codes are the
+ * table in backend/README.md, "The live channel". */
+export function planFor(code: number): Plan {
+  switch (code) {
+    case 1000:
+      return { kind: "stop", reason: "finished" };
+    case 4401:
+      return { kind: "stop", reason: "unauthorized" };
+    case 4404:
+      return { kind: "stop", reason: "notFound" };
+    case 1008:
+    case 1009:
+    case 4400:
+      return { kind: "stop", reason: "refused" };
+    case 1001:
+    case 1012:
+    case 4000:
+      return { kind: "retry", wait: "soon" };
+    case 4429:
+      return { kind: "retry", wait: "minute" };
+    default:
+      // 4503 (the draft can't be read right now), 4408 (our hello was late), 1006
+      // (the network dropped) and anything we have not met.
+      return { kind: "retry", wait: "backoff" };
+  }
+}
+
+const SOON_MS = 2_000;
+const MINUTE_MS = 60_000;
+const BACKOFF_START_MS = 1_000;
+const BACKOFF_MAX_MS = 30_000;
+
+const realTimers: Timers = {
+  set: (callback, ms) => setTimeout(callback, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  now: () => performance.now(),
+};
+
+export class ChannelClient {
+  private readonly url: string;
+  private readonly helloText: string;
+  private readonly timers: Timers;
+  private readonly random: () => number;
+  private readonly connectMs: number;
+  private readonly maxFailures: number;
+  private socket: SocketLike | null = null;
+  private timer: unknown = null;
+  private readonly stableMs: number;
+  /** Tries in a row that did not hold (see the top of this file). */
+  private failures = 0;
+  private heard = false;
+  private heardAt = 0;
+  private current: ChannelStatus = { phase: "idle" };
+
+  constructor(private readonly options: ChannelOptions) {
+    this.url = channelUrl(options.baseUrl, options.draftId);
+    this.helloText = encodeHello(options.hello);
+    this.timers = options.timers ?? realTimers;
+    this.random = options.random ?? Math.random;
+    this.connectMs = (options.connectSeconds ?? 10) * 1000;
+    this.maxFailures = options.maxFailures ?? 12;
+    this.stableMs = (options.stableSeconds ?? 30) * 1000;
+    if (!(this.connectMs > 0) || !(this.maxFailures >= 1) || !(this.stableMs >= 0)) {
+      throw new RangeError("connectSeconds, maxFailures and stableSeconds must be positive");
+    }
+  }
+
+  get status(): ChannelStatus {
+    return this.current;
+  }
+
+  /** Connect. Does nothing if already connecting, open or waiting to retry. */
+  start(): void {
+    if (this.current.phase !== "idle" && this.current.phase !== "stopped") return;
+    this.failures = 0;
+    this.open();
+  }
+
+  /** Try again now: after it gave up, or to skip the wait before the next try. */
+  retry(): void {
+    this.drop();
+    this.failures = 0;
+    this.open();
+  }
+
+  /** Close for good (until `start()`). */
+  stop(): void {
+    if (this.current.phase === "idle") return;
+    this.drop();
+    this.set({ phase: "stopped", reason: "stopped", detail: "" });
+  }
+
+  private set(status: ChannelStatus): void {
+    this.current = status;
+    this.options.onStatus(status);
+  }
+
+  /** Let go of the socket and any timer without reacting to what they do next. */
+  private drop(): void {
+    if (this.timer !== null) this.timers.clear(this.timer);
+    this.timer = null;
+    const socket = this.socket;
+    this.socket = null;
+    if (socket !== null) {
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      try {
+        socket.close(1000, "");
+      } catch {
+        // Already closed, or never opened: either way it is gone.
+      }
+    }
+  }
+
+  private open(): void {
+    this.heard = false;
+    this.set({ phase: "connecting", attempt: this.failures + 1 });
+    let socket: SocketLike;
+    try {
+      const create = this.options.createSocket ?? ((url) => new WebSocket(url) as SocketLike);
+      socket = create(this.url);
+    } catch (error) {
+      this.afterClose(1006, error instanceof Error ? error.message : "could not connect");
+      return;
+    }
+    this.socket = socket;
+    this.timer = this.timers.set(() => {
+      this.timer = null;
+      if (this.socket !== socket) return;
+      this.drop();
+      this.afterClose(1006, "the server did not answer");
+    }, this.connectMs);
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      try {
+        socket.send(this.helloText);
+      } catch {
+        this.drop();
+        this.afterClose(1006, "the connection dropped");
+      }
+      // Still "connecting" until the server's first message: an open socket only
+      // proves that something is listening, not that it took our hello.
+    };
+    socket.onmessage = (event) => {
+      if (this.socket !== socket) return;
+      const result = parseMessage(event.data);
+      if (!result.ok) {
+        this.options.onProblem?.(
+          result.unknownType !== undefined
+            ? `ignored a message of unknown type "${result.unknownType}"`
+            : result.problem,
+        );
+        return;
+      }
+      if (!this.heard) {
+        this.heard = true;
+        this.heardAt = this.timers.now();
+        if (this.timer !== null) this.timers.clear(this.timer);
+        this.timer = null;
+        this.set({ phase: "open" });
+      }
+      this.options.onMessage(result.message);
+    };
+    socket.onerror = () => {
+      // A close always follows; that is where we react.
+    };
+    socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      if (this.timer !== null) this.timers.clear(this.timer);
+      this.timer = null;
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      const code = typeof event.code === "number" ? event.code : 1006;
+      const reason = typeof event.reason === "string" ? event.reason.slice(0, 200) : "";
+      this.afterClose(code, reason);
+    };
+  }
+
+  private afterClose(code: number, reason: string): void {
+    const plan = planFor(code);
+    if (plan.kind === "stop") {
+      this.set({ phase: "stopped", reason: plan.reason, detail: reason });
+      return;
+    }
+    const held = this.heard && this.timers.now() - this.heardAt >= this.stableMs;
+    this.failures = held ? 0 : this.failures + 1;
+    this.heard = false;
+    if (this.failures >= this.maxFailures) {
+      this.set({ phase: "stopped", reason: "gaveUp", detail: reason });
+      return;
+    }
+    let base: number;
+    if (plan.wait === "soon") base = SOON_MS;
+    else if (plan.wait === "minute") base = MINUTE_MS;
+    else base = Math.min(BACKOFF_MAX_MS, BACKOFF_START_MS * 2 ** Math.max(0, this.failures - 1));
+    // A connection that held and then dropped is retried at once-ish, but never
+    // faster than the "soon" pace.
+    if (held) base = Math.max(base, SOON_MS);
+    // Between 75% and 125% of the base.
+    const jitter = Math.min(Math.max(this.random(), 0), 1);
+    const wait = Math.round(base * (0.75 + 0.5 * jitter));
+    this.set({ phase: "waiting", attempt: this.failures + 1, retryInMs: wait, why: reason });
+    this.timer = this.timers.set(() => {
+      this.timer = null;
+      this.open();
+    }, wait);
+  }
+}

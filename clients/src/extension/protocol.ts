@@ -1,0 +1,54 @@
+/**
+ * What the page's content script and the extension's background worker say to each
+ * other over one `chrome.runtime` port per draft page.
+ *
+ * The worker holds the server address, the access token and the websocket, and
+ * passes on only what the panel shows. Nothing the content script handles holds the
+ * token.
+ */
+import type { ChannelStatus } from "../core/channel";
+import { DRAFT_ID } from "../core/channel";
+import type { ChannelMessage } from "../core/messages";
+
+export const PORT_NAME = "ontheclock-draft";
+
+export type ToWorker =
+  /** Follow this draft for the team in `slot` (null: the board only). Sent again
+   * when the person picks another team. */
+  | { readonly kind: "watch"; readonly draftId: string; readonly slot: number | null }
+  | { readonly kind: "retry" }
+  | { readonly kind: "openSettings" }
+  /** Keeps the worker awake while a draft page is open; needs no answer. */
+  | { readonly kind: "ping" };
+
+export type ToPage =
+  | { readonly kind: "status"; readonly status: ChannelStatus }
+  | { readonly kind: "message"; readonly message: ChannelMessage };
+
+/** Check a message from a page before acting on it. A content script runs in a page
+ * we do not control, so the worker trusts nothing about what it is sent. */
+export function readToWorker(value: unknown): ToWorker | null {
+  if (typeof value !== "object" || value === null) return null;
+  const message = value as Record<string, unknown>;
+  switch (message.kind) {
+    case "watch": {
+      const { draftId, slot } = message;
+      if (typeof draftId !== "string" || !DRAFT_ID.test(draftId)) return null;
+      if (
+        slot !== null &&
+        !(Number.isInteger(slot) && (slot as number) >= 1 && (slot as number) <= 64)
+      ) {
+        return null;
+      }
+      return { kind: "watch", draftId, slot: slot as number | null };
+    }
+    case "retry":
+      return { kind: "retry" };
+    case "openSettings":
+      return { kind: "openSettings" };
+    case "ping":
+      return { kind: "ping" };
+    default:
+      return null;
+  }
+}

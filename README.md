@@ -21,14 +21,15 @@ crawler that collects finished public drafts for training; and the pick-predicti
 models with their training and evaluation pipeline, a live availability report for a
 running Sleeper draft, and starting points for each manager from the league's past
 drafts and from their drafts in other Sleeper leagues (with an opt-out and an exclusion
-list). Next: serving predictions to the overlay, research, the in-page overlay, then
-ESPN.
+list), pick advice, and the in-page panel for Sleeper drafts as a browser extension.
+Next: the web dashboard, research in the panel, then ESPN.
 
 ## Repository
 
 | Path | What |
 |---|---|
 | [`backend/`](backend/) | Python / FastAPI service. Setup and commands in [`backend/README.md`](backend/README.md). |
+| [`clients/`](clients/) | TypeScript browser extension: the in-page panel on a Sleeper draft. Setup and commands in [`clients/README.md`](clients/README.md). |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, decisions, data model. |
 
 ## Quick start

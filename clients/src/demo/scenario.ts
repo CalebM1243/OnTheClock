@@ -1,0 +1,454 @@
+/**
+ * A made-up draft for the demo page and the tests: a 12-team snake draft with real
+ * player names and invented numbers. Nothing here comes from a server or from any
+ * projection source; it only has the server's shapes (it is typed against them).
+ */
+import type {
+  AvailabilityReport,
+  DraftPick,
+  DraftSnapshot,
+  LikelyPick,
+  Manager,
+  Option,
+  Position,
+  RosterSlot,
+  ServedAdvice,
+  TeamState,
+} from "../core/api.gen";
+import type {
+  AdviceMessage,
+  AvailabilityMessage,
+  ChannelMessage,
+  LiveMessage,
+} from "../core/messages";
+
+interface DemoPlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly position: Position;
+  readonly team: string;
+  readonly adp: number;
+  readonly points: number;
+}
+
+// name, position, NFL team, invented projected points. ADP is the list order.
+const POOL: readonly (readonly [string, Position, string, number])[] = [
+  ["Ja'Marr Chase", "WR", "CIN", 312],
+  ["Bijan Robinson", "RB", "ATL", 305],
+  ["Justin Jefferson", "WR", "MIN", 298],
+  ["Jahmyr Gibbs", "RB", "DET", 296],
+  ["CeeDee Lamb", "WR", "DAL", 290],
+  ["Saquon Barkley", "RB", "PHI", 288],
+  ["Puka Nacua", "WR", "LAR", 284],
+  ["Amon-Ra St. Brown", "WR", "DET", 280],
+  ["Christian McCaffrey", "RB", "SF", 279],
+  ["Malik Nabers", "WR", "NYG", 276],
+  ["De'Von Achane", "RB", "MIA", 272],
+  ["Nico Collins", "WR", "HOU", 268],
+  ["Ashton Jeanty", "RB", "LV", 266],
+  ["Brian Thomas Jr.", "WR", "JAX", 262],
+  ["Derrick Henry", "RB", "BAL", 260],
+  ["Drake London", "WR", "ATL", 257],
+  ["Jonathan Taylor", "RB", "IND", 255],
+  ["A.J. Brown", "WR", "PHI", 252],
+  ["Josh Jacobs", "RB", "GB", 250],
+  ["Brock Bowers", "TE", "LV", 236],
+  ["Josh Allen", "QB", "BUF", 392],
+  ["Ladd McConkey", "WR", "LAC", 246],
+  ["Bucky Irving", "RB", "TB", 244],
+  ["Lamar Jackson", "QB", "BAL", 388],
+  ["Tyreek Hill", "WR", "MIA", 240],
+  ["Chase Brown", "RB", "CIN", 238],
+  ["Garrett Wilson", "WR", "NYJ", 236],
+  ["Jaxon Smith-Njigba", "WR", "SEA", 234],
+  ["Kenneth Walker III", "RB", "SEA", 230],
+  ["Jalen Hurts", "QB", "PHI", 372],
+  ["Trey McBride", "TE", "ARI", 214],
+  ["Kyren Williams", "RB", "LAR", 228],
+  ["Breece Hall", "RB", "NYJ", 224],
+  ["Tee Higgins", "WR", "CIN", 229],
+  ["James Cook", "RB", "BUF", 221],
+  ["Jayden Daniels", "QB", "WAS", 368],
+  ["DJ Moore", "WR", "CHI", 220],
+  ["Mike Evans", "WR", "TB", 218],
+  ["Alvin Kamara", "RB", "NO", 212],
+  ["George Kittle", "TE", "SF", 196],
+  ["Sam LaPorta", "TE", "DET", 182],
+  ["Joe Burrow", "QB", "CIN", 356],
+  ["Jaylen Waddle", "WR", "MIA", 208],
+  ["Aaron Jones", "RB", "MIN", 204],
+  ["Davante Adams", "WR", "LAR", 206],
+  ["Omarion Hampton", "RB", "LAC", 202],
+  ["DK Metcalf", "WR", "PIT", 204],
+  ["Courtland Sutton", "WR", "DEN", 200],
+  ["James Conner", "RB", "ARI", 198],
+  ["Patrick Mahomes", "QB", "KC", 340],
+  ["Zay Flowers", "WR", "BAL", 196],
+  ["TreVeyon Henderson", "RB", "NE", 192],
+  ["Terry McLaurin", "WR", "WAS", 195],
+  ["T.J. Hockenson", "TE", "MIN", 168],
+  ["David Montgomery", "RB", "DET", 188],
+  ["DeVonta Smith", "WR", "PHI", 190],
+  ["Baker Mayfield", "QB", "TB", 332],
+  ["Xavier Worthy", "WR", "KC", 186],
+  ["D'Andre Swift", "RB", "CHI", 184],
+  ["Mark Andrews", "TE", "BAL", 160],
+];
+
+export const DEMO_PLAYERS: readonly DemoPlayer[] = POOL.map(
+  ([name, position, team, points], i) => ({
+    id: `sleeper:${9000 + i}`,
+    name,
+    position,
+    team,
+    adp: i + 1,
+    points,
+  }),
+);
+
+const TEAM_NAMES = [
+  "Hail Marys",
+  "Gridiron Gurus",
+  "Sunday Scaries",
+  "Fourth and Long",
+  "Red Zone Regulars",
+  "The Audibles",
+  "Your Team",
+  "Blitz Brigade",
+  "Screen Pass Society",
+  "Two Minute Drill",
+  "Pocket Presence",
+  "End Zone Dancers",
+];
+
+export const DEMO_DRAFT_ID = "1000000000000000001";
+export const DEMO_TEAMS = 12;
+const ROUNDS = 15;
+const LINEUP: Readonly<Partial<Record<RosterSlot, number>>> = {
+  QB: 1,
+  RB: 2,
+  WR: 2,
+  TE: 1,
+  FLEX: 2,
+  K: 1,
+  DEF: 1,
+  BN: 5,
+};
+const REPLACEMENT: Readonly<Record<string, number>> = { QB: 318, RB: 172, WR: 176, TE: 150 };
+
+function slotOf(pickNo: number): { round: number; roundPick: number; slot: number } {
+  const round = Math.ceil(pickNo / DEMO_TEAMS);
+  const roundPick = pickNo - (round - 1) * DEMO_TEAMS;
+  return { round, roundPick, slot: round % 2 === 1 ? roundPick : DEMO_TEAMS + 1 - roundPick };
+}
+
+function manager(slot: number): Manager {
+  return {
+    platformId: `m${slot}`,
+    userId: null,
+    displayName: null,
+    teamName: TEAM_NAMES[slot - 1] ?? null,
+    draftSlot: slot,
+  };
+}
+
+/** The next pick number of the team in `slot` after `picksMade` picks. */
+function nextPickOf(slot: number, picksMade: number, skip = 0): number | null {
+  let found = 0;
+  for (let pickNo = picksMade + 1; pickNo <= DEMO_TEAMS * ROUNDS; pickNo += 1) {
+    if (slotOf(pickNo).slot === slot) {
+      if (found === skip) return pickNo;
+      found += 1;
+    }
+  }
+  return null;
+}
+
+export interface DemoOptions {
+  /** Picks already made (players go in list order). */
+  readonly picksMade: number;
+  /** The person's column on the board. */
+  readonly slot: number;
+  /** When the last pick was seen, for the clock. */
+  readonly lastPickAt: string;
+  readonly version?: number;
+}
+
+export function demoSnapshot(options: DemoOptions): DraftSnapshot {
+  const { picksMade } = options;
+  const picks: DraftPick[] = DEMO_PLAYERS.slice(0, picksMade).map((player, index) => {
+    const pickNo = index + 1;
+    const at = slotOf(pickNo);
+    return {
+      platform: "sleeper",
+      draftId: DEMO_DRAFT_ID,
+      pickNo,
+      round: at.round,
+      roundPick: at.roundPick,
+      draftSlot: at.slot,
+      manager: manager(at.slot),
+      player: {
+        platformId: player.id.replace("sleeper:", ""),
+        playerKey: player.id,
+        name: player.name,
+        position: player.position,
+        nflTeam: player.team,
+      },
+      isKeeper: false,
+      auctionAmount: null,
+      pickedByUserId: null,
+      observedAt: options.lastPickAt,
+    };
+  });
+  const teams: TeamState[] = [];
+  for (let slot = 1; slot <= DEMO_TEAMS; slot += 1) {
+    const mine = picks.filter((pick) => pick.draftSlot === slot);
+    const counts: Partial<Record<Position, number>> = {};
+    for (const pick of mine) {
+      const position = pick.player.position;
+      if (position !== null) counts[position] = (counts[position] ?? 0) + 1;
+    }
+    const open: Partial<Record<RosterSlot, number>> = { ...LINEUP };
+    let flex = 0;
+    for (const position of ["QB", "RB", "WR", "TE"] as const) {
+      const have = counts[position] ?? 0;
+      const starters = LINEUP[position] ?? 0;
+      open[position] = Math.max(0, starters - have);
+      if (position !== "QB") flex += Math.max(0, have - starters);
+    }
+    open.FLEX = Math.max(0, (LINEUP.FLEX ?? 0) - flex);
+    const stillOpen = Object.fromEntries(Object.entries(open).filter(([, count]) => count > 0));
+    teams.push({
+      managerId: `m${slot}`,
+      entries: mine.map((pick) => ({
+        player: pick.player,
+        pickNo: pick.pickNo,
+        isKeeper: false,
+        auctionAmount: null,
+      })),
+      positionCounts: counts,
+      openSlots: stillOpen,
+      openStarters: Object.entries(stillOpen).reduce(
+        (sum, [k, n]) => sum + (k === "BN" ? 0 : (n ?? 0)),
+        0,
+      ),
+      rosterSpotsLeft: ROUNDS - mine.length,
+      budgetSpent: null,
+      budgetLeft: null,
+      maxBid: null,
+    });
+  }
+  const upNo = picksMade + 1;
+  const up = slotOf(upNo);
+  const slotToManagerId: Record<string, string> = {};
+  for (let slot = 1; slot <= DEMO_TEAMS; slot += 1) slotToManagerId[String(slot)] = `m${slot}`;
+  return {
+    version: options.version ?? picksMade,
+    status: "drafting",
+    stale: false,
+    picks,
+    teams,
+    onTheClock: {
+      pickNo: upNo,
+      round: up.round,
+      roundPick: up.roundPick,
+      slot: up.slot,
+      managerId: `m${up.slot}`,
+      originalManagerId: `m${up.slot}`,
+    },
+    turns: Array.from({ length: DEMO_TEAMS }, (_, i) => {
+      const next = nextPickOf(i + 1, picksMade);
+      return {
+        managerId: `m${i + 1}`,
+        nextPickNo: next,
+        picksBefore: next === null ? null : next - upNo,
+      };
+    }),
+    picksMade,
+    picksLeft: DEMO_TEAMS * ROUNDS - picksMade,
+    anomalies: [],
+    context: {
+      platform: "sleeper",
+      draftId: DEMO_DRAFT_ID,
+      leagueId: "1000000000000000002",
+      leagueName: "Demo League",
+      season: "2027",
+      leagueKind: "redraft",
+      status: "drafting",
+      settings: {
+        draftType: "snake",
+        teams: DEMO_TEAMS,
+        rounds: ROUNDS,
+        pickTimerSeconds: 90,
+        reversalRound: 0,
+        auctionBudget: null,
+        nominationTimerSeconds: null,
+      },
+      managers: Array.from({ length: DEMO_TEAMS }, (_, i) => manager(i + 1)),
+      slotToManagerId,
+      tradedPicks: [],
+      roster: { slots: LINEUP, reserveSlots: 0, positionLimits: {} },
+      scoring: {
+        raw: {},
+        pointsPerReception: 0.5,
+        passingTdPoints: 4,
+        teReceptionBonus: 0,
+        platformLabel: "half_ppr",
+      },
+      keepers: [],
+      startTime: null,
+    },
+  };
+}
+
+/** A smooth stand-in for "chance he is still there at pick `at`". */
+function chanceThere(adp: number, at: number | null): number {
+  if (at === null) return 1;
+  const x = (adp - at + 2.5) / 3.2;
+  return Math.round((1 / (1 + Math.exp(-x))) * 1000) / 1000;
+}
+
+export function demoReport(options: DemoOptions): AvailabilityReport {
+  const { picksMade, slot } = options;
+  const next = nextPickOf(slot, picksMade);
+  const following = nextPickOf(slot, picksMade, 1);
+  const onTheClock = next === picksMade + 1;
+  const left = DEMO_PLAYERS.slice(picksMade);
+  const likely: LikelyPick[] = onTheClock
+    ? []
+    : left.slice(0, 3).map((player, i) => ({
+        playerId: player.id,
+        name: player.name,
+        position: player.position,
+        probability: [0.31, 0.22, 0.14][i] ?? 0.1,
+      }));
+  return {
+    draftId: DEMO_DRAFT_ID,
+    engineVersion: options.version ?? picksMade,
+    managerId: `m${slot}`,
+    modelName: "demo",
+    adpKey: "2027/half_ppr",
+    runs: 3000,
+    onTheClock,
+    nextPickNo: next,
+    followingPickNo: following,
+    picksBeforeNext: next === null ? 0 : next - picksMade - 1,
+    picksBeforeFollowing: following === null ? null : following - picksMade - 2,
+    players: left.map((player) => ({
+      playerId: player.id,
+      name: player.name,
+      position: player.position,
+      adp: player.adp + 0.4,
+      pNext: onTheClock ? 1 : chanceThere(player.adp, next),
+      pFollowing: following === null ? null : chanceThere(player.adp, following),
+    })),
+    opponents: Array.from({ length: DEMO_TEAMS }, (_, i) => i + 1)
+      .filter((s) => s !== slot)
+      .map((s) => ({
+        managerId: `m${s}`,
+        picksBeforeNext: s % 3,
+        styleProbabilities: [0.5, 0.5],
+        autopickProbability: s === 9 ? 0.86 : 0.04,
+      })),
+    currentPickLikely: likely,
+    unknownPlayersDrafted: 0,
+    positionLimits: {},
+    oddsCorrected: true,
+    history: null,
+  };
+}
+
+export function demoAdvice(options: DemoOptions): ServedAdvice {
+  const { picksMade, slot } = options;
+  const snapshot = demoSnapshot(options);
+  const team = snapshot.teams.find((candidate) => candidate.managerId === `m${slot}`);
+  const next = nextPickOf(slot, picksMade);
+  const following = nextPickOf(slot, picksMade, 1);
+  const onTheClock = next === picksMade + 1;
+  const open = team?.openSlots ?? {};
+  const scored = DEMO_PLAYERS.slice(picksMade).map((player) => {
+    const starts =
+      (open[player.position] ?? 0) > 0 || (player.position !== "QB" && (open.FLEX ?? 0) > 0);
+    const over = player.points - (REPLACEMENT[player.position] ?? 170);
+    const teamValue = Math.max(1, Math.round((starts ? over : over * 0.45) * 10) / 10);
+    const pHere = onTheClock ? 1 : chanceThere(player.adp, next);
+    const stays =
+      following === null
+        ? null
+        : Math.min(1, chanceThere(player.adp, following) / Math.max(pHere, 0.001));
+    // Waiting costs little for a player who will still be there.
+    const score = Math.round(teamValue * (1 + 0.35 * (1 - (stays ?? 0))) * 10) / 10;
+    return { player, starts, teamValue, pHere, stays, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored[0]?.score ?? 0;
+  const options_: Option[] = scored.slice(0, 30).map((entry) => ({
+    playerId: entry.player.id,
+    name: entry.player.name,
+    position: entry.player.position,
+    points: entry.player.points,
+    value: entry.teamValue,
+    teamValue: entry.teamValue,
+    role: entry.starts ? "starter" : "bench",
+    slot: entry.starts
+      ? (open[entry.player.position] ?? 0) > 0
+        ? entry.player.position
+        : "FLEX"
+      : null,
+    depth: entry.starts ? null : 1,
+    replaces: null,
+    pHere: entry.pHere,
+    stays: entry.stays,
+    nextBest: Math.round((top - entry.teamValue * 0.6) * 10) / 10,
+    score: entry.score,
+    behindBest: Math.round((top - entry.score) * 10) / 10,
+    pTop: onTheClock ? null : Math.round(entry.pHere * 0.4 * 100) / 100,
+  }));
+  return {
+    advice: {
+      draftId: DEMO_DRAFT_ID,
+      engineVersion: options.version ?? picksMade,
+      managerId: `m${slot}`,
+      onTheClock,
+      pickNo: next,
+      followingPickNo: following,
+      oddsEngineVersion: options.version ?? picksMade,
+      replacement: REPLACEMENT,
+      waiver: REPLACEMENT,
+      rosterWithoutProjection: [],
+      findingsWithoutAPlayer: 0,
+      advice: {
+        options: options_,
+        lookedAhead: following !== null,
+        whyNotAhead: null,
+        ruledOut: {},
+        openSlots: Object.keys(open).filter((key) => key !== "BN") as RosterSlot[],
+        unfilledSlots: [],
+        candidates: scored.length,
+      },
+    },
+    projections: {
+      season: "2027",
+      source: "demo",
+      asOf: null,
+      players: DEMO_PLAYERS.length,
+      rulesNotApplied: {},
+      standardStatsUnpaid: [],
+    },
+    noOddsBecause: null,
+    research: null,
+  };
+}
+
+/** The three messages a client is sent for one state of the demo draft. */
+export function demoMessages(
+  options: DemoOptions,
+): [LiveMessage, AvailabilityMessage, AdviceMessage] {
+  return [
+    { type: "live", feed: "following", feedError: null, snapshot: demoSnapshot(options) },
+    { type: "availability", report: demoReport(options) },
+    { type: "advice", ...demoAdvice(options) },
+  ];
+}
+
+export type { ChannelMessage };

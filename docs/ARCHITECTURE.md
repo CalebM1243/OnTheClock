@@ -23,7 +23,7 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
 | Live updates | Websockets from backend to clients | Picks and recommendations change every few seconds during a draft. |
 | Storage | Postgres (players, research cache, draft history); Redis optional | One relational store is enough at this scale; Redis only if pub/sub or caching needs it. |
 | Background work | Job queue for research agents | Research runs for minutes and must not block the request path. |
-| Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone) | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. |
+| Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone). One package, Preact | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. Preact because the panel is injected into someone else's page: the whole content script is about 55 KB. |
 | Hosting | Railway, deployed from the backend Dockerfile | Simple managed hosting with Postgres; Docker keeps it portable. |
 | Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty is read but out of scope for v1. |
 | Research models | Mixed: Haiku 5.5 gathers, Sonnet 5.5 judges, Opus 5.5 escalates hard cases; results cached per player and shared by all users | Keeps per-pass cost low while using strong judgment where it matters. |
@@ -1291,13 +1291,67 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
-### Clients (Later)
+### Clients (Sleeper overlay Built; dashboard and ESPN Later): `clients/`
 
-* **Extension** (TypeScript, Manifest V3): the overlay on the Sleeper and ESPN draft
-  pages, plus ESPN pick capture.
-* **Dashboard**: the same live view as a web page for phones and other devices.
+One TypeScript package (Preact, Vite) holds everything a client needs, so the overlay
+and the dashboard share all of it. `clients/README.md` has the commands and the layout.
 
-Both receive the camelCase JSON above over a websocket.
+* **Core** (`src/core`, no browser or framework in it): the types, generated from the
+  backend's OpenAPI document; a reader that checks every message off the live channel
+  before anything else sees it; the channel client; the state (last board,
+  predictions and advice); and the view, a pure function from state, the person's
+  team and the time to every word and number the panel shows.
+* **Panel** (`src/ui`): renders a view. It decides nothing, so each of its states can
+  be built in a test without a server.
+* **Extension** (`src/extension`, Manifest V3): the overlay on the Sleeper draft page.
+  ESPN's page and ESPN pick capture come later.
+* **Dashboard** (Later): the same panel as a web page for phones and other devices,
+  served by the backend from its own origin, so it needs no CORS.
+
+How the extension is built, and why:
+
+* **The background worker owns the connection.** It holds the server address, the
+  API token and one websocket per open draft page, and passes the channel's messages
+  to the page's content script over a `chrome.runtime` port. A content script runs
+  inside a page we don't control, and a page's own rules can block its connections
+  (CORS for requests); the worker has neither problem, and the token never has to be
+  where page code runs. The worker checks every message a page sends it, takes only
+  four requests (follow this draft for this team, try again, open the settings, a
+  keep-alive), and serves at most 8 pages.
+* **The browser stops an idle worker.** The content script therefore says something
+  every 20 seconds while a draft page is open, and connects again when the worker was
+  restarted anyway (1, 2, 4 ... 30 seconds apart, at most 10 tries in a row before the
+  panel says it is offline and offers a button).
+* **The overlay is one element in a shadow root**, so the page's styles can't reach
+  the panel and the panel's can't reach the page. It reads the draft's id from the
+  page's address (Sleeper is a single-page app, so the address is looked at once a
+  second) and nothing else. It never touches the page's elements, cookies or
+  requests.
+* **The person says which team is theirs** (a picker, remembered per draft). Reading
+  it from the page would mean depending on Sleeper's markup or storage.
+* **Other people's words are text.** Team names, player names and the server's reasons
+  are rendered as text nodes only; lint forbids every way of turning a string into
+  HTML, and nothing received is used as a link.
+* **The channel client never waits or retries without an end.** A socket that does
+  not open in 10 seconds is dropped. What a close code means follows the table in
+  `backend/README.md`: a finished draft, a wrong token, a missing draft or a refused
+  hello stop it; a restart is retried in 2 seconds, a full server after a minute,
+  anything else after 1, 2, 4 ... 30 seconds, each with ±25% of randomness so a room
+  does not come back in the same instant. After 12 tries in a row that did not hold
+  it stops and the panel offers "Try again". A try holds only if the server answered
+  and the connection then lasted 30 seconds, so a server that accepts and hangs up
+  at once is backed off from like one that is down.
+* **The clock is an estimate.** The server passes on no clock of the platform's, so
+  the panel counts from when the last pick was seen plus the draft's pick timer, and
+  shows nothing when that can't be right (past zero, or a time in the future).
+
+**The contract.** `clients/api/openapi.json` is the backend's OpenAPI document and
+`src/core/api.gen.ts` the types generated from it; both are committed. The types say
+that every property of a response is present, which is what the server does (it writes
+every field, defaults included) and which a test holds recorded channel messages to.
+CI regenerates both files from the backend in the same commit and fails when they
+differ, and runs the clients' contract tests on a fresh recording of the channel. A
+response shape can therefore not change without the clients' type-check seeing it.
 
 ## Repository layout
 
@@ -1307,9 +1361,12 @@ backend/            Python service (this is where everything lives today)
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
-.github/workflows/  CI: lint, type-check, tests, Docker build
-extension/          (Later) browser extension
-dashboard/          (Later) web dashboard
+clients/            TypeScript: the browser extension (overlay) and, later, the dashboard
+  src/              core/ (types, channel, state, view), ui/ (the panel), extension/, demo/
+  tests/            Vitest; fixtures/ holds messages recorded from the backend's channel
+  api/              the backend's OpenAPI document the types are generated from
+.github/workflows/  CI: backend (lint, type-check, tests, Docker build) and clients
+                    (format, lint, type-check, tests, build, contract with the backend)
 ```
 
 ## Testing strategy
@@ -1321,6 +1378,11 @@ dashboard/          (Later) web dashboard
   synthetic because the build environment cannot reach Sleeper; `ontheclock sleeper
   record` replaces them with recordings of real drafts.
 * **Live tests** (`tests/live`, opt-in) check the adapter against a real draft.
+* **Clients** (`clients/tests`): unit tests with fake sockets, timers, ports and
+  storage, so reconnects, back-off and giving up run in milliseconds; panel tests
+  that render every state; contract tests on messages recorded from the backend's
+  channel; and one browser test that loads the built extension in Chromium against
+  a stand-in draft page and server. CI holds them to 90% line coverage.
 * CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
   on every core (`pytest -n auto --dist loadfile`: a test file stays on one worker, so
   what a file's tests share is built once). Tests must therefore pass in any order and
