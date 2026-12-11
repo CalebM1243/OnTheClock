@@ -1,0 +1,214 @@
+"""ESPN frames as numbered picks: replays, missed lines, INIT and the engine."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from ontheclock.adapters.espn.board import PickTracker
+from ontheclock.adapters.espn.frames import encode_init, parse_line
+from ontheclock.adapters.espn.mapping import build_context
+from ontheclock.adapters.espn.players import PlayerResolver
+from ontheclock.adapters.espn.schemas import EspnLeague
+from ontheclock.domain.enums import DraftStatus, DraftType
+from ontheclock.domain.events import (
+    ContextLoaded,
+    DraftEvent,
+    PickMade,
+    PicksInvalidated,
+    SourceDegraded,
+    SourceRecovered,
+    StatusChanged,
+)
+from ontheclock.domain.models import DraftContext
+from ontheclock.engine import DraftEngine
+from tests.espn_helpers import espn_league
+
+NOW = datetime(2027, 8, 28, 19, 0, tzinfo=UTC)
+LEAGUE = 424242
+
+
+def context(**kwargs: object) -> DraftContext:
+    league = EspnLeague.model_validate(espn_league(**kwargs))  # type: ignore[arg-type]
+    ctx, _ = build_context(league, draft_id="espn-x", league_id=str(LEAGUE), season="2027")
+    return ctx
+
+
+def tracker(**kwargs: object) -> PickTracker:
+    return PickTracker(context(**kwargs), PlayerResolver(None, {}))
+
+
+def feed(board: PickTracker, *lines: str) -> list[DraftEvent]:
+    events: list[DraftEvent] = []
+    for line in lines:
+        events += board.apply(parse_line(line, league_id=LEAGUE), NOW)
+    return events
+
+
+def owner_line(board: PickTracker, pick_no: int, player: int) -> str:
+    return f"SELECTED {board.context.owner_of_pick(pick_no)} {player} 20"
+
+
+def picks_of(events: list[DraftEvent]) -> list[tuple[int, str, str]]:
+    return [
+        (e.pick.pick_no, e.pick.manager.platform_id, e.pick.player.platform_id)
+        for e in events
+        if isinstance(e, PickMade)
+    ]
+
+
+def test_picks_in_order_are_numbered_by_the_board() -> None:
+    board = tracker()
+    lines = [owner_line(board, n, 1000 + n) for n in range(1, 13)]
+    events = feed(board, "STATE 1", *lines)
+    assert isinstance(events[0], StatusChanged)
+    assert events[0].current is DraftStatus.DRAFTING
+    assert picks_of(events) == [
+        (n, board.context.owner_of_pick(n), str(1000 + n)) for n in range(1, 13)
+    ]
+    pick_12 = board.picks[12]
+    assert (pick_12.round, pick_12.round_pick, pick_12.draft_slot) == (2, 2, 9)  # snake
+    assert board.missing() == ()
+
+
+def test_a_replay_after_a_reconnect_changes_nothing() -> None:
+    board = tracker()
+    lines = [owner_line(board, n, 1000 + n) for n in range(1, 8)]
+    feed(board, *lines)
+    assert picks_of(feed(board, *lines)) == []
+    assert board.stats.duplicates == 7
+    assert len(board.picks) == 7
+
+
+def test_a_missed_line_leaves_a_gap_that_the_replay_fills() -> None:
+    board = tracker()
+    lines = [owner_line(board, n, 1000 + n) for n in range(1, 8)]
+    # Pick 4's line never arrives.
+    events = feed(board, *lines[:3], *lines[4:])
+    assert sorted(board.picks) == [1, 2, 3, 5, 6, 7]
+    degraded = [e for e in events if isinstance(e, SourceDegraded)]
+    assert degraded
+    assert "missing pick 4" in degraded[-1].message
+    # The room replays everything after a reconnect.
+    events = feed(board, *lines)
+    assert picks_of(events) == [(4, board.context.owner_of_pick(4), "1004")]
+    assert any(isinstance(e, SourceRecovered) for e in events)
+    assert board.missing() == ()
+
+
+def test_a_pick_by_a_team_not_on_the_clock_goes_to_its_next_pick() -> None:
+    board = tracker()
+    # Pick 1's team picks, then the line for pick 2 is lost, and pick 3 arrives.
+    feed(board, owner_line(board, 1, 1001), owner_line(board, 3, 1003))
+    assert sorted(board.picks) == [1, 3]
+    assert board.missing() == (2,)
+
+
+def test_a_team_far_from_its_turn_is_trusted_to_the_next_empty_pick() -> None:
+    board = tracker()
+    # Team 5 owns pick 1 and pick 20; a line from team 5 right after pick 1 is not
+    # within its turn, so the room's order wins.
+    feed(board, "SELECTED 5 1001 20", "SELECTED 5 1002 20")
+    assert sorted(board.picks) == [1, 2]
+    assert board.picks[2].manager.platform_id == "5"
+
+
+def test_init_fills_a_board_joined_late() -> None:
+    board = tracker()
+    order = [board.context.owner_of_pick(n) for n in range(1, 6)]
+    blob = encode_init([(int(team), 2000 + i) for i, team in enumerate(order)], league_id=LEAGUE)
+    events = feed(board, f"INIT {blob}")
+    assert [p[0] for p in picks_of(events)] == [1, 2, 3, 4, 5]
+    # The live lines after it continue from pick 6.
+    events = feed(board, owner_line(board, 6, 3006))
+    assert picks_of(events) == [(6, board.context.owner_of_pick(6), "3006")]
+
+
+def test_init_corrects_a_pick_placed_differently() -> None:
+    board = tracker()
+    feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 5)))
+    # The room says pick 3 was a different player (a commissioner fixed it).
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 5)]
+    records[2] = (records[2][0], 9999)
+    events = feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert isinstance(events[0], PicksInvalidated)
+    assert events[0].from_pick_no == 3
+    assert [p[2] for p in picks_of(events)] == ["9999", "1004"]
+    assert board.picks[3].player.platform_id == "9999"
+
+
+def test_init_shorter_than_the_board_removes_nothing() -> None:
+    board = tracker()
+    feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 6)))
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 3)]
+    events = feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert events == []
+    assert len(board.picks) == 5
+
+
+def test_a_full_board_completes_the_draft() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    events = feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, total + 1)))
+    assert board.complete
+    assert isinstance(events[-1], StatusChanged)
+    assert events[-1].current is DraftStatus.COMPLETE
+    # Nothing is placed past the end.
+    assert feed(board, "SELECTED 1 99999 20") == []
+
+
+def test_auction_picks_are_numbered_in_the_order_won() -> None:
+    board = tracker(draft_type="AUCTION")
+    events = feed(board, "SELECTED 3 1001 20", "SELECTED 3 1002 20", "SELECTED 7 1003 20")
+    assert picks_of(events) == [(1, "3", "1001"), (2, "3", "1002"), (3, "7", "1003")]
+    assert not board.complete
+
+
+def test_an_unknown_team_is_kept_as_a_team_of_its_own() -> None:
+    board = tracker(draft_type="AUCTION")
+    events = feed(board, "SELECTED 40 1001 20")
+    assert picks_of(events) == [(1, "40", "1001")]
+
+
+def test_clock_and_autodraft_and_unknown_lines_are_counted() -> None:
+    board = tracker()
+    feed(board, "SELECTING 5 30000", "AUTODRAFT 9 true", "NOMINATE 1 2 3", "CLOCK 1 2 3")
+    assert board.clock is not None
+    assert board.clock.team_id == 5
+    assert board.autodraft == {9: True}
+    assert board.stats.unknown == {"NOMINATE": 1}
+
+
+def test_kept_players_listed_before_the_draft() -> None:
+    board = tracker()
+    events = board.keepers([(25, 1, 4429795), (999, 1, 5)], NOW)
+    assert picks_of(events) == [(25, "1", "4429795")]
+    assert board.picks[25].is_keeper
+    # A live line for the same player later is a duplicate.
+    assert picks_of(feed(board, "SELECTED 5 4429795 20")) == []
+
+
+def test_the_engine_takes_the_events() -> None:
+    board = tracker()
+    engine = DraftEngine(board.context)
+    engine.apply(ContextLoaded(context=board.context))
+    lines = [owner_line(board, n, 1000 + n) for n in range(1, 15)]
+    for event in feed(board, "STATE 1", *lines[:5], *lines[6:], *lines):
+        engine.apply(event)
+    snapshot = engine.snapshot()
+    assert len(engine.picks) == 14
+    assert snapshot.status is DraftStatus.DRAFTING
+
+
+def test_a_non_espn_context_is_refused() -> None:
+    ctx = context().model_copy(update={"platform": "sleeper"})
+    with pytest.raises(ValueError, match="ESPN"):
+        PickTracker(ctx, PlayerResolver(None, {}))
+
+
+def test_linear_draft_order() -> None:
+    board = tracker(draft_type="LINEAR")
+    assert board.context.settings.draft_type is DraftType.LINEAR
+    feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 13)))
+    assert board.picks[11].manager.platform_id == board.picks[1].manager.platform_id

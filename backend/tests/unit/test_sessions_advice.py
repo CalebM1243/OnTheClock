@@ -701,7 +701,8 @@ async def test_drafts_there_is_no_advice_for_cost_the_platform_nothing() -> None
         with pytest.raises(AdviceUnavailableError, match="auction"):
             await service.advice(auction.session, "m1")
         espn = Followed(platform=Platform.ESPN)
-        with pytest.raises(AdviceUnavailableError, match="Sleeper drafts only"):
+        # An ESPN league whose scoring could not be translated has no advice.
+        with pytest.raises(AdviceUnavailableError, match="scoring could not be read"):
             await service.advice(espn.session, "m1")
         with pytest.raises(KeyError, match="no manager"):
             await service.advice(Followed().session, "m9")

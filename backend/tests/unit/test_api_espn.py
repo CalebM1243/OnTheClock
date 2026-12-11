@@ -1,0 +1,264 @@
+"""The ESPN routes: start a feed, push the room's lines, watch the board."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import espn_league, espn_players, sleeper_players_payload
+from tests.prediction_helpers import add_adp_season, write_sleeper_models
+
+FEEDS = "/api/v1/espn/feeds"
+
+
+def espn_api(**settings: object) -> TestClient:
+    values = {"environment": "test", "api_requests_per_minute": 100_000, **settings}
+    return TestClient(create_app(Settings(**values)))  # type: ignore[arg-type]
+
+
+def start_body(**league: object) -> dict[str, Any]:
+    return {
+        "leagueId": "424242",
+        "season": "2027",
+        "league": espn_league(**league),  # type: ignore[arg-type]
+        "players": espn_players(),
+    }
+
+
+def start(api: TestClient, **league: object) -> dict[str, Any]:
+    response = api.post(FEEDS, json=start_body(**league))
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def owner_line(context: dict[str, Any], pick_no: int, player: int) -> str:
+    teams = context["settings"]["teams"]
+    rnd, index = divmod(pick_no - 1, teams)
+    slot = index + 1 if rnd % 2 == 0 else teams - index
+    return f"SELECTED {context['slotToManagerId'][str(slot)]} {player} 20"
+
+
+def until[T](get: Callable[[], T], wanted: Callable[[T], bool]) -> T:
+    for _ in range(400):
+        answer = get()
+        if wanted(answer):
+            return answer
+    raise AssertionError("never got there")
+
+
+def test_a_feed_from_start_to_board(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    with espn_api() as api:
+        started = start(api)
+        feed_id, key, context = started["feedId"], started["writeKey"], started["context"]
+        assert feed_id.startswith("espn-")
+        assert context["platform"] == "espn"
+        assert context["draftId"] == feed_id
+        assert started["scoringNotRead"] == [37]
+        lines = ["STATE 1", owner_line(context, 1, 4429795), owner_line(context, 2, -16008)]
+        pushed = api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": lines})
+        assert pushed.status_code == 200, pushed.text
+        assert pushed.json() == {"lines": 3, "picks": 2, "missing": [], "complete": False}
+        live = until(
+            lambda: api.get(f"{FEEDS}/{feed_id}/live").json(),
+            lambda body: len(body["snapshot"]["picks"]) == 2,
+        )
+        assert live["feed"] == "following"
+        first, second = live["snapshot"]["picks"]
+        assert first["player"]["playerKey"] == "sleeper:9221"
+        assert first["player"]["name"] == "Jahmyr Gibbs"
+        assert second["player"]["playerKey"] == "sleeper:DET"
+        version = live["snapshot"]["version"]
+        assert api.get(f"{FEEDS}/{feed_id}/live", params={"since": version}).status_code == 204
+    assert "/players/nfl" in fake_sleeper.calls
+
+
+def test_sleepers_list_is_read_once_for_many_feeds(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    with espn_api() as api:
+        for _ in range(3):
+            start(api)
+    assert fake_sleeper.calls.count("/players/nfl") == 1
+
+
+def test_without_sleepers_list_players_are_matched_by_name(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.broken["/players/nfl"] = 500
+    with espn_api(sleeper_retry_backoff_seconds=0) as api:
+        started = start(api)
+        key, feed_id = started["writeKey"], started["feedId"]
+        line = owner_line(started["context"], 1, 4429795)
+        api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": [line]})
+        live = until(
+            lambda: api.get(f"{FEEDS}/{feed_id}/live").json(),
+            lambda body: len(body["snapshot"]["picks"]) == 1,
+        )
+        # No Sleeper names to match against either: the ESPN key and name stay.
+        assert live["snapshot"]["picks"][0]["player"]["playerKey"] == "espn:4429795"
+        assert live["snapshot"]["picks"][0]["player"]["name"] == "Jahmyr Gibbs"
+
+
+def test_the_list_can_be_switched_off(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api(espn_player_list=False) as api:
+        start(api)
+    assert "/players/nfl" not in fake_sleeper.calls
+
+
+def test_writes_need_the_feeds_key(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        started = start(api)
+        url = f"{FEEDS}/{started['feedId']}/frames"
+        assert api.post(url, json={"writeKey": "nope", "lines": []}).status_code == 403
+        assert api.post(url, json={"writeKey": "", "lines": []}).status_code == 403
+        other = f"{FEEDS}/espn-{'0' * 32}/frames"
+        assert api.post(other, json={"writeKey": "x", "lines": []}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "path",
+    [f"{FEEDS}/42/live", f"{FEEDS}/espn-XYZ/live", f"{FEEDS}/espn-{'a' * 31}/live"],
+)
+def test_feed_ids_are_checked(fake_sleeper: FakeSleeperAPI, path: str) -> None:
+    with espn_api() as api:
+        assert api.get(path).status_code == 422
+
+
+def test_bodies_are_limited_before_they_are_read(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        big = b"{" + b" " * 2_100_000 + b"}"
+        response = api.post(FEEDS, content=big, headers={"content-type": "application/json"})
+        assert response.status_code == 413
+        started = start(api)
+        url = f"{FEEDS}/{started['feedId']}/frames"
+        too_many = {"writeKey": started["writeKey"], "lines": ["STATE 1"] * 501}
+        assert api.post(url, json=too_many).status_code == 422
+        chunks = iter([b'{"writeKey": "x", "lines": ["', b"x" * 1_100_000, b'"]}'])
+        assert api.post(url, content=chunks).status_code == 413
+
+
+def test_unreadable_bodies_say_where_without_quoting(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        body = start_body()
+        body["leagueId"] = "secret-league-name"
+        response = api.post(FEEDS, json=body)
+        assert response.status_code == 422
+        assert "secret-league-name" not in response.text
+        assert "leagueId" in response.text
+        assert api.post(FEEDS, content=b"not json").status_code == 422
+
+
+def test_a_league_that_cant_be_followed_is_a_422(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        response = api.post(FEEDS, json=start_body(draft_type="OFFLINE"))
+        assert response.status_code == 422
+        assert "offline" in response.json()["detail"]
+        response = api.post(FEEDS, json=start_body(teams=[]))
+        assert response.status_code == 422
+
+
+def test_routes_need_the_token(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api(api_token="s3cret-token") as api:
+        assert api.post(FEEDS, json=start_body()).status_code == 401
+        response = api.post(
+            FEEDS, json=start_body(), headers={"Authorization": "Bearer s3cret-token"}
+        )
+        assert response.status_code == 201
+        feed_id = response.json()["feedId"]
+        assert api.get(f"{FEEDS}/{feed_id}/live").status_code == 401
+        with api.websocket_connect(f"{FEEDS}/{feed_id}/channel") as socket:
+            socket.send_json({"token": "wrong"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4401
+
+
+def test_the_server_limit_on_feeds(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api(espn_max_feeds=2, espn_feeds_per_client=1) as api:
+        first = start(api)
+        # The same client replaces its feed rather than holding two.
+        second = start(api)
+        url = f"{FEEDS}/{first['feedId']}/frames"
+        assert api.post(url, json={"writeKey": first["writeKey"], "lines": []}).status_code == 404
+        url = f"{FEEDS}/{second['feedId']}/frames"
+        assert api.post(url, json={"writeKey": second["writeKey"], "lines": []}).status_code == 200
+    with espn_api(espn_max_feeds=1) as api:
+        start(api)
+        response = api.post(FEEDS, json=start_body())
+        assert response.status_code == 503
+        assert response.headers["Retry-After"] == "60"
+
+
+def test_the_channel_sends_the_board(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        started = start(api)
+        feed_id, key = started["feedId"], started["writeKey"]
+        with api.websocket_connect(f"{FEEDS}/{feed_id}/channel") as socket:
+            socket.send_json({})
+            first = socket.receive_json()
+            assert first["type"] == "live"
+            line = owner_line(started["context"], 1, 4429795)
+            api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": [line]})
+            message = until(socket.receive_json, lambda m: len(m["snapshot"]["picks"]) == 1)
+            assert message["snapshot"]["picks"][0]["platform"] == "espn"
+
+
+def test_an_unknown_feed_on_the_channel_is_a_4404(fake_sleeper: FakeSleeperAPI) -> None:
+    with (
+        espn_api() as api,
+        api.websocket_connect(f"{FEEDS}/espn-{'0' * 32}/channel") as socket,
+    ):
+        socket.send_json({})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        assert closed.value.code == 4404
+
+
+def test_predictions_for_an_espn_draft_use_the_matched_sleeper_ids(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    models_dir = write_sleeper_models(tmp_path / "models")
+    add_adp_season(models_dir, "2027/ppr")
+    # ESPN ids 7000+i are Sleeper's 5000+i, the players the test models know.
+    payload = {
+        str(5000 + i): {
+            "full_name": f"Player {5000 + i}",
+            "position": "WR",
+            "team": "DET",
+            "espn_id": 7000 + i,
+        }
+        for i in range(300)
+    }
+    fake_sleeper.responses["/players/nfl"] = payload
+    with espn_api(models_dir=models_dir, prediction_runs=200) as api:
+        started = start(api)
+        feed_id, key, context = started["feedId"], started["writeKey"], started["context"]
+        lines = [owner_line(context, n, 7000 + n) for n in range(1, 4)]
+        api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": lines})
+        slot = 4
+        with api.websocket_connect(f"{FEEDS}/{feed_id}/channel") as socket:
+            socket.send_json({"slot": slot, "top": 20})
+            report = until(
+                socket.receive_json, lambda m: m["type"] in ("availability", "unavailable")
+            )
+            assert report["type"] == "availability", report
+            players = {p["playerId"] for p in report["report"]["players"]}
+            # Drafted players are not on the board's odds; the rest are Sleeper ids.
+            assert "5001" not in players
+            assert players <= {str(5000 + i) for i in range(300)} | {"4984"}
+
+
+def test_openapi_lists_the_espn_routes(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        paths = json.loads(api.get("/openapi.json").text)["paths"]
+    assert f"{FEEDS}" in paths
+    assert f"{FEEDS}/{{feed_id}}/frames" in paths
+    assert f"{FEEDS}/{{feed_id}}/live" in paths

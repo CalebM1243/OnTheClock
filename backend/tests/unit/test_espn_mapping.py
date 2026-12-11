@@ -1,0 +1,219 @@
+"""ESPN's league JSON as the shared draft context."""
+
+from __future__ import annotations
+
+import pytest
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.espn.mapping import (
+    SCORING,
+    build_context,
+    defense_team,
+    keeper_picks,
+    map_scoring,
+    nfl_team,
+)
+from ontheclock.adapters.espn.schemas import EspnLeague, EspnScoringItem
+from ontheclock.adapters.sleeper.projections import STANDARD
+from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
+from ontheclock.domain.models import DraftContext
+from tests.espn_helpers import PICK_ORDER, espn_league
+
+
+def context_of(**kwargs: object) -> tuple[DraftContext, tuple[int, ...]]:
+    league = EspnLeague.model_validate(espn_league(**kwargs))  # type: ignore[arg-type]
+    return build_context(league, draft_id="espn-x", league_id="424242", season="2027")
+
+
+def test_a_snake_league() -> None:
+    league = EspnLeague.model_validate(espn_league())
+    context, unmapped = build_context(league, draft_id="espn-x", league_id="424242", season="2027")
+    assert context.platform is Platform.ESPN
+    assert context.draft_id == "espn-x"
+    assert context.league_id == "424242"
+    assert context.league_name == "Synthetic League"
+    assert context.league_kind is LeagueKind.REDRAFT
+    assert context.status is DraftStatus.PRE_DRAFT
+    assert context.settings.draft_type is DraftType.SNAKE
+    assert context.settings.teams == 10
+    # 16 roster spots; the IR slot is not drafted.
+    assert context.settings.rounds == 16
+    assert context.roster.reserve_slots == 1
+    assert context.roster.slots[RosterSlot.FLEX] == 1
+    assert context.roster.slots[RosterSlot.BENCH] == 7
+    assert context.roster.slots[RosterSlot.DEF] == 1
+    assert context.settings.pick_timer_seconds == 90
+    assert context.start_time is not None
+    # Board columns follow ESPN's pick order (team ids, with a gap where 10 left).
+    assert [context.slot_to_manager_id[s] for s in range(1, 11)] == [str(t) for t in PICK_ORDER]
+    assert context.manager("11").draft_slot == 3
+    assert context.manager("11").team_name == "Team Number 11"
+    assert context.manager("11").user_id is None
+    assert context.owner_of_pick(1) == "5"
+    assert context.owner_of_pick(20) == "5"  # snake
+    # A 100-199 yard rushing bonus has no Sleeper key.
+    assert unmapped == (37,)
+    # Limits are left out until it is known that ESPN's room enforces them.
+    assert context.roster.position_limits == {}
+
+
+def test_ppr_scoring_in_sleeper_keys() -> None:
+    context, _ = context_of()
+    scoring = context.scoring
+    assert scoring.points_per_reception == 1.0
+    assert scoring.passing_td_points == 4.0
+    assert scoring.raw["pass_yd"] == pytest.approx(0.04)
+    assert scoring.raw["pass_int"] == -2.0
+    assert scoring.raw["fgm_0_19"] == scoring.raw["fgm_30_39"] == 3.0
+    assert scoring.raw["fgm_50p"] == 5.0
+    assert scoring.raw["int"] == 2.0
+    assert scoring.platform_label is None
+
+
+def test_every_translated_key_is_a_sleeper_stat_key() -> None:
+    known = set(STANDARD) | {
+        "rec", "bonus_rec_te", "fum", "fgm_50_59", "fgm_60p", "fgmiss_0_19",
+        "fgmiss_20_29", "fgmiss_30_39", "fgmiss_40_49", "fgmiss_50p",
+    }  # fmt: skip
+    for keys in SCORING.values():
+        for key, factor in keys:
+            assert key in known
+            assert 0 < factor <= 1
+
+
+def test_per_n_yards_scoring_becomes_per_yard() -> None:
+    scoring, unmapped = map_scoring(
+        [
+            EspnScoringItem.model_validate({"statId": 8, "points": 1}),  # every 25 passing
+            EspnScoringItem.model_validate({"statId": 28, "points": 1}),  # every 10 rushing
+            EspnScoringItem.model_validate({"statId": 48, "points": 1}),  # every 10 receiving
+        ]
+    )
+    assert scoring.raw == {"pass_yd": 0.04, "rush_yd": 0.1, "rec_yd": 0.1}
+    assert unmapped == ()
+
+
+def test_te_premium_comes_from_the_te_slot_override() -> None:
+    scoring, _ = map_scoring(
+        [
+            EspnScoringItem.model_validate(
+                {"statId": 53, "points": 0.5, "pointsOverrides": {"6": 1.5}}
+            )
+        ]
+    )
+    assert scoring.points_per_reception == 0.5
+    assert scoring.te_reception_bonus == 1.0
+    assert scoring.raw["bonus_rec_te"] == 1.0
+
+
+def test_unscored_stats_are_not_reported_as_missing() -> None:
+    _, unmapped = map_scoring([EspnScoringItem.model_validate({"statId": 155, "points": 0})])
+    assert unmapped == ()
+
+
+def test_standard_league() -> None:
+    scoring, _ = map_scoring([EspnScoringItem.model_validate({"statId": 4, "points": 6})])
+    assert scoring.points_per_reception == 0.0
+    assert scoring.passing_td_points == 6.0
+
+
+def test_auction_league_has_no_order_and_a_budget() -> None:
+    context, _ = context_of(draft_type="AUCTION")
+    assert context.settings.draft_type is DraftType.AUCTION
+    assert context.settings.auction_budget == 200
+    assert context.slot_to_manager_id == {}
+    assert not context.has_pick_order
+
+
+def test_linear_and_lower_case_types() -> None:
+    context, _ = context_of(draft_type="linear")
+    assert context.settings.draft_type is DraftType.LINEAR
+    assert context.owner_of_pick(11) == "5"
+
+
+def test_offline_and_unknown_draft_types_are_refused_with_a_reason() -> None:
+    with pytest.raises(UnexpectedPayloadError, match="offline"):
+        context_of(draft_type="OFFLINE")
+    with pytest.raises(UnexpectedPayloadError, match="unknown ESPN draft type"):
+        context_of(draft_type="SOMETHING_NEW")
+
+
+def test_order_not_set_yet() -> None:
+    context, _ = context_of(pick_order=[])
+    assert context.slot_to_manager_id == {}
+    assert not context.has_pick_order
+
+
+def test_an_order_that_does_not_match_the_teams_is_not_used() -> None:
+    context, _ = context_of(pick_order=[5, 2, 11, 1, 9, 3, 7, 4, 8, 99])
+    assert context.slot_to_manager_id == {}
+    context, _ = context_of(pick_order=[5, 5, 11, 1, 9, 3, 7, 4, 8, 6])
+    assert context.slot_to_manager_id == {}
+
+
+def test_keeper_league_and_kept_players() -> None:
+    picks = [
+        {"overallPickNumber": 1, "roundId": 1, "teamId": 5, "playerId": -1},
+        {"overallPickNumber": 25, "roundId": 3, "teamId": 1, "playerId": 4429795,
+         "keeper": True},
+        {"overallPickNumber": 30, "roundId": 3, "teamId": 6, "playerId": 4262921,
+         "reservedForKeeper": True},
+        {"overallPickNumber": 31, "roundId": 4, "teamId": 6, "playerId": 123,
+         "keeper": False},
+    ]  # fmt: skip
+    league = EspnLeague.model_validate(espn_league(keeper_count=2, picks=picks))
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2027")
+    assert context.league_kind is LeagueKind.KEEPER
+    assert keeper_picks(league) == [(25, 1, 4429795), (30, 6, 4262921)]
+
+
+def test_traded_picks_from_the_board() -> None:
+    # Pick 2 is column 2's (team 2) in round 1; ESPN lists team 9 for it.
+    picks = [
+        {"overallPickNumber": 1, "teamId": 5, "playerId": -1},
+        {"overallPickNumber": 2, "teamId": 9, "playerId": -1},
+        {"overallPickNumber": 19, "teamId": 2, "playerId": -1},
+        {"overallPickNumber": 999, "teamId": 2, "playerId": -1},  # past the board
+        {"overallPickNumber": 3, "teamId": 77, "playerId": -1},  # unknown team
+    ]
+    context, _ = context_of(picks=picks)
+    assert context.owner_of_pick(2) == "9"
+    assert context.owner_of_pick(19) == "2"
+    assert context.owner_of_pick(3) == "11"
+    assert len(context.traded_picks) == 1
+
+
+def test_status() -> None:
+    assert context_of(in_progress=True)[0].status is DraftStatus.DRAFTING
+    assert context_of(drafted=True)[0].status is DraftStatus.COMPLETE
+
+
+def test_a_league_without_teams_or_roster_is_refused() -> None:
+    with pytest.raises(UnexpectedPayloadError, match="no teams"):
+        context_of(teams=[])
+    with pytest.raises(UnexpectedPayloadError, match="no roster"):
+        context_of(lineup={"21": 2})
+
+
+def test_odd_values_are_read_leniently() -> None:
+    raw = espn_league()
+    raw["settings"]["rosterSettings"]["lineupSlotCounts"] = {
+        "0": "1", "2": 2.0, "4": "x", "x": 3, "20": -1, "23": 1,
+    }  # fmt: skip
+    raw["settings"]["draftSettings"]["timePerSelection"] = "60"
+    raw["settings"]["draftSettings"]["date"] = "soon"
+    league = EspnLeague.model_validate(raw)
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2027")
+    assert context.settings.rounds == 4
+    assert context.settings.pick_timer_seconds == 60
+    assert context.start_time is None
+
+
+def test_teams_and_defenses() -> None:
+    assert nfl_team(8) == "DET"
+    assert nfl_team(28) == "WAS"
+    assert nfl_team(0) is None
+    assert nfl_team(None) is None
+    assert defense_team(-16008) == "DET"
+    assert defense_team(-16028) == "WAS"
+    assert defense_team(4429795) is None

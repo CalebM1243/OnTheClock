@@ -35,6 +35,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
 from ontheclock.adapters.sleeper.profiles import ProfileLimits, load_other_drafts
+from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import PickModel
@@ -102,6 +103,10 @@ class SleeperHistory:
         return exclusions.excluded(manager.user_id for manager in context.managers)
 
     async def __call__(self, context: DraftContext) -> Starts:
+        if context.platform is not Platform.SLEEPER:
+            # ESPN team ids mean nothing to Sleeper, and ESPN keeps no past drafts we
+            # can read without the user's login.
+            return {}, no_history(context, "past drafts are read for Sleeper leagues only")
         if context.league_id is None:
             return {}, no_history(context, "this draft has no league to read past drafts of")
         # Files and the replay of past drafts are kept off the event loop.

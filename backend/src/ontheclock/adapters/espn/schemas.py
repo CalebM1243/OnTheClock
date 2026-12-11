@@ -1,0 +1,164 @@
+"""ESPN's league JSON, parsed leniently.
+
+The browser extension reads the league from ESPN's read API with the user's own login
+(``lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/<season>/segments/0/
+leagues/<id>?view=mSettings&view=mTeam&view=mDraftDetail``) and sends the server the
+parts these models read. Unknown fields are ignored; anything ESPN changes should fail
+here, in one place. Fields marked "unverified" have not been checked against a real
+league yet.
+
+Account ids (SWIDs: team ``owners``, ``members``) are deliberately not modelled: the
+server has no use for them, and the extension strips them before sending.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+MAX_TEAMS_SENT = 64
+MAX_PICKS_SENT = 64 * 100
+MAX_SCORING_ITEMS = 400
+
+
+def _int_or_none(value: Any) -> Any:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.lstrip("-").isdigit() and len(stripped) <= 18:
+            return int(stripped)
+        return None
+    return value
+
+
+def _text_or_none(value: Any) -> Any:
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped[:120] or None
+    return None
+
+
+def _count_map(value: Any) -> Any:
+    """``{"0": 1, "2": 2}`` with ids as strings; anything that isn't a small whole
+    number is dropped."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[int, int] = {}
+    for key, count in list(value.items())[:200]:
+        slot, number = _int_or_none(key), _int_or_none(count)
+        if isinstance(slot, int) and isinstance(number, int) and 0 <= number <= 100:
+            out[slot] = number
+    return out
+
+
+LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
+Text = Annotated[str | None, BeforeValidator(_text_or_none)]
+CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
+
+
+class EspnModel(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+
+class EspnDraftSettings(EspnModel):
+    type: Text = None
+    """``SNAKE``, ``AUCTION``, ``OFFLINE`` (seen); ``LINEAR`` assumed possible."""
+    pick_order: list[int] = Field(default_factory=list, alias="pickOrder", max_length=64)
+    """Team ids in draft-board order (column 1 first). Empty until the order is set."""
+    time_per_selection: LooseInt = Field(default=None, alias="timePerSelection")
+    auction_budget: LooseInt = Field(default=None, alias="auctionBudget")
+    keeper_count: LooseInt = Field(default=None, alias="keeperCount")
+    date: LooseInt = None
+    """Draft start, epoch milliseconds."""
+
+
+class EspnRosterSettings(EspnModel):
+    lineup_slot_counts: CountMap = Field(default_factory=dict, alias="lineupSlotCounts")
+    position_limits: CountMap = Field(default_factory=dict, alias="positionLimits")
+    """By ESPN position id; ``0`` = no limit. Whether the draft room enforces them is
+    unverified."""
+
+
+class EspnScoringItem(EspnModel):
+    stat_id: LooseInt = Field(default=None, alias="statId")
+    points: float = 0.0
+    points_overrides: dict[str, float] = Field(default_factory=dict, alias="pointsOverrides")
+    """Points by lineup slot id where they differ (e.g. TE receptions)."""
+
+
+class EspnScoringSettings(EspnModel):
+    scoring_items: list[EspnScoringItem] = Field(
+        default_factory=list, alias="scoringItems", max_length=MAX_SCORING_ITEMS
+    )
+
+
+class EspnSettings(EspnModel):
+    name: Text = None
+    size: LooseInt = None
+    draft_settings: EspnDraftSettings = Field(
+        default_factory=EspnDraftSettings, alias="draftSettings"
+    )
+    roster_settings: EspnRosterSettings = Field(
+        default_factory=EspnRosterSettings, alias="rosterSettings"
+    )
+    scoring_settings: EspnScoringSettings = Field(
+        default_factory=EspnScoringSettings, alias="scoringSettings"
+    )
+
+
+class EspnTeam(EspnModel):
+    id: int = Field(ge=1, le=64)
+    abbrev: Text = None
+    name: Text = None
+    location: Text = None
+    nickname: Text = None
+
+    @property
+    def display_name(self) -> str | None:
+        joined = " ".join(part for part in (self.location, self.nickname) if part).strip()
+        return self.name or joined or self.abbrev
+
+
+class EspnDraftPick(EspnModel):
+    """A board pick in ``draftDetail.picks``. Before and during a draft ESPN lists
+    ``playerId: -1`` (seen); whether the list already holds every pick with its owner
+    after trades, and kept players with ``keeper: true``, is unverified."""
+
+    overall_pick_number: LooseInt = Field(default=None, alias="overallPickNumber")
+    round_id: LooseInt = Field(default=None, alias="roundId")
+    round_pick_number: LooseInt = Field(default=None, alias="roundPickNumber")
+    team_id: LooseInt = Field(default=None, alias="teamId")
+    player_id: LooseInt = Field(default=None, alias="playerId")
+    keeper: bool = False
+    reserved_for_keeper: bool = Field(default=False, alias="reservedForKeeper")
+    bid_amount: LooseInt = Field(default=None, alias="bidAmount")
+
+
+class EspnDraftDetail(EspnModel):
+    drafted: bool = False
+    in_progress: bool = Field(default=False, alias="inProgress")
+    picks: list[EspnDraftPick] = Field(default_factory=list, max_length=MAX_PICKS_SENT)
+
+
+class EspnLeague(EspnModel):
+    """The league as the extension sends it."""
+
+    id: LooseInt = None
+    season_id: LooseInt = Field(default=None, alias="seasonId")
+    settings: EspnSettings = Field(default_factory=EspnSettings)
+    teams: list[EspnTeam] = Field(default_factory=list, max_length=MAX_TEAMS_SENT)
+    draft_detail: EspnDraftDetail = Field(default_factory=EspnDraftDetail, alias="draftDetail")
+
+
+class EspnPlayer(EspnModel):
+    """One entry of the player list the extension sends with the league (from ESPN's
+    ``players_wl`` view: unverified which fields it carries in July)."""
+
+    id: int
+    full_name: Text = Field(default=None, alias="fullName")
+    default_position_id: LooseInt = Field(default=None, alias="defaultPositionId")
+    pro_team_id: LooseInt = Field(default=None, alias="proTeamId")

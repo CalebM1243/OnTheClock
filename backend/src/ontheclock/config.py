@@ -109,6 +109,17 @@ class Settings(BaseSettings):
     for the board every second or two and for predictions after every pick, so this
     has to leave room for that (it was 60 before the live endpoints existed)."""
 
+    espn_max_feeds: int = Field(default=200, ge=1, le=5000)
+    """ESPN drafts followed at once. They cost no platform calls (the extension in the
+    draft room sends every update), only memory and the predictions asked for."""
+    espn_feeds_per_client: int = Field(default=4, ge=1, le=100)
+    """ESPN feeds one client may have open; a new one past this replaces its oldest."""
+    espn_give_up_seconds: float = Field(default=1800.0, ge=120, le=86_400)
+    """An ESPN feed whose draft room has said nothing for this long is ended."""
+    espn_player_list: bool = True
+    """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
+    of their ESPN ids. Off: matched by name and position only."""
+
     @field_validator("api_token", mode="before")
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:

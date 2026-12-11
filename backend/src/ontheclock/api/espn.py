@@ -1,0 +1,266 @@
+"""ESPN drafts: the browser extension feeds them, everyone else watches them.
+
+ESPN keeps a draft's picks to itself until the draft is over, so the server follows an
+ESPN draft through the extension in the user's draft room (see
+:mod:`ontheclock.adapters.espn.source`):
+
+1. ``POST /api/v1/espn/feeds`` with the league as the extension read it from ESPN (the
+   user's login stays in their browser). The answer holds the feed's id, a write key
+   and the draft's context.
+2. ``POST /api/v1/espn/feeds/{feedId}/frames`` with the write key and the draft room's
+   lines as they arrive (at least every 30 seconds; an empty batch is a heartbeat).
+3. ``GET .../live`` and ``WS .../channel`` work like Sleeper's: the board, and with a
+   team's slot its predictions and advice, from one shared session per feed.
+
+Request bodies are read with a size limit before they are parsed (the web server sets
+none), and every route needs the API token and counts against the client's limit.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, WebSocket
+from pydantic import Field, ValidationError
+
+from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
+from ontheclock.adapters.espn.source import FEED_ID_PATTERN, EspnFeeds, TooManyFeedsError
+from ontheclock.api.channel import LiveChannels
+from ontheclock.api.security import ClientRateLimit, client_address, limit_client, require_token
+from ontheclock.api.sleeper import LiveDraft, feed_state
+from ontheclock.domain.models import DomainModel, DraftContext
+from ontheclock.sessions import DraftHub, SessionNotReadyError, TooManySessionsError
+from ontheclock.sessions.espn_players import SleeperPlayerList
+
+log = logging.getLogger(__name__)
+
+MAX_START_BYTES = 2_000_000
+"""A league with its settings and a list of every player is a few hundred KB."""
+MAX_FRAMES_BYTES = 1_000_000
+"""500 lines; an INIT line is tens of KB."""
+
+FeedIdPath = Annotated[str, Path(pattern=FEED_ID_PATTERN)]
+LeagueId = Annotated[str, Field(pattern=r"^\d{1,12}$")]
+Season = Annotated[str, Field(pattern=r"^\d{4}$")]
+
+
+class StartFeed(DomainModel):
+    """What the extension sends to start following a draft."""
+
+    league_id: LeagueId
+    season: Season
+    league: EspnLeague
+    """ESPN's league JSON (``mSettings``, ``mTeam``, ``mDraftDetail``), account ids
+    stripped. Unknown fields are ignored."""
+    players: list[EspnPlayer] = Field(default_factory=list, max_length=6000)
+    """ESPN's player list (``players_wl``): id, name, position and team, used to match
+    players ESPN and Sleeper don't share an id for."""
+
+
+class FeedStarted(DomainModel):
+    feed_id: str
+    write_key: str
+    """Only the extension that started the feed holds it; every batch must carry it."""
+    context: DraftContext
+    scoring_not_read: list[int]
+    """ESPN scoring stat ids with points that could not be translated: pick advice
+    leaves them out."""
+
+
+class FrameBatch(DomainModel):
+    write_key: str = Field(max_length=128)
+    lines: list[str] = Field(default_factory=list, max_length=500)
+
+
+class FramesApplied(DomainModel):
+    lines: int
+    """Lines read (lines the server refuses to read, such as ``TOKEN``, are not)."""
+    picks: int
+    missing: list[int]
+    """Picks the room skipped over that no line has filled yet."""
+    complete: bool
+
+
+def get_feeds(request: Request) -> EspnFeeds:
+    feeds: EspnFeeds = request.app.state.espn_feeds
+    return feeds
+
+
+def get_espn_hub(request: Request) -> DraftHub:
+    hub: DraftHub = request.app.state.espn_hub
+    return hub
+
+
+Feeds = Annotated[EspnFeeds, Depends(get_feeds)]
+Hub = Annotated[DraftHub, Depends(get_espn_hub)]
+
+router = APIRouter(
+    prefix="/api/v1/espn",
+    tags=["espn"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+async def _body(request: Request, limit: int) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdigit() or int(declared) > limit):
+        raise HTTPException(status_code=413, detail=f"the body may be at most {limit} bytes")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            raise HTTPException(status_code=413, detail=f"the body may be at most {limit} bytes")
+    return bytes(body)
+
+
+def _parse[M: DomainModel](model: type[M], raw: bytes) -> M:
+    try:
+        return model.model_validate_json(raw)
+    except ValidationError as exc:
+        # Where the problems are and of what kind, never the values: the body holds a
+        # league's names.
+        errors = exc.errors(include_input=False, include_url=False, include_context=False)
+        shown = "; ".join(
+            f"{'.'.join(str(p) for p in error['loc'])} {error['type']}" for error in errors[:5]
+        )
+        raise HTTPException(status_code=422, detail=f"unreadable request: {shown}") from None
+
+
+def _unavailable(exc: AdapterError) -> HTTPException:
+    if isinstance(exc, NotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, TooManySessionsError | TooManyFeedsError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
+    if isinstance(exc, SessionNotReadyError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"})
+    return HTTPException(status_code=503, detail=str(exc))
+
+
+@router.post(
+    "/feeds",
+    response_model=FeedStarted,
+    status_code=201,
+    responses={
+        413: {"description": "The body is too large."},
+        422: {"description": "The league can't be read or followed; the detail says why."},
+        503: {"description": "The server is following as many drafts as it allows."},
+    },
+)
+async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
+    """Start following an ESPN draft for the extension in its draft room."""
+    start = _parse(StartFeed, await _body(request, MAX_START_BYTES))
+    player_list: SleeperPlayerList = request.app.state.sleeper_players
+    index = await player_list.index()
+    try:
+        feed = feeds.create(
+            start.league,
+            league_id=start.league_id,
+            season=start.season,
+            players=start.players,
+            index=index,
+            client=client_address(request),
+        )
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:  # the league's settings break a rule of the draft model
+        raise HTTPException(
+            status_code=422, detail="the league's settings can't be followed"
+        ) from exc
+    except TooManyFeedsError as exc:
+        raise _unavailable(exc) from exc
+    try:
+        await hub.open(feed.feed_id)
+    except AdapterError as exc:
+        feeds.end(feed.feed_id)
+        raise _unavailable(exc) from exc
+    return FeedStarted(
+        feed_id=feed.feed_id,
+        write_key=feed.write_key,
+        context=feed.source.context,
+        scoring_not_read=list(feed.unmapped_scoring),
+    )
+
+
+@router.post(
+    "/feeds/{feed_id}/frames",
+    response_model=FramesApplied,
+    responses={
+        403: {"description": "Wrong write key."},
+        404: {"description": "No such feed, or it has ended: start a new one."},
+        413: {"description": "The body is too large."},
+    },
+)
+async def push_frames(
+    request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub
+) -> FramesApplied:
+    """The draft room's lines, in the order they arrived, from the extension that
+    started the feed."""
+    batch = _parse(FrameBatch, await _body(request, MAX_FRAMES_BYTES))
+    feed = feeds.get(feed_id)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
+    if not feed.allows(batch.write_key):
+        raise HTTPException(status_code=403, detail="wrong write key for this feed")
+    try:
+        result = feed.source.push(batch.lines)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    try:
+        # Keeps the session followed while its draft room talks, viewers or not.
+        await hub.open(feed_id)
+    except AdapterError as exc:
+        log.info("ESPN feed %s: the hub would not follow it (%s)", feed_id, type(exc).__name__)
+    return FramesApplied(
+        lines=result.lines,
+        picks=result.picks,
+        missing=list(result.missing),
+        complete=result.complete,
+    )
+
+
+@router.get(
+    "/feeds/{feed_id}/live",
+    response_model=LiveDraft,
+    responses={204: {"description": "Nothing has changed since version `since`."}},
+)
+async def live_feed(
+    feed_id: FeedIdPath,
+    hub: Hub,
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `snapshot.version` the client already has."),
+    ] = None,
+) -> LiveDraft | Response:
+    """The board of a followed ESPN draft (the same body as Sleeper's ``/live``)."""
+    try:
+        session, engine = await hub.engine(feed_id)
+    except AdapterError as exc:
+        raise _unavailable(exc) from exc
+    feed: Literal["following", "finished", "stopped"] = feed_state(session)
+    if since == engine.version and feed == "following":
+        return Response(status_code=204)
+    return LiveDraft(
+        feed=feed,
+        feed_error=None if session.error is None else str(session.error),
+        snapshot=engine.snapshot(),
+    )
+
+
+# The channel takes its token in its first message, so it is not under the router's
+# token dependency.
+channel_router = APIRouter(prefix="/api/v1/espn", tags=["espn"])
+
+
+@channel_router.websocket("/feeds/{feed_id}/channel")
+async def feed_channel(
+    websocket: WebSocket, feed_id: Annotated[str, Path(pattern=FEED_ID_PATTERN)]
+) -> None:
+    """The live channel of a followed ESPN draft: the same messages as Sleeper's."""
+    channels: LiveChannels = websocket.app.state.espn_channels
+    limit: ClientRateLimit = websocket.app.state.client_limit
+    client = websocket.client.host if websocket.client else "unknown"
+    await channels.serve(websocket, feed_id, client, limited=limit.retry_after(client) is not None)

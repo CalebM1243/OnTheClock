@@ -1,0 +1,197 @@
+"""The ESPN draft room's lines: every line read, none trusted."""
+
+from __future__ import annotations
+
+import base64
+import random
+import struct
+import time
+
+import pytest
+
+from ontheclock.adapters.espn.frames import (
+    MAX_LINE_CHARS,
+    Autodraft,
+    Clock,
+    Ignored,
+    Init,
+    InitPick,
+    Selected,
+    Selecting,
+    State,
+    Unknown,
+    decode_init,
+    encode_init,
+    is_player_id,
+    parse_line,
+)
+
+
+@pytest.mark.parametrize(
+    ("line", "frame"),
+    [
+        ("SELECTED 7 3041969 1", Selected(7, 3041969, 1)),
+        ("SELECTED 2 3895074 1 {member}", Selected(2, 3895074, 1)),
+        ("SELECTED 3 -16008 16", Selected(3, -16008, 16)),
+        ("SELECTED 3 4429795", Selected(3, 4429795, None)),
+        ("  SELECTED   4  4429795 20  ", Selected(4, 4429795, 20)),
+        ("SELECTING 7 30000", Selecting(7, 30000)),
+        ("SELECTING 7", Selecting(7, None)),
+        ("CLOCK 6 85495 1", Clock(6, 85495, 1)),
+        ("CLOCK 4", Clock(4, None, None)),
+        ("CLOCK 0 4766", Clock(0, 4766, None)),
+        ("STATE 1", State(1)),
+        ("AUTODRAFT 5 true", Autodraft(5, True)),
+        ("AUTODRAFT 5 false", Autodraft(5, False)),
+        ("INIT", Init(())),
+        ("PONG PING%201790277383801", Ignored("PONG")),
+        ("AUTOSUGGEST 3895074", Ignored("AUTOSUGGEST")),
+        ("selected 7 3041969 1", Selected(7, 3041969, 1)),
+    ],
+)
+def test_lines_seen_in_the_room_are_read(line: str, frame: object) -> None:
+    assert parse_line(line) == frame
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["TOKEN 1:424242:3:{SWID-SECRET}:0", "JOINED 3 {SWID}", "LEFT 5 {SWID} 1"],
+)
+def test_lines_with_account_data_are_never_read(line: str) -> None:
+    frame = parse_line(line)
+    assert isinstance(frame, Ignored)
+    assert "SWID" not in repr(frame)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "",
+        "   ",
+        "SELECTED",
+        "SELECTED 7",
+        "SELECTED x 3041969 1",
+        "SELECTED 0 3041969 1",  # no team 0
+        "SELECTED 65 3041969 1",  # past any league
+        "SELECTED 7 -1 1",  # "no player"
+        "SELECTED 7 0 1",
+        "SELECTED 7 99999999999999 1",  # not a number we read
+        "SELECTING",
+        "SELECTING abc 1",
+        "STATE",
+        "STATE x",
+        "AUTODRAFT 5",
+        "AUTODRAFT 5 maybe",
+        "NOMINATED 3 4429795 1",  # an auction line nobody has seen yet
+        "\x00\x01garbage",
+    ],
+)
+def test_lines_that_cant_be_read_become_unknown_and_never_raise(line: str) -> None:
+    assert isinstance(parse_line(line), Unknown)
+
+
+def test_unknown_commands_are_named_short_and_clean() -> None:
+    frame = parse_line("NEW-THING{with}junk " + "x" * 1000)
+    assert isinstance(frame, Unknown)
+    assert len(frame.command) <= 24
+    assert frame.command.isalnum()
+
+
+def test_a_line_too_long_is_not_read() -> None:
+    assert parse_line("SELECTED 1 2 3 " + "x" * MAX_LINE_CHARS) == Unknown("?")
+
+
+def test_not_a_string_is_unknown() -> None:
+    assert parse_line(None) == Unknown("?")  # type: ignore[arg-type]
+
+
+def test_player_ids() -> None:
+    assert is_player_id(4429795)
+    assert is_player_id(-16008)
+    assert not is_player_id(-1)
+    assert not is_player_id(0)
+
+
+# ----------------------------------------------------------------------------- INIT
+
+
+def test_init_round_trip_with_the_league_anchor() -> None:
+    picks = [(3, 4429795), (5, -16008), (1, 3916387)]
+    blob = encode_init(picks, league_id=424242)
+    expected = (
+        InitPick(1, 3, 4429795),
+        InitPick(2, 5, -16008),
+        InitPick(3, 1, 3916387),
+    )
+    assert decode_init(blob, league_id=424242) == expected
+    assert decode_init(blob) == expected
+    assert parse_line(f"INIT {blob}", league_id=424242) == Init(expected)
+
+
+@pytest.mark.parametrize("stride", [16, 20, 33, 45, 64, 96])
+def test_init_record_width_is_found_not_assumed(stride: int) -> None:
+    picks = [(i % 12 + 1, 1_000_000 + i) for i in range(40)]
+    decoded = decode_init(encode_init(picks, league_id=7, stride=stride), league_id=7)
+    assert [(p.team_id, p.player_id) for p in decoded] == picks
+
+
+def test_init_padding_and_junk_characters_are_skipped() -> None:
+    blob = encode_init([(1, 11), (2, 22)], league_id=9)
+    assert len(decode_init(blob + "####", league_id=9)) == 2
+    assert len(decode_init("##" + blob[:8] + "\n" + blob[8:], league_id=9)) == 2
+
+
+def test_init_with_one_pick() -> None:
+    assert decode_init(encode_init([(4, 4429795)], league_id=1), league_id=1) == (
+        InitPick(1, 4, 4429795),
+    )
+
+
+def test_init_of_a_draft_not_started_has_no_picks() -> None:
+    assert decode_init(encode_init([], league_id=1), league_id=1) == ()
+    assert decode_init(base64.b64encode(b"\x00" * 500).decode()) == ()
+    assert decode_init("not base64 at all!!!") == ()
+    assert decode_init("") == ()
+
+
+def test_the_table_stops_at_the_first_pick_not_made() -> None:
+    blob = encode_init([(1, 11), (2, 22), (3, 33)], league_id=5)
+    raw = bytearray(base64.b64decode(blob))
+    # Pick 3's player becomes -1: not made yet.
+    offset = 7 + 2 * 45 + 12
+    raw[offset : offset + 4] = struct.pack(">i", -1)
+    assert len(decode_init(base64.b64encode(bytes(raw)).decode(), league_id=5)) == 2
+
+
+def test_the_league_anchor_beats_a_stray_run_elsewhere() -> None:
+    # A longer run that is not preceded by the league id, then the real table.
+    stray = b"".join(struct.pack(">iiii", 77, 1 + (i % 3), i + 1, 500 + i) for i in range(5))
+    real = base64.b64decode(encode_init([(2, 9001), (3, 9002)], league_id=424242))
+    blob = base64.b64encode(stray + real).decode()
+    decoded = decode_init(blob, league_id=424242)
+    assert [p.player_id for p in decoded] == [9001, 9002]
+
+
+def test_decoding_hostile_payloads_is_bounded_work() -> None:
+    # Every 12 bytes a plausible first record; then every 16 a plausible run.
+    payloads = [
+        b"".join(struct.pack(">iii", 1, 1, 5) for _ in range(5000)),
+        b"".join(struct.pack(">iiii", 1, i % 300 + 1, 5, 0) for i in range(4000)),
+    ]
+    rng = random.Random(3)  # noqa: S311 - test data
+    payloads.append(bytes(rng.getrandbits(8) for _ in range(60_000)))
+    for raw in payloads:
+        start = time.perf_counter()
+        decode_init(base64.b64encode(raw).decode())
+        assert time.perf_counter() - start < 2.0
+
+
+def test_random_lines_never_raise() -> None:
+    rng = random.Random(11)  # noqa: S311 - test data
+    words = ["SELECTED", "SELECTING", "CLOCK", "INIT", "STATE", "AUTODRAFT", "TOKEN", "x"]
+    for _ in range(3000):
+        parts = [rng.choice(words)] + [
+            str(rng.randint(-20000, 5_000_000)) if rng.random() < 0.7 else "abc"
+            for _ in range(rng.randint(0, 5))
+        ]
+        parse_line(" ".join(parts))

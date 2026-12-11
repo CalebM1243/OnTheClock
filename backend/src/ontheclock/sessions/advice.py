@@ -336,8 +336,12 @@ def _today() -> date:
 def check_advisable(context: DraftContext) -> None:
     """Raise :class:`AdviceUnavailableError` for a draft there is no advice for, before
     anything is read for it."""
-    if context.platform is not Platform.SLEEPER:
-        raise AdviceUnavailableError("there are projections for Sleeper drafts only so far")
+    if context.platform is Platform.ESPN and not context.scoring.raw:
+        # An ESPN league's scoring is translated into Sleeper's stat keys by the
+        # adapter; without any, the projections would be scored as standard.
+        raise AdviceUnavailableError("this ESPN league's scoring could not be read")
+    if context.platform not in (Platform.SLEEPER, Platform.ESPN):
+        raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
     if context.settings.draft_type is DraftType.AUCTION:
         raise AdviceUnavailableError("auction drafts are not advised on yet")
 
