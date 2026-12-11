@@ -1,0 +1,112 @@
+[
+  {
+    "avatar": null,
+    "display_name": "Bidder1",
+    "is_owner": true,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 1"
+    },
+    "user_id": "810000000000000001",
+    "username": "bidder1"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder2",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 2"
+    },
+    "user_id": "810000000000000002",
+    "username": "bidder2"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder3",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 3"
+    },
+    "user_id": "810000000000000003",
+    "username": "bidder3"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder4",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 4"
+    },
+    "user_id": "810000000000000004",
+    "username": "bidder4"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder5",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 5"
+    },
+    "user_id": "810000000000000005",
+    "username": "bidder5"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder6",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 6"
+    },
+    "user_id": "810000000000000006",
+    "username": "bidder6"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder7",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 7"
+    },
+    "user_id": "810000000000000007",
+    "username": "bidder7"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder8",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 8"
+    },
+    "user_id": "810000000000000008",
+    "username": "bidder8"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder9",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 9"
+    },
+    "user_id": "810000000000000009",
+    "username": "bidder9"
+  },
+  {
+    "avatar": null,
+    "display_name": "Bidder10",
+    "is_owner": false,
+    "league_id": "1180000000000000003",
+    "metadata": {
+      "team_name": "Auction Team 10"
+    },
+    "user_id": "810000000000000010",
+    "username": "bidder10"
+  }
+]

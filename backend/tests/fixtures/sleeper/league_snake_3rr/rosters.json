@@ -1,0 +1,210 @@
+[
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000001",
+    "players": [],
+    "reserve": null,
+    "roster_id": 1,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000002",
+    "players": [],
+    "reserve": null,
+    "roster_id": 2,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000003",
+    "players": [],
+    "reserve": null,
+    "roster_id": 3,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": [
+      "4984"
+    ],
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000004",
+    "players": [
+      "4984"
+    ],
+    "reserve": null,
+    "roster_id": 4,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000005",
+    "players": [],
+    "reserve": null,
+    "roster_id": 5,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000006",
+    "players": [],
+    "reserve": null,
+    "roster_id": 6,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000007",
+    "players": [],
+    "reserve": null,
+    "roster_id": 7,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000008",
+    "players": [],
+    "reserve": null,
+    "roster_id": 8,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000009",
+    "players": [],
+    "reserve": null,
+    "roster_id": 9,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000010",
+    "players": [],
+    "reserve": null,
+    "roster_id": 10,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": "800000000000000011",
+    "players": [],
+    "reserve": null,
+    "roster_id": 11,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000001",
+    "owner_id": null,
+    "players": [],
+    "reserve": null,
+    "roster_id": 12,
+    "settings": {
+      "fpts": 0,
+      "losses": 0,
+      "ties": 0,
+      "wins": 0
+    },
+    "starters": [],
+    "taxi": null
+  }
+]

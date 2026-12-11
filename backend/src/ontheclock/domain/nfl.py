@@ -1,0 +1,77 @@
+"""Normalization of NFL team abbreviations and positions across platforms.
+
+Sleeper already uses the canonical abbreviations below. ESPN and older data sources use
+a handful of variants (``WSH``, ``JAC``, relocated franchises), which are mapped here so
+that every adapter emits the same strings.
+"""
+
+from __future__ import annotations
+
+from ontheclock.domain.enums import Position
+
+NFL_TEAMS: frozenset[str] = frozenset(
+    {
+        "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE",
+        "DAL", "DEN", "DET", "GB", "HOU", "IND", "JAX", "KC",
+        "LAC", "LAR", "LV", "MIA", "MIN", "NE", "NO", "NYG",
+        "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WAS",
+    }
+)  # fmt: skip
+
+_TEAM_ALIASES: dict[str, str] = {
+    "JAC": "JAX",
+    "WSH": "WAS",
+    "LA": "LAR",
+    "STL": "LAR",
+    "SD": "LAC",
+    "OAK": "LV",
+    "LVR": "LV",
+    "GNB": "GB",
+    "KAN": "KC",
+    "NWE": "NE",
+    "NOR": "NO",
+    "SFO": "SF",
+    "TAM": "TB",
+}
+
+_POSITION_ALIASES: dict[str, Position] = {
+    "DST": Position.DEF,
+    "D/ST": Position.DEF,
+    "D": Position.DEF,
+    "PK": Position.K,
+    "DE": Position.DL,
+    "DT": Position.DL,
+    "ILB": Position.LB,
+    "OLB": Position.LB,
+    "CB": Position.DB,
+    "S": Position.DB,
+    "SS": Position.DB,
+    "FS": Position.DB,
+}
+
+
+def normalize_team(raw: str | None) -> str | None:
+    """Return the canonical team abbreviation, or ``None`` for free agents / blanks.
+
+    Unknown non-empty values are returned upper-cased rather than dropped, so that a new
+    abbreviation shows up in the data instead of silently disappearing.
+    """
+    if raw is None:
+        return None
+    value = raw.strip().upper()
+    if not value or value in {"FA", "NONE", "NULL"}:
+        return None
+    return _TEAM_ALIASES.get(value, value)
+
+
+def normalize_position(raw: str | None) -> Position | None:
+    """Return the fantasy position for a platform position string, or ``None`` if unknown."""
+    if raw is None:
+        return None
+    value = raw.strip().upper()
+    if not value:
+        return None
+    try:
+        return Position(value)
+    except ValueError:
+        return _POSITION_ALIASES.get(value)

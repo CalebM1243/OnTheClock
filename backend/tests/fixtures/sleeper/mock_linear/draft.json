@@ -1,0 +1,40 @@
+{
+  "created": 1787990000000,
+  "creators": [
+    "800000000000009999"
+  ],
+  "draft_id": "1180000000000000202",
+  "draft_order": {
+    "800000000000009999": 3
+  },
+  "last_picked": 1817082900000,
+  "league_id": null,
+  "metadata": {
+    "description": "",
+    "name": "Mock Draft",
+    "scoring_type": "half_ppr"
+  },
+  "season": "2027",
+  "season_type": "regular",
+  "settings": {
+    "cpu_autopick": 1,
+    "pick_timer": 30,
+    "player_type": 0,
+    "reversal_round": 0,
+    "rounds": 3,
+    "slots_bn": 5,
+    "slots_def": 1,
+    "slots_flex": 1,
+    "slots_k": 1,
+    "slots_qb": 1,
+    "slots_rb": 2,
+    "slots_te": 1,
+    "slots_wr": 2,
+    "teams": 8
+  },
+  "slot_to_roster_id": null,
+  "sport": "nfl",
+  "start_time": 1817082000000,
+  "status": "complete",
+  "type": "linear"
+}

@@ -1,0 +1,38 @@
+{
+  "draft_id": "1180000000000000303",
+  "league_id": "1180000000000000003",
+  "name": "Synthetic Auction League",
+  "previous_league_id": null,
+  "roster_positions": [
+    "QB",
+    "RB",
+    "RB",
+    "WR",
+    "WR",
+    "WR",
+    "TE",
+    "FLEX",
+    "K",
+    "DEF",
+    "BN",
+    "BN",
+    "BN",
+    "BN",
+    "BN"
+  ],
+  "scoring_settings": {
+    "pass_td": 6.0,
+    "rec": 0.5
+  },
+  "season": "2027",
+  "season_type": "regular",
+  "settings": {
+    "draft_rounds": 15,
+    "num_teams": 10,
+    "reserve_slots": 0,
+    "type": 0
+  },
+  "sport": "nfl",
+  "status": "drafting",
+  "total_rosters": 10
+}

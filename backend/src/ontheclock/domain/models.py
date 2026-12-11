@@ -1,0 +1,324 @@
+"""The shared draft data model every platform adapter produces.
+
+Two objects matter to everything downstream:
+
+* :class:`DraftContext`, loaded once when a draft is attached (and refreshed when the
+  platform reports a change): draft type, teams, rounds, managers, who owns which pick
+  after trades, roster requirements, scoring, keepers.
+* :class:`DraftPick`, one per pick, streamed live.
+
+Pick prediction, research and the UI depend only on these, never on a platform's raw
+API. Models are immutable and serialize to camelCase JSON so the TypeScript extension
+and dashboard can share the same shape (see ``docs/ARCHITECTURE.md``).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+from datetime import datetime
+from functools import cached_property
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.alias_generators import to_camel
+
+from ontheclock.domain.draft_order import PickPosition, pick_no_for, position_of_pick
+from ontheclock.domain.enums import (
+    DraftStatus,
+    DraftType,
+    LeagueKind,
+    Platform,
+    Position,
+    RosterSlot,
+)
+
+__all__ = [
+    "DraftContext",
+    "DraftPick",
+    "DraftSettings",
+    "Keeper",
+    "Manager",
+    "PickPosition",
+    "PlayerRef",
+    "RosterRequirements",
+    "ScoringSettings",
+    "TradedPick",
+]
+
+
+class DomainModel(BaseModel):
+    """Immutable, camelCase-on-the-wire base for every domain object."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        alias_generator=to_camel,
+        validate_by_name=True,
+        validate_by_alias=True,
+        serialize_by_alias=True,
+    )
+
+
+# --------------------------------------------------------------------------- people
+
+
+class Manager(DomainModel):
+    """A team in the draft.
+
+    ``platform_id`` is the stable key for the team *within this draft*: the Sleeper
+    ``roster_id`` (or the draft slot for a mock draft with no rosters), or the ESPN team
+    id. ``user_id`` is the person's platform account id, used to match the same manager
+    across seasons and leagues; it can be missing (empty team, mock CPU drafter).
+    """
+
+    platform_id: str
+    user_id: str | None = None
+    display_name: str | None = None
+    team_name: str | None = None
+    draft_slot: int | None = Field(default=None, ge=1)
+    """The draft-board column this team was given, if the order is set."""
+
+    @property
+    def name(self) -> str:
+        return self.team_name or self.display_name or f"Team {self.platform_id}"
+
+
+class PlayerRef(DomainModel):
+    """Just enough about a player to identify them in a pick."""
+
+    platform_id: str
+    """The platform's player id (Sleeper ``player_id``; for DEF this is the team code)."""
+    player_key: str
+    """Our cross-platform id. Currently ``sleeper:<sleeper_player_id>``."""
+    name: str
+    position: Position | None
+    """``None`` if the platform reported a position we don't recognize."""
+    nfl_team: str | None
+    """Normalized abbreviation (``LAR``), or ``None`` for free agents."""
+
+
+# ---------------------------------------------------------------------------- picks
+
+
+class DraftPick(DomainModel):
+    """One pick, in the format every adapter emits.
+
+    For auctions ``pick_no`` is the order players were won, and ``round`` /
+    ``round_pick`` / ``draft_slot`` are whatever the platform reports (they carry no
+    meaning for pick order).
+    """
+
+    platform: Platform
+    draft_id: str
+    pick_no: int = Field(ge=1)
+    round: int = Field(ge=1)
+    round_pick: int = Field(ge=1)
+    draft_slot: int = Field(ge=1)
+    manager: Manager
+    """The team that now owns the player (after any traded picks)."""
+    player: PlayerRef
+    is_keeper: bool = False
+    auction_amount: int | None = Field(default=None, ge=0)
+    picked_by_user_id: str | None = None
+    """Account that actually made the selection, if known. Differs from the owner on
+    commissioner picks; empty on Sleeper for some offline and auto picks."""
+    observed_at: datetime
+    """When *our* adapter first saw the pick (platforms don't timestamp picks)."""
+
+
+# ------------------------------------------------------------------------- settings
+
+
+class DraftSettings(DomainModel):
+    draft_type: DraftType
+    teams: int = Field(ge=1)
+    rounds: int = Field(ge=1)
+    pick_timer_seconds: int | None = Field(default=None, ge=0)
+    """``None`` or ``0`` means no timer (offline/slow drafts)."""
+    reversal_round: int = Field(default=0, ge=0)
+    """Snake only. ``0`` = none; ``3`` = third-round reversal."""
+    auction_budget: int | None = Field(default=None, ge=0)
+    nomination_timer_seconds: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _auction_needs_budget(self) -> DraftSettings:
+        if self.draft_type is DraftType.AUCTION and self.auction_budget is None:
+            raise ValueError("auction drafts must specify auction_budget")
+        return self
+
+    @property
+    def total_picks(self) -> int:
+        return self.teams * self.rounds
+
+
+class RosterRequirements(DomainModel):
+    """How many of each slot a team must fill, e.g. ``{QB: 1, RB: 2, ..., BN: 6}``."""
+
+    slots: dict[RosterSlot, int]
+    reserve_slots: int = Field(default=0, ge=0)
+    """IR/taxi slots: not filled in the draft, informational only."""
+
+    @classmethod
+    def from_slot_list(cls, slots: list[RosterSlot], reserve_slots: int = 0) -> RosterRequirements:
+        return cls(slots=dict(Counter(slots)), reserve_slots=reserve_slots)
+
+    @property
+    def starters(self) -> int:
+        return sum(n for slot, n in self.slots.items() if slot.is_starter)
+
+    @property
+    def size(self) -> int:
+        return sum(self.slots.values())
+
+    @property
+    def is_superflex(self) -> bool:
+        return self.slots.get(RosterSlot.SUPER_FLEX, 0) > 0 or self.slots.get(RosterSlot.QB, 0) > 1
+
+    def count(self, slot: RosterSlot) -> int:
+        return self.slots.get(slot, 0)
+
+
+class ScoringSettings(DomainModel):
+    """League scoring. ``raw`` keeps every platform key; the named fields are the ones
+    that move player value the most and that every platform can provide."""
+
+    raw: dict[str, float] = Field(default_factory=dict)
+    points_per_reception: float = 0.0
+    passing_td_points: float = 4.0
+    te_reception_bonus: float = 0.0
+    """Extra points per TE reception on top of PPR ("TE premium")."""
+
+
+# ------------------------------------------------------------------------- ownership
+
+
+class TradedPick(DomainModel):
+    """A pick that now belongs to a different team than its draft slot's original team."""
+
+    round: int = Field(ge=1)
+    original_manager_id: str
+    """The ``Manager.platform_id`` whose slot the pick sits in."""
+    owner_manager_id: str
+    """The ``Manager.platform_id`` that owns it now."""
+
+
+class Keeper(DomainModel):
+    """A player a team kept before the draft (removed from the available pool)."""
+
+    manager_id: str
+    player_platform_id: str
+    round: int | None = Field(default=None, ge=1)
+    """Round the keeper costs, if the platform tells us."""
+
+
+# -------------------------------------------------------------------------- context
+
+
+class DraftContext(DomainModel):
+    """Everything about a draft that isn't a pick."""
+
+    platform: Platform
+    draft_id: str
+    league_id: str | None
+    """``None`` for mock drafts."""
+    league_name: str | None = None
+    season: str
+    league_kind: LeagueKind
+    status: DraftStatus
+    settings: DraftSettings
+    managers: tuple[Manager, ...]
+    slot_to_manager_id: dict[int, str] = Field(default_factory=dict)
+    """Board column -> original ``Manager.platform_id``. Empty until the order is set
+    (Sleeper randomizes it shortly before the draft), and empty for auctions."""
+    traded_picks: tuple[TradedPick, ...] = ()
+    roster: RosterRequirements
+    scoring: ScoringSettings
+    keepers: tuple[Keeper, ...] = ()
+    start_time: datetime | None = None
+
+    # ---------------------------------------------------------------- validation
+
+    @model_validator(mode="after")
+    def _check_references(self) -> DraftContext:
+        ids = {m.platform_id for m in self.managers}
+        if len(ids) != len(self.managers):
+            raise ValueError("duplicate manager platform_id")
+        for slot, manager_id in self.slot_to_manager_id.items():
+            if not 1 <= slot <= self.settings.teams:
+                raise ValueError(f"slot {slot} outside 1..{self.settings.teams}")
+            if manager_id not in ids:
+                raise ValueError(f"slot {slot} references unknown manager {manager_id!r}")
+        for tp in self.traded_picks:
+            if tp.original_manager_id not in ids or tp.owner_manager_id not in ids:
+                raise ValueError(f"traded pick references unknown manager: {tp}")
+        return self
+
+    # ------------------------------------------------------------------- lookups
+
+    @cached_property
+    def _managers_by_id(self) -> Mapping[str, Manager]:
+        return {m.platform_id: m for m in self.managers}
+
+    @cached_property
+    def _trade_index(self) -> Mapping[tuple[int, str], str]:
+        return {(tp.round, tp.original_manager_id): tp.owner_manager_id for tp in self.traded_picks}
+
+    def manager(self, platform_id: str) -> Manager:
+        try:
+            return self._managers_by_id[platform_id]
+        except KeyError:
+            raise KeyError(f"no manager {platform_id!r} in draft {self.draft_id}") from None
+
+    @property
+    def has_pick_order(self) -> bool:
+        """True once slot order is known and the draft type has one (not auction)."""
+        return self.settings.draft_type is not DraftType.AUCTION and bool(self.slot_to_manager_id)
+
+    def _require_order(self) -> None:
+        if self.settings.draft_type is DraftType.AUCTION:
+            raise ValueError("auction drafts have no pick order")
+        if not self.slot_to_manager_id:
+            raise ValueError("draft order has not been set yet")
+
+    def position_of(self, pick_no: int) -> PickPosition:
+        if self.settings.draft_type is DraftType.AUCTION:
+            raise ValueError("auction drafts have no pick order")
+        if pick_no > self.settings.total_picks:
+            raise ValueError(f"pick {pick_no} is past the last pick ({self.settings.total_picks})")
+        return position_of_pick(
+            pick_no,
+            teams=self.settings.teams,
+            draft_type=self.settings.draft_type,
+            reversal_round=self.settings.reversal_round,
+        )
+
+    def owner_of_pick(self, pick_no: int) -> str:
+        """``Manager.platform_id`` that owns this overall pick, after traded picks."""
+        self._require_order()
+        pos = self.position_of(pick_no)
+        original = self.slot_to_manager_id[pos.slot]
+        return self._trade_index.get((pos.round, original), original)
+
+    def picks_owned_by(self, manager_id: str) -> list[int]:
+        """Every overall pick this manager owns, in order."""
+        self._require_order()
+        self.manager(manager_id)  # raises for unknown ids
+        return [
+            pick_no
+            for pick_no in range(1, self.settings.total_picks + 1)
+            if self.owner_of_pick(pick_no) == manager_id
+        ]
+
+    def next_pick_for(self, manager_id: str, after_pick_no: int = 0) -> int | None:
+        """The manager's first pick strictly after ``after_pick_no``, or ``None``."""
+        return next((p for p in self.picks_owned_by(manager_id) if p > after_pick_no), None)
+
+    def pick_no_at(self, round_no: int, slot: int) -> int:
+        self._require_order()
+        return pick_no_for(
+            round_no,
+            slot,
+            teams=self.settings.teams,
+            draft_type=self.settings.draft_type,
+            reversal_round=self.settings.reversal_round,
+        )

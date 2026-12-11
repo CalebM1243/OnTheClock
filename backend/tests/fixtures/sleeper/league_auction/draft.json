@@ -1,0 +1,55 @@
+{
+  "created": 1780000000000,
+  "draft_id": "1180000000000000303",
+  "draft_order": {
+    "810000000000000001": 1,
+    "810000000000000002": 2,
+    "810000000000000003": 3,
+    "810000000000000004": 4,
+    "810000000000000005": 5,
+    "810000000000000006": 6,
+    "810000000000000007": 7,
+    "810000000000000008": 8,
+    "810000000000000009": 9,
+    "810000000000000010": 10
+  },
+  "league_id": "1180000000000000003",
+  "metadata": {
+    "name": "Synthetic Auction League",
+    "scoring_type": "half_ppr"
+  },
+  "season": "2027",
+  "season_type": "regular",
+  "settings": {
+    "budget": 200,
+    "nomination_timer": 30,
+    "pick_timer": 60,
+    "reversal_round": 0,
+    "rounds": 15,
+    "slots_bn": 5,
+    "slots_def": 1,
+    "slots_flex": 1,
+    "slots_k": 1,
+    "slots_qb": 1,
+    "slots_rb": 2,
+    "slots_te": 1,
+    "slots_wr": 3,
+    "teams": 10
+  },
+  "slot_to_roster_id": {
+    "1": 1,
+    "10": 10,
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    "7": 7,
+    "8": 8,
+    "9": 9
+  },
+  "sport": "nfl",
+  "start_time": 1819584000000,
+  "status": "drafting",
+  "type": "auction"
+}

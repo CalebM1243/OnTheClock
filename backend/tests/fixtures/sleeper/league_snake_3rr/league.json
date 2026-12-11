@@ -1,0 +1,51 @@
+{
+  "avatar": null,
+  "draft_id": "1180000000000000101",
+  "league_id": "1180000000000000001",
+  "name": "Synthetic Keeper League",
+  "previous_league_id": "1050000000000000001",
+  "roster_positions": [
+    "QB",
+    "RB",
+    "RB",
+    "WR",
+    "WR",
+    "TE",
+    "FLEX",
+    "SUPER_FLEX",
+    "K",
+    "DEF",
+    "BN",
+    "BN",
+    "BN",
+    "BN",
+    "BN",
+    "BN"
+  ],
+  "scoring_settings": {
+    "bonus_rec_te": 0.5,
+    "fum_lost": -2.0,
+    "pass_int": -2.0,
+    "pass_td": 4.0,
+    "pass_yd": 0.04,
+    "rec": 1.0,
+    "rec_td": 6.0,
+    "rec_yd": 0.1,
+    "rush_td": 6.0,
+    "rush_yd": 0.1
+  },
+  "season": "2027",
+  "season_type": "regular",
+  "settings": {
+    "draft_rounds": 16,
+    "max_keepers": 1,
+    "num_teams": 12,
+    "playoff_teams": 6,
+    "reserve_slots": 1,
+    "taxi_slots": 0,
+    "type": 1
+  },
+  "sport": "nfl",
+  "status": "drafting",
+  "total_rosters": 12
+}

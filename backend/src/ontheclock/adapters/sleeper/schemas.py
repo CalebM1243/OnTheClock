@@ -1,0 +1,185 @@
+"""Raw Sleeper API payloads, parsed leniently.
+
+These mirror Sleeper's JSON closely and live only inside the Sleeper adapter. They are
+deliberately tolerant: unknown fields are ignored, ids may arrive as numbers or strings,
+and optional blocks may be ``null``. Anything Sleeper changes should fail here, loudly
+and in one place, rather than deep inside the draft engine.
+
+Reference: https://docs.sleeper.com/ and the project's "Sleeper draft API reference" doc.
+Fields marked "unverified" have not yet been checked against a live draft.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+
+def _id_to_str(value: Any) -> Any:
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
+def _blank_to_none(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return _id_to_str(value)
+
+
+def _to_int_or_none(value: Any) -> Any:
+    """Sleeper sends some numbers as strings (``"amount": "45"``) and blanks as ``""``."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return None
+        try:
+            return int(float(stripped))
+        except ValueError:
+            return value
+    return value
+
+
+SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
+"""Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
+OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
+LooseInt = Annotated[int | None, BeforeValidator(_to_int_or_none)]
+
+
+class SleeperModel(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+
+# --------------------------------------------------------------------------- league
+
+
+class SleeperLeagueSettings(SleeperModel):
+    num_teams: LooseInt = None
+    type: LooseInt = None
+    """0 redraft, 1 keeper, 2 dynasty."""
+    draft_rounds: LooseInt = None
+    reserve_slots: LooseInt = None
+    taxi_slots: LooseInt = None
+
+
+class SleeperLeague(SleeperModel):
+    league_id: SleeperId
+    name: str | None = None
+    season: str
+    status: str | None = None
+    sport: str | None = None
+    total_rosters: LooseInt = None
+    draft_id: OptionalSleeperId = None
+    previous_league_id: OptionalSleeperId = None
+    roster_positions: list[str] = Field(default_factory=list)
+    scoring_settings: dict[str, float] = Field(default_factory=dict)
+    settings: SleeperLeagueSettings = Field(default_factory=SleeperLeagueSettings)
+
+
+class SleeperUserMetadata(SleeperModel):
+    team_name: str | None = None
+
+
+class SleeperUser(SleeperModel):
+    user_id: SleeperId
+    username: str | None = None
+    display_name: str | None = None
+    metadata: SleeperUserMetadata | None = None
+    is_owner: bool | None = None
+
+
+class SleeperRoster(SleeperModel):
+    roster_id: int
+    owner_id: OptionalSleeperId = None
+    co_owners: list[SleeperId] | None = None
+    players: list[SleeperId] | None = None
+    keepers: list[SleeperId] | None = None
+
+
+# ---------------------------------------------------------------------------- draft
+
+
+class SleeperDraftSettings(SleeperModel):
+    teams: int
+    rounds: int
+    pick_timer: LooseInt = None
+    reversal_round: LooseInt = None
+    budget: LooseInt = None
+    """Auction budget per team (unverified)."""
+    nomination_timer: LooseInt = None
+    # Per-position slot counts. Sleeper repeats the roster here; we only need them for
+    # mock drafts, which have no league ``roster_positions``.
+    slots_qb: LooseInt = None
+    slots_rb: LooseInt = None
+    slots_wr: LooseInt = None
+    slots_te: LooseInt = None
+    slots_flex: LooseInt = None
+    slots_wrrb_flex: LooseInt = None
+    slots_rec_flex: LooseInt = None
+    slots_super_flex: LooseInt = None
+    slots_k: LooseInt = None
+    slots_def: LooseInt = None
+    slots_dl: LooseInt = None
+    slots_lb: LooseInt = None
+    slots_db: LooseInt = None
+    slots_idp_flex: LooseInt = None
+    slots_bn: LooseInt = None
+
+
+class SleeperDraftMetadata(SleeperModel):
+    scoring_type: str | None = None
+    """e.g. ``std``, ``half_ppr``, ``ppr``, ``2qb``, ``idp``, ``dynasty_ppr``."""
+    name: str | None = None
+
+
+class SleeperDraft(SleeperModel):
+    draft_id: SleeperId
+    league_id: OptionalSleeperId = None
+    type: str
+    status: str
+    season: str
+    sport: str | None = None
+    start_time: LooseInt = None
+    """Unix epoch milliseconds."""
+    settings: SleeperDraftSettings
+    metadata: SleeperDraftMetadata | None = None
+    draft_order: dict[SleeperId, int] | None = None
+    """user_id -> draft slot. ``null`` until the order is set."""
+    slot_to_roster_id: dict[int, int | None] | None = None
+    """draft slot -> roster_id. ``null`` for mock drafts."""
+
+
+class SleeperPickMetadata(SleeperModel):
+    first_name: str | None = None
+    last_name: str | None = None
+    position: str | None = None
+    team: str | None = None
+    status: str | None = None
+    injury_status: str | None = None
+    amount: LooseInt = None
+    """Auction price (unverified)."""
+
+
+class SleeperPick(SleeperModel):
+    draft_id: SleeperId
+    pick_no: int
+    round: int
+    draft_slot: int
+    roster_id: LooseInt = None
+    picked_by: OptionalSleeperId = None
+    player_id: SleeperId
+    is_keeper: bool | None = None
+    metadata: SleeperPickMetadata = Field(default_factory=SleeperPickMetadata)
+
+
+class SleeperTradedPick(SleeperModel):
+    season: str
+    round: int
+    roster_id: int
+    """Original owner: the roster whose draft slot the pick sits in."""
+    owner_id: int
+    """Current owner (a roster_id, despite the name)."""
+    previous_owner_id: int | None = None
