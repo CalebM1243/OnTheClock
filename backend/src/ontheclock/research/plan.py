@@ -39,9 +39,9 @@ from ontheclock.research.costs import ZERO, PriceList, Usage
 from ontheclock.research.store import (
     CRITERION,
     MAX_MODEL_NAME,
-    PLAYER_ID,
     SEASON,
     TEAM,
+    PlayerId,
     ResearchStore,
     SourcePack,
     StoredFinding,
@@ -55,7 +55,7 @@ EFFECTS = frozenset({"points_pct", "games_expected", "spread_pct", "upside_pct"}
 class ResearchPlayer(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    player_id: str = Field(pattern=PLAYER_ID.pattern)
+    player_id: PlayerId
     name: str = Field(min_length=1, max_length=120)
     position: Position
     team: str | None = Field(default=None, pattern=TEAM.pattern)
@@ -217,8 +217,10 @@ class ResearchSettings:
     def pack_is_fresh(self, pack: SourcePack | None, today: date) -> bool:
         if pack is None or pack.prompt_version != self.gather_version:
             return False
+        # A pack may be stamped a day "after" today: stamps are UTC while ``today`` can
+        # be a local date, and a run can cross midnight. That is not a stale pack.
         age = (today - pack.gathered_at.date()).days
-        return 0 <= age <= self.pack_max_age_days
+        return -1 <= age <= self.pack_max_age_days
 
 
 class StepKind(StrEnum):

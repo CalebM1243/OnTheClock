@@ -153,3 +153,14 @@ def test_a_failed_call_says_what_it_used_if_it_knows() -> None:
     assert ModelCallError("down").retry
     error = ModelCallError("refused", usage=Usage(10, 0), retry=False)
     assert (str(error), error.usage, error.retry) == ("refused", Usage(10, 0), False)
+
+
+def test_a_reply_nested_too_deep_to_parse_is_just_not_json() -> None:
+    # Far under the length limit, and enough to overflow the JSON parser's stack.
+    deep = "[" * 100_000
+    with pytest.raises(RecursionError):
+        json.loads(deep)
+    with pytest.raises(ReplyError, match="not JSON"):
+        parse(deep)
+    with pytest.raises(ReplyError, match="not JSON"):
+        parse('{"confidence": ' + "[" * 100_000)

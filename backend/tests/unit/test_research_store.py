@@ -245,3 +245,30 @@ def test_unique_links_keeps_the_good_ones_once_in_order() -> None:
     assert unique_links(values) == (a, b)  # type: ignore[arg-type]
     assert unique_links([a, b], limit=1) == (a,)
     assert unique_links([]) == ()
+
+
+def test_a_player_cannot_take_a_teams_place(tmp_path: Path) -> None:
+    # "team:KC" is where the Chiefs' own finding lives. An id of that shape is never a
+    # player's, or his files would land on the team's.
+    store = ResearchStore(tmp_path)
+    good = pack_for(player(1)).model_dump()
+    with pytest.raises(ValidationError):
+        SourcePack.model_validate({**good, "player_id": "team:KC"})
+    with pytest.raises(ValueError, match="not a player id"):
+        store.pack(SEASON, "team:KC")
+    assert store.finding(SEASON, "team:KC", "scheme_team") is None  # a team's, and allowed
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_file_nested_too_deep_to_parse_counts_as_missing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = ResearchStore(tmp_path)
+    store.save_pack(pack_for(player(1)))
+    path = tmp_path / "2027" / "packs" / "sleeper_1.json"
+    path.write_text("[" * 100_000)
+    with pytest.raises(RecursionError):
+        json.loads(path.read_text())
+    caplog.set_level(logging.WARNING)
+    assert store.pack(SEASON, "sleeper:1") is None
+    assert "cannot be read" in caplog.text

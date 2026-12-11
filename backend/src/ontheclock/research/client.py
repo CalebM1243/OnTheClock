@@ -150,7 +150,7 @@ def parse_finding(
         raise ReplyError("the reply is too long to be a finding")
     try:
         data: Any = json.loads(reply.text)
-    except ValueError:
+    except (ValueError, RecursionError):  # brackets nested thousands deep overflow the parser
         raise ReplyError("the reply is not JSON") from None
     if not isinstance(data, dict):
         raise ReplyError("the reply is not a JSON object")

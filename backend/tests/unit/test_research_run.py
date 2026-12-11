@@ -158,7 +158,7 @@ async def test_a_full_run_gathers_judges_and_files_everything(tmp_path: Path) ->
 
     (saved,) = saved_reports(tmp_path)
     assert saved == report.model_dump(mode="json")
-    assert saved["run_id"] == "20270820T150000Z"
+    assert saved["run_id"] == "20270820T150000_000000Z"
     assert saved["spent"] == str(report.spent)
     assert "completed" in report.summary()
     assert f"spent ${report.spent.quantize(D('0.01'))} of a $1000.00 cap" in report.summary()
@@ -897,3 +897,57 @@ async def test_a_run_reads_the_clock_when_it_is_given_none(tmp_path: Path) -> No
     )
     assert before <= report.started_at <= report.finished_at <= datetime.now(UTC)
     assert report.stop_reason is StopReason.COMPLETED
+
+
+async def test_a_run_that_crosses_midnight_judges_what_it_gathered(tmp_path: Path) -> None:
+    # The run starts a second before midnight UTC (early evening in the US). Packs are
+    # stamped with the clock, so most are dated the next day. They are still this run's.
+    store = ResearchStore(tmp_path)
+    config = settings()
+    model = model_for(config)
+    started = NOW.replace(hour=23, minute=59, second=59)
+    ticks = 0
+
+    def clock() -> datetime:
+        nonlocal ticks
+        ticks += 1
+        return started + timedelta(seconds=ticks - 1)
+
+    players = [player(1, "KC"), player(2, "KC"), player(3, "BUF"), player(4, None)]
+    report = await run_research(
+        build_plan(players, store, config, started.date()),
+        client=model,
+        prompts=PlainPrompts(),
+        store=store,
+        settings=config,
+        prices=PRICES,
+        cap=PLENTY,
+        today=started.date(),
+        clock=clock,
+    )
+    gathered = [store.pack(SEASON, one.player_id) for one in players]
+    assert all(pack is not None for pack in gathered)
+    assert {pack.gathered_at.date() for pack in gathered if pack is not None} == {
+        started.date() + timedelta(days=1)
+    }
+    assert report.stop_reason is StopReason.COMPLETED
+    assert report.count(Outcome.DONE) == len(report.steps)
+    assert report.count(Outcome.NOT_STARTED) == 0
+    # Both teams were judged from all of their players' packs, once.
+    assert [r.prompt.text for r in model.said("team")] == [
+        "team KC scheme_team sleeper:1,sleeper:2",
+        "team BUF scheme_team sleeper:3",
+    ]
+    # The next day's run has nothing left to pay for.
+    next_day = started.date() + timedelta(days=1)
+    assert not build_plan(players, store, config, next_day).steps
+    assert not build_plan(players, store, config, started.date()).steps
+
+
+async def test_two_runs_started_in_the_same_second_keep_both_reports(tmp_path: Path) -> None:
+    store = ResearchStore(tmp_path)
+    config = settings()
+    moments = [NOW.replace(microsecond=1), NOW.replace(microsecond=2)]
+    for moment in moments:
+        await run(store, [], model_for(config), config, now=moment)
+    assert len(saved_reports(tmp_path)) == 2

@@ -117,11 +117,13 @@ def test_a_recent_pack_is_not_gathered_again(tmp_path: Path) -> None:
     config = settings(pack_max_age_days=7)
     store.save_pack(pack_for(player(1), gathered_at=NOW - timedelta(days=7)))
     store.save_pack(pack_for(player(2), gathered_at=NOW - timedelta(days=8)))
-    store.save_pack(pack_for(player(3), gathered_at=NOW + timedelta(days=1)))  # a wrong clock
+    store.save_pack(pack_for(player(3), gathered_at=NOW + timedelta(days=2)))  # a wrong clock
     store.save_pack(pack_for(player(4), version="0"))
-    plan = build_plan([player(n) for n in (1, 2, 3, 4, 5)], store, config, TODAY)
+    # Dated tomorrow: the other side of midnight UTC, not a wrong clock.
+    store.save_pack(pack_for(player(6), gathered_at=NOW + timedelta(days=1)))
+    plan = build_plan([player(n) for n in (1, 2, 3, 4, 5, 6)], store, config, TODAY)
     assert keys(plan.of(StepKind.GATHER)) == [f"gather/sleeper:{n}" for n in (2, 3, 4, 5)]
-    assert plan.packs_reused == 1
+    assert plan.packs_reused == 2
 
 
 def test_findings_judged_from_the_same_pack_and_prompt_are_reused(tmp_path: Path) -> None:
@@ -331,6 +333,7 @@ def test_a_criterion_says_what_it_may_move() -> None:
     [
         {"player_id": "../x"},
         {"player_id": "sleeper:1/2"},
+        {"player_id": "team:KC"},
         {"name": ""},
         {"team": "chiefs"},
         {"position": "XX"},
@@ -398,3 +401,14 @@ def test_the_player_list_refuses_settings_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="adp_key"):
         players_from_rows([], top=5, adp_key="pts_ppr")
     assert players_from_rows([], top=5) == []
+
+
+def test_a_pack_stamped_a_day_ahead_is_not_stale() -> None:
+    # Stamps are UTC. "Today" may be a local date, or the date a long run began.
+    config = settings()
+    one = player(1)
+    midnight = NOW.replace(hour=0, minute=0, second=1)
+    assert config.pack_is_fresh(pack_for(one, gathered_at=midnight + timedelta(days=1)), TODAY)
+    assert not config.pack_is_fresh(pack_for(one, gathered_at=midnight + timedelta(days=2)), TODAY)
+    assert config.pack_is_fresh(pack_for(one, gathered_at=midnight - timedelta(days=7)), TODAY)
+    assert not config.pack_is_fresh(pack_for(one, gathered_at=midnight - timedelta(days=8)), TODAY)

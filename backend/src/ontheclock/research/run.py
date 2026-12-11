@@ -209,7 +209,7 @@ async def run_research(
         )
     run = _Run(plan, client, prompts, store, settings, prices, Ledger(cap), today, clock)
     started = clock()
-    name = run_id or started.strftime("%Y%m%dT%H%M%SZ")
+    name = run_id or started.strftime("%Y%m%dT%H%M%S_%fZ")
     try:
         await run.phase(plan.of(StepKind.GATHER), run.gather)
         await run.phase(plan.of(StepKind.TEAM), run.team)
@@ -436,7 +436,10 @@ class _Run:
 
     def _pack(self, player_id: str) -> SourcePack | None:
         pack = self.store.pack(self.plan.season, player_id)
-        return pack if self.settings.pack_is_fresh(pack, self.today) else None
+        # The date now, not the date the run began: a long run crosses midnight, and
+        # the packs it has just gathered must still count.
+        now = max(self.today, self.clock().date())
+        return pack if self.settings.pack_is_fresh(pack, now) else None
 
     async def gather(self, step: Step) -> None:
         player = step.player

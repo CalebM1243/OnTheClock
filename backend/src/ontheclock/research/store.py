@@ -66,6 +66,17 @@ def _links(values: tuple[str, ...]) -> tuple[str, ...]:
     return values
 
 
+def _player_id(value: str) -> str:
+    """Ids look like ``sleeper:4046``. ``team:`` is not a platform: ``team:KC`` is the
+    subject a team's own finding is stored under, and no player may share it."""
+    if not PLAYER_ID.fullmatch(value) or value.startswith("team:"):
+        raise ValueError(f"not a player id: {value!r}")
+    return value
+
+
+PlayerId = Annotated[str, AfterValidator(_player_id)]
+
+
 def team_subject(team: str) -> str:
     """The id a team's own finding is stored under (``team:KC``)."""
     if not TEAM.fullmatch(team):
@@ -78,7 +89,7 @@ class SourcePack(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    player_id: str = Field(pattern=PLAYER_ID.pattern)
+    player_id: PlayerId
     name: str = Field(min_length=1, max_length=120)
     team: str | None = Field(default=None, pattern=TEAM.pattern)
     season: str = Field(pattern=SEASON.pattern)
@@ -133,9 +144,7 @@ def _subject_dir(subject: str) -> str:
         if not TEAM.fullmatch(team):
             raise ValueError(f"not a team code: {team!r}")
         return f"team_{team}"
-    if not PLAYER_ID.fullmatch(subject):
-        raise ValueError(f"not a player id: {subject!r}")
-    return subject.replace(":", "_")
+    return _player_id(subject).replace(":", "_")
 
 
 def _checked(pattern: re.Pattern[str], value: str, what: str) -> str:
@@ -156,9 +165,8 @@ class ResearchStore:
         return self.root / _checked(SEASON, season, "season")
 
     def _pack_path(self, season: str, player_id: str) -> Path:
-        if not PLAYER_ID.fullmatch(player_id):
-            raise ValueError(f"not a player id: {player_id!r}")
-        return self._season(season) / "packs" / f"{_subject_dir(player_id)}.json"
+        name = _player_id(player_id).replace(":", "_")
+        return self._season(season) / "packs" / f"{name}.json"
 
     def _finding_path(self, season: str, subject: str, criterion: str) -> Path:
         name = _checked(CRITERION, criterion, "criterion")
@@ -257,7 +265,7 @@ def _read(path: Path) -> Any | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         log.warning("%s cannot be read; ignoring it", path.name)
         return None
 
@@ -291,6 +299,7 @@ __all__ = [
     "MAX_MODEL_NAME",
     "MAX_PACK_CHARS",
     "MAX_SOURCES",
+    "PlayerId",
     "ResearchStore",
     "SourcePack",
     "StoredFinding",

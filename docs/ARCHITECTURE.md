@@ -693,7 +693,8 @@ prompts, are the next piece, and nothing is spent until the owner says so.
   or is filed under the wrong name counts as missing. A finding remembers the digest
   of the pack and the prompt version it was judged from, so a new pack or a new judge
   prompt re-runs exactly the judges it affects and nothing else. Packs are regathered
-  after 7 days (a setting).
+  after 7 days (a setting). Packs are dated in UTC; a run that crosses midnight, or is
+  given a local date, still counts the packs it has just gathered.
 * **A run can always be picked up.** Whatever stopped it (the cap, failures, an error,
   being cancelled), what was stored stays, the report is written, and the next run
   makes only the calls still missing.
