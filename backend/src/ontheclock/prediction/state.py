@@ -1,0 +1,227 @@
+"""Draft state for prediction, for many simulated drafts at once.
+
+:class:`DraftSpec` is what doesn't change during a draft: team count, pick order and
+lineup. :class:`BatchState` is what does, kept as NumPy arrays with one row per
+simulated run, so the Monte Carlo simulator advances 10,000 drafts with one array
+operation per pick. Training uses the same class with a single run, replaying real
+picks, so the features a model is fitted on are computed by exactly the code that
+computes them in a live simulation.
+
+Teams are indexed 0..teams-1 by original draft slot (board column).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+from ontheclock.domain.draft_order import position_of_pick
+from ontheclock.domain.enums import DraftType, RosterSlot
+from ontheclock.prediction.universe import G, group_of
+
+RECENT_WINDOW = 12
+"""League-wide picks remembered for position-run features."""
+
+_DEDICATED: dict[RosterSlot, int] = {
+    RosterSlot.QB: 0,
+    RosterSlot.RB: 1,
+    RosterSlot.WR: 2,
+    RosterSlot.TE: 3,
+    RosterSlot.K: 4,
+    RosterSlot.DEF: 5,
+    RosterSlot.DL: G - 1,
+    RosterSlot.LB: G - 1,
+    RosterSlot.DB: G - 1,
+}
+
+
+def _flex_mask(slot: RosterSlot) -> NDArray[np.bool_]:
+    mask = np.zeros(G, dtype=bool)
+    for position in slot.eligible:
+        mask[group_of(position)] = True
+    return mask
+
+
+@dataclass(frozen=True)
+class DraftSpec:
+    teams: int
+    rounds: int
+    order: NDArray[np.int64]
+    """Team index (0-based) that owns each overall pick; ``order[pick_no - 1]``."""
+    dedicated: NDArray[np.int64]
+    """Starting slots that take only one position group, per group."""
+    flex: tuple[tuple[int, NDArray[np.bool_]], ...]
+    """(count, eligible groups) per flex slot type, narrowest first."""
+    bench: int
+    superflex: bool
+
+    @property
+    def total_picks(self) -> int:
+        return self.teams * self.rounds
+
+    @classmethod
+    def build(
+        cls,
+        *,
+        teams: int,
+        rounds: int,
+        roster_slots: Mapping[RosterSlot, int],
+        draft_type: DraftType = DraftType.SNAKE,
+        reversal_round: int = 0,
+        order: Sequence[int] | None = None,
+    ) -> DraftSpec:
+        """``order`` overrides the computed pick order (e.g. after traded picks); it
+        lists the 0-based team for every overall pick."""
+        if draft_type is DraftType.AUCTION:
+            raise ValueError("auction drafts have no pick order to predict")
+        total = teams * rounds
+        if order is None:
+            order = [
+                position_of_pick(
+                    n, teams=teams, draft_type=draft_type, reversal_round=reversal_round
+                ).slot
+                - 1
+                for n in range(1, total + 1)
+            ]
+        order_arr = np.asarray(order, dtype=np.int64)
+        if order_arr.shape != (total,) or order_arr.min() < 0 or order_arr.max() >= teams:
+            raise ValueError("order must list a valid team for every pick")
+        dedicated = np.zeros(G, dtype=np.int64)
+        flex: list[tuple[int, NDArray[np.bool_]]] = []
+        bench = 0
+        for slot, count in roster_slots.items():
+            if count <= 0:
+                continue
+            if slot is RosterSlot.BENCH:
+                bench += count
+            elif slot in _DEDICATED:
+                dedicated[_DEDICATED[slot]] += count
+            else:
+                flex.append((count, _flex_mask(slot)))
+        flex.sort(key=lambda item: int(item[1].sum()))
+        superflex = any(mask[0] for _, mask in flex) or dedicated[0] > 1
+        return cls(
+            teams=teams,
+            rounds=rounds,
+            order=order_arr,
+            dedicated=dedicated,
+            flex=tuple(flex),
+            bench=bench,
+            superflex=bool(superflex),
+        )
+
+
+@dataclass(frozen=True)
+class LineupNeed:
+    open_dedicated: NDArray[np.int64]
+    """(..., G) open starting slots only that group can fill."""
+    open_flex: NDArray[np.int64]
+    """(..., G) open flex slots that group could fill."""
+    open_bench: NDArray[np.int64]
+    """(...) open bench spots after starters overflow onto the bench."""
+
+
+def lineup_need(spec: DraftSpec, counts: NDArray[np.int64]) -> LineupNeed:
+    """Vectorized version of :func:`ontheclock.engine.lineup.fill_lineup` from counts.
+
+    ``counts`` has shape (..., G). Dedicated slots fill first, then flex slots from the
+    narrowest, then the bench.
+    """
+    counts = np.asarray(counts, dtype=np.int64)
+    open_dedicated = np.maximum(spec.dedicated - counts, 0)
+    over = np.maximum(counts - spec.dedicated, 0)
+    open_flex = np.zeros_like(counts)
+    for count, mask in spec.flex:
+        remaining = np.full(counts.shape[:-1], count, dtype=np.int64)
+        for g in np.flatnonzero(mask):
+            take = np.minimum(over[..., g], remaining)
+            over[..., g] -= take
+            remaining -= take
+        open_flex += remaining[..., None] * mask
+    open_bench = np.maximum(spec.bench - over.sum(axis=-1), 0)
+    return LineupNeed(open_dedicated, open_flex, open_bench)
+
+
+class BatchState:
+    """Mutable state of ``runs`` copies of one draft."""
+
+    def __init__(self, spec: DraftSpec, universe_size: int, runs: int = 1) -> None:
+        if runs < 1:
+            raise ValueError("runs must be >= 1")
+        self.spec = spec
+        self.runs = runs
+        self.size = universe_size
+        teams = spec.teams
+        self.available = np.ones((runs, universe_size), dtype=bool)
+        self.counts = np.zeros((runs, teams, G), dtype=np.int64)
+        self.own_picks = np.zeros((runs, teams), dtype=np.int64)
+        self.last_group = np.full((runs, teams), -1, dtype=np.int64)
+        self.run_length = np.zeros((runs, teams), dtype=np.int64)
+        self.last_pick_of_group = np.full((runs, teams, G), -1, dtype=np.int64)
+        self.recent = np.full((runs, RECENT_WINDOW), -1, dtype=np.int64)
+        self.picks_made = 0
+
+    def copy(self, runs: int | None = None) -> BatchState:
+        """A deep copy; with ``runs``, a single-run state is broadcast to that many runs."""
+        new = BatchState.__new__(BatchState)
+        new.spec = self.spec
+        new.size = self.size
+        new.picks_made = self.picks_made
+        if runs is None:
+            new.runs = self.runs
+            for name in _ARRAYS:
+                setattr(new, name, getattr(self, name).copy())
+            return new
+        if self.runs != 1:
+            raise ValueError("only a single-run state can be broadcast")
+        new.runs = runs
+        for name in _ARRAYS:
+            arr = getattr(self, name)
+            setattr(new, name, np.repeat(arr, runs, axis=0))
+        return new
+
+    def apply(
+        self, team: int, player: NDArray[np.int64] | int, group: NDArray[np.int64] | int
+    ) -> None:
+        """Record a pick by ``team`` in every run. ``player`` is the universe index per
+        run (-1 for a player outside the universe); ``group`` the player's group."""
+        rows = np.arange(self.runs)
+        player_arr = np.broadcast_to(np.asarray(player, dtype=np.int64), (self.runs,))
+        group_arr = np.broadcast_to(np.asarray(group, dtype=np.int64), (self.runs,))
+        inside = player_arr >= 0
+        self.available[rows[inside], player_arr[inside]] = False
+        self.counts[rows, team, group_arr] += 1
+        same = self.last_group[:, team] == group_arr
+        self.run_length[:, team] = np.where(same, self.run_length[:, team] + 1, 1)
+        self.last_group[:, team] = group_arr
+        self.last_pick_of_group[rows, team, group_arr] = self.own_picks[:, team]
+        self.own_picks[:, team] += 1
+        self.recent[:, self.picks_made % RECENT_WINDOW] = group_arr
+        self.picks_made += 1
+
+    def seed_roster(self, team: int, player: int, group: int) -> None:
+        """Put a player on ``team`` before the draft (a keeper): they leave the pool and
+        count toward the roster, but are not a pick, so streaks, pick counts and
+        league-wide runs are untouched."""
+        if player >= 0:
+            self.available[:, player] = False
+        self.counts[:, team, group] += 1
+
+    def ranks(self) -> NDArray[np.int64]:
+        """(runs, size) rank of each player among the available ones (1 = best ADP).
+        Meaningless for unavailable players."""
+        return np.cumsum(self.available, axis=1, dtype=np.int64)
+
+
+_ARRAYS = (
+    "available",
+    "counts",
+    "own_picks",
+    "last_group",
+    "run_length",
+    "last_pick_of_group",
+    "recent",
+)

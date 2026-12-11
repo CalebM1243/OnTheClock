@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import pytest
+
+from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.prediction.dataset import (
+    AdpBook,
+    DatasetConfig,
+    hash_uniform,
+    is_adp_draft,
+    is_usable,
+    spec_for,
+    universe_for,
+)
+from ontheclock.prediction.synthetic import (
+    LINEUP,
+    STYLES,
+    generate_drafts,
+    make_world,
+)
+from tests.prediction_helpers import make_draft, small_drafts, small_world
+
+PLAYERS = [(f"p{i}", Position.RB) for i in range(16)]
+
+
+def _draft(**kwargs: object) -> object:
+    defaults: dict[str, object] = {"teams": 8, "rounds": 2}
+    return make_draft(PLAYERS, **(defaults | kwargs))  # type: ignore[arg-type]
+
+
+def test_usable_drafts_are_complete_snake_or_linear_leagues() -> None:
+    config = DatasetConfig()
+    assert is_usable(_draft(), config)  # type: ignore[arg-type]
+    assert is_usable(_draft(draft_type=DraftType.LINEAR), config)  # type: ignore[arg-type]
+    assert is_usable(_draft(league_kind=LeagueKind.KEEPER), config)  # type: ignore[arg-type]
+    assert not is_usable(_draft(draft_type=DraftType.AUCTION), config)  # type: ignore[arg-type]
+    assert not is_usable(_draft(league_kind=LeagueKind.DYNASTY), config)  # type: ignore[arg-type]
+    assert not is_usable(_draft(league_kind=LeagueKind.MOCK), config)  # type: ignore[arg-type]
+    assert is_usable(_draft(league_kind=LeagueKind.MOCK), DatasetConfig(include_mocks=True))  # type: ignore[arg-type]
+    assert not is_usable(make_draft(PLAYERS, teams=4, rounds=4), config)  # too few teams
+    assert not is_usable(make_draft(PLAYERS[:15], teams=8, rounds=2), config)  # a pick missing
+    with pytest.raises(ValueError, match="adp_share"):
+        DatasetConfig(adp_share=1.0)
+
+
+def test_hash_split_is_stable_balanced_and_independent() -> None:
+    drafts = [make_draft(PLAYERS, teams=8, rounds=2, draft_hash=f"d{i}") for i in range(2000)]
+    assert hash_uniform(drafts[0], "x") == hash_uniform(drafts[0], "x")
+    assert hash_uniform(drafts[0], "x") != hash_uniform(drafts[0], "y")
+    assert all(0 <= hash_uniform(d) < 1 for d in drafts[:100])
+    adp = [is_adp_draft(d, 0.5) for d in drafts]
+    assert 900 < sum(adp) < 1100
+    assert 200 < sum(is_adp_draft(d, 0.15) for d in drafts) < 400
+    # The ADP split says nothing about the test split.
+    in_test = [hash_uniform(d, "test") < 0.5 for d in drafts]
+    both = sum(a and t for a, t in zip(adp, in_test, strict=True))
+    assert 400 < both < 600
+
+
+def test_adp_book_groups_by_season_and_scoring_with_a_fallback() -> None:
+    drafts = [
+        *[make_draft(PLAYERS, teams=8, rounds=2, draft_hash=f"a{i}", ppr=1.0) for i in range(4)],
+        make_draft(PLAYERS, teams=8, rounds=2, draft_hash="b", ppr=0.0),
+        make_draft(PLAYERS, teams=8, rounds=2, draft_hash="c", ppr=0.5, season="2025"),
+    ]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {"2026/ppr", "2026"}  # too few drafts: no table
+    assert book.tables["2026/ppr"].drafts == 4
+    assert book.tables["2026"].drafts == 5
+    ppr, standard, old = drafts[0], drafts[4], drafts[5]
+    assert book.table_for(ppr) is book.tables["2026/ppr"]
+    assert book.table_for(standard) is book.tables["2026"]  # small bucket falls back
+    assert book.table_for(old) is None
+    assert AdpBook.from_dict(book.to_dict()).tables == book.tables
+
+
+def _month_drafts(
+    month: str | None, count: int, *, reverse: bool = False, ppr: float = 1.0
+) -> list[CorpusDraft]:
+    players = PLAYERS[::-1] if reverse else PLAYERS
+    return [
+        make_draft(
+            players,
+            teams=8,
+            rounds=2,
+            draft_hash=f"{month}-{ppr}-{reverse}-{i}",
+            ppr=ppr,
+            start_month=month,
+        )
+        for i in range(count)
+    ]
+
+
+def test_adp_for_a_draft_only_knows_drafts_up_to_its_month() -> None:
+    """July drafts take p0 first; from August on everyone takes p15 first. A July draft
+    must be scored with July's ADP, not with what August and September did later."""
+    july = _month_drafts("2026-07", 3)
+    august = _month_drafts("2026-08", 3, reverse=True)
+    september = _month_drafts("2026-09", 3, reverse=True)
+    book = AdpBook.build([*september, *july, *august], DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {
+        "2026/ppr@2026-07",
+        "2026/ppr@2026-08",
+        "2026/ppr@2026-09",
+        "2026@2026-07",
+        "2026@2026-08",
+        "2026@2026-09",
+        "2026/ppr",
+        "2026",
+    }
+    as_of = {m: book.table_for(_month_drafts(f"2026-{m}", 1)[0]) for m in ("07", "08", "09")}
+    assert [t.drafts for t in as_of.values() if t] == [3, 6, 9]
+    assert as_of["07"] is book.tables["2026/ppr@2026-07"]
+
+    def adp_of_p0(table: AdpTable | None) -> float:
+        assert table is not None
+        return next(e.adp for e in table.entries if e.player_id == "p0")
+
+    # 12-team units: pick 1 of an 8-team draft is 1.5, pick 16 is 24.
+    assert adp_of_p0(as_of["07"]) == 1.5
+    assert adp_of_p0(as_of["08"]) == pytest.approx((1.5 + 24) / 2)
+    assert adp_of_p0(as_of["09"]) == pytest.approx((1.5 + 2 * 24) / 3)
+    assert book.tables["2026/ppr"].entries == book.tables["2026/ppr@2026-09"].entries
+
+
+def test_adp_lookup_by_month_uses_the_latest_earlier_table_or_nothing() -> None:
+    drafts = [*_month_drafts("2026-07", 3), *_month_drafts("2026-09", 3)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert book.lookup("2026", "ppr", "2026-06") is None  # before any ADP draft
+    assert book.lookup("2026", "ppr", "2026-07") is book.tables["2026/ppr@2026-07"]
+    assert book.lookup("2026", "ppr", "2026-08") is book.tables["2026/ppr@2026-07"]
+    assert book.lookup("2026", "ppr", "2026-12") is book.tables["2026/ppr@2026-09"]
+    assert book.lookup("2027", "ppr", "2027-08") is None  # another season
+    # No month known: the whole season.
+    assert book.lookup("2026", "ppr", None) is book.tables["2026/ppr"]
+    assert book.lookup("2026", "std", None) is book.tables["2026"]
+    assert book.lookup("2025", "ppr", None) is None
+
+
+def test_adp_by_month_needs_enough_drafts_so_far() -> None:
+    drafts = [*_month_drafts("2026-07", 2), *_month_drafts("2026-08", 2)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert set(book.tables) == {"2026/ppr@2026-08", "2026@2026-08", "2026/ppr", "2026"}
+    assert book.tables["2026/ppr@2026-08"].drafts == 4  # July counts from August on
+    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None  # left out, not leaked
+    august = book.table_for(_month_drafts("2026-08", 1)[0])
+    assert august is book.tables["2026/ppr@2026-08"]
+
+
+def test_a_small_scoring_format_uses_the_seasons_table_as_of_the_same_month() -> None:
+    drafts = [
+        *_month_drafts("2026-07", 3),
+        *_month_drafts("2026-08", 1, ppr=0.0),
+        *_month_drafts("2026-09", 3, ppr=0.0),
+    ]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    standard_august = _month_drafts("2026-08", 1, ppr=0.0)[0]
+    standard_september = _month_drafts("2026-09", 1, ppr=0.0)[0]
+    assert book.table_for(standard_august) is book.tables["2026@2026-08"]
+    assert book.tables["2026@2026-08"].drafts == 4
+    assert book.table_for(standard_september) is book.tables["2026/std@2026-09"]
+    assert book.tables["2026/std@2026-09"].drafts == 4
+
+
+def test_drafts_without_a_month_only_count_in_whole_season_tables() -> None:
+    drafts = [*_month_drafts(None, 3), *_month_drafts("2026-08", 3, reverse=True)]
+    book = AdpBook.build(drafts, DatasetConfig(min_adp_drafts=3))
+    assert book.tables["2026/ppr"].drafts == 6
+    assert book.tables["2026/ppr@2026-08"].drafts == 3
+    assert book.table_for(_month_drafts(None, 1)[0]) is book.tables["2026/ppr"]
+    assert book.table_for(_month_drafts("2026-08", 1)[0]) is book.tables["2026/ppr@2026-08"]
+    # A dated draft never falls back to the whole season, which knows its future.
+    assert book.table_for(_month_drafts("2026-07", 1)[0]) is None
+
+
+def test_drafts_with_keepers_are_left_out_of_adp() -> None:
+    plain = _month_drafts("2026-08", 3)
+    with_keeper = [
+        make_draft(
+            PLAYERS[::-1],
+            teams=8,
+            rounds=2,
+            draft_hash=f"k{i}",
+            start_month="2026-08",
+            keepers=frozenset({9}),
+        )
+        for i in range(2)
+    ]
+    book = AdpBook.build([*plain, *with_keeper], DatasetConfig(min_adp_drafts=3))
+    assert book.keeper_drafts_skipped == 2
+    table = book.table_for(with_keeper[0])  # still gets a table to be scored with
+    assert table is not None
+    assert table.drafts == 3
+    assert table.entries[0].player_id == "p0"  # the reversed keeper drafts had no say
+    assert AdpBook.from_dict(book.to_dict()).keeper_drafts_skipped == 0  # not saved
+
+
+def test_spec_and_universe_come_from_the_draft_itself() -> None:
+    draft = make_draft(PLAYERS, teams=8, rounds=2)
+    spec = spec_for(draft)
+    assert spec.order.tolist() == [*range(8), *reversed(range(8))]
+    assert spec.bench == LINEUP[next(s for s in LINEUP if s.value == "BN")]
+    book = AdpBook.build([draft], DatasetConfig(min_adp_drafts=1))
+    table = book.table_for(draft)
+    assert table is not None
+    universe = universe_for(draft, table)
+    assert universe.size == 16  # every drafted player; fewer than the 1.5x + 40 cap
+
+
+def test_synthetic_world_is_reproducible_and_mixed() -> None:
+    world = make_world(managers=200, seed=1)
+    assert world == make_world(managers=200, seed=1)
+    assert world != make_world(managers=200, seed=2)
+    assert set(world.styles) == set(STYLES)
+    assert len(set(world.player_ids)) == len(world.player_ids) == len(world.positions)
+
+
+def test_synthetic_drafts_are_valid_and_complete() -> None:
+    drafts = small_drafts()
+    assert len(drafts) == 36
+    assert {d.season for d in drafts} == {"2025", "2026"}
+    config = DatasetConfig()
+    for draft in drafts[:6]:
+        assert is_usable(draft, config)
+        assert len({p.player_id for p in draft.picks}) == draft.total_picks  # nobody twice
+        assert [p.team for p in draft.picks[:8]] == list(range(1, 9))
+        assert [p.team for p in draft.picks[8:16]] == list(range(8, 0, -1))
+    again = generate_drafts(
+        small_world(), drafts=2, seasons=(2025, 2026), teams=8, rounds=10, seed=5
+    )
+    assert again[0] == drafts[0]
+
+
+def test_synthetic_styles_behave_as_described() -> None:
+    """The generator is only useful if its styles really differ."""
+    world = small_world()
+    style_of = dict(zip(world.managers, world.styles, strict=True))
+    early_rbs: dict[str, list[int]] = {style: [] for style in STYLES}
+    kickers_before_the_end = 0
+    for draft in small_drafts():
+        for slot, manager in draft.team_managers.items():
+            assert manager is not None
+            mine = [p for p in draft.picks if p.team == slot]
+            early = sum(p.position is Position.RB for p in mine[:5])
+            early_rbs[style_of[manager]].append(early)
+            kickers_before_the_end += sum(
+                p.position in (Position.K, Position.DEF) and p.round < draft.rounds - 2
+                for p in mine
+                if style_of[manager] == "autopick"
+            )
+
+    def mean(style: str) -> float:
+        return sum(early_rbs[style]) / len(early_rbs[style])
+
+    assert mean("rb_heavy") > mean("balanced") + 0.8
+    assert mean("zero_rb") < 0.3
+    assert kickers_before_the_end == 0

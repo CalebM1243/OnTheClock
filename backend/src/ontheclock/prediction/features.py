@@ -1,0 +1,281 @@
+"""Features for the pick-choice models.
+
+A player's utility for the team on the clock is linear in three blocks of features:
+
+* **alt** (per player): the player's value at this pick, from ADP: the log ratio of the
+  pick ADP expects them at to the current pick (with hinges, so the effect can bend),
+  the same gap in rounds, and how much drafts disagree about them.
+* **group** (per position group, for the picking team): everything that is the same for
+  all players of one position: a position intercept, the stage of the draft, lineup
+  need, how many the team already has, the team's current streak, how long since it
+  took the position, and league-wide runs.
+* **rank** (per player): the player's rank among the players still available, by ADP.
+
+``utility = alt @ wa + (group @ wg)[player's group] + rank @ wr``. Keeping the blocks
+apart is what makes simulating 10,000 drafts fast: nothing has runs x players x features.
+
+The alt features are derived from three raw numbers per player (:func:`alt_raw`), so
+training stores those and expands the hinges on the fly.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from ontheclock.prediction.state import BatchState, DraftSpec, lineup_need
+from ontheclock.prediction.universe import G, Universe
+
+Array = NDArray[np.float64]
+
+VALUE_KNOTS = (-1.0, -0.5, 0.0, 0.5, 1.0)
+VALUE_CLIP = 3.0
+ROUNDS_CLIP = (-4.0, 8.0)
+LATE_PROGRESS = 0.75
+"""Draft progress past which the per-position ``late`` feature starts to rise (kickers
+and defenses go in the last rounds, more sharply than a quadratic can follow)."""
+
+ALT_NAMES: tuple[str, ...] = (
+    "value",
+    *(f"value_hinge_{k:+.1f}" for k in VALUE_KNOTS),
+    "rounds",
+    "rounds_hinge_0",
+    "log_rel_spread",
+)
+RANK_NAMES: tuple[str, ...] = ("log_rank", "rank1", "rank_le3", "rank_le10", "log_rank_past10")
+_PER_GROUP = (
+    "intercept",
+    "progress",
+    "progress2",
+    "late",
+    "final_two_rounds",
+    "has_starters",
+    "has_starters_x_progress",
+    "saturation",
+    "two_spare",
+    "run6",
+)
+_SHARED = (
+    "open_dedicated",
+    "open_flex",
+    "streak1",
+    "streak2",
+    "streak3",
+    "streak4",
+    "streak5plus",
+    "log_picks_since",
+    "never_taken",
+    "run12_share",
+    "superflex_qb",
+    "no_slot",
+)
+GROUP_NAMES: tuple[str, ...] = (
+    *(f"{name}_g{g}" for name in _PER_GROUP for g in range(G)),
+    *_SHARED,
+)
+
+FA = len(ALT_NAMES)
+FG = len(GROUP_NAMES)
+FR = len(RANK_NAMES)
+N_FEATURES = FA + FG + FR
+FEATURE_NAMES: tuple[str, ...] = (*ALT_NAMES, *GROUP_NAMES, *RANK_NAMES)
+
+_LOG10 = float(np.log(10.0))
+
+
+def group_feature_index(name: str, group: int | None = None) -> int:
+    """Column of a group feature: ``group_feature_index("has_starters", 0)`` or
+    ``group_feature_index("no_slot")``."""
+    return GROUP_NAMES.index(name if group is None else f"{name}_g{group}")
+
+
+@dataclass(frozen=True)
+class Weights:
+    """Weights of one choice model (or one archetype)."""
+
+    alt: Array
+    group: Array
+    rank: Array
+
+    def __post_init__(self) -> None:
+        if self.alt.shape != (FA,) or self.group.shape != (FG,) or self.rank.shape != (FR,):
+            raise ValueError("weight blocks have the wrong shapes")
+
+    @classmethod
+    def from_vector(cls, theta: Array) -> Weights:
+        theta = np.asarray(theta, dtype=np.float64)
+        if theta.shape != (N_FEATURES,):
+            raise ValueError(f"expected {N_FEATURES} weights, got {theta.shape}")
+        return cls(theta[:FA].copy(), theta[FA : FA + FG].copy(), theta[FA + FG :].copy())
+
+    @classmethod
+    def zeros(cls) -> Weights:
+        return cls.from_vector(np.zeros(N_FEATURES))
+
+    def vector(self) -> Array:
+        return np.concatenate([self.alt, self.group, self.rank])
+
+    def named(self) -> dict[str, float]:
+        return dict(zip(FEATURE_NAMES, (float(x) for x in self.vector()), strict=True))
+
+
+# ------------------------------------------------------------------ alt block
+
+
+@dataclass(frozen=True)
+class AltRaw:
+    """The three numbers per player the alt features are built from."""
+
+    value: Array
+    """log(pick ADP expects the player at / current pick), clipped. Above 0 = a reach."""
+    rounds: Array
+    """The same gap in rounds: (expected pick - current pick) / teams, clipped."""
+    rel_spread: Array
+    """log(ADP spread / expected pick), clipped."""
+
+
+def alt_raw(universe: Universe, spec: DraftSpec, pick_no: int) -> AltRaw:
+    """Raw value numbers for every player in the universe at ``pick_no``."""
+    expected = universe.expected_pick(spec.teams)
+    value = np.clip(np.log(expected / pick_no), -VALUE_CLIP, VALUE_CLIP)
+    rounds = np.clip((expected - pick_no) / spec.teams, *ROUNDS_CLIP)
+    rel_spread = np.clip(np.log(universe.spread(spec.teams) / expected + 1e-3), -5.0, 2.0)
+    return AltRaw(value, rounds, rel_spread)
+
+
+def alt_features[F: np.floating](
+    value: NDArray[F], rounds: NDArray[F], rel_spread: NDArray[F]
+) -> NDArray[F]:
+    """(..., FA) features from the raw numbers (keeps their dtype)."""
+    zero = value.dtype.type(0)
+    cols = [value]
+    cols += [np.maximum(value - value.dtype.type(k), zero) for k in VALUE_KNOTS]
+    cols += [rounds, np.maximum(rounds, zero), rel_spread]
+    return np.stack(cols, axis=-1)
+
+
+def alt_utility(raw: AltRaw, w: Array) -> Array:
+    """``alt_features(raw) @ w`` for one weight vector: (players,)."""
+    return np.asarray(alt_features(raw.value, raw.rounds, raw.rel_spread) @ w)
+
+
+# ----------------------------------------------------------------- rank block
+
+
+def rank_features(ranks: NDArray[np.int64]) -> Array:
+    """(..., FR) from ranks among available players (1 = best ADP still there)."""
+    r = np.maximum(ranks, 1).astype(np.float64)
+    log_r = np.log(r)
+    return np.stack(
+        [log_r, r == 1, r <= 3, r <= 10, np.maximum(log_r - _LOG10, 0.0)], axis=-1
+    ).astype(np.float64)
+
+
+def rank_utility(ranks: NDArray[np.int64], w: Array) -> Array:
+    """``rank_features(ranks) @ w`` without materializing the features. ``w`` is (FR,)
+    or (runs, FR) for per-run weights with ``ranks`` of shape (runs, players)."""
+    r = np.maximum(ranks, 1).astype(np.float64)
+    log_r = np.log(r)
+    w = np.asarray(w)
+    c = [w[..., i : i + 1] for i in range(FR)] if w.ndim == 2 else list(w)
+    u = c[0] * log_r + c[4] * np.maximum(log_r - _LOG10, 0.0)
+    u += c[1] * (r == 1) + c[2] * (r <= 3) + c[3] * (r <= 10)
+    return np.asarray(u)
+
+
+# ---------------------------------------------------------------- group block
+
+
+def group_features(state: BatchState, team: int, pick_no: int) -> Array:
+    """(runs, G, FG) for ``team`` picking at overall pick ``pick_no``."""
+    spec = state.spec
+    runs = state.runs
+    counts = state.counts[:, team, :]
+    need = lineup_need(spec, counts)
+    groups = np.arange(G)
+    out = np.zeros((runs, G, FG))
+    col = 0
+
+    def per_group(values: NDArray[Any] | float) -> None:
+        nonlocal col
+        out[:, groups, col + groups] = values
+        col += G
+
+    def shared(values: NDArray[Any] | float) -> None:
+        nonlocal col
+        out[:, :, col] = values
+        col += 1
+
+    progress = (pick_no - 1) / max(spec.total_picks - 1, 1)
+    rounds_left = spec.rounds - ((pick_no - 1) // spec.teams + 1)
+    ded = spec.dedicated[None, :]
+    has_starters = ((counts >= ded) & (ded > 0)).astype(np.float64)
+
+    per_group(1.0)
+    per_group(progress)
+    per_group(progress * progress)
+    per_group(max(progress - LATE_PROGRESS, 0.0) / (1.0 - LATE_PROGRESS))
+    per_group(float(rounds_left <= 1))
+    per_group(has_starters)
+    per_group(has_starters * progress)
+    per_group(np.minimum(counts / (ded + 1.0), 3.0))
+    per_group((counts >= ded + 2).astype(np.float64))
+    made = state.picks_made
+    window = state.recent.shape[1]
+    idx6 = [(made - 1 - i) % window for i in range(min(6, made))]
+    recent6 = state.recent[:, idx6] if idx6 else np.full((runs, 0), -1)
+    per_group((recent6[:, :, None] == groups[None, None, :]).sum(axis=1))
+
+    shared(np.minimum(need.open_dedicated, 2) / 2.0)
+    shared(np.minimum(need.open_flex, 2) / 2.0)
+    streak = np.where(
+        state.last_group[:, team, None] == groups[None, :],
+        state.run_length[:, team, None],
+        0,
+    )
+    for length in range(1, 5):
+        shared(streak == length)
+    shared(streak >= 5)
+    own = state.own_picks[:, team, None]
+    last = state.last_pick_of_group[:, team, :]
+    never = last < 0
+    shared(np.log1p(np.where(never, own + 1, own - last)))
+    shared(never)
+    shared((state.recent[:, :, None] == groups[None, None, :]).sum(axis=1) / window)
+    out[:, 0, col] = float(spec.superflex)
+    col += 1
+    shared((need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0))
+    if col != FG:  # pragma: no cover - guards against a names/columns mismatch
+        raise AssertionError("group feature columns out of step with GROUP_NAMES")
+    return out
+
+
+# -------------------------------------------------------------------- helpers
+
+
+def logsumexp(a: Array, axis: int = -1, keepdims: bool = False) -> Array:
+    """Log-sum-exp that tolerates slices of all ``-inf`` (returns ``-inf`` for them)."""
+    m = np.max(a, axis=axis, keepdims=True)
+    m_safe = np.where(np.isfinite(m), m, 0.0)
+    with np.errstate(divide="ignore"):
+        out = np.log(np.sum(np.exp(a - m_safe), axis=axis, keepdims=True)) + m_safe
+    return np.asarray(out if keepdims else np.squeeze(out, axis=axis))
+
+
+def utilities(
+    weights: Weights,
+    raw: AltRaw,
+    group_f: Array,
+    ranks: NDArray[np.int64],
+    groups: NDArray[np.int64],
+    available: NDArray[np.bool_],
+) -> Array:
+    """(runs, players) utilities, ``-inf`` for unavailable players."""
+    u_alt = alt_utility(raw, weights.alt)  # (P,)
+    u_group = group_f @ weights.group  # (R, G)
+    u_rank = rank_utility(ranks, weights.rank)  # (R, P)
+    u = u_alt[None, :] + u_group[:, groups] + u_rank
+    return np.where(available, u, -np.inf)

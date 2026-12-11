@@ -1,0 +1,179 @@
+"""``ontheclock predict ...``: train and check the pick-prediction models.
+
+    ontheclock predict stats --corpus data/sleeper
+        what a crawled corpus holds and how much of it the models can use
+    ontheclock predict train --corpus data/sleeper --out models/
+        ADP -> baseline -> choice model -> archetypes, scored on held-out drafts
+    ontheclock predict demo
+        the same pipeline on made-up drafts, to check the machinery works
+
+Training is plain statistics on the local machine: no API calls and no cost.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+
+from ontheclock.prediction.corpus import read_drafts, shard_files
+from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, is_usable
+from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.pipeline import (
+    PipelineConfig,
+    PipelineResult,
+    corpus_source,
+    run_pipeline,
+)
+from ontheclock.prediction.synthetic import generate_drafts, make_world
+
+SYNTHETIC_NOTICE = (
+    "SYNTHETIC DRAFTS: these numbers only show the pipeline runs. "
+    "They say nothing about real drafts."
+)
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return value
+
+
+def _ks(text: str) -> tuple[int, ...]:
+    try:
+        ks = tuple(int(part) for part in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected numbers like 3,5,7") from None
+    if not ks or min(ks) < 1:
+        raise argparse.ArgumentTypeError("each K must be >= 1")
+    return ks
+
+
+def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--out", type=Path, help="directory for models, ADP and the report")
+    parser.add_argument("--archetypes", type=_ks, default=(3, 5, 7), help="Ks to try, e.g. 3,5,7")
+    parser.add_argument("--max-train-drafts", type=_positive, default=1500)
+    parser.add_argument("--max-train-examples", type=_positive, default=200_000)
+    parser.add_argument("--max-eval-drafts", type=_positive, default=300)
+    parser.add_argument("--sim-runs", type=_positive, default=1000)
+    parser.add_argument("--em-rounds", type=_positive, default=25)
+    parser.add_argument("--no-autopick", action="store_true")
+    parser.add_argument("--seed", type=int, default=0)
+
+
+def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    predict = groups.add_parser("predict", help="train and check the pick-prediction models")
+    commands = predict.add_subparsers(dest="command", required=True)
+
+    stats = commands.add_parser("stats", help="summarize a crawled corpus")
+    stats.add_argument("--corpus", type=Path, required=True)
+
+    train = commands.add_parser("train", help="fit the models on a corpus and score them")
+    train.add_argument("--corpus", type=Path, required=True)
+    train.add_argument("--test-season", help="season to hold out (default: the latest)")
+    train.add_argument("--include-mocks", action="store_true")
+    train.add_argument(
+        "--min-adp-drafts",
+        type=_positive,
+        default=DatasetConfig().min_adp_drafts,
+        help="drafts an ADP table needs; a draft with no table by its month is left out",
+    )
+    _add_pipeline_options(train)
+
+    demo = commands.add_parser("demo", help="run the pipeline on synthetic drafts")
+    demo.add_argument("--drafts", type=_positive, default=120)
+    _add_pipeline_options(demo)
+
+
+def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
+    return PipelineConfig(
+        test_season=getattr(args, "test_season", None),
+        dataset=dataset,
+        max_train_drafts=args.max_train_drafts,
+        max_train_examples=args.max_train_examples,
+        max_eval_drafts=args.max_eval_drafts,
+        archetype_ks=args.archetypes,
+        em_max_iter=args.em_rounds,
+        autopick=not args.no_autopick,
+        eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
+        seed=args.seed,
+    )
+
+
+def _finish(result: PipelineResult, out: Path | None) -> None:
+    print(result.report())
+    print(json.dumps(result.info, indent=1))
+    if out is not None:
+        result.save(out)
+        print(f"wrote models, adp.json and report to {out}")
+
+
+def _require_corpus(path: Path) -> None:
+    if not shard_files(path):
+        raise SystemExit(f"no corpus shards (*.jsonl.gz) found at {path}")
+
+
+def _stats(path: Path) -> None:
+    _require_corpus(path)
+    config = DatasetConfig()
+    total = usable = adp_half = 0
+    by: dict[str, Counter[str]] = {
+        "season": Counter(),
+        "draft type": Counter(),
+        "league kind": Counter(),
+        "teams": Counter(),
+        "scoring": Counter(),
+    }
+    usable_by_season: Counter[str] = Counter()
+    for draft in read_drafts(path):
+        total += 1
+        by["season"][draft.season] += 1
+        by["draft type"][draft.draft_type.value] += 1
+        by["league kind"][draft.league_kind.value] += 1
+        by["teams"][str(draft.teams)] += 1
+        by["scoring"][draft.scoring_bucket] += 1
+        if is_usable(draft, config):
+            usable += 1
+            usable_by_season[draft.season] += 1
+            adp_half += is_adp_draft(draft, config.adp_share)
+    print(f"{total} drafts in {len(shard_files(path))} shard(s)")
+    for label, counter in by.items():
+        parts = ", ".join(f"{key}: {n}" for key, n in sorted(counter.items()))
+        print(f"  by {label}: {parts}")
+    print(
+        f"{usable} usable for training (complete snake/linear redraft or keeper, "
+        f"{config.min_teams}-{config.max_teams} teams): {adp_half} for ADP, "
+        f"{usable - adp_half} for fitting and testing"
+    )
+    parts = ", ".join(f"{key}: {n}" for key, n in sorted(usable_by_season.items()))
+    print(f"  usable by season: {parts or 'none'}")
+
+
+def run(args: argparse.Namespace) -> int:
+    if args.command == "stats":
+        _stats(args.corpus)
+        return 0
+    if args.command == "train":
+        _require_corpus(args.corpus)
+        dataset = DatasetConfig(
+            include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
+        )
+        try:
+            result = run_pipeline(corpus_source(args.corpus), _config(args, dataset))
+        except ValueError as exc:
+            raise SystemExit(f"cannot train: {exc}") from None
+        _finish(result, args.out)
+        return 0
+    world = make_world(seed=args.seed)
+    drafts = generate_drafts(world, drafts=args.drafts, seed=args.seed + 1)
+    print(SYNTHETIC_NOTICE)
+    try:
+        result = run_pipeline(lambda: drafts, _config(args, DatasetConfig(min_adp_drafts=3)))
+    except ValueError as exc:
+        raise SystemExit(f"cannot run the demo: {exc} (try more --drafts)") from None
+    result.info["data"] = "synthetic"
+    _finish(result, args.out)
+    print(SYNTHETIC_NOTICE)
+    return 0

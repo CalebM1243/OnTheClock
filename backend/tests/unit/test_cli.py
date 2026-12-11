@@ -92,3 +92,13 @@ def test_crawl_unknown_seed(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Non
             "--out", str(tmp_path / "c"), "--salt-file", str(tmp_path / "salt")]  # fmt: skip
     with pytest.raises(SystemExit, match="no user 'nobody'"):
         cli.main(args)
+
+
+def test_crawl_refuses_a_file_as_output(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": "1", "username": "seeduser"}
+    old_file = tmp_path / "corpus.jsonl.gz"
+    old_file.write_bytes(b"")
+    args = ["sleeper", "crawl", "--seed", "seeduser", "--season", "2026",
+            "--out", str(old_file), "--salt-file", str(tmp_path / "salt")]  # fmt: skip
+    with pytest.raises(SystemExit, match="--out must be a directory"):
+        cli.main(args)

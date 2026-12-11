@@ -28,3 +28,4 @@ node_modules/
 
 # Crawled corpora and model files (large, and kept out of the public repo)
 data/
+models/

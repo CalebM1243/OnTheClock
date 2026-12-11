@@ -249,5 +249,5 @@ def _lines(path: Path) -> Iterator[tuple[int, str]]:
             for line_no, line in enumerate(fh, start=1):
                 if line.strip():
                     yield line_no, line
-    except (EOFError, OSError, zlib.error, UnicodeDecodeError) as exc:
+    except (EOFError, gzip.BadGzipFile, zlib.error, UnicodeDecodeError) as exc:
         log.warning("%s: stopped reading after line %d (%s)", path, line_no, exc)

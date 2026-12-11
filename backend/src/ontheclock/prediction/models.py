@@ -1,0 +1,300 @@
+"""Pick models: who will a team take next?
+
+* :class:`AdpNoiseModel` (the baseline): every player's draft slot is drawn around their
+  ADP with their spread (times a fitted scale), and a team takes the available player
+  with the earliest drawn slot. It ignores rosters entirely.
+* :class:`LogitMixture`: a softmax over the available players with learned weights on
+  the features in :mod:`ontheclock.prediction.features`. With one component it is the
+  single choice model; with several it is the archetype model, where each component is a
+  draft style and each manager carries a probability over styles that updates by Bayes'
+  rule after every pick. An optional *autopick* component drafts straight off the
+  ranking: it may only learn how strictly it follows the list and its roster-fit rules
+  (see :func:`autopick_free_mask`).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.special import log_ndtr
+
+from ontheclock.prediction.features import (
+    FA,
+    FEATURE_NAMES,
+    FG,
+    FR,
+    N_FEATURES,
+    RANK_NAMES,
+    Weights,
+    alt_raw,
+    group_feature_index,
+    group_features,
+    logsumexp,
+    utilities,
+)
+from ontheclock.prediction.state import BatchState, DraftSpec
+from ontheclock.prediction.universe import G, Universe
+
+Array = NDArray[np.float64]
+
+MODEL_FORMAT = 2
+MAX_SURPRISE = 50.0
+"""Cap (in nats) on how much one pick can count against a model or an archetype."""
+_LOG_SQRT_2PI = 0.5 * math.log(2 * math.pi)
+
+_QB, _TE, _K, _DEF = 0, 3, 4, 5
+
+
+def autopick_init() -> Weights:
+    """Starting weights of the autopick style: take the best-ranked player, unless the
+    roster has no room for the position or already has its starters there, and leave
+    kickers and defenses to the last two rounds."""
+    group = np.zeros(FG)
+    rank = np.zeros(FR)
+    rank[RANK_NAMES.index("rank1")] = 2.0
+    rank[RANK_NAMES.index("log_rank")] = -2.0
+    group[group_feature_index("no_slot")] = -8.0
+    for g, penalty in ((_QB, -2.0), (_TE, -2.0), (_K, -5.0), (_DEF, -5.0)):
+        group[group_feature_index("has_starters", g)] = penalty
+    for g in (_K, _DEF):
+        group[group_feature_index("intercept", g)] = -6.0
+        group[group_feature_index("final_two_rounds", g)] = 6.0
+    return Weights(alt=np.zeros(FA), group=group, rank=rank)
+
+
+def autopick_free_mask() -> NDArray[np.bool_]:
+    """Which weights the autopick style may learn: how strictly it follows the ranking
+    and its roster-fit rules. Everything else (value against the current pick, draft
+    stage curves, streaks, league runs) stays at zero, which is what keeps this
+    component meaning "drafts straight off the list"."""
+    free = np.zeros(N_FEATURES, dtype=bool)
+    free[FA + FG :] = True
+    for name in ("intercept", "final_two_rounds", "has_starters", "two_spare"):
+        for g in range(G):
+            free[FA + group_feature_index(name, g)] = True
+    free[FA + group_feature_index("no_slot")] = True
+    return free
+
+
+@dataclass
+class LogitMixture:
+    """K learned components (archetypes), optionally plus the autopick style."""
+
+    components: list[Weights]
+    log_prior: Array
+    """log P(archetype), length K (+1 with autopick, which comes last)."""
+    autopick: Weights | None = None
+    name: str = "choice"
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.components:
+            raise ValueError("need at least one component")
+        expected = len(self.components) + int(self.autopick is not None)
+        self.log_prior = np.asarray(self.log_prior, dtype=np.float64)
+        if self.log_prior.shape != (expected,):
+            raise ValueError(f"log_prior must have {expected} entries")
+        if not np.all(np.isfinite(self.log_prior)):
+            raise ValueError("log_prior must be finite")
+        self.log_prior = self.log_prior - logsumexp(self.log_prior)
+
+    @classmethod
+    def single(cls, weights: Weights, name: str = "choice") -> LogitMixture:
+        return cls(components=[weights], log_prior=np.zeros(1), name=name)
+
+    @property
+    def all_components(self) -> list[Weights]:
+        return [*self.components, *([self.autopick] if self.autopick is not None else [])]
+
+    @property
+    def n_components(self) -> int:
+        return len(self.all_components)
+
+    @property
+    def shares(self) -> Array:
+        """Population share of each component."""
+        return np.asarray(np.exp(self.log_prior))
+
+    # ------------------------------------------------------------ prediction
+
+    def component_log_probs(
+        self, universe: Universe, state: BatchState, team: int, pick_no: int
+    ) -> Array:
+        """(K, runs, players) log P(player | component); ``-inf`` for taken players."""
+        raw = alt_raw(universe, state.spec, pick_no)
+        group_f = group_features(state, team, pick_no)
+        ranks = state.ranks()
+        u = np.stack(
+            [
+                utilities(w, raw, group_f, ranks, universe.group, state.available)
+                for w in self.all_components
+            ]
+        )
+        return np.asarray(u - logsumexp(u, axis=-1, keepdims=True))
+
+    def log_probs(
+        self,
+        universe: Universe,
+        state: BatchState,
+        team: int,
+        pick_no: int,
+        log_posterior: Array | None = None,
+    ) -> Array:
+        """(players,) log P(player) for a single-run state, mixed over components with
+        the team's current archetype probabilities (the prior if not given)."""
+        if state.runs != 1:
+            raise ValueError("log_probs needs a single-run state")
+        lp = self.component_log_probs(universe, state, team, pick_no)[:, 0, :]
+        weights = self.log_prior if log_posterior is None else log_posterior
+        return logsumexp(lp + weights[:, None], axis=0)
+
+    def update(self, log_posterior: Array, component_log_prob_of_pick: Array) -> Array:
+        """Exact Bayes update of one manager's archetype probabilities after a pick.
+
+        A pick every component calls impossible carries no information and leaves the
+        probabilities unchanged (rather than turning them into NaN).
+        """
+        evidence = np.maximum(component_log_prob_of_pick, -MAX_SURPRISE)
+        post = log_posterior + evidence
+        return np.asarray(post - logsumexp(post))
+
+    # ---------------------------------------------------------------- storage
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "format": MODEL_FORMAT,
+            "kind": "logit_mixture",
+            "name": self.name,
+            "feature_names": list(FEATURE_NAMES),
+            "log_prior": self.log_prior.tolist(),
+            "components": [w.vector().tolist() for w in self.components],
+            "autopick": None if self.autopick is None else self.autopick.vector().tolist(),
+            "meta": self.meta,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> LogitMixture:
+        if data.get("kind") != "logit_mixture" or data.get("format") != MODEL_FORMAT:
+            raise ValueError("not a logit mixture model file of this version")
+        if tuple(data.get("feature_names", ())) != FEATURE_NAMES:
+            raise ValueError("model was trained with a different feature set; retrain it")
+        auto = data.get("autopick")
+        return cls(
+            components=[Weights.from_vector(np.asarray(c)) for c in data["components"]],
+            log_prior=np.asarray(data["log_prior"]),
+            autopick=None if auto is None else Weights.from_vector(np.asarray(auto)),
+            name=str(data.get("name", "model")),
+            meta=dict(data.get("meta", {})),
+        )
+
+
+@dataclass
+class AdpNoiseModel:
+    """Baseline: slots drawn around ADP; the earliest available draw is taken.
+
+    A simulation draws every player's slot once per run and keeps it, so a player who
+    slides in a run keeps sliding. The pick probabilities (:meth:`log_probs`) can't
+    condition on that history and treat each pick's draws as fresh, which is why the two
+    uses get their own spread multipliers: each is fitted on the score it is judged by,
+    so the baseline is as strong as this simple idea allows.
+    """
+
+    scale: float = 1.0
+    """Multiplier on each player's ADP spread for pick probabilities (fitted on
+    log-loss)."""
+    sim_scale: float | None = None
+    """Multiplier for simulations (fitted on the availability Brier score); ``None``
+    means use ``scale``."""
+    grid_points: int = 400
+    name: str = "adp_noise"
+
+    def __post_init__(self) -> None:
+        if not self.scale > 0 or (self.sim_scale is not None and not self.sim_scale > 0):
+            raise ValueError("scale must be > 0")
+
+    def _params(self, universe: Universe, spec: DraftSpec, scale: float) -> tuple[Array, Array]:
+        mean = universe.expected_pick(spec.teams)
+        sd = np.maximum(universe.spread(spec.teams) * scale, 0.25)
+        return mean, sd
+
+    def log_probs(self, universe: Universe, state: BatchState, team: int, pick_no: int) -> Array:
+        """(players,) log P(player is the earliest draw among the available)."""
+        del team, pick_no  # the baseline ignores who picks and when
+        if state.runs != 1:
+            raise ValueError("log_probs needs a single-run state")
+        avail = state.available[0]
+        mean, sd = self._params(universe, state.spec, self.scale)
+        m, s = mean[avail], sd[avail]
+        out = np.full(universe.size, -np.inf)
+        if m.size == 0:
+            return out
+        lo = float(np.min(m - 5 * s))
+        hi = float(np.min(m + 5 * s))  # past this, someone has surely been drawn
+        x = np.linspace(lo, hi, self.grid_points)
+        dx = x[1] - x[0] if x.size > 1 else 1.0
+        z = (x[None, :] - m[:, None]) / s[:, None]
+        log_surv = log_ndtr(-z)  # (n, grid)
+        log_pdf = -0.5 * z * z - _LOG_SQRT_2PI - np.log(s)[:, None]
+        total = log_surv.sum(axis=0)
+        # P_j = integral pdf_j(x) * prod_{i != j} S_i(x) dx
+        log_terms = log_pdf + (total[None, :] - log_surv)
+        log_p = logsumexp(log_terms, axis=1) + math.log(dx)
+        log_p = log_p - logsumexp(log_p)  # absorb grid error
+        out[avail] = log_p
+        return out
+
+    def draw(
+        self, universe: Universe, spec: DraftSpec, runs: int, rng: np.random.Generator
+    ) -> Array:
+        """(runs, players) drawn slots for a simulation."""
+        mean, sd = self._params(universe, spec, self.sim_scale or self.scale)
+        return np.asarray(mean[None, :] + sd[None, :] * rng.standard_normal((runs, universe.size)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "format": MODEL_FORMAT,
+            "kind": "adp_noise",
+            "scale": self.scale,
+            "sim_scale": self.sim_scale,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AdpNoiseModel:
+        if data.get("kind") != "adp_noise":
+            raise ValueError("not an ADP-noise model file")
+        sim_scale = data.get("sim_scale")
+        return cls(
+            scale=float(data["scale"]),
+            sim_scale=None if sim_scale is None else float(sim_scale),
+        )
+
+
+PickModel = AdpNoiseModel | LogitMixture
+
+
+def load_model(path: Path) -> PickModel:
+    data = json.loads(path.read_text())
+    if data.get("kind") == "adp_noise":
+        return AdpNoiseModel.from_dict(data)
+    return LogitMixture.from_dict(data)
+
+
+def save_model(model: PickModel, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(model.to_dict(), indent=1))
+
+
+__all__ = [
+    "MAX_SURPRISE",
+    "AdpNoiseModel",
+    "LogitMixture",
+    "PickModel",
+    "load_model",
+    "save_model",
+]

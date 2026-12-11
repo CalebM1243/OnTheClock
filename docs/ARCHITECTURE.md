@@ -164,18 +164,60 @@ away, sits on the roster before the draft. A keeper that also appears on the boa
 `snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
 prediction. Fanning snapshots out over websockets comes with the wiring step.
 
-### Pick prediction (Next)
+### Pick prediction (models Built, live wiring Next): `backend/src/ontheclock/prediction`
 
-A softmax choice model over the available players (features: ADP value and rank among
-those available, roster need, the manager's recent positions, league-wide position runs)
-with latent draft **archetypes** plus a fixed autopick archetype. After every pick each
-manager's archetype probabilities update by Bayes' rule, and a Monte Carlo simulation up
-to the user's next pick gives each player's chance of being available. Trained on
-crawled public Sleeper drafts. Build order: ADP-plus-noise baseline, then the choice
-model, then archetypes, each required to beat the previous on held-out drafts. Past
-seasons of the same league nudge starting archetypes when they exist, matched by account
-id. Cross-league opponent profiles on Sleeper are limited to tendencies, capped in
-weight, opt-out, and expire each season. Auction prediction comes later.
+The question it answers: for every player, what is the chance they are still on the
+board at the user's next pick?
+
+**Pick models** give, for the team on the clock, a probability for every available
+player.
+
+* *Baseline* (`AdpNoiseModel`): each available player's draft slot is drawn around their
+  ADP; the earliest draw is taken. It ignores rosters. Every other model must beat it.
+* *Choice model* (`LogitMixture` with one component): a softmax over the available
+  players. A player's utility is linear in three blocks of features (`features.py`):
+  value against ADP at this pick; position-level features for the picking team (lineup
+  need, how many it already has, its current streak at the position, league-wide runs,
+  stage of the draft); and the player's rank among those still available.
+* *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
+  style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
+  strictly it follows the ranking and its roster-fit rules. Each manager carries a
+  probability over styles that updates by Bayes' rule after each of their picks, which is
+  how the model adapts to a manager during a draft.
+
+**Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the
+user's next turn, thousands of runs at once as NumPy arrays (`state.py`). Each opponent's
+style is drawn once per run from their current probabilities and kept for the run.
+
+**Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
+(`adp.py`), per season and scoring format, in 12-team units so league sizes pool.
+`dataset.py` keeps the roles apart: half the drafts (by id hash) only produce ADP; the
+other half is used to fit and test, with the latest season held out. Each draft gets the
+ADP as it stood in its own month (built from ADP drafts up to that month), so an August
+draft is never scored with what September drafts did; a draft held before enough ADP
+drafts exist is left out and counted in the report.
+
+**Keepers** are known before the first pick, so a replayed draft starts with every kept
+player off the board and on their team's roster, and a keeper's slot is nobody's
+decision (not a training example, not scored, not simulated). Drafts with keepers give no
+ADP, because everyone else goes earlier once the best players are gone.
+
+**Evaluation** (`evaluate.py`, `pipeline.py`) replays held-out drafts pick by pick:
+log-loss of the real pick, top-1/top-5, the Brier score and calibration of the
+availability probabilities, and checks after position streaks of 2 to 5+. The build
+order is enforced: baseline, choice model, archetypes, and a model only "beats" the one
+before if its log-loss gain survives a paired bootstrap over drafts and its availability
+score is not worse. `ontheclock predict train` runs all of it.
+
+Models are small JSON files (weights by feature name), so the backend loads them at
+start-up and a model trained with a different feature set is refused instead of
+misread.
+
+Still to build: turning the engine's `DraftSnapshot` into a prediction state and serving
+availability live; starting each manager from past seasons of the same league, matched
+by account id; cross-league opponent profiles on Sleeper (tendencies only, capped in
+weight, opt-out, expiring each season); platform position limits as hard constraints;
+auction prediction.
 
 ### Research and recommendations (Next)
 
@@ -199,7 +241,7 @@ Both receive the camelCase JSON above over a websocket.
 
 ```
 backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, api/, main.py, config.py, cli.py
+  src/ontheclock/   domain/, adapters/, engine/, prediction/, api/, main.py, config.py, cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
