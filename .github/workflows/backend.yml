@@ -23,7 +23,19 @@ jobs:
     name: lint, type-check, test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      # actions/checkout can't fetch from SHA-256 repositories like this one yet
+      # (it creates a SHA-1 repo and treats the 64-char commit id as a ref name).
+      - name: Checkout
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log --oneline -1
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -43,7 +55,19 @@ jobs:
     name: docker build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      # actions/checkout can't fetch from SHA-256 repositories like this one yet
+      # (it creates a SHA-1 repo and treats the 64-char commit id as a ref name).
+      - name: Checkout
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log --oneline -1
       - uses: docker/setup-buildx-action@v3
       - name: Build image
         uses: docker/build-push-action@v6
