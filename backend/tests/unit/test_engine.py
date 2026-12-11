@@ -496,3 +496,9 @@ class TestReviewEdgeCases:
         engine.apply(ContextLoaded(context=smaller))
         assert [p.pick_no for p in engine.picks] == [1, 2, 3, 4]
         assert "board shrank" in engine.snapshot().anomalies[0]
+
+
+def test_status_rank_covers_every_status() -> None:
+    from ontheclock.engine.state import _STATUS_RANK
+
+    assert set(_STATUS_RANK) == set(DraftStatus)
