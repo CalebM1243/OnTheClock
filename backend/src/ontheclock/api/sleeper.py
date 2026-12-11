@@ -19,7 +19,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
 from ontheclock.engine import DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -168,9 +168,14 @@ async def live_draft(
     responses={
         204: {"description": "The draft has not changed since version `since`."},
         409: {"description": "This draft can't be predicted; the detail says why."},
+        503: {
+            "description": "Predictions are not set up on this server, or (with "
+            "`Retry-After`) the report is not ready yet or the queue is full."
+        },
     },
 )
 async def draft_availability(
+    request: Request,
     draft_id: SleeperIdPath,
     hub: Hub,
     predictions: Predictions,
@@ -197,7 +202,7 @@ async def draft_availability(
     if since == engine.version:
         return Response(status_code=204)
     try:
-        report = await predictions.availability(session, manager_id)
+        report = await predictions.availability(session, manager_id, client=client_address(request))
     except PredictionsNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except PredictionUnavailableError as exc:

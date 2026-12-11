@@ -90,6 +90,7 @@ def create_app(
                     workers=settings.prediction_workers,
                     timeout_seconds=settings.prediction_timeout_seconds,
                     max_drafts=2 * settings.live_drafts_limit,
+                    per_client=settings.prediction_per_client,
                 ),
             )
             app.state.sleeper_client = client

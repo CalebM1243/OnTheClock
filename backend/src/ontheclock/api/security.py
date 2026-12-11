@@ -92,10 +92,15 @@ def require_token(request: Request) -> None:
         )
 
 
+def client_address(request: Request) -> str:
+    """Who a request counts against, for the per-client limits."""
+    return request.client.host if request.client else "unknown"
+
+
 def limit_client(request: Request) -> None:
     """FastAPI dependency: enforce the per-client request limit."""
     limit: ClientRateLimit = request.app.state.client_limit
-    client = request.client.host if request.client else "unknown"
+    client = client_address(request)
     wait = limit.retry_after(client)
     if wait is not None:
         raise HTTPException(

@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     """Simulations running at once; each uses one processor core while it runs."""
     prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its report before it is told to ask again."""
+    prediction_per_client: int = Field(default=2, ge=1, le=64)
+    """Simulations one client address may have running or waiting at once, so one
+    client can't fill the short queue. Asking for a report someone else's request is
+    already working out is free."""
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""

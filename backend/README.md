@@ -321,10 +321,15 @@ likeliest picks of the team on the clock, and how each opponent has been draftin
   most `ONTHECLOCK_PREDICTION_WORKERS` at a time. If it is not ready within 10 seconds
   the answer is `503` with `Retry-After`; the simulation carries on and the retry gets
   it.
+* The queue is short on purpose: a few simulations may wait for a worker (twice the
+  workers), and one client address may have `ONTHECLOCK_PREDICTION_PER_CLIENT` of its
+  own running or waiting. Past either limit the answer is `503` with `Retry-After`
+  straight away and nothing is queued, so one client asking for every team of every
+  draft can't make everyone else wait. Ask for your own team and retry when told to.
 * `409` means this draft can't be predicted, and the message says why (an auction, a
   dynasty or IDP draft, a board deeper than the models were fitted on, no ADP for its
   season, the draft order not set yet). `503` without `Retry-After` means the server has
-  no models folder.
+  no models folder, or one it can't read.
 * It uses the feed `/live` uses, so asking for predictions also keeps the draft followed.
 * Not in the API yet: starting styles from managers' past drafts (league history and
   other leagues). `sleeper predict` on the command line has them.
@@ -382,6 +387,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
 | `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
 | `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
+| `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 

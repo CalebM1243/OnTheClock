@@ -18,7 +18,9 @@ from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.models import save_model
+from ontheclock.sessions import DraftSession
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import follower, make_table
 
@@ -805,8 +807,42 @@ def test_a_server_without_models_follows_drafts_but_has_no_predictions(
     # A folder that is set but empty is a reason too, and names no path.
     with live_api(models_dir=tmp_path / "nothing-here") as api:
         answer = api.get(AVAILABILITY, params={"slot": 3})
-        assert answer.status_code == 409
+        assert answer.status_code == 503  # the server's fault, not the draft's
         assert answer.json()["detail"] == "the server's models folder has no archetypes.json"
+        assert "Retry-After" not in answer.headers
+
+
+def test_a_models_folder_that_cannot_be_read_is_the_servers_fault(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    (models_dir / "archetypes.json").write_text('{"kind": "nothing we know"}')
+    with live_api(models_dir=models_dir) as api:
+        for _ in range(2):
+            answer = api.get(AVAILABILITY, params={"slot": 3})
+            assert answer.status_code == 503
+            assert answer.json()["detail"] == "the server's models could not be read"
+
+
+def test_predictions_count_against_the_client_that_asked(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(models_dir=models_dir, prediction_runs=200) as api:
+        service = api.app.state.predictions  # type: ignore[attr-defined]
+        asked_by: list[str | None] = []
+        real = service.availability
+
+        async def watched(
+            session: DraftSession, manager_id: str, *, client: str | None = None
+        ) -> AvailabilityReport:
+            asked_by.append(client)
+            report: AvailabilityReport = await real(session, manager_id, client=client)
+            return report
+
+        monkeypatch.setattr(service, "availability", watched)
+        assert api.get(AVAILABILITY, params={"slot": 3}).status_code == 200
+        assert asked_by == ["testclient"]
 
 
 def test_a_report_that_is_not_ready_in_time_says_when_to_ask_again(
@@ -836,6 +872,7 @@ def test_prediction_settings_have_limits_and_a_blank_folder_is_no_folder(
     assert defaults.models_dir is None
     assert (defaults.prediction_runs, defaults.prediction_workers) == (3000, 2)
     assert defaults.prediction_timeout_seconds == 10
+    assert defaults.prediction_per_client == 2
     assert defaults.api_requests_per_minute == 240  # room for a client that polls
     monkeypatch.setenv("ONTHECLOCK_MODELS_DIR", "  ")
     assert Settings().models_dir is None  # not "the folder the server started in"
@@ -848,6 +885,8 @@ def test_prediction_settings_have_limits_and_a_blank_folder_is_no_folder(
         {"prediction_workers": 99},
         {"prediction_timeout_seconds": 0},
         {"prediction_timeout_seconds": 600},
+        {"prediction_per_client": 0},
+        {"prediction_per_client": 65},
     ):
         with pytest.raises(ValidationError):
             Settings(**bad)  # type: ignore[arg-type]
@@ -859,8 +898,10 @@ def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
         prediction_runs=500,
         prediction_workers=3,
         prediction_timeout_seconds=7,
+        prediction_per_client=5,
         max_live_drafts=4,
     ) as api:
         limits = api.app.state.predictions.limits  # type: ignore[attr-defined]
         assert (limits.runs, limits.workers, limits.timeout_seconds) == (500, 3, 7)
         assert limits.max_drafts == 8
+        assert (limits.per_client, limits.capacity) == (5, 9)  # 3 working, 6 waiting

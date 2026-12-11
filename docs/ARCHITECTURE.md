@@ -243,11 +243,27 @@ everything else:
   the session's engine (`DraftEngine.copy()`), never on the event loop and never on the
   engine the feed is updating;
 * a request waits for a free worker in the event loop and copies the engine only when it
-  has one, so a queued request never simulates a board that has moved on;
+  has one, so a queued request never simulates a board that has moved on. A worker is
+  busy until its thread has really finished, also when its result is no longer wanted;
 * one simulation per draft and team at a time, and the last report per draft and team is
-  kept until the engine's version changes. A room polling between picks costs nothing;
-* a request waits at most 10 seconds (503 with `Retry-After: 2`); the simulation carries
-  on, since a thread can't be stopped, and its report is there for the retry;
+  kept until the engine's version changes. A room polling between picks costs nothing.
+  A refusal ("this draft can't be predicted") is kept the same way;
+* **the queue is short.** At most workers + 2 x workers simulations are running or
+  waiting (6 by default). Past that a request gets 503 with `Retry-After: 2` and nothing
+  is queued for it, so a request that gets a place waits for a few simulations at most
+  however many are asking. Without this, every team of every followed draft could be
+  queued after each pick and everyone's own request would wait behind them;
+* **one client can't fill it.** A client address may have
+  `ONTHECLOCK_PREDICTION_PER_CLIENT` (2) simulations of its own running or waiting;
+  joining one that someone else started is free. This is as good as the address is:
+  behind a proxy that hides addresses everyone shares the two places (set it higher
+  there), and until the forwarded address can't be forged a client can pose as several.
+  The total stays bounded either way;
+* a request waits at most 10 seconds (503 with `Retry-After: 2`). A simulation that has a
+  worker carries on, since a thread can't be stopped, and its report is there for the
+  retry; one still waiting for a worker when its last request gives up is dropped. If the
+  simulation is dropped under a waiting request (the draft's feed restarted, shutdown),
+  the request gets the same 503 and the retry is answered from the new feed;
 * reports are kept for at most twice as many drafts as the server follows, and a new
   session for the same draft never gets the old session's reports (its versions start
   from zero again);
@@ -255,8 +271,10 @@ everything else:
   state gives the same report on any process.
 
 The models (`ModelStore`) are read once, by the first prediction, from
-`ONTHECLOCK_MODELS_DIR`. No folder: 503 "predictions are not set up". A draft the models
-can't answer for: 409 with the reason (`check_predictable`, the same rules as training).
+`ONTHECLOCK_MODELS_DIR`. No folder, a folder missing a file, or one that can't be read:
+503 without `Retry-After` (the server's fault, not the draft's; a file that failed to
+parse is tried again after 30 seconds, not on every poll). A draft the models can't
+answer for: 409 with the reason (`check_predictable`, the same rules as training).
 Starting styles from past drafts are not wired into the service yet; they need the
 league history and profiles read once per draft, which is the next piece. Then
 websockets push the same snapshots and reports.
