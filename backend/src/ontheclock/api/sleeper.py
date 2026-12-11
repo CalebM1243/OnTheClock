@@ -20,9 +20,15 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
-from ontheclock.api.security import client_address, limit_client, require_token
+from ontheclock.api.security import (
+    Caller,
+    DraftAllowance,
+    client_address,
+    limit_client,
+    require_token,
+)
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
-from ontheclock.engine import DraftSnapshot
+from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
@@ -79,6 +85,30 @@ def get_advice(request: Request) -> AdviceService:
 
 
 Advice = Annotated[AdviceService, Depends(get_advice)]
+
+
+async def _followed(
+    request: Request, hub: DraftHub, draft_id: str
+) -> tuple[DraftSession, DraftEngine]:
+    """The followed draft, once the caller's account may follow one more (see
+    :class:`DraftAllowance`); raises the HTTP error to answer with otherwise."""
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
+    caller = getattr(request.state, "caller", None)
+    if allowance is None or not isinstance(caller, Caller):
+        try:
+            return await hub.engine(draft_id)
+        except AdapterError as exc:
+            raise _to_http(exc) from exc
+    new = not allowance.has(caller, draft_id)
+    refused = allowance.use(caller, draft_id)
+    if refused is not None:
+        raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
+    try:
+        return await hub.engine(draft_id)
+    except AdapterError as exc:
+        if new:
+            allowance.forget(caller, draft_id)
+        raise _to_http(exc) from exc
 
 
 def _to_http(exc: Exception) -> HTTPException:
@@ -151,6 +181,7 @@ def feed_state(session: DraftSession) -> Literal["following", "finished", "stopp
     responses={204: {"description": "Nothing has changed since version `since`."}},
 )
 async def live_draft(
+    request: Request,
     draft_id: SleeperIdPath,
     hub: Hub,
     since: Annotated[
@@ -162,10 +193,7 @@ async def live_draft(
     draft shares. The first request for a draft starts the feed and waits for its first
     full read; asking keeps it running, and it is dropped after a few minutes without
     requests. Pass ``since`` to get an empty 204 while nothing has changed."""
-    try:
-        session, engine = await hub.engine(draft_id)
-    except AdapterError as exc:
-        raise _to_http(exc) from exc
+    session, engine = await _followed(request, hub, draft_id)
     feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
@@ -209,10 +237,7 @@ async def draft_availability(
     its next pick and at the one after, the likeliest pick of the team on the clock, and
     how each opponent has been drafting. Worked out from the shared feed of the draft
     (see ``/live``), once per pick however many people ask."""
-    try:
-        session, engine = await hub.engine(draft_id)
-    except AdapterError as exc:
-        raise _to_http(exc) from exc
+    session, engine = await _followed(request, hub, draft_id)
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
@@ -263,10 +288,7 @@ async def draft_advice(
     pick if he is taken. It uses projected season points in the league's own scoring
     and, when the draft can be predicted, the chances from ``/availability``. Without
     them players are ranked by what they add today and ``noOddsBecause`` says why."""
-    try:
-        session, engine = await hub.engine(draft_id)
-    except AdapterError as exc:
-        raise _to_http(exc) from exc
+    session, engine = await _followed(request, hub, draft_id)
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")

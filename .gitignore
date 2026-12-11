@@ -29,3 +29,7 @@ node_modules/
 # Crawled corpora and model files (large, and kept out of the public repo)
 data/
 models/
+
+# Deploy bundle: filled at deploy time from local folders; only its README is tracked
+deploy/bundle/*
+!deploy/bundle/README.md

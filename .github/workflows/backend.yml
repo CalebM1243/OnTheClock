@@ -3,9 +3,21 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths:
+      - "backend/**"
+      - "clients/**"
+      - "deploy/**"
+      - "railway.json"
+      - ".dockerignore"
+      - ".github/workflows/backend.yml"
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths:
+      - "backend/**"
+      - "clients/**"
+      - "deploy/**"
+      - "railway.json"
+      - ".dockerignore"
+      - ".github/workflows/backend.yml"
 
 permissions:
   contents: read
@@ -43,54 +55,35 @@ jobs:
         run: uv run pytest -n auto --dist loadfile --cov --cov-report=term --cov-fail-under=90
 
   docker:
-    name: docker build
+    name: docker build and smoke test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-buildx-action@v3
       - name: Build image
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          # The repository root: the image also builds the dashboard from clients/.
+          context: .
+          file: backend/Dockerfile
           push: false
           load: true
-          tags: ontheclock-backend:ci
+          tags: ontheclock:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Smoke test
-        working-directory: .
+      - name: Smoke test (as Railway runs it)
+        timeout-minutes: 5
+        run: deploy/smoke-test.sh ontheclock:ci
+      - name: The deploy script parses
+        shell: pwsh
         run: |
-          docker run -d --name api -p 8000:8000 ontheclock-backend:ci
-          up=0
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8000/healthz; then up=1; break; fi
-            sleep 1
-          done
-          if [ "$up" != 1 ]; then docker logs api; exit 1; fi
-          # The image runs in production mode: with no token configured the API must be
-          # closed, and with one it must ask for it. (Neither request reaches Sleeper.)
-          url=http://127.0.0.1:8000/api/v1/sleeper/drafts/1/context
-          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url")
-          if [ "$code" != 503 ]; then echo "no token set: expected 503, got $code"; docker logs api; exit 1; fi
-          docker rm -f api
-          # A token left blank is no token: still closed, even for an empty "Bearer".
-          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN= ontheclock-backend:ci
-          code=000
-          for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Authorization: Bearer ' "$url" || true)
-            if [ "$code" = 503 ]; then break; fi
-            sleep 1
-          done
-          if [ "$code" != 503 ]; then echo "blank token: expected 503, got $code"; docker logs api; exit 1; fi
-          docker rm -f api
-          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN=ci-only-token-0123456789-abcdefghijklmnop ontheclock-backend:ci
-          code=000
-          for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url" || true)
-            if [ "$code" = 401 ]; then exit 0; fi
-            sleep 1
-          done
-          echo "token set, none sent: expected 401, got $code"
-          docker logs api
-          exit 1
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/railway-deploy.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The Railway config is valid JSON with the Dockerfile path
+        run: python3 -c "import json; c = json.load(open('railway.json')); assert c['build']['dockerfilePath'] == 'backend/Dockerfile'"
