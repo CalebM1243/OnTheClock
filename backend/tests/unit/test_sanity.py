@@ -444,6 +444,19 @@ def test_an_odd_roster_fails_only_when_clearly_over_its_limit() -> None:
     report = _league_report(TWELVE, three_in_four, Limits())
     assert report.odd["second K"].over
     assert not report.passed
+    # Each odd team is listed, so it can be drafted again.
+    assert [t.finding for t in report.odd_teams] == ["second K"] * 3
+    assert report.odd_teams[0].seed == 0
+    from ontheclock.sanity.run import SanityReport
+
+    text = render(
+        SanityReport(
+            grid="g", projections="p", opponents="model", model="m", seats="one",
+            drafts_per_league=1, runs=1, seed=0, seconds=0.0, stopped_early=False,
+            leagues=(report,), passed=False,
+        )
+    )  # fmt: skip
+    assert "odd seed 0 seat 1: second K" in text
 
 
 def test_the_config_refuses_bad_values() -> None:

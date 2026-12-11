@@ -80,6 +80,8 @@ class LeagueReport(ReportModel):
     first_spare_round: dict[str, float]
     """Median round of the first kicker and defense."""
     absurd: tuple[Absurd, ...] = ()
+    odd_teams: tuple[Absurd, ...] = ()
+    """Every team with an odd finding (one entry per kind), to draft it again."""
     odd: dict[str, OddCount] = Field(default_factory=dict)
     passed: bool
 
@@ -283,6 +285,7 @@ def _league_report(league: League, drafts: list[DraftResult], limits: Limits) ->
     firsts: dict[Position, list[int]] = {p: [] for p in SPARE}
     odd: Counter[str] = Counter()
     absurd: list[Absurd] = []
+    odd_teams: list[Absurd] = []
     teams = 0
     for draft in drafts:
         for seat in draft.seats.values():
@@ -293,6 +296,12 @@ def _league_report(league: League, drafts: list[DraftResult], limits: Limits) ->
             for position, round_no in verdict.first_spare_round.items():
                 firsts[position].append(round_no)
             odd.update(verdict.odd)
+            odd_teams.extend(
+                Absurd(
+                    seed=draft.seed, seat=seat.seat, finding=text, roster=_roster_text(seat.picks)
+                )
+                for text in verdict.odd
+            )
             absurd.extend(
                 Absurd(
                     seed=draft.seed, seat=seat.seat, finding=text, roster=_roster_text(seat.picks)
@@ -315,6 +324,7 @@ def _league_report(league: League, drafts: list[DraftResult], limits: Limits) ->
         count_spread={p.value: dict(sorted(Counter(v).items())) for p, v in counts.items() if v},
         first_spare_round={p.value: float(statistics.median(v)) for p, v in firsts.items() if v},
         absurd=tuple(absurd),
+        odd_teams=tuple(odd_teams),
         odd=odd_counts,
         passed=not absurd and not any(one.over for one in odd_counts.values()),
     )
@@ -377,6 +387,11 @@ def render(report: SanityReport) -> str:
                     f"       odd: {kind} {one.teams}/{league.teams_judged} ({one.share:.0%}, "
                     f"limit {one.limit:.0%}, p {one.p_value:.3f}){flag}"
                 )
+        over = {kind for kind, one in league.odd.items() if one.over}
+        for found in [t for t in league.odd_teams if t.finding in over][:5]:
+            lines.append(
+                f"       odd seed {found.seed} seat {found.seat}: {found.finding} | {found.roster}"
+            )
         for found in league.absurd[:10]:
             lines.append(
                 f"       ABSURD seed {found.seed} seat {found.seat}: "
