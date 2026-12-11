@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from types import TracebackType
@@ -27,6 +27,11 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.ratelimit import Limiter
+from ontheclock.adapters.sleeper.projections import (
+    SEASON_POSITIONS,
+    STAT_ROWS,
+    SleeperStatRow,
+)
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperDraftSummary,
@@ -40,6 +45,9 @@ from ontheclock.adapters.sleeper.schemas import (
 log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
+DEFAULT_PROJECTIONS_URL = "https://api.sleeper.com"
+"""Where Sleeper's own apps read projections. Not part of the published API."""
+_SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
 _ACCOUNT = re.compile(r"/user/[^/\s?#\"']+")
@@ -109,6 +117,7 @@ class SleeperClient:
         self,
         *,
         base_url: str = DEFAULT_BASE_URL,
+        projections_url: str = DEFAULT_PROJECTIONS_URL,
         http: httpx.AsyncClient | None = None,
         timeout_seconds: float = 10.0,
         max_attempts: int = 3,
@@ -128,6 +137,7 @@ class SleeperClient:
             headers={"User-Agent": f"OnTheClock/{__version__}"},
         )
         self._base_url = base_url.rstrip("/")
+        self._projections_url = projections_url.rstrip("/")
         self._max_attempts = max_attempts
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
@@ -207,14 +217,38 @@ class SleeperClient:
         data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")
         return _parse_list(_LEAGUES, data, "user leagues", private=True)
 
+    async def get_season_projections(
+        self, season: str, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> list[SleeperStatRow]:
+        """Every player's projected season totals (see
+        :mod:`ontheclock.adapters.sleeper.projections`). One call, about 3 MB."""
+        return _parse_list(
+            STAT_ROWS, await self.get_raw_season_projections(season, positions), "projections"
+        )
+
+    async def get_raw_season_projections(
+        self, season: str, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> Any:
+        """The same payload, unparsed (to save it)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/projections/nfl/{season}?season_type=regular&{asked}&order_by=adp_ppr",
+            base_url=self._projections_url,
+        )
+
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
         return await self._get_json(path)
 
     # --------------------------------------------------------------- transport
 
-    async def _get_json(self, path: str) -> Any:
-        url = f"{self._base_url}{path}"
+    async def _get_json(self, path: str, *, base_url: str | None = None) -> Any:
+        url = f"{base_url or self._base_url}{path}"
         redact = self._redact or _must_redact(path)
         shown = redact_ids(path) if redact else path
         last_error = "no attempts made"

@@ -281,6 +281,33 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
 
+## Projected points in a league's scoring
+
+Player value and pick advice start from each player's projected season points. The
+first source is Sleeper's own season projections:
+
+```bash
+uv run ontheclock sleeper projections 2027 --league <league_id>     # that league's scoring table
+uv run ontheclock sleeper projections 2027 --scoring half --top 100  # or std / half / ppr
+uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
+uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.json --json
+```
+
+- It reads `https://api.sleeper.com/projections/nfl/<season>` (one call, about 3 MB).
+  That endpoint is what Sleeper's apps use and is **not in Sleeper's published API**:
+  it can change without notice. A network that only allows `api.sleeper.app` must
+  allow `api.sleeper.com` too.
+- The third line of the output is a self-check: how many rows' stats add up to the
+  total Sleeper itself gives under standard scoring. It should be nearly all of them
+  (611 of 613 when first tried). If it drops, Sleeper changed something and league
+  points would be off.
+- League rules the projections have no stat for (a bonus per 100-yard game, for
+  example) are listed and not counted.
+- Do not commit a saved payload: the numbers belong to the company that supplies them
+  to Sleeper. `data/` is ignored by git.
+
+Nothing serves these to the pick advice yet; that is the next piece.
+
 ## Following a live draft through the server
 
 `GET /api/v1/sleeper/drafts/<draft_id>/live` answers with the draft as the server sees
@@ -420,6 +447,7 @@ src/ontheclock/
                      crawler + corpus: collect finished drafts for training
                      history: a league's earlier drafts, for managers' starting styles
                      profiles: the managers' drafts in their other leagues, same purpose
+                     projections: Sleeper's season projections -> points in a league's scoring
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
   sessions/          the drafts the server follows: one feed and one engine per draft id;

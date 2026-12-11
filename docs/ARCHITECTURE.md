@@ -607,9 +607,8 @@ Choices made where the design did not say (all are settings or one-line changes)
   upside factors and the check thresholds are the design's first guesses. They are to
   be tuned by backtesting on past seasons, which needs past projections and results.
 
-Still to build, in order: where the **baseline projection** comes from (the value needs
-season points per player in the league's scoring; see Open questions); then the
-research jobs that write findings, with a hard cost cap per run.
+Still to build: the research jobs that write findings, with a hard cost cap per run.
+The **baseline projection** has a first source, below.
 
 ### Pick advice (arithmetic Built, not served yet): `backend/src/ontheclock/recommend`
 
@@ -617,8 +616,8 @@ Who to take, for one team at its next pick. It joins the three things built abov
 engine (who is on which team, which slots are open, which picks are left), player value
 (points, risk, upside, replacement levels) and the availability odds from pick
 prediction. Like player value it is arithmetic only: the caller brings the baselines
-and findings, and **no API route or command serves it yet** because there is no
-projection source.
+and findings, and **no API route or command serves it yet**. That is the next piece,
+now that baselines have a source (see "Projection source" below).
 
 * **Two levels** (`valuation/replacement.py`). The replacement level is the best player
   nobody would start; the **waiver level** is the best player nobody would roster at
@@ -670,6 +669,50 @@ Limits of this first version, on purpose:
   off the event loop, as the prediction service does, or cap those settings.
 * The bench split, the 15% absence rate and the bench's upside factor are first
   guesses, to be tuned with everything else once past projections and results are in.
+
+
+### Projection source (Built for Sleeper, not served yet): `adapters/sleeper/projections.py`
+
+Player value and pick advice start from a **baseline**: a player's projected season
+points in the league's own scoring. The first source is Sleeper's own season
+projections, the numbers its apps show (supplied to Sleeper by a stats company; the
+payload names it).
+
+* **Where it comes from.** `GET https://api.sleeper.com/projections/nfl/<season>` with
+  `season_type=regular` and one `position[]=` per position. One call returns a row for
+  every player (about 3,300 rows, 3 MB), of which about 650 carry a projection. This
+  endpoint is **not part of Sleeper's published API**. It answered without a login when
+  it was tried in December 2026, but it can change or disappear without notice, so
+  everything read from it is validated in one module, the rest of the code only sees
+  `Baseline`, and another source can be put in its place. The host is also a second one
+  for the server's network rules (`api.sleeper.com`, next to `api.sleeper.app`).
+* **Scoring a league's own settings.** A row's `stats` use the same keys as a league's
+  `scoring_settings`. League points start from Sleeper's own standard-scoring total and
+  add, per stat, what the league pays differently:
+  `pts_std + sum((league - standard) x stat)`. For every position but team defense
+  that equals scoring the stats outright. Defense rows leave out the points-allowed
+  part of their projection, so their total can only be adjusted, never rebuilt.
+* **The standard table is checked, not assumed.** `standard_check` scores each row's
+  stats with the table and compares with the total Sleeper gives. On real payloads
+  fetched once from a home computer (never committed: the numbers are not ours to
+  publish) it matched 611 of 613 projected players for the 2026 season and 613 of 616
+  players' actual 2025 results, at QB, RB, WR, TE and K. Half and full PPR from this
+  code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on every row. The defense
+  part of the table is Sleeper's default league settings and could not be checked this
+  way. The command prints the check every time, so a change on Sleeper's side shows.
+* **What it cannot score is named.** Season projections have no per-game counts, so a
+  league bonus for a 100-yard game, points per sack taken, or a changed points-allowed
+  scale moves nobody's points; the board lists those rules (`rules_not_applied`). It
+  also lists standard stats the league's table does not mention at all
+  (`standard_stats_unpaid`), which are counted as paying nothing.
+* **A draft with no league** (a mock) has only a scoring label; it gets standard scoring
+  with the label's points per reception.
+* `ontheclock sleeper projections <season> [--league <id> | --scoring std|half|ppr]`
+  prints the board; `--save` keeps Sleeper's raw payload and `--from-file` reads one.
+
+Not built yet: caching the payload on the server (it changes at most daily); a second
+source for when Sleeper has no projection (points implied by draft position, from past
+seasons' results by positional finish); ESPN's projections for ESPN leagues.
 
 
 ### Clients (Later)
@@ -762,12 +805,18 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   crawl shows how many drafts kept to their limits and how many broke them, which
   answers most of this.
 * Whether Sleeper's player database carries an ESPN id for cross-platform matching.
-* Where the baseline projection for player value comes from. Candidates: a platform's
-  own season projections (ESPN's league API is believed to carry them in the league's
-  scoring, and Sleeper has a projections endpoint that is not documented; neither has
-  been checked from here), a consensus of public projections,
-  or, with no projection at all, points implied by ADP from past seasons. Stat-level
-  projections are needed to score a league's own settings exactly.
+* Whether Sleeper's projections stay the baseline source. They are built (see
+  "Projection source") but come from an endpoint Sleeper does not publish, and the
+  owner has not yet confirmed the choice. The alternatives: a consensus of public
+  projections, or points implied by ADP from past seasons. For ESPN leagues, ESPN's
+  league API is believed to carry season projections in the league's scoring; that has
+  not been checked.
+* Whether a real Sleeper league's `scoring_settings` always lists every stat it pays
+  for, zeros included (the projection scoring reads an unlisted stat as paying
+  nothing). Sleeper's documented example does; `sleeper projections --league` on a real
+  league prints any standard stat the table leaves out.
+* Whether the season projections endpoint already has the coming season's numbers
+  before draft season (it was tried in December, for the season in progress).
 * Whether a manager's past drafts improve predictions at all, and at what weight
   (`ontheclock predict history` on the first real corpus).
 * Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of

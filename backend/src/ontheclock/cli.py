@@ -8,6 +8,8 @@
     ontheclock sleeper predict <draft_id> --models models/ --slot 3
                                                    who will still be there at your next picks
     ontheclock sleeper exclude <username>          never profile this account
+    ontheclock sleeper projections 2027 --league <league_id>
+                                                   projected season points in a league's scoring
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
 
@@ -26,6 +28,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import ValidationError
 
 from ontheclock import __version__
 from ontheclock.adapters.errors import AdapterError, NotFoundError
@@ -39,6 +42,13 @@ from ontheclock.adapters.sleeper.crawler import (
 )
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
 from ontheclock.adapters.sleeper.profiles import OtherDrafts, load_other_drafts
+from ontheclock.adapters.sleeper.projections import (
+    STAT_ROWS,
+    ProjectionBoard,
+    SleeperStatRow,
+    season_baselines,
+    standard_check,
+)
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
@@ -49,7 +59,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
-from ontheclock.domain.models import DraftContext
+from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
@@ -467,6 +477,89 @@ async def _account_id(user: str) -> str:
         return (await client.get_user(user)).user_id
 
 
+_SCORING_LABELS = {"std": 0.0, "half": 0.5, "ppr": 1.0}
+MAX_PROJECTION_FILE_BYTES = 50_000_000
+
+
+async def _projection_inputs(
+    args: argparse.Namespace,
+) -> tuple[list[SleeperStatRow], ScoringSettings]:
+    """The rows (from a saved file or from Sleeper) and the scoring to apply."""
+    async with SleeperClient() as client:
+        if args.from_file is not None:
+            if args.from_file.stat().st_size > MAX_PROJECTION_FILE_BYTES:
+                raise SystemExit(f"{args.from_file} is too large to be a projections file")
+            raw = json.loads(args.from_file.read_text(encoding="utf-8"))
+        else:
+            raw = await client.get_raw_season_projections(args.season)
+            if args.save is not None:
+                args.save.parent.mkdir(parents=True, exist_ok=True)
+                args.save.write_text(json.dumps(raw) + "\n", encoding="utf-8")
+                print(f"wrote {args.save}", file=sys.stderr)
+        rows = STAT_ROWS.validate_python(raw)
+        if args.league is None:
+            return rows, ScoringSettings(points_per_reception=_SCORING_LABELS[args.scoring])
+        league = await client.get_league(args.league)
+        if not league.scoring_settings:
+            raise SystemExit("that league has no scoring table")
+        return rows, ScoringSettings(raw=dict(league.scoring_settings))
+
+
+def _format_projections(
+    board: ProjectionBoard, rows: list[SleeperStatRow], scoring: str, top: int
+) -> str:
+    check = standard_check(rows)
+    as_of = board.as_of.date().isoformat() if board.as_of else "unknown date"
+    lines = [
+        f"season {board.season or '?'} projections from {board.source or 'an unnamed source'}"
+        f" (updated {as_of}), scored for {scoring}",
+        f"{len(board.baselines)} players projected of {board.rows} listed",
+        f"standard scoring check: {check.exact} of {check.rows} rows add up to Sleeper's own"
+        f" points (largest gap {check.worst:.1f})",
+    ]
+    if board.rules_not_applied:
+        rules = ", ".join(f"{key} {value:g}" for key, value in board.rules_not_applied.items())
+        lines.append(f"league rules no projection has a stat for (not counted): {rules}")
+    if board.standard_stats_unpaid:
+        lines.append(
+            "standard stats this league's table does not list (counted as paying nothing): "
+            + ", ".join(board.standard_stats_unpaid)
+        )
+    for reason, count in board.left_out.items():
+        lines.append(f"left out, {reason}: {count}")
+    lines.append("")
+    rank: dict[object, int] = {}
+    for number, one in enumerate(board.baselines[:top], start=1):
+        rank[one.position] = rank.get(one.position, 0) + 1
+        position = one.position.value if one.position else "?"
+        lines.append(
+            f"{number:>4}  {position + str(rank[one.position]):<6} {one.points:>7.1f}  {one.name}"
+        )
+    return "\n".join(lines)
+
+
+def _projections(args: argparse.Namespace) -> None:
+    if not 1 <= args.top <= 2000:
+        raise SystemExit("--top must be between 1 and 2000")
+    try:
+        rows, scoring = asyncio.run(_projection_inputs(args))
+        board = season_baselines(rows, scoring)
+    except NotFoundError:
+        raise SystemExit("Sleeper has no such league, or no projections for that season") from None
+    except AdapterError as exc:
+        raise SystemExit(f"could not read from Sleeper: {exc}") from None
+    except OSError as exc:
+        raise SystemExit(f"could not read or write the file: {exc}") from None
+    except (ValidationError, ValueError) as exc:
+        problem = type(exc).__name__ if isinstance(exc, ValidationError) else str(exc)
+        raise SystemExit(f"that is not a season projections payload ({problem})") from None
+    if args.json:
+        print(board.model_dump_json(indent=2))
+    else:
+        label = f"league {args.league}" if args.league else f"{args.scoring} scoring"
+        print(_format_projections(board, rows, label, args.top))
+
+
 def _exclude(args: argparse.Namespace) -> None:
     """Put a Sleeper account on the exclusion list. Prints no id."""
     try:
@@ -542,6 +635,20 @@ def main(argv: list[str] | None = None) -> int:
         "--remove", action="store_true", help="take the account off the list again"
     )
     _add_exclusion_files(exclude)
+    projections = commands.add_parser(
+        "projections", help="projected season points per player in a league's scoring"
+    )
+    projections.add_argument("season", help="the season, such as 2027")
+    scored = projections.add_mutually_exclusive_group()
+    scored.add_argument("--league", help="score with this Sleeper league's own table")
+    scored.add_argument(
+        "--scoring", choices=sorted(_SCORING_LABELS), default="ppr", help="or a standard one"
+    )
+    read = projections.add_mutually_exclusive_group()
+    read.add_argument("--from-file", type=Path, help="a payload saved earlier with --save")
+    read.add_argument("--save", type=Path, help="also save Sleeper's raw payload here")
+    projections.add_argument("--top", type=int, default=40, help="players to print")
+    projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
     predict_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
@@ -565,6 +672,8 @@ def main(argv: list[str] | None = None) -> int:
             print(stats.summary())
         elif args.command == "exclude":
             _exclude(args)
+        elif args.command == "projections":
+            _projections(args)
         elif args.command == "predict":
             # httpx logs full URLs, and the history and profile calls have account ids
             # in them.
