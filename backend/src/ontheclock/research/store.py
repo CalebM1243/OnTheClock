@@ -142,6 +142,13 @@ class StoredFinding(BaseModel):
     """True when the judge gave the finding again after objections. A finding with
     objections that was not revised (the second try failed) is the one objected to."""
 
+    @property
+    def disputed(self) -> bool:
+        """The checker objected and no corrected finding replaced this one. Its numbers
+        may rest on a misread fact, so nothing applies it until a run has checked it
+        again."""
+        return self.reviewed and self.objections > 0 and not self.revised
+
     def fresh_for(self, pack_digest: str, prompt_version: str) -> bool:
         return self.pack_digest == pack_digest and self.prompt_version == prompt_version
 
@@ -230,9 +237,12 @@ class ResearchStore:
 
     def current_findings(
         self, season: str, judge_version: str, team_criteria: Collection[str] = ()
-    ) -> tuple[list[Finding], int]:
-        """The stored findings a run with ``judge_version`` would not judge again, and
-        how many others were left out as stale.
+    ) -> tuple[list[Finding], int, int]:
+        """The stored findings a run with ``judge_version`` would not judge again, how
+        many others were left out as stale, and how many as disputed.
+
+        A disputed finding is a current one the checker objected to and that was not
+        given again (``StoredFinding.disputed``). The next run checks it once more.
 
         A finding is stale when it was judged with another version of the judge's
         prompt, or from notes that have since been gathered again (its player has no
@@ -241,7 +251,7 @@ class ResearchStore:
         only the run's plan knows which, so for them the version alone decides.
         """
         current: list[Finding] = []
-        stale = 0
+        stale = disputed = 0
         digests: dict[str, str | None] = {}
         for stored in self._filed(season):
             finding = stored.finding
@@ -251,11 +261,13 @@ class ResearchStore:
                     pack = self.pack(season, finding.player_id)
                     digests[finding.player_id] = pack.digest if pack is not None else None
                 fresh = stored.pack_digest == digests[finding.player_id]
-            if fresh:
-                current.append(finding)
-            else:
+            if not fresh:
                 stale += 1
-        return current, stale
+            elif stored.disputed:
+                disputed += 1
+            else:
+                current.append(finding)
+        return current, stale, disputed
 
     def unreadable_findings(self, season: str) -> int:
         """How many finding files about players are filed for the season and cannot be

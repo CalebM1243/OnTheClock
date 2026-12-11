@@ -1026,7 +1026,9 @@ are at version 3:
   drafted (overall and at his position, among the players researched) and the points
   projected for him, and is told that this line already expects a top pick to be
   excellent (`ResearchPlayer.drafted`, `position_drafted`, `projected_points`, filled
-  by `players_from_rows`). The gatherer is not shown it.
+  by `players_from_rows`). The gatherer is not shown it. The points on that line
+  are always PPR points, and it says so, while the drafted place follows the list
+  the run was planned on (`--adp`).
 * *Numbers lost the words that say what they count.* "11 of 14 targets" became "11
   targets"; 19 touchdowns of every kind were set against 13 rushing ones. The rule is
   now to copy a number with what it counts and to compare two only when the notes say
@@ -1058,9 +1060,16 @@ wrongly. So every finding about a player is also **checked against its notes**
   The second answer replaces the first and is not checked again: a finding gets one
   round, so the cost is bounded and nothing loops.
 * The stored finding says what happened: `reviewed`, `objections` (how many) and
-  `revised`. If the second try fails, the finding objected to stands and is marked
-  (objections above zero, not revised). If the check itself fails, the finding is
-  left unchecked and the next run makes only the check.
+  `revised`. If the second try fails, the finding objected to is kept but is *in
+  dispute* (objections above zero, not revised; `StoredFinding.disputed`): its
+  numbers may rest on a misread fact, so nothing applies it. The server leaves it
+  out of advice and counts it (`research.leftOutAsDisputed`), `research check`
+  leaves it out and says how many, and each later run checks it once more and asks
+  for the second answer again (one try a run, so nothing loops). If the check itself
+  fails, the finding is left unchecked and the next run makes only the check. A
+  stored finding that needs only its check is planned as a judge step marked
+  `check_only`: the estimate expects no judge call for it, while the ceiling still
+  allows one.
 * A team's outlook is not checked (it is judged from several players' notes; the
   check would read them all again). The check does not see the consensus line, the
   player's projection or the finding's numbers: it compares words with words.

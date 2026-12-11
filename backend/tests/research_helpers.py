@@ -145,9 +145,11 @@ def keep_findings(
     season: str = SEASON,
     version: str = JUDGE_VERSION,
     judged_at: datetime = NOW,
+    disputed: bool = False,
 ) -> None:
     """File ``findings`` the way a finished run leaves them: each player's notes are
-    in the folder, and each finding remembers the notes it was judged from."""
+    in the folder, and each finding remembers the notes it was judged from.
+    ``disputed`` files them as a checker objected to them and no second answer came."""
     for one in findings:
         pack = store.pack(season, one.player_id)
         if pack is None:
@@ -167,6 +169,8 @@ def keep_findings(
                 judged_at=judged_at,
                 pack_digest=pack.digest,
                 prompt_version=version,
+                reviewed=disputed,
+                objections=int(disputed),
             ),
         )
 

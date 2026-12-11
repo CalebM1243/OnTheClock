@@ -212,10 +212,16 @@ def _check(args: argparse.Namespace) -> int:
     except ValueError as exc:
         raise SystemExit(f"cannot check research: {exc}") from None
     rows, players = _players(args)
-    findings, stale = current_findings(ResearchStore(args.dir), season)
+    findings, stale, disputed = current_findings(ResearchStore(args.dir), season)
     try:
         check = check_board(
-            rows, players, findings, adp_key=args.adp, teams=args.teams, stale_left_out=stale
+            rows,
+            players,
+            findings,
+            adp_key=args.adp,
+            teams=args.teams,
+            stale_left_out=stale,
+            disputed_left_out=disputed,
         )
     except ValueError as exc:  # weekly rows, or a payload no board can be made of
         raise SystemExit(f"cannot check {args.projections}: {exc}") from None
@@ -518,6 +524,11 @@ def describe(
             f"{dollars(cost.expected_by_kind.get('review', Decimal(0))):>8}  "
             "(every finding about a player is checked against its notes)"
         )
+        if cost.checks_only:
+            lines.append(
+                f"    ({cost.checks_only} of them are stored findings that only need "
+                "the check: no judge call is expected for those)"
+            )
         lines.append(
             f"  {'revise':<9} {cost.revisions:>5.0f}  about "
             f"{dollars(cost.expected_by_kind.get('revise', Decimal(0))):>8}  "
