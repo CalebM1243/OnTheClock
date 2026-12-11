@@ -756,15 +756,17 @@ the account of whoever runs it.
 
 `ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
 prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
-full pass of 150 players on 32 teams is counted at **about $40** (gathering $22.31,
-team outlooks $1.18, judges $11.07, escalations $1.71, checks $0.77, findings given
-again $3.32), with a ceiling of about $893 if every call ran to its limits
-twice, and **the provider is likely to bill about $31 of it**. The token counts are
-no longer the design's guesses: they were measured on the second paid run
-(2026-12-11, three players, 25 calls), which recorded tokens per step. Judges turned
+full pass of 150 players on 32 teams is counted at **about $44** (gathering $21.38,
+team outlooks $1.18, judges $11.07, escalations $3.73, checks $0.77, findings given
+again $5.54), with a ceiling of about $893 if every call ran to its limits
+twice, and **the provider is likely to bill about $34 of it**. The token counts are
+no longer the design's guesses: they are the means of the paid runs of 2026-12-11
+(the largest: ten players, 200 calls), which recorded tokens per step. Judges turned
 out far cheaper than guessed (about 6K tokens in and 350 out, against 10K and 1,500)
-and gathering dearer. **Three players are a thin measure, and both figures are
-estimates still.**
+and gathering dearer. Second opinions were asked for 25% to 30% of the time, not the
+15% first assumed. **Ten players are a thin measure, and both figures are estimates
+still.** The likely figure has been checked against the provider's bill: four runs
+counted at $5.50 came to $5.09 by the likely rule and were billed $5.08.
 
 **Two figures, and why.** A gathering call reads what each of its searches returns,
 and the usage it reports is the sum over those reads: 80K to 155K tokens over 5 to 7
@@ -1071,19 +1073,67 @@ wrongly. So every finding about a player is also **checked against its notes**
   `check_only`: the estimate expects no judge call for it, while the ceiling still
   allows one.
 * A team's outlook is not checked (it is judged from several players' notes; the
-  check would read them all again). The check does not see the consensus line, the
-  player's projection or the finding's numbers: it compares words with words.
+  check would read them all again). The check does not see the finding's numbers:
+  it compares words with words.
+
+**What the first checked runs showed (2026-12-11, ten players, the same notes judged
+twice), and what changed for it** (judge prompts version 4; the gatherer's are
+unchanged, so those notes can be judged again):
+
+* *The checker objected to four findings in five* (87% and 77%), and to every one
+  about age. It had been shown the notes and nothing else, and told that anything
+  not in the notes is unsupported, so it objected to the age ranges the question
+  itself sets and to the consensus line. The checker is now shown everything the
+  judge was given besides the notes, under `<given>` (the player's line with the
+  consensus and the age, and the whole question), and told that a statement that
+  repeats or applies a given fact is supported.
+* *An age was nobody's to work out.* Judges were told to take the age "as the notes
+  state it" and never to do the sum; the notes mostly give a birth date. On the same
+  notes one judge gave a 30-year-old running back 4% fewer points for age and the
+  other refused to place him at all. The program now does the sum
+  (`research/age.py`): it reads the one birth date the notes state (two different
+  dates, or none, leave the age unknown), works out the age on 1 September of the
+  season, and puts it on an `Age:` line for the judge, the reviser and the checker.
+  With no Age line and no age stated in the notes, a judge is told to make no
+  adjustment and say the age is unknown. Example: "Born June 7, 1996" and season
+  2026 give "Age: 30 when the 2026 season starts".
+* *Nobody could tell whether the checker had been right.* The objections went into
+  the next prompt and were thrown away, and the first answer was overwritten. A
+  stored finding now keeps the checker's words (`objection_notes`, at most ten lines
+  of 300 characters) and the finding as first given (`before_revision`).
+* *Half the cost of judging went on giving findings again* (26% to 35% of a run),
+  mostly for faults that changed nothing. The checker now sorts what it finds:
+  `unsupported` for a statement the finding's numbers or conclusion could rest on,
+  `minor` for a fault the finding would stand without (a fact credited to the wrong
+  page, a year slightly off). Only the first has the finding given again; minor
+  faults are stored and counted (`minor_objections`, and "with minor faults only" in
+  the run's summary). If the checker is unsure which, it is told to call it
+  unsupported.
+* *Corrected summaries read as lists of what the sources dispute.* The judge is told
+  to mention a disagreement only when the finding turns on it, to name a source only
+  as the notes name it, and, when giving a finding again, not to mention the checker
+  or the objections.
+
+What those runs also measured, with identical notes judged twice: of 70 findings 25
+were alike in every number; points differed in 10 (by 4 points of a percent at
+most), confidence in 36 (0.05 on average). So a finding of "2% more" is inside the
+judges' own noise. The least stable question was age for older running backs, which
+the Age line is meant to settle. Not fixed here, because they are the gatherer's:
+notes that order sources by date wrongly, a passage from an earlier season used as
+current, and three of ten sets of notes with no birth date at all.
 
 Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
 targets". The checker returns that sentence with what the notes say; the judge is
 asked again, corrects it to "11 catches on 14 targets", and lowers the points it had
 given if they rested on the wrong reading.
 
-It costs about one cent a player to check (six short calls to the cheapest model)
-and, at a guessed three findings in ten objected to, about two cents a player to give
-them again. Whether a cheap model catches the misreadings a careful reader does is
-not known until a paid run uses it; the report counts findings checked, objected to
-and given again.
+It costs about half a cent a player to check (six short calls to the cheapest model)
+and, at a guessed half of findings given again, about four cents a player for those.
+The share is a guess on the cautious side: the first checker asked for four in five,
+mostly wrongly, and a reading of those runs found a real misread in about one
+finding in ten. Whether the new checker lands near that is not known until a paid
+run uses it; the report counts findings checked, objected to, given again and left
+with minor faults.
 
 **Noise is not measured yet.** Between the two runs one player's role finding went
 from 3% fewer points to 6% more, with new notes and new prompts at once, so nobody
@@ -1093,7 +1143,8 @@ both, how many differ in each number, the mean and the largest difference, and e
 difference by player. An effect left out counts as no change (17 games, 0%). To
 measure the judges alone, copy a finished run's `packs` folder into an empty folder
 and run again with that folder: the notes are reused, only judges are paid for
-(under 10 cents a player in the second run), and what `compare` then shows is noise. A prompt change
+(about 16 cents a player on the ten-player run, checks and second answers
+included), and what `compare` then shows is noise. A prompt change
 has to move findings by more than that to be called an improvement.
 
 Both paid runs were made in December for a season being played, which research is

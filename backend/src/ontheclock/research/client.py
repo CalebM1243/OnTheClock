@@ -249,12 +249,42 @@ def parse_finding(
 MAX_OBJECTION_CHARS = 300
 
 
-def parse_review(reply: ModelReply) -> tuple[str, ...]:
+@dataclass(frozen=True)
+class Review:
+    """What a checker said of a finding's summary."""
+
+    serious: tuple[str, ...]
+    """Statements the finding's numbers or conclusion could rest on that the notes do
+    not support. Any of these and the finding is given again."""
+    minor: tuple[str, ...] = ()
+    """Faults that leave the finding standing. Kept on file, and nothing more."""
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        return (*self.serious, *self.minor)
+
+
+def _statements(listed: object, field: str) -> tuple[str, ...]:
+    if not isinstance(listed, list) or len(listed) > 200:
+        raise ReplyError(f'"{field}" must be a list of statements')
+    kept: dict[str, None] = {}
+    for one in listed:
+        if not isinstance(one, str):
+            raise ReplyError(f'"{field}" must be a list of statements')
+        line = " ".join("".join(ch if ch.isprintable() else " " for ch in one).split())
+        if line:
+            kept.setdefault(shorten(line, MAX_OBJECTION_CHARS))
+    return tuple(kept)[:MAX_OBJECTIONS]
+
+
+def parse_review(reply: ModelReply) -> Review:
     """A checker's reply as the statements it objects to, each one line: none means
     the finding's summary stands. Raises :class:`ReplyError`.
 
-    The objections go into the judge's next prompt, so each is cut to one printable
-    line of a fixed length, and only the first few are kept."""
+    The serious objections go into the judge's next prompt and all of them are
+    stored, so each is cut to one printable line of a fixed length, and only the
+    first few of each kind are kept. A reply without "minor" has none (a checker
+    that sorts nothing is read as calling everything serious)."""
     if not reply.complete:
         raise ReplyError("the reply was cut short")
     if len(reply.text) > MAX_REPLY_CHARS:
@@ -263,19 +293,11 @@ def parse_review(reply: ModelReply) -> tuple[str, ...]:
         data: Any = json.loads(reply.text)
     except (ValueError, RecursionError):
         raise ReplyError("the reply is not JSON") from None
-    if not isinstance(data, dict) or set(data) != {"unsupported"}:
-        raise ReplyError('the reply is not an object with the one field "unsupported"')
-    listed = data["unsupported"]
-    if not isinstance(listed, list) or len(listed) > 200:
-        raise ReplyError('"unsupported" must be a list of statements')
-    kept: dict[str, None] = {}
-    for one in listed:
-        if not isinstance(one, str):
-            raise ReplyError('"unsupported" must be a list of statements')
-        line = " ".join("".join(ch if ch.isprintable() else " " for ch in one).split())
-        if line:
-            kept.setdefault(shorten(line, MAX_OBJECTION_CHARS))
-    return tuple(kept)[:MAX_OBJECTIONS]
+    if not isinstance(data, dict) or not {"unsupported"} <= set(data) <= {"unsupported", "minor"}:
+        raise ReplyError('the reply is not an object with the fields "unsupported" and "minor"')
+    serious = _statements(data["unsupported"], "unsupported")
+    minor = _statements(data.get("minor", []), "minor")
+    return Review(serious, tuple(one for one in minor if one not in serious))
 
 
 __all__ = [
@@ -288,6 +310,7 @@ __all__ = [
     "Prompt",
     "PromptBook",
     "ReplyError",
+    "Review",
     "parse_finding",
     "parse_review",
 ]

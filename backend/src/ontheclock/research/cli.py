@@ -538,7 +538,7 @@ def describe(
         f"  web searches: about {cost.searches[0]}, at most {cost.searches[1]}",
         f"expected cost: about {dollars(cost.expected)} at list prices read on "
         f"{prices.as_of.isoformat()}",
-        "  (token counts per call were measured on three players; a larger run will differ)",
+        "  (token counts per call were measured on ten players; a larger run will differ)",
         *(
             [
                 f"  the provider's bill is likely nearer {dollars(cost.likely)}: a call that "

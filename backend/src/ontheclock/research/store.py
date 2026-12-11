@@ -50,6 +50,8 @@ _URL = re.compile(r"^https?://[^\s<>\"']{1,490}$")
 MAX_PACK_CHARS = 80_000
 MAX_MODEL_NAME = 80
 MAX_OBJECTIONS = 5
+MAX_OBJECTION_NOTE = 320
+"""Characters of one stored objection (the client cuts them shorter)."""
 """Objections a checker may raise against one finding; more are cut off."""
 MAX_SOURCES = 80
 MAX_FILE_BYTES = 2_000_000
@@ -141,6 +143,17 @@ class StoredFinding(BaseModel):
     revised: bool = False
     """True when the judge gave the finding again after objections. A finding with
     objections that was not revised (the second try failed) is the one objected to."""
+    minor_objections: int = Field(default=0, ge=0, le=MAX_OBJECTIONS)
+    """Statements the checker faulted without calling the finding into question (a
+    source named loosely, a date left off). They are kept and counted, and the
+    finding is not given again for them."""
+    objection_notes: tuple[
+        Annotated[str, Field(min_length=1, max_length=MAX_OBJECTION_NOTE)], ...
+    ] = Field(default=(), max_length=2 * MAX_OBJECTIONS)
+    """What the checker said, the serious objections first: without the words, nobody
+    can tell afterwards whether the checker was right."""
+    before_revision: Finding | None = None
+    """The finding as first given, when it was given again: what the checker read."""
 
     @property
     def disputed(self) -> bool:
