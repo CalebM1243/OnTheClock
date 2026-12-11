@@ -347,7 +347,12 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
 - Every finding about a player is checked against its notes by the cheapest model,
   and a finding the checker objects to is given again once. The plan lists both
   (`review`, `revise`); the run's summary says how many were checked, objected to
-  and given again.
+  and given again. A finding that was objected to and could not be given again (the
+  second call failed) is kept out of advice and out of `research check`, both of
+  which count it, and the next run tries it once more.
+- The line a judge is shown about a player ("Consensus: drafted 3rd ...") gives the
+  drafted place on the list chosen with `--adp`, and projected points that are
+  always PPR.
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.
@@ -603,7 +608,7 @@ slots.
   ```json
   "research": {"used": true, "findings": 412, "players": 148, "newest": "2027-08-20",
                "leftOutAsOld": 0, "leftOutAsMisdated": 0, "leftOutAsStale": 3,
-               "reason": null}
+               "leftOutAsDisputed": 1, "reason": null}
   ```
 
   With `"used": false` every player is his projection, and `reason` says why: there

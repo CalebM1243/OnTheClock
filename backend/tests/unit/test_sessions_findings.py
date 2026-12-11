@@ -306,6 +306,17 @@ async def test_a_player_on_any_of_the_lists_was_checked_and_is_used(tmp_path: Pa
     assert [one.player_id for one in only_ppr.findings] == ["sleeper:5"]
 
 
+async def test_findings_a_checker_objected_to_are_left_out(tmp_path: Path) -> None:
+    store = ResearchStore(tmp_path)
+    keep_findings(store, finding(5, 0.25), disputed=True)  # would break the board if used
+    keep_findings(store, finding(6, 0.02))
+    researched = await source(tmp_path).researched(SEASON, board(60), 1)
+    assert [one.player_id for one in researched.findings] == ["sleeper:6"]
+    assert (researched.summary.used, researched.summary.left_out_as_disputed) == (True, 1)
+    assert researched.summary.left_out_as_stale == 0
+    assert researched.summary.model_dump(by_alias=True)["leftOutAsDisputed"] == 1
+
+
 async def test_stale_findings_are_left_out(tmp_path: Path) -> None:
     store = ResearchStore(tmp_path)
     keep_findings(store, finding(5, 0.25), version="0")  # an older prompt

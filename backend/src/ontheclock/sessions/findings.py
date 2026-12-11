@@ -117,6 +117,9 @@ class ResearchUsed(DomainModel):
     finding with such a date would never grow old."""
     left_out_as_stale: int = 0
     """Findings judged from older notes or with an older prompt than today's."""
+    left_out_as_disputed: int = 0
+    """Findings a checker objected to that were not given again. Their numbers may
+    rest on a misread fact, so they wait for the next run to check them once more."""
     reason: str | None = None
     """Why no findings are used, when none are."""
 
@@ -271,7 +274,7 @@ class FindingsSource:
     ) -> tuple[tuple[Finding, ...], ResearchUsed]:
         """On a worker thread: read the folder, leave out what is old, check the rest."""
         limits = self.limits
-        stored, stale = current_findings(ResearchStore(self.root), season)
+        stored, stale, disputed = current_findings(ResearchStore(self.root), season)
         today = self._today()
         # A day's grace: a run dates its findings by the clock of where it ran.
         dated = [one for one in stored if (one.as_of - today).days <= 1]
@@ -288,6 +291,7 @@ class FindingsSource:
                 left_out_as_old=old,
                 left_out_as_misdated=misdated,
                 left_out_as_stale=stale,
+                left_out_as_disputed=disputed,
                 reason=reason,
             )
             return (), summary
@@ -350,6 +354,7 @@ class FindingsSource:
             left_out_as_old=old,
             left_out_as_misdated=misdated,
             left_out_as_stale=stale,
+            left_out_as_disputed=disputed,
         )
         return mine, summary
 

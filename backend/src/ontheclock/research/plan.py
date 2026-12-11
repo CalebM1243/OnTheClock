@@ -243,9 +243,10 @@ class ResearchSettings:
         )
 
     def wants_review(self, stored: StoredFinding) -> bool:
-        """Whether a stored finding still has to be read by the checker (the run that
-        judged it stopped first, or was made with checking off)."""
-        return self.review and not stored.reviewed
+        """Whether a stored finding still has to be read by the checker: the run that
+        judged it stopped first or was made with checking off, or the checker objected
+        and the corrected finding never came (so each later run tries once more)."""
+        return self.review and (not stored.reviewed or stored.disputed)
 
     def pack_is_fresh(self, pack: SourcePack | None, today: date) -> bool:
         if pack is None or pack.prompt_version != self.gather_version:
@@ -276,6 +277,9 @@ class Step:
     player: ResearchPlayer | None = None
     team: str | None = None
     criterion: str | None = None
+    check_only: bool = False
+    """A judge step whose finding is already stored and only has to be checked: the
+    run makes no judge call for it, so the estimate expects none."""
 
 
 def gather_step(player: ResearchPlayer, settings: ResearchSettings) -> Step:
@@ -289,7 +293,13 @@ def gather_step(player: ResearchPlayer, settings: ResearchSettings) -> Step:
     )
 
 
-def judge_step(player: ResearchPlayer, spec: CriterionSpec, settings: ResearchSettings) -> Step:
+def judge_step(
+    player: ResearchPlayer,
+    spec: CriterionSpec,
+    settings: ResearchSettings,
+    *,
+    check_only: bool = False,
+) -> Step:
     return Step(
         StepKind.JUDGE,
         f"judge/{player.player_id}/{spec.criterion}",
@@ -298,6 +308,7 @@ def judge_step(player: ResearchPlayer, spec: CriterionSpec, settings: ResearchSe
         settings.judge_expected,
         player=player,
         criterion=spec.criterion,
+        check_only=check_only,
     )
 
 
@@ -435,16 +446,16 @@ def build_plan(
                 if player_pack is not None
                 else None
             )
-            if (
+            kept = (
                 stored is not None
                 and player_pack is not None
                 and stored.fresh_for(player_pack.digest, settings.judge_version)
                 and not settings.wants_escalation(spec, stored)
-                and not settings.wants_review(stored)
-            ):
+            )
+            if kept and stored is not None and not settings.wants_review(stored):
                 reused += 1
             else:
-                judges.append(judge_step(player, spec, settings))
+                judges.append(judge_step(player, spec, settings, check_only=kept))
     return Plan(
         season=settings.season,
         players=researched,
@@ -468,6 +479,9 @@ class CostEstimate:
     """Web searches expected, and the most there can be."""
     reviews: int = 0
     """Findings a checker will read: one per planned player judge, when checking is on."""
+    checks_only: int = 0
+    """Stored findings among ``reviews`` that only have to be checked: no judge call
+    is expected for them, though the ceiling allows for one."""
     revisions: float = 0.0
     """Findings expected to be given again after objections (at most ``reviews``)."""
     likely: Decimal = ZERO
@@ -486,16 +500,21 @@ def estimate(plan: Plan, prices: PriceList, settings: ResearchSettings) -> CostE
     by_kind: dict[str, Decimal] = {}
     expected = ceiling = largest = ZERO
     searches = most_searches = 0
-    can_escalate = 0
+    can_escalate = may_escalate = 0
     saved = ZERO
-    reviews = 0
+    reviews = checks_only = 0
     revision_share = Decimal(str(settings.expected_revisions))
     for step in plan.steps:
-        calls[step.kind.value] += 1
-        cost = prices.cost(step.model, step.expected)
-        by_kind[step.kind.value] = by_kind.get(step.kind.value, ZERO) + cost
-        expected += cost
-        saved += cost - prices.likely_cost(step.model, step.expected)
+        if step.check_only:
+            # No judge call is expected, only the check below. The ceiling keeps the
+            # call all the same: a file that changes under the run is judged again.
+            checks_only += 1
+        else:
+            calls[step.kind.value] += 1
+            cost = prices.cost(step.model, step.expected)
+            by_kind[step.kind.value] = by_kind.get(step.kind.value, ZERO) + cost
+            expected += cost
+            saved += cost - prices.likely_cost(step.model, step.expected)
         most = prices.ceiling(step.model, step.limits)
         largest = max(largest, most)
         ceiling += most * settings.max_attempts
@@ -503,7 +522,8 @@ def estimate(plan: Plan, prices: PriceList, settings: ResearchSettings) -> CostE
         most_searches += step.limits.searches * settings.max_attempts
         if step.kind is StepKind.JUDGE and step.criterion is not None and step.player:
             spec = settings.spec(step.criterion)
-            can_escalate += spec.escalates
+            may_escalate += spec.escalates
+            can_escalate += spec.escalates and not step.check_only
             if settings.review:
                 # Neither is a planned call: whether a finding is objected to, and by
                 # which model it is then given again, is known only when it happens.
@@ -523,22 +543,23 @@ def estimate(plan: Plan, prices: PriceList, settings: ResearchSettings) -> CostE
     share = Decimal(str(settings.expected_escalations))
     one = prices.cost(settings.escalate_model, settings.escalate_expected)
     escalated = one * can_escalate * share
-    if can_escalate:
+    if may_escalate:
         by_kind[StepKind.ESCALATE.value] = escalated
     expected += escalated
     most_escalation = prices.ceiling(settings.escalate_model, settings.escalate_limits)
-    ceiling += most_escalation * can_escalate * settings.max_attempts
-    if can_escalate:
+    ceiling += most_escalation * may_escalate * settings.max_attempts
+    if may_escalate:
         largest = max(largest, most_escalation)
     return CostEstimate(
         expected=expected,
         ceiling=ceiling,
         calls=dict(calls),
         expected_by_kind=by_kind,
-        escalations=(can_escalate * settings.expected_escalations, can_escalate),
+        escalations=(can_escalate * settings.expected_escalations, may_escalate),
         searches=(searches, most_searches),
         largest_call=largest,
         reviews=reviews,
+        checks_only=checks_only,
         revisions=reviews * settings.expected_revisions,
         likely=expected - saved,
     )

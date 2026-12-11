@@ -766,6 +766,28 @@ def test_the_command_leaves_stale_findings_out_and_says_how_many(
     assert (printed["findings"], printed["stale_left_out"], printed["extreme"]) == (1, 8, [])
 
 
+def test_the_command_leaves_out_findings_a_checker_objected_to(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = save(tmp_path, board(40))
+    cache = tmp_path / "cache"
+    store = ResearchStore(cache)
+    # What broke the board above, but objected to and never given again.
+    keep_findings(store, *(finding(n, 0.25) for n in range(33, 40)), disputed=True)
+    keep(store, finding(2, 0.01))
+    assert cli.main(command(payload, cache)) == 0
+    out = capsys.readouterr().out
+    assert "findings in the cache: 1 about 1 of these players (39 have none)" in out
+    assert (
+        "(7 findings were left out: a checker objected to them and they were not given "
+        "again; the next run checks them once more)"
+    ) in out
+    assert "stale findings" not in out
+    assert cli.main(command(payload, cache, "--json")) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["findings"], printed["disputed_left_out"]) == (1, 7)
+
+
 def test_each_player_carries_where_he_is_drafted_and_what_is_projected() -> None:
     # What a judge is shown as the consensus he adjusts.
     rows = [

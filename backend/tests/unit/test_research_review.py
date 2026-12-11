@@ -185,13 +185,89 @@ async def test_a_second_try_that_fails_leaves_the_finding_marked(tmp_path: Path)
     report = await run(store, model, config)
     stored = store.finding(SEASON, "sleeper:1", "usage_role")
     assert stored is not None
-    # The finding objected to stands, and says so. It is not checked for ever.
+    # The finding objected to is kept, and says so.
     assert (stored.reviewed, stored.objections, stored.revised) == (True, 1, False)
+    assert stored.disputed
     assert (report.objected, report.revisions) == (1, 0)
     assert report.count(Outcome.FAILED) == 1
+    # Nothing that applies findings takes it while it is in dispute.
+    current, stale, disputed = store.current_findings(SEASON, config.judge_version)
+    assert "usage_role" not in {one.criterion for one in current}
+    assert (len(current), stale, disputed) == (5, 0, 1)
+    # The next run plans its check alone, and expects no judge call for it.
+    plan = build_plan(ONE, store, config, TODAY)
+    assert [(step.key, step.check_only) for step in plan.steps] == [
+        ("judge/sleeper:1/usage_role", True)
+    ]
     again = model_for(config)
-    await run(store, again, config)
-    assert not again.requests
+    again.script["review sleeper:1 usage_role"] = [objecting("Still not in the notes.")]
+    usage = config.spec("usage_role")
+    again.script["revise sleeper:1 usage_role"] = [
+        ModelReply(finding_reply(usage, SOURCE, points_pct=0.02, summary="Put right."), JUDGE_USED)
+    ]
+    second = await run(store, again, config)
+    assert [one.prompt.text.split()[0] for one in again.requests] == ["review", "revise"]
+    assert (second.reviews, second.objected, second.revisions) == (1, 1, 1)
+    after = store.finding(SEASON, "sleeper:1", "usage_role")
+    assert after is not None
+    assert (after.revised, after.disputed, after.finding.summary) == (True, False, "Put right.")
+    assert store.current_findings(SEASON, config.judge_version)[1:] == (0, 0)
+    # Settled: a third run has nothing to do.
+    third = model_for(config)
+    await run(store, third, config)
+    assert not third.requests
+
+
+async def test_a_finding_in_dispute_that_fails_again_is_tried_once_a_run(tmp_path: Path) -> None:
+    store, config = ResearchStore(tmp_path), checking()
+    for _ in range(3):
+        model = model_for(config)
+        model.script["review sleeper:1 usage_role"] = [objecting("Not in the notes.")]
+        model.script["revise sleeper:1 usage_role"] = [ModelReply("not JSON", JUDGE_USED)] * 2
+        await run(store, model, config)
+        assert len(model.said("review sleeper:1 usage_role")) == 1
+        assert len(model.said("revise sleeper:1 usage_role")) == 2  # one try and its retry
+        stored = store.finding(SEASON, "sleeper:1", "usage_role")
+        assert stored is not None
+        assert stored.disputed
+    # With checking off nothing is tried again, and the finding stays out.
+    quiet = model_for(settings())
+    await run(store, quiet, settings())
+    assert not quiet.requests
+    assert store.current_findings(SEASON, config.judge_version)[2] == 1
+
+
+async def test_a_stored_finding_that_only_needs_its_check_is_not_priced_as_a_judge_call(
+    tmp_path: Path,
+) -> None:
+    store, config = ResearchStore(tmp_path), checking(expected_revisions=0.25)
+    fresh = estimate(
+        build_plan(ONE, ResearchStore(tmp_path / "empty"), config, TODAY), PRICES, config
+    )
+    assert fresh.checks_only == 0
+    # Judge everything with checking off, then plan with it on: six checks, no judges.
+    await run(store, model_for(settings()), settings())
+    plan = build_plan(ONE, store, config, TODAY)
+    assert [step.check_only for step in plan.steps] == [True] * 6
+    got = estimate(plan, PRICES, config)
+    checked = PRICES.cost("light", config.review_expected)
+    strong = PRICES.cost("strong", config.judge_expected)
+    light = PRICES.cost("light", config.judge_expected)
+    assert (got.reviews, got.checks_only) == (6, 6)
+    assert "judge" not in got.calls
+    assert "judge" not in got.expected_by_kind
+    assert got.expected_by_kind["escalate"] == 0
+    assert got.escalations == (0.0, 2)
+    assert got.expected == 6 * checked + (4 * strong + 2 * light) * D("0.25")
+    assert got.likely == got.expected
+    # The ceiling still allows for the judge call: a file that changes under the run
+    # is judged again, and the cap must have counted it.
+    judges = sum(
+        PRICES.ceiling(step.model, step.limits) * config.max_attempts for step in plan.steps
+    )
+    assert got.ceiling > judges
+    gathering = PRICES.ceiling(config.gather_model, config.gather_limits) * config.max_attempts
+    assert got.ceiling == fresh.ceiling - gathering
 
 
 async def test_a_check_that_fails_is_made_on_the_next_run(tmp_path: Path) -> None:
