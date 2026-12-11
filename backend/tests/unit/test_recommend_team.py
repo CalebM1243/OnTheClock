@@ -1,0 +1,353 @@
+"""The team model: what a roster is worth to one team, worked by hand.
+
+The small league used throughout starts one RB, one WR and one RB/WR/TE flex.
+Replacement levels: RB 100, WR 90, TE 60. Waiver levels: RB 70, WR 60, TE 40.
+"""
+
+from __future__ import annotations
+
+import math
+from itertools import pairwise
+
+import numpy as np
+import pytest
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.models import RosterRequirements
+from ontheclock.recommend.team import (
+    MAX_ROSTER,
+    Asset,
+    Role,
+    TeamModel,
+    TeamSettings,
+    chance_needed,
+)
+from ontheclock.valuation.replacement import ReplacementLevels
+
+QB, RB, WR, TE, K = Position.QB, Position.RB, Position.WR, Position.TE, Position.K
+SMALL = RosterRequirements.from_slot_list(
+    [RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX, RosterSlot.BENCH, RosterSlot.BENCH]
+)
+LEVELS = ReplacementLevels(
+    points={RB: 100.0, WR: 90.0, TE: 60.0},
+    starters={},
+    waiver={RB: 70.0, WR: 60.0, TE: 40.0},
+)
+# A backup running back covers the RB slot and a third of the flex: 0.15 x (1 + 1/3)
+# of them are out in an average week.
+RB_BACKUP = 1 - math.exp(-0.2)
+WR_BACKUP = RB_BACKUP  # the same shape of lineup for receivers
+
+
+def asset(
+    player_id: str,
+    position: Position | None,
+    points: float,
+    spread: float = 0.0,
+    upside: float = 0.0,
+) -> Asset:
+    return Asset(player_id, player_id.upper(), position, points, spread, upside)
+
+
+@pytest.fixture
+def model() -> TeamModel:
+    return TeamModel(SMALL, LEVELS)
+
+
+# ------------------------------------------------------------------ the chances
+
+
+def test_the_chance_a_backup_is_needed_is_a_poisson_tail() -> None:
+    assert chance_needed(0.0, 0) == 0.0
+    assert chance_needed(-1.0, 0) == 0.0
+    assert chance_needed(0.2, 0) == pytest.approx(1 - math.exp(-0.2))
+    # The second backup plays only when two of the starters are out at once.
+    assert chance_needed(0.2, 1) == pytest.approx(1 - math.exp(-0.2) * 1.2)
+    assert chance_needed(0.2, 2) == pytest.approx(1 - math.exp(-0.2) * (1 + 0.2 + 0.02))
+    chances = [chance_needed(0.45, ahead) for ahead in range(8)]
+    assert all(later < earlier for earlier, later in pairwise(chances))
+    assert chances[-1] >= 0.0
+    assert chance_needed(50.0, 0) == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------- starters and slots
+
+
+def test_an_empty_team_is_worth_its_open_slots_at_replacement_level(model: TeamModel) -> None:
+    lineup = model.lineup([], spots=5)
+    # RB slot 100, WR slot 90, and the flex at the best of its positions' levels.
+    assert lineup.strength == 100.0 + 90.0 + 100.0
+    assert lineup.open_slots == (RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
+    assert lineup.unfilled_slots == ()
+    assert lineup.places == {}
+    assert model.strength([], spots=5) == lineup.strength
+
+
+def test_a_starter_adds_his_points_over_replacement(model: TeamModel) -> None:
+    back = asset("rb1", RB, 150.0)
+    lineup = model.lineup([back], spots=5)
+    assert lineup.strength == 150.0 + 90.0 + 100.0
+    assert lineup.strength - model.strength([], spots=5) == 50.0
+    place = lineup.places["rb1"]
+    assert (place.role, place.slot, place.worth, place.depth) == (
+        Role.STARTER, RosterSlot.RB, 150.0, None
+    )  # fmt: skip
+    assert lineup.open_slots == (RosterSlot.WR, RosterSlot.FLEX)
+
+
+def test_a_second_back_takes_the_flex_if_he_beats_what_it_would_get_later(
+    model: TeamModel,
+) -> None:
+    team = [asset("rb1", RB, 150.0)]
+    good = model.lineup([*team, asset("rb2", RB, 130.0)], spots=5)
+    assert good.places["rb2"].slot is RosterSlot.FLEX
+    assert good.strength == 150.0 + 90.0 + 130.0
+    # At exactly the level the slot would get later, the player in hand starts.
+    level = model.lineup([*team, asset("rb2", RB, 100.0)], spots=5)
+    assert level.places["rb2"].role is Role.STARTER
+    # Below it the slot stays open for a later pick and he is a backup.
+    weak = model.lineup([*team, asset("rb2", RB, 95.0)], spots=5)
+    place = weak.places["rb2"]
+    assert (place.role, place.slot, place.depth) == (Role.BENCH, None, 1)
+    assert place.worth == pytest.approx(RB_BACKUP * (95.0 - 70.0))
+    assert weak.open_slots == (RosterSlot.WR, RosterSlot.FLEX)
+    assert weak.strength == pytest.approx(150.0 + 90.0 + 100.0 + RB_BACKUP * 25.0)
+
+
+def test_a_better_player_sends_a_starter_to_the_bench_where_he_still_counts(
+    model: TeamModel,
+) -> None:
+    team = [asset("rb1", RB, 150.0), asset("wr1", WR, 120.0), asset("rb2", RB, 110.0)]
+    before = model.lineup(team, spots=5)
+    assert before.strength == 380.0
+    assert before.places["rb2"].slot is RosterSlot.FLEX
+    after = model.lineup([*team, asset("rb3", RB, 140.0)], spots=5)
+    assert after.places["rb3"].slot is RosterSlot.FLEX
+    assert after.places["rb2"].role is Role.BENCH
+    # He adds the difference to the starter he displaces, plus that starter as a backup.
+    assert after.strength - before.strength == pytest.approx(30.0 + RB_BACKUP * (110.0 - 70.0))
+    assert (after.open_slots, after.unfilled_slots) == ((), ())
+
+
+def test_the_best_player_takes_the_narrow_slot_and_frees_the_flex(model: TeamModel) -> None:
+    # Two backs and a tight end for the RB slot and the flex: whoever is listed first,
+    # the backs are not both left fighting over the RB slot.
+    players = [asset("te1", TE, 125.0), asset("rb1", RB, 150.0), asset("rb2", RB, 130.0)]
+    for order in (players, players[::-1]):
+        lineup = model.lineup(order, spots=5)
+        assert lineup.places["rb1"].slot is RosterSlot.RB
+        assert lineup.places["rb2"].slot is RosterSlot.FLEX
+        assert lineup.places["te1"].role is Role.BENCH
+        assert lineup.strength == pytest.approx(
+            150.0 + 130.0 + 90.0 + (1 - math.exp(-0.05)) * (125.0 - 40.0)
+        )
+
+
+# --------------------------------------------------------------------- the bench
+
+
+def test_each_backup_at_a_position_counts_for_less(model: TeamModel) -> None:
+    team = [asset("rb1", RB, 150.0), asset("wr1", WR, 120.0), asset("rb2", RB, 110.0)]
+    backs = [asset("rb3", RB, 90.0), asset("rb4", RB, 85.0), asset("rb5", RB, 60.0)]
+    lineup = model.lineup([*team, *backs], spots=6)
+    first, second, third = (lineup.places[b.player_id] for b in backs)
+    assert (first.depth, second.depth, third.depth) == (1, 2, 3)
+    assert first.worth == pytest.approx(RB_BACKUP * 20.0)
+    assert second.worth == pytest.approx((1 - math.exp(-0.2) * 1.2) * 15.0)
+    assert third.worth == 0.0  # below the waiver level: a pickup would do as well
+    # A receiver on the bench is the first backup at his own position.
+    with_receiver = model.lineup([*team, *backs, asset("wr2", WR, 80.0)], spots=7)
+    place = with_receiver.places["wr2"]
+    assert place.depth == 1
+    assert place.worth == pytest.approx(WR_BACKUP * 20.0)
+
+
+def test_risk_and_upside_count_differently_for_starters_and_backups() -> None:
+    model = TeamModel(SMALL, LEVELS)
+    risky = asset("rb1", RB, 150.0, spread=20.0, upside=10.0)
+    assert model.lineup([risky], spots=5).places["rb1"].worth == 150.0 - 0.5 * 20.0 + 0.3 * 10.0
+    # A backup: his safe points over the waiver level when needed, and all his upside
+    # at the bench's own appetite.
+    team = [asset("rb1", RB, 150.0), asset("wr1", WR, 120.0), asset("rb2", RB, 110.0)]
+    stash = asset("rb3", RB, 90.0, spread=10.0, upside=30.0)
+    place = model.lineup([*team, stash], spots=5).places["rb3"]
+    assert place.role is Role.BENCH
+    assert place.worth == pytest.approx(RB_BACKUP * (90.0 - 5.0 - 70.0) + 0.5 * 30.0)
+    bold = TeamModel(
+        SMALL,
+        LEVELS,
+        TeamSettings(
+            risk_aversion=0.0, upside_appetite=1.0, bench_upside_appetite=0.0, absence_rate=0.3
+        ),
+    )
+    assert bold.lineup([risky], spots=5).places["rb1"].worth == 160.0
+    benched = bold.lineup([*team, stash], spots=5).places["rb3"]
+    # With that much upside counted he starts in the flex over the 110-point back.
+    assert (benched.role, benched.worth) == (Role.STARTER, 120.0)
+    assert bold.lineup([*team, stash], spots=5).places["rb2"].worth == pytest.approx(
+        (1 - math.exp(-0.4)) * 40.0
+    )
+
+
+def test_a_player_with_no_position_can_only_sit(model: TeamModel) -> None:
+    lineup = model.lineup([asset("x", None, 500.0, upside=8.0)], spots=5)
+    place = lineup.places["x"]
+    assert (place.role, place.depth, place.worth) == (Role.BENCH, 1, 4.0)
+    assert lineup.strength == 290.0 + 4.0
+
+
+def test_a_position_the_board_has_nobody_left_at_has_no_level() -> None:
+    lineup = RosterRequirements.from_slot_list([RosterSlot.QB, RosterSlot.K])
+    model = TeamModel(lineup, ReplacementLevels(points={QB: 250.0}, starters={}))
+    assert model.strength([], spots=2) == 250.0  # nothing is expected for the kicker slot
+    assert model.strength([asset("k1", K, 130.0)], spots=2) == 380.0
+
+
+# ------------------------------------------------------------------- picks left
+
+
+def test_an_open_slot_with_no_pick_left_for_it_counts_a_pickup(model: TeamModel) -> None:
+    back = asset("rb1", RB, 150.0)
+    # Two picks left: both open slots can still be drafted for.
+    assert model.strength([back], spots=3) == 150.0 + 90.0 + 100.0
+    # One: the other will be filled from the waiver wire.
+    one = model.lineup([back], spots=2)
+    assert one.strength == 150.0 + 90.0 + 70.0
+    assert (one.open_slots, one.unfilled_slots) == ((RosterSlot.WR,), (RosterSlot.FLEX,))
+    # None.
+    none = model.lineup([back], spots=1)
+    assert none.strength == 150.0 + 60.0 + 70.0
+    assert (none.open_slots, none.unfilled_slots) == ((), (RosterSlot.WR, RosterSlot.FLEX))
+    # More players than spots is the same as none left.
+    assert model.strength([back], spots=0) == none.strength
+
+
+def test_with_no_pick_left_a_backup_better_than_a_pickup_starts(model: TeamModel) -> None:
+    team = [asset("rb1", RB, 150.0), asset("rb2", RB, 80.0)]
+    waiting = model.lineup(team, spots=4)
+    assert waiting.places["rb2"].role is Role.BENCH  # 80 < 100: the flex waits for a pick
+    done = model.lineup(team, spots=2)
+    assert done.places["rb2"].slot is RosterSlot.FLEX  # 80 > 70: better than a pickup
+    assert done.strength == 150.0 + 60.0 + 80.0
+    assert model.strength(team, spots=2) == done.strength
+    assert done.unfilled_slots == (RosterSlot.WR,)
+    # One who is not even that stays on the bench and the slot goes to the wire.
+    poor = model.lineup([team[0], asset("rb2", RB, 65.0)], spots=2)
+    assert poor.places["rb2"].role is Role.BENCH
+    assert poor.strength == 150.0 + 60.0 + 70.0
+    assert poor.unfilled_slots == (RosterSlot.WR, RosterSlot.FLEX)
+
+
+def test_the_last_picks_go_to_the_slots_where_a_pick_beats_a_pickup_by_most() -> None:
+    lineup = RosterRequirements.from_slot_list([RosterSlot.RB, RosterSlot.K])
+    levels = ReplacementLevels(
+        points={RB: 100.0, K: 120.0}, starters={}, waiver={RB: 60.0, K: 118.0}
+    )
+    model = TeamModel(lineup, levels)
+    one_left = model.lineup([], spots=1)
+    # The pick is for the running back (40 over a pickup), not the kicker (2 over).
+    assert (one_left.open_slots, one_left.unfilled_slots) == ((RosterSlot.RB,), (RosterSlot.K,))
+    assert one_left.strength == 100.0 + 118.0
+
+
+# ------------------------------------------------------------------ exactness
+
+
+def _best_seating(
+    players: list[tuple[Position, float]], slots: list[tuple[RosterSlot, float]]
+) -> float:
+    """The most that starters plus open slots can be worth, by trying everything."""
+
+    def best(left: tuple[int, ...], slot_no: int) -> float:
+        if slot_no == len(slots):
+            return 0.0
+        slot, fallback = slots[slot_no]
+        most = fallback + best(left, slot_no + 1)  # keep it open
+        for n in left:
+            position, points = players[n]
+            if position in slot.eligible:
+                rest = tuple(m for m in left if m != n)
+                most = max(most, points + best(rest, slot_no + 1))
+        return most
+
+    return best(tuple(range(len(players))), 0)
+
+
+def test_the_lineup_is_the_best_one_for_any_mix_of_slots() -> None:
+    rng = np.random.default_rng(20272)
+    kinds = [
+        RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE, RosterSlot.FLEX,
+        RosterSlot.WRRB_FLEX, RosterSlot.REC_FLEX, RosterSlot.SUPER_FLEX,
+    ]  # fmt: skip
+    positions = [QB, RB, WR, TE]
+    no_bench = TeamSettings(absence_rate=0.0)  # so that only starters and slots count
+    for _ in range(300):
+        slots = [kinds[k] for k in rng.integers(0, len(kinds), size=rng.integers(1, 6))]
+        levels = ReplacementLevels(
+            points={p: float(rng.integers(10, 50)) for p in positions}, starters={}
+        )
+        players = [
+            (positions[int(rng.integers(0, 4))], float(rng.integers(1, 80)))
+            for _ in range(int(rng.integers(0, 7)))
+        ]
+        model = TeamModel(RosterRequirements.from_slot_list(slots), levels, no_bench)
+        team = [asset(f"p{n}", position, points) for n, (position, points) in enumerate(players)]
+        with_fallbacks = [
+            (slot, max(levels.of(position) for position in slot.eligible if position in positions))
+            for slot in slots
+        ]
+        expected = _best_seating(players, with_fallbacks)
+        assert model.strength(team, spots=50) == pytest.approx(expected), (slots, players)
+
+
+def test_overlapping_flex_slots_seat_the_right_players() -> None:
+    # A WR/TE flex next to a RB/WR flex. One slot at a time, best player first, would
+    # put the receiver in the WR/TE slot and leave the tight end out.
+    lineup = RosterRequirements.from_slot_list([RosterSlot.REC_FLEX, RosterSlot.WRRB_FLEX])
+    levels = ReplacementLevels(points={RB: 10.0, WR: 10.0, TE: 10.0}, starters={})
+    model = TeamModel(lineup, levels)
+    team = [asset("wr", WR, 100.0), asset("te", TE, 90.0), asset("rb", RB, 50.0)]
+    seated = model.lineup(team, spots=3)
+    assert seated.places["te"].slot is RosterSlot.REC_FLEX
+    assert seated.places["wr"].slot is RosterSlot.WRRB_FLEX
+    assert seated.places["rb"].role is Role.BENCH
+
+
+# ------------------------------------------------------------------- bad input
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"points": float("nan")},
+        {"points": float("inf")},
+        {"spread": -1.0},
+        {"upside": -0.5},
+        {"upside": float("nan")},
+    ],
+)
+def test_an_asset_with_impossible_numbers_is_refused(fields: dict[str, float]) -> None:
+    numbers = {"points": 100.0, "spread": 0.0, "upside": 0.0, **fields}
+    with pytest.raises(ValueError, match="of p1"):
+        Asset("p1", "P1", RB, **numbers)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"risk_aversion": -0.1},
+        {"upside_appetite": float("nan")},
+        {"bench_upside_appetite": float("inf")},
+        {"absence_rate": 1.5},
+        {"absence_rate": -0.1},
+    ],
+)
+def test_team_settings_are_checked(settings: dict[str, float]) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        TeamSettings(**settings)
+
+
+def test_a_roster_longer_than_any_roster_is_refused(model: TeamModel) -> None:
+    crowd = [asset(f"p{n}", RB, 1.0) for n in range(MAX_ROSTER + 1)]
+    with pytest.raises(ValueError, match="more than"):
+        model.strength(crowd, spots=5)

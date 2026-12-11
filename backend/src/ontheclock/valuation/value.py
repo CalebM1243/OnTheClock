@@ -99,6 +99,9 @@ class ValueBoard(DomainModel):
     replacement: dict[Position, float]
     starters: dict[Position, int]
     """How many players of each position the open starting slots take."""
+    waiver: dict[Position, float] = Field(default_factory=dict)
+    """Waiver-level points per position: the best player nobody would roster once the
+    open bench spots are filled too (the same as ``replacement`` without a bench)."""
     unweighted_criteria: tuple[str, ...] = ()
     """Criteria whose change to points did not count because they have no weight."""
     findings_without_a_player: int = 0
@@ -106,6 +109,54 @@ class ValueBoard(DomainModel):
 
     def by_id(self) -> dict[str, PlayerValue]:
         return {player.player_id: player for player in self.players}
+
+
+@dataclass(frozen=True)
+class Adjusted:
+    """A player's baseline after the findings, in points."""
+
+    baseline: Baseline
+    adjustment: Adjustment
+    points: float
+
+    @property
+    def spread_points(self) -> float:
+        return abs(self.points) * self.adjustment.spread
+
+    @property
+    def upside_points(self) -> float:
+        return abs(self.points) * self.adjustment.upside
+
+
+def adjust(
+    baselines: Sequence[Baseline],
+    findings: Iterable[Finding],
+    combining: CombineSettings | None = None,
+) -> tuple[dict[str, Adjusted], int]:
+    """Every baseline after its findings, by player id, and how many findings were about
+    players with no baseline here. This part does not depend on the league's lineup or
+    on the state of a draft, so it also covers players who are already on a team."""
+    if len(baselines) > MAX_PLAYERS:
+        raise ValueError(f"more than {MAX_PLAYERS} players")
+    known: dict[str, Baseline] = {}
+    for baseline in baselines:
+        if baseline.player_id in known:
+            raise ValueError(f"two baselines for {baseline.player_id}")
+        known[baseline.player_id] = baseline
+    per_player: dict[str, list[Finding]] = {}
+    stray = 0
+    for finding in findings:
+        if finding.player_id in known:
+            per_player.setdefault(finding.player_id, []).append(finding)
+        else:
+            stray += 1
+    adjusted: dict[str, Adjusted] = {}
+    for baseline in baselines:
+        adjustment = combine(per_player.get(baseline.player_id, ()), combining)
+        adjusted[baseline.player_id] = Adjusted(
+            baseline=baseline, adjustment=adjustment, points=baseline.points * adjustment.factor
+        )
+    return adjusted, stray
 
 
 def value_board(
@@ -122,33 +173,20 @@ def value_board(
     ``demand`` and ``available`` describe the moment: before a draft, every lineup slot
     and every player; during one, the open slots and the players still on the board.
     """
-    if len(baselines) > MAX_PLAYERS:
-        raise ValueError(f"more than {MAX_PLAYERS} players")
     settings = settings or ValueSettings()
-    known: dict[str, Baseline] = {}
-    for baseline in baselines:
-        if baseline.player_id in known:
-            raise ValueError(f"two baselines for {baseline.player_id}")
-        known[baseline.player_id] = baseline
-    per_player: dict[str, list[Finding]] = {}
-    stray = 0
-    for finding in findings:
-        if finding.player_id in known:
-            per_player.setdefault(finding.player_id, []).append(finding)
-        else:
-            stray += 1
-    wanted = [b for b in baselines if available is None or b.player_id in available]
-    adjusted: list[tuple[Baseline, Adjustment, float]] = []
+    everyone, stray = adjust(baselines, findings, combining)
+    wanted = [
+        everyone[b.player_id] for b in baselines if available is None or b.player_id in available
+    ]
     unweighted: set[str] = set()
-    for baseline in wanted:
-        adjustment = combine(per_player.get(baseline.player_id, ()), combining)
-        unweighted.update(adjustment.unweighted)
-        adjusted.append((baseline, adjustment, baseline.points * adjustment.factor))
-    levels = replacement_levels(((b.position, points) for b, _, points in adjusted), demand)
+    for one in wanted:
+        unweighted.update(one.adjustment.unweighted)
+    levels = replacement_levels(((one.baseline.position, one.points) for one in wanted), demand)
     players = []
-    for baseline, adjustment, points in adjusted:
-        spread = abs(points) * adjustment.spread
-        upside = abs(points) * adjustment.upside
+    for one in wanted:
+        baseline, adjustment, points = one.baseline, one.adjustment, one.points
+        spread = one.spread_points
+        upside = one.upside_points
         replacement = levels.of(baseline.position)
         over = points - replacement
         players.append(
@@ -186,6 +224,7 @@ def value_board(
         players=tuple(players),
         replacement=dict(levels.points),
         starters=dict(levels.starters),
+        waiver=dict(levels.waiver),
         unweighted_criteria=tuple(sorted(unweighted)),
         findings_without_a_player=stray,
     )

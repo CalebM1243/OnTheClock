@@ -557,7 +557,7 @@ release: the public API is meant for personal use.
 Still to build: ESPN's position limits (the model and the predictions are ready for
 them; they arrive with the ESPN adapter); auction prediction.
 
-### Player value (arithmetic Built, research and recommendations Next): `backend/src/ontheclock/valuation`
+### Player value (arithmetic Built, research Next): `backend/src/ontheclock/valuation`
 
 Before the draft, agents research roughly the top 150 players, one agent per criterion
 (injury risk, usage and role, scheme and team outlook, efficiency, age, off-field, upside,
@@ -608,9 +608,60 @@ Choices made where the design did not say (all are settings or one-line changes)
   be tuned by backtesting on past seasons, which needs past projections and results.
 
 Still to build, in order: where the **baseline projection** comes from (the value needs
-season points per player in the league's scoring; see Open questions); the recommender,
-which combines value with the availability odds and the user's roster; then the
+season points per player in the league's scoring; see Open questions); then the
 research jobs that write findings, with a hard cost cap per run.
+
+### Pick advice (arithmetic Built, not served yet): `backend/src/ontheclock/recommend`
+
+Who to take, for one team at its next pick. It joins the three things built above: the
+engine (who is on which team, which slots are open, which picks are left), player value
+(points, risk, upside, replacement levels) and the availability odds from pick
+prediction. Like player value it is arithmetic only: the caller brings the baselines
+and findings, and **no API route or command serves it yet** because there is no
+projection source.
+
+* **Two levels** (`valuation/replacement.py`). The replacement level is the best player
+  nobody would start; the **waiver level** is the best player nobody would roster at
+  all, once the league's open bench spots are filled too. Bench spots are split between
+  positions the way the lineup uses them (a RB/WR/TE flex is a third of a slot for
+  each), with none for kickers and defenses. A starter is measured against the first
+  level, a backup against the second.
+* **Team strength** (`team.py`). The season points a roster stands for: starters at
+  their risk-adjusted points; an open starting slot at the replacement level while the
+  team has a pick left to spend on it, and at the waiver level when it has not; a bench
+  player at what he adds over the waiver level times the chance he is needed (the chance
+  that enough of the starters he covers are out at once, with 15% of the season missed
+  per starter), plus his upside. The lineup is found exactly for any mix of flex slots.
+* **What a player adds** is the team's strength with him minus without him. The same
+  back is worth his full value over replacement to a team with an open RB slot, the
+  difference to the starter he displaces to a team that has one, and a backup's share
+  to a team that is set. With one pick left, taking a backup leaves the kicker slot to
+  the waiver wire, and that cost is in the number.
+* **Wait or take** (`picks.py`). Each option's score is what he adds now plus what the
+  team can expect to add with its following pick if he is taken: every other player's
+  worth on the roster as it would then be, weighted by the chance he is still there and
+  every better one is gone. A kicker who adds slightly more than a backup today ranks
+  below him if the kicker will almost surely last and the back will not. Position limits
+  rule players out, now and in the look ahead.
+* **Live** (`live.py`). `advise_draft(engine, manager, baselines, findings, report)`
+  builds all of it from a followed draft and an availability report. Before the team's
+  turn it also gives each option's chance of being the best one left when the turn
+  comes.
+
+Limits of this first version, on purpose:
+
+* The look ahead is one pick deep.
+* "Every better option is gone" multiplies single-player chances as if they were
+  independent. They are not quite (one back going early makes the next one last
+  longer). The simulation could give the exact figure; it does not return it yet.
+* Without pick predictions (auction, dynasty and the other formats prediction refuses)
+  options are ranked by what they add today, and the advice says so. Auction drafts
+  are refused outright.
+* A teammate with no projection is counted at his position's replacement level and
+  named in the result.
+* The bench split, the 15% absence rate and the bench's upside factor are first
+  guesses, to be tuned with everything else once past projections and results are in.
+
 
 ### Clients (Later)
 
@@ -624,7 +675,7 @@ Both receive the camelCase JSON above over a websocket.
 
 ```
 backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, api/, main.py, config.py, cli.py
+  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, recommend/, api/, main.py, config.py, cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes

@@ -1,0 +1,305 @@
+"""Advice from a draft the engine follows: the engine, the values and the predictions
+joined up.
+
+Two teams, four rounds (snake: m1 picks 1, 4, 5, 8), a lineup of QB, RB, WR and one
+bench spot, and four players at each position. After three picks (m1: the best back;
+m2: the best passer and receiver) m1 is on the clock with picks 4 and 5.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from datetime import date
+from typing import Any
+
+import pytest
+
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.events import PickMade
+from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
+from ontheclock.engine import DraftEngine
+from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
+from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.recommend.team import Role, TeamSettings
+from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.value import Baseline
+from tests.factories import make_context, make_pick, make_player
+
+QB, RB, WR = Position.QB, Position.RB, Position.WR
+LINEUP = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH]
+POINTS = {
+    "q1": 300.0, "q2": 280.0, "q3": 250.0, "q4": 240.0,
+    "r1": 200.0, "r2": 180.0, "r3": 150.0, "r4": 100.0,
+    "w1": 190.0, "w2": 170.0, "w3": 140.0, "w4": 90.0,
+}  # fmt: skip
+POSITION = {"q": QB, "r": RB, "w": WR}
+BASELINES = [
+    Baseline(player_id=f"sleeper:{pid}", name=pid.upper(), position=POSITION[pid[0]], points=pts)
+    for pid, pts in POINTS.items()
+]
+BACKUP = 1 - math.exp(-0.15)  # every position has one slot
+
+
+def context_for(**overrides: Any) -> DraftContext:
+    return make_context(teams=2, rounds=4, lineup=LINEUP, **overrides)
+
+
+def drafted(context: DraftContext, *player_ids: str) -> DraftEngine:
+    """An engine on ``context`` with these players picked, in order, from pick 1."""
+    engine = DraftEngine(context)
+    for pick_no, player_id in enumerate(player_ids, start=1):
+        player = make_player(player_id, POSITION.get(player_id[0]))
+        engine.apply(PickMade(pick=make_pick(context, pick_no, player)))
+    return engine
+
+
+def report_for(
+    engine: DraftEngine, manager_id: str, odds: Mapping[str, tuple[float, float | None]]
+) -> AvailabilityReport:
+    turn = engine.picks_until_next_turn(manager_id)
+    return AvailabilityReport(
+        draft_id=engine.context.draft_id,
+        engine_version=engine.version,
+        manager_id=manager_id,
+        model_name="test",
+        adp_key="test",
+        runs=100,
+        on_the_clock=not turn.picks,
+        next_pick_no=turn.next_pick_no,
+        following_pick_no=None,
+        picks_before_next=len(turn.picks),
+        picks_before_following=None,
+        players=tuple(
+            PlayerOdds(
+                player_id=player_id,
+                name=player_id.upper(),
+                position=POSITION[player_id[0]],
+                adp=1.0,
+                p_next=p_next,
+                p_following=p_following,
+            )
+            for player_id, (p_next, p_following) in odds.items()
+        ),
+        opponents=(),
+    )
+
+
+def test_the_board_as_it_stands_sets_the_levels_and_the_options() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    result = advise_draft(engine, "m1", BASELINES)
+    assert (result.draft_id, result.manager_id, result.engine_version) == (
+        "d1", "m1", engine.version
+    )  # fmt: skip
+    assert (result.on_the_clock, result.pick_no, result.following_pick_no) == (True, 4, 5)
+    assert result.odds_engine_version is None
+    # Open across the league: a QB and a WR slot (m1), an RB slot (m2), two bench
+    # spots. One of each position starts, so the second left is the replacement; the
+    # bench spots go to a passer and a back (thirds, the odd ones in position order).
+    assert result.replacement == {QB: 250.0, RB: 150.0, WR: 140.0}
+    assert result.waiver == {QB: 240.0, RB: 100.0, WR: 140.0}
+    advice = result.advice
+    assert advice.open_slots == (RosterSlot.QB, RosterSlot.WR)
+    assert advice.candidates == 9  # twelve players, three taken
+    assert (advice.looked_ahead, advice.why_not_ahead) == (
+        False,
+        "no pick predictions for this draft",
+    )
+    worth = {option.player_id: option.team_value for option in advice.options}
+    assert worth["sleeper:q2"] == 30.0  # over the replacement passer
+    assert worth["sleeper:w2"] == 30.0
+    assert worth["sleeper:q3"] == 0.0  # the replacement himself
+    assert worth["sleeper:r2"] == pytest.approx(BACKUP * (180.0 - 100.0))  # a backup
+    assert worth["sleeper:r4"] == 0.0
+    assert [option.player_id for option in advice.options[:3]] == [
+        "sleeper:q2", "sleeper:w2", "sleeper:r2"
+    ]  # fmt: skip
+    first = advice.options[0]
+    assert (first.name, first.position, first.role, first.slot) == (
+        "Q2", QB, Role.STARTER, RosterSlot.QB
+    )  # fmt: skip
+    # On the league's board: 30 over replacement, no risk or upside known.
+    assert first.value == 30.0
+    assert result.roster_without_projection == ()
+
+
+def test_predictions_bring_the_look_ahead_and_the_chances() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    # m1 is on the clock, so everyone is there now whatever the report's first number
+    # says; the second number is the chance of lasting to m1's following pick.
+    odds = {"q2": (0.3, 1.0), "w2": (0.3, 0.1), "r2": (0.3, 0.5), "q3": (0.3, 1.0)}
+    result = advise_draft(engine, "m1", BASELINES, report=report_for(engine, "m1", odds))
+    assert result.odds_engine_version == engine.version
+    advice = result.advice
+    assert advice.looked_ahead
+    by_id = {option.player_id: option for option in advice.options}
+    receiver, passer = by_id["sleeper:w2"], by_id["sleeper:q2"]
+    assert (receiver.p_here, receiver.stays, passer.stays) == (1.0, 0.1, 1.0)
+    assert receiver.p_top is None
+    # Receiver now, passer next time (he is sure to be there): 30 + 30.
+    assert receiver.score == pytest.approx(60.0)
+    # Passer now: the receiver one time in ten; otherwise the best back for the bench
+    # if he lasts (half the time), otherwise the next back, whom the report does not
+    # list and who is therefore taken to be there.
+    spare, next_spare = BACKUP * 80.0, BACKUP * 50.0
+    assert passer.next_best == pytest.approx(
+        30.0 * 0.1 + spare * 0.5 * 0.9 + next_spare * 0.5 * 0.9
+    )
+    assert advice.options[0].player_id == "sleeper:w2"
+    # A player the predictions do not list is taken to last.
+    assert by_id["sleeper:w4"].stays is None
+
+
+def test_before_the_turn_the_chances_of_being_there_are_the_reports() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    # m2 picks next at 6, after m1's two picks.
+    odds = {"r2": (0.4, 0.2), "r3": (0.9, 0.45)}
+    result = advise_draft(engine, "m2", BASELINES, report=report_for(engine, "m2", odds))
+    assert (result.on_the_clock, result.pick_no, result.following_pick_no) == (False, 6, 7)
+    by_id = {option.player_id: option for option in result.advice.options}
+    assert (by_id["sleeper:r2"].p_here, by_id["sleeper:r2"].stays) == (0.4, 0.5)
+    assert (by_id["sleeper:r3"].p_here, by_id["sleeper:r3"].stays) == (0.9, 0.5)
+    assert by_id["sleeper:q2"].p_here == 1.0  # not in the report
+    best = result.advice.options[0]
+    assert best.player_id == "sleeper:r2"  # m2's open slot is the RB slot
+    assert best.p_top == 0.4
+    stale = report_for(engine, "m2", odds).model_copy(update={"engine_version": 1})
+    assert advise_draft(engine, "m2", BASELINES, report=stale).odds_engine_version == 1
+
+
+def test_a_report_for_someone_else_is_refused() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    report = report_for(engine, "m2", {})
+    with pytest.raises(ValueError, match="another team or draft"):
+        advise_draft(engine, "m1", BASELINES, report=report)
+    elsewhere = report_for(engine, "m1", {}).model_copy(update={"draft_id": "d2"})
+    with pytest.raises(ValueError, match="another team or draft"):
+        advise_draft(engine, "m1", BASELINES, report=elsewhere)
+
+
+def test_a_teammate_without_a_projection_counts_as_replacement_level_and_is_named() -> None:
+    engine = DraftEngine(context_for())
+    context = engine.context
+    engine.apply(PickMade(pick=make_pick(context, 1, make_player("zz", RB))))
+    result = advise_draft(engine, "m2", BASELINES)
+    assert result.roster_without_projection == ()
+    engine.apply(PickMade(pick=make_pick(context, 2, make_player("q1", QB))))
+    engine.apply(PickMade(pick=make_pick(context, 3, make_player("w1", WR))))
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.roster_without_projection == ("Player zz",)
+    # Nobody has taken a known back, so the best two start and the third is the level
+    # the unknown one is counted at. The best back left would start over him.
+    assert result.replacement[RB] == 180.0
+    best_back = next(o for o in result.advice.options if o.player_id == "sleeper:r1")
+    assert (best_back.role, best_back.replaces) == (Role.STARTER, "Player zz")
+    assert best_back.team_value == pytest.approx(20.0 + BACKUP * (180.0 - 150.0))
+
+
+def test_findings_change_the_numbers_and_strays_are_counted() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    findings = [
+        Finding(
+            player_id="sleeper:q2",
+            criterion="injury_risk",
+            games_expected=8.5,
+            confidence=1.0,
+            as_of=date(2027, 8, 20),
+        ),
+        Finding(
+            player_id="sleeper:nobody", criterion="age_arc", confidence=1.0, as_of=date(2027, 8, 20)
+        ),
+    ]
+    result = advise_draft(engine, "m1", BASELINES, findings)
+    assert result.findings_without_a_player == 1
+    hurt = next(o for o in result.advice.options if o.player_id == "sleeper:q2")
+    assert hurt.points == 140.0  # half a season
+    assert result.replacement[QB] == 240.0  # the other two passers are now the best
+    assert result.advice.options[0].player_id == "sleeper:w2"
+
+
+def test_the_teams_own_settings_reach_the_numbers() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    never_out = advise_draft(engine, "m1", BASELINES, team=TeamSettings(absence_rate=0.0))
+    worth = {option.player_id: option.team_value for option in never_out.advice.options}
+    assert worth["sleeper:r2"] == 0.0  # a backup nobody will ever need
+    short = advise_draft(engine, "m1", BASELINES, settings=AdviceSettings(show=2))
+    assert len(short.advice.options) == 2
+
+
+# ------------------------------------------------------------------------ limits
+
+
+def with_limit(limit: int, **overrides: Any) -> DraftContext:
+    roster = RosterRequirements.from_slot_list(LINEUP, position_limits={RB: limit})
+    return context_for(roster=roster, **overrides)
+
+
+def test_a_position_limit_the_team_has_reached_rules_the_position_out() -> None:
+    engine = drafted(with_limit(1), "r1", "q1", "w1")
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.advice.ruled_out == {RB: 3}
+    assert all(option.position is not RB for option in result.advice.options)
+    # The other team has no back yet.
+    assert advise_draft(engine, "m2", BASELINES).advice.ruled_out == {}
+    roomy = drafted(with_limit(2), "r1", "q1", "w1")
+    assert advise_draft(roomy, "m1", BASELINES).advice.ruled_out == {}
+
+
+def test_a_kept_player_does_not_count_towards_a_limit() -> None:
+    context = with_limit(1, keepers=(Keeper(manager_id="m1", player_platform_id="r1"),))
+    engine = DraftEngine(context, player_pool=[make_player("r1", RB)])
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.advice.ruled_out == {}
+    assert result.advice.candidates == 11  # the kept back is not on the board
+    assert result.advice.open_slots == (RosterSlot.QB, RosterSlot.WR)
+
+
+def test_a_limit_the_team_is_already_over_is_not_enforced_here() -> None:
+    engine = drafted(with_limit(1), "r1", "q1", "w1", "r2")
+    # m1 has drafted two backs under a "limit" of one: the draft room allowed it.
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.advice.ruled_out == {}
+    assert any(option.position is RB for option in result.advice.options)
+
+
+# -------------------------------------------------------------- no advice to give
+
+
+def test_a_team_with_no_picks_left_gets_no_options() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1", "q2", "w2", "r2", "q3", "r3")
+    result = advise_draft(engine, "m1", BASELINES)
+    assert (result.pick_no, result.following_pick_no, result.on_the_clock) == (None, None, False)
+    assert result.advice.options == ()
+    assert result.advice.why_not_ahead == "the roster is full"
+
+
+def test_the_last_pick_is_valued_on_its_own() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1", "q2", "w2", "r2", "q3")
+    result = advise_draft(engine, "m1", BASELINES)
+    assert (result.pick_no, result.following_pick_no, result.on_the_clock) == (8, None, True)
+    assert result.advice.why_not_ahead == "this is the team's last pick"
+    assert result.advice.unfilled_slots == ()
+
+
+def test_drafts_that_cannot_be_advised_on_say_why() -> None:
+    auction = DraftEngine(make_context(draft_type=DraftType.AUCTION))
+    with pytest.raises(AdviceUnavailableError, match="auction"):
+        advise_draft(auction, "m1", BASELINES)
+    unordered = DraftEngine(context_for(slot_to_manager_id={}))
+    with pytest.raises(AdviceUnavailableError, match="draft order"):
+        advise_draft(unordered, "m1", BASELINES)
+    with pytest.raises(KeyError, match="no manager 'm9'"):
+        advise_draft(DraftEngine(context_for()), "m9", BASELINES)
+
+
+def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    sent = advise_draft(engine, "m1", BASELINES).model_dump(mode="json")
+    assert set(sent) == {
+        "draftId", "engineVersion", "managerId", "onTheClock", "pickNo", "followingPickNo",
+        "oddsEngineVersion", "replacement", "waiver", "rosterWithoutProjection",
+        "findingsWithoutAPlayer", "advice",
+    }  # fmt: skip
+    assert sent["replacement"] == {"QB": 250.0, "RB": 150.0, "WR": 140.0}
+    assert sent["advice"]["options"][0]["playerId"] == "sleeper:q2"

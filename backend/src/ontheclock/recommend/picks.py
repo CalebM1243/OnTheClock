@@ -1,0 +1,302 @@
+"""The options at a pick, ranked by what taking each one does for the team over this
+pick and the next.
+
+For every player the team could take:
+
+* **Team value**: what he adds to the team's strength (:mod:`ontheclock.recommend.team`).
+* **Next best**: if he is taken now, what the team can expect to add with its following
+  pick: each other player's team value on the roster as it would then be, weighted by
+  the chance he is still on the board at that pick and every better option is gone.
+* **Score** = team value + next best. The list is ordered by it.
+
+That is the whole wait-or-take comparison. A kicker who adds a little more than a
+backup running back today still ranks below him when the kicker will almost surely be
+there at the next turn and the running back will not: taking the back now and the
+kicker later adds up to more.
+
+The chances come from the pick predictions (``p_next`` and ``p_following`` of an
+availability report). "Every better option is gone" treats the players' chances as
+independent, which they are not quite: when one running back goes early another tends
+to last. It is the usual approximation, and it errs on the side of a little too much
+optimism about the next pick for every option alike.
+
+Without predictions there is no next-best term and the options are ranked by team
+value alone; the advice says so.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from pydantic import Field
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.models import DomainModel
+from ontheclock.recommend.team import Asset, Role, TeamModel
+
+MAX_CANDIDATES = 5_000
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A player the team could take, with the chances that he lasts."""
+
+    asset: Asset
+    p_here: float = 1.0
+    """Chance he is still on the board when this pick comes (1 when it is on the clock)."""
+    p_later: float | None = None
+    """Chance he is still there at the team's following pick if the team passes on him
+    now. ``None`` when nothing is known about it."""
+    value: float | None = None
+    """His value on the league's board, for showing beside the advice."""
+
+    def __post_init__(self) -> None:
+        for name in ("p_here", "p_later"):
+            chance = getattr(self, name)
+            if chance is not None and not 0 <= chance <= 1:  # (also refuses NaN)
+                raise ValueError(f"{name} of {self.asset.player_id} must be between 0 and 1")
+
+    @property
+    def stays(self) -> float | None:
+        """Chance he lasts to the following pick, given that he is there at this one."""
+        if self.p_later is None:
+            return None
+        if self.p_here <= 0:
+            return 0.0
+        return min(1.0, self.p_later / self.p_here)
+
+
+@dataclass(frozen=True)
+class AdviceSettings:
+    consider: int = 30
+    """How many options (the best by team value) get the look ahead."""
+    look_at: int = 40
+    """How many other players each look ahead weighs for the following pick."""
+    show: int = 60
+    """The most options returned."""
+
+    def __post_init__(self) -> None:
+        if min(self.consider, self.look_at, self.show) < 1:
+            raise ValueError("consider, look_at and show must be >= 1")
+        if max(self.consider, self.look_at) > 200:
+            raise ValueError("consider and look_at must be <= 200 (they multiply)")
+
+
+class Option(DomainModel):
+    player_id: str
+    name: str
+    position: Position | None
+    points: float
+    """Projected season points after the research findings."""
+    value: float | None
+    """Risk-adjusted value over replacement on the league's board."""
+    team_value: float
+    """What he adds to this team's strength."""
+    role: Role
+    """Whether he would start for this team or sit on its bench."""
+    slot: RosterSlot | None = None
+    """The starting slot he would take."""
+    depth: int | None = None
+    """On the bench: 1 for the first backup at his position."""
+    replaces: str | None = None
+    """The starter he would send to the bench, if any (a name)."""
+    p_here: float = Field(ge=0, le=1)
+    """Chance he is still on the board at this pick."""
+    stays: float | None = Field(default=None, ge=0, le=1)
+    """Chance he is still there at the team's following pick if it passes on him now."""
+    next_best: float | None = None
+    """Expected team value of the following pick if he is taken now. ``None`` when the
+    look ahead was not made for him (no following pick, no predictions, or too far
+    down the list)."""
+    score: float
+    """``team_value + next_best`` (team value alone without a look ahead)."""
+    behind_best: float | None
+    """How far his score is below the best option's (0 for the best). ``None`` for an
+    option listed after the ones that got the look ahead: its score lacks the next
+    pick, so the two cannot be compared."""
+    p_top: float | None = Field(default=None, ge=0, le=1)
+    """Chance he is the best option still on the board when the pick comes. ``None``
+    when the pick is on the clock (then the first option is simply the best)."""
+
+
+class Advice(DomainModel):
+    options: tuple[Option, ...]
+    """Best first."""
+    looked_ahead: bool
+    """True if the options were compared over this pick and the following one."""
+    why_not_ahead: str | None = None
+    """When ``looked_ahead`` is false: why."""
+    ruled_out: dict[Position, int] = Field(default_factory=dict)
+    """Players left out because the team may not take another of their position."""
+    open_slots: tuple[RosterSlot, ...] = ()
+    """The team's starting slots still waiting for a pick."""
+    unfilled_slots: tuple[RosterSlot, ...] = ()
+    """Starting slots the team has no pick left to fill."""
+    candidates: int = 0
+    """How many players were weighed (``options`` holds the best of them)."""
+
+
+def _expected_best(pairs: list[tuple[float, float]]) -> float:
+    """Expected worth of the best thing still there: ``pairs`` are (worth, chance it is
+    there), and something is only taken if worth more than nothing."""
+    pairs.sort(key=lambda pair: -pair[0])
+    expected = 0.0
+    all_better_gone = 1.0
+    for worth, chance in pairs:
+        if worth <= 0 or all_better_gone <= 1e-9:
+            break
+        expected += worth * chance * all_better_gone
+        all_better_gone *= 1.0 - chance
+    return expected
+
+
+def advise(
+    model: TeamModel,
+    mine: Sequence[Asset],
+    candidates: Sequence[Candidate],
+    *,
+    spots: int,
+    on_the_clock: bool = True,
+    later_pick: bool = True,
+    room: Mapping[Position, int] | None = None,
+    settings: AdviceSettings | None = None,
+) -> Advice:
+    """Rank ``candidates`` for a team that has ``mine`` and will end with ``spots``
+    players.
+
+    ``later_pick``: whether the team picks again after this pick. ``room``: for
+    positions with a limit, how many more the team may take (a position not listed has
+    no limit). ``on_the_clock``: whether the pick is being made now; if not, the
+    candidates' ``p_here`` say who is likely to be there when it comes.
+    """
+    settings = settings or AdviceSettings()
+    if len(candidates) > MAX_CANDIDATES:
+        raise ValueError(f"more than {MAX_CANDIDATES} candidates")
+    if spots < len(mine):
+        raise ValueError("the team already has more players than its roster holds")
+    held = {asset.player_id for asset in mine}
+    if len(held) != len(mine):
+        raise ValueError("a player is on the team twice")
+    seen: set[str] = set()
+    for candidate in candidates:
+        player_id = candidate.asset.player_id
+        if player_id in held or player_id in seen:
+            raise ValueError(f"{player_id} is listed twice or is already on the team")
+        seen.add(player_id)
+    room = dict(room or {})
+    if any(left < 0 for left in room.values()):
+        raise ValueError("room must be >= 0")
+    now = model.lineup(mine, spots)
+    if spots == len(mine):
+        return Advice(
+            options=(),
+            looked_ahead=False,
+            why_not_ahead="the roster is full",
+            open_slots=now.open_slots,
+            unfilled_slots=now.unfilled_slots,
+            candidates=len(candidates),
+        )
+
+    ruled_out: dict[Position, int] = {}
+    allowed: list[Candidate] = []
+    for candidate in candidates:
+        position = candidate.asset.position
+        if position is not None and room.get(position, 1) == 0:
+            ruled_out[position] = ruled_out.get(position, 0) + 1
+        else:
+            allowed.append(candidate)
+
+    names = {asset.player_id: asset.name for asset in mine}
+    mine = list(mine)
+    # What each adds today.
+    first: list[tuple[float, int]] = []
+    for n, candidate in enumerate(allowed):
+        first.append((model.strength([*mine, candidate.asset], spots) - now.strength, n))
+    first.sort(key=lambda pair: (-pair[0], pair[1]))
+    team_value = {n: worth for worth, n in first}
+
+    known = any(candidate.p_later is not None for candidate in allowed)
+    why_not: str | None = None
+    if not later_pick or spots - len(mine) < 2:
+        why_not = "this is the team's last pick"
+    elif not known:
+        why_not = "no pick predictions for this draft"
+    next_best: dict[int, float] = {}
+    if why_not is None:
+        pool = [n for _, n in first[: settings.look_at + 1]]
+        for _, n in first[: settings.consider]:
+            taken = allowed[n].asset
+            with_him = [*mine, taken]
+            base = model.strength(with_him, spots)
+            full = taken.position is not None and room.get(taken.position, 2) == 1
+            pairs: list[tuple[float, float]] = []
+            for m in pool:
+                other = allowed[m]
+                if m == n or (full and other.asset.position is taken.position):
+                    continue
+                stays = other.stays
+                chance = 1.0 if stays is None else stays  # no odds: nobody is after him
+                if chance <= 0:
+                    continue
+                worth = model.strength([*with_him, other.asset], spots) - base
+                pairs.append((worth, chance))
+            next_best[n] = _expected_best(pairs)
+
+    scored: list[tuple[float, int]] = []
+    for worth, n in first:
+        ahead = next_best.get(n)
+        scored.append((worth + (ahead or 0.0), n))
+    # Options that got the look ahead come first: their scores hold the next pick too.
+    scored.sort(key=lambda pair: (pair[1] not in next_best, -pair[0], pair[1]))
+    scored = scored[: settings.show]
+    best_score = scored[0][0] if scored else 0.0
+
+    options: list[Option] = []
+    better_all_gone = 1.0
+    for score, n in scored:
+        candidate = allowed[n]
+        asset = candidate.asset
+        after = model.lineup([*mine, asset], spots)
+        place = after.places[asset.player_id]
+        replaces: str | None = None
+        if place.role is Role.STARTER:
+            for player_id, was in now.places.items():
+                if was.role is Role.STARTER and after.places[player_id].role is Role.BENCH:
+                    replaces = names[player_id] or player_id
+                    break
+        p_top: float | None = None
+        if not on_the_clock:
+            p_top = max(0.0, min(1.0, candidate.p_here * better_all_gone))
+            better_all_gone *= 1.0 - candidate.p_here
+        options.append(
+            Option(
+                player_id=asset.player_id,
+                name=asset.name,
+                position=asset.position,
+                points=asset.points,
+                value=candidate.value,
+                team_value=team_value[n],
+                role=place.role,
+                slot=place.slot,
+                depth=place.depth,
+                replaces=replaces,
+                p_here=candidate.p_here,
+                stays=candidate.stays,
+                next_best=next_best.get(n),
+                score=score,
+                behind_best=(
+                    max(0.0, best_score - score) if n in next_best or not next_best else None
+                ),
+                p_top=p_top,
+            )
+        )
+    return Advice(
+        options=tuple(options),
+        looked_ahead=why_not is None,
+        why_not_ahead=why_not,
+        ruled_out=dict(sorted(ruled_out.items())),
+        open_slots=now.open_slots,
+        unfilled_slots=now.unfilled_slots,
+        candidates=len(candidates),
+    )

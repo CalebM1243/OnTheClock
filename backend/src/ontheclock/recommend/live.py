@@ -1,0 +1,179 @@
+"""Advice for one team in a draft the engine is following.
+
+This is where the pieces meet: the engine says who is on which team and what is still
+open, the baselines and findings say what the players are worth, and an availability
+report (if the draft can be predicted) says who will last.
+
+Nothing here fetches or stores anything. The caller brings the baselines (projected
+season points per player, in this league's scoring, keyed by our player key such as
+``sleeper:4046``) and the findings.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable, Sequence
+
+from pydantic import Field
+
+from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.models import DomainModel
+from ontheclock.engine import DraftEngine
+from ontheclock.prediction.live import AvailabilityReport
+from ontheclock.recommend.picks import Advice, AdviceSettings, Candidate, advise
+from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
+from ontheclock.valuation.combine import CombineSettings
+from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.replacement import Demand, replacement_levels
+from ontheclock.valuation.value import Adjusted, Baseline, adjust
+
+
+class AdviceUnavailableError(Exception):
+    """This draft can't be advised on (yet): the message says why."""
+
+
+class DraftAdvice(DomainModel):
+    draft_id: str
+    engine_version: int
+    manager_id: str
+    on_the_clock: bool
+    pick_no: int | None
+    """The pick the advice is for: the team's next one. ``None`` if it has none left."""
+    following_pick_no: int | None
+    odds_engine_version: int | None
+    """The state of the draft the pick predictions were made for (``None``: none were
+    given). When it is behind ``engine_version`` the chances are a pick or two old."""
+    replacement: dict[Position, float]
+    """Replacement-level points per position on the board as it stands."""
+    waiver: dict[Position, float]
+    roster_without_projection: tuple[str, ...] = ()
+    """Players on the team with no baseline here (names). They are counted at their
+    position's replacement level, which is a guess."""
+    findings_without_a_player: int = 0
+    advice: Advice = Field(default_factory=lambda: Advice(options=(), looked_ahead=False))
+
+
+def _asset(player_id: str, one: Adjusted, position: Position | None = None) -> Asset:
+    return Asset(
+        player_id=player_id,
+        name=one.baseline.name,
+        position=position or one.baseline.position,
+        points=one.points,
+        spread=one.spread_points,
+        upside=one.upside_points,
+    )
+
+
+def advise_draft(
+    engine: DraftEngine,
+    manager_id: str,
+    baselines: Sequence[Baseline],
+    findings: Iterable[Finding] = (),
+    report: AvailabilityReport | None = None,
+    *,
+    combining: CombineSettings | None = None,
+    team: TeamSettings | None = None,
+    settings: AdviceSettings | None = None,
+) -> DraftAdvice:
+    """Advice for ``manager_id`` at their next pick.
+
+    Raises ``KeyError`` for a manager who is not in the draft and
+    :class:`AdviceUnavailableError` for a draft with no pick order.
+    """
+    context = engine.context
+    if context.settings.draft_type is DraftType.AUCTION:
+        raise AdviceUnavailableError("auction drafts are not advised on yet")
+    if not engine.has_pick_order:
+        raise AdviceUnavailableError("the draft order has not been set")
+    snapshot = engine.snapshot()
+    states = {state.manager_id: state for state in snapshot.teams}
+    if manager_id not in states:
+        raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
+    if report is not None and (
+        report.manager_id != manager_id or report.draft_id != context.draft_id
+    ):
+        raise ValueError("the availability report is for another team or draft")
+    me = states[manager_id]
+    my_picks = [pick.pick_no for pick in engine.remaining_picks() if pick.manager_id == manager_id]
+    current = snapshot.on_the_clock
+    on_the_clock = current is not None and current.manager_id == manager_id
+    team = team or TeamSettings()
+
+    everyone, stray = adjust(baselines, findings, combining)
+    taken = engine.taken_player_keys()
+    available = {key: one for key, one in everyone.items() if key not in taken}
+    demand = Demand.from_open_slots((state.open_slots for state in snapshot.teams), context.roster)
+    levels = replacement_levels(
+        ((one.baseline.position, one.points) for one in available.values()), demand
+    )
+    model = TeamModel(context.roster, levels, team)
+
+    mine: list[Asset] = []
+    unknown: list[str] = []
+    drafted: Counter[Position] = Counter()
+    for entry in me.entries:
+        player = entry.player
+        if player.position is not None and not entry.is_keeper:
+            drafted[player.position] += 1
+        known = everyone.get(player.player_key)
+        if known is not None:
+            mine.append(_asset(player.player_key, known, player.position))
+        else:
+            unknown.append(player.name or player.player_key)
+            mine.append(
+                Asset(
+                    player_id=player.player_key,
+                    name=player.name,
+                    position=player.position,
+                    points=levels.of(player.position),
+                )
+            )
+    # A limit this team is already over is evidently not enforced in this draft.
+    room = {
+        position: limit - drafted[position]
+        for position, limit in context.roster.position_limits.items()
+        if limit - drafted[position] >= 0
+    }
+
+    odds = {}
+    if report is not None:
+        odds = {f"{context.platform.value}:{one.player_id}": one for one in report.players}
+    candidates: list[Candidate] = []
+    for key, one in available.items():
+        asset = _asset(key, one)
+        chance = odds.get(key)
+        over = asset.points - levels.of(asset.position)
+        candidates.append(
+            Candidate(
+                asset=asset,
+                p_here=1.0 if chance is None or on_the_clock else chance.p_next,
+                p_later=None if chance is None else chance.p_following,
+                value=over
+                - team.risk_aversion * asset.spread
+                + team.upside_appetite * asset.upside,
+            )
+        )
+    advice = advise(
+        model,
+        mine,
+        candidates,
+        spots=len(mine) + len(my_picks),
+        on_the_clock=on_the_clock,
+        later_pick=len(my_picks) >= 2,
+        room=room,
+        settings=settings,
+    )
+    return DraftAdvice(
+        draft_id=context.draft_id,
+        engine_version=engine.version,
+        manager_id=manager_id,
+        on_the_clock=on_the_clock,
+        pick_no=my_picks[0] if my_picks else None,
+        following_pick_no=my_picks[1] if len(my_picks) > 1 else None,
+        odds_engine_version=None if report is None else report.engine_version,
+        replacement=dict(levels.points),
+        waiver=dict(levels.waiver),
+        roster_without_projection=tuple(unknown),
+        findings_without_a_player=stray,
+        advice=advice,
+    )

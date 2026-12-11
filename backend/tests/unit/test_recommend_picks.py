@@ -1,0 +1,327 @@
+"""Ranking the options at a pick, worked by hand.
+
+The league in most of these tests starts one RB and one kicker and has one bench spot.
+Replacement levels: RB 100, K 120. Waiver levels: RB 70, K 118. The team has a
+150-point running back; on the board are a 130-point kicker (10 over replacement as a
+starter) and a 120-point running back (a backup: 50 over the waiver level, needed
+with chance 1 - exp(-0.15)).
+"""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.models import RosterRequirements
+from ontheclock.recommend.picks import (
+    MAX_CANDIDATES,
+    Advice,
+    AdviceSettings,
+    Candidate,
+    _expected_best,
+    advise,
+)
+from ontheclock.recommend.team import Asset, Role, TeamModel
+from ontheclock.valuation.replacement import ReplacementLevels
+
+QB, RB, K = Position.QB, Position.RB, Position.K
+LINEUP = RosterRequirements.from_slot_list([RosterSlot.RB, RosterSlot.K, RosterSlot.BENCH])
+LEVELS = ReplacementLevels(points={RB: 100.0, K: 120.0}, starters={}, waiver={RB: 70.0, K: 118.0})
+BACKUP = 1 - math.exp(-0.15)
+AS_BACKUP = BACKUP * 50.0  # what the 120-point back adds from the bench
+
+
+def asset(player_id: str, position: Position | None, points: float) -> Asset:
+    return Asset(player_id, player_id.upper(), position, points)
+
+
+MINE = [asset("rb1", RB, 150.0)]
+KICKER = asset("k1", K, 130.0)
+BACK = asset("rb2", RB, 120.0)
+
+
+@pytest.fixture
+def model() -> TeamModel:
+    return TeamModel(LINEUP, LEVELS)
+
+
+def by_id(advice: Advice) -> dict[str, float]:
+    return {option.player_id: option.score for option in advice.options}
+
+
+# ------------------------------------------------------------------- the pieces
+
+
+def test_the_expected_best_of_what_may_be_left() -> None:
+    assert _expected_best([]) == 0.0
+    assert _expected_best([(10.0, 1.0), (8.0, 1.0)]) == 10.0
+    # The second counts only when the first is gone.
+    assert _expected_best([(8.0, 0.5), (10.0, 0.5)]) == pytest.approx(10 * 0.5 + 8 * 0.5 * 0.5)
+    # Nothing is taken that adds nothing, and nothing after a sure thing matters.
+    assert _expected_best([(10.0, 0.5), (-3.0, 1.0)]) == 5.0
+    assert _expected_best([(10.0, 1.0), (9.0, 1.0), (8.0, 0.3)]) == 10.0
+
+
+def test_how_likely_a_player_is_to_last_given_that_he_is_there_now() -> None:
+    assert Candidate(KICKER).stays is None
+    assert Candidate(KICKER, 1.0, 0.4).stays == 0.4
+    assert Candidate(KICKER, 0.8, 0.4).stays == 0.5
+    assert Candidate(KICKER, 0.3, 0.4).stays == 1.0  # (rounding in the odds)
+    assert Candidate(KICKER, 0.0, 0.0).stays == 0.0
+
+
+# ---------------------------------------------------------------- today's value
+
+
+def test_without_predictions_the_options_are_ranked_by_what_they_add_today(
+    model: TeamModel,
+) -> None:
+    advice = advise(model, MINE, [Candidate(BACK, value=20.0), Candidate(KICKER)], spots=3)
+    first, second = advice.options
+    assert (first.player_id, first.team_value, first.score) == ("k1", 10.0, 10.0)
+    assert (first.role, first.slot, first.depth) == (Role.STARTER, RosterSlot.K, None)
+    assert (first.next_best, first.behind_best, first.p_top) == (None, 0.0, None)
+    assert second.player_id == "rb2"
+    assert second.team_value == pytest.approx(AS_BACKUP)
+    assert (second.role, second.slot, second.depth) == (Role.BENCH, None, 1)
+    assert second.behind_best == pytest.approx(10.0 - AS_BACKUP)
+    assert (second.value, second.points, second.name) == (20.0, 120.0, "RB2")
+    assert (advice.looked_ahead, advice.why_not_ahead) == (
+        False,
+        "no pick predictions for this draft",
+    )
+    assert (advice.open_slots, advice.unfilled_slots, advice.candidates) == (
+        (RosterSlot.K,),
+        (),
+        2,
+    )
+
+
+def test_a_better_player_names_the_starter_he_would_replace(model: TeamModel) -> None:
+    advice = advise(model, MINE, [Candidate(asset("rb0", RB, 180.0))], spots=3)
+    (option,) = advice.options
+    assert (option.role, option.slot, option.replaces) == (Role.STARTER, RosterSlot.RB, "RB1")
+    # 30 more in the slot, and the old starter becomes the backup.
+    assert option.team_value == pytest.approx(30.0 + BACKUP * 80.0)
+    nameless = [Asset("rb1", "", RB, 150.0)]
+    (option,) = advise(model, nameless, [Candidate(asset("rb0", RB, 180.0))], spots=3).options
+    assert option.replaces == "rb1"
+
+
+# ------------------------------------------------------------------ wait or take
+
+
+def test_a_player_who_will_last_can_wait_for_one_who_will_not(model: TeamModel) -> None:
+    # The kicker adds more today, but he will almost surely be there next time, and the
+    # running back will not.
+    candidates = [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.2)]
+    advice = advise(model, MINE, candidates, spots=3)
+    assert (advice.looked_ahead, advice.why_not_ahead) == (True, None)
+    first, second = advice.options
+    assert first.player_id == "rb2"
+    assert first.next_best == pytest.approx(10.0 * 0.95)  # the kicker, next time
+    assert first.score == pytest.approx(AS_BACKUP + 9.5)
+    assert second.player_id == "k1"
+    assert second.next_best == pytest.approx(AS_BACKUP * 0.2)
+    assert second.score == pytest.approx(10.0 + AS_BACKUP * 0.2)
+    assert second.behind_best == pytest.approx(first.score - second.score)
+    assert (first.stays, second.stays) == (0.2, 0.95)
+    # If the back is just as sure to last, today's value decides again.
+    calm = advise(model, MINE, [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.95)], spots=3)
+    assert [option.player_id for option in calm.options] == ["k1", "rb2"]
+
+
+def test_the_next_pick_counts_the_best_of_several_that_may_be_left(model: TeamModel) -> None:
+    second_kicker = asset("k2", K, 125.0)
+    candidates = [
+        Candidate(KICKER, 1.0, 0.95),
+        Candidate(BACK, 1.0, 0.2),
+        Candidate(second_kicker, 1.0, 0.9),
+    ]
+    scores = by_id(advise(model, MINE, candidates, spots=3))
+    # Back now: the first kicker if he is there (10), else the second (5).
+    assert scores["rb2"] == pytest.approx(AS_BACKUP + 10 * 0.95 + 5 * 0.9 * 0.05)
+    # First kicker now: the back from the bench if he lasts, else the other kicker as
+    # a spare (7 over the waiver level, needed with the same small chance).
+    spare = BACKUP * 7.0
+    assert scores["k1"] == pytest.approx(10.0 + AS_BACKUP * 0.2 + spare * 0.9 * 0.8)
+
+
+def test_a_player_with_no_odds_is_taken_to_last_and_one_sure_to_go_is_not_counted(
+    model: TeamModel,
+) -> None:
+    unknown = asset("rb9", RB, 110.0)  # deep: the predictions do not know him
+    gone = asset("rb3", RB, 119.0)
+    candidates = [
+        Candidate(KICKER, 1.0, 0.5),
+        Candidate(unknown),
+        Candidate(gone, 1.0, 0.0),
+    ]
+    scores = by_id(advise(model, MINE, candidates, spots=3))
+    # Kicker now: next time the deep back is there for sure (40 over the waiver level).
+    assert scores["k1"] == pytest.approx(10.0 + BACKUP * 40.0)
+    # Deep back now: the kicker half the time; the other back is gone.
+    assert scores["rb9"] == pytest.approx(BACKUP * 40.0 + 5.0)
+
+
+def test_the_last_pick_is_valued_on_its_own_and_counts_what_is_left_unfilled(
+    model: TeamModel,
+) -> None:
+    candidates = [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.2)]
+    advice = advise(model, MINE, candidates, spots=2)
+    assert (advice.looked_ahead, advice.why_not_ahead) == (False, "this is the team's last pick")
+    first, second = advice.options
+    assert (first.player_id, first.team_value) == ("k1", 10.0)
+    # The back leaves the kicker slot to the waiver wire: 2 points less than a pick.
+    assert second.team_value == pytest.approx(AS_BACKUP - 2.0)
+    assert (first.next_best, second.next_best) == (None, None)
+    # The same when the caller says there is no later pick (a traded-away round).
+    told = advise(model, MINE, candidates, spots=3, later_pick=False)
+    assert told.why_not_ahead == "this is the team's last pick"
+
+
+def test_a_full_roster_gets_no_options(model: TeamModel) -> None:
+    team = [*MINE, KICKER, BACK]
+    advice = advise(model, team, [Candidate(asset("rb5", RB, 90.0))], spots=3)
+    assert advice.options == ()
+    assert (advice.looked_ahead, advice.why_not_ahead) == (False, "the roster is full")
+    assert advice.candidates == 1
+
+
+# --------------------------------------------------------------- before the turn
+
+
+def test_before_the_turn_each_option_gets_its_chance_of_being_the_best_left(
+    model: TeamModel,
+) -> None:
+    candidates = [Candidate(KICKER, 0.9, 0.6), Candidate(BACK, 0.5, 0.1)]
+    advice = advise(model, MINE, candidates, spots=3, on_the_clock=False)
+    first, second = advice.options
+    assert (first.player_id, second.player_id) == ("rb2", "k1")
+    assert (first.p_here, second.p_here) == (0.5, 0.9)
+    assert first.stays == pytest.approx(0.2)
+    assert second.stays == pytest.approx(2 / 3)
+    assert first.score == pytest.approx(AS_BACKUP + 10.0 * 2 / 3)
+    assert second.score == pytest.approx(10.0 + AS_BACKUP * 0.2)
+    # The back is the pick if he is there; the kicker if he is there and the back is not.
+    assert first.p_top == 0.5
+    assert second.p_top == pytest.approx(0.9 * 0.5)
+
+
+# ------------------------------------------------------------------------ limits
+
+TWO_QB = RosterRequirements.from_slot_list(
+    [RosterSlot.QB, RosterSlot.RB, RosterSlot.BENCH, RosterSlot.BENCH]
+)
+QB_LEVELS = ReplacementLevels(
+    points={QB: 250.0, RB: 100.0}, starters={}, waiver={QB: 200.0, RB: 70.0}
+)
+
+
+def test_a_position_the_team_may_take_no_more_of_is_left_out() -> None:
+    model = TeamModel(TWO_QB, QB_LEVELS)
+    mine = [asset("qb1", QB, 300.0)]
+    passers = [Candidate(asset(f"qb{n}", QB, 290.0 - n)) for n in (2, 3)]
+    others = [Candidate(asset("rb1", RB, 150.0)), Candidate(asset("x", None, 10.0))]
+    advice = advise(model, mine, [*passers, *others], spots=4, room={QB: 0})
+    assert [option.player_id for option in advice.options] == ["rb1", "x"]
+    assert advice.ruled_out == {QB: 2}
+    assert advice.candidates == 4
+    # With room, they are options again.
+    free = advise(model, mine, [*passers, *others], spots=4, room={QB: 1})
+    assert {option.player_id for option in free.options} == {"qb2", "qb3", "rb1", "x"}
+    assert free.ruled_out == {}
+
+
+def test_taking_the_last_one_allowed_rules_the_position_out_for_the_next_pick() -> None:
+    model = TeamModel(TWO_QB, QB_LEVELS)
+    mine = [asset("qb1", QB, 300.0)]
+    candidates = [
+        Candidate(asset("rba", RB, 150.0), 1.0, 1.0),
+        Candidate(asset("rbb", RB, 140.0), 1.0, 1.0),
+        Candidate(asset("qb2", QB, 260.0), 1.0, 1.0),
+    ]
+    spare_back = BACKUP * (140.0 - 70.0)
+    spare_passer = BACKUP * (260.0 - 200.0)
+    assert spare_back > spare_passer
+    free = advise(model, mine, candidates, spots=4)
+    assert free.options[0].player_id == "rba"
+    assert free.options[0].next_best == pytest.approx(spare_back)
+    limited = advise(model, mine, candidates, spots=4, room={RB: 1})
+    assert limited.options[0].player_id == "rba"
+    assert limited.options[0].next_best == pytest.approx(spare_passer)
+    assert limited.ruled_out == {}  # today both backs can still be taken
+
+
+# ---------------------------------------------------------------------- settings
+
+
+def test_only_the_best_few_get_the_look_ahead_and_the_rest_are_listed_after(
+    model: TeamModel,
+) -> None:
+    candidates = [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.2)]
+    advice = advise(model, MINE, candidates, spots=3, settings=AdviceSettings(consider=1))
+    first, second = advice.options
+    # The kicker adds most today, so he is the one looked ahead for.
+    assert (first.player_id, second.player_id) == ("k1", "rb2")
+    assert first.behind_best == 0.0
+    assert (second.next_best, second.behind_best) == (None, None)
+    assert second.score == pytest.approx(AS_BACKUP)
+    narrow = advise(model, MINE, candidates, spots=3, settings=AdviceSettings(look_at=1))
+    # Each look ahead weighs one other player; here there is only one other anyway.
+    assert by_id(narrow) == by_id(advise(model, MINE, candidates, spots=3))
+    short = advise(model, MINE, candidates, spots=3, settings=AdviceSettings(show=1))
+    assert [option.player_id for option in short.options] == ["rb2"]
+    assert short.candidates == 2
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"consider": 0}, {"look_at": 0}, {"show": 0}, {"consider": 201}, {"look_at": 500}],
+)
+def test_advice_settings_are_checked(settings: dict[str, int]) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        AdviceSettings(**settings)
+
+
+# --------------------------------------------------------------------- bad input
+
+
+def test_bad_input_is_refused(model: TeamModel) -> None:
+    with pytest.raises(ValueError, match="more players than its roster holds"):
+        advise(model, [*MINE, KICKER], [], spots=1)
+    with pytest.raises(ValueError, match="on the team twice"):
+        advise(model, [*MINE, *MINE], [], spots=3)
+    with pytest.raises(ValueError, match="k1 is listed twice"):
+        advise(model, MINE, [Candidate(KICKER), Candidate(KICKER)], spots=3)
+    with pytest.raises(ValueError, match="rb1 is listed twice or is already on the team"):
+        advise(model, MINE, [Candidate(MINE[0])], spots=3)
+    with pytest.raises(ValueError, match="room must be"):
+        advise(model, MINE, [Candidate(KICKER)], spots=3, room={RB: -1})
+    crowd = [Candidate(asset(f"p{n}", RB, 1.0)) for n in range(MAX_CANDIDATES + 1)]
+    with pytest.raises(ValueError, match="more than"):
+        advise(model, MINE, crowd, spots=3)
+
+
+@pytest.mark.parametrize(
+    "chances", [(1.5, None), (-0.1, None), (float("nan"), None), (1.0, 1.2), (1.0, float("nan"))]
+)
+def test_a_chance_outside_zero_to_one_is_refused(chances: tuple[float, float | None]) -> None:
+    with pytest.raises(ValueError, match="of k1 must be between 0 and 1"):
+        Candidate(KICKER, *chances)
+
+
+def test_advice_reads_in_camel_case_for_the_clients(model: TeamModel) -> None:
+    candidates = [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.2)]
+    sent = advise(model, MINE, candidates, spots=3).model_dump(mode="json")
+    assert set(sent) == {
+        "options", "lookedAhead", "whyNotAhead", "ruledOut", "openSlots", "unfilledSlots",
+        "candidates",
+    }  # fmt: skip
+    option = sent["options"][0]
+    assert (option["playerId"], option["role"], option["slot"]) == ("rb2", "bench", None)
+    assert option["teamValue"] == pytest.approx(AS_BACKUP)
+    assert option["nextBest"] == pytest.approx(9.5)
+    assert sent["openSlots"] == ["K"]

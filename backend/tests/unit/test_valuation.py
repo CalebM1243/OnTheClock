@@ -21,13 +21,20 @@ from ontheclock.valuation.combine import (
     newest_per_criterion,
 )
 from ontheclock.valuation.findings import Criterion, Finding
-from ontheclock.valuation.replacement import MAX_SLOTS, Demand, replacement_levels
+from ontheclock.valuation.replacement import (
+    MAX_SLOTS,
+    Demand,
+    ReplacementLevels,
+    bench_shares,
+    replacement_levels,
+)
 from ontheclock.valuation.value import (
     MAX_PLAYERS,
     MAX_POINTS,
     Baseline,
     PlayerValue,
     ValueSettings,
+    adjust,
     value_board,
 )
 
@@ -298,6 +305,89 @@ def test_a_demand_that_makes_no_sense_is_refused() -> None:
         Demand({RosterSlot.QB: -1})
     with pytest.raises(ValueError, match="more than"):
         Demand({RosterSlot.RB: MAX_SLOTS + 1})
+    with pytest.raises(ValueError, match="more than"):
+        Demand({RosterSlot.RB: 1}, bench=MAX_SLOTS)
+    with pytest.raises(ValueError, match="negative bench"):
+        Demand({}, bench=-1)
+    for share in (-0.1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="bench share"):
+            Demand({}, bench=1, bench_shares={QB: share})
+
+
+def test_bench_spots_split_between_positions_the_way_the_lineup_uses_them() -> None:
+    # QB 1, RB 2 + a third of the flex, WR the same, TE 1 + a third: 7 slots in all.
+    shares = bench_shares(LINEUP)
+    assert shares == pytest.approx({QB: 1 / 7, RB: 1 / 3, WR: 1 / 3, TE: 4 / 21})
+    assert list(shares) == [QB, RB, WR, TE]
+    assert sum(shares.values()) == pytest.approx(1.0)
+    # Kickers and defenses start but are not kept on a bench.
+    kicking = RosterRequirements.from_slot_list(
+        [RosterSlot.QB, RosterSlot.K, RosterSlot.DEF, RosterSlot.SUPER_FLEX, RosterSlot.BENCH]
+    )
+    assert bench_shares(kicking) == pytest.approx({QB: 5 / 8, RB: 1 / 8, WR: 1 / 8, TE: 1 / 8})
+    only_kickers = RosterRequirements.from_slot_list([RosterSlot.K, RosterSlot.BENCH])
+    assert bench_shares(only_kickers) == {}
+
+
+def test_demand_counts_open_bench_spots_as_one_number() -> None:
+    before = Demand.before_the_draft(LINEUP, teams=10)
+    assert before.bench == 10 * LINEUP.count(RosterSlot.BENCH)
+    assert before.bench_shares == bench_shares(LINEUP)
+    during = Demand.from_open_slots(
+        [{RosterSlot.QB: 1, RosterSlot.BENCH: 5}, {RosterSlot.BENCH: 2, RosterSlot.RB: 0}, {}],
+        LINEUP,
+    )
+    assert (during.slots, during.bench) == ({RosterSlot.QB: 1}, 7)
+    assert during.bench_shares == bench_shares(LINEUP)
+    # Without the lineup nothing is known about how benches fill, so they do not count.
+    bare = Demand.from_open_slots([{RosterSlot.QB: 1, RosterSlot.BENCH: 5}])
+    assert (bare.bench, bare.bench_shares) == (0, {})
+
+
+def test_bench_spots_are_handed_out_whole_and_all_of_them() -> None:
+    def split(
+        bench: int, shares: dict[Position, float], among: list[Position]
+    ) -> dict[Position, int]:
+        return Demand({}, bench=bench, bench_shares=shares).bench_by_position(among)
+
+    even = {QB: 1 / 3, RB: 1 / 3, WR: 1 / 3}
+    assert split(10, {QB: 0.2, RB: 0.4, WR: 0.4}, [QB, RB, WR]) == {QB: 2, RB: 4, WR: 4}
+    assert split(3, even, [QB, RB, WR]) == {QB: 1, RB: 1, WR: 1}
+    # The odd spots go to the largest remainders; between equals, in position order.
+    assert split(2, even, [WR, RB, QB]) == {QB: 1, RB: 1, WR: 0}
+    assert split(5, {QB: 0.5, RB: 0.3, WR: 0.2}, [QB, RB, WR]) == {QB: 3, RB: 1, WR: 1}
+    # Only positions that still have players share the spots.
+    assert split(5, {QB: 0.5, RB: 0.3, WR: 0.2}, [RB, WR]) == {RB: 3, WR: 2}
+    assert split(5, {QB: 1.0}, [RB]) == {}
+    assert split(0, even, [QB, RB, WR]) == {}
+    assert split(4, {}, [QB]) == {}
+    for bench in range(40):
+        assert sum(split(bench, bench_shares(LINEUP), [QB, RB, WR, TE]).values()) == bench
+
+
+def test_the_waiver_level_is_the_best_player_nobody_would_roster() -> None:
+    pool = [(QB, points) for points in (300.0, 280.0, 250.0, 240.0, 200.0)]
+    pool += [(K, 140.0), (K, 130.0)]
+    demand = Demand({RosterSlot.QB: 2, RosterSlot.K: 1}, bench=2, bench_shares={QB: 1.0})
+    levels = replacement_levels(pool, demand)
+    assert levels.points == {QB: 250.0, K: 130.0}
+    assert (levels.starters, levels.benched) == ({QB: 2, K: 1}, {QB: 2, K: 0})
+    # Two passers start and two more sit on benches; the fifth is free to anyone.
+    assert levels.waiver == {QB: 200.0, K: 130.0}
+    assert (levels.waiver_of(QB), levels.waiver_of(K), levels.waiver_of(None)) == (
+        200.0, 130.0, 0.0
+    )  # fmt: skip
+    assert levels.waiver_of(RB) == 0.0  # nobody plays there
+    # More bench spots than players: the last one is the level.
+    deep = replacement_levels(pool, Demand({RosterSlot.QB: 2}, bench=50, bench_shares={QB: 1.0}))
+    assert deep.waiver[QB] == 200.0
+    # No bench in the demand: the two levels are the same.
+    flat = replacement_levels(pool, Demand({RosterSlot.QB: 2}))
+    assert flat.waiver == flat.points
+    assert flat.benched == {QB: 0, K: 0}
+    # Levels built by hand without a waiver level fall back to the replacement level.
+    by_hand = ReplacementLevels(points={QB: 250.0}, starters={})
+    assert by_hand.waiver_of(QB) == 250.0
 
 
 def test_replacement_is_the_best_player_who_would_not_start() -> None:
@@ -537,6 +627,31 @@ def test_bad_inputs_to_the_board_are_refused() -> None:
     too_many = [baseline(f"p{n}", RB, 1.0) for n in range(MAX_PLAYERS + 1)]
     with pytest.raises(ValueError, match="more than"):
         value_board(too_many, [], Demand({}))
+
+
+def test_players_are_adjusted_whether_or_not_they_are_still_on_the_board() -> None:
+    baselines = [baseline("a", RB, 200.0), baseline("b", RB, 100.0)]
+    findings = [
+        finding("usage_role", "a", points_pct=0.1, spread_pct=0.2, upside_pct=0.5),
+        finding("usage_role", "nobody", points_pct=0.1),
+    ]
+    everyone, stray = adjust(baselines, findings)
+    assert stray == 1
+    assert list(everyone) == ["a", "b"]
+    moved = everyone["a"]
+    assert moved.points == pytest.approx(220.0)
+    assert moved.spread_points == pytest.approx(44.0)
+    assert moved.upside_points == pytest.approx(110.0)
+    assert (everyone["b"].points, everyone["b"].spread_points) == (100.0, 0.0)
+    # The board for the players left uses the same numbers and carries the waiver level.
+    demand = Demand({RosterSlot.RB: 1}, bench=1, bench_shares={RB: 1.0})
+    board = value_board(
+        [*baselines, baseline("c", RB, 50.0)], findings, demand, available={"b", "c"}
+    )
+    assert [player.player_id for player in board.players] == ["b", "c"]
+    assert (board.replacement, board.waiver) == ({RB: 50.0}, {RB: 50.0})
+    whole = value_board([*baselines, baseline("c", RB, 50.0)], findings, demand)
+    assert (whole.replacement, whole.waiver) == ({RB: 100.0}, {RB: 50.0})
 
 
 def test_a_value_reads_in_camel_case_for_the_clients() -> None:

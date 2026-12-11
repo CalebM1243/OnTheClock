@@ -428,6 +428,8 @@ src/ontheclock/
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   valuation/         what a player is worth: research findings + baseline -> value over replacement
                      (arithmetic only; no research runs yet)
+  recommend/         who to take: what each player adds to one team, now or at its next pick
+                     (arithmetic only; not served yet)
   api/               FastAPI routes; security.py: API token and per-client request limit;
                      channel.py: the websocket that pushes a draft's board and predictions
   privacy.py         the exclusion list: accounts that asked not to be profiled
