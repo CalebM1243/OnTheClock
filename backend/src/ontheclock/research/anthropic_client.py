@@ -62,6 +62,8 @@ DEFAULT_EFFORT: Mapping[StepKind, Effort] = MappingProxyType(
         StepKind.TEAM: "low",
         StepKind.JUDGE: "low",
         StepKind.ESCALATE: "medium",
+        StepKind.REVIEW: "low",
+        StepKind.REVISE: "low",
     }
 )
 """How hard each kind of call thinks. Thinking is billed as output, and the plan's

@@ -131,6 +131,30 @@ def test_the_command_compares_two_folders_and_calls_nothing(
     assert whole["differences"][0]["measure"] == "points_pct"
 
 
+def test_the_command_counts_the_files_it_could_not_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first, second = ResearchStore(tmp_path / "a"), ResearchStore(tmp_path / "b")
+    keep_findings(first, finding(1, -0.03), finding(2, 0.02))
+    keep_findings(second, finding(1, 0.06), finding(2, 0.02))
+    assert cli.main(command(tmp_path / "a", tmp_path / "b")) == 0
+    assert "could not be read" not in capsys.readouterr().out
+    files = sorted((tmp_path / "a" / SEASON / "findings").rglob("*.json"))
+    assert len(files) == 2
+    files[0].write_text("{not json", encoding="utf-8")
+    files[1].write_text(json.dumps({"finding": "of another shape"}), encoding="utf-8")
+    assert first.unreadable_findings(SEASON) == 2
+    assert second.unreadable_findings(SEASON) == 0
+    assert cli.main(command(tmp_path / "a", tmp_path / "b")) == 0
+    out = capsys.readouterr().out
+    assert "only in the first: 0; only in the second: 2" in out
+    assert (
+        "files that could not be read and were left out: 2 in the first folder, 0 in the second"
+    ) in out
+    assert cli.main(command(tmp_path / "a", tmp_path / "b", "--json")) == 0
+    assert json.loads(capsys.readouterr().out)["unreadable"] == [2, 0]
+
+
 @pytest.mark.parametrize("missing", ["a", "b"])
 def test_a_folder_that_is_not_there_is_said_plainly(tmp_path: Path, missing: str) -> None:
     for name in {"a", "b"} - {missing}:

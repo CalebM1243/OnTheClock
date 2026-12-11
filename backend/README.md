@@ -340,8 +340,14 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   would do. It makes no calls, spends nothing and writes nothing.
 - The expected cost uses list prices read on the date it prints and token counts per
   call **measured on one small paid run (3 players)**. For 150 players it comes to
-  about $36, most of it gathering. It may be nearer $24: see "about $36 expected" in
-  `docs/ARCHITECTURE.md` for the one billing fact that is not settled.
+  about $40, and the line under it says what the provider is likely to bill, about
+  $31. The first figure counts a call that searches at the dearest rate it could be
+  billed, and it is the one the cap is held to, so set `--cap` against it; the bill
+  comes in lower ("Two figures, and why" in `docs/ARCHITECTURE.md`).
+- Every finding about a player is checked against its notes by the cheapest model,
+  and a finding the checker objects to is given again once. The plan lists both
+  (`review`, `revise`); the run's summary says how many were checked, objected to
+  and given again.
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.

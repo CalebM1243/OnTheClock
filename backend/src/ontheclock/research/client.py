@@ -40,7 +40,7 @@ from pydantic import ValidationError
 
 from ontheclock.research.costs import Usage
 from ontheclock.research.plan import CriterionSpec, ResearchPlayer, StepKind
-from ontheclock.research.store import SourcePack, is_link
+from ontheclock.research.store import MAX_OBJECTIONS, SourcePack, is_link
 from ontheclock.valuation.findings import Finding
 
 _FROM_THE_STEP = frozenset({"player_id", "criterion", "as_of"})
@@ -154,6 +154,20 @@ class PromptBook(Protocol):
         today: date,
     ) -> Prompt: ...
 
+    def review(
+        self, player: ResearchPlayer, pack: SourcePack, finding: Finding, today: date
+    ) -> Prompt: ...
+
+    def revise(
+        self,
+        spec: CriterionSpec,
+        player: ResearchPlayer,
+        pack: SourcePack,
+        finding: Finding,
+        objections: Sequence[str],
+        today: date,
+    ) -> Prompt: ...
+
 
 class ReplyError(ValueError):
     """A reply that cannot be used."""
@@ -232,7 +246,40 @@ def parse_finding(
     return ParsedFinding(finding, evidence_dropped=dropped, effects_dropped=not_allowed)
 
 
+MAX_OBJECTION_CHARS = 300
+
+
+def parse_review(reply: ModelReply) -> tuple[str, ...]:
+    """A checker's reply as the statements it objects to, each one line: none means
+    the finding's summary stands. Raises :class:`ReplyError`.
+
+    The objections go into the judge's next prompt, so each is cut to one printable
+    line of a fixed length, and only the first few are kept."""
+    if not reply.complete:
+        raise ReplyError("the reply was cut short")
+    if len(reply.text) > MAX_REPLY_CHARS:
+        raise ReplyError("the reply is too long to be a check")
+    try:
+        data: Any = json.loads(reply.text)
+    except (ValueError, RecursionError):
+        raise ReplyError("the reply is not JSON") from None
+    if not isinstance(data, dict) or set(data) != {"unsupported"}:
+        raise ReplyError('the reply is not an object with the one field "unsupported"')
+    listed = data["unsupported"]
+    if not isinstance(listed, list) or len(listed) > 200:
+        raise ReplyError('"unsupported" must be a list of statements')
+    kept: dict[str, None] = {}
+    for one in listed:
+        if not isinstance(one, str):
+            raise ReplyError('"unsupported" must be a list of statements')
+        line = " ".join("".join(ch if ch.isprintable() else " " for ch in one).split())
+        if line:
+            kept.setdefault(shorten(line, MAX_OBJECTION_CHARS))
+    return tuple(kept)[:MAX_OBJECTIONS]
+
+
 __all__ = [
+    "MAX_OBJECTION_CHARS",
     "ModelCallError",
     "ModelClient",
     "ModelReply",
@@ -242,4 +289,5 @@ __all__ = [
     "PromptBook",
     "ReplyError",
     "parse_finding",
+    "parse_review",
 ]

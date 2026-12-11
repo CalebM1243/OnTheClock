@@ -49,6 +49,8 @@ _URL = re.compile(r"^https?://[^\s<>\"']{1,490}$")
 
 MAX_PACK_CHARS = 80_000
 MAX_MODEL_NAME = 80
+MAX_OBJECTIONS = 5
+"""Objections a checker may raise against one finding; more are cut off."""
 MAX_SOURCES = 80
 MAX_FILE_BYTES = 2_000_000
 """No file this code writes is near this size; a larger one is not ours."""
@@ -132,6 +134,13 @@ class StoredFinding(BaseModel):
     """The first judge's confidence, when the finding was escalated."""
     evidence_dropped: int = Field(default=0, ge=0)
     """Links the judge cited that are not in the source pack, and so were removed."""
+    reviewed: bool = False
+    """True when a checker has read the finding's summary against the notes."""
+    objections: int = Field(default=0, ge=0, le=MAX_OBJECTIONS)
+    """Statements the checker found the notes do not support."""
+    revised: bool = False
+    """True when the judge gave the finding again after objections. A finding with
+    objections that was not revised (the second try failed) is the one objected to."""
 
     def fresh_for(self, pack_digest: str, prompt_version: str) -> bool:
         return self.pack_digest == pack_digest and self.prompt_version == prompt_version
@@ -248,7 +257,16 @@ class ResearchStore:
                 stale += 1
         return current, stale
 
-    def _filed(self, season: str) -> Iterator[StoredFinding]:
+    def unreadable_findings(self, season: str) -> int:
+        """How many finding files about players are filed for the season and cannot be
+        used: damaged, of another shape, or filed in the wrong place. ``findings``
+        passes over them, so a comparison of two folders has to say they exist."""
+        skipped: list[str] = []
+        for _ in self._filed(season, skipped):
+            pass
+        return len(skipped)
+
+    def _filed(self, season: str, skipped: list[str] | None = None) -> Iterator[StoredFinding]:
         folder = self._season(season) / "findings"
         if not folder.is_dir():
             return
@@ -258,11 +276,15 @@ class ResearchStore:
             for path in sorted(subject_dir.glob("*.json")):
                 data = _read(path)
                 if data is None:
+                    if skipped is not None:
+                        skipped.append(path.name)
                     continue
                 try:
                     stored = StoredFinding.model_validate(data)
                 except ValidationError:
                     log.warning("the stored finding %s cannot be read; ignoring it", path.name)
+                    if skipped is not None:
+                        skipped.append(path.name)
                     continue
                 filed = (
                     _subject_dir_or_none(stored.finding.player_id) == subject_dir.name
@@ -270,6 +292,8 @@ class ResearchStore:
                 )
                 if filed:
                     yield stored
+                elif skipped is not None:
+                    skipped.append(path.name)
 
     # ------------------------------------------------------------------- runs
 
@@ -332,6 +356,7 @@ def unique_links(values: Sequence[str], limit: int = MAX_SOURCES) -> tuple[str, 
 
 __all__ = [
     "MAX_MODEL_NAME",
+    "MAX_OBJECTIONS",
     "MAX_PACK_CHARS",
     "MAX_SOURCES",
     "PlayerId",
