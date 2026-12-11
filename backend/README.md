@@ -98,9 +98,11 @@ uv run ontheclock predict demo                             # same pipeline, made
 
 1. Splits the usable drafts in two by a hash of the draft id. One half only produces ADP;
    the models are fitted and tested on the other half, so no draft is scored with an ADP
-   it contributed to. Each draft gets the ADP as it stood in its own month, from at
-   least `--min-adp-drafts` drafts (default 30); drafts held before that many exist are
-   left out, and the report says how many (`drafts_without_adp`). Drafts with keepers
+   it contributed to. Each draft gets the ADP as it stood before its own week, from at
+   least `--min-adp-drafts` drafts (default 30) of earlier weeks; drafts held before
+   that many exist are left out, and the report says how many (`drafts_without_adp`).
+   A corpus crawled before draft weeks were recorded has no dates, falls back to
+   whole-season ADP, and is flagged in `stats` and in the report. Drafts with keepers
    give no ADP but are fitted and tested on, with the kept players off the board from
    the first pick.
 2. Holds out the latest season (or 20% of the drafts if there is only one season).

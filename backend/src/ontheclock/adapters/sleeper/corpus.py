@@ -32,6 +32,15 @@ def _month(epoch_ms: int | None) -> str | None:
     return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).strftime("%Y-%m")
 
 
+def _week(epoch_ms: int | None) -> str | None:
+    """ISO week (``2026-W33``). Coarser than the day on purpose: enough to order drafts
+    in time, not enough to single one out."""
+    if not epoch_ms:
+        return None
+    iso = datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
+
+
 def is_mock(draft: SleeperDraft) -> bool:
     return draft.league_id is None or draft.league_id in NO_LEAGUE_IDS
 
@@ -103,6 +112,7 @@ def to_corpus_draft(
         league_hash=None if is_mock(draft) else hasher(draft.league_id),
         season=draft.season,
         start_month=_month(draft.start_time),
+        start_week=_week(draft.start_time),
         draft_type=draft_type,
         league_kind=_league_kind(draft, league),
         teams=teams,

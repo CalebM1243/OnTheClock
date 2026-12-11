@@ -166,10 +166,11 @@ def generate_drafts(
     rounds: int = 15,
     seed: int = 1,
     temperature: float = 1.0,
-    months: tuple[str, ...] = ("08",),
+    weeks: tuple[int, ...] | None = None,
 ) -> list[CorpusDraft]:
-    """``drafts`` complete snake drafts spread evenly over ``seasons`` and, within a
-    season, over ``months`` (two-digit month numbers)."""
+    """``drafts`` complete snake drafts spread evenly over ``seasons``. With ``weeks``
+    (ISO week numbers) each season's drafts are spread over those weeks; without, the
+    drafts carry no date."""
     rng = np.random.default_rng(seed)
     out: list[CorpusDraft] = []
     values = {s: _season_values(world, s) for s in seasons}
@@ -217,7 +218,9 @@ def generate_drafts(
                 draft_hash=hashlib.sha256(f"draft{seed}-{d}".encode()).hexdigest()[:16],
                 league_hash=hashlib.sha256(f"league{d}".encode()).hexdigest()[:16],
                 season=str(season),
-                start_month=f"{season}-{months[(d // len(seasons)) % len(months)]}",
+                start_week=(
+                    f"{season}-W{weeks[(d // len(seasons)) % len(weeks)]:02d}" if weeks else None
+                ),
                 draft_type=DraftType.SNAKE,
                 league_kind=LeagueKind.REDRAFT,
                 teams=teams,

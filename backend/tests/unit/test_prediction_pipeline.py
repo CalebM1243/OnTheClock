@@ -99,7 +99,8 @@ def test_results_are_saved_and_load_back(result: PipelineResult, tmp_path: Path)
     assert loaded.n_components == 3
     assert isinstance(load_model(out / "baseline.json"), AdpNoiseModel)
     book = AdpBook.from_dict(json.loads((out / "adp.json").read_text()))
-    assert book.tables == result.adp.tables
+    assert book.tables == {k: t for k, t in result.adp.tables.items() if "@" not in k}
+    assert book.tables
     report = json.loads((out / "report.json").read_text())
     assert report["info"]["test_season"] == "2026"
     assert report["comparisons"][0]["challenger"] == "choice"
@@ -195,6 +196,7 @@ def test_stats_command_summarizes_a_corpus(
     assert "by draft type: snake: 60" in out
     assert "60 usable for training" in out
     assert "usable by season: 2025: 30, 2026: 30" in out
+    assert "usable with a start week: 0 of 60" in out
 
 
 @pytest.mark.timeout(120)  # a whole (small) training run; slower on shared CI machines
@@ -247,10 +249,10 @@ def test_demo_command_explains_when_it_has_too_few_drafts() -> None:
         cli.main(["predict", "demo", "--drafts", "3", *FAST_FLAGS])
 
 
-def test_drafts_are_scored_with_the_adp_of_their_own_month() -> None:
-    """Drafts spread over July to September with a minimum of 8 ADP drafts per table
-    (each season has 6 or 7 in July): drafts held before enough ADP drafts exist are
-    left out and counted, and the rest get the table as of their month."""
+def test_drafts_are_scored_with_the_adp_known_before_their_week() -> None:
+    """Drafts spread over weeks 31 to 33 with a minimum of 5 ADP drafts per table: the
+    first week has nothing before it, so its drafts are left out and counted; the rest
+    get the table through the week before theirs."""
     drafts = generate_drafts(
         small_world(),
         drafts=72,
@@ -258,31 +260,45 @@ def test_drafts_are_scored_with_the_adp_of_their_own_month() -> None:
         teams=TEAMS,
         rounds=ROUNDS,
         seed=5,
-        months=("07", "08", "09"),
+        weeks=(31, 32, 33),
     )
-    dataset = DatasetConfig(min_adp_drafts=8)
+    dataset = DatasetConfig(min_adp_drafts=5)
     config = _config(dataset=dataset, eval=EvalConfig(sim_runs=20))
     result = run_pipeline(lambda: drafts, config)
     info = result.info
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
     without = [d for d in model_half if result.adp.table_for(d) is None]
-    assert without  # the earliest month has too few ADP drafts behind it
-    assert all(d.start_month is not None and d.start_month.endswith("-07") for d in without)
+    assert without
+    assert all(d.start_week is not None and d.start_week.endswith("-W31") for d in without)
     left_out = info["drafts_without_adp"]
     assert left_out["train"] + left_out["test"] == len(without)
     assert info["train_drafts"] + info["test_drafts"] == len(model_half) - len(without)
     assert info["train_drafts_available"] + info["test_drafts_available"] == len(model_half)
+    assert info["undated_drafts_using_whole_season_adp"] == {"train": 0, "test": 0}
+    assert set(info["adp_tables"]) == {"2025", "2025/ppr", "2026", "2026/ppr"}
+    assert info["adp_weekly_tables"] == 12  # 2 seasons x (ppr, pooled) x 3 weeks
     for draft in model_half:
         table = result.adp.table_for(draft)
         if table is not None:
-            assert table.key.endswith(f"@{draft.start_month}")
-            adp_so_far = sum(
+            assert draft.start_week is not None
+            week_before = f"W{int(draft.start_week[-2:]) - 1}"
+            assert table.key.endswith(f"@{draft.season}-{week_before}")
+            adp_before = sum(
                 is_adp_draft(d, 0.5)
                 and d.season == draft.season
-                and (d.start_month or "") <= (draft.start_month or "")
+                and (d.start_week or "") < draft.start_week
                 for d in drafts
             )
-            assert table.drafts == adp_so_far
+            assert table.drafts == adp_before
+
+
+def test_undated_drafts_are_counted_in_the_report(result: PipelineResult) -> None:
+    info = result.info
+    assert info["undated_drafts_using_whole_season_adp"] == {
+        "train": info["train_drafts"],
+        "test": info["test_drafts"],
+    }
+    assert info["adp_weekly_tables"] == 0
 
 
 def test_pipeline_says_when_adp_is_what_is_missing() -> None:

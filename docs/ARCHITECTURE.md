@@ -193,9 +193,11 @@ style is drawn once per run from their current probabilities and kept for the ru
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.
 `dataset.py` keeps the roles apart: half the drafts (by id hash) only produce ADP; the
 other half is used to fit and test, with the latest season held out. Each draft gets the
-ADP as it stood in its own month (built from ADP drafts up to that month), so an August
-draft is never scored with what September drafts did; a draft held before enough ADP
-drafts exist is left out and counted in the report.
+ADP as it stood before its own week (built from ADP drafts of earlier ISO weeks, which
+the corpus records as `start_week`), so a draft is never scored with what later drafts
+did, the same as live; a draft held before enough ADP drafts exist is left out and
+counted in the report. The saved `adp.json` holds the whole-season tables a live draft
+uses.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's
