@@ -888,3 +888,82 @@ def test_load_predictor_brings_the_correction_with_the_model(tmp_path: Path) -> 
     loaded = load_predictor(tmp_path, context_for(teams=8), runs=200)
     assert isinstance(loaded.model, LogitMixture)
     assert loaded.model.availability_calibration == BENT
+
+
+# ------------------------------------------------- what the clients show per pick
+
+
+def test_every_pick_before_the_next_turn_lists_who_it_will_likely_take() -> None:
+    """m2 picks at 7: picks 4, 5 and 6 come first. A sure follower takes p003, p004 and
+    p005 in that order."""
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = predictor().predict(engine, "m2", rng=rng())
+    upcoming = report.upcoming_picks
+    assert [(one.pick_no, one.manager_id, one.team_slot) for one in upcoming] == [
+        (4, "m4", 4), (5, "m4", 4), (6, "m3", 3)
+    ]  # fmt: skip
+    assert len(upcoming) == report.picks_before_next
+    for one, expected in zip(upcoming, ("p003", "p004", "p005"), strict=True):
+        assert one.likely[0].player_id == expected
+        assert one.likely[0].probability == pytest.approx(1.0, abs=0.03)
+        assert 1 <= len(one.likely) <= 3
+        assert sum(p.probability for p in one.likely) <= 1.0 + 1e-9
+    assert upcoming[0].likely[0].name == "Player 3"
+    assert upcoming[0].likely[0].position is Position.TE
+
+
+def test_a_looser_model_spreads_each_upcoming_pick_over_three_players() -> None:
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = predictor(follower(1.0)).predict(engine, "m2", rng=rng())
+    for one in report.upcoming_picks:
+        assert len(one.likely) == 3
+        probabilities = [p.probability for p in one.likely]
+        assert probabilities == sorted(probabilities, reverse=True)
+        assert len({p.player_id for p in one.likely}) == 3
+    # The first pick's likeliest are the model's own, as for the pick on the clock.
+    first = [p.player_id for p in report.upcoming_picks[0].likely]
+    assert first == [p.player_id for p in report.current_pick_likely[:3]]
+
+
+def test_no_upcoming_picks_on_the_clock_or_with_no_turns_left() -> None:
+    context = context_for(rounds=2)
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    assert predictor().predict(engine, "m4", rng=rng()).upcoming_picks == ()  # on the clock
+    done = engine_with(context, [f"p{i:03d}" for i in range(8)])
+    assert predictor().predict(done, "m1", rng=rng()).upcoming_picks == ()
+
+
+def test_traded_picks_are_listed_under_the_team_that_makes_them() -> None:
+    traded = (TradedPick(round=2, original_manager_id="m1", owner_manager_id="m3"),)
+    context = context_for(traded=traded)
+    engine = engine_with(context, ["p000", "p001", "p002", "p003", "p004", "p005", "p006"])
+    report = predictor().predict(engine, "m2", rng=rng())  # m2's next pick is 10
+    owners = [(one.pick_no, one.manager_id, one.team_slot) for one in report.upcoming_picks]
+    # Pick 8 is round 2's last, in m1's slot but now m3's; pick 9 is m1's own.
+    assert owners == [(8, "m3", 3), (9, "m1", 1)]
+
+
+def test_players_carry_the_adp_tables_nfl_team() -> None:
+    entries = make_table().entries
+    table = make_table().model_copy(
+        update={
+            "entries": tuple(
+                entry.model_copy(update={"nfl_team": ("KC", "jac", "<i>", None)[i % 4]})
+                for i, entry in enumerate(entries)
+            )
+        }
+    )
+    live = LivePredictor(follower(8.0), table, runs=50, team_range=None)
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = live.predict(engine, "m2", rng=rng())
+    teams = {p.player_id: p.nfl_team for p in report.players}
+    assert (teams["p004"], teams["p005"], teams["p006"], teams["p007"]) == (
+        "KC", "JAX", None, None
+    )  # fmt: skip
+    assert report.upcoming_picks[1].likely[0].nfl_team == "KC"  # p004
+    on_clock = live.predict(engine, "m1", rng=rng()).current_pick_likely
+    assert on_clock[0].player_id == "p003"
+    assert on_clock[0].nfl_team is None
+    sent = report.model_dump(mode="json")
+    assert sent["upcomingPicks"][1]["likely"][0]["nflTeam"] == "KC"
+    assert set(sent["upcomingPicks"][0]) == {"pickNo", "managerId", "teamSlot", "likely"}

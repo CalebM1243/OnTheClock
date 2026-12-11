@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from datetime import date
 from typing import Any, cast
 
 import pytest
@@ -27,7 +28,9 @@ from ontheclock.sessions.advice import (
     ProjectionStore,
     ServedAdvice,
 )
+from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.predictions import PredictionBusyError
+from ontheclock.valuation.findings import Finding
 from tests.unit.test_channel import QUICK, FakeSocket, Room
 from tests.unit.test_channel import room as room
 from tests.unit.test_sessions_advice import (
@@ -46,10 +49,56 @@ ADVICE = AdviceLimits(timeout_seconds=5.0)
 HELLO = {"slot": 2, "advice": True}
 
 
-class Advised(Room):
-    """The room, with the real advice service over made-up projections."""
+class MadeUpResearch:
+    """Stands in for a research folder: the same made-up findings every time."""
 
-    def __init__(self, *, odds: Odds | None = None, models: bool = True) -> None:
+    FINDINGS = (
+        Finding(
+            player_id="sleeper:2",
+            criterion="injury_risk",
+            games_expected=14.0,
+            confidence=0.8,
+            summary="Missed three games last season with a hamstring strain.",
+            evidence=("https://example.com/report/2",),
+            as_of=date(2027, 8, 20),
+        ),
+        Finding(
+            player_id="sleeper:2",
+            criterion="usage_role",
+            points_pct=0.06,
+            confidence=0.7,
+            summary="Took over the goal-line work late last year.",
+            as_of=date(2027, 8, 20),
+        ),
+        Finding(
+            player_id="sleeper:3",
+            criterion="scheme_team",
+            points_pct=-0.04,
+            confidence=0.6,
+            summary="A new coordinator who runs <b>more</b> two-tight-end sets.",
+            evidence=("javascript:alert(1)", "https://example.com/report/3"),
+            as_of=date(2027, 8, 20),
+        ),
+    )
+
+    async def researched(self, season: str, rows: object, stamp: int) -> Researched:
+        return Researched(
+            findings=self.FINDINGS,
+            stamp=1,
+            summary=ResearchUsed(used=True, findings=3, players=2, newest=date(2027, 8, 20)),
+        )
+
+    async def close(self) -> None:
+        return None
+
+
+class Advised(Room):
+    """The room, with the real advice service over made-up projections (and made-up
+    research findings with ``research=True``)."""
+
+    def __init__(
+        self, *, odds: Odds | None = None, models: bool = True, research: bool = False
+    ) -> None:
         super().__init__(models=models)
         self.sleeper = Sleeper()
         self.clock = Clock()
@@ -59,6 +108,7 @@ class Advised(Room):
             self.service if odds is None else odds.service,
             ADVICE,
             today=draft_season,
+            findings=cast(FindingsSource, MadeUpResearch()) if research else None,
         )
         self.channels.advice = self.advice
 
@@ -503,5 +553,29 @@ async def test_advice_asked_of_a_feed_that_stopped_is_asked_of_the_new_one() -> 
         await socket.until(lambda: socket.of("advice"))
         assert len(socket.of("advice")) == 1
         assert socket.closed is None
+    finally:
+        await room.close()
+
+
+async def test_the_channel_sends_what_the_panel_shows_per_option_and_per_pick() -> None:
+    room = Advised(research=True)
+    try:
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("advice") and socket.of("availability"))
+        options = {o["playerId"]: o for o in socket.of("advice")[-1]["advice"]["advice"]["options"]}
+        best = options["sleeper:2"]
+        assert best["nflTeam"] == "DET"
+        assert [f["criterion"] for f in best["findings"]] == ["injury_risk", "usage_role"]
+        assert best["findings"][0]["links"] == ["https://example.com/report/2"]
+        other = options["sleeper:3"]["findings"][0]
+        # Text goes out as it was written: the clients show it as text, never as markup.
+        assert other["summary"] == "A new coordinator who runs <b>more</b> two-tight-end sets."
+        assert other["links"] == ["https://example.com/report/3"]
+        report = socket.of("availability")[-1]["report"]
+        # Two teams, m1 on the clock at pick 1, then m2 (slot 2) at 2 and 3.
+        assert [(p["pickNo"], p["managerId"], p["teamSlot"]) for p in report["upcomingPicks"]] == [
+            (1, "m1", 1)
+        ]
+        assert 1 <= len(report["upcomingPicks"][0]["likely"]) <= 3
     finally:
         await room.close()

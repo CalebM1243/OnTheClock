@@ -72,6 +72,8 @@ class Effect:
     upside: float
     summary: str
     evidence: tuple[str, ...]
+    confidence: float = 1.0
+    """The finding's own confidence (already applied to the effects above)."""
 
     @property
     def moves_anything(self) -> bool:
@@ -168,6 +170,7 @@ def combine(findings: Iterable[Finding], settings: CombineSettings | None = None
                 upside=more,
                 summary=finding.summary,
                 evidence=finding.evidence,
+                confidence=finding.confidence,
             )
         )
     limit = settings.max_points_change

@@ -11,17 +11,20 @@ import type {
   DraftSnapshot,
   Manager,
   Option,
+  OptionFinding,
   Position,
   ServedAdvice,
   TeamState,
 } from "./api.gen";
 import type { ChannelStatus } from "./channel";
 import {
+  criterionName,
   managerName,
   ordinal,
   percent,
   pickLabel,
   points,
+  safeLink,
   slotName,
   slotsByManager,
 } from "./format";
@@ -56,6 +59,19 @@ export interface ClockView {
   readonly secondsLeft: number | null;
 }
 
+/** One research finding behind a player's numbers, in words. The summary is text
+ * the research wrote: shown as text, never as markup. */
+export interface FindingView {
+  readonly criterion: string;
+  /** "+4% points", "-6% points", "about 15.5 of 17 games", or null when it only
+   * changes how sure the numbers are. */
+  readonly effect: string | null;
+  readonly summary: string;
+  /** "fairly sure" and the like, from the finding's confidence. */
+  readonly confidence: string;
+  readonly links: readonly { readonly href: string; readonly host: string }[];
+}
+
 export interface OptionRow {
   readonly rank: number;
   readonly playerId: string;
@@ -68,6 +84,7 @@ export interface OptionRow {
   /** The chance in the list's odds column (see `AdviceView.oddsLabel`). */
   readonly chance: number | null;
   readonly role: string;
+  readonly findings: readonly FindingView[];
 }
 
 export interface BestPick {
@@ -79,6 +96,7 @@ export interface BestPick {
   readonly teamValue: number;
   readonly role: string;
   readonly reasons: readonly string[];
+  readonly findings: readonly FindingView[];
 }
 
 export interface AdviceView {
@@ -122,7 +140,18 @@ export interface LikelyView {
   readonly playerId: string;
   readonly name: string;
   readonly position: Position | null;
+  readonly nflTeam: string | null;
   readonly chance: number;
+}
+
+/** One of the other teams' picks before the person's next turn. */
+export interface UpcomingView {
+  readonly pickNo: number;
+  /** "3.08". */
+  readonly pick: string;
+  readonly team: string;
+  readonly onTheClock: boolean;
+  readonly likely: readonly LikelyView[];
 }
 
 export interface OpponentRow {
@@ -137,12 +166,16 @@ export interface OpponentRow {
   readonly roster: string;
   /** Chance the team is on autopick; null when unknown. */
   readonly autopick: number | null;
-  /** The likeliest picks, when the server gave them (today: the team on the clock). */
+  /** The likeliest picks of the team on the clock, when the server gave them and they
+   * are not in `OpponentsView.upcoming` already. */
   readonly likely: readonly LikelyView[];
 }
 
 export interface OpponentsView {
   readonly rows: readonly OpponentRow[];
+  /** Every other team's pick before the person's next turn, in order, with who it
+   * will likely take (empty without fresh predictions, or on the person's turn). */
+  readonly upcoming: readonly UpcomingView[];
   /** Why there are no likely picks, when there are none to show. */
   readonly note: string | null;
 }
@@ -311,12 +344,14 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
 // ------------------------------------------------------------------ the clock
 
 /** Seconds left for the pick on the clock, estimated: the server passes on no clock
- * of the platform's, so this counts from when the last pick was seen. */
+ * of the platform's, so this counts from when the last pick was made (the platform's
+ * time for it, when it gave one) or else was seen. */
 export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): number | null {
   const timer = snapshot.context.settings.pickTimerSeconds;
   if (snapshot.status !== "drafting" || timer === null || !(timer > 0)) return null;
   const last = snapshot.picks.at(-1);
-  const startText = last === undefined ? snapshot.context.startTime : last.observedAt;
+  const startText =
+    last === undefined ? snapshot.context.startTime : (last.pickedAt ?? last.observedAt);
   if (startText === null || startText === undefined) return null;
   const start = Date.parse(startText);
   if (!Number.isFinite(start)) return null;
@@ -460,6 +495,41 @@ export function reasonsFor(
   return reasons.slice(0, 3);
 }
 
+function confidenceWords(confidence: number): string {
+  if (confidence >= 0.75) return "well supported";
+  if (confidence >= 0.5) return "fairly sure";
+  return "thin evidence";
+}
+
+function effectWords(finding: OptionFinding): string | null {
+  const parts: string[] = [];
+  const change = finding.pointsChange;
+  if (Number.isFinite(change) && Math.abs(change) >= 0.005) {
+    parts.push(`${change > 0 ? "+" : "-"}${Math.round(Math.abs(change) * 100)}% points`);
+  }
+  if (finding.games !== null && Number.isFinite(finding.games) && finding.games < 17) {
+    parts.push(`about ${finding.games.toFixed(1).replace(/\.0$/, "")} of 17 games`);
+  }
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** The findings behind an option, in words: at most three, as the server ranked
+ * them. Links that are not plain web addresses are dropped here too. */
+export function findingViews(option: Option): FindingView[] {
+  // A server from before findings existed sends none.
+  const findings = (option.findings as readonly OptionFinding[] | undefined) ?? [];
+  return findings.slice(0, 3).map((finding) => ({
+    criterion: criterionName(finding.criterion),
+    effect: effectWords(finding),
+    summary: finding.summary.trim().slice(0, 600),
+    confidence: confidenceWords(finding.confidence),
+    links: finding.links
+      .map(safeLink)
+      .filter((link): link is { href: string; host: string } => link !== null)
+      .slice(0, 3),
+  }));
+}
+
 function researchNote(served: ServedAdvice): string | null {
   const research = served.research;
   if (research === null || research === undefined) return null;
@@ -542,10 +612,11 @@ function adviceView(
     playerId: option.playerId,
     name: option.name,
     position: option.position,
-    nflTeam: nflTeams.get(option.playerId) ?? null,
+    nflTeam: option.nflTeam ?? nflTeams.get(option.playerId) ?? null,
     behind: option.behindBest,
     chance: onTheClock ? (hasOdds ? option.stays : null) : option.pHere,
     role: roleOf(option),
+    findings: findingViews(option),
   });
   return {
     status: "ready",
@@ -556,11 +627,12 @@ function adviceView(
       playerId: first.playerId,
       name: first.name,
       position: first.position,
-      nflTeam: nflTeams.get(first.playerId) ?? null,
+      nflTeam: first.nflTeam ?? nflTeams.get(first.playerId) ?? null,
       projectedPoints: first.points,
       teamValue: first.teamValue,
       role: roleOf(first),
       reasons: reasonsFor(first, options[1], onTheClock, hasOdds ? following : null, mine),
+      findings: findingViews(first),
     },
     others: options.slice(1).map((option, index) => row(option, index + 1)),
     oddsLabel,
@@ -612,7 +684,7 @@ function oddsView(
       playerId: player.playerId,
       name: player.name,
       position: player.position,
-      nflTeam: nflTeams.get(player.playerId) ?? null,
+      nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
       adp: player.adp,
       next: player.pNext,
       following: player.pFollowing,
@@ -623,11 +695,60 @@ function oddsView(
 
 // ------------------------------------------------------------------ opponents
 
+/** A player's NFL team: the projections' (through the advice) or a pick's first, as
+ * the fresher, else the one the report gave. Reports name players by the platform's
+ * id, the advice and the picks by our key. */
+function teamOf(
+  nflTeams: ReadonlyMap<string, string>,
+  playerId: string,
+  reported: string | null | undefined,
+): string | null {
+  return nflTeams.get(`sleeper:${playerId}`) ?? nflTeams.get(playerId) ?? reported ?? null;
+}
+
+function likelyViews(
+  likely: readonly {
+    readonly playerId: string;
+    readonly name: string;
+    readonly position: Position | null;
+    readonly nflTeam?: string | null;
+    readonly probability: number;
+  }[],
+  nflTeams: ReadonlyMap<string, string>,
+): LikelyView[] {
+  return likely.slice(0, 3).map((one) => ({
+    playerId: one.playerId,
+    name: one.name,
+    position: one.position,
+    nflTeam: teamOf(nflTeams, one.playerId, one.nflTeam),
+    chance: one.probability,
+  }));
+}
+
+function upcomingViews(
+  snapshot: DraftSnapshot,
+  report: AvailabilityReport,
+  nflTeams: ReadonlyMap<string, string>,
+): UpcomingView[] {
+  const teams = snapshot.context.settings.teams;
+  const names = managers(snapshot);
+  // A server from before this list existed sends none.
+  const upcoming = (report.upcomingPicks as AvailabilityReport["upcomingPicks"] | undefined) ?? [];
+  return upcoming.map((pick) => ({
+    pickNo: pick.pickNo,
+    pick: pickLabel(pick.pickNo, teams),
+    team: managerName(names.get(pick.managerId), pick.teamSlot),
+    onTheClock: snapshot.onTheClock?.pickNo === pick.pickNo,
+    likely: likelyViews(pick.likely, nflTeams),
+  }));
+}
+
 function opponentsView(
   snapshot: DraftSnapshot,
   report: AvailabilityReport | null,
   managerId: string | null,
   followingPickNo: number | null,
+  nflTeams: ReadonlyMap<string, string>,
 ): OpponentsView {
   const teams = snapshot.context.settings.teams;
   const names = managers(snapshot);
@@ -639,6 +760,8 @@ function opponentsView(
   const mineNow = mine !== undefined && mine.nextPickNo === snapshot.onTheClock?.pickNo;
   const myNext = mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
   const fresh = report !== null && report.engineVersion === snapshot.version;
+  const mineReport = fresh && report !== null && report.managerId === managerId;
+  const upcoming = mineReport ? upcomingViews(snapshot, report, nflTeams) : [];
   const rows: (OpponentRow & { readonly order: number })[] = [];
   for (const turn of snapshot.turns) {
     if (turn.managerId === managerId) continue;
@@ -652,13 +775,9 @@ function opponentsView(
       roster: rosterSummary(snapshot.teams.find((team) => team.managerId === turn.managerId)),
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
       likely:
-        onTheClock && fresh && report !== null
-          ? report.currentPickLikely.slice(0, 3).map((likely) => ({
-              playerId: likely.playerId,
-              name: likely.name,
-              position: likely.position,
-              chance: likely.probability,
-            }))
+        // The list of picks before the person's turn has this pick too: once there.
+        onTheClock && fresh && report !== null && upcoming.length === 0
+          ? likelyViews(report.currentPickLikely, nflTeams)
           : [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
@@ -666,18 +785,24 @@ function opponentsView(
   rows.sort((a, b) => a.order - b.order);
   return {
     rows: rows.map(({ order: _order, ...row }) => row),
+    upcoming,
     note: report === null ? "Likely picks appear once the predictions are in." : null,
   };
 }
 
 // ------------------------------------------------------------------ the panel
 
-/** NFL teams of the players we have seen in picks. Reports and advice do not carry
- * a player's team yet; where a drafted player shows up in one, this fills it in. */
-function knownNflTeams(snapshot: DraftSnapshot): Map<string, string> {
+/** NFL teams by our player key, from the picks and from the advice (whose teams
+ * come from the projections, the freshest source). The reports' own teams come from
+ * the pick model's ADP table and are used only when neither knows the player. */
+function knownNflTeams(snapshot: DraftSnapshot, advice: ServedAdvice | null): Map<string, string> {
   const out = new Map<string, string>();
   for (const pick of snapshot.picks) {
     if (pick.player.nflTeam !== null) out.set(pick.player.playerKey, pick.player.nflTeam);
+  }
+  for (const option of advice?.advice.advice.options ?? []) {
+    const team = option.nflTeam as string | null | undefined;
+    if (team !== null && team !== undefined) out.set(option.playerId, team);
   }
   return out;
 }
@@ -715,7 +840,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
         rows: [],
         notes: [],
       },
-      opponents: { rows: [], note: null },
+      opponents: { rows: [], upcoming: [], note: null },
       notices: [],
     };
   }
@@ -735,7 +860,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       "Auction drafts are followed, but there are no predictions or advice for them yet.",
     );
   }
-  const nflTeams = knownNflTeams(snapshot);
+  const nflTeams = knownNflTeams(snapshot, state.advice);
   const mine = <T extends { readonly managerId: string }>(of: T | null | undefined): T | null =>
     of !== null && of !== undefined && of.managerId === managerId ? of : null;
   return {
@@ -753,6 +878,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       state.report,
       managerId,
       mine(state.report)?.followingPickNo ?? mine(state.advice?.advice)?.followingPickNo ?? null,
+      nflTeams,
     ),
     notices,
   };

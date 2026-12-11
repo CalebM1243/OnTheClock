@@ -56,7 +56,7 @@ from pydantic import BeforeValidator, Field, TypeAdapter
 from ontheclock.adapters.sleeper.schemas import LooseInt, OptionalSleeperId, SleeperId, SleeperModel
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel, ScoringSettings
-from ontheclock.domain.nfl import normalize_position
+from ontheclock.domain.nfl import normalize_position, team_code
 from ontheclock.valuation.value import MAX_POINTS, Baseline
 
 SEASON_POSITIONS: tuple[str, ...] = ("QB", "RB", "WR", "TE", "K", "DEF")
@@ -349,7 +349,11 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
             left_out["points out of range"] += 1
             continue
         baselines[key] = Baseline(
-            player_id=key, name=_name(row), position=position_of(row), points=points
+            player_id=key,
+            name=_name(row),
+            position=position_of(row),
+            points=points,
+            nfl_team=team_code(row.player.team) if row.player is not None else None,
         )
     updated = [row.updated_at for row in rows if row.updated_at]
     return ProjectionBoard(

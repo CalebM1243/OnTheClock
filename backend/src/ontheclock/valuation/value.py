@@ -41,6 +41,9 @@ class Baseline(DomainModel):
     position: Position | None
     points: float = Field(ge=-MAX_POINTS, le=MAX_POINTS)
     """Season points. Bounded: a number outside any season is a broken source."""
+    nfl_team: str | None = Field(default=None, pattern=r"^[A-Z]{2,3}$")
+    """The player's NFL team as the source lists it (``None``: a free agent, or not
+    given)."""
 
 
 @dataclass(frozen=True)

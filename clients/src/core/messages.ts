@@ -75,6 +75,11 @@ function isText(value: unknown): value is string {
   return typeof value === "string";
 }
 
+/** For fields a server older than this client does not send: absent is fine. */
+function isMissingOr(value: unknown, check: (value: unknown) => boolean): boolean {
+  return value === undefined || value === null || check(value);
+}
+
 function each(
   problems: string[],
   value: unknown,
@@ -140,6 +145,7 @@ function checkSnapshot(problems: string[], value: unknown): void {
     need(problems, isCount(pick.round), `${where}.round`);
     need(problems, isCount(pick.draftSlot), `${where}.draftSlot`);
     need(problems, isText(pick.observedAt), `${where}.observedAt`);
+    need(problems, isMissingOr(pick.pickedAt, isText), `${where}.pickedAt`);
     need(problems, typeof pick.isKeeper === "boolean", `${where}.isKeeper`);
     if (need(problems, isObject(pick.manager), `${where}.manager is not an object`)) {
       need(problems, isText((pick.manager as Json).platformId), `${where}.manager.platformId`);
@@ -177,6 +183,14 @@ function isChance(value: unknown): boolean {
   return isNumber(value) && value >= 0 && value <= 1;
 }
 
+function checkLikely(problems: string[], likely: Json, where: string): void {
+  need(problems, isText(likely.playerId), `${where}.playerId`);
+  need(problems, isText(likely.name), `${where}.name`);
+  need(problems, isNullOr(likely.position, isText), `${where}.position`);
+  need(problems, isMissingOr(likely.nflTeam, isText), `${where}.nflTeam`);
+  need(problems, isChance(likely.probability), `${where}.probability`);
+}
+
 function checkReport(problems: string[], value: unknown): void {
   if (!need(problems, isObject(value), "report is not an object")) return;
   const report = value as Json;
@@ -190,6 +204,7 @@ function checkReport(problems: string[], value: unknown): void {
     need(problems, isText(player.playerId), `${where}.playerId`);
     need(problems, isText(player.name), `${where}.name`);
     need(problems, isNullOr(player.position, isText), `${where}.position`);
+    need(problems, isMissingOr(player.nflTeam, isText), `${where}.nflTeam`);
     need(problems, isNumber(player.adp), `${where}.adp`);
     need(problems, isChance(player.pNext), `${where}.pNext`);
     need(problems, isNullOr(player.pFollowing, isChance), `${where}.pFollowing`);
@@ -199,12 +214,19 @@ function checkReport(problems: string[], value: unknown): void {
     need(problems, isCount(opponent.picksBeforeNext), `${where}.picksBeforeNext`);
     need(problems, isNullOr(opponent.autopickProbability, isChance), `${where}.autopick`);
   });
-  each(problems, report.currentPickLikely, "report.currentPickLikely", (likely, where) => {
-    need(problems, isText(likely.playerId), `${where}.playerId`);
-    need(problems, isText(likely.name), `${where}.name`);
-    need(problems, isNullOr(likely.position, isText), `${where}.position`);
-    need(problems, isChance(likely.probability), `${where}.probability`);
-  });
+  each(problems, report.currentPickLikely, "report.currentPickLikely", (likely, where) =>
+    checkLikely(problems, likely, where),
+  );
+  if (report.upcomingPicks !== undefined) {
+    each(problems, report.upcomingPicks, "report.upcomingPicks", (pick, where) => {
+      need(problems, isCount(pick.pickNo), `${where}.pickNo`);
+      need(problems, isText(pick.managerId), `${where}.managerId`);
+      need(problems, isCount(pick.teamSlot), `${where}.teamSlot`);
+      each(problems, pick.likely, `${where}.likely`, (likely, at) =>
+        checkLikely(problems, likely, at),
+      );
+    });
+  }
   if (report.history !== null && report.history !== undefined) {
     if (need(problems, isObject(report.history), "report.history is not an object")) {
       const notes = (report.history as Json).notes;
@@ -260,6 +282,17 @@ function checkAdvice(problems: string[], message: Json): void {
     need(problems, isNullOr(option.behindBest, isNumber), `${where}.behindBest`);
     need(problems, isNullOr(option.pTop, isChance), `${where}.pTop`);
     need(problems, isNullOr(option.value, isNumber), `${where}.value`);
+    need(problems, isMissingOr(option.nflTeam, isText), `${where}.nflTeam`);
+    if (option.findings !== undefined) {
+      each(problems, option.findings, `${where}.findings`, (finding, at) => {
+        need(problems, isText(finding.criterion), `${at}.criterion`);
+        need(problems, isText(finding.summary), `${at}.summary`);
+        need(problems, isChance(finding.confidence), `${at}.confidence`);
+        need(problems, isNumber(finding.pointsChange), `${at}.pointsChange`);
+        need(problems, isNullOr(finding.games, isNumber), `${at}.games`);
+        need(problems, Array.isArray(finding.links) && finding.links.every(isText), `${at}.links`);
+      });
+    }
   });
 }
 

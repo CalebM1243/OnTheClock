@@ -1,7 +1,8 @@
 """Record what the backend's live channel really sends, for the client's contract tests.
 
 Run from ``backend/`` (it uses the backend's own test room: a two-team, three-round
-draft with a tiny model and made-up projections, so there is no network and no cost):
+draft with a tiny model, made-up projections and made-up research findings, so there is
+no network and no cost):
 
     uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
 
@@ -22,7 +23,7 @@ from tests.unit.test_channel_advice import HELLO, Advised  # noqa: E402
 
 
 async def record() -> list[dict[str, object]]:
-    room = Advised()
+    room = Advised(research=True)
     try:
         socket = room.connect(HELLO)
         await socket.until(lambda: socket.of("advice") and socket.of("availability"))

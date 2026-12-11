@@ -130,6 +130,8 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
+        self._polled = False
+        """True once this stream has read the picks in full."""
 
     @property
     def draft_id(self) -> str:
@@ -162,6 +164,27 @@ class SleeperDraftSource:
     async def load_context(self) -> DraftContext:
         draft = await self._client.get_draft(self._draft_id)
         return await self._context_for(draft)
+
+    async def _time_of_latest(self, observed_at: datetime) -> datetime | None:
+        """When the latest pick of a picks read was made: the draft's ``last_picked``,
+        read *after* the picks. That read is about the latest pick Sleeper has; it is
+        the one the picks read saw unless another was made in between, and such a pick
+        has a time after ``observed_at`` (when the picks were read), so a time after
+        it is not taken. ``None`` when Sleeper gives none or the read fails: the pick
+        then only says when it was seen.
+
+        What this can't catch: a draft answer older than the picks answer (a cache in
+        front of Sleeper), which would give an earlier pick's time. Sleeper's docs
+        show no such cache; a real draft should confirm it."""
+        try:
+            draft = await self._client.get_draft(self._draft_id)
+        except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
+            log.info("draft %s: no time for the latest pick (%s)", self._draft_id, exc)
+            return None
+        made = _from_epoch_ms(draft.last_picked)
+        if made is None or made > observed_at:
+            return None
+        return made
 
     async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
         """Every pick made so far. A pick that doesn't fit ``context`` (e.g. it is past
@@ -237,6 +260,7 @@ class SleeperDraftSource:
         self._unmapped.clear()
         self._stuck.clear()
         self._empty_polls = 0
+        self._polled = False
         self._synced.clear()
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
@@ -352,6 +376,11 @@ class SleeperDraftSource:
         self._unmapped &= current.keys()
         self._stuck &= current.keys()
         newly_held: list[str] = []
+        # Only the picks already on the board when the stream starts (someone opening
+        # the panel mid-draft) need the platform's time: a pick seen live is seen
+        # within one poll of being made.
+        latest = max(current, default=None) if not self._polled else None
+        stamp: int | None = None
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
             try:
@@ -372,11 +401,21 @@ class SleeperDraftSource:
                         )
                     )
                 continue
+            if pick_no == latest:
+                stamp = len(self._pending)
             self._unmapped.discard(pick_no)
             self._stuck.discard(pick_no)
             self._seen[pick_no] = sleeper_pick.player_id
             self._pending.append(PickMade(pick=pick))
 
+        self._polled = True
+        if stamp is not None:
+            made = await self._time_of_latest(observed_at)
+            event = self._pending[stamp]
+            if made is not None and isinstance(event, PickMade):
+                self._pending[stamp] = PickMade(
+                    pick=event.pick.model_copy(update={"picked_at": made})
+                )
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
             # tick. If the same pick still doesn't fit afterwards it is reported once as
@@ -398,6 +437,15 @@ def _pick_no(pick: SleeperPick) -> int:
 
 
 EMPTY_POLLS_TO_BELIEVE = 2
+LATEST_EPOCH_MS = 4_102_444_800_000
+"""2100-01-01: a ``last_picked`` past it is not a time."""
+
+
+def _from_epoch_ms(value: int | None) -> datetime | None:
+    if value is None or not 0 < value < LATEST_EPOCH_MS:
+        return None
+    return datetime.fromtimestamp(value / 1000, tz=UTC)
+
 
 _STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
 

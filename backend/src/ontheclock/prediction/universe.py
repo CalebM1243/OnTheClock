@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import team_code
 from ontheclock.prediction.adp import REFERENCE_TEAMS, AdpTable
 
 POSITION_GROUPS: tuple[Position | None, ...] = (
@@ -46,6 +47,12 @@ class Universe:
     """12-team ADP per player, ascending."""
     sd: NDArray[np.float64]
     index: dict[str, int] = field(repr=False, compare=False)
+    nfl_teams: tuple[str | None, ...] = ()
+    """NFL team per player as the ADP table last saw it (empty: not known). Only for
+    showing; nothing is predicted from it."""
+
+    def nfl_team(self, j: int) -> str | None:
+        return self.nfl_teams[j] if j < len(self.nfl_teams) else None
 
     @classmethod
     def from_adp(cls, table: AdpTable, *, size: int | None = None) -> Universe:
@@ -56,6 +63,7 @@ class Universe:
             [e.position for e in entries],
             [e.adp for e in entries],
             [e.sd for e in entries],
+            nfl_teams=[team_code(e.nfl_team) for e in entries],
         )
 
     @classmethod
@@ -66,8 +74,12 @@ class Universe:
         positions: Sequence[Position | None],
         adp: Sequence[float],
         sd: Sequence[float],
+        *,
+        nfl_teams: Sequence[str | None] = (),
     ) -> Universe:
         if not len(player_ids) == len(names) == len(positions) == len(adp) == len(sd):
+            raise ValueError("universe columns must have the same length")
+        if nfl_teams and len(nfl_teams) != len(player_ids):
             raise ValueError("universe columns must have the same length")
         if len(set(player_ids)) != len(player_ids):
             raise ValueError("duplicate player ids in universe")
@@ -81,6 +93,7 @@ class Universe:
             adp=adp_arr,
             sd=np.maximum(np.asarray(sd, dtype=np.float64), 1e-6),
             index={pid: i for i, pid in enumerate(player_ids)},
+            nfl_teams=tuple(nfl_teams),
         )
 
     @property

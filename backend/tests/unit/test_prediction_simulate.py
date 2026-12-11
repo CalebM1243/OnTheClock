@@ -229,3 +229,53 @@ def test_seeded_roster_players_are_not_picks() -> None:
     assert state.own_picks[0].tolist() == [0, 0]
     assert state.last_group[0].tolist() == [-1, -1]
     assert np.all(state.recent == -1)
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
+def test_counted_picks_say_who_each_pick_took(model: PickModel) -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    result = simulate_availability(
+        model,
+        universe,
+        state,
+        upcoming,
+        runs=3_000,
+        rng=np.random.default_rng(5),
+        count_picks=3,
+        checkpoints=[3],
+    )
+    assert result.picked is not None
+    assert result.picked.shape == (3, 24)
+    # Every run takes somebody at every pick, never the player already gone, and a
+    # player is taken at most once per run, so the shares add up both ways.
+    assert result.picked.sum(axis=1) == pytest.approx([1.0, 1.0, 1.0])
+    assert np.all(result.picked[:, 0] == 0.0)
+    assert np.all(result.picked.sum(axis=0) <= 1.0 + 1e-9)
+    # The first pick is the model's own choice from the board as it stands.
+    team, pick_no = upcoming[0]
+    own = np.exp(model.log_probs(universe, state, team, pick_no))
+    assert result.picked[0][1:] == pytest.approx(own[1:], abs=0.03)
+    # Taken in the first three picks = no longer there after them, in the same runs.
+    assert result.at_checkpoints is not None
+    gone = 1 - result.at_checkpoints[0]
+    assert result.picked.sum(axis=0)[1:] == pytest.approx(gone[1:], abs=1e-9)
+
+
+def test_picks_are_only_counted_when_asked_and_a_run_with_nobody_left_takes_nobody() -> None:
+    universe = make_universe(4)
+    spec = make_spec(teams=4, rounds=6)
+    state = BatchState(spec, universe_size=4)
+    upcoming = [(int(spec.order[n - 1]), n) for n in range(1, 7)]
+    plain = simulate_availability(AdpNoiseModel(), universe, state, upcoming, runs=10)
+    assert plain.picked is None
+    counted = simulate_availability(
+        AdpNoiseModel(), universe, state, upcoming, runs=10, count_picks=6
+    )
+    assert counted.picked is not None
+    assert counted.picked.sum(axis=1) == pytest.approx([1.0, 1.0, 1.0, 1.0, 0.0, 0.0])
+    for bad in (-1, 7):
+        with pytest.raises(ValueError, match="count_picks"):
+            simulate_availability(
+                AdpNoiseModel(), universe, state, upcoming, runs=10, count_picks=bad
+            )

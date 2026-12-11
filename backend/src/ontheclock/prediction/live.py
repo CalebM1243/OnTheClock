@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -80,6 +80,8 @@ class PlayerOdds(DomainModel):
     """The platform's player id."""
     name: str
     position: Position | None
+    nfl_team: str | None = None
+    """As the ADP table last saw it: only for showing."""
     adp: float
     """Expected overall pick in this league (ADP scaled to its number of teams)."""
     p_next: float = Field(ge=0, le=1)
@@ -93,7 +95,26 @@ class LikelyPick(DomainModel):
     player_id: str
     name: str
     position: Position | None
+    nfl_team: str | None = None
     probability: float = Field(ge=0, le=1)
+
+
+UPCOMING_LIKELY = 3
+"""Likeliest players listed per upcoming pick."""
+
+
+class UpcomingPickOutlook(DomainModel):
+    """One of the other teams' picks before the manager's next turn, and who it is
+    likely to take."""
+
+    pick_no: int = Field(ge=1)
+    manager_id: str
+    team_slot: int = Field(ge=1)
+    """The draft slot of the team making the pick: its own column on the board. For a
+    traded pick that is the new owner's slot, not the column the pick sits in."""
+    likely: tuple[LikelyPick, ...] = Field(default=(), max_length=UPCOMING_LIKELY)
+    """Likeliest first: the share of simulated drafts in which this pick took him,
+    so each counts what the picks before it may already have taken."""
 
 
 class OpponentOutlook(DomainModel):
@@ -125,6 +146,9 @@ class AvailabilityReport(DomainModel):
     current_pick_likely: tuple[LikelyPick, ...] = ()
     """The likeliest picks for the team on the clock right now (empty if that is this
     manager, or the draft is over)."""
+    upcoming_picks: tuple[UpcomingPickOutlook, ...] = ()
+    """Every other team's pick before this manager's next turn, in order (empty when it
+    is this manager's turn, or they have no picks left)."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
     position_limits: dict[Position, int] = Field(default_factory=dict)
@@ -441,6 +465,7 @@ class LivePredictor:
         correction = (
             self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
         )
+        picked: Array | None = None
         if next_pick_no is None:
             p_next = np.ones(universe.size)
             p_following: Array | None = None
@@ -454,7 +479,9 @@ class LivePredictor:
                 rng=rng,
                 log_posteriors=posteriors,
                 checkpoints=[len(first)],
+                count_picks=len(first),
             )
+            picked = result.picked
             if result.at_checkpoints is None:  # pragma: no cover - requested just above
                 raise RuntimeError("simulation returned no checkpoint")
             p_next = result.at_checkpoints[0]
@@ -477,6 +504,7 @@ class LivePredictor:
                 player_id=universe.player_ids[j],
                 name=universe.names[j],
                 position=POSITION_GROUPS[int(universe.group[j])],
+                nfl_team=universe.nfl_team(int(j)),
                 adp=round(float(expected[j]), 1),
                 p_next=float(np.clip(p_next[j], 0.0, 1.0)),
                 p_following=None if p_following is None else float(np.clip(p_following[j], 0, 1)),
@@ -498,6 +526,7 @@ class LivePredictor:
             players=players,
             opponents=self._opponents(teams, me, first, posteriors),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
+            upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
             position_limits=spec.position_limits,
             odds_corrected=correction is not None and next_pick_no is not None,
@@ -552,8 +581,44 @@ class LivePredictor:
                 player_id=universe.player_ids[j],
                 name=universe.names[j],
                 position=POSITION_GROUPS[int(universe.group[j])],
+                nfl_team=universe.nfl_team(int(j)),
                 probability=float(np.exp(log_p[j])),
             )
             for j in top
             if np.isfinite(log_p[j])
         )
+
+
+def _upcoming(
+    teams: Mapping[str, int],
+    universe: Universe,
+    first: Sequence[tuple[int, int]],
+    picked: Array | None,
+) -> tuple[UpcomingPickOutlook, ...]:
+    """The other teams' picks before the manager's next turn with the players each
+    took most often in the simulation (``picked``: one row per pick in ``first``)."""
+    if picked is None or not first:
+        return ()
+    manager_of = {team: manager_id for manager_id, team in teams.items()}
+    out = []
+    for row, (team, pick_no) in zip(picked, first, strict=True):
+        slot = team + 1
+        top = [int(j) for j in np.argsort(-row, kind="stable")[:UPCOMING_LIKELY] if row[j] > 0]
+        out.append(
+            UpcomingPickOutlook(
+                pick_no=pick_no,
+                manager_id=manager_of[team],
+                team_slot=slot,
+                likely=tuple(
+                    LikelyPick(
+                        player_id=universe.player_ids[j],
+                        name=universe.names[j],
+                        position=POSITION_GROUPS[int(universe.group[j])],
+                        nfl_team=universe.nfl_team(j),
+                        probability=float(np.clip(row[j], 0.0, 1.0)),
+                    )
+                    for j in top
+                ),
+            )
+        )
+    return tuple(out)

@@ -67,6 +67,7 @@ def test_universe_scales_adp_to_the_league_size() -> None:
         ({"adp": [2.0, 1.0]}, "sorted"),
         ({"adp": [0.0, 1.0]}, "sorted"),
         ({"names": ["only one"]}, "same length"),
+        ({"nfl_teams": ["KC"]}, "same length"),
     ],
 )
 def test_universe_rejects_bad_columns(kwargs: dict[str, list[object]], message: str) -> None:
@@ -79,6 +80,14 @@ def test_universe_rejects_bad_columns(kwargs: dict[str, list[object]], message: 
     }
     with pytest.raises(ValueError, match=message):
         Universe.build(**(columns | kwargs))  # type: ignore[arg-type]
+
+
+def test_a_universe_knows_teams_only_when_given_them() -> None:
+    ids, names, positions = ["a", "b"], ["A", "B"], [Position.QB, None]
+    plain = Universe.build(ids, names, positions, [1.0, 2.0], [1.0, 1.0])
+    assert (plain.nfl_team(0), plain.nfl_team(1)) == (None, None)
+    known = Universe.build(ids, names, positions, [1.0, 2.0], [1.0, 1.0], nfl_teams=["KC", None])
+    assert (known.nfl_team(0), known.nfl_team(1)) == ("KC", None)
 
 
 def test_universe_size_leaves_room_past_the_last_pick() -> None:

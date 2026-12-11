@@ -68,7 +68,13 @@ adapters imports platform code.
 * **`DraftPick`**: one pick in the shared format. Overall `pick_no`, `round`,
   `round_pick`, `draft_slot`, the owning `Manager`, a `PlayerRef` (platform id, our
   cross-platform `player_key`, name, normalized position and NFL team), keeper flag,
-  auction price, who clicked, and `observed_at`.
+  auction price, who clicked, `observed_at` (when our adapter first saw it) and
+  `picked_at` (when the platform says it was made). Sleeper times only its latest
+  pick, through the draft's `last_picked`, and that matters only for the picks already
+  on the board when the server starts following (a pick seen live is seen within one
+  poll). So after the first picks read the draft is read once more, and its time goes
+  to the latest pick of that read unless it is later than the read (then another pick
+  was made in between and the time is its).
 * **Events**: `ContextLoaded`, `PickMade`, `PicksInvalidated` (commissioner undo),
   `StatusChanged`, `SourceDegraded` / `SourceRecovered`. The draft engine consumes only
   these.
@@ -94,6 +100,7 @@ type DraftPick = {
   auctionAmount: number | null;
   pickedByUserId: string | null;
   observedAt: string;      // ISO 8601, when our adapter first saw the pick
+  pickedAt: string | null; // when the platform says it was made, if it says
 };
 ```
 
@@ -1363,6 +1370,23 @@ Limits of this first version, on purpose:
 * The bench split, the 15% absence rate and the bench's upside factor are first
   guesses, to be tuned with everything else once past projections and results are in.
 
+**What each option carries for showing why** (for the panel): `nflTeam` (from the
+projections, the freshest source of a player's team) and `findings`, at most three of
+the research findings behind its numbers: those that change anything and say why,
+ranked by how much they move him (the change to points, plus the share of the season
+expected missed, plus swing and upside). Each has its criterion, its summary (plain
+text, up to 600 characters, shown as text), its confidence, its own share of the
+change to points, its games estimate and up to three source links. Only `http` and
+`https` addresses with a host and no spaces are passed on; the client checks them
+again before it makes a link.
+
+The availability report likewise carries `upcomingPicks`: every other team's pick
+before the manager's next turn, with the three players each took most often in the
+same simulation that gives the odds (so a later pick's chances already count what the
+picks before it may take). Players in the report carry the ADP table's `nflTeam`,
+which is only as fresh as the drafts the table was built from; the panel prefers the
+advice's team when it has one.
+
 
 ### Projection source (Built for Sleeper): `adapters/sleeper/projections.py`
 
@@ -1509,12 +1533,13 @@ and the dashboard share all of it. `clients/README.md` has the commands and the 
   be built in a test without a server.
 * **Extension** (`src/extension`, Manifest V3): the overlay on the Sleeper draft page
   and in ESPN's draft room, where it also captures the picks (see "ESPN" above).
-* **Dashboard** (`src/dashboard`; the page is Built, serving it is Later): the same
+* **Dashboard** (`src/dashboard`; the page and serving it are Built): the same
   panel as a web page for phones and other devices. A form takes the draft's link and
   the access token; the page then holds the live channel itself, to the origin it was
   loaded from, so it needs no CORS and no configuration. It remembers the token and
-  the team per draft in that browser's local storage. The backend is to serve the
-  built files (`dist/dashboard`) from its own origin.
+  the team per draft in that browser's local storage. The backend serves the built
+  files at `/app/` from its own origin when `ONTHECLOCK_DASHBOARD_DIR` is set (the
+  Docker image sets it), with the page's own strict headers (`api/web.py`).
 
 How the extension is built, and why:
 
@@ -1544,7 +1569,8 @@ How the extension is built, and why:
   it from the page would mean depending on Sleeper's markup or storage.
 * **Other people's words are text.** Team names, player names and the server's reasons
   are rendered as text nodes only; lint forbids every way of turning a string into
-  HTML, and nothing received is used as a link.
+  HTML, and nothing received is used as a link except a finding's checked source
+  address (below).
 * **The channel client never waits or retries without an end.** A socket that does
   not open in 10 seconds is dropped. What a close code means follows the table in
   `backend/README.md`: a finished draft, a wrong token, a missing draft or a refused
@@ -1555,8 +1581,14 @@ How the extension is built, and why:
   and the connection then lasted 30 seconds, so a server that accepts and hangs up
   at once is backed off from like one that is down.
 * **The clock is an estimate.** The server passes on no clock of the platform's, so
-  the panel counts from when the last pick was seen plus the draft's pick timer, and
-  shows nothing when that can't be right (past zero, or a time in the future).
+  the panel counts from when the last pick was made (`pickedAt`, when the platform
+  timed it) or else seen, plus the draft's pick timer, and shows nothing when that
+  can't be right (past zero, or a time in the future).
+* **Research findings are text, and their links are checked twice.** A finding's
+  summary is rendered as text like every other string. Its source links are the one
+  thing from the server the panel turns into a link, and only plain `http(s)`
+  addresses with no user name in them; the person sees the host name, and the link
+  opens in a new tab with no referrer and no `opener`.
 
 **The contract.** `clients/api/openapi.json` is the backend's OpenAPI document and
 `src/core/api.gen.ts` the types generated from it; both are committed. The types say

@@ -184,6 +184,14 @@
       "default": 0,
       "title": "Unknownplayersdrafted",
       "type": "integer"
+     },
+     "upcomingPicks": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/UpcomingPickOutlook"
+      },
+      "title": "Upcomingpicks",
+      "type": "array"
      }
     },
     "required": [
@@ -459,6 +467,18 @@
       "minimum": 1.0,
       "title": "Pickno",
       "type": "integer"
+     },
+     "pickedAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickedat"
      },
      "pickedByUserId": {
       "anyOf": [
@@ -857,6 +877,17 @@
       "title": "Name",
       "type": "string"
      },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
      "playerId": {
       "title": "Playerid",
       "type": "string"
@@ -1127,6 +1158,15 @@
       ],
       "title": "Depth"
      },
+     "findings": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OptionFinding"
+      },
+      "maxItems": 3,
+      "title": "Findings",
+      "type": "array"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -1141,6 +1181,17 @@
        }
       ],
       "title": "Nextbest"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
      },
      "pHere": {
       "maximum": 1.0,
@@ -1251,6 +1302,59 @@
     "title": "Option",
     "type": "object"
    },
+   "OptionFinding": {
+    "additionalProperties": false,
+    "description": "One research finding behind an option's numbers, for showing why. Plain text:\na client shows it as text, never as markup.",
+    "properties": {
+     "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+     },
+     "criterion": {
+      "title": "Criterion",
+      "type": "string"
+     },
+     "games": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Games"
+     },
+     "links": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Links",
+      "type": "array"
+     },
+     "pointsChange": {
+      "title": "Pointschange",
+      "type": "number"
+     },
+     "summary": {
+      "maxLength": 600,
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "criterion",
+     "summary",
+     "confidence",
+     "pointsChange"
+    ],
+    "title": "OptionFinding",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -1269,6 +1373,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
      },
      "pFollowing": {
       "anyOf": [
@@ -1856,6 +1971,42 @@
      "originalManagerId"
     ],
     "title": "UpcomingPick",
+    "type": "object"
+   },
+   "UpcomingPickOutlook": {
+    "additionalProperties": false,
+    "description": "One of the other teams' picks before the manager's next turn, and who it is\nlikely to take.",
+    "properties": {
+     "likely": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LikelyPick"
+      },
+      "maxItems": 3,
+      "title": "Likely",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "pickNo": {
+      "minimum": 1.0,
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "teamSlot": {
+      "minimum": 1.0,
+      "title": "Teamslot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "managerId",
+     "teamSlot"
+    ],
+    "title": "UpcomingPickOutlook",
     "type": "object"
    },
    "ValidationError": {

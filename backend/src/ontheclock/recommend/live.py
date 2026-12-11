@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from urllib.parse import urlsplit
 
 from pydantic import Field
 
@@ -21,10 +22,20 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport
-from ontheclock.recommend.picks import Advice, AdviceSettings, Candidate, advise
+from ontheclock.recommend.picks import (
+    MAX_FINDING_LINKS,
+    MAX_LINK_LENGTH,
+    MAX_OPTION_FINDINGS,
+    Advice,
+    AdviceSettings,
+    Candidate,
+    Option,
+    OptionFinding,
+    advise,
+)
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
-from ontheclock.valuation.combine import CombineSettings
-from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.combine import CombineSettings, Effect
+from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand, replacement_levels
 from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
@@ -65,6 +76,70 @@ def _asset(player_id: str, one: Adjusted, fallback: Position | None = None) -> A
         points=one.points,
         spread=one.spread_points,
         upside=one.upside_points,
+    )
+
+
+def _link(text: str) -> str | None:
+    """``text`` if it is a plain web address a client can safely link to, else
+    ``None``: http or https, a host, no spaces or control characters, not too long.
+    (Research findings quote what the sources gave; a ``javascript:`` or ``data:``
+    address must never reach a page as a link.)"""
+    if len(text) > MAX_LINK_LENGTH or any(c.isspace() or not c.isprintable() for c in text):
+        return None
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        return None
+    return text
+
+
+def _weight(effect: Effect) -> float:
+    """How much a finding moves a player, to choose which to show: its change to
+    points, the share of the season it expects him to miss, his swing and upside."""
+    missed = 0.0 if effect.games is None else max(0.0, 1.0 - effect.games / SEASON_GAMES)
+    return abs(effect.points_change) + missed + effect.spread + effect.upside
+
+
+def option_findings(one: Adjusted) -> tuple[OptionFinding, ...]:
+    """The findings behind one player's numbers that are worth showing: those that
+    change anything and say why, the ones that move him most first, at most
+    :data:`MAX_OPTION_FINDINGS`."""
+    shown = [
+        effect
+        for effect in one.adjustment.effects
+        if effect.moves_anything and effect.summary.strip()
+    ]
+    shown.sort(key=lambda effect: (-_weight(effect), effect.criterion))
+    out = []
+    for effect in shown[:MAX_OPTION_FINDINGS]:
+        links: list[str] = []
+        for text in effect.evidence:
+            link = _link(text)
+            if link is not None and link not in links:
+                links.append(link)
+            if len(links) == MAX_FINDING_LINKS:
+                break
+        out.append(
+            OptionFinding(
+                criterion=effect.criterion,
+                summary=effect.summary.strip(),
+                confidence=effect.confidence,
+                points_change=round(effect.points_change, 4),
+                games=None if effect.games is None else round(effect.games, 1),
+                links=tuple(links),
+            )
+        )
+    return tuple(out)
+
+
+def _explained(option: Option, one: Adjusted | None) -> Option:
+    """``option`` with its NFL team and the findings behind it."""
+    if one is None:
+        return option
+    return option.model_copy(
+        update={"nfl_team": one.baseline.nfl_team, "findings": option_findings(one)}
     )
 
 
@@ -195,6 +270,13 @@ def advise_draft(
         later_pick=len(my_picks) >= 2,
         room=room,
         settings=settings,
+    )
+    advice = advice.model_copy(
+        update={
+            "options": tuple(
+                _explained(option, available.get(option.player_id)) for option in advice.options
+            )
+        }
     )
     return DraftAdvice(
         draft_id=context.draft_id,

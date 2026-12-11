@@ -547,7 +547,8 @@ def test_the_command_prints_a_leagues_board(
     assert captured.err == ""
     board = json.loads(captured.out)
     assert board["baselines"][0] == {
-        "playerId": "sleeper:12", "name": "Pocket Passer", "position": "QB", "points": 300.0
+        "playerId": "sleeper:12", "name": "Pocket Passer", "position": "QB", "points": 300.0,
+        "nflTeam": None,  # "AAA" is no NFL team
     }  # fmt: skip
     assert board["withoutProjection"] == 1
 
@@ -669,3 +670,23 @@ async def test_baselines_from_sleeper_feed_the_pick_advice_for_a_sleeper_draft(
     row_of = {f"sleeper:{one['player_id']}": one for one in payload}
     stats = row_of[best_left.player_id]["stats"]
     assert best_left.points == pytest.approx(stats["pts_std"] + stats["rec"])
+
+
+def test_a_baseline_carries_the_players_nfl_team_when_it_is_a_real_one() -> None:
+    def on(player_id: str, team: str | None) -> dict[str, Any]:
+        one = raw_row(player_id, "WR", CATCHER, name=("Player", player_id))
+        one["player"]["team"] = team
+        return one
+
+    rows = parsed([on("1", "KC"), on("2", "jac"), on("3", "<b>X"), on("4", None)])
+    rows.append(parsed([raw_row("5", "WR", CATCHER) | {"player": None}])[0])
+    teams = {
+        one.player_id: one.nfl_team for one in season_baselines(rows, ScoringSettings()).baselines
+    }
+    assert teams == {
+        "sleeper:1": "KC",
+        "sleeper:2": "JAX",  # an old code, mapped
+        "sleeper:3": None,  # not a team: never shown as it came
+        "sleeper:4": None,
+        "sleeper:5": None,
+    }

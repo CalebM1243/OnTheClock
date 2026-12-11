@@ -10,10 +10,12 @@ import type {
   LikelyPick,
   Manager,
   Option,
+  OptionFinding,
   Position,
   RosterSlot,
   ServedAdvice,
   TeamState,
+  UpcomingPickOutlook,
 } from "../core/api.gen";
 import type {
   AdviceMessage,
@@ -164,6 +166,27 @@ function nextPickOf(slot: number, picksMade: number, skip = 0): number | null {
   return null;
 }
 
+/** Made-up research findings, the same for the demo's two best options. They say
+ * nothing about the real players; they only show what findings look like. */
+const DEMO_FINDINGS: OptionFinding[] = [
+  {
+    criterion: "usage_role",
+    summary: "Demo finding: research would say here how his role is expected to change.",
+    confidence: 0.7,
+    pointsChange: 0.04,
+    games: null,
+    links: ["https://example.com/demo-source"],
+  },
+  {
+    criterion: "injury_risk",
+    summary: "Demo finding: research would say here what injuries could cost him.",
+    confidence: 0.6,
+    pointsChange: 0,
+    games: 15.5,
+    links: [],
+  },
+];
+
 export interface DemoOptions {
   /** Picks already made (players go in list order). */
   readonly picksMade: number;
@@ -198,6 +221,8 @@ export function demoSnapshot(options: DemoOptions): DraftSnapshot {
       auctionAmount: null,
       pickedByUserId: null,
       observedAt: options.lastPickAt,
+      // Sleeper times only its latest pick.
+      pickedAt: pickNo === picksMade ? options.lastPickAt : null,
     };
   });
   const teams: TeamState[] = [];
@@ -320,8 +345,28 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
         playerId: player.id,
         name: player.name,
         position: player.position,
+        nflTeam: player.team,
         probability: [0.31, 0.22, 0.14][i] ?? 0.1,
       }));
+  // The other teams' picks before this one's next turn: each likeliest to take the
+  // best players the picks before it left.
+  const before = next === null || onTheClock ? 0 : next - picksMade - 1;
+  const upcomingPicks: UpcomingPickOutlook[] = Array.from({ length: before }, (_, i) => {
+    const pickNo = picksMade + 1 + i;
+    const at = slotOf(pickNo);
+    return {
+      pickNo,
+      managerId: `m${at.slot}`,
+      teamSlot: at.slot,
+      likely: left.slice(i, i + 3).map((player, j) => ({
+        playerId: player.id,
+        name: player.name,
+        position: player.position,
+        nflTeam: player.team,
+        probability: [0.34, 0.21, 0.12][j] ?? 0.1,
+      })),
+    };
+  });
   return {
     draftId: DEMO_DRAFT_ID,
     engineVersion: options.version ?? picksMade,
@@ -338,6 +383,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
       playerId: player.id,
       name: player.name,
       position: player.position,
+      nflTeam: player.team,
       adp: player.adp + 0.4,
       pNext: onTheClock ? 1 : chanceThere(player.adp, next),
       pFollowing: following === null ? null : chanceThere(player.adp, following),
@@ -351,6 +397,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
         autopickProbability: s === 9 ? 0.86 : 0.04,
       })),
     currentPickLikely: likely,
+    upcomingPicks,
     unknownPlayersDrafted: 0,
     positionLimits: {},
     oddsCorrected: true,
@@ -382,10 +429,11 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
   });
   scored.sort((a, b) => b.score - a.score);
   const top = scored[0]?.score ?? 0;
-  const options_: Option[] = scored.slice(0, 30).map((entry) => ({
+  const options_: Option[] = scored.slice(0, 30).map((entry, index) => ({
     playerId: entry.player.id,
     name: entry.player.name,
     position: entry.player.position,
+    nflTeam: entry.player.team,
     points: entry.player.points,
     value: entry.teamValue,
     teamValue: entry.teamValue,
@@ -403,6 +451,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     score: entry.score,
     behindBest: Math.round((top - entry.score) * 10) / 10,
     pTop: onTheClock ? null : Math.round(entry.pHere * 0.4 * 100) / 100,
+    findings: index < 2 ? DEMO_FINDINGS : [],
   }));
   return {
     advice: {
@@ -436,7 +485,17 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       standardStatsUnpaid: [],
     },
     noOddsBecause: null,
-    research: null,
+    research: {
+      used: true,
+      findings: 4,
+      players: 2,
+      newest: "2027-08-20",
+      leftOutAsOld: 0,
+      leftOutAsMisdated: 0,
+      leftOutAsStale: 0,
+      leftOutAsDisputed: 0,
+      reason: null,
+    },
   };
 }
 
