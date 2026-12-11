@@ -96,6 +96,10 @@ class SanityReport(ReportModel):
     seconds: float
     stopped_early: bool
     leagues: tuple[LeagueReport, ...]
+    grid_odd: dict[str, OddCount] = Field(default_factory=dict)
+    """Each odd kind over every advised team of the run, with the same test as per
+    league: a few drafts per league can't show a 30% rate is over a 10% limit, the
+    whole grid can."""
     passed: bool
 
 
@@ -243,6 +247,7 @@ def run_sanity(
         for league in grid.leagues
         if any(r.league == league for r in results)
     )
+    grid_odd = _grid_odd(leagues, config.limits)
     model_name = getattr(model, "name", type(model).__name__)
     return SanityReport(
         grid=grid.name,
@@ -256,8 +261,12 @@ def run_sanity(
         seconds=round(time.monotonic() - start, 1),
         stopped_early=started < len(jobs),
         leagues=leagues,
+        grid_odd=grid_odd,
         # A run cut short checked less than it was asked to: it does not pass.
-        passed=started == len(jobs) and bool(leagues) and all(one.passed for one in leagues),
+        passed=started == len(jobs)
+        and bool(leagues)
+        and all(one.passed for one in leagues)
+        and not any(one.over for one in grid_odd.values()),
     )
 
 
@@ -290,19 +299,11 @@ def _league_report(league: League, drafts: list[DraftResult], limits: Limits) ->
                 )
                 for text in verdict.absurd
             )
-    odd_counts = {}
-    for kind in ODD_KINDS:
-        if odd[kind] or kind in ("second K", "second DEF", "QB +2"):
-            share = odd[kind] / teams if teams else 0.0
-            limit = limits.limit(kind)
-            p_value = float(binom.sf(odd[kind] - 1, teams, limit)) if odd[kind] else 1.0
-            odd_counts[kind] = OddCount(
-                teams=odd[kind],
-                share=round(share, 4),
-                limit=limit,
-                p_value=round(p_value, 6),
-                over=p_value < ALPHA,
-            )
+    odd_counts = {
+        kind: _odd_count(odd[kind], teams, limits.limit(kind))
+        for kind in ODD_KINDS
+        if odd[kind] or kind in ("second K", "second DEF", "QB +2")
+    }
     return LeagueReport(
         league=league.name,
         settings={k: v for k, v in asdict(league).items()},
@@ -317,6 +318,32 @@ def _league_report(league: League, drafts: list[DraftResult], limits: Limits) ->
         odd=odd_counts,
         passed=not absurd and not any(one.over for one in odd_counts.values()),
     )
+
+
+def _odd_count(count: int, teams: int, limit: float) -> OddCount:
+    """``count`` of ``teams`` showed an odd roster: is that clearly over ``limit``?"""
+    share = count / teams if teams else 0.0
+    p_value = float(binom.sf(count - 1, teams, limit)) if count else 1.0
+    return OddCount(
+        teams=count,
+        share=round(share, 4),
+        limit=limit,
+        p_value=round(p_value, 6),
+        over=p_value < ALPHA,
+    )
+
+
+def _grid_odd(leagues: Sequence[LeagueReport], limits: Limits) -> dict[str, OddCount]:
+    teams = sum(one.teams_judged for one in leagues)
+    return {
+        kind: _odd_count(
+            sum(one.odd[kind].teams for one in leagues if kind in one.odd),
+            teams,
+            limits.limit(kind),
+        )
+        for kind in ODD_KINDS
+        if teams
+    }
 
 
 def render(report: SanityReport) -> str:
@@ -357,5 +384,13 @@ def render(report: SanityReport) -> str:
             )
         if len(league.absurd) > 10:
             lines.append(f"       ... and {len(league.absurd) - 10} more absurd findings")
+    teams = sum(one.teams_judged for one in report.leagues)
+    for kind, one in report.grid_odd.items():
+        if one.teams:
+            flag = "  OVER" if one.over else ""
+            lines.append(
+                f"grid odd: {kind} {one.teams}/{teams} ({one.share:.0%}, "
+                f"limit {one.limit:.0%}, p {one.p_value:.3f}){flag}"
+            )
     lines.append("PASSED" if report.passed else "FAILED")
     return "\n".join(lines)

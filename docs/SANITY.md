@@ -58,7 +58,16 @@ at p < 0.01. With six teams that is three of them over a 10% limit, never one. F
 bench of 12 on, the absurd pile-ups count as odd ("deep-bench pile-up", limit 50%):
 with twenty bench spots a third kicker can be the best use of a late pick.
 
-Exit status 0 when every league passes, 1 otherwise.
+Leagues are a few drafts each, so the same test also runs over **every advised team
+of the run** for each odd kind: one league can't show that 30% of teams carry a second
+kicker, the whole grid (72 teams in CI) can, from about 21%.
+
+Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
+
+**CI is report-only for now.** The advice on main fails this check (the 3 K / 3 DEF
+bug, and PR 58's first version hoards quarterbacks), so the CI step has
+`continue-on-error: true` and prints its report in the job summary. The PR whose advice
+passes removes that line, and from then on the check blocks.
 
 ## Running it
 

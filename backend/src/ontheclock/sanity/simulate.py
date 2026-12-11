@@ -14,6 +14,7 @@ guard rails), for a world with no randomness in it.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ from ontheclock.domain.enums import Platform, Position
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftPick, Keeper, PlayerRef
 from ontheclock.engine import DraftEngine
-from ontheclock.prediction.adp import MIN_SD, AdpEntry, AdpTable
+from ontheclock.prediction.adp import MIN_SD, REFERENCE_TEAMS, AdpEntry, AdpTable
 from ontheclock.prediction.live import LivePredictor, LiveState, PredictionUnavailableError
 from ontheclock.prediction.models import LogitMixture, PickModel, autopick_init
 from ontheclock.prediction.simulate import simulate_availability
@@ -255,12 +256,12 @@ def keepers_for(world: World, rng: np.random.Generator) -> tuple[Keeper, ...]:
         used: set[int] = set()
         for k in range(league.keepers):
             entry = pool[int(chosen[team * league.keepers + k])]
-            expected = entry.adp * league.teams / 12
-            round_no = min(
-                league.rounds, int(expected // league.teams) + 1 + int(rng.integers(1, 4))
-            )
-            while round_no in used:
-                round_no = round_no + 1 if round_no < league.rounds else 1
+            # ADP is in 12-team picks (see ``AdpEntry``): this league expects him at
+            # pick adp * teams / 12, which is round ceil(adp / 12) in any league size.
+            expected = entry.adp * league.teams / REFERENCE_TEAMS
+            goes = max(1, math.ceil(expected / league.teams))
+            wanted = min(league.rounds, goes + int(rng.integers(1, 4)))
+            round_no = _free_round(wanted, used, league.rounds)
             used.add(round_no)
             out.append(
                 Keeper(
@@ -270,6 +271,18 @@ def keepers_for(world: World, rng: np.random.Generator) -> tuple[Keeper, ...]:
                 )
             )
     return tuple(out)
+
+
+def _free_round(wanted: int, used: set[int], rounds: int) -> int:
+    """``wanted`` if the team has not kept anyone there yet, else the nearest free
+    round after it, else the nearest before it."""
+    later = range(wanted, rounds + 1)
+    earlier = range(wanted - 1, 0, -1)
+    for candidates in (later, earlier):
+        for round_no in candidates:
+            if round_no not in used:
+                return int(round_no)
+    raise ValueError("more keepers than rounds")
 
 
 def run_draft(

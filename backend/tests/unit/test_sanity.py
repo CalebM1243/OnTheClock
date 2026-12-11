@@ -4,26 +4,34 @@ roster checks and the command."""
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from ontheclock.cli import main
-from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.domain.models import PlayerRef
+from ontheclock.domain.enums import Platform, Position, RosterSlot
+from ontheclock.domain.events import PickMade
+from ontheclock.domain.models import DraftPick, PlayerRef
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.features import Weights, group_feature_index
 from ontheclock.prediction.live import LivePredictor
+from ontheclock.prediction.models import LogitMixture, autopick_init
 from ontheclock.sanity.checks import Limits, judge
 from ontheclock.sanity.leagues import League, full_grid, quick_grid
-from ontheclock.sanity.run import SanityConfig, render, run_sanity
+from ontheclock.sanity.run import SanityConfig, _grid_odd, _league_report, render, run_sanity
 from ontheclock.sanity.simulate import (
     Board,
+    DraftResult,
     ModelDrafter,
     SeatResult,
     World,
+    _free_round,
     autopick_model,
+    keepers_for,
     run_draft,
 )
 from ontheclock.sanity.synthetic import synthetic_payload, synthetic_rows
@@ -493,3 +501,109 @@ def test_the_command_says_when_no_league_matches(tmp_path: Path) -> None:
         main(["sanity", "run", "--synthetic", "--league", "nothing-like-this"])
     with pytest.raises(SystemExit, match="missing"):
         main(["sanity", "run", "--synthetic", "--models", str(tmp_path)])
+
+
+def three_styles() -> LogitMixture:
+    """Three draft styles that disagree about positions, so a team's picks move its
+    style probabilities."""
+    styles = []
+    for favoured in (1, 2, 3):  # RB, WR, TE groups
+        weights = autopick_init()
+        group = weights.group.copy()
+        group[group_feature_index("intercept", favoured)] += 1.5
+        styles.append(Weights(alt=weights.alt.copy(), group=group, rank=weights.rank.copy()))
+    return LogitMixture(components=styles, log_prior=np.zeros(3), name="three")
+
+
+@pytest.mark.timeout(60)
+def test_advancing_pick_by_pick_with_styles_and_keepers_matches_rebuilding(
+    board: Board,
+) -> None:
+    league = League(teams=4, bench=3, keepers=2)
+    model = three_styles()
+    one = World(
+        league=league,
+        baselines=board.baselines(league),
+        players=board.players,
+        adp=board.adp_table(league),
+        model=model,
+        runs=10,
+    )
+    keepers = keepers_for(one, np.random.default_rng(2))
+    engine = DraftEngine(league.context("styles", keepers), player_pool=board.players.values())
+    predictor = LivePredictor(model, one.adp, runs=1, max_rounds=None, team_range=None)
+    drafter = ModelDrafter(predictor, board.players, np.random.default_rng(4))
+    live = predictor.rebuild(engine)
+    moved = 0
+    for _ in range(20):
+        clock = engine.on_the_clock()
+        assert clock is not None
+        chosen = drafter.choose(engine, clock.manager_id)
+        engine.apply(
+            PickMade(
+                pick=DraftPick(
+                    platform=Platform.SLEEPER,
+                    draft_id="styles",
+                    pick_no=clock.pick_no,
+                    round=clock.round,
+                    round_pick=clock.round_pick,
+                    draft_slot=clock.slot,
+                    manager=engine.context.manager(clock.manager_id),
+                    player=chosen,
+                    observed_at=datetime(2000, 1, 1, tzinfo=UTC),
+                )
+            )
+        )
+        before = {team: p.copy() for team, p in live.log_posteriors.items()}
+        live = predictor.advance(live, engine.picks[-1:])
+        rebuilt = predictor.rebuild(engine)
+        assert np.array_equal(live.state.available, rebuilt.state.available)
+        assert np.array_equal(live.state.counts, rebuilt.state.counts)
+        for team, posterior in rebuilt.log_posteriors.items():
+            assert np.allclose(live.log_posteriors[team], posterior)
+            moved += int(not np.allclose(before[team], posterior))
+    assert moved >= 10  # the styles really were being told apart
+    assert int(live.state.counts.sum()) == 20 + len(keepers)
+
+
+def test_a_keeper_takes_the_nearest_free_round() -> None:
+    assert _free_round(5, set(), 16) == 5
+    assert _free_round(5, {5, 6}, 16) == 7
+    assert _free_round(16, {16}, 16) == 15  # never wraps round to the first
+    with pytest.raises(ValueError, match="more keepers"):
+        _free_round(1, {1, 2}, 2)
+
+
+def test_keepers_go_a_little_after_their_round_in_any_league_size(board: Board) -> None:
+    for teams in (10, 12, 14):
+        league = League(teams, bench=7, keepers=2)
+        one = world(board, league)
+        adp = {entry.player_id: entry.adp for entry in one.adp.entries}
+        for keeper in keepers_for(one, np.random.default_rng(1)):
+            goes = math.ceil(adp[keeper.player_platform_id] / 12)  # 12-team picks
+            assert keeper.round is not None
+            assert goes < keeper.round <= goes + 4
+
+
+def test_the_whole_grid_fails_an_odd_roster_no_single_league_can_show() -> None:
+    second_k = replace_round(GOOD, 14, Position.K)
+
+    def draft(n: int, teams: list[SeatResult]) -> DraftResult:
+        return DraftResult(
+            league=TWELVE, seed=n, seats=dict(enumerate(teams, 1)), seconds=0.0, odds_used=True
+        )
+
+    # Two of six teams in each of eight leagues: 33%, never clear in one league.
+    league = _league_report(
+        TWELVE,
+        [draft(0, [seat(*second_k), seat(*second_k), *(seat(*GOOD) for _ in range(4))])],
+        Limits(),
+    )
+    assert league.passed
+    grid = _grid_odd([league] * 8, Limits())
+    assert grid["second K"].teams == 16
+    assert grid["second K"].over
+    fine = _grid_odd(
+        [_league_report(TWELVE, [draft(0, [seat(*GOOD)] * 6)], Limits())] * 8, Limits()
+    )
+    assert not any(one.over for one in fine.values())
