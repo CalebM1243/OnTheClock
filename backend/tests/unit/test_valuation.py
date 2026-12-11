@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -23,6 +24,7 @@ from ontheclock.valuation.findings import Criterion, Finding
 from ontheclock.valuation.replacement import MAX_SLOTS, Demand, replacement_levels
 from ontheclock.valuation.value import (
     MAX_PLAYERS,
+    MAX_POINTS,
     Baseline,
     PlayerValue,
     ValueSettings,
@@ -182,9 +184,22 @@ def test_the_newest_finding_of_a_criterion_counts_whatever_order_they_come_in() 
     for order in ([old, new, other], [new, other, old], [other, new, old]):
         assert newest_per_criterion(order) == [other, new]
         assert combine(order).points_change == pytest.approx(-0.1 + 0.06)
-    # On the same day the later one given counts.
-    again = finding(points_pct=0.05, as_of=date(2027, 8, 20))
-    assert combine([new, again]).points_change == pytest.approx(0.05)
+
+
+def test_two_findings_of_the_same_day_do_not_depend_on_the_order_they_come_in() -> None:
+    # The more confident one counts ...
+    sure = finding(points_pct=0.2, confidence=0.9)
+    unsure = finding(points_pct=-0.2, confidence=0.4)
+    for order in ([sure, unsure], [unsure, sure]):
+        assert newest_per_criterion(order) == [sure]
+        assert combine(order).points_change == pytest.approx(0.9 * 0.2)
+    # ... and of two that tie on that too, always the same one.
+    one, other = finding(points_pct=0.05), finding(points_pct=-0.1)
+    assert newest_per_criterion([one, other]) == newest_per_criterion([other, one])
+    assert combine([one, other]) == combine([other, one])
+    # A newer finding still beats a more confident older one.
+    older = finding(points_pct=0.2, confidence=1.0, as_of=date(2027, 8, 1))
+    assert newest_per_criterion([older, unsure]) == [unsure]
 
 
 def test_a_criterion_without_a_weight_is_named_not_silently_ignored() -> None:
@@ -205,6 +220,14 @@ def test_a_criterion_without_a_weight_is_named_not_silently_ignored() -> None:
 def test_findings_about_two_players_are_not_combined() -> None:
     with pytest.raises(ValueError, match="more than one player"):
         combine([finding(player_id="a"), finding("age_arc", player_id="b")])
+    # Also on the same criterion, where the newer one would otherwise hide the other.
+    for order in (("a", "b"), ("b", "a")):
+        mixed = [
+            finding(player_id=order[0], as_of=date(2027, 8, 1)),
+            finding(player_id=order[1], as_of=date(2027, 8, 20)),
+        ]
+        with pytest.raises(ValueError, match="more than one player"):
+            combine(mixed)
 
 
 @pytest.mark.parametrize(
@@ -297,6 +320,58 @@ def test_a_flex_slot_goes_to_the_best_player_left_who_can_fill_it() -> None:
     # WR 170 and RB 150, the best of what is left.
     assert levels.starters == {RB: 3, WR: 3, TE: 1}
     assert levels.points == {RB: 90.0, WR: 100.0, TE: 80.0}
+
+
+def test_overlapping_flex_slots_are_filled_for_the_most_points() -> None:
+    # A WR/TE flex next to a RB/WR flex: neither contains the other. Filling one slot at
+    # a time, best player first, gives the receiver to the WR/TE slot and leaves the
+    # other one the running back (150 points). The best fill is tight end + receiver.
+    pool = [(WR, 100.0), (TE, 90.0), (RB, 50.0)]
+    demand = Demand({RosterSlot.REC_FLEX: 1, RosterSlot.WRRB_FLEX: 1})
+    levels = replacement_levels(pool, demand)
+    assert levels.starters == {RB: 0, WR: 1, TE: 1}
+    assert levels.points == {RB: 50.0, WR: 100.0, TE: 90.0}
+
+
+def _best_fill_by_trying_everything(
+    pool: list[tuple[Position, float]], slots: list[RosterSlot]
+) -> float:
+    """The most points any way of seating players in ``slots`` can give."""
+
+    def best(left: tuple[int, ...], slot_no: int) -> float:
+        if slot_no == len(slots):
+            return 0.0
+        most = best(left, slot_no + 1)  # leave this slot empty
+        for n in left:
+            position, points = pool[n]
+            if position in slots[slot_no].eligible:
+                rest = tuple(m for m in left if m != n)
+                most = max(most, points + best(rest, slot_no + 1))
+        return most
+
+    return best(tuple(range(len(pool))), 0)
+
+
+def test_the_fill_is_the_best_one_for_any_mix_of_slots() -> None:
+    rng = np.random.default_rng(20271)
+    kinds = [
+        RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE, RosterSlot.FLEX,
+        RosterSlot.WRRB_FLEX, RosterSlot.REC_FLEX, RosterSlot.SUPER_FLEX,
+    ]  # fmt: skip
+    for _ in range(300):
+        slots = [kinds[k] for k in rng.integers(0, len(kinds), size=rng.integers(1, 6))]
+        pool = [
+            ([QB, RB, WR, TE][int(rng.integers(0, 4))], float(rng.integers(1, 61)))
+            for _ in range(int(rng.integers(1, 8)))
+        ]
+        demand = Demand({slot: slots.count(slot) for slot in set(slots)})
+        levels = replacement_levels(pool, demand)
+        started = 0.0
+        for position, count in levels.starters.items():
+            ranked_here = sorted((pts for pos, pts in pool if pos is position), reverse=True)
+            started += sum(ranked_here[:count])
+        assert started == _best_fill_by_trying_everything(pool, slots), (slots, pool)
+        assert sum(levels.starters.values()) <= len(slots)
 
 
 def test_a_superflex_slot_takes_quarterbacks_when_they_score_most() -> None:
@@ -455,6 +530,10 @@ def test_bad_inputs_to_the_board_are_refused() -> None:
         baseline("a", RB, float("nan"))
     with pytest.raises(ValidationError):
         baseline("", RB, 10.0)
+    for absurd in (float("inf"), MAX_POINTS + 1, -MAX_POINTS - 1):
+        with pytest.raises(ValidationError):
+            baseline("a", RB, absurd)
+    assert baseline("a", RB, -12.5).points == -12.5  # a bad kicker can be below zero
     too_many = [baseline(f"p{n}", RB, 1.0) for n in range(MAX_PLAYERS + 1)]
     with pytest.raises(ValueError, match="more than"):
         value_board(too_many, [], Demand({}))
@@ -612,6 +691,34 @@ def test_players_on_one_list_only_are_left_out_of_both_rankings() -> None:
     board = ranked([*IDS[:30], "ours-only"])
     check = consensus_check(board, ["theirs-only", *IDS[:30]])
     assert (check.players, check.correlation) == (30, 1.0)
+    assert (check.only_ours, check.only_theirs) == (1, 1)
+    # Ours is in our top 50 (the board has 31 players), so it is named.
+    assert check.unlisted == ("OURS-ONLY",)
+    assert check.warnings == ("1 of our top 31 are not on the consensus list: OURS-ONLY",)
+    assert check.passed
+
+
+def test_a_player_only_we_rank_cannot_hide_at_the_top_of_the_board() -> None:
+    # The ranks compared are among players on both lists, so a player the market does
+    # not list is never a mover. At our number one he must still be seen.
+    board = ranked(["ghost", *IDS])
+    check = consensus_check(board, IDS)
+    assert (check.players, check.correlation, check.movers) == (100, 1.0, ())
+    assert check.unlisted == ("GHOST",)
+    assert check.warnings == ("1 of our top 50 are not on the consensus list: GHOST",)
+    # Far down the board he is counted but not called out.
+    deep = consensus_check(ranked([*IDS, "ghost"]), IDS)
+    assert (deep.unlisted, deep.warnings, deep.only_ours) == ((), (), 1)
+    # Many of them: the first ten are named.
+    crowd = consensus_check(ranked([*(f"g{n}" for n in range(12)), *IDS]), IDS)
+    assert len(crowd.unlisted) == 12
+    assert crowd.warnings[0].startswith("12 of our top 50 are not on the consensus list: ")
+    assert crowd.warnings[0].count("G") == 10
+    # And when too few are in common to check, they are still reported.
+    few = consensus_check(ranked(["ghost", *IDS[:5]]), IDS)
+    assert not few.passed
+    assert (few.unlisted, few.only_ours, few.only_theirs) == (("GHOST",), 1, 95)
+    assert few.warnings == ("1 of our top 6 are not on the consensus list: GHOST",)
 
 
 def test_too_few_players_in_common_cannot_be_checked() -> None:

@@ -30,6 +30,7 @@ from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.replacement import Demand, replacement_levels
 
 MAX_PLAYERS = 5_000
+MAX_POINTS = 5_000.0
 
 
 class Baseline(DomainModel):
@@ -38,7 +39,8 @@ class Baseline(DomainModel):
     player_id: str = Field(min_length=1, max_length=64)
     name: str = ""
     position: Position | None
-    points: float = Field(allow_inf_nan=False)
+    points: float = Field(ge=-MAX_POINTS, le=MAX_POINTS)
+    """Season points. Bounded: a number outside any season is a broken source."""
 
 
 @dataclass(frozen=True)

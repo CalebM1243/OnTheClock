@@ -15,7 +15,9 @@
 * **Upside.** Added up (each shrunk by its confidence) and capped. It never enters the
   expected points.
 
-When a player has two findings from the same criterion, the newest one counts.
+When a player has two findings from the same criterion, the newest one counts; of two
+with the same date, the more confident one. The result never depends on the order the
+findings arrive in.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from types import MappingProxyType
 
 from ontheclock.valuation.findings import SEASON_GAMES, Criterion, Finding
@@ -106,13 +109,20 @@ class Adjustment:
 NO_ADJUSTMENT = Adjustment()
 
 
+def _precedence(finding: Finding) -> tuple[date, float, str]:
+    # Newest first, then the better supported; the last part only makes the choice
+    # between two findings of the same date and confidence a fixed one.
+    return (finding.as_of, finding.confidence, finding.model_dump_json())
+
+
 def newest_per_criterion(findings: Iterable[Finding]) -> list[Finding]:
-    """One finding per criterion: the newest (the later one given, on the same date),
-    in criterion order so the result does not depend on the order they arrive in."""
+    """One finding per criterion: the newest; on the same date the more confident one
+    (and a fixed choice between two that tie on both). In criterion order. The result
+    does not depend on the order the findings arrive in."""
     newest: dict[str, Finding] = {}
     for finding in findings:
         held = newest.get(finding.criterion)
-        if held is None or finding.as_of >= held.as_of:
+        if held is None or _precedence(finding) > _precedence(held):
             newest[finding.criterion] = finding
     return [newest[criterion] for criterion in sorted(newest)]
 
@@ -120,11 +130,14 @@ def newest_per_criterion(findings: Iterable[Finding]) -> list[Finding]:
 def combine(findings: Iterable[Finding], settings: CombineSettings | None = None) -> Adjustment:
     """Combine one player's findings. All of them must be about the same player."""
     settings = settings or CombineSettings()
+    findings = list(findings)
+    # Checked before the newest per criterion is chosen: two players' findings on the
+    # same criterion would otherwise pass as one player's old and new.
+    if len({finding.player_id for finding in findings}) > 1:
+        raise ValueError("findings for more than one player")
     chosen = newest_per_criterion(findings)
     if not chosen:
         return NO_ADJUSTMENT
-    if len({finding.player_id for finding in chosen}) > 1:
-        raise ValueError("findings for more than one player")
     total = 0.0
     games = float(SEASON_GAMES)
     variance = 0.0

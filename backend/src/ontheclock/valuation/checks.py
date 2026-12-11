@@ -12,6 +12,10 @@ where a finding gives the reason:
   broken prompt or weight, not insight.
 * **Position mix.** The count of each position in our top 50 should be within 3 of the
   consensus top 50.
+* **Unlisted players.** The ranks above are among players on both lists, so a player
+  only we rank cannot show up as a mover. One of those in our top 50 is called out by
+  name: the market not listing a player we rate that highly is a wrong id or a wrong
+  projection far more often than a find.
 
 The thresholds are the design's first guesses, to be tuned on a pilot run.
 """
@@ -75,6 +79,13 @@ class ConsensusCheck:
     """(ours, consensus) in the top players, for positions where the two differ."""
     failures: tuple[str, ...]
     warnings: tuple[str, ...]
+    unlisted: tuple[str, ...] = ()
+    """Players in the top of our whole board that the consensus does not list (names,
+    or ids where there is no name), best first."""
+    only_ours: int = 0
+    """Players on our board that the consensus does not list, at any rank."""
+    only_theirs: int = 0
+    """Players the consensus lists that our board does not value."""
 
     @property
     def passed(self) -> bool:
@@ -105,12 +116,28 @@ def consensus_check(
     if len(set(consensus)) != len(consensus):
         raise ValueError("the consensus list names a player twice")
     listed = set(consensus)
-    ours = [player for player in board if player.player_id in listed]
-    if len({player.player_id for player in ours}) != len(ours):
+    if len({player.player_id for player in board}) != len(board):
         raise ValueError("the board lists a player twice")
+    ours = [player for player in board if player.player_id in listed]
     valued = {player.player_id for player in ours}
     theirs = [player_id for player_id in consensus if player_id in valued]
     n = len(ours)
+    # Players only one side lists are left out of the ranks, but not out of sight.
+    only_ours = len(board) - n
+    only_theirs = len(consensus) - n
+    unlisted = tuple(
+        player.name or player.player_id
+        for player in board[: settings.top]
+        if player.player_id not in listed
+    )
+    unlisted_warning = (
+        (
+            f"{len(unlisted)} of our top {min(settings.top, len(board))} are not on the "
+            "consensus list: " + ", ".join(unlisted[:10]),
+        )
+        if unlisted
+        else ()
+    )
     if n < settings.min_players:
         return ConsensusCheck(
             players=n,
@@ -118,7 +145,10 @@ def consensus_check(
             movers=(),
             position_mix={},
             failures=(f"only {n} players are on both lists; {settings.min_players} are needed",),
-            warnings=(),
+            warnings=unlisted_warning,
+            unlisted=unlisted,
+            only_ours=only_ours,
+            only_theirs=only_theirs,
         )
     consensus_rank = {player_id: rank for rank, player_id in enumerate(theirs, start=1)}
     our_ranks = list(range(1, n + 1))
@@ -137,7 +167,7 @@ def consensus_check(
         if abs(consensus_rank[player.player_id] - rank) > settings.mover_spots
     )
     failures: list[str] = []
-    warnings: list[str] = []
+    warnings: list[str] = list(unlisted_warning)
     if correlation < settings.min_correlation:
         failures.append(
             f"rank correlation with the consensus is {correlation:.2f}, "
@@ -175,4 +205,7 @@ def consensus_check(
         position_mix=mix,
         failures=tuple(failures),
         warnings=tuple(warnings),
+        unlisted=unlisted,
+        only_ours=only_ours,
+        only_theirs=only_theirs,
     )

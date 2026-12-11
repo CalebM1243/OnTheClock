@@ -8,25 +8,21 @@ to fill, and the players are those still on the board. That is how scarcity ente
 the running backs go, the best one nobody would start drops, and every running back
 left is worth more against him.
 
-Flex slots are filled with whoever is best among the positions they take, after the
-dedicated slots, narrowest slot first (the same order as
-:mod:`ontheclock.engine.lineup`), so a flex spot goes to the position the league would
-really use it for and no "flex share" has to be guessed.
+Flex slots go to whoever is best among the positions they take, so a flex spot goes to
+the position the league would really use it for and no "flex share" has to be guessed.
+The fill is exact for any mix of slots, also ones that overlap without one containing
+the other (a WR/TE flex next to a RB/WR flex): players are taken best first, each as
+long as everyone taken so far can still be seated together.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
-
-_STARTER_ORDER: tuple[RosterSlot, ...] = tuple(
-    sorted((s for s in RosterSlot if s.is_starter), key=lambda s: (len(s.eligible), s.value))
-)
-_POSITION_ORDER = {position: n for n, position in enumerate(Position)}
 
 MAX_SLOTS = 10_000
 """More open starting slots than any league has; a larger demand is a bug upstream."""
@@ -82,6 +78,47 @@ class ReplacementLevels:
         return self.points.get(position, 0.0)
 
 
+def _starters(by_position: Mapping[Position, Sequence[float]], demand: Demand) -> Counter[Position]:
+    """How many of each position's players (best first) the open starting slots take,
+    for the most points in total.
+
+    Players are taken best first. One more of a position can be taken if everyone taken
+    so far can still be given a slot each, which by Hall's theorem is the case when no
+    group of positions holds more players than there are slots taking any of them.
+    Once a position cannot take another player it never can again, so it is closed.
+    (The sets that can be seated form a matroid, which is why best-first is exact.)
+    """
+    positions = [position for position in Position if by_position.get(position)]
+    bit = {position: 1 << n for n, position in enumerate(positions)}
+    groups = 1 << len(positions)
+    room = [0] * groups
+    for slot, count in demand.slots.items():
+        takes = sum(bit[position] for position in slot.eligible if position in bit)
+        if count <= 0 or not takes:
+            continue
+        for group in range(1, groups):
+            if group & takes:
+                room[group] += count
+    seated = [0] * groups
+    taken: Counter[Position] = Counter()
+    open_positions = set(positions)
+    while open_positions:
+        best = max(
+            open_positions,
+            key=lambda position: (by_position[position][taken[position]], -bit[position]),
+        )
+        with_best = [group for group in range(1, groups) if group & bit[best]]
+        if any(seated[group] >= room[group] for group in with_best):
+            open_positions.discard(best)
+            continue
+        for group in with_best:
+            seated[group] += 1
+        taken[best] += 1
+        if taken[best] >= len(by_position[best]):
+            open_positions.discard(best)  # nobody left there
+    return taken
+
+
 def replacement_levels(
     pool: Iterable[tuple[Position | None, float]], demand: Demand
 ) -> ReplacementLevels:
@@ -97,20 +134,7 @@ def replacement_levels(
             by_position.setdefault(position, []).append(points)
     for values in by_position.values():
         values.sort(reverse=True)
-    taken: Counter[Position] = Counter()
-    for slot in _STARTER_ORDER:
-        eligible = sorted(slot.eligible, key=_POSITION_ORDER.__getitem__)
-        for _ in range(demand.slots.get(slot, 0)):
-            best: Position | None = None
-            for position in eligible:
-                values = by_position.get(position, [])
-                if taken[position] >= len(values):
-                    continue
-                if best is None or values[taken[position]] > by_position[best][taken[best]]:
-                    best = position
-            if best is None:
-                break  # nobody left who could fill this kind of slot
-            taken[best] += 1
+    taken = _starters(by_position, demand)
     levels = {
         position: values[min(taken[position], len(values) - 1)]
         for position, values in by_position.items()
