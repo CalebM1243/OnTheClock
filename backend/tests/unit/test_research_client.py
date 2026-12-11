@@ -140,6 +140,16 @@ def test_a_summary_too_long_ends_at_a_sentence_or_a_word(text: str, limit: int, 
     assert len(shorten(text, limit)) <= limit
 
 
+def test_a_summary_cannot_carry_characters_a_terminal_acts_on() -> None:
+    # A page can hold an escape sequence and a model can copy it into its summary,
+    # which `research checks` prints.
+    links = ["https://example.com/sleeper-1/1"]
+    copied = "Made up.\x1b]0;a title\x07 Next\x1b[2Jline.\nSecond\x00line\x9b.\r"
+    reply = ModelReply(finding_reply(USAGE, links, summary=copied), NOTHING)
+    parsed = parse_finding(reply, subject="sleeper:1", spec=USAGE, as_of=TODAY, sources=links)
+    assert parsed.finding.summary == "Made up. ]0;a title  Next [2Jline.\nSecond line ."
+
+
 def test_a_long_summary_is_cut_and_many_links_are_capped() -> None:
     many = [f"https://example.com/sleeper-1/{n}" for n in range(30)]
     reply = ModelReply(finding_reply(USAGE, many, summary="  " + "x" * 900), NOTHING)

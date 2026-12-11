@@ -37,6 +37,7 @@ from pydantic import ValidationError
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.research.anthropic_client import AnthropicResearchClient, provider_words
 from ontheclock.research.check import MAX_TEAMS, check_board, current_findings, describe_check
+from ontheclock.research.client import printable
 from ontheclock.research.compare import MAX_LISTED as MAX_COMPARED_LISTED
 from ontheclock.research.compare import compare_findings, describe_comparison
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
@@ -253,6 +254,7 @@ def _checks(args: argparse.Namespace) -> int:
         raise SystemExit(f"cannot read research: {args.dir} is not a folder")
     store = ResearchStore(args.dir)
     stored = store.stored_findings(season)
+    unreadable = store.unreadable_findings(season)
     checked = [one for one in stored if one.reviewed]
     serious = [one for one in checked if one.objections]
     minor_only = [one for one in checked if one.minor_objections and not one.objections]
@@ -263,6 +265,7 @@ def _checks(args: argparse.Namespace) -> int:
         "given_again": sum(one.revised for one in serious),
         "in_dispute": sum(one.disputed for one in serious),
         "minor_only": len(minor_only),
+        "unreadable": unreadable,
     }
     listed = [
         {
@@ -292,15 +295,23 @@ def _checks(args: argparse.Namespace) -> int:
             names[player_id] = pack.name if pack is not None else player_id
         kind = "objected to" if entry["serious"] else "minor only"
         again = ", given again" if entry["given_again"] else ""
-        print(f"{names[player_id]}, {entry['criterion']} ({kind}{again})")
+        print(f"{_one_line(names[player_id])}, {entry['criterion']} ({kind}{again})")
         for label in ("serious", "minor"):
             said = entry[label]
             for line in said if isinstance(said, list) else ():
-                print(f"  {label}: {line}")
+                print(f"  {label}: {_one_line(str(line))}")
         if entry["first_summary"] is not None:
-            print(f"  first:  {entry['first_summary']}")
-        print(f"  now:    {entry['summary']}")
+            print(f"  first:  {_one_line(str(entry['first_summary']))}")
+        print(f"  now:    {_one_line(str(entry['summary']))}")
+    if unreadable:
+        print(f"files that could not be read and were left out: {unreadable}")
     return 0
+
+
+def _one_line(text: str) -> str:
+    """Stored text as one line a terminal will not act on: a file on disk may be
+    older than the cleaning done when a reply is read, or edited by hand."""
+    return " ".join(printable(text).split())
 
 
 def _compare(args: argparse.Namespace) -> int:

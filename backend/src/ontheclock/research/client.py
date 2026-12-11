@@ -89,6 +89,12 @@ def shorten(text: str, limit: int = MAX_SUMMARY_CHARS) -> str:
     return room.rstrip(" ,;:\n\t") + "..."
 
 
+def printable(text: str) -> str:
+    """``text`` with every character a terminal would act on made a space. Line
+    breaks stay."""
+    return "".join(ch if ch == "\n" or ch.isprintable() else " " for ch in text)
+
+
 @dataclass(frozen=True)
 class Prompt:
     system: str
@@ -232,7 +238,9 @@ def parse_finding(
     fields["evidence"] = list(kept)[:MAX_EVIDENCE]
     summary = fields.get("summary")
     if isinstance(summary, str):
-        fields["summary"] = shorten(summary)
+        # A page can carry terminal escape sequences and a model can copy them; the
+        # summary is printed by `research checks` and shown to users.
+        fields["summary"] = shorten(printable(summary))
 
     try:
         finding = Finding.model_validate(
