@@ -120,8 +120,10 @@ models describe that kind of league.
 Not used for ADP, training or testing, whatever the league calls itself: drafts run on
 dynasty rankings, IDP drafts (by label or by lineup), and leagues of a type number
 Sleeper does not document (the corpus keeps the number; older corpora did not record it,
-so there the label is all there is to go by). These rules apply when the corpus is read,
-so they also clean up a corpus that was crawled before they existed.
+so there the label is all there is to go by). The same goes for boards of more than 22
+rounds ("deep board", see below) and for scoring nobody plays with (more than 5 points a
+reception; a real crawl had a tight-end bonus of 99,999). These rules apply when the
+corpus is read, so they also clean up a corpus that was crawled before they existed.
 
 `formats` answers the question the `stats` table raises: is a large group of unusual
 drafts (say, 23-round superflex boards in leagues that call themselves redraft) more of
@@ -154,9 +156,21 @@ kind of draft. Groups and formats with too few drafts to judge are listed at the
 Drafts with kept players are left out and counted: with stars off the board everyone
 else goes earlier, and training takes no ADP from those drafts either.
 
+What it found on the first real corpus (7,700 usable drafts, three seasons): boards of
+17 to 22 rounds draft like ordinary ones, 1 to 4 picks apart. Superflex boards of 23
+rounds or more do not, in any season: 5 to 12 picks apart, 4 to 6 times chance, with
+starting quarterbacks going 20 to 30 picks later. They are a league type of their own
+(typically 26 rounds, 10 teams, no kicker or defense, 15 bench spots, tight-end
+premium), and they were 59% of the superflex drafts, so pooled in they would have set
+the superflex ADP for everyone. So `train` leaves out boards of more than 22 rounds
+(`--max-rounds`, 0 for no limit), `stats` counts them as "deep board", and `formats`
+keeps comparing them so the decision can be checked again on the next crawl. Nothing
+is lost by it today: training samples 1,500 drafts and the ordinary ones fill that.
+
 `sleeper predict` refuses a live draft the models were never fitted on (a dynasty
-league, a draft room running on dynasty rankings, an IDP draft) and says so, instead of
-giving numbers that only look like predictions.
+league, a draft room running on dynasty rankings, an IDP draft, a board deeper than the
+training run's `--max-rounds`, scoring out of range) and says so, instead of giving
+numbers that only look like predictions.
 
 `train` does the whole build order and prints a report:
 

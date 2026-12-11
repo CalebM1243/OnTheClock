@@ -34,6 +34,7 @@ import numpy as np
 from ontheclock.prediction.archetypes import fit_archetypes, mixture_log_likelihood
 from ontheclock.prediction.corpus import CorpusDraft, read_drafts
 from ontheclock.prediction.dataset import (
+    MAX_ROUNDS,
     AdpBook,
     DatasetConfig,
     hash_uniform,
@@ -344,6 +345,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "test_season": split.test_season,
         "split": split.description,
         "split_plan": split.to_dict(),
+        "max_rounds": ds.max_rounds,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
         "adp_tables": {
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
@@ -401,6 +403,24 @@ def _fit_baseline_sim_scale(
     return candidates[min(usable, key=lambda name: usable[name])]
 
 
+def trained_max_rounds(models_dir: Path) -> int | None:
+    """The deepest board the training run in ``models_dir`` used (``None``: it had no
+    limit). A folder that doesn't say gets the default: it can only make the answer
+    more careful."""
+    try:
+        info = json.loads((models_dir / "report.json").read_text())["info"]
+        value = info["max_rounds"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MAX_ROUNDS
+    if value is None:
+        return None
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1
+        else MAX_ROUNDS
+    )
+
+
 def corpus_source(path: Path) -> Source:
     def source() -> Iterable[CorpusDraft]:
         return read_drafts(path)
@@ -408,4 +428,10 @@ def corpus_source(path: Path) -> Source:
     return source
 
 
-__all__ = ["PipelineConfig", "PipelineResult", "corpus_source", "run_pipeline"]
+__all__ = [
+    "PipelineConfig",
+    "PipelineResult",
+    "corpus_source",
+    "run_pipeline",
+    "trained_max_rounds",
+]

@@ -41,8 +41,9 @@ from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
-from ontheclock.prediction.dataset import IDP_SLOTS, AdpBook
+from ontheclock.prediction.dataset import IDP_SLOTS, MAX_ROUNDS, AdpBook, scoring_in_range
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
+from ontheclock.prediction.pipeline import trained_max_rounds
 from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
@@ -122,8 +123,9 @@ class AvailabilityReport(DomainModel):
 # ------------------------------------------------------------------------- loading
 
 
-def check_predictable(context: DraftContext) -> None:
-    """Raise :class:`PredictionUnavailableError` if this draft can't be predicted."""
+def check_predictable(context: DraftContext, *, max_rounds: int | None = MAX_ROUNDS) -> None:
+    """Raise :class:`PredictionUnavailableError` if this draft can't be predicted.
+    ``max_rounds`` is the deepest board the models were fitted on (``None``: no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError("auction drafts are not predicted yet")
     # The models were fitted on redraft and keeper drafts of offensive players. For
@@ -134,6 +136,15 @@ def check_predictable(context: DraftContext) -> None:
         raise PredictionUnavailableError("dynasty drafts are not predicted yet")
     if "idp" in label or any(context.roster.slots.get(slot) for slot in IDP_SLOTS):
         raise PredictionUnavailableError("IDP drafts are not predicted yet")
+    rounds = context.settings.rounds
+    if max_rounds is not None and rounds > max_rounds:
+        # Measured, not assumed: boards this deep draft differently (dataset.MAX_ROUNDS).
+        raise PredictionUnavailableError(
+            f"drafts of more than {max_rounds} rounds are not predicted yet (this one has {rounds})"
+        )
+    scoring = context.scoring
+    if not scoring_in_range(scoring.points_per_reception, scoring.te_reception_bonus):
+        raise PredictionUnavailableError("this league's reception scoring is out of range")
     if not context.has_pick_order:
         raise PredictionUnavailableError("the draft order has not been set")
     slots = set(context.slot_to_manager_id)
@@ -173,13 +184,17 @@ def load_predictor(
     runs: int = 5000,
 ) -> LivePredictor:
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
-    ``<model>.json`` and ``adp.json``."""
-    check_predictable(context)
+    ``<model>.json``, ``adp.json`` and, for the deepest board trained on,
+    ``report.json``."""
+    max_rounds = trained_max_rounds(models_dir)
+    check_predictable(context, max_rounds=max_rounds)
     model_path = models_dir / f"{model}.json"
     if not model_path.is_file():
         raise PredictionUnavailableError(f"missing {model_path}")
     book = load_book(models_dir)
-    return LivePredictor(load_model(model_path), adp_for(book, context), runs=runs)
+    return LivePredictor(
+        load_model(model_path), adp_for(book, context), runs=runs, max_rounds=max_rounds
+    )
 
 
 def load_book(models_dir: Path) -> AdpBook:
@@ -221,9 +236,10 @@ class LivePredictor:
         runs: int = 5000,
         likely_picks: int = 8,
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
+        max_rounds: int | None = MAX_ROUNDS,
     ) -> None:
         """``player_id_of`` maps a pick's player to the id used in the ADP table (for
-        Sleeper they are the same id)."""
+        Sleeper they are the same id). ``max_rounds`` as in :func:`check_predictable`."""
         if not 1 <= runs <= MAX_RUNS:
             raise ValueError(f"runs must be in 1..{MAX_RUNS}")
         if not adp.entries:
@@ -232,6 +248,7 @@ class LivePredictor:
         self.adp = adp
         self.runs = runs
         self.likely_picks = likely_picks
+        self.max_rounds = max_rounds
         self._player_id_of = player_id_of
 
     # ------------------------------------------------------------------ set-up
@@ -261,7 +278,7 @@ class LivePredictor:
         """The prediction state after every pick so far, and each team's style
         probabilities given its picks. ``priors`` as in :meth:`predict`."""
         context = engine.context
-        check_predictable(context)
+        check_predictable(context, max_rounds=self.max_rounds)
         teams = self._teams(context)
         universe = self._universe(context)
         spec = self._spec(context, teams)

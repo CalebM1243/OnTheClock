@@ -6,6 +6,7 @@ from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import (
+    MAX_ROUNDS,
     AdpBook,
     DatasetConfig,
     format_problem,
@@ -47,6 +48,31 @@ def test_usable_drafts_are_complete_snake_or_linear_leagues() -> None:
         DatasetConfig(adp_share=1.0)
 
 
+def test_boards_deeper_than_the_models_were_measured_on_are_left_out() -> None:
+    """On the first real corpus, boards of 23 rounds and more drafted differently from
+    ordinary ones (and were most of the superflex drafts), so they are not pooled in."""
+
+    def board(rounds: int) -> CorpusDraft:
+        players = [(f"p{i}", Position.RB) for i in range(8 * rounds)]
+        return make_draft(players, teams=8, rounds=rounds)
+
+    config = DatasetConfig()
+    assert (MAX_ROUNDS, config.max_rounds) == (22, 22)
+    assert left_out_reason(board(22), config) is None
+    assert left_out_reason(board(23), config) == "deep board"
+    assert left_out_reason(board(40), config) == "deep board"
+    assert not is_usable(board(23), config)
+    # The limit can be moved or taken away, but not set to nothing.
+    assert left_out_reason(board(23), DatasetConfig(max_rounds=None)) is None
+    assert left_out_reason(board(23), DatasetConfig(max_rounds=30)) is None
+    assert left_out_reason(board(16), DatasetConfig(max_rounds=15)) == "deep board"
+    with pytest.raises(ValueError, match="max_rounds"):
+        DatasetConfig(max_rounds=0)
+    # What is wrong with the draft's format is named before its depth.
+    startup = board(26).model_copy(update={"scoring_type": "dynasty_2qb"})
+    assert left_out_reason(startup, config) == "dynasty rankings"
+
+
 def _labelled(**changes: object) -> CorpusDraft:
     draft = make_draft(PLAYERS, teams=8, rounds=2)
     return draft.model_copy(update=changes)
@@ -74,6 +100,12 @@ def _labelled(**changes: object) -> CorpusDraft:
         ({"roster_slots": {**LINEUP, RosterSlot.DB: 0}}, None),
         ({"platform_league_type": 3}, "unknown league type"),
         ({"platform_league_type": 3, "scoring_type": "dynasty_2qb"}, "dynasty rankings"),
+        # A real crawl had a tight-end bonus of 99,999 points.
+        ({"te_premium": 99999.0}, "scoring out of range"),
+        ({"te_premium": 5.5}, "scoring out of range"),
+        ({"ppr": 12.0}, "scoring out of range"),
+        ({"ppr": -1.0}, "scoring out of range"),
+        ({"ppr": 5.0, "te_premium": 3.0}, None),
     ],
 )
 def test_a_dynasty_or_idp_draft_under_another_name_is_not_used(

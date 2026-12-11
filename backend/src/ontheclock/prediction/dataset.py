@@ -2,8 +2,9 @@
 
 * **Usable**: finished snake or linear drafts with every pick, in the size range and
   league kinds we model (auction is a later phase; mocks and dynasty are excluded by
-  default), and not a dynasty or IDP draft under another name (see
-  :func:`format_problem`). :func:`left_out_reason` says why a draft is not used.
+  default), not a dynasty or IDP draft under another name (see :func:`format_problem`),
+  and not a deep board (see :data:`MAX_ROUNDS`). :func:`left_out_reason` says why a
+  draft is not used.
 * **ADP half vs model half**: each draft is assigned by a hash of its id to one of two
   disjoint sets. ADP comes only from the ADP half (and there only from drafts without
   kept players, held in weeks before the draft it is used for); models are fitted and
@@ -26,11 +27,30 @@ from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.state import DraftSpec
 from ontheclock.prediction.universe import Universe, universe_size_for
 
+MAX_ROUNDS = 22
+"""Boards deeper than this are left out by default, and not predicted live.
+
+Measured on the first real corpus with ``predict formats`` (week against week): boards
+of 17 to 22 rounds draft like ordinary ones (1 to 4 picks apart over the top 100
+players), but superflex boards of 23 rounds or more do not, in any of three seasons (5
+to 12 picks apart, 4 to 6 times what chance gives; starting quarterbacks go 20 to 30
+picks later). They are leagues of their own kind: typically 26 rounds, 10 teams, no
+kicker or defense, 15 bench spots and a tight-end premium, the shape of a dynasty
+startup whatever the league is filed as. They were 59% of the superflex drafts, so
+pooled they would have set the superflex ADP for everyone. One-QB boards that deep are
+few (3% of the corpus) and are left out with them, to keep the rule one number."""
+
+MAX_RECEPTION_POINTS = 5.0
+"""Points per reception (and the tight-end bonus) above this are not a scoring format
+but a joke or a typing mistake; a real crawl had a tight-end bonus of 99,999."""
+
 
 @dataclass(frozen=True)
 class DatasetConfig:
     min_teams: int = 8
     max_teams: int = 16
+    max_rounds: int | None = MAX_ROUNDS
+    """Deeper boards are left out; ``None`` for no limit."""
     include_mocks: bool = False
     league_kinds: frozenset[LeagueKind] = frozenset({LeagueKind.REDRAFT, LeagueKind.KEEPER})
     adp_share: float = 0.5
@@ -44,6 +64,8 @@ class DatasetConfig:
     def __post_init__(self) -> None:
         if not 0 < self.adp_share < 1:
             raise ValueError("adp_share must be in (0, 1)")
+        if self.max_rounds is not None and self.max_rounds < 1:
+            raise ValueError("max_rounds must be >= 1 (or None for no limit)")
 
 
 IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
@@ -53,6 +75,12 @@ KNOWN_LEAGUE_TYPES = frozenset({0, 1, 2})
 DYNASTY_RANKINGS = "dynasty rankings"
 IDP = "idp"
 UNKNOWN_LEAGUE_TYPE = "unknown league type"
+ODD_SCORING = "scoring out of range"
+DEEP_BOARD = "deep board"
+
+
+def scoring_in_range(ppr: float, te_premium: float) -> bool:
+    return 0 <= ppr <= MAX_RECEPTION_POINTS and 0 <= te_premium <= MAX_RECEPTION_POINTS
 
 
 def format_problem(draft: CorpusDraft) -> str | None:
@@ -71,6 +99,8 @@ def format_problem(draft: CorpusDraft) -> str | None:
     * ``idp``: the label names IDP, or the lineup has defensive-player slots.
     * ``unknown league type``: the platform gave a league type we have no name for
       (``league_kind`` could only guess "redraft" for it).
+    * ``scoring out of range``: points per reception or the tight-end bonus is negative
+      or above :data:`MAX_RECEPTION_POINTS`.
     """
     label = (draft.scoring_type or "").lower()
     if "dynasty" in label:
@@ -82,6 +112,8 @@ def format_problem(draft: CorpusDraft) -> str | None:
         and draft.platform_league_type not in KNOWN_LEAGUE_TYPES
     ):
         return UNKNOWN_LEAGUE_TYPE
+    if not scoring_in_range(draft.ppr, draft.te_premium):
+        return ODD_SCORING
     return None
 
 
@@ -102,6 +134,8 @@ def left_out_reason(draft: CorpusDraft, config: DatasetConfig) -> str | None:
         return problem
     if not config.min_teams <= draft.teams <= config.max_teams:
         return "team count"
+    if config.max_rounds is not None and draft.rounds > config.max_rounds:
+        return DEEP_BOARD
     if not draft.is_complete:
         return "not complete"
     return None

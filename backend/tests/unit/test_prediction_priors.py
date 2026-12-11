@@ -197,9 +197,24 @@ def test_history_keeps_to_the_kinds_of_draft_the_model_was_trained_on() -> None:
     reason_odd = "its league is of a type the model was not trained on"
     assert unusable_reason(odd, ANY_SIZE) == reason_odd
     assert draft_evidence(best_or_worst(), startup, make_table(POOL)) == {}
-    for draft in (four_teams, dynasty, keeper, mock, startup, idp, odd):
+    joke = styled_draft({}).model_copy(update={"te_premium": 99999.0})
+    reason_joke = "its scoring is outside anything the model was trained on"
+    assert unusable_reason(joke, ANY_SIZE) == reason_joke
+    # A board deeper than training used (here the limit is lowered to make one).
+    shallow_only = replace(ANY_SIZE, max_rounds=ROUNDS - 1)
+    reason_deep = f"it had {ROUNDS} rounds (the model was trained on boards of up to {ROUNDS - 1})"
+    assert unusable_reason(keeper, shallow_only) == reason_deep
+    assert (
+        priors_module.draft_evidence(
+            best_or_worst(), keeper, make_table(POOL), dataset=shallow_only
+        )
+        == {}
+    )
+    assert unusable_reason(keeper, replace(ANY_SIZE, max_rounds=None)) is None
+    for draft in (four_teams, dynasty, keeper, mock, startup, idp, odd, joke):
         assert (unusable_reason(draft) is None) == is_usable(draft, DatasetConfig())
         assert (unusable_reason(draft, ANY_SIZE) is None) == is_usable(draft, ANY_SIZE)
+        assert (unusable_reason(draft, shallow_only) is None) == is_usable(draft, shallow_only)
 
     _, report = priors_module.starting_points(
         best_or_worst(), live_context(), [PastDraft(four_teams)], book("2026")

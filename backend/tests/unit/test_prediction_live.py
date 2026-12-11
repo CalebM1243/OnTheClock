@@ -476,6 +476,40 @@ def test_a_kind_of_draft_the_models_never_saw_is_refused_not_guessed_at(
         check_predictable(engine.context)
 
 
+def test_a_board_deeper_than_the_models_were_fitted_on_is_refused() -> None:
+    deep = context_for(rounds=23)
+    reason = r"drafts of more than 22 rounds are not predicted yet \(this one has 23\)"
+    with pytest.raises(PredictionUnavailableError, match=reason):
+        check_predictable(deep)
+    with pytest.raises(PredictionUnavailableError, match=reason):
+        predictor().predict(DraftEngine(deep), "m1")
+    check_predictable(context_for(rounds=22))
+    # Models fitted with another limit, or none, answer for what they were fitted on.
+    check_predictable(deep, max_rounds=None)
+    check_predictable(deep, max_rounds=30)
+    with pytest.raises(PredictionUnavailableError, match="more than 5 rounds"):
+        check_predictable(context_for(), max_rounds=5)
+    unlimited = predictor(max_rounds=None)
+    assert unlimited.max_rounds is None
+    assert unlimited.rebuild(DraftEngine(deep)).spec.rounds == 23
+
+
+@pytest.mark.parametrize(
+    "scoring",
+    [
+        ScoringSettings(points_per_reception=1.0, te_reception_bonus=99999.0),
+        ScoringSettings(points_per_reception=40.0),
+        ScoringSettings(points_per_reception=-1.0),
+    ],
+)
+def test_scoring_no_league_plays_with_is_refused(scoring: ScoringSettings) -> None:
+    with pytest.raises(PredictionUnavailableError, match="reception scoring is out of range"):
+        check_predictable(context_for(scoring=scoring))
+    check_predictable(
+        context_for(scoring=ScoringSettings(points_per_reception=1.0, te_reception_bonus=1.5))
+    )
+
+
 @pytest.mark.parametrize("label", [None, "ppr", "half_ppr", "std", "2qb"])
 def test_ordinary_formats_are_predicted_whatever_their_label(label: str | None) -> None:
     context = context_for(scoring=ScoringSettings(points_per_reception=1.0, platform_label=label))
@@ -571,3 +605,16 @@ def test_load_predictor_reads_what_training_wrote(tmp_path: Path) -> None:
     assert report.next_pick_no == 8
     save_model(AdpNoiseModel(), tmp_path / "baseline.json")
     assert isinstance(load_predictor(tmp_path, context, model="baseline").model, AdpNoiseModel)
+
+    # The deepest board the models were fitted on comes from the training report.
+    deep = context_for(rounds=23)
+    assert live.max_rounds == 22  # no report: the default
+    with pytest.raises(PredictionUnavailableError, match="more than 22 rounds"):
+        load_predictor(tmp_path, deep)
+    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": 30}}))
+    assert load_predictor(tmp_path, deep, runs=100).max_rounds == 30
+    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": None}}))
+    assert load_predictor(tmp_path, deep, runs=100).max_rounds is None
+    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": 4}}))
+    with pytest.raises(PredictionUnavailableError, match="more than 4 rounds"):
+        load_predictor(tmp_path, context)

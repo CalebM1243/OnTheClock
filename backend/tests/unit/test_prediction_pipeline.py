@@ -26,6 +26,7 @@ from ontheclock.prediction.pipeline import (
     PipelineResult,
     Split,
     run_pipeline,
+    trained_max_rounds,
 )
 from ontheclock.prediction.synthetic import LINEUP, generate_drafts
 from tests.factories import make_context, make_pick, make_player
@@ -71,6 +72,7 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     assert info["test_season"] == "2026"
     assert info["split"] == "earlier seasons"
     assert info["split_plan"] == {"test_season": "2026", "by_hash": False, "test_share": 0.2}
+    assert info["max_rounds"] == 22
     assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2)
     assert info["train_drafts"] == sum(d.season == "2025" for d in model_half)
     assert info["test_drafts"] == sum(d.season == "2026" for d in model_half)
@@ -115,6 +117,7 @@ def test_results_are_saved_and_load_back(result: PipelineResult, tmp_path: Path)
     assert book.tables
     report = json.loads((out / "report.json").read_text())
     assert report["info"]["test_season"] == "2026"
+    assert trained_max_rounds(out) == 22
     assert report["comparisons"][0]["challenger"] == "choice"
     assert report["scores"]["choice"]["picks"] == result.scores["choice"].picks
     assert (out / "report.txt").read_text().startswith("model")
@@ -286,6 +289,65 @@ def test_stats_show_what_kind_of_drafts_the_corpus_holds_and_why_some_are_left_o
         "redraft 1 QB up to 16 rounds 6 (60%)",
         "redraft superflex up to 16 rounds 3 (30%, 3 best ball)",
     ]
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (None, 22),  # no report at all
+        ("not json", 22),
+        ("[]", 22),
+        ('{"info": {}}', 22),  # a report from before the limit existed
+        ('{"info": {"max_rounds": 18}}', 18),
+        ('{"info": {"max_rounds": null}}', None),  # trained with no limit
+        ('{"info": {"max_rounds": 0}}', 22),
+        ('{"info": {"max_rounds": true}}', 22),
+        ('{"info": {"max_rounds": "30"}}', 22),
+        ('{"info": null}', 22),
+    ],
+)
+def test_the_deepest_board_trained_on_is_read_from_the_report_or_assumed_careful(
+    tmp_path: Path, report: str | None, expected: int | None
+) -> None:
+    if report is not None:
+        (tmp_path / "report.json").write_text(report)
+    assert trained_max_rounds(tmp_path) == expected
+
+
+def test_training_leaves_deep_boards_out_unless_told_otherwise(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Half the corpus is made 25 rounds deep. By default none of it is trained on."""
+    base = small_drafts()
+    drafts = [
+        _deepen(d.model_copy(update={"rounds": 25})) if n % 2 else d for n, d in enumerate(base)
+    ]
+    path = tmp_path / "corpus"
+    write_drafts(path, drafts)
+    args = ["predict", "train", "--corpus", str(path), *FAST_FLAGS, "--min-adp-drafts", "3"]
+    out = tmp_path / "default"
+    assert cli.main([*args, "--out", str(out)]) == 0
+    info = json.loads((out / "report.json").read_text())["info"]
+    used = info["train_drafts_available"] + info["test_drafts_available"]
+    used += sum(n for key, n in info["adp_tables"].items() if "/" not in key)
+    assert info["max_rounds"] == 22
+    assert used == len(base) - len(base) // 2
+    everything = tmp_path / "everything"
+    assert cli.main([*args, "--max-rounds", "0", "--out", str(everything)]) == 0
+    info = json.loads((everything / "report.json").read_text())["info"]
+    used = info["train_drafts_available"] + info["test_drafts_available"]
+    used += sum(n for key, n in info["adp_tables"].items() if "/" not in key)
+    assert info["max_rounds"] is None
+    assert used == len(base)
+    assert trained_max_rounds(everything) is None
+    capsys.readouterr()
+    with pytest.raises(SystemExit, match="cannot train: max_rounds"):
+        cli.main([*args, "--max-rounds", "-3"])
+    # `stats` names them, so nobody wonders where a third of the crawl went.
+    assert cli.main(["predict", "stats", "--corpus", str(path)]) == 0
+    printed = capsys.readouterr().out
+    assert f"left out: deep board: {len(base) // 2}" in printed
+    assert "up to 22 rounds" in printed
 
 
 def _deepen(draft: CorpusDraft) -> CorpusDraft:

@@ -295,12 +295,23 @@ The comparison is made week by week (a group's drafts against the ordinary draft
 same ISO week, averaged by the group's drafts per week), because the first run on the
 real corpus compared whole seasons and mostly measured when groups draft: its biggest
 differences were players who got hurt in September. Drafts with kept players are left
-out, as they are from the ADP itself. The decision waits for the week-by-week output on
-the real corpus.
+out, as they are from the ADP itself.
+
+The week-by-week result on that corpus decided it. Boards of 17 to 22 rounds are 1 to 4
+picks from ordinary ones and stay pooled. Superflex boards of 23 rounds or more are 5 to
+12 picks away in all three seasons (4 to 6 times chance), with starting quarterbacks 20
+to 30 picks later; a look at the group showed one league shape (26 rounds, 10 teams, no
+kicker or defense, 15 bench spots, tight-end premium). So boards of more than 22 rounds
+are left out of ADP, training and testing (`DatasetConfig.max_rounds`, `dataset.MAX_ROUNDS`,
+`predict train --max-rounds`). Leaving them out costs nothing now, because training
+samples 1,500 drafts and ordinary drafts fill that; giving deep boards their own ADP and
+model is the way back in when there is a reason to serve them. The training report
+records the limit, and the history check and the live path read it from there.
 
 The live path applies the same rules (`live.check_predictable`): a dynasty league, a
-draft room on dynasty rankings (`ScoringSettings.platform_label`) or an IDP draft is
-refused with the reason, not predicted from a model that never saw one.
+draft room on dynasty rankings (`ScoringSettings.platform_label`), an IDP draft, a board
+deeper than the models were fitted on, or reception scoring out of range is refused with
+the reason, not predicted from a model that never saw one.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's

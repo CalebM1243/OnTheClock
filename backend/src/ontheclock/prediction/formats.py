@@ -81,7 +81,8 @@ REFERENCE = f"{REFERENCE_KIND.value}, {SHALLOW}"
 
 @dataclass(frozen=True)
 class FormatCheckConfig:
-    dataset: DatasetConfig = field(default_factory=DatasetConfig)
+    dataset: DatasetConfig = field(default_factory=lambda: DatasetConfig(max_rounds=None))
+    """No limit on board depth: deep boards are what this check is there to judge."""
     top_players: int = 100
     """Compared over the reference's first this-many players by ADP."""
     min_reference_drafts: int = 60

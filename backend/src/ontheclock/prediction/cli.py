@@ -21,7 +21,12 @@ from collections import Counter
 from pathlib import Path
 
 from ontheclock.prediction.corpus import read_drafts, shard_files
-from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, left_out_reason
+from ontheclock.prediction.dataset import (
+    MAX_ROUNDS,
+    DatasetConfig,
+    is_adp_draft,
+    left_out_reason,
+)
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_format_check
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
@@ -32,6 +37,7 @@ from ontheclock.prediction.pipeline import (
     Split,
     corpus_source,
     run_pipeline,
+    trained_max_rounds,
 )
 from ontheclock.prediction.synthetic import generate_drafts, make_world
 
@@ -108,6 +114,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         type=_positive,
         default=DatasetConfig().min_adp_drafts,
         help="drafts an ADP table needs; a draft with no table before its week is left out",
+    )
+    train.add_argument(
+        "--max-rounds",
+        type=int,
+        default=MAX_ROUNDS,
+        help="deeper boards are left out (they draft differently, see `predict formats`); "
+        "0 for no limit",
     )
     _add_pipeline_options(train)
 
@@ -218,7 +231,8 @@ def _stats(path: Path) -> None:
     print(f"  left out: {_counts(left_out)}")
     print(
         f"{usable} usable for training (complete snake/linear redraft or keeper, "
-        f"{config.min_teams}-{config.max_teams} teams, no dynasty rankings or IDP): "
+        f"{config.min_teams}-{config.max_teams} teams, up to {config.max_rounds} rounds, "
+        f"no dynasty rankings or IDP): "
         f"{adp_half} for ADP, {usable - adp_half} for fitting and testing"
     )
     print(f"  usable by season: {_counts(usable_by_season)}")
@@ -263,7 +277,10 @@ def _history(args: argparse.Namespace) -> None:
             raise ValueError("the saved model has no draft styles")
         config = HistoryCheckConfig(
             dataset=DatasetConfig(
-                include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
+                include_mocks=args.include_mocks,
+                min_adp_drafts=args.min_adp_drafts,
+                # The same boards the model was fitted on.
+                max_rounds=trained_max_rounds(args.models),
             ),
             split=_training_split(args.models),
             max_targets=args.max_drafts,
@@ -290,7 +307,7 @@ def run(args: argparse.Namespace) -> int:
         _require_corpus(args.corpus)
         try:
             config = FormatCheckConfig(
-                dataset=DatasetConfig(include_mocks=args.include_mocks),
+                dataset=DatasetConfig(include_mocks=args.include_mocks, max_rounds=None),
                 top_players=args.top,
                 min_group_drafts=args.min_drafts,
                 min_week_drafts=args.min_week_drafts,
@@ -301,10 +318,12 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "train":
         _require_corpus(args.corpus)
-        dataset = DatasetConfig(
-            include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
-        )
         try:
+            dataset = DatasetConfig(
+                include_mocks=args.include_mocks,
+                min_adp_drafts=args.min_adp_drafts,
+                max_rounds=args.max_rounds or None,
+            )
             result = run_pipeline(corpus_source(args.corpus), _config(args, dataset))
         except ValueError as exc:
             raise SystemExit(f"cannot train: {exc}") from None

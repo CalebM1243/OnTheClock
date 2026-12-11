@@ -59,6 +59,7 @@ from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import (
     DYNASTY_RANKINGS,
     IDP,
+    ODD_SCORING,
     UNKNOWN_LEAGUE_TYPE,
     AdpBook,
     DatasetConfig,
@@ -178,6 +179,7 @@ _FORMAT_PROBLEMS = {
     DYNASTY_RANKINGS: "it was drafted from dynasty rankings",
     IDP: "it was an IDP draft",
     UNKNOWN_LEAGUE_TYPE: "its league is of a type the model was not trained on",
+    ODD_SCORING: "its scoring is outside anything the model was trained on",
 }
 
 
@@ -202,6 +204,11 @@ def unusable_reason(draft: CorpusDraft, dataset: DatasetConfig | None = None) ->
         return (
             f"it had {draft.teams} teams (the model was trained on {dataset.min_teams} "
             f"to {dataset.max_teams})"
+        )
+    if dataset.max_rounds is not None and draft.rounds > dataset.max_rounds:
+        return (
+            f"it had {draft.rounds} rounds (the model was trained on boards of up to "
+            f"{dataset.max_rounds})"
         )
     if is_usable(draft, dataset):
         return None
