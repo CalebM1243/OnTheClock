@@ -126,6 +126,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     compare.add_argument("--dir", type=Path, required=True, help="the first research folder")
     compare.add_argument("--other", type=Path, required=True, help="the second research folder")
     compare.add_argument("--json", action="store_true", help="print every difference as JSON")
+    checks = commands.add_parser(
+        "checks",
+        help="what did the checker say of each finding in a research folder? (calls nothing)",
+    )
+    checks.add_argument("--season", required=True, help="the season researched, such as 2027")
+    checks.add_argument("--dir", type=Path, required=True, help="the research folder")
+    checks.add_argument("--json", action="store_true", help="print it as JSON")
 
 
 def _add_plan_options(parser: argparse.ArgumentParser) -> None:
@@ -149,6 +156,8 @@ def run(args: argparse.Namespace) -> int:
         return _check(args)
     if args.command == "compare":
         return _compare(args)
+    if args.command == "checks":
+        return _checks(args)
     plan, settings, _ = _plan(args)
     cap = _amount(args.cap) if args.cap is not None else None
     print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
@@ -230,6 +239,68 @@ def _check(args: argparse.Namespace) -> int:
     else:
         print(describe_check(check))
     return 0 if check.passed else EXIT_CHECK_FAILED
+
+
+def _checks(args: argparse.Namespace) -> int:
+    """What the checker said of each stored finding, for someone to read: whether a
+    fault filed as minor should have been serious is a model's call, and the only
+    check on it is a person reading these lines after a run."""
+    try:
+        season = ResearchSettings(season=args.season).season
+    except ValueError as exc:
+        raise SystemExit(f"cannot read research: {exc}") from None
+    if not args.dir.is_dir():
+        raise SystemExit(f"cannot read research: {args.dir} is not a folder")
+    store = ResearchStore(args.dir)
+    stored = store.stored_findings(season)
+    checked = [one for one in stored if one.reviewed]
+    serious = [one for one in checked if one.objections]
+    minor_only = [one for one in checked if one.minor_objections and not one.objections]
+    counts = {
+        "findings": len(stored),
+        "checked": len(checked),
+        "objected_to": len(serious),
+        "given_again": sum(one.revised for one in serious),
+        "in_dispute": sum(one.disputed for one in serious),
+        "minor_only": len(minor_only),
+    }
+    listed = [
+        {
+            "player_id": one.finding.player_id,
+            "criterion": one.finding.criterion,
+            "serious": list(one.objection_notes[: one.objections]),
+            "minor": list(one.objection_notes[one.objections :]),
+            "given_again": one.revised,
+            "first_summary": one.before_revision.summary if one.before_revision else None,
+            "summary": one.finding.summary,
+        }
+        for one in (*serious, *minor_only)
+    ]
+    if args.json:
+        print(json.dumps({**counts, "listed": listed}, indent=1))
+        return 0
+    print(
+        f"findings: {counts['findings']}, checked: {counts['checked']}; objected to: "
+        f"{counts['objected_to']} ({counts['given_again']} given again, "
+        f"{counts['in_dispute']} in dispute); minor faults only: {counts['minor_only']}"
+    )
+    names: dict[str, str] = {}
+    for entry in listed:
+        player_id = str(entry["player_id"])
+        if player_id not in names:
+            pack = store.pack(season, player_id)
+            names[player_id] = pack.name if pack is not None else player_id
+        kind = "objected to" if entry["serious"] else "minor only"
+        again = ", given again" if entry["given_again"] else ""
+        print(f"{names[player_id]}, {entry['criterion']} ({kind}{again})")
+        for label in ("serious", "minor"):
+            said = entry[label]
+            for line in said if isinstance(said, list) else ():
+                print(f"  {label}: {line}")
+        if entry["first_summary"] is not None:
+            print(f"  first:  {entry['first_summary']}")
+        print(f"  now:    {entry['summary']}")
+    return 0
 
 
 def _compare(args: argparse.Namespace) -> int:

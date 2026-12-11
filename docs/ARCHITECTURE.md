@@ -1094,8 +1094,12 @@ unchanged, so those notes can be judged again):
   (`research/age.py`): it reads the one birth date the notes state (two different
   dates, or none, leave the age unknown), works out the age on 1 September of the
   season, and puts it on an `Age:` line for the judge, the reviser and the checker.
-  With no Age line and no age stated in the notes, a judge is told to make no
-  adjustment and say the age is unknown. Example: "Born June 7, 1996" and season
+  A date that would make him an age no player is (his child's, his coach's) is
+  passed over first. A teammate's date could still be taken for his when it is the
+  only one in the notes, so the Age line says which date it used and the checker is
+  told to object when the notes give the player another date or age: the one given
+  fact it does check. With no Age line and no age stated in the notes, a judge is
+  told to make no adjustment and say the age is unknown. Example: "Born June 7, 1996" and season
   2026 give "Age: 30 when the 2026 season starts".
 * *Nobody could tell whether the checker had been right.* The objections went into
   the next prompt and were thrown away, and the first answer was overwritten. A
@@ -1108,7 +1112,11 @@ unchanged, so those notes can be judged again):
   page, a year slightly off). Only the first has the finding given again; minor
   faults are stored and counted (`minor_objections`, and "with minor faults only" in
   the run's summary). If the checker is unsure which, it is told to call it
-  unsupported.
+  unsupported. Which it is remains a model's call that no code can check, so
+  `ontheclock research checks --season <year> --dir <folder>` prints, for every
+  finding with an objection of either kind, the checker's words, the first summary
+  and the one that stands: after a paid run, someone reads the minor ones to see
+  whether any should have been serious.
 * *Corrected summaries read as lists of what the sources dispute.* The judge is told
   to mention a disagreement only when the finding turns on it, to name a source only
   as the notes name it, and, when giving a finding again, not to mention the checker

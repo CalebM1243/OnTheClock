@@ -48,7 +48,11 @@ YOUNGEST, OLDEST = 18, 50
 MAX_NOTES_CHARS = 200_000
 
 _WORDS = "|".join(sorted(MONTHS, key=len, reverse=True))
-_BORN = r"\b(?:born|birth\s?date|date of birth|dob)\b[^\n.;]{0,40}?"
+# What may stand between the word and the date: up to 60 characters of one sentence.
+# A full stop ends it, except after "St", "Mt", "Ft", "Jr" or "Sr" ("born in St.
+# Louis on ..."), and so does a line break, except straight after "Born:".
+_GAP = r"(?:[^\n.;]|(?<=\b[SMF]t)\.|(?<=\b[JS]r)\.){0,60}?"
+_BORN = r"\b(?:born|birth\s?date|date of birth|dob)\b(?::[ \t]*\n[ \t]*)?" + _GAP
 _PATTERNS = (
     # born June 7, 1996 / born on Jun. 7 1996
     re.compile(
@@ -64,15 +68,40 @@ _PATTERNS = (
     ),
     # born 1996-06-07
     re.compile(_BORN + r"\b(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})\b", re.IGNORECASE),
+    # Birthdate 6/7/1996, DOB: 06/07/1996. American pages give month/day/year, and
+    # the pages a gatherer reads about this league are American. Only straight after
+    # a word for a date of birth: "born 6/7/1996" could be anyone's way of writing it.
+    re.compile(
+        r"\b(?:birth\s?date|date of birth|dob)\b:?[ \t]{0,3}"
+        r"(?P<month>\d{1,2})/(?P<day>\d{1,2})/(?P<year>\d{4})\b",
+        re.IGNORECASE,
+    ),
 )
+_LINE = re.compile(r"^[ \t>*_-]*BORN:[^\n]{0,120}$", re.MULTILINE)
+"""The gatherer's own line, whatever list or emphasis marks it put in front."""
 
 
-def born_in_notes(text: str) -> date | None:
+def born_in_notes(text: str, season: str | None = None) -> date | None:
     """The one birth date the notes state, or ``None`` when they state none, state
-    two that differ, or state one that is no date."""
+    two that differ, or state one that is no date.
+
+    The gatherer is asked for a line of its own, ``BORN: 1999-10-24 (outlet)``. Where
+    the notes have such lines they alone are read: the rest of the notes may name
+    other people's birthdays. Notes without one (older ones, or a gatherer that did
+    not do as asked) are searched for a birth date in prose.
+
+    With ``season``, a date that would make him an age no player is (his child's, his
+    coach's) is passed over before the dates are counted, so that it neither becomes
+    his nor makes his unknown. A teammate's date can still be taken for his when it
+    is the only one in the notes: the Age line says which date was used, and the
+    checker is told to object when the notes give the player another."""
+    text = text[:MAX_NOTES_CHARS]
+    lines = _LINE.findall(text)
+    if lines:
+        text = "\n".join(lines)
     found: set[date] = set()
     for pattern in _PATTERNS:
-        for match in pattern.finditer(text[:MAX_NOTES_CHARS]):
+        for match in pattern.finditer(text):
             month = match["month"].lower()
             try:
                 found.add(
@@ -84,6 +113,8 @@ def born_in_notes(text: str) -> date | None:
                 )
             except ValueError:  # 31 June, month 13
                 return None
+    if season is not None:
+        found = {one for one in found if age_at_season_start(one, season) is not None}
     return next(iter(found)) if len(found) == 1 else None
 
 

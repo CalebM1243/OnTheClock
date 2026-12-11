@@ -50,9 +50,9 @@ _URL = re.compile(r"^https?://[^\s<>\"']{1,490}$")
 MAX_PACK_CHARS = 80_000
 MAX_MODEL_NAME = 80
 MAX_OBJECTIONS = 5
+"""Objections a checker may raise against one finding; more are cut off."""
 MAX_OBJECTION_NOTE = 320
 """Characters of one stored objection (the client cuts them shorter)."""
-"""Objections a checker may raise against one finding; more are cut off."""
 MAX_SOURCES = 80
 MAX_FILE_BYTES = 2_000_000
 """No file this code writes is near this size; a larger one is not ours."""
@@ -247,6 +247,10 @@ class ResearchStore:
         """Every stored finding about a player for the season, in a fixed order. Team
         subjects are left out: each team finding was also filed under its players."""
         return [stored.finding for stored in self._filed(season)]
+
+    def stored_findings(self, season: str) -> list[StoredFinding]:
+        """The same findings with where each came from and what its checker said."""
+        return list(self._filed(season))
 
     def current_findings(
         self, season: str, judge_version: str, team_criteria: Collection[str] = ()

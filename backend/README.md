@@ -349,7 +349,9 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   such as a fact credited to the wrong page, is stored and counted and nothing more).
   The checker is shown what the judge was given besides the notes, including the
   player's age, which the program works out from the birth date in the notes. Each
-  stored finding keeps the checker's words and the first answer. The plan lists both
+  stored finding keeps the checker's words and the first answer, and
+  `ontheclock research checks --season 2027 --dir <folder>` prints them (it calls
+  nothing): read the minor ones after a paid run. The plan lists both
   (`review`, `revise`); the run's summary says how many were checked, objected to
   and given again. A finding that was objected to and could not be given again (the
   second call failed) is kept out of advice and out of `research check`, both of
