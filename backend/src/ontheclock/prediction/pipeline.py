@@ -36,7 +36,13 @@ from typing import Any
 import numpy as np
 
 from ontheclock.prediction.archetypes import fit_archetypes, mixture_log_likelihood
-from ontheclock.prediction.calibration import MIN_BIN, MIN_POINTS, fit_calibration
+from ontheclock.prediction.calibration import (
+    MIN_BIN,
+    MIN_LATE_POINTS,
+    MIN_POINTS,
+    fit_calibration,
+    late_bands,
+)
 from ontheclock.prediction.corpus import CorpusDraft, read_drafts
 from ontheclock.prediction.dataset import (
     MAX_ROUNDS,
@@ -99,6 +105,8 @@ class PipelineConfig:
     calibration_min_bin: int = MIN_BIN
     """With fewer scored points than the first, no correction is fitted; the second is
     how many points stand behind each knot of one."""
+    calibration_min_late_points: int = MIN_LATE_POINTS
+    """Points a band of late players needs for a map of its own."""
     eval: EvalConfig = field(default_factory=EvalConfig)
     seed: int = 0
 
@@ -107,6 +115,8 @@ class PipelineConfig:
             raise ValueError("calibration_drafts must be >= 0")
         if min(self.calibration_min_points, self.calibration_min_bin) < 1:
             raise ValueError("calibration_min_points and calibration_min_bin must be >= 1")
+        if self.calibration_min_late_points < 1:
+            raise ValueError("calibration_min_late_points must be >= 1")
         if not 0 < self.test_share < 1 or not 0 < self.validation_share < 1:
             raise ValueError("test_share and validation_share must be in (0, 1)")
         if not self.archetype_ks or min(self.archetype_ks) < 1:
@@ -128,7 +138,12 @@ class PipelineResult:
     score (:func:`ontheclock.prediction.evaluate.correction_effect`)."""
 
     def report(self) -> str:
-        return format_report(self.scores, self.comparisons, self.corrections)
+        return format_report(
+            self.scores,
+            self.comparisons,
+            self.corrections,
+            late_bands=self.info.get("availability_late_bands") or {},
+        )
 
     def save(self, out_dir: Path) -> None:
         """Write the models, the ADP tables and the evaluation report to ``out_dir``."""
@@ -365,6 +380,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
 
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
+    bands: dict[str, list[dict[str, float | int | bool]]] = {}
     if calibration_prep:
         settings = EvalConfig(
             sim_runs=config.eval.sim_runs,
@@ -379,7 +395,10 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
                 min_points=config.calibration_min_points,
                 min_bin=config.calibration_min_bin,
                 late_bins=score.calibration_fine_late,
+                min_late_points=config.calibration_min_late_points,
             )
+            if (general := mixtures[name].availability_calibration) is not None:
+                bands[name] = late_bands(score.calibration_fine_late, general)
 
     models: dict[str, PickModel] = {
         "baseline": baseline,
@@ -417,6 +436,8 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             name: None if (fitted := m.availability_calibration) is None else fitted.to_dict()
             for name, m in mixtures.items()
         },
+        "availability_late_bands": bands,
+        "calibration_min_late_points": config.calibration_min_late_points,
         "test_drafts": len(test_prep),
         "drafts_without_adp": {"train": without_adp["train"], "test": without_adp["test"]},
         "adp": (

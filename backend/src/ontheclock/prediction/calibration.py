@@ -46,6 +46,13 @@ Array = NDArray[np.float64]
 
 MIN_POINTS = 2000
 """Fewer scored (player, window) points than this and no correction is fitted."""
+MIN_LATE_POINTS = 600
+"""Fewer points than this in a band of late players and the band gets no map of its
+own. Lower than :data:`MIN_POINTS` because late players are rare: 150 real drafts
+gave the band from 36 picks late just under 2,000 points, so at 2,000 the band
+with the largest miss (8 points) got no map at all. 600 is three knots' worth; the
+monotone fit and :data:`MIN_BIN` behind every knot are what keep a small band from
+fitting noise."""
 MIN_BIN = 200
 """Points behind each knot. With 200 the observed share in a bin is good to about
 +-0.035 (one standard error), before the monotone fit pools neighbours."""
@@ -199,11 +206,12 @@ def fit_calibration(
     min_points: int = MIN_POINTS,
     min_bin: int = MIN_BIN,
     late_bins: Mapping[float, Bins] | None = None,
+    min_late_points: int = MIN_LATE_POINTS,
 ) -> AvailabilityCalibration | None:
     """Fit the general map from ``bins`` (every scored point) and, from
-    ``late_bins``, one more for each band of late players that has ``min_points``
-    of its own. ``late_bins`` maps where a band starts to the bins of the points in
-    that band alone (see :func:`fit_map` for what bins are). ``None`` when the
+    ``late_bins``, one more for each band of late players that has
+    ``min_late_points`` of its own. ``late_bins`` maps where a band starts to the
+    bins of the points in that band alone (see :func:`fit_map` for what bins are). ``None`` when the
     general map cannot be fitted: late maps do not stand without it."""
     general = fit_map(bins, drafts=drafts, min_points=min_points, min_bin=min_bin)
     if general is None or not late_bins:
@@ -213,7 +221,7 @@ def fit_calibration(
         for start in sorted(late_bins)
         if (
             fitted := fit_map(
-                late_bins[start], drafts=drafts, min_points=min_points, min_bin=min_bin
+                late_bins[start], drafts=drafts, min_points=min_late_points, min_bin=min_bin
             )
         )
         is not None
@@ -294,11 +302,31 @@ def fit_map(
     )
 
 
+def late_bands(
+    late_bins: Mapping[float, Bins], fitted: AvailabilityCalibration | None
+) -> list[dict[str, float | int | bool]]:
+    """For a report: each band of late players, how many points it had to fit on and
+    whether it got a map. A band without one is corrected by the band before it (or
+    the general map), which is how a miss can stay after a correction "for late
+    players" was fitted, and nobody sees why unless this is printed."""
+    have = {start for start, _ in fitted.late} if fitted is not None else set()
+    return [
+        {
+            "from": float(start),
+            "points": sum(int(n) for _, _, n in late_bins[start]),
+            "fitted": float(start) in have,
+        }
+        for start in sorted(late_bins)
+    ]
+
+
 __all__ = [
     "LATE_FROM",
     "MIN_BIN",
+    "MIN_LATE_POINTS",
     "MIN_POINTS",
     "AvailabilityCalibration",
     "fit_calibration",
     "fit_map",
+    "late_bands",
 ]

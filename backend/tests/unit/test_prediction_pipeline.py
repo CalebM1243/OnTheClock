@@ -14,7 +14,11 @@ from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.engine import DraftEngine
-from ontheclock.prediction.calibration import AvailabilityCalibration
+from ontheclock.prediction.calibration import (
+    LATE_FROM,
+    MIN_LATE_POINTS,
+    AvailabilityCalibration,
+)
 from ontheclock.prediction.cli import SYNTHETIC_NOTICE
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
@@ -781,7 +785,31 @@ def test_the_report_says_what_the_correction_did_on_the_held_out_drafts(
         corrected.scores["archetypes"].brier - corrected.scores["choice"].brier
     )
     text = corrected.report()
-    assert text.count("availability correction ") == 2
+    assert text.count("availability correction HELPS") + text.count("does NOT reliably") == 2
+    # Each band of late players is named with its points and whether it got a map:
+    # a band without one is where a miss can stay unseen.
+    for name in ("choice", "archetypes"):
+        model = corrected.models[name]
+        assert isinstance(model, LogitMixture)
+        fitted = model.availability_calibration
+        assert fitted is not None
+        bands = corrected.info["availability_late_bands"][name]
+        assert [band["from"] for band in bands] == list(LATE_FROM)
+        assert [band["from"] for band in bands if band["fitted"]] == [
+            start for start, _ in fitted.late
+        ]
+        assert all(isinstance(band["points"], int) for band in bands)
+        line = next(
+            one
+            for one in text.splitlines()
+            if one.startswith(f"availability correction for late players, {name}: ")
+        )
+        for band in bands:
+            how = "own map" if band["fitted"] else "NO map of its own"
+            assert f"{band['from']:g}+ picks late: {how} ({band['points']} points)" in line
+    assert corrected.info["calibration_min_late_points"] == MIN_LATE_POINTS
+    with pytest.raises(ValueError, match="calibration_min_late_points"):
+        _config(calibration_min_late_points=0)
     assert "availability archetypes corrected, said -> real: " in text
     out = tmp_path / "models"
     corrected.save(out)
