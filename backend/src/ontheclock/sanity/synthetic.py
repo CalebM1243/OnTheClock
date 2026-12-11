@@ -2,8 +2,8 @@
 
 Real payloads are never committed, so CI drafts on this one. Its curves are
 Sleeper's 2025 season projections (``pts_std`` at given position ranks, and
-receptions per point), and its ADP lists put kickers and defenses where real drafts do (the first
-around pick 95, the rest through the last rounds). Deterministic for a seed.
+receptions per point), and its four ADP lists follow Sleeper's 2025 lists position by
+position. Deterministic for a seed.
 """
 
 from __future__ import annotations
@@ -142,11 +142,397 @@ SHAPE: dict[str, tuple[int, float, tuple[tuple[int, float], ...]]] = {
         ),
     ),
 }
-# Starters the market prices each position against, per 12 teams (1-QB, 2-QB).
-_MARKET_RANK = {"QB": (14, 26), "RB": (30, 30), "WR": (38, 38), "TE": (13, 13)}
-_ADP_KEYS = {"adp_ppr": 1.0, "adp_half_ppr": 0.5, "adp_std": 0.0, "adp_2qb": 1.0}
-FIRST_KICK = 95.0
-"""Where the first kicker or defense goes in a 12-team draft (Sleeper 2025: 97-100)."""
+# Each ADP list's market, read the same way: Sleeper's 2025 ADP of the n-th player
+# of a position (by ADP) in that list, at these ranks. A made-up player of position
+# rank n is drawn around it, so the made-up market drafts each position as early or
+# late as the real one does in that format (kickers and defenses from about pick 100
+# in PPR, 140-160 in half and standard, backup tight ends after pick 150).
+ADP_KNOTS: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
+    "adp_ppr": {
+        "QB": (
+            (0, 18),
+            (2, 31),
+            (5, 50),
+            (8, 89),
+            (11, 110),
+            (14, 130),
+            (17, 150),
+            (20, 184),
+            (23, 204),
+            (29, 234),
+            (35, 278),
+            (47, 682),
+            (59, 691),
+        ),
+        "RB": (
+            (0, 2),
+            (2, 5),
+            (5, 13),
+            (8, 22),
+            (11, 26),
+            (14, 38),
+            (17, 46),
+            (20, 54),
+            (23, 66),
+            (29, 86),
+            (35, 103),
+            (47, 161),
+            (59, 213),
+            (79, 298),
+            (99, 657),
+            (139, 699),
+        ),
+        "WR": (
+            (0, 1),
+            (2, 6),
+            (5, 11),
+            (8, 18),
+            (11, 27),
+            (14, 37),
+            (17, 43),
+            (20, 50),
+            (23, 58),
+            (29, 70),
+            (35, 84),
+            (47, 124),
+            (59, 174),
+            (79, 245),
+            (99, 300),
+            (139, 670),
+        ),
+        "TE": (
+            (0, 20),
+            (2, 36),
+            (5, 60),
+            (8, 82),
+            (11, 110),
+            (14, 128),
+            (17, 154),
+            (20, 187),
+            (23, 210),
+            (29, 255),
+            (35, 272),
+            (47, 452),
+            (59, 630),
+            (79, 678),
+            (99, 692),
+        ),
+        "K": (
+            (0, 100),
+            (2, 127),
+            (5, 144),
+            (8, 160),
+            (11, 183),
+            (14, 200),
+            (17, 244),
+            (20, 455),
+            (23, 596),
+            (29, 677),
+            (35, 685),
+            (47, 696),
+        ),
+        "DEF": (
+            (0, 97),
+            (2, 108),
+            (5, 132),
+            (8, 155),
+            (11, 171),
+            (14, 203),
+            (17, 223),
+            (20, 236),
+            (23, 269),
+            (29, 688),
+        ),
+    },
+    "adp_half_ppr": {
+        "QB": (
+            (0, 19),
+            (2, 34),
+            (5, 53),
+            (8, 95),
+            (11, 112),
+            (14, 130),
+            (17, 150),
+            (20, 191),
+            (23, 210),
+            (29, 238),
+            (35, 279),
+            (47, 668),
+            (59, 685),
+        ),
+        "RB": (
+            (0, 2),
+            (2, 4),
+            (5, 10),
+            (8, 16),
+            (11, 26),
+            (14, 35),
+            (17, 44),
+            (20, 53),
+            (23, 63),
+            (29, 83),
+            (35, 99),
+            (47, 142),
+            (59, 202),
+            (79, 296),
+            (99, 653),
+            (139, 700),
+        ),
+        "WR": (
+            (0, 1),
+            (2, 6),
+            (5, 13),
+            (8, 19),
+            (11, 29),
+            (14, 36),
+            (17, 43),
+            (20, 51),
+            (23, 58),
+            (29, 69),
+            (35, 82),
+            (47, 116),
+            (59, 171),
+            (79, 247),
+            (99, 294),
+            (139, 668),
+        ),
+        "TE": (
+            (0, 23),
+            (2, 38),
+            (5, 67),
+            (8, 88),
+            (11, 108),
+            (14, 143),
+            (17, 173),
+            (20, 198),
+            (23, 213),
+            (29, 256),
+            (35, 270),
+            (47, 460),
+            (59, 623),
+            (79, 682),
+            (99, 697),
+        ),
+        "K": (
+            (0, 137),
+            (2, 141),
+            (5, 154),
+            (8, 172),
+            (11, 183),
+            (14, 205),
+            (17, 516),
+            (20, 614),
+            (23, 626),
+            (29, 656),
+            (35, 673),
+            (47, 693),
+        ),
+        "DEF": (
+            (0, 151),
+            (2, 155),
+            (5, 161),
+            (8, 188),
+            (11, 193),
+            (14, 237),
+            (17, 241),
+            (20, 243),
+            (23, 284),
+            (29, 663),
+        ),
+    },
+    "adp_std": {
+        "QB": (
+            (0, 19),
+            (2, 34),
+            (5, 53),
+            (8, 95),
+            (11, 112),
+            (14, 130),
+            (17, 150),
+            (20, 188),
+            (23, 207),
+            (29, 234),
+            (35, 278),
+            (47, 396),
+            (59, 488),
+        ),
+        "RB": (
+            (0, 2),
+            (2, 4),
+            (5, 10),
+            (8, 16),
+            (11, 26),
+            (14, 35),
+            (17, 44),
+            (20, 53),
+            (23, 63),
+            (29, 83),
+            (35, 99),
+            (47, 142),
+            (59, 194),
+            (79, 285),
+            (99, 459),
+        ),
+        "WR": (
+            (0, 1),
+            (2, 6),
+            (5, 13),
+            (8, 19),
+            (11, 29),
+            (14, 36),
+            (17, 43),
+            (20, 51),
+            (23, 58),
+            (29, 69),
+            (35, 82),
+            (47, 116),
+            (59, 171),
+            (79, 227),
+            (99, 288),
+            (139, 452),
+        ),
+        "TE": (
+            (0, 23),
+            (2, 38),
+            (5, 67),
+            (8, 88),
+            (11, 108),
+            (14, 143),
+            (17, 173),
+            (20, 193),
+            (23, 199),
+            (29, 215),
+            (35, 248),
+            (47, 331),
+            (59, 461),
+            (79, 547),
+        ),
+        "K": (
+            (0, 137),
+            (2, 141),
+            (5, 154),
+            (8, 172),
+            (11, 183),
+            (14, 205),
+            (17, 272),
+            (20, 356),
+            (23, 379),
+            (29, 419),
+            (35, 490),
+        ),
+        "DEF": (
+            (0, 151),
+            (2, 155),
+            (5, 161),
+            (8, 188),
+            (11, 193),
+            (14, 237),
+            (17, 241),
+            (20, 243),
+            (23, 284),
+            (29, 663),
+        ),
+    },
+    "adp_2qb": {
+        "QB": (
+            (0, 2),
+            (2, 5),
+            (5, 19),
+            (8, 43),
+            (11, 52),
+            (14, 60),
+            (17, 75),
+            (20, 95),
+            (23, 108),
+            (29, 174),
+            (35, 221),
+            (47, 329),
+            (59, 679),
+        ),
+        "RB": (
+            (0, 4),
+            (2, 10),
+            (5, 17),
+            (8, 27),
+            (11, 34),
+            (14, 39),
+            (17, 52),
+            (20, 64),
+            (23, 79),
+            (29, 99),
+            (35, 122),
+            (47, 153),
+            (59, 219),
+            (79, 290),
+            (99, 626),
+            (139, 699),
+        ),
+        "WR": (
+            (0, 3),
+            (2, 11),
+            (5, 19),
+            (8, 23),
+            (11, 34),
+            (14, 42),
+            (17, 48),
+            (20, 57),
+            (23, 65),
+            (29, 86),
+            (35, 96),
+            (47, 128),
+            (59, 182),
+            (79, 240),
+            (99, 295),
+            (139, 626),
+        ),
+        "TE": (
+            (0, 16),
+            (2, 36),
+            (5, 69),
+            (8, 93),
+            (11, 115),
+            (14, 130),
+            (17, 149),
+            (20, 183),
+            (23, 206),
+            (29, 234),
+            (35, 266),
+            (47, 330),
+            (59, 648),
+            (79, 688),
+            (99, 699),
+        ),
+        "K": (
+            (0, 159),
+            (2, 166),
+            (5, 171),
+            (8, 200),
+            (11, 204),
+            (14, 332),
+            (17, 586),
+            (20, 600),
+            (23, 637),
+            (29, 659),
+            (35, 669),
+            (47, 695),
+        ),
+        "DEF": (
+            (0, 216),
+            (2, 221),
+            (5, 227),
+            (8, 266),
+            (11, 270),
+            (14, 274),
+            (17, 278),
+            (20, 314),
+            (23, 353),
+            (29, 500),
+        ),
+    },
+}
+ADP_NOISE = 0.12
+"""Spread of a player's draw around his rank's ADP (log scale): enough that the market
+and the projections disagree about order, as they do."""
 
 
 def synthetic_payload(seed: int = 7, season: str = "2025") -> list[dict[str, Any]]:
@@ -171,8 +557,12 @@ def synthetic_payload(seed: int = 7, season: str = "2025") -> list[dict[str, Any
                     "stats": stats,
                 }
             )
-    for key, ppr in _ADP_KEYS.items():
-        _set_adp(players, key, ppr, two_qb=key == "adp_2qb", rng=rng)
+    for key, market in ADP_KNOTS.items():
+        for one in players:
+            where = market[one["position"]]
+            target = float(np.interp(one["rank"], [r for r, _ in where], [adp for _, adp in where]))
+            noisy = target * float(np.exp(rng.normal(0.0, ADP_NOISE)))
+            one["stats"][key] = round(max(1.0, noisy), 1)
     return [
         {
             "player_id": one["player_id"],
@@ -189,46 +579,6 @@ def synthetic_payload(seed: int = 7, season: str = "2025") -> list[dict[str, Any
         }
         for one in players
     ]
-
-
-def _set_adp(
-    players: list[dict[str, Any]],
-    key: str,
-    ppr: float,
-    *,
-    two_qb: bool,
-    rng: np.random.Generator,
-) -> None:
-    """The market's order: points over the market's own replacement at the position,
-    with some noise; kickers and defenses from :data:`FIRST_KICK` on."""
-
-    def worth(one: dict[str, Any]) -> float:
-        return float(one["stats"]["pts_std"] + ppr * one["stats"].get("rec", 0.0))
-
-    base: dict[str, float] = {}
-    for position, ranks in _MARKET_RANK.items():
-        group = sorted((worth(p) for p in players if p["position"] == position), reverse=True)
-        base[position] = group[min(ranks[int(two_qb)], len(group) - 1)]
-    skill = [p for p in players if p["position"] in base]
-    noisy = {id(p): worth(p) - base[p["position"]] + float(rng.normal(0.0, 8.0)) for p in skill}
-    skill.sort(key=lambda p: -noisy[id(p)])
-    spare = sorted(
-        (p for p in players if p["position"] not in base),
-        key=lambda p: p["rank"] + float(rng.normal(0.0, 1.5)),
-    )
-    # Kickers and defenses take every third pick from FIRST_KICK on.
-    order: list[dict[str, Any]] = []
-    s = k = 0
-    while s < len(skill) or k < len(spare):
-        pick = len(order) + 1
-        if k < len(spare) and (s >= len(skill) or (pick >= FIRST_KICK and pick % 3 == 0)):
-            order.append(spare[k])
-            k += 1
-        else:
-            order.append(skill[s])
-            s += 1
-    for adp, one in enumerate(order, start=1):
-        one["stats"][key] = float(adp)
 
 
 def synthetic_rows(seed: int = 7, season: str = "2025") -> list[SleeperStatRow]:

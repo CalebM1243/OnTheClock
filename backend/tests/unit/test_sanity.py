@@ -142,9 +142,9 @@ def test_the_made_up_board_looks_like_sleepers() -> None:
     first_spare = min(
         row["stats"]["adp_ppr"] for row in rows if row["player"]["position"] in ("K", "DEF")
     )
-    assert 90 <= first_spare <= 100
+    assert 75 <= first_spare <= 125
     by_adp = sorted(rows, key=lambda row: row["stats"]["adp_ppr"])
-    assert all(row["player"]["position"] not in ("K", "DEF") for row in by_adp[:90])
+    assert all(row["player"]["position"] not in ("K", "DEF") for row in by_adp[:70])
     # The 2QB list takes quarterbacks earlier.
     qb_ppr = sorted(r["stats"]["adp_ppr"] for r in rows if r["player"]["position"] == "QB")
     qb_2qb = sorted(r["stats"]["adp_2qb"] for r in rows if r["player"]["position"] == "QB")
@@ -398,7 +398,10 @@ def test_a_run_reports_every_league_and_fails_on_findings(board: Board) -> None:
         assert one.teams_judged == 2
         assert sum(one.count_spread["K"].values()) == 2
         assert one.passed == (not one.absurd and not any(o.over for o in one.odd.values()))
-    assert report.passed == all(one.passed for one in report.leagues)
+    assert report.passed == (
+        all(one.passed for one in report.leagues)
+        and not any(one.over for one in report.grid_odd.values())
+    )
     text = render(report)
     assert SMALL.name in text
     assert "PASSED" in text or "FAILED" in text

@@ -22,7 +22,10 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
 * **Projections:** a Sleeper season projections payload (`--projections`, never
   committed), or a made-up board (`--synthetic`, what CI uses). The made-up board's
   point curves are Sleeper's 2025 season projections at fixed position ranks, and its
-  ADP lists put the first kicker or defense around pick 95, as real drafts do.
+  four ADP lists (PPR, half, standard, 2QB) follow Sleeper's 2025 lists position by
+  position: the n-th tight end goes about where the real n-th tight end goes. (An
+  earlier hand-made market drafted backup tight ends 50-80 picks too early and made
+  the advice look like it hoarded them; on the real board it does not.)
 * **Pick model:** with `--models`, the trained model and its ADP tables (the server's
   own); outside the boards it was trained on, the advice gets no odds, as live.
   Without `--models`, the untrained *autopick* style (the room's ranking with roster
