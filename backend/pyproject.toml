@@ -7,8 +7,10 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "scipy>=1.18.1",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -28,6 +30,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "respx>=0.23.1",
     "ruff>=0.17.7",
+    "scipy-stubs>=1.18.1.1",
 ]
 
 # ---------------------------------------------------------------- tooling
