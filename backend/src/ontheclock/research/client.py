@@ -30,6 +30,7 @@ player's value.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -61,20 +62,31 @@ MAX_SUMMARY_CHARS = 600
 cut, not refused: refusing it would pay for the call twice."""
 
 
+_SENTENCE_END = re.compile(r"[.!?][\"')\]\u201d\u2019]*(?=\s)")
+"""Where a sentence ends: its mark, any quote or bracket that closes with it, then
+white space (a line break counts)."""
+
+
 def shorten(text: str, limit: int = MAX_SUMMARY_CHARS) -> str:
     """``text`` in at most ``limit`` characters, ending where a sentence ends if one
-    ends in the second half of what fits, else at a word with "..." after it. A summary
-    cut in the middle of a word reads as a fault in the finding."""
+    ends in the second half of what fits, else with "..." after a word (or, when the
+    last word starts in the first half, after as much of it as fits: one very long
+    word must not cost the rest). A summary cut in the middle of a word with nothing
+    to show for it reads as a fault in the finding."""
     text = text.strip()
     if len(text) <= limit:
         return text
+    if limit < 4:
+        return text[: max(limit, 0)]  # no room for "..."
     fits = text[:limit]
-    ends = max(fits.rfind(mark) for mark in (". ", "! ", "? "))
-    if ends >= limit // 2:
-        return fits[: ends + 1]
+    ends = [m.end() for m in _SENTENCE_END.finditer(text[: limit + 1]) if m.end() <= limit]
+    if ends and ends[-1] > limit // 2:
+        return fits[: ends[-1]]
     room = fits[: limit - 3]
-    word = room.rfind(" ")
-    return (room[:word] if word > 0 else room).rstrip(" ,;:") + "..."
+    word = max(room.rfind(mark) for mark in (" ", "\n", "\t"))
+    if word >= len(room) // 2:
+        room = room[:word]
+    return room.rstrip(" ,;:\n\t") + "..."
 
 
 @dataclass(frozen=True)

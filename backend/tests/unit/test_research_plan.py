@@ -433,3 +433,13 @@ def test_a_pack_stamped_a_day_ahead_is_not_stale() -> None:
     assert not config.pack_is_fresh(pack_for(one, gathered_at=midnight + timedelta(days=2)), TODAY)
     assert config.pack_is_fresh(pack_for(one, gathered_at=midnight - timedelta(days=7)), TODAY)
     assert not config.pack_is_fresh(pack_for(one, gathered_at=midnight - timedelta(days=8)), TODAY)
+
+
+def test_the_settings_start_at_the_prompts_own_versions() -> None:
+    # The server reads findings with the default settings and a run files them under
+    # the prompts' versions: if one moved without the other, the server would call
+    # every finding stale, or none.
+    from ontheclock.research.prompts import GATHER_VERSION, JUDGE_VERSION
+
+    defaults = ResearchSettings(season=SEASON)
+    assert (defaults.gather_version, defaults.judge_version) == (GATHER_VERSION, JUDGE_VERSION)
