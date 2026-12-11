@@ -238,21 +238,51 @@ def listed_in(rows: list[SleeperStatRow], key: str, numbers: range) -> list[Slee
 
 async def test_findings_must_pass_the_check_in_every_format(tmp_path: Path) -> None:
     # The same findings are applied to leagues of any scoring. Here the standard list
-    # has eight players on it: findings about them cannot be checked there, so they
-    # are not used anywhere, though the PPR check has nothing against them.
-    rows = listed_in(board(60), "adp_std", range(1, 9))
-    keep_findings(ResearchStore(tmp_path), finding(5, 0.02))
-    researched = await source(tmp_path).researched(SEASON, rows, 1)
+    # is players 9 to 48, and a quarter more for its last eight moves a fifth of that
+    # board. The PPR list (players 1 to 40) does not have them and has nothing against
+    # the rest, but findings that fail anywhere are used nowhere.
+    rows = listed_in(board(60), "adp_std", range(9, 49))
+    store = ResearchStore(tmp_path)
+    keep_findings(store, finding(5, 0.02), *(finding(n, 0.25) for n in range(41, 49)))
+    both = source(tmp_path, top=40, adp_keys=("adp_ppr", "adp_std"))
+    researched = await both.researched(SEASON, rows, 1)
     assert researched.findings == ()
     reason = researched.summary.reason
     assert reason is not None
     assert reason.startswith(
-        "the research did not pass its check (standard): the findings cannot be checked "
-        "against the market: "
+        "the research did not pass its check (standard): the findings moved 8 of 40 players (20%)"
     )
     # Which lists are checked is a setting.
-    without = source(tmp_path, adp_keys=("adp_ppr", "adp_half_ppr", "adp_2qb"))
-    assert (await without.researched(SEASON, rows, 1)).summary.used
+    only_ppr = source(tmp_path, top=40, adp_keys=("adp_ppr",))
+    assert [one.player_id for one in (await only_ppr.researched(SEASON, rows, 1)).findings] == [
+        "sleeper:5"
+    ]
+
+
+async def test_a_list_too_short_to_judge_on_is_passed_over_with_its_players(
+    tmp_path: Path,
+) -> None:
+    # Months before a season one list can hold a handful of players. It cannot judge
+    # findings (the check refuses a short board), and it must not switch research off
+    # for every league either. Here the standard list is players 53 to 60 alone.
+    rows = listed_in(board(60), "adp_std", range(53, 61))
+    keep_findings(ResearchStore(tmp_path), finding(5, 0.02), finding(55, 0.02))
+    keys = ("adp_ppr", "adp_std")
+    researched = await source(tmp_path, top=40, adp_keys=keys).researched(SEASON, rows, 1)
+    assert researched.summary.used
+    # Player 55 is only on the list nothing was judged on: his finding is left out.
+    assert [one.player_id for one in researched.findings] == ["sleeper:5"]
+
+
+async def test_with_no_list_long_enough_no_research_is_used(tmp_path: Path) -> None:
+    rows = listed_in(board(60), "adp_std", range(1, 9))
+    keep_findings(ResearchStore(tmp_path), finding(5, 0.02))
+    researched = await source(tmp_path, adp_keys=("adp_std",)).researched(SEASON, rows, 1)
+    assert researched.findings == ()
+    assert researched.summary.reason == (
+        "no list of draft positions in the projections has the 30 players it takes to "
+        "check research"
+    )
 
 
 async def test_a_list_the_payload_does_not_have_is_passed_over(tmp_path: Path) -> None:

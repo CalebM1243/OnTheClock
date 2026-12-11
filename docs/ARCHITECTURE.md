@@ -1165,7 +1165,10 @@ draft. It is the same shape of service as the predictions:
     positions the payload has (PPR, half PPR, standard, two quarterbacks). The same
     findings are applied to leagues of any scoring, so they must pass in all of them:
     every running back at 12 games moves nobody in a PPR ranking and is plain in a
-    standard one. Findings that fail are not
+    standard one. A list with fewer than 30 players on it (the two-quarterback list
+    months before a season, say) cannot judge findings and is passed over with the
+    players only it names, so one thin list does not switch research off for every
+    league; with no list long enough, no research is used. Findings that fail are not
     used at all: advice goes on from the projections alone and the answer says why.
     Nobody has to remember to run `research check`, and a research pass that went
     wrong cannot reach a draft. Example: a pass in which a prompt mistake gave thirty

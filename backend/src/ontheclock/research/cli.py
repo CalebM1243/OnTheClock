@@ -398,9 +398,10 @@ async def _preflight(sdk: anthropic.AsyncAnthropic, models: list[str]) -> None:
             }.get(exc.status_code, "the provider refused the check")
             said = provider_words(exc)
             asked = exc.request_id
-            if said and isinstance(asked, str) and asked.isascii() and asked.isprintable():
-                # What the provider's support asks for.
-                said += f" (request {asked[:80]})"
+            if isinstance(asked, str) and asked and asked.isascii() and asked.isprintable():
+                # What the provider's support asks for, and most of all when the
+                # provider gave no reason.
+                said = f"{said or 'nothing about why'} (request {asked[:80]})"
             raise SystemExit(
                 f"cannot use {model} ({type(exc).__name__} {exc.status_code}: {hint}): "
                 "nothing was spent" + (f"\n  the API said: {said}" if said else "")

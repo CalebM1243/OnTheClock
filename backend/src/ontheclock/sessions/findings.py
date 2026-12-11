@@ -48,7 +48,13 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.models import DomainModel
-from ontheclock.research.check import FORMATS, MAX_TEAMS, check_board, current_findings
+from ontheclock.research.check import (
+    FORMATS,
+    MAX_TEAMS,
+    MIN_JUDGED_PLAYERS,
+    check_board,
+    current_findings,
+)
 from ontheclock.research.players import players_from_rows
 from ontheclock.research.store import ResearchStore
 from ontheclock.sessions.tasks import stop_tasks
@@ -286,9 +292,21 @@ class FindingsSource:
             )
             return (), summary
 
-        boards = {
+        every = {
             key: players_from_rows(rows, top=limits.top, adp_key=key) for key in limits.adp_keys
         }
+        # A list the payload does not have, or has only the start of (the two-
+        # quarterback list months before a season), cannot judge findings. It is
+        # passed over, and so are the players only it names: one thin list must not
+        # switch research off for every league, nor let anything through unjudged.
+        boards = {
+            key: players for key, players in every.items() if len(players) >= MIN_JUDGED_PLAYERS
+        }
+        if not boards and any(every.values()):
+            return unused(
+                "no list of draft positions in the projections has the "
+                f"{MIN_JUDGED_PLAYERS} players it takes to check research"
+            )
         listed = {player.player_id for players in boards.values() for player in players}
         mine = tuple(one for one in current if one.player_id in listed)
         if not mine:
@@ -310,8 +328,6 @@ class FindingsSource:
                 )
             return unused(f"there is no research for {season} yet")
         for key, players in boards.items():
-            if not players:
-                continue  # the payload has no such list: nothing to compare with
             check = check_board(rows, players, mine, adp_key=key, teams=limits.teams)
             if check.passed:
                 continue

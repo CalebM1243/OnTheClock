@@ -121,6 +121,17 @@ def test_a_dropped_effect_does_not_count_as_moving_the_player() -> None:
         ("one two three four five six seven eight", 20, "one two three..."),
         ("a clause, cut after its comma, goes on", 13, "a clause..."),
         ("x" * 50, 20, "x" * 17 + "..."),
+        # One very long last word does not cost everything before it.
+        ("x. " + "y" * 50, 20, "x. " + "y" * 14 + "..."),
+        # A sentence can end inside a quote or a bracket, at a line break, or
+        # exactly where the room ends.
+        ('He said "I am fine." The team said less than that', 30, 'He said "I am fine."'),
+        ("He is out (ankle.) Nobody knows for how long yet", 30, "He is out (ankle.)"),
+        ("He starts every game.\nThe rest ran too long to keep", 40, "He starts every game."),
+        ("He starts now. More follows here", 14, "He starts now."),
+        # No room for the dots: what fits, and never more.
+        ("abcdef", 3, "abc"),
+        ("abcdef", 0, ""),
     ],
 )
 def test_a_summary_too_long_ends_at_a_sentence_or_a_word(text: str, limit: int, cut: str) -> None:

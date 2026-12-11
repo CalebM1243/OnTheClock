@@ -618,6 +618,21 @@ def test_the_free_check_names_the_request_the_provider_refused(
     )
 
 
+def test_a_refusal_with_no_words_still_names_the_request(
+    projections: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: None
+) -> None:
+    # A refusal that gives no reason is when the provider's support needs the id most.
+    api = model_that_answers()
+    api.counted = httpx2.Response(400, json={}, headers={"request-id": "req_made_up"})
+    wire(monkeypatch, api)
+    command = run_command(projections, tmp_path / "c", "--top", "3", "--cap", "5", "--spend")
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(command)
+    assert str(stopped.value).endswith(
+        "nothing was spent\n  the API said: nothing about why (request req_made_up)"
+    )
+
+
 def test_no_credentials_stops_before_anything_is_sent(
     projections: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: None
 ) -> None:
