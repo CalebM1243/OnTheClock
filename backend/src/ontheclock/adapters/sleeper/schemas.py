@@ -43,6 +43,13 @@ def _to_int_or_none(value: Any) -> Any:
     return value
 
 
+def _dict_or_none(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return None
+    label = value.get("scoring_type")
+    return {"scoring_type": label if isinstance(label, str) else None}
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
@@ -169,6 +176,9 @@ class SleeperDraftSummary(SleeperModel):
     sport: str | None = None
     start_time: LooseInt = None
     """Unix epoch milliseconds, when the list carries it."""
+    metadata: Annotated[SleeperDraftMetadata | None, BeforeValidator(_dict_or_none)] = None
+    """The draft's labels (scoring type), when the list carries them. Only a hint for
+    skipping early, so anything unexpected here reads as "not given"."""
 
 
 class SleeperPickMetadata(SleeperModel):

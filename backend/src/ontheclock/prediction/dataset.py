@@ -2,7 +2,8 @@
 
 * **Usable**: finished snake or linear drafts with every pick, in the size range and
   league kinds we model (auction is a later phase; mocks and dynasty are excluded by
-  default).
+  default), and not a dynasty or IDP draft under another name (see
+  :func:`format_problem`). :func:`left_out_reason` says why a draft is not used.
 * **ADP half vs model half**: each draft is assigned by a hash of its id to one of two
   disjoint sets. ADP comes only from the ADP half (and there only from drafts without
   kept players, held in weeks before the draft it is used for); models are fitted and
@@ -19,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from ontheclock.domain.enums import DraftType, LeagueKind
+from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
 from ontheclock.prediction.adp import AdpAccumulator, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.state import DraftSpec
@@ -45,16 +46,66 @@ class DatasetConfig:
             raise ValueError("adp_share must be in (0, 1)")
 
 
-def is_usable(draft: CorpusDraft, config: DatasetConfig) -> bool:
+IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
+KNOWN_LEAGUE_TYPES = frozenset({0, 1, 2})
+"""Sleeper's documented league types (redraft, keeper, dynasty)."""
+
+DYNASTY_RANKINGS = "dynasty rankings"
+IDP = "idp"
+UNKNOWN_LEAGUE_TYPE = "unknown league type"
+
+
+def format_problem(draft: CorpusDraft) -> str | None:
+    """Why this draft is not the kind of draft the models are about, whatever its league
+    calls itself; ``None`` if nothing is wrong with it.
+
+    The league's type alone is not enough. Real crawls showed leagues set up as redraft
+    or keeper whose draft room ran on dynasty rankings (the draft's own ``scoring_type``
+    says so: ``dynasty_2qb``, ``dynasty_ppr``...). Those are startup drafts: rookies go
+    early, older players late, and the room's own list (what autopick and most managers
+    follow) is a different list. Trained on, they bend the ADP of their scoring format
+    for everyone else. The same goes for IDP drafts, where a third of the picks are
+    players the models have no place for.
+
+    * ``dynasty rankings``: the draft's scoring label names dynasty.
+    * ``idp``: the label names IDP, or the lineup has defensive-player slots.
+    * ``unknown league type``: the platform gave a league type we have no name for
+      (``league_kind`` could only guess "redraft" for it).
+    """
+    label = (draft.scoring_type or "").lower()
+    if "dynasty" in label:
+        return DYNASTY_RANKINGS
+    if "idp" in label or any(draft.roster_slots.get(slot) for slot in IDP_SLOTS):
+        return IDP
+    if (
+        draft.platform_league_type is not None
+        and draft.platform_league_type not in KNOWN_LEAGUE_TYPES
+    ):
+        return UNKNOWN_LEAGUE_TYPE
+    return None
+
+
+def left_out_reason(draft: CorpusDraft, config: DatasetConfig) -> str | None:
+    """Why a draft is not used for ADP, training or testing (a short label, the same
+    for every draft left out for that reason), or ``None`` if it is used."""
     if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR):
-        return False
-    if draft.is_mock and not config.include_mocks:
-        return False
-    if not draft.is_mock and draft.league_kind not in config.league_kinds:
-        return False
+        return f"{draft.draft_type.value} draft"
+    if draft.is_mock:
+        if not config.include_mocks:
+            return "mock"
+    elif draft.league_kind not in config.league_kinds:
+        return f"{draft.league_kind.value} league"
+    if problem := format_problem(draft):
+        return problem
     if not config.min_teams <= draft.teams <= config.max_teams:
-        return False
-    return draft.is_complete
+        return "team count"
+    if not draft.is_complete:
+        return "not complete"
+    return None
+
+
+def is_usable(draft: CorpusDraft, config: DatasetConfig) -> bool:
+    return left_out_reason(draft, config) is None
 
 
 def hash_uniform(draft: CorpusDraft, purpose: str = "") -> float:

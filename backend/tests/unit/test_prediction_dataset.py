@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import (
     AdpBook,
     DatasetConfig,
+    format_problem,
     hash_uniform,
     is_adp_draft,
     is_usable,
+    left_out_reason,
     spec_for,
     universe_for,
 )
@@ -43,6 +45,77 @@ def test_usable_drafts_are_complete_snake_or_linear_leagues() -> None:
     assert not is_usable(make_draft(PLAYERS[:15], teams=8, rounds=2), config)  # a pick missing
     with pytest.raises(ValueError, match="adp_share"):
         DatasetConfig(adp_share=1.0)
+
+
+def _labelled(**changes: object) -> CorpusDraft:
+    draft = make_draft(PLAYERS, teams=8, rounds=2)
+    return draft.model_copy(update=changes)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({}, None),
+        ({"scoring_type": "ppr"}, None),
+        ({"scoring_type": "2qb"}, None),
+        ({"scoring_type": "half_ppr", "platform_league_type": 0, "best_ball": True}, None),
+        ({"platform_league_type": 1}, None),
+        # The draft room ran on dynasty rankings, whatever the league's type says.
+        ({"scoring_type": "dynasty_2qb"}, "dynasty rankings"),
+        ({"scoring_type": "dynasty_ppr", "platform_league_type": 0}, "dynasty rankings"),
+        (
+            {"scoring_type": "Dynasty_Half_PPR", "league_kind": LeagueKind.KEEPER},
+            "dynasty rankings",
+        ),
+        ({"scoring_type": "idp"}, "idp"),
+        ({"scoring_type": "idp_1qb"}, "idp"),
+        ({"roster_slots": {**LINEUP, RosterSlot.IDP_FLEX: 2}}, "idp"),
+        ({"roster_slots": {**LINEUP, RosterSlot.LB: 1}}, "idp"),
+        ({"roster_slots": {**LINEUP, RosterSlot.DB: 0}}, None),
+        ({"platform_league_type": 3}, "unknown league type"),
+        ({"platform_league_type": 3, "scoring_type": "dynasty_2qb"}, "dynasty rankings"),
+    ],
+)
+def test_a_dynasty_or_idp_draft_under_another_name_is_not_used(
+    changes: dict[str, object], problem: str | None
+) -> None:
+    draft = _labelled(**changes)
+    assert format_problem(draft) == problem
+    assert left_out_reason(draft, DatasetConfig()) == problem
+    assert is_usable(draft, DatasetConfig()) == (problem is None)
+
+
+def test_every_draft_left_out_has_one_short_reason() -> None:
+    config = DatasetConfig()
+    reasons = {
+        "auction draft": _labelled(draft_type=DraftType.AUCTION),
+        "mock": _labelled(league_kind=LeagueKind.MOCK),
+        "dynasty league": _labelled(league_kind=LeagueKind.DYNASTY),
+        "dynasty rankings": _labelled(scoring_type="dynasty_2qb"),
+        "team count": make_draft(PLAYERS, teams=4, rounds=4),
+        "not complete": make_draft(PLAYERS[:15], teams=8, rounds=2),
+    }
+    for reason, draft in reasons.items():
+        assert left_out_reason(draft, config) == reason
+        assert not is_usable(draft, config)
+    # A mock that is asked for is still checked for its format.
+    with_mocks = DatasetConfig(include_mocks=True)
+    assert left_out_reason(reasons["mock"], with_mocks) is None
+    dynasty_mock = _labelled(league_kind=LeagueKind.MOCK, scoring_type="dynasty_ppr")
+    assert left_out_reason(dynasty_mock, with_mocks) == "dynasty rankings"
+    # The first thing wrong is the one reported.
+    both = _labelled(draft_type=DraftType.AUCTION, scoring_type="idp")
+    assert left_out_reason(both, config) == "auction draft"
+
+
+def test_a_corpus_from_before_the_new_fields_still_reads() -> None:
+    old = make_draft(PLAYERS, teams=8, rounds=2).model_dump(mode="json")
+    del old["platform_league_type"]
+    del old["best_ball"]
+    draft = CorpusDraft.model_validate(old)
+    assert draft.platform_league_type is None
+    assert draft.best_ball is None
+    assert is_usable(draft, DatasetConfig())
 
 
 def test_hash_split_is_stable_balanced_and_independent() -> None:

@@ -180,10 +180,28 @@ class SleeperClient:
         data = await self._get_json(f"/user/{username_or_id}")
         return _parse_one(SleeperUser, data, "user", private=True)
 
-    async def get_user_drafts(self, user_id: str, season: str) -> list[SleeperDraftSummary]:
-        """Every NFL draft the user was in for a season (league drafts and mocks)."""
+    async def get_user_drafts(
+        self,
+        user_id: str,
+        season: str,
+        *,
+        on_bad_entry: Callable[[UnexpectedPayloadError], None] | None = None,
+    ) -> list[SleeperDraftSummary]:
+        """Every NFL draft the user was in for a season (league drafts and mocks).
+
+        One entry we can't read normally fails the whole list. With ``on_bad_entry``
+        the entry is left out instead and reported to that function, so a crawl does
+        not lose a user's other drafts to one odd one."""
         data = await self._get_json(f"/user/{user_id}/drafts/nfl/{season}")
-        return _parse_list(_DRAFT_SUMMARIES, data, "user drafts", private=True)
+        if on_bad_entry is None or not isinstance(data, list):
+            return _parse_list(_DRAFT_SUMMARIES, data, "user drafts", private=True)
+        summaries: list[SleeperDraftSummary] = []
+        for entry in data:
+            try:
+                summaries.append(_parse_one(SleeperDraftSummary, entry, "user draft", private=True))
+            except UnexpectedPayloadError as exc:
+                on_bad_entry(exc)
+        return summaries
 
     async def get_user_leagues(self, user_id: str, season: str) -> list[SleeperLeague]:
         data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")

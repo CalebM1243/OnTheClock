@@ -7,10 +7,19 @@ from collections.abc import AsyncIterator
 
 import pytest
 
+from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.crawler import CrawlFilter, CrawlLimits, SleeperCrawler
+from ontheclock.adapters.sleeper.crawler import (
+    MAX_PROBLEM_KINDS,
+    CrawlFilter,
+    CrawlLimits,
+    CrawlStats,
+    SleeperCrawler,
+    problem_kind,
+)
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
+from ontheclock.prediction.dataset import DatasetConfig, format_problem, left_out_reason
 from tests.conftest import FakeSleeperAPI
 from tests.sleeper_graph import add_draft, list_drafts, user_id
 
@@ -265,8 +274,222 @@ async def test_draft_or_picks_missing(fake_sleeper: FakeSleeperAPI, client: Slee
     del fake_sleeper.responses["/draft/b/picks"]
     list_drafts(fake_sleeper, U[0], "2026", [a, b])
     stats = await crawler(client).run([U[0]], lambda d: None)
-    assert stats.skipped["not found"] == 2
+    # Draft "a" and the picks of "b", and then the lists of the three managers found in
+    # "b": a draft whose picks can't be read still says who was in it.
+    assert stats.skipped["not found"] == 5
+    assert stats.users_queued == 4
     assert stats.drafts_written == 0
+
+
+# ------------------------------------------------- skipping as early as possible
+
+
+def calls_about(fake: FakeSleeperAPI, draft_id: str, league_id: str | None = None) -> list[str]:
+    wanted = (f"/draft/{draft_id}", f"/league/{league_id}")
+    return [c for c in fake.calls if c.startswith(wanted)]
+
+
+async def test_a_dynasty_label_in_the_users_list_costs_no_call(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """A league set up as redraft whose draft room ran on dynasty rankings: a startup
+    draft. The first real crawl spent three calls on each before dropping it."""
+    startup = add_draft(fake_sleeper, "startup", U[0:4], league_id="L-a")
+    normal = add_draft(fake_sleeper, "normal", U[0:4], league_id="L-b")
+    list_drafts(fake_sleeper, U[0], "2026", [startup, normal])
+    listed = fake_sleeper.responses[f"/user/{U[0]}/drafts/nfl/2026"]
+    listed[0]["metadata"] = {"scoring_type": "dynasty_2qb", "name": "Startup"}
+    listed[1]["metadata"] = {"scoring_type": "2qb"}
+    out: list[CorpusDraft] = []
+    stats = await crawler(client).run([U[0]], out.append)
+    assert stats.skipped["dynasty rankings"] == 1
+    assert calls_about(fake_sleeper, "startup", "L-a") == []
+    assert [d.draft_hash for d in out] == [HASH("normal")]
+
+
+async def test_a_dynasty_label_only_on_the_draft_costs_one_call(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    startup = add_draft(fake_sleeper, "startup", U[0:4], league_id="L-a")
+    fake_sleeper.responses["/draft/startup"]["metadata"] = {"scoring_type": "dynasty_ppr"}
+    list_drafts(fake_sleeper, U[0], "2026", [startup])  # the list carries no labels
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["dynasty rankings"] == 1
+    assert calls_about(fake_sleeper, "startup", "L-a") == ["/draft/startup"]
+    assert stats.users_queued == 4  # its managers are still people to visit
+
+
+async def test_a_dynasty_league_is_dropped_before_its_picks_are_read(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    dyn = add_draft(fake_sleeper, "dyn", U[0:4], league_id="L-c", league_kind=2)
+    list_drafts(fake_sleeper, U[0], "2026", [dyn])
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["kind dynasty"] == 1
+    assert calls_about(fake_sleeper, "dyn", "L-c") == ["/draft/dyn", "/league/L-c"]
+
+
+async def test_what_the_draft_itself_rules_out_costs_one_call(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    live = add_draft(fake_sleeper, "live", U[0:4], league_id="L-a", status="drafting")
+    small = add_draft(fake_sleeper, "small", U[4:6], league_id="L-b")
+    list_drafts(fake_sleeper, U[0], "2026", [live, small])
+    # The list is behind: it still shows the first as complete.
+    fake_sleeper.responses[f"/user/{U[0]}/drafts/nfl/2026"][0]["status"] = "complete"
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["not complete"] == 1
+    assert stats.skipped["team count"] == 1
+    assert calls_about(fake_sleeper, "live", "L-a") == ["/draft/live"]
+    assert calls_about(fake_sleeper, "small", "L-b") == ["/draft/small"]
+    assert stats.users_queued == 6
+
+
+async def test_dynasty_is_kept_when_the_filter_asks_for_it(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    startup = add_draft(fake_sleeper, "startup", U[0:4], league_id="L-a")
+    fake_sleeper.responses["/draft/startup"]["metadata"] = {"scoring_type": "dynasty_2qb"}
+    dyn = add_draft(fake_sleeper, "dyn", U[0:4], league_id="L-c", league_kind=2)
+    list_drafts(fake_sleeper, U[0], "2026", [startup, dyn])
+    kinds = frozenset({LeagueKind.REDRAFT, LeagueKind.DYNASTY})
+    out: list[CorpusDraft] = []
+    await crawler(client, crawl_filter=CrawlFilter(seasons=("2026",), league_kinds=kinds)).run(
+        [U[0]], out.append
+    )
+    kept = {d.draft_hash: d for d in out}
+    assert set(kept) == {HASH("startup"), HASH("dyn")}
+    # The corpus says what each one is, and the dataset still keeps both out of training.
+    assert kept[str(HASH("startup"))].league_kind is LeagueKind.REDRAFT
+    assert kept[str(HASH("startup"))].scoring_type == "dynasty_2qb"
+    assert format_problem(kept[str(HASH("startup"))]) == "dynasty rankings"
+    assert left_out_reason(kept[str(HASH("dyn"))], DatasetConfig(min_teams=2)) == "dynasty league"
+
+
+async def test_the_corpus_records_what_the_platform_said_about_the_league(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """Sleeper documents league types 0, 1 and 2. The first real crawl met a 3 in 327
+    leagues; ``league_kind`` can only call that "redraft", so the number is kept and
+    the dataset decides."""
+    plain = add_draft(fake_sleeper, "plain", U[0:4], league_id="L-a")
+    keeper = add_draft(fake_sleeper, "keeper", U[0:4], league_id="L-b", league_kind=1)
+    odd = add_draft(fake_sleeper, "odd", U[0:4], league_id="L-c", league_kind=3)
+    best = add_draft(fake_sleeper, "best", U[0:4], league_id="L-d")
+    fake_sleeper.responses["/league/L-d"]["settings"]["best_ball"] = 1
+    fake_sleeper.responses["/league/L-a"]["settings"]["best_ball"] = 0
+    mock = add_draft(fake_sleeper, "mock", U[0:4], league_id=None)
+    list_drafts(fake_sleeper, U[0], "2026", [plain, keeper, odd, best, mock])
+    out: list[CorpusDraft] = []
+    flt = CrawlFilter(seasons=("2026",), include_mocks=True)
+    stats = await crawler(client, crawl_filter=flt).run([U[0]], out.append)
+    kept = {d.draft_hash: d for d in out}
+    assert stats.drafts_written == 5
+
+    def of(name: str) -> CorpusDraft:
+        return kept[str(HASH(name))]
+
+    assert [of(n).platform_league_type for n in ("plain", "keeper", "odd", "mock")] == [
+        0,
+        1,
+        3,
+        None,
+    ]
+    assert [of(n).best_ball for n in ("plain", "keeper", "best", "mock")] == [
+        False,
+        None,
+        True,
+        None,
+    ]
+    assert of("odd").league_kind is LeagueKind.REDRAFT
+    any_size = DatasetConfig(min_teams=2)
+    assert left_out_reason(of("odd"), any_size) == "unknown league type"
+    assert left_out_reason(of("plain"), any_size) is None
+    assert left_out_reason(of("best"), any_size) is None
+
+
+async def test_without_the_league_nothing_is_claimed_about_it(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    add = add_draft(fake_sleeper, "d", U[0:4], league_id="L-a", league_kind=3)
+    list_drafts(fake_sleeper, U[0], "2026", [add])
+    out: list[CorpusDraft] = []
+    await crawler(client, fetch_league=False).run([U[0]], out.append)
+    assert out[0].platform_league_type is None
+    assert out[0].best_ball is None
+
+
+# ------------------------------------------------------- saying what was wrong
+
+
+async def test_one_unreadable_entry_does_not_lose_the_rest_of_a_users_list(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    good = add_draft(fake_sleeper, "good", U[0:4], league_id="L-a")
+    list_drafts(fake_sleeper, U[0], "2026", [good])
+    listed = fake_sleeper.responses[f"/user/{U[0]}/drafts/nfl/2026"]
+    listed.insert(0, {"draft_id": {"oops": U[5]}, "status": "complete"})
+    listed.append("not even an object")
+    # Labels are only a hint: junk there is "not given", not an unreadable entry.
+    listed[1]["metadata"] = ["junk"]
+    out: list[CorpusDraft] = []
+    stats = await crawler(client).run([U[0]], out.append)
+    assert [d.draft_hash for d in out] == [HASH("good")]
+    assert stats.skipped["bad list entry"] == 2
+    assert stats.skipped["bad payload"] == 0
+    assert sum(stats.problems.values()) == 2
+    assert U[5] not in stats.summary()
+
+
+async def test_the_summary_says_what_was_wrong_with_rejected_answers(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    drafts = [add_draft(fake_sleeper, f"d{n}", U[0:4], league_id=f"L-{n}") for n in range(4)]
+    for n in range(3):  # the same thing wrong in three drafts, at different picks
+        picks = fake_sleeper.responses[f"/draft/d{n}/picks"]
+        del picks[n]["pick_no"]
+        picks[n]["round"] = {"secret": f"value-{n}"}
+    fake_sleeper.responses["/league/L-3"]["roster_positions"] = []
+    fake_sleeper.responses["/draft/d3"]["settings"] = {"teams": 4, "rounds": 2}
+    list_drafts(fake_sleeper, U[0], "2026", drafts)
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["bad payload"] == 3
+    assert stats.skipped["unusable"] == 1
+    picks_problem = (
+        "UnexpectedPayloadError: could not parse Sleeper picks "
+        "(N problems: N.pick_no missing; N.round int_type)"
+    )
+    assert stats.problems == {
+        picks_problem: 3,
+        "UnexpectedPayloadError: draft has no roster positions": 1,
+    }
+    summary = stats.summary()
+    assert f"Most common problems: 3 x {picks_problem}; 1 x UnexpectedPayloadError" in summary
+    assert "secret" not in summary
+    assert "value-" not in summary
+
+
+def test_a_problem_is_described_without_anything_from_the_payload() -> None:
+    text = problem_kind(ValueError("pick 137 has team 13 > 12"))
+    assert text == "ValueError: pick N has team N > N"
+    quoted = problem_kind(UnexpectedPayloadError("unknown Sleeper draft type 'Bob's league'"))
+    assert "Bob" not in quoted
+    assert problem_kind(KeyError("900000000000042")) == "KeyError: '...'"
+    long = problem_kind(ValueError("x" * 500 + "\nsecond line with 'a name'"))
+    assert len(long) < 200
+    assert "second line" not in long
+    assert user_id(7) not in problem_kind(ValueError(f"no slot for {user_id(7)}"))
+
+
+def test_the_kinds_of_problem_kept_are_bounded() -> None:
+    stats = CrawlStats()
+    for n in range(MAX_PROBLEM_KINDS + 25):
+        stats.note_problem(ValueError(f"problem {'x' * n}"))
+    stats.note_problem(ValueError("problem x"))
+    assert len(stats.problems) == MAX_PROBLEM_KINDS + 1
+    assert stats.problems["other"] == 25
+    assert stats.problems["ValueError: problem x"] == 2
+    assert CrawlStats(stop_reason="done").summary().endswith("Skipped: none.")
 
 
 @pytest.mark.parametrize(

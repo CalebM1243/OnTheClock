@@ -10,11 +10,12 @@ import numpy as np
 import pytest
 
 from ontheclock import cli
+from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.cli import SYNTHETIC_NOTICE
-from ontheclock.prediction.corpus import CorpusDraft, write_drafts
+from ontheclock.prediction.corpus import CorpusDraft, CorpusPick, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.live import load_predictor
@@ -238,6 +239,62 @@ def test_stats_command_summarizes_a_corpus(
     assert "60 usable for training" in out
     assert "usable by season: 2025: 30, 2026: 30" in out
     assert "usable with a start week: 0 of 60" in out
+    assert "left out: none" in out
+    assert "by scoring label: ppr: 60" in out
+    assert "by league type number: not recorded: 60" in out
+    assert "by rounds: up to 16 rounds: 60" in out
+
+
+def test_stats_show_what_kind_of_drafts_the_corpus_holds_and_why_some_are_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first real crawl came back half superflex and a third 23 rounds or deeper.
+    The stats have to show a mix like that, and what the filters do about it."""
+    base = small_drafts(60)
+
+    def variant(index: int, **changes: object) -> CorpusDraft:
+        return base[index].model_copy(update={"platform_league_type": 0, **changes})
+
+    deep = {"rounds": 25, "superflex": True}
+    drafts = [
+        *(variant(n, scoring_type="ppr", best_ball=False) for n in range(6)),
+        *(variant(n, scoring_type="2qb", superflex=True, best_ball=True) for n in range(6, 9)),
+        variant(9, scoring_type="half_ppr", league_kind=LeagueKind.KEEPER, platform_league_type=1),
+        # A 25-round superflex startup in a "redraft" league: dynasty rankings give it away.
+        *(variant(n, scoring_type="dynasty_2qb", **deep) for n in range(10, 14)),
+        variant(14, scoring_type="idp"),
+        variant(15, platform_league_type=3),
+        variant(16, league_kind=LeagueKind.MOCK, platform_league_type=None),
+    ]
+    # Deep drafts need their extra picks to still be complete boards.
+    drafts = [d if d.rounds == base[0].rounds else _deepen(d) for d in drafts]
+    path = tmp_path / "corpus"
+    write_drafts(path, drafts)
+    assert cli.main(["predict", "stats", "--corpus", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "17 drafts in 1 shard(s)" in out
+    assert "by scoring label: 2qb: 3, dynasty_2qb: 4, half_ppr: 1, idp: 1, ppr: 8" in out
+    assert "by league type number: 0: 14, 1: 1, 3: 1, not recorded: 1" in out
+    assert "by rounds: 23+ rounds: 4, up to 16 rounds: 13" in out
+    assert "by best ball: no: 6, not recorded: 8, yes: 3" in out
+    assert "left out: dynasty rankings: 4, idp: 1, mock: 1, unknown league type: 1" in out
+    assert "10 usable for training" in out
+    assert "no dynasty rankings or IDP" in out
+    table = out[out.index("usable by format:") :].splitlines()[1:]
+    assert [" ".join(line.split()) for line in table] == [
+        "keeper 1 QB up to 16 rounds 1 (10%)",
+        "redraft 1 QB up to 16 rounds 6 (60%)",
+        "redraft superflex up to 16 rounds 3 (30%, 3 best ball)",
+    ]
+
+
+def _deepen(draft: CorpusDraft) -> CorpusDraft:
+    """The same draft with enough made-up late picks to fill its (larger) board."""
+    picks = list(draft.picks)
+    for n in range(len(picks) + 1, draft.teams * draft.rounds + 1):
+        rnd, team = (n - 1) // draft.teams + 1, (n - 1) % draft.teams + 1
+        picks.append(CorpusPick(pick_no=n, round=rnd, team=team, player_id=f"late{n}"))
+    return draft.model_copy(update={"picks": tuple(picks)})
 
 
 @pytest.fixture(scope="module")

@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from ontheclock.prediction.corpus import read_drafts, shard_files
-from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, is_usable
+from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, left_out_reason
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
 from ontheclock.prediction.models import LogitMixture, load_model
@@ -134,18 +134,40 @@ def _require_corpus(path: Path) -> None:
         raise SystemExit(f"no corpus shards (*.jsonl.gz) found at {path}")
 
 
+def _rounds_bucket(rounds: int) -> str:
+    """Redraft boards are mostly 14 to 16 rounds; much deeper ones are best ball, deep
+    keeper leagues, or dynasty startups that got through."""
+    if rounds <= 16:
+        return "up to 16 rounds"
+    return "17-22 rounds" if rounds <= 22 else "23+ rounds"
+
+
+def _counts(counter: Counter[str]) -> str:
+    return ", ".join(f"{key}: {n}" for key, n in sorted(counter.items())) or "none"
+
+
 def _stats(path: Path) -> None:
+    """What is in the corpus, what of it is used, and why the rest is not. The format
+    table is there to catch a corpus that is not what it should be (a crawl that picked
+    up mostly one kind of league, or drafts labelled as something they are not)."""
     _require_corpus(path)
     config = DatasetConfig()
-    total = usable = adp_half = dated = 0
+    total = usable = adp_half = dated = with_keepers = 0
     by: dict[str, Counter[str]] = {
         "season": Counter(),
         "draft type": Counter(),
         "league kind": Counter(),
         "teams": Counter(),
         "scoring": Counter(),
+        "scoring label": Counter(),
+        "league type number": Counter(),
+        "rounds": Counter(),
+        "best ball": Counter(),
     }
+    left_out: Counter[str] = Counter()
     usable_by_season: Counter[str] = Counter()
+    formats: Counter[tuple[str, str, str]] = Counter()
+    best_ball_in: Counter[tuple[str, str, str]] = Counter()
     for draft in read_drafts(path):
         total += 1
         by["season"][draft.season] += 1
@@ -153,26 +175,49 @@ def _stats(path: Path) -> None:
         by["league kind"][draft.league_kind.value] += 1
         by["teams"][str(draft.teams)] += 1
         by["scoring"][draft.scoring_bucket] += 1
-        if is_usable(draft, config):
-            usable += 1
-            usable_by_season[draft.season] += 1
-            adp_half += is_adp_draft(draft, config.adp_share)
-            dated += draft.start_week is not None
+        by["scoring label"][draft.scoring_type or "none"] += 1
+        league_type = draft.platform_league_type
+        by["league type number"]["not recorded" if league_type is None else str(league_type)] += 1
+        by["rounds"][_rounds_bucket(draft.rounds)] += 1
+        best_ball = {None: "not recorded", True: "yes", False: "no"}[draft.best_ball]
+        by["best ball"][best_ball] += 1
+        reason = left_out_reason(draft, config)
+        if reason is not None:
+            left_out[reason] += 1
+            continue
+        usable += 1
+        usable_by_season[draft.season] += 1
+        adp_half += is_adp_draft(draft, config.adp_share)
+        dated += draft.start_week is not None
+        with_keepers += any(pick.is_keeper for pick in draft.picks)
+        key = (
+            draft.league_kind.value,
+            "superflex" if draft.superflex else "1 QB",
+            _rounds_bucket(draft.rounds),
+        )
+        formats[key] += 1
+        best_ball_in[key] += bool(draft.best_ball)
     print(f"{total} drafts in {len(shard_files(path))} shard(s)")
     for label, counter in by.items():
-        parts = ", ".join(f"{key}: {n}" for key, n in sorted(counter.items()))
-        print(f"  by {label}: {parts}")
+        print(f"  by {label}: {_counts(counter)}")
+    print(f"  left out: {_counts(left_out)}")
     print(
         f"{usable} usable for training (complete snake/linear redraft or keeper, "
-        f"{config.min_teams}-{config.max_teams} teams): {adp_half} for ADP, "
-        f"{usable - adp_half} for fitting and testing"
+        f"{config.min_teams}-{config.max_teams} teams, no dynasty rankings or IDP): "
+        f"{adp_half} for ADP, {usable - adp_half} for fitting and testing"
     )
-    parts = ", ".join(f"{key}: {n}" for key, n in sorted(usable_by_season.items()))
-    print(f"  usable by season: {parts or 'none'}")
+    print(f"  usable by season: {_counts(usable_by_season)}")
     print(
         f"  usable with a start week: {dated} of {usable} "
         "(the rest are scored with whole-season ADP, which knows later drafts)"
     )
+    print(f"  usable with kept players: {with_keepers} (they give no ADP)")
+    print("  usable by format:")
+    for key, n in sorted(formats.items()):
+        kind, quarterbacks, rounds = key
+        share = f"{n / usable:.0%}"
+        best = f", {best_ball_in[key]} best ball" if best_ball_in[key] else ""
+        print(f"    {kind:<8}{quarterbacks:<11}{rounds:<16}{n:>7} ({share}{best})")
 
 
 def _training_split(models_dir: Path) -> Split:

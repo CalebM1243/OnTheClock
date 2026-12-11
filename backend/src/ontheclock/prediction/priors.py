@@ -57,8 +57,12 @@ from ontheclock.domain.models import DomainModel, DraftContext
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import (
+    DYNASTY_RANKINGS,
+    IDP,
+    UNKNOWN_LEAGUE_TYPE,
     AdpBook,
     DatasetConfig,
+    format_problem,
     is_usable,
     spec_for,
     universe_for,
@@ -170,6 +174,13 @@ def closeness(
 # ------------------------------------------------------------------------ evidence
 
 
+_FORMAT_PROBLEMS = {
+    DYNASTY_RANKINGS: "it was drafted from dynasty rankings",
+    IDP: "it was an IDP draft",
+    UNKNOWN_LEAGUE_TYPE: "its league is of a type the model was not trained on",
+}
+
+
 def unusable_reason(draft: CorpusDraft, dataset: DatasetConfig | None = None) -> str | None:
     """Why a past draft can't be replayed for evidence, or ``None`` if it can.
 
@@ -185,6 +196,8 @@ def unusable_reason(draft: CorpusDraft, dataset: DatasetConfig | None = None) ->
             return "mock drafts are not used"
     elif draft.league_kind not in dataset.league_kinds:
         return f"the model was not trained on {draft.league_kind} leagues"
+    if problem := format_problem(draft):
+        return _FORMAT_PROBLEMS.get(problem, problem)
     if not dataset.min_teams <= draft.teams <= dataset.max_teams:
         return (
             f"it had {draft.teams} teams (the model was trained on {dataset.min_teams} "

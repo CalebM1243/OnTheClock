@@ -306,6 +306,36 @@ async def test_a_parse_error_says_where_but_only_shows_values_for_drafts_and_lea
         assert private.value.__context__ is None
 
 
+async def test_one_bad_entry_in_a_users_list_can_be_left_out(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    path = f"/user/{ACCOUNT}/drafts/nfl/2026"
+    fake_sleeper.responses[path] = [
+        {"draft_id": "11", "status": "complete", "metadata": {"scoring_type": "dynasty_2qb"}},
+        {"draft_id": {"not": ACCOUNT}},
+        {"draft_id": 12, "metadata": "junk"},
+        {"draft_id": "13", "metadata": {"scoring_type": 7, "name": ["x"]}},
+        None,
+    ]
+    # Strict by default: the caller did not say what to do with a bad entry.
+    with pytest.raises(UnexpectedPayloadError, match="user drafts"):
+        await sleeper_client.get_user_drafts(ACCOUNT, "2026")
+
+    bad: list[UnexpectedPayloadError] = []
+    drafts = await sleeper_client.get_user_drafts(ACCOUNT, "2026", on_bad_entry=bad.append)
+    assert [d.draft_id for d in drafts] == ["11", "12", "13"]
+    labels = [d.metadata.scoring_type if d.metadata else None for d in drafts]
+    assert labels == ["dynasty_2qb", None, None]  # junk labels read as "not given"
+    assert len(bad) == 2
+    assert all("user draft (" in str(error) and ACCOUNT not in str(error) for error in bad)
+
+    # An answer that is not a list at all is still an error.
+    fake_sleeper.responses[path] = {"draft_id": "11"}
+    with pytest.raises(UnexpectedPayloadError, match="user drafts"):
+        await sleeper_client.get_user_drafts(ACCOUNT, "2026", on_bad_entry=bad.append)
+    assert len(bad) == 2
+
+
 # ------------------------------------------------------------------ shared budget
 
 

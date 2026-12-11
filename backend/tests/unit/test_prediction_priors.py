@@ -188,8 +188,18 @@ def test_history_keeps_to_the_kinds_of_draft_the_model_was_trained_on() -> None:
     mock = styled_draft({}, league_kind=LeagueKind.MOCK)
     assert unusable_reason(mock, ANY_SIZE) == "mock drafts are not used"
     assert unusable_reason(mock, replace(ANY_SIZE, include_mocks=True)) is None
-    for draft in (four_teams, dynasty, keeper, mock):
+    # A dynasty or IDP draft in a league that calls itself something else.
+    startup = keeper.model_copy(update={"scoring_type": "dynasty_2qb"})
+    assert unusable_reason(startup, ANY_SIZE) == "it was drafted from dynasty rankings"
+    idp = styled_draft({}).model_copy(update={"scoring_type": "idp"})
+    assert unusable_reason(idp, ANY_SIZE) == "it was an IDP draft"
+    odd = styled_draft({}).model_copy(update={"platform_league_type": 3})
+    reason_odd = "its league is of a type the model was not trained on"
+    assert unusable_reason(odd, ANY_SIZE) == reason_odd
+    assert draft_evidence(best_or_worst(), startup, make_table(POOL)) == {}
+    for draft in (four_teams, dynasty, keeper, mock, startup, idp, odd):
         assert (unusable_reason(draft) is None) == is_usable(draft, DatasetConfig())
+        assert (unusable_reason(draft, ANY_SIZE) is None) == is_usable(draft, ANY_SIZE)
 
     _, report = priors_module.starting_points(
         best_or_worst(), live_context(), [PastDraft(four_teams)], book("2026")

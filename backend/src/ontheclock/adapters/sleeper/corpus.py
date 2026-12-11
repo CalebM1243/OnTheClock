@@ -15,7 +15,12 @@ from ontheclock.adapters.sleeper.mapping import (
     map_roster,
     map_scoring,
 )
-from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperDraftMetadata,
+    SleeperLeague,
+    SleeperPick,
+)
 from ontheclock.domain.enums import DraftType, LeagueKind
 from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
@@ -60,13 +65,22 @@ def is_mock(draft: SleeperDraft) -> bool:
     return draft.league_id is None or draft.league_id in NO_LEAGUE_IDS
 
 
-def _league_kind(draft: SleeperDraft, league: SleeperLeague | None) -> LeagueKind:
+def _flag(value: int | None) -> bool | None:
+    return None if value is None else bool(value)
+
+
+def has_dynasty_label(metadata: SleeperDraftMetadata | None) -> bool:
+    """True if the draft room ran on dynasty rankings (``dynasty_ppr``, ``dynasty_2qb``
+    ...), whatever type its league has."""
+    return "dynasty" in ((metadata.scoring_type if metadata else None) or "").lower()
+
+
+def league_kind_of(draft: SleeperDraft, league: SleeperLeague | None) -> LeagueKind:
     if is_mock(draft):
         return LeagueKind.MOCK
     if league is not None:
         return map_league_kind(league)
-    scoring_type = (draft.metadata.scoring_type if draft.metadata else None) or ""
-    return LeagueKind.DYNASTY if "dynasty" in scoring_type else LeagueKind.REDRAFT
+    return LeagueKind.DYNASTY if has_dynasty_label(draft.metadata) else LeagueKind.REDRAFT
 
 
 def to_corpus_draft(
@@ -121,16 +135,19 @@ def to_corpus_draft(
     draft_hash = hasher(draft.draft_id)
     if draft_hash is None:
         raise ValueError("draft has no id")
+    mock = is_mock(draft)
     started = _started(draft.start_time, draft.season)
     return CorpusDraft(
         platform="sleeper",
         draft_hash=draft_hash,
-        league_hash=None if is_mock(draft) else hasher(draft.league_id),
+        league_hash=None if mock else hasher(draft.league_id),
         season=draft.season,
         start_month=_month(started),
         start_week=_week(started),
         draft_type=draft_type,
-        league_kind=_league_kind(draft, league),
+        league_kind=league_kind_of(draft, league),
+        platform_league_type=None if mock or league is None else league.settings.type,
+        best_ball=None if mock or league is None else _flag(league.settings.best_ball),
         teams=teams,
         rounds=draft.settings.rounds,
         reversal_round=(draft.settings.reversal_round or 0) if draft_type is DraftType.SNAKE else 0,

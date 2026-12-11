@@ -227,6 +227,20 @@ did, the same as live; a draft held before enough ADP drafts exist is left out a
 counted in the report. The saved `adp.json` holds the whole-season tables a live draft
 uses.
 
+What counts as a usable draft is one function (`dataset.left_out_reason`), shared by
+ADP, training, testing, the history check and the live history and profile readers:
+finished snake or linear drafts of redraft or keeper leagues with 8 to 16 teams. The
+league's type is not trusted on its own. The first real crawl (Dec 2026, 8,826 drafts)
+came back 52% superflex with a third of the boards 23 rounds or deeper, which is what
+dynasty startup drafts look like, and its log showed dynasty scoring labels and an
+undocumented league type 3. So a draft is also left out if its own scoring label names
+dynasty rankings or IDP, if its lineup has IDP slots, or if its league has a type number
+Sleeper does not document (`dataset.format_problem`). The corpus records the platform's
+league type number and best-ball flag as sent, so a rule like this can be changed later
+without crawling again, and `predict stats` prints the format mix so a skewed corpus is
+seen before it is trained on. Whether deep best-ball boards should be modelled apart is
+open until that table has been read on real data.
+
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's
 decision (not a training example, not scored, not simulated). Drafts with keepers give no

@@ -80,7 +80,16 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
   with an older version is never refreshed: after an upgrade that adds a field (such as
   the draft's week), crawl into a new, empty directory.
 * Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
-  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
+  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`). "Dynasty" means
+  a dynasty league, and also any draft whose room ran on dynasty rankings (its scoring
+  label says `dynasty_...`) whatever the league calls itself: those are startup drafts.
+  A draft that won't be kept is dropped as early as possible (often without a single
+  call), and its managers are still queued.
+* The last line of a run says how many drafts were skipped and why. For answers that
+  could not be read ("bad payload", "bad list entry") and drafts that could not be
+  converted ("unusable") it also lists the most common problems as field names and
+  error kinds, with every value and number removed. Send that line along when something
+  looks off: it is what tells us what Sleeper sends that the code does not expect.
 * Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted
   hashes; the salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is
   git-ignored.
@@ -96,6 +105,20 @@ uv run ontheclock predict train --corpus data/sleeper --out models/
 uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```
+
+`stats` is the first thing to look at after a crawl. It counts the corpus by season,
+league kind, team count, scoring, the platform's own scoring label and league type
+number, board depth and best ball; then says how many drafts are usable, how many are
+left out and why, and breaks the usable ones down by format (league kind, one QB or
+superflex, rounds). A snowball crawl is not a random sample, so check that table before
+trusting anything trained on it: if most of it is one kind of league, the ADP and the
+models describe that kind of league.
+
+Not used for ADP, training or testing, whatever the league calls itself: drafts run on
+dynasty rankings, IDP drafts (by label or by lineup), and leagues of a type number
+Sleeper does not document (the corpus keeps the number; older corpora did not record it,
+so there the label is all there is to go by). These rules apply when the corpus is read,
+so they also clean up a corpus that was crawled before they existed.
 
 `train` does the whole build order and prints a report:
 

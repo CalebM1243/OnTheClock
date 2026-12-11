@@ -86,6 +86,12 @@ class CorpusDraft(CorpusModel):
     draft is built from drafts of earlier weeks only."""
     draft_type: DraftType
     league_kind: LeagueKind
+    platform_league_type: int | None = None
+    """The platform's own number for the league's type, as it sent it (Sleeper: 0
+    redraft, 1 keeper, 2 dynasty). ``None`` for mocks and for corpora written before
+    this field. Kept because ``league_kind`` has to guess for numbers it doesn't know."""
+    best_ball: bool | None = None
+    """``None`` if the platform didn't say (mocks, older corpora)."""
     teams: int = Field(ge=2)
     rounds: int = Field(ge=1)
     reversal_round: int = 0
