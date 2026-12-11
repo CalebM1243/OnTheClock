@@ -13,6 +13,7 @@ import logging
 import threading
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -29,8 +30,11 @@ from ontheclock.prediction.live import (
     PredictionUnavailableError,
 )
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.research.check import current_findings
+from ontheclock.research.store import ResearchStore
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions import advice as advice_module
+from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceLimits,
@@ -40,8 +44,10 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
     seasons_with_projections,
 )
+from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.predictions import PredictionBusyError, PredictionService
 from tests.factories import make_context, make_pick, make_player
+from tests.research_helpers import keep_findings, made_up_finding
 
 LINEUP = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH]
 POSITIONS = [Position.RB, Position.WR, Position.QB]
@@ -228,9 +234,12 @@ def service_with(
     odds: Odds | None = None,
     limits: AdviceLimits = QUICK,
     clock: Clock | None = None,
+    findings: FindingsSource | None = None,
 ) -> AdviceService:
     store = ProjectionStore(sleeper.fetch, limits, clock=clock or Clock())
-    return AdviceService(store, (odds or Odds()).service, limits, today=draft_season)
+    return AdviceService(
+        store, (odds or Odds()).service, limits, today=draft_season, findings=findings
+    )
 
 
 # ------------------------------------------------------------------- the advice
@@ -259,6 +268,7 @@ async def test_advice_for_a_team_from_the_draft_and_the_projections(hold: Hold) 
         assert (used.season, used.source, used.players) == ("2027", "madeup", PLAYERS)
         assert used.as_of is not None
         assert (used.rules_not_applied, used.standard_stats_unpaid) == ({}, ())
+        assert served.research is None  # this server has no research folder
         assert sleeper.calls == ["2027"]
         # Worked out on a worker thread, not on the event loop.
         assert hold.threads
@@ -330,6 +340,162 @@ async def test_advice_is_kept_until_the_draft_the_odds_or_the_projections_change
         assert (service.calculations, len(sleeper.calls)) == (5, 2)
     finally:
         await service.close()
+
+
+# ---------------------------------------------------------------- the research
+
+
+def drafted_in_order(rows: list[SleeperStatRow]) -> list[SleeperStatRow]:
+    """The rows with a draft position each: player ``n`` goes ``n + 1``-th. The check
+    of the research ranks players by it."""
+    return [
+        row.model_copy(update={"stats": {**row.stats, "adp_ppr": float(number + 1)}})
+        for number, row in enumerate(rows)
+    ]
+
+
+class Research:
+    """A research folder, and the server's reader of it."""
+
+    def __init__(self, folder: Path, clock: Clock | None = None, **limits: Any) -> None:
+        self.store = ResearchStore(folder)
+        self.source = FindingsSource(
+            folder, FindingsLimits(**limits), clock=clock or Clock(), today=draft_season
+        )
+
+    def found(self, number: int, points_pct: float) -> None:
+        keep_findings(self.store, made_up_finding(number, points_pct))
+
+
+def points_of(served: Any, player_id: str) -> float:
+    (option,) = [one for one in served.advice.advice.options if one.player_id == player_id]
+    return float(option.points)
+
+
+async def test_research_findings_change_the_numbers_and_the_answer_says_so(
+    tmp_path: Path,
+) -> None:
+    followed, sleeper = Followed(), Sleeper()
+    sleeper.rows = drafted_in_order(made_up_rows())
+    research = Research(tmp_path)
+    research.found(0, -0.02)
+    research.found(3, 0.02)
+    service = service_with(sleeper, findings=research.source)
+    plain = service_with(sleeper)
+    try:
+        served = await service.advice(followed.session, "m1")
+        without = await plain.advice(followed.session, "m1")
+        assert points_of(without, "sleeper:0") == pytest.approx(300.0)
+        assert points_of(served, "sleeper:0") == pytest.approx(300.0 * 0.98)
+        assert points_of(served, "sleeper:3") == pytest.approx(285.0 * 1.02)
+        assert points_of(served, "sleeper:1") == points_of(without, "sleeper:1")
+        used = served.research
+        assert used is not None
+        assert (used.used, used.findings, used.players, used.reason) == (True, 2, 2, None)
+        assert used.newest == draft_season()
+        assert research.source.reads == 1
+    finally:
+        await service.close()
+        await plain.close()
+
+
+async def test_a_research_folder_that_hangs_does_not_hold_the_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    followed, sleeper = Followed(), Sleeper()
+    sleeper.rows = drafted_in_order(made_up_rows())
+    research = Research(tmp_path, wait_seconds=0.05)
+    research.found(0, -0.02)
+    gate = threading.Event()
+
+    def hanging(*args: Any) -> Any:
+        if not gate.wait(10):
+            raise RuntimeError("the test never let the read go")
+        return current_findings(*args)
+
+    monkeypatch.setattr(findings_module, "current_findings", hanging)
+    service = service_with(sleeper, findings=research.source)
+    try:
+        # Well inside the time advice may take, with the read still out.
+        served = await asyncio.wait_for(service.advice(followed.session, "m1"), 5)
+        assert points_of(served, "sleeper:0") == pytest.approx(300.0)  # the projection
+        used = served.research
+        assert used is not None
+        assert (used.used, used.reason) == (False, "the research is still being read")
+        gate.set()
+        # Once the folder has been read the advice is worked out again, with it.
+        for _ in range(500):
+            served = await service.advice(followed.session, "m1")
+            if served.research is not None and served.research.used:
+                break
+            await asyncio.sleep(0.005)
+        assert points_of(served, "sleeper:0") == pytest.approx(300.0 * 0.98)
+        assert research.source.reads == 1
+    finally:
+        gate.set()  # the loop waits for its worker threads when it closes
+        await service.close()
+
+
+async def test_research_that_fails_its_check_is_left_out_of_the_advice(tmp_path: Path) -> None:
+    followed, sleeper = Followed(), Sleeper()
+    sleeper.rows = drafted_in_order(made_up_rows())
+    research = Research(tmp_path)
+    for number in range(30, 40):  # half as much again for each of the last ten of forty
+        research.found(number, 0.5)
+    service = service_with(sleeper, findings=research.source)
+    try:
+        served = await service.advice(followed.session, "m1")
+        assert points_of(served, "sleeper:30") == pytest.approx(150.0)  # the projection
+        used = served.research
+        assert used is not None
+        assert (used.used, used.findings) == (False, 0)
+        assert used.reason is not None
+        assert used.reason.startswith(
+            "the research did not pass its check (PPR): 10 of 40 players (25%) have a finding "
+            "near the edge"
+        )
+    finally:
+        await service.close()
+
+
+async def test_advice_is_worked_out_again_when_the_research_changes(tmp_path: Path) -> None:
+    followed, sleeper, clock = Followed(), Sleeper(), Clock()
+    sleeper.rows = drafted_in_order(made_up_rows())
+    research = Research(tmp_path, clock)
+    research.found(0, -0.02)
+    service = service_with(sleeper, clock=clock, findings=research.source)
+    try:
+        first = await service.advice(followed.session, "m1")
+        assert await service.advice(followed.session, "m1") is first
+        # The folder is read again, and nothing in it is new: the advice kept stands.
+        clock.now += research.source.limits.ttl_seconds + 1
+        assert await service.advice(followed.session, "m1") is first
+        assert (research.source.reads, service.calculations) == (2, 1)
+        # A run has finished since: the next read brings its findings in.
+        research.found(3, 0.02)
+        clock.now += research.source.limits.ttl_seconds + 1
+        second = await service.advice(followed.session, "m1")
+        assert second is not first
+        assert (research.source.reads, service.calculations) == (3, 2)
+        assert points_of(second, "sleeper:3") == pytest.approx(285.0 * 1.02)
+        assert second.research is not None
+        assert second.research.findings == 2
+        assert len(sleeper.calls) == 1  # the projections were not read again for this
+    finally:
+        await service.close()
+
+
+async def test_closing_the_service_closes_its_reader_of_the_research(tmp_path: Path) -> None:
+    closed: list[bool] = []
+
+    class Watched(FindingsSource):
+        async def close(self) -> None:
+            closed.append(True)
+            await super().close()
+
+    service = service_with(Sleeper(), findings=Watched(tmp_path))
+    await service.close()
+    assert closed == [True]
 
 
 async def test_a_new_session_for_the_same_draft_is_not_served_the_old_ones_advice() -> None:

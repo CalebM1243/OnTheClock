@@ -19,6 +19,11 @@ any other season is refused before anything is read. The store has its own floor
 well: once it holds ``max_seasons`` seasons, a read that would push one of them out
 happens at most once per ``projections_retry_seconds``.
 
+**Research is optional too.** With a research folder (:mod:`.findings`), the findings
+in it are applied to the projections, after they have passed the check of a researched
+board. Without one, or when the findings fail the check or are too old, every player's
+number is his projection, and the answer says so (``research``).
+
 **Odds are optional.** A draft that can't be predicted, or a server with no models,
 still gets advice: players are then ranked by what they add today, and the answer says
 why there are no odds. Only "the prediction is not ready yet" is passed on as *ask
@@ -61,6 +66,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.sessions.tasks import stop_tasks
@@ -272,6 +278,9 @@ class ServedAdvice(DomainModel):
     projections: ProjectionsUsed
     no_odds_because: str | None = None
     """Why the advice has no pick predictions behind it, when it has none."""
+    research: ResearchUsed | None = None
+    """The research findings behind the players' numbers, or why there are none.
+    ``None``: this server has no research folder."""
 
     def top(self, options: int) -> ServedAdvice:
         """This advice with its best ``options`` options only."""
@@ -288,7 +297,7 @@ class ServedAdvice(DomainModel):
 class _Job:
     version: int
     report: AvailabilityReport | None
-    stamp: int
+    stamp: tuple[int, int]
     client: str | None
     task: asyncio.Task[ServedAdvice]
 
@@ -298,7 +307,7 @@ class _Kept:
     session: DraftSession
     version: int
     report: AvailabilityReport | None
-    stamp: int
+    stamp: tuple[int, int]
     served: ServedAdvice
 
 
@@ -344,13 +353,16 @@ class AdviceService:
         *,
         settings: AdviceSettings | None = None,
         today: Callable[[], date] | None = None,
+        findings: FindingsSource | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
-        ``today``: the date that decides which seasons are advised on (the clock's)."""
+        ``today``: the date that decides which seasons are advised on (the clock's).
+        ``findings``: the research to apply to the projections (none without it)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
         self._predictions = predictions
+        self._findings = findings
         self._settings = settings
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="advice"
@@ -393,17 +405,24 @@ class AdviceService:
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
         payload = await store.payload(context.season)
+        researched = None
+        if self._findings is not None:
+            researched = await self._findings.researched(
+                context.season, payload.rows, payload.stamp
+            )
         report, no_odds_because = await self._odds(session, manager_id, client)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         # The board as it is now, after the waits above.
         version = session.engine.version
+        # What the numbers come from: the projections and the findings on top of them.
+        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
         key = (session.draft_id, manager_id)
         kept = self._kept.get(key)
         if (
             kept is not None
             and kept.session is session
-            and (kept.version, kept.stamp) == (version, payload.stamp)
+            and (kept.version, kept.stamp) == (version, stamp)
             and kept.report is report
         ):
             self._kept.move_to_end(key)
@@ -412,10 +431,12 @@ class AdviceService:
         if (
             job is None
             or job.task.done()
-            or (job.version, job.stamp) != (version, payload.stamp)
+            or (job.version, job.stamp) != (version, stamp)
             or job.report is not report
         ):
-            job = self._start(session, manager_id, payload, report, no_odds_because, client)
+            job = self._start(
+                session, manager_id, payload, researched, report, no_odds_because, client
+            )
         try:
             # Shielded: one impatient request must not cancel what others wait for.
             return await asyncio.wait_for(asyncio.shield(job.task), self.limits.timeout_seconds)
@@ -443,6 +464,7 @@ class AdviceService:
         session: DraftSession,
         manager_id: str,
         payload: Payload,
+        researched: Researched | None,
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         client: str | None,
@@ -459,11 +481,20 @@ class AdviceService:
         engine = session.engine.copy()
         key = (session.draft_id, manager_id)
         work = self._pool.submit(
-            self._work, store, engine, manager_id, payload, report, no_odds_because, self._settings
+            self._work,
+            store,
+            engine,
+            manager_id,
+            payload,
+            researched,
+            report,
+            no_odds_because,
+            self._settings,
         )
         self.calculations += 1
         task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
-        job = _Job(engine.version, report, payload.stamp, client, task)
+        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
+        job = _Job(engine.version, report, stamp, client, task)
         self._running[key] = job
         self._jobs.add(job)
         if client is not None:
@@ -500,18 +531,22 @@ class AdviceService:
         engine: DraftEngine,
         manager_id: str,
         payload: Payload,
+        researched: Researched | None,
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         settings: AdviceSettings | None,
     ) -> ServedAdvice:
-        """On a worker thread. Touches nothing but its own copy of the engine, rows
-        that are never changed, and the store's locked table of boards."""
+        """On a worker thread. Touches nothing but its own copy of the engine, rows and
+        findings that are never changed, and the store's locked table of boards."""
         board = store.board(payload, engine.context.scoring)
         if not board.baselines:
             raise AdviceUnavailableError(
                 f"there are no projections for the {payload.season} season yet"
             )
-        advice = advise_draft(engine, manager_id, board.baselines, (), report, settings=settings)
+        findings = researched.findings if researched is not None else ()
+        advice = advise_draft(
+            engine, manager_id, board.baselines, findings, report, settings=settings
+        )
         return ServedAdvice(
             advice=advice,
             projections=ProjectionsUsed(
@@ -523,6 +558,7 @@ class AdviceService:
                 standard_stats_unpaid=board.standard_stats_unpaid,
             ),
             no_odds_because=no_odds_because,
+            research=researched.summary if researched is not None else None,
         )
 
     async def close(self) -> None:
@@ -532,5 +568,7 @@ class AdviceService:
         await stop_tasks(*(job.task for job in self._jobs))
         if self._projections is not None:
             await self._projections.close()
+        if self._findings is not None:
+            await self._findings.close()
         self._kept.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)

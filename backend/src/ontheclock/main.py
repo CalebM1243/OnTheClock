@@ -19,6 +19,7 @@ from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
+from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
 
@@ -134,6 +135,12 @@ def create_app(
                 else None,
                 predictions,
                 advice_limits,
+                findings=FindingsSource(
+                    settings.research_dir,
+                    FindingsLimits(max_age_days=settings.research_max_age_days),
+                )
+                if settings.research_dir is not None
+                else None,
             )
             app.state.advice = advice
             app.state.sleeper_client = client

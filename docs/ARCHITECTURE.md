@@ -881,10 +881,72 @@ change, and they fail when:
 * they move more than 15% of the players more than 24 spots **on our own board**
   (against the projections alone);
 * they lower the rank agreement with the market by more than 0.05;
-* the board fails the market check with them and passed it without them.
+* they **add** more than 10% of the board to the players more than 24 spots from the
+  market (the count with the findings less the count without them);
+* they treat **a position as a whole** (positions with five or more listed players).
+  Research is about players. When much of a position is moved the same way the prompt
+  leans, and because ranks within the position stay put the rules above can miss it.
+  A position fails when:
+  * its players' points change by more than 10% on average;
+  * more than a third of its players are raised by more than 10%, or more than a
+    third lowered (the average alone lets a prompt raise just under half of a
+    position by a quarter; the first version of this rule looked at the median
+    player and let that through too);
+  * its players are expected to miss more than 2 games on average, or more than a
+    third of them more than 2 games each. A whole position can honestly be expected
+    to miss a game or two. Every running back at 12 games is the position marked down
+    by 29% under another name, and in a PPR ranking it moves nobody;
+  * its players are given more than 35% of their points as extra spread on average,
+    or more than 75% as upside: half of where one finding counts as near the edge
+    (next rule). A pass that gives everyone nearly the largest numbers has no finding
+    at the edge and says nothing about any one player;
+* more than 10% of the players have a finding **near the edge of what a finding may
+  say**: a change to points of half or more either way, three quarters of the points
+  as extra spread, one and a half times the points as upside, or four games or fewer
+  (points, upside and games after the finding's confidence, as they are applied).
+  One such finding can be right (a season-ending injury). A pass full of them is a
+  prompt gone wrong, and it can leave the order of the board alone: give every late
+  pick the largest upside and spread and no rank moves, so the tests above see
+  nothing;
+* there are findings and the board has too few players to compare with the market at
+  all (findings that cannot be checked are not findings that passed).
+
+**Every limit is on a change, never on which side of a line the board ends up.** The
+first version of this check failed findings when the board passed the market check
+without them and failed it with them. Tried on the 2026 payload with made-up
+findings, that rule was a knife edge. In PPR the projections alone have 21 of 150
+players far from the market and the cap is 22, so random findings of about 1% each
+(up to three per player) failed 14 times in 20. In standard scoring the projections
+alone are already over the cap, the rule did not apply, and every running back raised
+by a quarter passed. With the rules above, on the same payload in all four formats:
+random findings of about 1% and of about 3% each pass 20 times in 20, of about 6%
+pass 17 to 19 times in 20, and of about 10% pass 1 to 6 times in 20; a whole position
+(or everyone) moved by a quarter fails every time, and so do thirty random players
+moved by a quarter. Fifteen random players moved by a quarter (a tenth of the board
+at the largest change a finding can make) pass in 2 cases of 8. The whole-position
+rules, on the same payload in all four formats: just under half of the running backs
+raised or lowered by a quarter fails, every running back at 12 games fails and at 15
+passes, everyone given upside of 1.4 and spread of 0.7 fails; a third of the running
+backs raised by a quarter passes, as the limit says. These trials show what the rules
+do to made-up findings. They say nothing about whether real findings are right; only
+results can. One thing they do show is not settled: made-up findings that give every
+player his own modest spread, upside and missed game, at random, fail the agreement
+and far-from-market limits more often than not, because random risk numbers reorder
+a board as random points do. Whether real findings, which are not random, pass is
+for the first full research pass to show.
+
+**Only findings that today's notes and prompts stand behind are checked** (and so
+used). A finding is stale when it was judged with an older version of the judge's
+prompt, or from notes about the player that have been gathered again since (a run
+would judge it again; until it has, the old answer is about old news). The check
+leaves stale findings out and says how many. A team's finding (scheme) is judged from
+several players' notes at once, and only a run's plan knows which, so for those the
+prompt version alone decides.
 
 A board that fails the market check on the projections alone is reported as a note:
 the findings did not cause it, and advice built on the projections has the same gap.
+A board that fails it only with the findings is a note too, as long as the limits
+above hold: the projections were close to the line already.
 The printed check lists every player the findings moved far with the findings'
 summaries (or says that others were moved past him), and every player far from the
 market with how far he was before the findings. Exit code 0 is a pass, 1 a fail. The
@@ -895,9 +957,8 @@ built (the tool and schema shapes follow its documentation of 2026-12-11); real 
 counts per call; how often a low-effort judge is cut off at its output limit; what a
 gathering call's input really comes to.
 
-Not built yet: feeding findings to the advice service (it passes none today; the
-check above is the gate it will have to pass); deeper research between picks during a
-draft.
+The server applies findings to its advice only through this check (see "Serving
+advice"). Not built yet: deeper research between picks during a draft.
 
 ### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 
@@ -1043,9 +1104,49 @@ draft. It is the same shape of service as the predictions:
   is kept until the draft, the report or the projections change; at most
   `workers + 8` are running or waiting, 4 per client address; a request waits at most
   10 seconds and a calculation under way finishes for the retry.
-* No research findings exist yet, so every player is his projection: no risk, no
-  upside. The live channel pushes the same body to clients that ask for it in their
-  hello (see "The live channel").
+* **Research is optional, and checked every time it is read** (`sessions/findings.py`,
+  `FindingsSource`). With `ONTHECLOCK_RESEARCH_DIR` set to the folder a research run
+  filled, the findings in it are applied to the projections: a player's points, games,
+  risk and upside then come from "Player value" above instead of the projection alone.
+  The server only reads that folder. It never runs research and never calls a model.
+  * The gate is the check of a researched board (the section before this one), run by
+    the server itself with the projections it is about to use, on the top 150 players
+    by draft position in a standard 12-team league, once for each list of draft
+    positions the payload has (PPR, half PPR, standard, two quarterbacks). The same
+    findings are applied to leagues of any scoring, so they must pass in all of them:
+    every running back at 12 games moves nobody in a PPR ranking and is plain in a
+    standard one. Findings that fail are not
+    used at all: advice goes on from the projections alone and the answer says why.
+    Nobody has to remember to run `research check`, and a research pass that went
+    wrong cannot reach a draft. Example: a pass in which a prompt mistake gave thirty
+    late-round players the largest possible upside would otherwise put all thirty at
+    the top of every team's list; here it fails the "near the edge" rule and every
+    answer carries `"used": false` with that reason.
+  * Only what was checked is used: findings about players outside those top 150s,
+    stale findings, findings dated more than `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` (21)
+    ago and findings dated after tomorrow (they would never grow old) are left out. An injury note from June is wrong by August, and a run that was not
+    repeated must not keep steering advice.
+  * The check is of the research pass, not of one league: it uses one standard league
+    whatever the draft's own scoring is. A league with unusual scoring gets the same
+    findings on its own baseline.
+  * The folder is read once per season and projections payload, and again after ten
+    minutes, on a worker thread; everyone asking at once waits for one read. A read
+    that finds the same findings keeps the advice already worked out; new findings
+    mean new advice at the next request. A folder that cannot be read means advice
+    without findings until the next read (tried again after a minute), never an error
+    for the person asking.
+  * Nobody waits long for the folder: 3 seconds at most, counted from when the read
+    began, so a slow read costs the requests after the first nothing. A request that
+    gives up gets the findings read before (for the same projections, for an hour at
+    most) or none, with the reason "the research is still being read"; the read goes
+    on and its result is used from the next request. A read that never returns (a
+    volume that hangs) holds one worker thread, and at most two reads run at once.
+  * Every answer has `research`: whether findings are used, how many about how many
+    players, the newest one's date, how many were left out as old, misdated or stale,
+    and the reason when none are used (for a failed check: the format, the first
+    failure, and how many more there are). It is `null` on a server with no research folder.
+* The live channel pushes the same body to clients that ask for it in their hello (see
+  "The live channel").
 
 
 ### Clients (Later)
