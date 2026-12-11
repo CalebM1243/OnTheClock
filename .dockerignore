@@ -1,18 +1,29 @@
 # The image is built from the repository root (backend/Dockerfile). Send the builder
-# only what it copies: never local data, models, secrets or build leftovers.
-**
-!backend/pyproject.toml
-!backend/uv.lock
-!backend/README.md
-!backend/src/
-!backend/docker-entrypoint.sh
-!clients/
-!deploy/bundle/
-**/__pycache__
+# only what it needs: never local data, models, secrets or build leftovers.
+#
+# Written to mean the same under Docker's rules and gitignore's (Railway filters the
+# uploaded snapshot with this file, gitignore-style, before it reads railway.json and
+# the Dockerfile): only anchored patterns, and every parent folder is let back in
+# before anything inside it.
+/*
+!/railway.json
+!/backend/
+/backend/*
+!/backend/Dockerfile
+!/backend/pyproject.toml
+!/backend/uv.lock
+!/backend/README.md
+!/backend/docker-entrypoint.sh
+!/backend/src/
+!/clients/
+/clients/node_modules/
+/clients/dist/
+/clients/test-results/
+/clients/playwright-report/
+!/deploy/
+/deploy/*
+!/deploy/bundle/
+**/__pycache__/
 **/*.pyc
-clients/node_modules
-clients/dist
-clients/test-results
-clients/playwright-report
 **/.env
 **/.env.*
