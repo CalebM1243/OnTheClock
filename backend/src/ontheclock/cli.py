@@ -553,6 +553,11 @@ def _projections(args: argparse.Namespace) -> None:
     except (ValidationError, ValueError) as exc:
         problem = type(exc).__name__ if isinstance(exc, ValidationError) else str(exc)
         raise SystemExit(f"that is not a season projections payload ({problem})") from None
+    if board.season is not None and board.season != args.season:
+        print(
+            f"note: asked for {args.season}, but these projections are for {board.season}",
+            file=sys.stderr,
+        )
     if args.json:
         print(board.model_dump_json(indent=2))
     else:

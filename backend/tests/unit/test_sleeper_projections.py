@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from ontheclock import cli
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperDraftSource
+from ontheclock.adapters.sleeper import client as client_module
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL, SleeperClient
 from ontheclock.adapters.sleeper.projections import (
     MAX_ROWS,
@@ -88,12 +89,8 @@ PASSER = with_standard_points(
     {"pass_yd": 4000.0, "pass_td": 30.0, "pass_int": 10.0, "rush_yd": 300.0}
 )
 END = with_standard_points({"rec": 60.0, "bonus_rec_te": 60.0, "rec_yd": 700.0, "rec_td": 5.0})
-# A defense's row leaves out the points-allowed part: its total is not its stats.
-DEFENSE = {"sack": 40.0, "int": 12.0, "fum_rec": 8.0, "gp": 1.0} | {
-    "pts_std": 110.0,
-    "pts_half_ppr": 110.0,
-    "pts_ppr": 110.0,
-}
+# Projected for sacks (40), interceptions (24) and fumble recoveries (16) only: 80.
+DEFENSE = with_standard_points({"sack": 40.0, "int": 12.0, "fum_rec": 8.0, "gp": 1.0})
 ROWS = [
     raw_row("11", "WR", CATCHER, name=("Wide", "Catcher")),
     raw_row("12", "QB", PASSER, name=("Pocket", "Passer")),
@@ -142,6 +139,14 @@ def test_rows_are_read_leniently() -> None:
     assert (rows[1].player.position, rows[1].player.fantasy_positions) == (None, ())
     assert (rows[1].company, rows[1].week, rows[1].updated_at) == (None, None, 1_800_000_000_000)
     assert rows[2].stats == {}
+
+
+def test_a_whole_number_too_large_to_be_a_number_is_dropped_not_an_error() -> None:
+    huge = int("1" + "0" * 400)
+    rows = STAT_ROWS.validate_python([{"player_id": "1", "stats": {"pts_std": 10, "rec": huge}}])
+    assert rows[0].stats == {"pts_std": 10.0}
+    as_json = '[{"player_id": "1", "stats": {"pts_std": 10, "rec": 1' + "0" * 400 + "}}]"
+    assert STAT_ROWS.validate_json(as_json)[0].stats == {"pts_std": 10.0}
 
 
 @pytest.mark.parametrize("bad", [{"stats": {}}, {"player_id": None}, {"player_id": ""}, "row"])
@@ -195,14 +200,66 @@ def test_the_named_settings_score_a_draft_that_has_no_league_table() -> None:
     assert points["Wide Catcher"] == pytest.approx(146.0 + 80.0)
 
 
-def test_a_defense_starts_from_sleepers_total_and_moves_by_the_difference() -> None:
-    # Its stats alone would score 40 + 24 + 16 = 80; Sleeper says 110.
-    assert points_by_name(parsed(), ScoringSettings())["Anytown Aces"] == 110.0
+def test_a_defense_is_scored_like_everyone_else() -> None:
+    assert points_by_name(parsed(), ScoringSettings())["Anytown Aces"] == 80.0
     generous = dict(STANDARD) | {"sack": 1.5, "int": 3.0}
     board = season_baselines(parsed(), ScoringSettings(raw=generous))
     aces = next(one for one in board.baselines if one.name == "Anytown Aces")
-    assert aces.points == pytest.approx(110.0 + 0.5 * 40.0 + 1.0 * 12.0)
+    assert aces.points == pytest.approx(80.0 + 0.5 * 40.0 + 1.0 * 12.0)
     assert (aces.player_id, aces.position) == ("sleeper:AAA", DEF)
+
+
+def test_a_total_that_is_more_than_its_stats_is_adjusted_not_rebuilt() -> None:
+    # A real season's defense: Sleeper's total has parts its row does not add up to.
+    season = DEFENSE | {"pts_std": 150.0, "pts_allow_7_13": 5.0}
+    rows = parsed([raw_row("AAA", "DEF", season, name=("Anytown", "Aces"), category="stat")])
+    assert points_by_name(rows, ScoringSettings()) == {"Anytown Aces": 150.0}
+    league = dict(STANDARD) | {"sack": 1.5, "pts_allow_7_13": 5.0}
+    assert points_by_name(rows, ScoringSettings(raw=league)) == {
+        "Anytown Aces": pytest.approx(150.0 + 0.5 * 40.0 + 1.0 * 5.0)
+    }
+
+
+def test_a_table_that_pays_individual_defenders_does_not_pay_a_two_way_player() -> None:
+    # A receiver who also plays cornerback is projected for tackles. IDP formats are
+    # not supported, so a table's rules for them never apply.
+    stats = with_standard_points({"rec": 50.0, "rec_yd": 600.0}) | {"idp_tkl": 64.0}
+    rows = parsed([raw_row("1", "DB", stats, fantasy_positions=["DB", "WR"])])
+    league = dict(STANDARD) | {"idp_tkl": 1.0, "idp_int": 4.0}
+    board = season_baselines(rows, ScoringSettings(raw=league))
+    assert board.baselines[0].points == pytest.approx(60.0)
+    assert board.baselines[0].position is WR
+    assert board.rules_not_applied == {}
+
+
+def test_long_field_goals_paid_by_the_split_keys_are_paid_at_the_50_to_59_rate() -> None:
+    # Projections count every field goal of 50 yards and more under one key.
+    projected = with_standard_points({"xpm": 40.0, "fgm_40_49": 9.0, "fgm_50p": 6.0})
+    assert projected["pts_std"] == 40.0 + 36.0 + 30.0
+    rows = parsed([raw_row("9", "K", projected, name=("Long", "Kicker"))])
+    split = {key: pays for key, pays in STANDARD.items() if key != "fgm_50p"}
+    same = split | {"fgm_50_59": 5.0, "fgm_60p": 5.0}
+    board = season_baselines(rows, ScoringSettings(raw=same))
+    assert board.baselines[0].points == pytest.approx(106.0)  # not 106 - 30
+    assert board.rules_not_applied == {}
+    assert "fgm_50p" in board.standard_stats_unpaid
+    # A league that pays more from 60 yards: counted at the 50-to-59 rate, and the
+    # 60-yard rule is named as not applied.
+    richer = split | {"fgm_50_59": 6.0, "fgm_60p": 8.0}
+    board = season_baselines(rows, ScoringSettings(raw=richer))
+    assert board.baselines[0].points == pytest.approx(106.0 + 6.0)
+    assert board.rules_not_applied == {"fgm_60p": 8.0}
+    # A league that lists the one key is paid by it, whatever else it lists.
+    both = dict(STANDARD) | {"fgm_50p": 7.0, "fgm_50_59": 100.0}
+    assert points_by_name(rows, ScoringSettings(raw=both)) == {"Long Kicker": 106.0 + 12.0}
+    # A row that has the split counts (a results payload) is paid by them, once.
+    results = projected | {"fgm_50_59": 5.0, "fgm_60p": 1.0}
+    rows = parsed([raw_row("9", "K", results, name=("Long", "Kicker"), category="stat")])
+    assert points_by_name(rows, ScoringSettings(raw=richer)) == {
+        "Long Kicker": pytest.approx(106.0 - 30.0 + 5 * 6.0 + 8.0)
+    }
+    # No split in the league either: long kicks pay nothing there.
+    assert points_by_name(rows, ScoringSettings(raw=split)) == {"Long Kicker": 76.0}
 
 
 def test_a_stat_the_league_does_not_list_pays_nothing() -> None:
@@ -212,7 +269,7 @@ def test_a_stat_the_league_does_not_list_pays_nothing() -> None:
     points = {one.name: one.points for one in board.baselines}
     assert points["Wide Catcher"] == pytest.approx(100.0)  # yards only
     assert points["Pocket Passer"] == pytest.approx(300.0)
-    assert points["Anytown Aces"] == pytest.approx(110.0 - 40.0 - 24.0 - 16.0)
+    assert points["Anytown Aces"] == pytest.approx(0.0)
     assert set(board.standard_stats_unpaid) == set(STANDARD) - set(bare)
     assert "rec_td" in board.standard_stats_unpaid
 
@@ -235,7 +292,7 @@ def test_a_league_rule_no_projection_has_a_stat_for_is_named_not_guessed() -> No
     assert board.standard_stats_unpaid == ()
     points = {one.name: one.points for one in board.baselines}
     assert points["Wide Catcher"] == pytest.approx(146.0 + 80.0)
-    assert points["Anytown Aces"] == 110.0
+    assert points["Anytown Aces"] == 80.0
 
 
 def test_numbers_that_are_not_numbers_in_a_league_table_are_ignored() -> None:
@@ -314,13 +371,15 @@ def test_the_standard_table_is_checked_against_sleepers_own_totals() -> None:
         ]
     )
     check = standard_check(rows)
-    # The defense (never rebuildable), the linebacker and the unprojected back are not
-    # counted.
-    assert (check.rows, check.exact) == (5, 4)
-    assert check.by_position == {QB: (1, 1), WR: (2, 1), TE: (1, 1), K: (1, 1)}
+    # The linebacker and the unprojected back are not counted.
+    assert (check.rows, check.exact) == (6, 5)
+    assert check.by_position == {QB: (1, 1), WR: (2, 1), TE: (1, 1), K: (1, 1), DEF: (1, 1)}
     assert check.worst == pytest.approx(6.0)
-    assert check.share == pytest.approx(0.8)
+    assert check.share == pytest.approx(5 / 6)
     assert standard_check([]).share == 0.0
+    # A real season's defense total does not add up from its row: not counted.
+    season = raw_row("BBB", "DEF", DEFENSE | {"pts_std": 150.0}, category="stat")
+    assert standard_check(parsed([season])).rows == 0
 
 
 # --------------------------------------------------------------------------- client
@@ -385,6 +444,25 @@ async def test_a_payload_of_another_shape_is_an_adapter_error(
         await sleeper_client.get_season_projections("2027")
 
 
+async def test_a_payload_far_too_large_is_refused_before_it_is_parsed(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve_projections(fake_sleeper, ROWS)
+    monkeypatch.setattr(client_module, "MAX_PROJECTION_BYTES", 200)
+    with pytest.raises(UnexpectedPayloadError, match=r"is \d+ bytes"):
+        await sleeper_client.get_season_projections("2027")
+    monkeypatch.undo()
+    monkeypatch.setattr(client_module, "MAX_ROWS", 4)
+    with pytest.raises(UnexpectedPayloadError, match="5 projection rows"):
+        await sleeper_client.get_season_projections("2027")
+    # The published API's calls have no such cap.
+    fake_sleeper.load_scenario("league_snake_3rr")
+    monkeypatch.setattr(client_module, "MAX_PROJECTION_BYTES", 1)
+    assert await sleeper_client.get_draft(load_sleeper("league_snake_3rr", "draft")["draft_id"])
+
+
 async def test_no_projections_for_a_season_is_not_found(
     fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
 ) -> None:
@@ -412,7 +490,7 @@ def test_the_command_prints_a_leagues_board(
     )
     assert out[1] == "4 players projected of 5 listed"
     assert out[2] == (
-        "standard scoring check: 3 of 3 rows add up to Sleeper's own points (largest gap 0.0)"
+        "standard scoring check: 4 of 4 rows add up to Sleeper's own points (largest gap 0.0)"
     )
     # The made-up league takes 2 per interception (not 1), pays 1 per catch and half a
     # point more per tight end catch, and its table lists no kicking or defense.
@@ -422,7 +500,7 @@ def test_the_command_prints_a_leagues_board(
         "   1  QB1      290.0  Pocket Passer",
         "   2  WR1      226.0  Wide Catcher",
         "   3  TE1      190.0  Tight End",
-        "   4  DEF1      30.0  Anytown Aces",
+        "   4  DEF1       0.0  Anytown Aces",
     ]
     assert json.loads(saved.read_text()) == ROWS
 
@@ -431,11 +509,24 @@ def test_the_command_prints_a_leagues_board(
     assert cli.main([*again, "--top", "1"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "   1  QB1      300.0  Pocket Passer"
     assert cli.main([*again, "--json"]) == 0
-    board = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    board = json.loads(captured.out)
     assert board["baselines"][0] == {
         "playerId": "sleeper:12", "name": "Pocket Passer", "position": "QB", "points": 300.0
     }  # fmt: skip
     assert board["withoutProjection"] == 1
+
+
+def test_the_command_says_when_a_file_is_for_another_season(
+    fake_sleeper: FakeSleeperAPI, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    file = tmp_path / "p.json"
+    file.write_text(json.dumps(ROWS))
+    assert cli.main(["sleeper", "projections", "2026", "--from-file", str(file)]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "note: asked for 2026, but these projections are for 2027\n"
+    assert captured.out.startswith("season 2027 projections")
 
 
 def test_the_command_names_league_rules_it_could_not_apply(

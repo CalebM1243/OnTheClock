@@ -689,22 +689,31 @@ payload names it).
 * **Scoring a league's own settings.** A row's `stats` use the same keys as a league's
   `scoring_settings`. League points start from Sleeper's own standard-scoring total and
   add, per stat, what the league pays differently:
-  `pts_std + sum((league - standard) x stat)`. For every position but team defense
-  that equals scoring the stats outright. Defense rows leave out the points-allowed
-  part of their projection, so their total can only be adjusted, never rebuilt.
+  `pts_std + sum((league - standard) x stat)`. In a projections payload that equals
+  scoring the stats outright; starting from Sleeper's total keeps it right for rows
+  whose total is more than their stats show (a real season's defense).
 * **The standard table is checked, not assumed.** `standard_check` scores each row's
   stats with the table and compares with the total Sleeper gives. On real payloads
   fetched once from a home computer (never committed: the numbers are not ours to
-  publish) it matched 611 of 613 projected players for the 2026 season and 613 of 616
-  players' actual 2025 results, at QB, RB, WR, TE and K. Half and full PPR from this
-  code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on every row. The defense
-  part of the table is Sleeper's default league settings and could not be checked this
-  way. The command prints the check every time, so a change on Sleeper's side shows.
+  publish) it matched 643 of 645 projected players for the 2026 season, defenses
+  included, and 613 of 616 players' actual 2025 results at QB, RB, WR, TE and K. Half
+  and full PPR from this code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on
+  every row. The command prints the check every time, so a change on Sleeper's side
+  shows.
+* **What the projections leave out.** Kickers are projected for field goals of 40
+  yards and more only, so their totals run 30 to 45 points under a real season's.
+  Defenses are projected for sacks, interceptions, fumble recoveries and blocked kicks:
+  no points allowed, no touchdowns. Both shortfalls are about the same across the
+  position, so value over replacement within it is little affected, but raw kicker and
+  defense points must not be compared with other positions' or with past seasons.
 * **What it cannot score is named.** Season projections have no per-game counts, so a
-  league bonus for a 100-yard game, points per sack taken, or a changed points-allowed
-  scale moves nobody's points; the board lists those rules (`rules_not_applied`). It
-  also lists standard stats the league's table does not mention at all
-  (`standard_stats_unpaid`), which are counted as paying nothing.
+  league bonus for a 100-yard game, points per sack taken, or a points-allowed scale
+  moves nobody's points; the board lists those rules (`rules_not_applied`). It also
+  lists standard stats the league's table does not mention at all
+  (`standard_stats_unpaid`), which are counted as paying nothing. A league that pays
+  long field goals by the split keys (`fgm_50_59`, `fgm_60p`) is paid at the 50-to-59
+  rate for the projected `fgm_50p`. Rules for individual defensive players (`idp_*`)
+  are never applied.
 * **A draft with no league** (a mock) has only a scoring label; it gets standard scoring
   with the label's points per reception.
 * `ontheclock sleeper projections <season> [--league <id> | --scoring std|half|ppr]`

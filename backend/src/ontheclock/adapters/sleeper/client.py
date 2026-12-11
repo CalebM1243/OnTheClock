@@ -28,6 +28,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.projections import (
+    MAX_ROWS,
     SEASON_POSITIONS,
     STAT_ROWS,
     SleeperStatRow,
@@ -47,6 +48,8 @@ log = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
 DEFAULT_PROJECTIONS_URL = "https://api.sleeper.com"
 """Where Sleeper's own apps read projections. Not part of the published API."""
+MAX_PROJECTION_BYTES = 20_000_000
+"""The payload is about 3 MB. Much more than that is not it."""
 _SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
@@ -222,9 +225,10 @@ class SleeperClient:
     ) -> list[SleeperStatRow]:
         """Every player's projected season totals (see
         :mod:`ontheclock.adapters.sleeper.projections`). One call, about 3 MB."""
-        return _parse_list(
-            STAT_ROWS, await self.get_raw_season_projections(season, positions), "projections"
-        )
+        data = await self.get_raw_season_projections(season, positions)
+        if isinstance(data, list) and len(data) > MAX_ROWS:
+            raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
+        return _parse_list(STAT_ROWS, data, "projections")
 
     async def get_raw_season_projections(
         self, season: str, positions: Sequence[str] = SEASON_POSITIONS
@@ -239,6 +243,7 @@ class SleeperClient:
         return await self._get_json(
             f"/projections/nfl/{season}?season_type=regular&{asked}&order_by=adp_ppr",
             base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
         )
 
     async def get_raw(self, path: str) -> Any:
@@ -247,7 +252,11 @@ class SleeperClient:
 
     # --------------------------------------------------------------- transport
 
-    async def _get_json(self, path: str, *, base_url: str | None = None) -> Any:
+    async def _get_json(
+        self, path: str, *, base_url: str | None = None, max_bytes: int | None = None
+    ) -> Any:
+        """``max_bytes``: a longer body is refused before it is parsed (it has been
+        received by then; this bounds what parsing it would cost)."""
         url = f"{base_url or self._base_url}{path}"
         redact = self._redact or _must_redact(path)
         shown = redact_ids(path) if redact else path
@@ -271,6 +280,10 @@ class SleeperClient:
                         f"Sleeper returned HTTP {response.status_code} for {shown}"
                     )
                 else:
+                    if max_bytes is not None and len(response.content) > max_bytes:
+                        raise UnexpectedPayloadError(
+                            f"response for {shown} is {len(response.content)} bytes"
+                        )
                     try:
                         data = response.json()
                     except ValueError as exc:

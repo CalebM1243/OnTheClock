@@ -19,15 +19,27 @@ standard scoring pays::
 
     points = pts_std + sum((league[key] - STANDARD[key]) x stats[key])
 
-For quarterbacks, backs, receivers, tight ends and kickers this is the same as
-scoring the stats outright, because ``pts_std`` is exactly ``STANDARD`` applied to the
-row. Starting from Sleeper's number matters for defenses: their rows leave out the
-points-allowed part of the projection, so their total cannot be rebuilt from the
-stats, only adjusted.
+In a projections payload ``pts_std`` is exactly ``STANDARD`` applied to the row, so
+this is the same as scoring the stats outright. Starting from Sleeper's number keeps
+it right for rows whose total is more than their stats show, which is the case for
+defenses in the results payload (the stats endpoint has the same shape).
+
+**What the projections leave out** (seen in the payload, December 2026):
+
+* Kickers are projected for field goals of 40 yards and more only. Their totals run
+  30 to 45 points under a real season's.
+* Defenses are projected for sacks, interceptions, fumble recoveries and blocked
+  kicks. Points allowed and touchdowns are not in their totals at all.
+
+Both shortfalls are about the same for every kicker and every defense, so value over
+replacement within the position is little affected; raw kicker or defense points must
+not be compared with other positions' or with real seasons.
 
 What this cannot do is named in the result instead of guessed: a league rule for a
-stat no projection has (a bonus for a 100-yard game, points per sack taken) moves
-nobody's points.
+stat no projection has (a bonus for a 100-yard game, points per sack taken, points
+allowed) moves nobody's points. Rules for individual defensive players (``idp_*``)
+are never applied: those formats are not supported, and a table that lists them must
+not pay a receiver for the tackles he is projected to make.
 """
 
 from __future__ import annotations
@@ -81,9 +93,10 @@ STANDARD: Mapping[str, float] = MappingProxyType(
         "fgm_40_49": 4.0,
         "fgm_50p": 5.0,
         "fgmiss": -1.0,
-        # Team defense: Sleeper's default league settings. Season totals for defenses
-        # do not add up from their stat lines, so these could not be checked the same
-        # way; they only matter for a league that changed its defense scoring.
+        # Team defense. Sacks, interceptions, fumble recoveries and blocked kicks are
+        # checked against projected totals. The rest is Sleeper's default league
+        # settings: no projection has those stats, and real season totals for
+        # defenses do not add up from their stat lines, so they could not be checked.
         "sack": 1.0,
         "int": 2.0,
         "fum_rec": 2.0,
@@ -107,15 +120,20 @@ STANDARD: Mapping[str, float] = MappingProxyType(
 (receptions included: that is what makes it standard)."""
 
 _CHECKED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K})
+LONG_KICK = "fgm_50p"
+_LONG_KICK_SPLIT = ("fgm_50_59", "fgm_60p")
+"""Sleeper counts field goals of 50 yards and more under one key and, in results,
+also split in two. A league can pay on either."""
 
 
 def _is_amount(key: str) -> bool:
     """Whether a key of ``stats`` is an amount of something a league could pay for,
     and not a total (``pts_ppr``), a draft position (``adp_ppr``) or a rank. Points a
-    defense allowed (``pts_allow_7_13``) are amounts."""
+    defense allowed (``pts_allow_7_13``) are amounts. An individual defender's stats
+    (``idp_tkl``) are not: see the module docstring."""
     if key.startswith("pts_"):
         return key.startswith("pts_allow")
-    return not key.startswith(("adp_", "pos_adp_", "pos_rank_", "rank_"))
+    return not key.startswith(("adp_", "pos_adp_", "pos_rank_", "rank_", "idp_"))
 
 
 _MAIN = frozenset(Position(code) for code in SEASON_POSITIONS)
@@ -128,14 +146,19 @@ def _amounts(value: Any) -> Any:
     """Keep the numbers of a stats table; drop nulls, text and anything not finite."""
     if not isinstance(value, dict):
         return {}
-    return {
-        key: float(number)
-        for key, number in value.items()
-        if isinstance(key, str)
-        and isinstance(number, (int, float))
-        and not isinstance(number, bool)
-        and math.isfinite(number)
-    }
+    amounts: dict[str, float] = {}
+    for key, number in value.items():
+        if not isinstance(key, str) or isinstance(number, bool):
+            continue
+        if not isinstance(number, (int, float)):
+            continue
+        try:
+            amount = float(number)
+        except OverflowError:  # a whole number too large to be a float
+            continue
+        if math.isfinite(amount):
+            amounts[key] = amount
+    return amounts
 
 
 def _texts(value: Any) -> Any:
@@ -210,19 +233,42 @@ def _differences(table: Mapping[str, float]) -> dict[str, float]:
     }
 
 
+def _long_kick_rate(table: Mapping[str, float]) -> float | None:
+    """What a field goal of 50 yards or more pays in a league that only lists the
+    split keys (``fgm_50_59``, ``fgm_60p``) and not ``fgm_50p``: the 50-to-59 rate.
+    ``None`` for a league that lists ``fgm_50p`` or neither."""
+    if LONG_KICK in table:
+        return None
+    return table.get(_LONG_KICK_SPLIT[0])
+
+
 def league_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | None:
     """The row's season points in the league's scoring; ``None`` for a player Sleeper
     has no projection for (no ``pts_std``)."""
     standard = row.stats.get("pts_std")
     if standard is None:
         return None
-    return _points(standard, row.stats, _differences(table))
+    return _points(standard, row.stats, _differences(table), _long_kick_rate(table))
 
 
-def _points(standard: float, stats: Mapping[str, float], differences: Mapping[str, float]) -> float:
-    return standard + math.fsum(
+def _points(
+    standard: float,
+    stats: Mapping[str, float],
+    differences: Mapping[str, float],
+    long_kick: float | None,
+) -> float:
+    points = standard + math.fsum(
         difference * stats[key] for key, difference in differences.items() if key in stats
     )
+    if (
+        long_kick is not None
+        and LONG_KICK in stats
+        and not any(key in stats for key in _LONG_KICK_SPLIT)
+    ):
+        # Projections count long field goals under the one key only. (A row that has
+        # the split counts was paid for them above.)
+        points += long_kick * stats[LONG_KICK]
+    return points
 
 
 def position_of(row: SleeperStatRow) -> Position | None:
@@ -283,6 +329,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
         raise ValueError("these are weekly rows, not a season's")
     table = league_table(scoring)
     differences = _differences(table)
+    long_kick = _long_kick_rate(table)
     seen_stats: set[str] = set()
     baselines: dict[str, Baseline] = {}
     left_out: Counter[str] = Counter()
@@ -297,7 +344,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
         if key in baselines:
             left_out["listed twice"] += 1
             continue
-        points = _points(standard, row.stats, differences)
+        points = _points(standard, row.stats, differences, long_kick)
         if not abs(points) <= MAX_POINTS:
             left_out["points out of range"] += 1
             continue
@@ -314,12 +361,24 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
         without_projection=without,
         left_out=dict(left_out),
         rules_not_applied={
-            key: table.get(key, 0.0)
+            key: table[key]
             for key in sorted(differences)
-            if key not in seen_stats and key in table
+            if key not in seen_stats
+            and key in table
+            and not _paid_as_long_kick(key, table, long_kick, seen_stats)
         },
         standard_stats_unpaid=tuple(sorted(key for key in STANDARD if key not in table)),
     )
+
+
+def _paid_as_long_kick(
+    key: str, table: Mapping[str, float], long_kick: float | None, seen_stats: set[str]
+) -> bool:
+    """Whether a split long-kick rule was applied after all, through ``fgm_50p``: the
+    50-to-59 rule always, the 60-and-over rule only if it pays the same."""
+    if long_kick is None or LONG_KICK not in seen_stats or key not in _LONG_KICK_SPLIT:
+        return False
+    return table[key] == long_kick
 
 
 def _most_common(values: Iterable[str | None]) -> str | None:
@@ -357,7 +416,8 @@ class StandardCheck(DomainModel):
 def standard_check(rows: Iterable[SleeperStatRow], tolerance: float = 0.06) -> StandardCheck:
     """Score every row's stats with :data:`STANDARD` and compare with the ``pts_std``
     Sleeper gives. Works on projections and on results (the stats endpoint has the
-    same shape). Defenses are not counted: their totals do not come from their rows.
+    same shape). Defenses are counted for projections only: a real season's defense
+    total does not add up from its row.
 
     This is the evidence the table rests on. If Sleeper changes what standard scoring
     means, the share drops and league points would be off by the same amounts.
@@ -367,7 +427,11 @@ def standard_check(rows: Iterable[SleeperStatRow], tolerance: float = 0.06) -> S
     for row in rows:
         standard = row.stats.get("pts_std")
         position = position_of(row)
-        if standard is None or position not in _CHECKED_POSITIONS:
+        if standard is None or position is None:
+            continue
+        if position not in _CHECKED_POSITIONS and not (
+            position is Position.DEF and row.category == "proj"
+        ):
             continue
         scored = math.fsum(
             pays * row.stats[key] for key, pays in STANDARD.items() if key in row.stats

@@ -299,8 +299,11 @@ uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.jso
   allow `api.sleeper.com` too.
 - The third line of the output is a self-check: how many rows' stats add up to the
   total Sleeper itself gives under standard scoring. It should be nearly all of them
-  (611 of 613 when first tried). If it drops, Sleeper changed something and league
+  (643 of 645 when first tried). If it drops, Sleeper changed something and league
   points would be off.
+- Kicker and defense totals run low: the projections have no field goals under 40
+  yards, and no points allowed or touchdowns for defenses. That is the same for the
+  whole position, so rankings within it hold.
 - League rules the projections have no stat for (a bonus per 100-yard game, for
   example) are listed and not counted.
 - Do not commit a saved payload: the numbers belong to the company that supplies them
