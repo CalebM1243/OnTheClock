@@ -4,6 +4,7 @@ its command line."""
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -20,6 +21,7 @@ from ontheclock.accounts import (
     AccountError,
     AccountNotFoundError,
     AccountStore,
+    key_hash,
     looks_like_key,
 )
 from ontheclock.admin_cli import _base_url
@@ -162,6 +164,62 @@ def check_last_seen(store: AccountStore, clock: Clock) -> None:
     clock.now += timedelta(minutes=31)
     store.authenticate(key)
     assert store.get("caleb").last_seen_at == clock.now
+
+
+def test_a_deleted_accounts_id_is_never_given_again(store: AccountStore) -> None:
+    """Limits are counted by ``account:<id>``: a new account must not inherit them."""
+    store.create("a")
+    second, _ = store.create("b")
+    store.delete("b")
+    third, _ = store.create("c")
+    assert third.id > second.id
+
+
+def test_a_busy_accounts_file_never_refuses_a_right_key(tmp_path: Path) -> None:
+    """Another process holding the write lock (the CLI with --db) must not make a key
+    lookup wait seconds and fail: noting when the account was last seen is skipped."""
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        account, key = store.create("caleb")
+        with closing(sqlite3.connect(path, isolation_level=None)) as other:
+            other.execute("BEGIN IMMEDIATE")  # holds the write lock
+            started = time.monotonic()
+            found = store.authenticate(key)
+            assert time.monotonic() - started < 1
+            assert found is not None
+            assert found.id == account.id
+            assert store.still_valid(key_hash(key))
+            other.execute("ROLLBACK")
+
+
+def test_still_valid_never_waits_for_the_store(store: AccountStore) -> None:
+    _, key = store.create("caleb")
+    digest = key_hash(key)
+    with store._lock:  # another thread is in the middle of a change
+        started = time.monotonic()
+        assert store.still_valid(digest)
+        assert time.monotonic() - started < 0.5
+    store.rotate("caleb")
+    assert not store.still_valid(digest)
+
+
+def test_the_gate_notices_a_rotated_disabled_or_deleted_key(store: AccountStore) -> None:
+    gate = Gate(Settings(environment="test"), store)
+    for change in ("rotate", "disable", "delete"):
+        _, key = store.create(change)
+        caller = gate.check(key, "1.2.3.4")
+        assert isinstance(caller, Caller)
+        assert gate.still_valid(caller)
+        if change == "rotate":
+            store.rotate(change)
+        elif change == "disable":
+            store.set_disabled(change, True)
+        else:
+            store.delete(change)
+        assert not gate.still_valid(caller)
+    assert gate.still_valid(Caller("1.2.3.4"))  # the shared token can't be taken away
+    assert isinstance(caller, Caller)
+    assert not Gate(Settings(environment="test"), None).still_valid(caller)
 
 
 def test_the_number_of_accounts_is_bounded(

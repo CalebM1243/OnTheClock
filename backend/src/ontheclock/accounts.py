@@ -17,14 +17,20 @@ How keys are kept:
   SQLite's ``data_version`` before the next lookup, so disabling an account takes
   effect on the next request either way;
 * a disabled account's key stops working at once and keeps failing until the account
-  is enabled again; deleting an account forgets it.
+  is enabled again; deleting an account forgets it, and its id is never given to
+  another (limits are counted by id). Open live channels re-check their key every few
+  seconds, so they end too;
+* noting when an account was last seen is best-effort: a key is never refused, and a
+  lookup never waits more than a moment, because another process is writing.
 
 Nothing here logs a key, and :class:`Account` holds none.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import logging
 import re
 import secrets
 import sqlite3
@@ -34,6 +40,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 KEY_PREFIX = "otc_"
 KEY_BYTES = 32
@@ -47,10 +55,15 @@ MAX_ACCOUNTS = 1000
 SEEN_EVERY = timedelta(hours=1)
 """``last_seen_at`` is written at most this often per account."""
 SCHEMA_VERSION = 1
+BUSY_TIMEOUT_MS = 5000
+"""How long a change waits for another process's write to finish."""
+SEEN_WRITE_TIMEOUT_MS = 50
+"""How long the ``last_seen_at`` bookkeeping write may wait for another writer. It is
+best-effort: a key is never refused because it couldn't be written."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     key_hash TEXT NOT NULL UNIQUE,
     key_hint TEXT NOT NULL,
@@ -127,7 +140,7 @@ class AccountStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
-            self._db.execute("PRAGMA busy_timeout=5000")
+            self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(
@@ -189,12 +202,37 @@ class AccountStore:
                 return None
             now = self._now()
             if account.last_seen_at is None or now - account.last_seen_at >= SEEN_EVERY:
-                self._db.execute(
-                    "UPDATE accounts SET last_seen_at = ? WHERE id = ?", (_text(now), account.id)
-                )
                 account = replace(account, last_seen_at=now)
-                self._by_hash[digest] = account
+                self._by_hash[digest] = account  # tried once an hour, written or not
+                try:
+                    self._db.execute(f"PRAGMA busy_timeout={SEEN_WRITE_TIMEOUT_MS}")
+                    self._db.execute(
+                        "UPDATE accounts SET last_seen_at = ? WHERE id = ?",
+                        (_text(now), account.id),
+                    )
+                except sqlite3.Error as exc:  # another process is writing: skip it
+                    log.warning(
+                        "could not note when account %s was last seen (%s)",
+                        account.id, type(exc).__name__,
+                    )  # fmt: skip
+                finally:
+                    with contextlib.suppress(sqlite3.Error):
+                        self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             return account
+
+    def still_valid(self, digest: str) -> bool:
+        """Whether the key with this SHA-256 still lets its account in (not rotated,
+        disabled or deleted). Never waits: if another thread holds the store, it
+        answers from what is in memory, which is at most one change behind."""
+        if self._lock.acquire(blocking=False):
+            try:
+                self._reload()
+            except sqlite3.Error:
+                pass  # answer from memory
+            finally:
+                self._lock.release()
+        account = self._by_hash.get(digest)
+        return account is not None and not account.disabled
 
     def accounts(self) -> list[Account]:
         with self._lock:

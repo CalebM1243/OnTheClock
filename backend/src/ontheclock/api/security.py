@@ -23,15 +23,16 @@ every user's live draft. The guards, all cheap:
 from __future__ import annotations
 
 import secrets
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import HTTPException, Request
 
-from ontheclock.accounts import Account, AccountStore
+from ontheclock.accounts import Account, AccountStore, key_hash
 from ontheclock.config import Settings
 
 MAX_TRACKED_CLIENTS = 10_000
@@ -87,6 +88,9 @@ class Caller:
     """What the per-client limits count against: ``account:<id>`` for an account, the
     client's address otherwise (the shared token, or a local server with no keys)."""
     account: Account | None = None
+    credential: str | None = field(default=None, repr=False, compare=False)
+    """The SHA-256 of the account key it came in with, to check later that the key
+    still works (see :meth:`Gate.still_valid`). Never the key itself."""
 
 
 Verdict = Caller | tuple[int, str]
@@ -115,6 +119,8 @@ class Gate:
         self.settings = settings
         self.accounts = accounts
         self._wrong = ClientRateLimit(wrong_keys_per_minute, monotonic=monotonic)
+        # Requests are checked in worker threads and channels in the event loop's.
+        self._wrong_lock = threading.Lock()
 
     @property
     def is_open(self) -> bool:
@@ -139,7 +145,7 @@ class Gate:
             if self.accounts is not None:
                 account = self.accounts.authenticate(sent)
                 if account is not None:
-                    return Caller(f"account:{account.id}", account)
+                    return Caller(f"account:{account.id}", account, key_hash(sent))
             if settings.api_token is not None:
                 expected = settings.api_token.get_secret_value()
                 # An empty token never matches, whatever the settings hold (they turn a
@@ -152,7 +158,18 @@ class Gate:
 
     def count_wrong(self, address: str) -> bool:
         """Count a wrong key from ``address``; whether it has sent too many."""
-        return self._wrong.retry_after(address) is not None
+        with self._wrong_lock:
+            return self._wrong.retry_after(address) is not None
+
+    def still_valid(self, caller: Caller) -> bool:
+        """Whether a caller let in earlier may go on: its account's key has not been
+        rotated and the account not disabled or deleted since. Never waits on the
+        accounts file. (The shared token can't change while the server runs.)"""
+        if caller.account is None:
+            return True
+        if self.accounts is None or caller.credential is None:
+            return False
+        return self.accounts.still_valid(caller.credential)
 
 
 def token_problem(settings: Settings, sent: str | None) -> tuple[int, str] | None:

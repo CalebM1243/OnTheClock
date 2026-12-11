@@ -1614,3 +1614,38 @@ def test_an_account_may_follow_only_so_many_drafts(
         assert refused.headers["Retry-After"] == "60"
         # Another account has its own allowance, even for the same draft.
         assert api.get(LIVE, headers=second).status_code == 200
+
+
+def test_disabling_an_account_ends_its_open_channel(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """A key checked at the hello is checked again every tick (5 s here), so taking an
+    account away ends what it already has open, not only what it opens next."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    path = tmp_path / "accounts.sqlite3"
+    admin = "admin-token-for-tests-0123456789-abcdefghij"
+    with AccountStore(path) as store:
+        _, key = store.create("jake")
+    with (
+        live_api(accounts_db=path, admin_token=admin) as api,
+        api.websocket_connect(CHANNEL) as socket,
+    ):
+        socket.send_json({"token": key})
+        assert socket.receive_json()["type"] == "live"
+        disabled = api.post(
+            "/api/v1/admin/accounts/jake/disable",
+            headers={"Authorization": f"Bearer {admin}"},
+        )
+        assert disabled.status_code == 200
+        started = time.monotonic()
+        with pytest.raises(WebSocketDisconnect) as ended:
+            receive_until_closed(socket)
+        assert (ended.value.code, ended.value.reason) == (4401, "this key no longer works")
+        assert time.monotonic() - started < 12
+
+
+def receive_until_closed(socket: WebSocketTestSession) -> None:
+    """Read until the server closes (which raises). Bounded: a board without changes
+    sends little."""
+    for _ in range(100):
+        socket.receive_json()

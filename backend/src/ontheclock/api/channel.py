@@ -38,7 +38,8 @@ team.
 
 Close codes (4000-4999 are ours): 1000 the draft is over; 1001 the server is going
 down; 1008 the client spoke after its hello; 4000 the connection reached its age limit
-(connect again); 4400 bad hello; 4401 wrong token; 4404 no such draft or team; 4408 no
+(connect again); 4400 bad hello; 4401 wrong key, or the key stopped working (rotated,
+disabled or deleted: checked every tick); 4404 no such draft or team; 4408 no
 hello in time; 4429 too many connections or requests; 4503 the draft can't be read (or
 the API is closed).
 
@@ -217,16 +218,21 @@ class LiveChannels:
         *,
         advice: AdviceService | None = None,
         drafts: DraftAllowance | None = None,
+        still_valid: Callable[[Caller], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none.
-        ``drafts``: how many drafts one account may follow (no limit without it)."""
+        ``drafts``: how many drafts one account may follow (no limit without it).
+        ``still_valid``: asked about an account's connection every ``tick_seconds``;
+        once it says no (the key was rotated, the account disabled or deleted), the
+        connection is closed with 4401."""
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
         self.advice = advice
         self._token_check = token_check
         self.drafts = drafts
+        self.still_valid = still_valid
         self.monotonic = monotonic
         self._by_client: Counter[str] = Counter()
         self._by_account: Counter[str] = Counter()
@@ -292,7 +298,8 @@ class LiveChannels:
         hello = await self._hello(socket)
         if hello is None:
             return
-        verdict = self._token_check(hello.token, client)
+        # Off the event loop: a key lookup may read the accounts file.
+        verdict = await asyncio.to_thread(self._token_check, hello.token, client)
         if not isinstance(verdict, Caller):
             status, detail = verdict
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
@@ -344,7 +351,7 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
-        await _Connection(self, socket, draft_id, session, manager_id, hello, caller.key).run()
+        await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
     async def _hello(self, socket: Socket) -> Hello | None:
         limits = self.limits
@@ -416,16 +423,17 @@ class _Connection:
         session: DraftSession,
         manager_id: str | None,
         hello: Hello,
-        client: str,
+        caller: Caller,
     ) -> None:
         self.channels = channels
+        self.caller = caller
         self.limits = channels.limits
         self.socket = socket
         self.draft_id = draft_id
         self.session = session
         self.manager_id = manager_id
         self.top = hello.top
-        self.client = client
+        self.client = caller.key
         self.sent_live: object = None
         self.sent_report: AvailabilityReport | None = None
         self.sent_refusal: object = None
@@ -443,6 +451,7 @@ class _Connection:
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
         deadline = now() + limits.max_seconds
+        checked_at = now()
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
@@ -452,6 +461,17 @@ class _Connection:
                 if now() >= deadline:
                     await channels.close_socket(self.socket, TOO_OLD, "time limit; connect again")
                     return
+                if (
+                    channels.still_valid is not None
+                    and self.caller.account is not None
+                    and now() - checked_at >= limits.tick_seconds
+                ):
+                    checked_at = now()
+                    if not channels.still_valid(self.caller):
+                        await channels.close_socket(
+                            self.socket, UNAUTHORIZED, "this key no longer works"
+                        )
+                        return
                 # Subscribe, then look. Looking sends things, and a send can wait on a
                 # slow client: a change made meanwhile must still wake the wait below.
                 # (The wait is bound to this moment by the call, not by when the task
@@ -672,4 +692,12 @@ def channels_for(
     drafts: DraftAllowance | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
-    return LiveChannels(hub, predictions, gate.check, limits, advice=advice, drafts=drafts)
+    return LiveChannels(
+        hub,
+        predictions,
+        gate.check,
+        limits,
+        advice=advice,
+        drafts=drafts,
+        still_valid=gate.still_valid,
+    )

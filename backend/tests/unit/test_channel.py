@@ -148,6 +148,7 @@ class Room:
         past: Past | None = None,
         predict: PredictionLimits = PREDICT,
         drafts: DraftAllowance | None = None,
+        still_valid: Callable[[Caller], bool] | None = None,
         **hub_limits: float,
     ) -> None:
         self.world = World(**hub_limits)
@@ -165,7 +166,9 @@ class Room:
                 return Caller(address)
             return 401, "Missing or wrong API token."
 
-        self.channels = LiveChannels(self.world.hub, self.service, check, limits, drafts=drafts)
+        self.channels = LiveChannels(
+            self.world.hub, self.service, check, limits, drafts=drafts, still_valid=still_valid
+        )
         self.running: list[asyncio.Task[None]] = []
 
     def connect(
@@ -206,6 +209,17 @@ async def room() -> AsyncIterator[Room]:
     room = Room()
     yield room
     await room.close()
+
+
+async def opened(room: Room, draft_id: str) -> None:
+    """Wait until the channel has started following ``draft_id`` (after its key check,
+    which runs in a worker thread)."""
+    for _ in range(1000):  # five seconds at most
+        if draft_id in room.world.sources:
+            break
+        await asyncio.sleep(0.005)
+    assert draft_id in room.world.sources, f"draft {draft_id} was never followed"
+    await settle()
 
 
 def versions(socket: FakeSocket, kind: str = "live") -> list[int]:
@@ -436,11 +450,11 @@ async def test_a_closed_api_closes_the_channel_too(room: Room) -> None:
 async def test_a_draft_that_does_not_exist_or_cannot_be_read_says_so(room: Room) -> None:
     room.world.auto_catch_up = None
     missing = room.connect(draft_id="404")
-    await settle()
+    await opened(room, "404")
     room.world.source("404").send(NotFoundError("draft 404 not found"))
     assert await room.over(missing) == (NOT_FOUND, "draft 404 not found")
     down = room.connect(draft_id="503")
-    await settle()
+    await opened(room, "503")
     room.world.source("503").send(PlatformUnavailableError("Sleeper is not answering"))
     assert await room.over(down) == (UNAVAILABLE, "Sleeper is not answering")
     slow = room.connect(draft_id="slow")  # never finishes its first read
@@ -815,7 +829,7 @@ async def test_a_bug_in_one_connection_closes_that_connection_only(
 async def test_a_long_reason_still_fits_a_close_frame(room: Room) -> None:
     room.world.auto_catch_up = None
     socket = room.connect(draft_id="77")
-    await settle()
+    await opened(room, "77")
     room.world.source("77").send(NotFoundError("é" * 300))
     code, reason = await room.over(socket)
     assert code == NOT_FOUND
@@ -871,7 +885,7 @@ async def test_an_account_may_follow_only_so_many_drafts_on_channels() -> None:
     try:
         # A draft that can't be read gives its place back at once.
         missing = room.connect({"token": "acct-1"}, draft_id="404")
-        await settle()
+        await opened(room, "404")
         room.world.source("404").send(NotFoundError("draft 404 not found"))
         assert await room.over(missing) == (NOT_FOUND, "draft 404 not found")
         room.world.auto_catch_up = 0
@@ -897,3 +911,24 @@ async def test_a_flood_of_wrong_keys_is_told_to_wait(room: Room) -> None:
     socket = FakeSocket({"slot": 1, "token": "x"})
     await channels.serve(socket, "d1", "c1")
     assert socket.closed == (TOO_MANY, "Too many wrong keys")
+
+
+async def test_a_key_that_stops_working_ends_its_connection() -> None:
+    revoked: set[str] = set()
+    room = Room(still_valid=lambda caller: caller.key not in revoked)
+    try:
+        kept = room.connect({"slot": 1, "token": "acct-1"})
+        ended = room.connect({"slot": 1, "token": "acct-2"}, client="c2")
+        shared = room.connect({"slot": 1}, client="c3")  # no account: never re-checked
+        for socket in (kept, ended, shared):
+            await socket.until(partial(socket.of, "availability"))
+        revoked.add("account:acct-2")
+        assert await room.over(ended) == (UNAUTHORIZED, "this key no longer works")
+        await asyncio.sleep(5 * QUICK.tick_seconds)
+        assert kept.closed is None
+        assert shared.closed is None
+        for socket in (kept, shared):
+            socket.leave()
+        await room.quiet()
+    finally:
+        await room.close()
