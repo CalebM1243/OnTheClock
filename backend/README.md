@@ -187,8 +187,13 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   their account to the exclusion list (`~/.ontheclock/profile_exclusions`, stored as
   keyed hashes with the secret in `~/.ontheclock/profile_salt`; keep both files
   together). An excluded account is never looked up and starts every draft like a
-  manager nobody has seen before. If the list can't be read, nobody is profiled.
-  `--remove` takes an account off again.
+  manager nobody has seen before. If the list can't be read, nobody is profiled; that
+  includes a list read with a different secret than it was written with (for example
+  `ONTHECLOCK_PROFILE_SALT` set to something else), which is refused instead of being
+  read as empty. `--remove` takes an account off again.
+- The exclusion list covers these profiles only. It does not remove anyone's drafts
+  from the training corpus (ids there are hashed with a different secret, so the two
+  can't be matched); that is a separate step that is not built yet.
 
 ## Layout
 

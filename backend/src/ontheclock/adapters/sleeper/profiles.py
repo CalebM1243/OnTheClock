@@ -21,8 +21,11 @@ Privacy rules, enforced here and not left to the caller:
   The function takes that draft's context and refuses unless the draft is running, or
   is scheduled to start within a week. It is not a way to look people up.
 * **Only tendencies come out of this.** A past draft is kept just long enough to be
-  replayed into style probabilities. Nothing is written to disk and nothing here logs
-  an id: log lines carry counts and exception types only.
+  replayed into style probabilities. Nothing is written to disk and nothing logs an
+  id: this module's log lines carry counts and exception types only, and its Sleeper
+  calls run inside :func:`~ontheclock.adapters.sleeper.client.redacting_logs`, which
+  keeps ids out of the client's retry warnings, its error messages and httpx's request
+  log, however the caller built the client or set up logging.
 * **Other people are dropped on the way in.** The other managers of those leagues are
   not this draft's business: their account ids are discarded when the draft is
   converted, and the draft and league ids are replaced by local labels.
@@ -51,7 +54,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.adapters.sleeper.corpus import NO_LEAGUE_IDS, to_corpus_draft
 from ontheclock.adapters.sleeper.mapping import map_league_kind
 from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperDraftSummary, SleeperLeague
@@ -435,9 +438,11 @@ async def load_other_drafts(
         frozenset(skip_draft_ids),
         frozenset(skip_league_ids),
     )
-    try:
-        async with asyncio.timeout(limits.max_seconds):
-            await run.go(lookups)
-    except TimeoutError:
-        run._stop("it took too long")
+    # Whatever client and logging the caller set up, no id from these calls is logged.
+    with redacting_logs():
+        try:
+            async with asyncio.timeout(limits.max_seconds):
+                await run.go(lookups)
+        except TimeoutError:
+            run._stop("it took too long")
     return run.result()

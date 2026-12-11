@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Iterator
 
 import pytest
@@ -25,6 +26,24 @@ def test_healthz(api: TestClient) -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["environment"] == "test"
+
+
+def test_the_server_does_not_log_every_outgoing_url(
+    fake_sleeper: FakeSleeperAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    """httpx writes one INFO line per request with the full URL. On the server that is
+    a line per poll, and some URLs name an account."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    for name in ("httpx", "httpcore"):
+        caplog.set_level(logging.NOTSET, logger=name)  # put back when the test ends
+    app = create_app(Settings(environment="test"))
+    with caplog.at_level(logging.INFO), TestClient(app) as c:
+        assert logging.getLogger("httpx").level >= logging.WARNING
+        assert logging.getLogger("httpcore").level >= logging.WARNING
+        assert c.get(CONTEXT).status_code == 200
+    assert fake_sleeper.calls
+    assert "HTTP Request" not in caplog.text
+    assert "1180000000000000101" not in caplog.text
 
 
 def test_draft_context(api: TestClient, fake_sleeper: FakeSleeperAPI) -> None:

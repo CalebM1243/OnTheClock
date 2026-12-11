@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from types import TracebackType
 from typing import Any, Self
 
@@ -40,11 +42,51 @@ log = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
+_ACCOUNT = re.compile(r"/user/[^/\s?#\"']+")
 
 
 def redact_ids(text: str) -> str:
-    """Replace Sleeper ids (long digit runs: user, league, draft ids) with ``<id>``."""
-    return _LONG_ID.sub("<id>", text)
+    """Replace Sleeper ids (long digit runs: user, league, draft ids) with ``<id>``,
+    and whatever names an account in a ``/user/...`` path (an id or a username)."""
+    return _LONG_ID.sub("<id>", _ACCOUNT.sub("/user/<id>", text))
+
+
+_REDACT_ALL: ContextVar[bool] = ContextVar("ontheclock_sleeper_redact_all", default=False)
+
+
+@contextmanager
+def redacting_logs() -> Iterator[None]:
+    """While this is open (in this task and the tasks it starts), no Sleeper id reaches
+    a log line or an error message, whatever client is used: not ours, and not httpx's
+    own request log. Code that reads other people's drafts wraps itself in this, so its
+    privacy does not depend on how its caller built the client or set up logging."""
+    token = _REDACT_ALL.set(True)
+    try:
+        yield
+    finally:
+        _REDACT_ALL.reset(token)
+
+
+def _must_redact(path: str) -> bool:
+    """Account lookups are always redacted: the path names somebody's account."""
+    return _REDACT_ALL.get() or path.startswith("/user/")
+
+
+class _RedactRequestLog(logging.Filter):
+    """httpx logs every request's full URL at INFO. This rewrites those lines for
+    account lookups, and for everything inside :func:`redacting_logs`."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:  # a log line we can't format is not ours to judge
+            return True
+        if _REDACT_ALL.get() or "/user/" in message:
+            record.msg, record.args = redact_ids(message), None
+        return True
+
+
+logging.getLogger("httpx").addFilter(_RedactRequestLog())
 
 
 _DRAFTS = TypeAdapter(list[SleeperDraft])
@@ -136,16 +178,16 @@ class SleeperClient:
 
     async def get_user(self, username_or_id: str) -> SleeperUser:
         data = await self._get_json(f"/user/{username_or_id}")
-        return _parse_one(SleeperUser, data, "user")
+        return _parse_one(SleeperUser, data, "user", private=True)
 
     async def get_user_drafts(self, user_id: str, season: str) -> list[SleeperDraftSummary]:
         """Every NFL draft the user was in for a season (league drafts and mocks)."""
         data = await self._get_json(f"/user/{user_id}/drafts/nfl/{season}")
-        return _parse_list(_DRAFT_SUMMARIES, data, "user drafts")
+        return _parse_list(_DRAFT_SUMMARIES, data, "user drafts", private=True)
 
     async def get_user_leagues(self, user_id: str, season: str) -> list[SleeperLeague]:
         data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")
-        return _parse_list(_LEAGUES, data, "user leagues")
+        return _parse_list(_LEAGUES, data, "user leagues", private=True)
 
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
@@ -155,7 +197,8 @@ class SleeperClient:
 
     async def _get_json(self, path: str) -> Any:
         url = f"{self._base_url}{path}"
-        shown = redact_ids(path) if self._redact else path
+        redact = self._redact or _must_redact(path)
+        shown = redact_ids(path) if redact else path
         last_error = "no attempts made"
         for attempt in range(1, self._max_attempts + 1):
             if self._limiter is not None:
@@ -164,7 +207,7 @@ class SleeperClient:
                 response = await self._http.get(url)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
-                if self._redact:
+                if redact:
                     last_error = redact_ids(last_error)
             else:
                 if response.status_code == 404:
@@ -198,15 +241,38 @@ class SleeperClient:
         )
 
 
-def _parse_one[M: BaseModel](model: type[M], data: Any, what: str) -> M:
+def _unparsable(what: str, exc: ValidationError, private: bool) -> UnexpectedPayloadError:
+    """The validation error quotes the payload, ids included. For an account's own
+    data, and inside :func:`redacting_logs`, the message keeps only where the problems
+    are and of what kind (field names and error types, never a value)."""
+    if not (private or _REDACT_ALL.get()):
+        return UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}")
+    errors = exc.errors(include_input=False, include_url=False, include_context=False)
+    shown = "; ".join(
+        " ".join([".".join(str(part) for part in error["loc"]), error["type"]]).strip()
+        for error in errors[:3]
+    )
+    count = len(errors)
+    return UnexpectedPayloadError(
+        f"could not parse Sleeper {what} "
+        f"({count} problem{'' if count == 1 else 's'}: {redact_ids(shown)})"
+    )
+
+
+def _parse_one[M: BaseModel](model: type[M], data: Any, what: str, *, private: bool = False) -> M:
     try:
         return model.model_validate(data)
     except ValidationError as exc:
-        raise UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}") from exc
+        error = _unparsable(what, exc, private)
+    # Raised outside the handler: a chained cause would print the payload in a traceback.
+    raise error
 
 
-def _parse_list[T](adapter: TypeAdapter[list[T]], data: Any, what: str) -> list[T]:
+def _parse_list[T](
+    adapter: TypeAdapter[list[T]], data: Any, what: str, *, private: bool = False
+) -> list[T]:
     try:
         return adapter.validate_python(data)
     except ValidationError as exc:
-        raise UnexpectedPayloadError(f"could not parse Sleeper {what}: {exc}") from exc
+        error = _unparsable(what, exc, private)
+    raise error

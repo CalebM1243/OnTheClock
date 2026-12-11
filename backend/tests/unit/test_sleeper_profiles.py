@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.profiles import (
     CALLS_PER_DRAFT,
@@ -506,8 +507,11 @@ async def test_logs_and_notes_carry_no_ids(
     async def no_sleep(_: float) -> None:
         return None
 
-    with caplog.at_level(logging.DEBUG, logger="ontheclock"):
-        async with SleeperClient(sleep=no_sleep, backoff_seconds=0, redact_logs=True) as client:
+    # A client that was NOT told to redact, and every logger wide open (httpx writes
+    # each request's URL at INFO): the reader must not depend on its caller for this.
+    caplog.set_level(logging.DEBUG, logger="httpx")  # the app quiets it; undo that here
+    with caplog.at_level(logging.DEBUG):
+        async with SleeperClient(sleep=no_sleep, backoff_seconds=0) as client:
             result = await read(client, context)
             fake.failures.extend([500] * 10)
             down = await read(client, context)
@@ -515,8 +519,20 @@ async def test_logs_and_notes_carry_no_ids(
     assert down.notes == ("other leagues: stopped early (Sleeper could not be reached)",)
     text = caplog.text + " ".join(result.notes + down.notes)
     assert "could not be read" in caplog.text
-    for secret in (ANNA, BEN, other(1), other(2), "730000000000000001", "80000000"):
+    assert "HTTP Request: GET" in caplog.text  # httpx's lines are in what was checked
+    assert "retry 1/" in caplog.text  # and so are the client's retry warnings
+    for secret in (ANNA, BEN, other(1), other(2), "730000000000000001", "80000000", "73000000"):
         assert secret not in text
+
+
+async def test_the_redaction_is_over_when_the_reader_returns(
+    fake: FakeSleeperAPI, context: DraftContext, sleeper_client: SleeperClient
+) -> None:
+    """The live draft's own polling keeps its normal error messages."""
+    fake.add_other_draft({ANNA: 3}, draft_id=other(1))
+    await read(sleeper_client, context)
+    with pytest.raises(NotFoundError, match="/draft/1234567890"):
+        await sleeper_client.get_draft("1234567890")
 
 
 @pytest.mark.parametrize(

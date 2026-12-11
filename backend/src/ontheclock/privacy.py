@@ -9,12 +9,26 @@ left out. Their account then goes on the exclusion list, and from then on:
 * they start every draft like a manager nobody has seen before.
 
 Nothing about a person is stored to build these profiles (they are worked out in memory
-for one prediction and dropped), so there is nothing else to delete.
+for one prediction and dropped), so for profiles there is nothing to delete.
+
+**What the list does not cover: the training corpus.** The crawl that the models are
+trained on may hold drafts this person took part in, with every account id replaced by
+a hash under the corpus's own salt. Being on this list does not remove those drafts, and
+it can't: the two salts are different on purpose, so an entry here can't be matched to a
+corpus row. Taking someone out of the corpus is a separate step (hash their id with the
+corpus salt, drop the drafts they are in, retrain) that nothing does yet. Don't tell
+anyone that opting out removes them from "everything".
 
 The list itself must not become a register of people. It holds only a keyed hash of each
 account id (HMAC-SHA256 with a secret salt, the same scheme as the training corpus but a
 **different salt**, so an entry can't be matched against the corpus or against Sleeper
 without the salt). The file is one hash per line; lines starting with ``#`` are comments.
+
+A list only works with the salt it was written with: under any other salt every entry
+silently stops matching, and people who opted out would be profiled again. So the file
+also carries a check value for its salt (the keyed hash of a fixed phrase, which gives
+nothing away about the salt or the entries), and a list whose check value doesn't match
+the salt in use is refused instead of being read as "nobody is excluded".
 """
 
 from __future__ import annotations
@@ -32,6 +46,8 @@ DEFAULT_EXCLUSIONS_FILE = DEFAULT_DIR / "profile_exclusions"
 DEFAULT_SALT_FILE = DEFAULT_DIR / "profile_salt"
 
 _HASH = re.compile(r"[0-9a-f]{16}")
+_SALT_CHECK = re.compile(r"#\s*salt-check:\s*(\S*)")
+_SALT_CHECK_PHRASE = "ontheclock profile exclusion list"
 
 
 class ExclusionList:
@@ -50,6 +66,10 @@ class ExclusionList:
         if self._hasher is None:
             self._hasher = UserHasher.from_file(self._salt_file or DEFAULT_SALT_FILE, env=SALT_ENV)
         return self._hasher(account)
+
+    def salt_check(self) -> str:
+        """What a file written with the salt in use carries on its ``salt-check`` line."""
+        return self._hash(_SALT_CHECK_PHRASE) or ""
 
     def excludes(self, account: str | None) -> bool:
         """True if this platform account id is on the list. An unknown account
@@ -92,14 +112,23 @@ class ExclusionList:
         A list that exists but can't be read raises ``OSError``/``ValueError``: the
         caller must then not build profiles at all, because it can't tell who asked to
         be left out. Entries without their salt can't be right either (a new salt would
-        be made and every entry would silently stop matching), so that raises too.
+        be made and every entry would silently stop matching), so that raises too. So
+        does a list written with a different salt than the one in use now (say, the
+        environment variable was set to something else): see the module docstring.
+
+        A list from before the check value existed has no ``salt-check`` line. It is
+        read as before, and gets the line the next time it is saved.
         """
         path = path or DEFAULT_EXCLUSIONS_FILE
         salt_file = salt_file or DEFAULT_SALT_FILE
         entries: list[str] = []
+        checks: list[str] = []
         if path.exists():
             for line_no, line in enumerate(path.read_text().splitlines(), start=1):
                 text = line.strip()
+                if found := _SALT_CHECK.fullmatch(text):
+                    checks.append(found.group(1))
+                    continue
                 if not text or text.startswith("#"):
                     continue
                 if not _HASH.fullmatch(text):
@@ -110,7 +139,16 @@ class ExclusionList:
                 f"{path} has entries but their salt is missing ({salt_file} or {SALT_ENV}); "
                 "without it nobody on the list can be recognised"
             )
-        return cls(entries, salt_file=salt_file)
+        loaded = cls(entries, salt_file=salt_file)
+        # Only a list with entries is checked: an empty one excludes nobody under any
+        # salt, and checking it would create a salt file just for looking.
+        if entries and checks and any(check != loaded.salt_check() for check in checks):
+            raise ValueError(
+                f"{path} was written with a different salt than the one in use now "
+                f"({SALT_ENV} if it is set, otherwise {salt_file}); with this salt nobody "
+                "on the list would be recognised"
+            )
+        return loaded
 
     def save(self, path: Path | None = None) -> None:
         """Write the list (mode 600), replacing the file in one step so a crash can't
@@ -121,5 +159,7 @@ class ExclusionList:
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             fh.write("# Accounts that asked not to be profiled (keyed hashes; see privacy.py)\n")
+            if self._hashes:
+                fh.write(f"# salt-check: {self.salt_check()}\n")
             fh.writelines(f"{entry}\n" for entry in sorted(self._hashes))
         os.replace(temporary, path)

@@ -314,14 +314,26 @@ Looking at people's other leagues needs rules, and the code enforces them itself
   the number of drafts behind them, for the length of the draft.
 * Other people are dropped on the way in. The account ids of everyone who is not in this
   draft are discarded when a past draft is converted, and the other league's draft and
-  league ids are replaced by local labels. Logs carry counts and error types, never ids.
+  league ids are replaced by local labels. Logs carry counts and error types, never ids,
+  and that does not depend on the caller: the reader runs its Sleeper calls inside
+  `redacting_logs()`, which strips ids from the client's retry warnings, its error
+  messages and httpx's own request log. Account lookups (`/user/...`) are redacted for
+  every client, always, and the server keeps httpx's request log off.
 * Opt-out for the user: `--no-profiles` (and `--no-history` for everything).
 * Opt-out for anyone: `ontheclock sleeper exclude <username>` puts an account on the
   exclusion list (`privacy.py`). An excluded account is never looked up, is dropped from
   drafts read for others, gets nothing from league history either, and shows in the
   report exactly like a manager with no past drafts. The list stores only a keyed hash
   of the account id, with its own secret salt. If the list can't be read, nobody is
-  profiled. `--remove` takes an account off again.
+  profiled. That includes a list written with a different salt than the one in use (the
+  file carries a check value for its salt): under another salt no entry would match, and
+  the people on it would be profiled again without any sign of it. `--remove` takes an
+  account off again.
+* What the opt-out does not reach: the training corpus. Drafts the person was in may be
+  in the crawl, with their account id replaced by a hash under the corpus's own salt.
+  The exclusion list can't be matched against that (different salts, on purpose).
+  Removing someone from the corpus (hash their id with the corpus salt, drop their
+  drafts, retrain) is not built. It has to be decided before a public release.
 * Bounded: at most 250 calls and 45 seconds per build, paced under Sleeper's limit, and
   the user's own account is skipped. A 12-team league costs about 120 calls.
 

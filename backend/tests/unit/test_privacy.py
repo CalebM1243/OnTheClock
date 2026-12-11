@@ -73,8 +73,10 @@ def test_the_file_holds_keyed_hashes_and_is_private(files: tuple[Path, Path]) ->
     assert BEN not in text
     lines = text.splitlines()
     assert lines[0].startswith("#")
-    assert lines[1:] == sorted(lines[1:])  # no order of arrival to read anything from
-    assert all(len(line) == 16 for line in lines[1:])
+    assert lines[1].startswith("# salt-check: ")
+    assert lines[2:] == sorted(lines[2:])  # no order of arrival to read anything from
+    assert len(lines) == 4
+    assert all(len(line) == 16 for line in lines[2:])
     if sys.platform != "win32":  # Windows has no owner-only mode bits to check
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert stat.S_IMODE(salt.stat().st_mode) == 0o600
@@ -84,14 +86,22 @@ def test_the_file_holds_keyed_hashes_and_is_private(files: tuple[Path, Path]) ->
     assert other_salt(ANNA) not in lines
 
 
-def test_another_salt_recognises_nobody(files: tuple[Path, Path], tmp_path: Path) -> None:
+def test_a_list_read_with_another_salt_is_refused_not_silently_empty(
+    files: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """Under another salt no entry matches. Reading the list anyway would profile the
+    people who opted out, with nothing to show that anything went wrong."""
     path, salt = files
     exclusions = ExclusionList.load(path, salt_file=salt)
     exclusions.add(ANNA)
     exclusions.save(path)
     other_salt = tmp_path / "another-salt"
     other_salt.write_text("ab" * 32 + "\n")
-    assert not ExclusionList.load(path, salt_file=other_salt).excludes(ANNA)
+    with pytest.raises(ValueError, match="written with a different salt") as refused:
+        ExclusionList.load(path, salt_file=other_salt)
+    assert "ab" * 8 not in str(refused.value)  # the message names files, not secrets
+    # The right salt still reads it.
+    assert ExclusionList.load(path, salt_file=salt).excludes(ANNA)
 
 
 def test_the_salt_can_come_from_the_environment(
@@ -104,8 +114,89 @@ def test_the_salt_can_come_from_the_environment(
     exclusions.save(path)
     assert not salt.exists()
     assert ExclusionList.load(path, salt_file=salt).excludes(ANNA)
+
+
+def test_a_changed_environment_salt_does_not_turn_the_list_off(
+    files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reviewer's case: the list was written with the salt file, then the server is
+    started with ``ONTHECLOCK_PROFILE_SALT`` set to something else."""
+    path, salt = files
+    exclusions = ExclusionList.load(path, salt_file=salt)
+    exclusions.add(ANNA)
+    exclusions.save(path)
     monkeypatch.setenv(privacy.SALT_ENV, "ef" * 32)
-    assert not ExclusionList.load(path, salt_file=salt).excludes(ANNA)
+    with pytest.raises(ValueError, match=privacy.SALT_ENV):
+        ExclusionList.load(path, salt_file=salt)
+    monkeypatch.setenv(privacy.SALT_ENV, salt.read_text().strip())
+    assert ExclusionList.load(path, salt_file=salt).excludes(ANNA)
+    monkeypatch.delenv(privacy.SALT_ENV)
+    assert ExclusionList.load(path, salt_file=salt).excludes(ANNA)
+
+
+def test_the_salt_check_gives_nothing_away(files: tuple[Path, Path]) -> None:
+    path, salt = files
+    exclusions = ExclusionList.load(path, salt_file=salt)
+    exclusions.add(ANNA)
+    exclusions.save(path)
+    lines = path.read_text().splitlines()
+    assert lines[1] == f"# salt-check: {exclusions.salt_check()}"
+    check = exclusions.salt_check()
+    assert len(check) == 16
+    assert check not in salt.read_text()
+    assert check not in lines[2:]  # it is not an entry and can't be taken for one
+    assert not exclusions.excludes(check)
+    # Same salt, same check; another salt, another check.
+    assert ExclusionList(salt_file=salt).salt_check() == check
+    another = salt.with_name("another")
+    assert ExclusionList(salt_file=another).salt_check() != check
+
+
+def test_an_empty_list_carries_no_check_and_is_read_under_any_salt(
+    files: tuple[Path, Path], tmp_path: Path
+) -> None:
+    path, salt = files
+    exclusions = ExclusionList.load(path, salt_file=salt)
+    exclusions.add(ANNA)
+    exclusions.save(path)
+    exclusions.remove(ANNA)
+    exclusions.save(path)
+    assert "salt-check" not in path.read_text()
+    unused = tmp_path / "never-made"
+    assert len(ExclusionList.load(path, salt_file=unused)) == 0
+    assert not unused.exists()
+
+
+def test_a_list_from_before_the_check_is_still_read_and_gains_one(
+    files: tuple[Path, Path],
+) -> None:
+    path, salt = files
+    exclusions = ExclusionList.load(path, salt_file=salt)
+    exclusions.add(ANNA)
+    exclusions.save(path)
+    path.write_text("".join(f"{line}\n" for line in path.read_text().splitlines()[2:]))
+    old = ExclusionList.load(path, salt_file=salt)
+    assert old.excludes(ANNA)
+    old.add(BEN)
+    old.save(path)
+    assert f"# salt-check: {old.salt_check()}" in path.read_text().splitlines()
+
+
+@pytest.mark.parametrize("check", ["", "0000000000000000", "not-a-check"])
+def test_a_wrong_or_damaged_check_is_refused(files: tuple[Path, Path], check: str) -> None:
+    path, salt = files
+    exclusions = ExclusionList.load(path, salt_file=salt)
+    exclusions.add(ANNA)
+    exclusions.save(path)
+    entry = path.read_text().splitlines()[2]
+    path.write_text(f"# a comment\n# salt-check: {check}\n{entry}\n")
+    with pytest.raises(ValueError, match="different salt"):
+        ExclusionList.load(path, salt_file=salt)
+    # Two check lines, one of them right: still refused. A file that was stitched
+    # together from two lists has entries under two salts.
+    path.write_text(f"# salt-check: {exclusions.salt_check()}\n# salt-check: {check}\n{entry}\n")
+    with pytest.raises(ValueError, match="different salt"):
+        ExclusionList.load(path, salt_file=salt)
 
 
 def test_entries_without_their_salt_are_an_error_not_an_empty_list(
