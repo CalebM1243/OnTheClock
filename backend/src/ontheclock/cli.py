@@ -12,6 +12,8 @@
                                                    projected season points in a league's scoring
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
+    ontheclock research plan --projections payload.json --season 2027
+                                                   what researching the top players would cost
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
 """
@@ -74,6 +76,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.privacy import ExclusionList
+from ontheclock.research import cli as research_cli
 
 log = logging.getLogger(__name__)
 
@@ -655,6 +658,7 @@ def main(argv: list[str] | None = None) -> int:
     projections.add_argument("--top", type=int, default=40, help="players to print")
     projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
     predict_cli.add_parser(platforms)
+    research_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -665,6 +669,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.platform == "predict":
             return predict_cli.run(args)
+        if args.platform == "research":
+            return research_cli.run(args)
         if args.command == "watch":
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":

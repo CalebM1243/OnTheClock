@@ -312,6 +312,32 @@ uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.jso
 The server uses the same projections for its pick advice when it is told to (see
 "Advice for a team" below).
 
+## What player research would cost
+
+Research (models reading about each player and writing findings) costs money per call.
+Nothing in this repository calls a model yet. What exists is the plan, the prices and
+the cap, so the cost is known before the first paid call:
+
+```bash
+uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
+uv run ontheclock research plan --projections data/projections-2027.json --season 2027
+uv run ontheclock research plan --projections data/projections-2027.json --season 2027 --top 10 --cap 5
+```
+
+- `plan` reads the saved payload, takes the top players by draft position (150 unless
+  `--top` says otherwise; `--adp` picks which scoring's draft position) and prints the
+  calls a run would make, the expected cost, the most it could cost, and what a `--cap`
+  would do. It makes no calls, spends nothing and writes nothing.
+- The expected cost uses list prices read on the date it prints and **guessed token
+  counts per call**. It is an estimate until a small paid run measures them. For 150
+  players it comes to about $43.
+- `--dir` is the research cache (`data/research/` by default, which git ignores).
+  Anything already there is not planned again, so the plan after a partial run is the
+  cost of finishing it.
+- When runs exist, each will stop at a hard cap in dollars: a call is made only if the
+  most it could cost still fits under the cap. See "Research runs" in
+  `docs/ARCHITECTURE.md`.
+
 ## Following a live draft through the server
 
 `GET /api/v1/sleeper/drafts/<draft_id>/live` answers with the draft as the server sees
@@ -510,7 +536,8 @@ src/ontheclock/
                      history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   valuation/         what a player is worth: research findings + baseline -> value over replacement
-                     (arithmetic only; no research runs yet)
+  research/          the run that writes findings: plan, prices, hard cost cap, cache, runner
+                     (no model is called yet; `research plan` prints what a run would cost)
   recommend/         who to take: what each player adds to one team, now or at its next pick
                      (served by `/advice`; see sessions/advice.py)
   api/               FastAPI routes; security.py: API token and per-client request limit;

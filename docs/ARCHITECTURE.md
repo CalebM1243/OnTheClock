@@ -577,13 +577,14 @@ release: the public API is meant for personal use.
 Still to build: ESPN's position limits (the model and the predictions are ready for
 them; they arrive with the ESPN adapter); auction prediction.
 
-### Player value (arithmetic Built, research Next): `backend/src/ontheclock/valuation`
+### Player value (arithmetic Built): `backend/src/ontheclock/valuation`
 
 Before the draft, agents research roughly the top 150 players, one agent per criterion
 (injury risk, usage and role, scheme and team outlook, efficiency, age, off-field, upside,
 and a list that can grow). During a draft, idle time between the user's picks goes to
 deeper research on players likely to fall to them. Model use is mixed to control cost
-(see Decisions). **None of that research is built yet, and nothing here calls a model.**
+(see Decisions). The run that does the research is planned, priced and capped in
+`research/` (next section); **no model has been called yet, and nothing here calls one.**
 
 What is built is the arithmetic the research feeds, so that the agents have a fixed
 record to write and the recommender a fixed number to read:
@@ -627,8 +628,100 @@ Choices made where the design did not say (all are settings or one-line changes)
   upside factors and the check thresholds are the design's first guesses. They are to
   be tuned by backtesting on past seasons, which needs past projections and results.
 
-Still to build: the research jobs that write findings, with a hard cost cap per run.
-The **baseline projection** has a first source, below.
+The research jobs that write findings are the next section. The **baseline
+projection** has a first source, further below.
+
+### Research runs (plan, cost cap, cache and runner Built; no model called yet): `backend/src/ontheclock/research`
+
+A research run fills the cache of findings that player value reads. It costs real
+money, so the part that decides what is called, what it may cost and what is kept is
+built and tested first, with **no model behind it**. A run is handed a `ModelClient`;
+the tests hand it a scripted one. The client that talks to a real model, and the
+prompts, are the next piece, and nothing is spent until the owner says so.
+
+* **Three tiers** (the design's): one *gathering* call per player (the cheapest model,
+  with web search) writes a source pack; *judges* read the pack and return one finding
+  each (the mid model for usage, injury, efficiency and upside; the cheapest for age
+  and off-field); the team outlook is judged **once per team** from its players'
+  packs and filed under each of them; a judge who is unsure (confidence under 0.5) about
+  usage or injury is asked again of the strongest model (*escalation*), and the first
+  answer stays if that fails.
+* **Prices** (`costs.py`). List prices per model and per web search, with the date
+  they were read and the page they came from (`LIST_PRICES`, read 2026-12-11). The
+  cheapest model's higher rate for prompts over 100K tokens is in the table. Money is
+  `Decimal`, never a float.
+* **The plan** (`plan.py`). `build_plan` lists every call a run would make, best
+  player first, and skips what the cache already has. `estimate` prices it twice:
+  the **expected** cost (token counts per call are the design's guesses, held as
+  settings) and the **ceiling** (every call uses all it may and is retried, every
+  possible escalation happens).
+* **The hard cap** (`Ledger` in `costs.py`, used by `run.py`). Every call has limits
+  (input tokens, output tokens, searches). Before a call is sent, the most it could
+  cost under those limits is *reserved*; if that does not fit under the cap with what
+  is already spent and reserved, the call is not made. When the reply comes back the
+  reservation is swapped for what the call really cost. So spending cannot pass the
+  cap as long as calls keep to their limits, and the limits are the client's to
+  enforce (output and search limits are request parameters; the prompt is counted
+  before it is sent). A call that fails without saying what it used, times out or is
+  cancelled is charged its whole reservation, because it may have been billed. A
+  reply that reports more than its limits is paid and **stops the run**.
+* A call that does not fit while other calls are still out waits for them to come
+  back (they hold more than they will cost) and tries again; the run stops for budget
+  only when a call does not fit with nothing else out. A run refuses to start when
+  its expected cost is over the cap, unless told a partial run is wanted.
+* **Replies are checked, not trusted** (`client.py`). A judge must return one JSON
+  object with known keys. Who and what the finding is about come from the step, never
+  from the reply. Effects its criterion may not move are removed and counted (an
+  injury acts through games, not through a second cut to points). Evidence must be
+  links that are in the source pack; others are removed and counted, and a finding
+  that moves a number with no evidence left is refused. A reply that cannot be used
+  is asked for once more (a setting), then the step is failed; five failed steps stop
+  the run.
+* **The cache** (`store.py`). Files under one folder:
+  `<season>/packs/<player>.json`, `<season>/findings/<player or team_XX>/<criterion>.json`
+  and `runs/<run id>.json`. Ids are checked against strict patterns before they
+  become part of a path. Writes are atomic. A file that cannot be read, is too large
+  or is filed under the wrong name counts as missing. A finding remembers the digest
+  of the pack and the prompt version it was judged from, so a new pack or a new judge
+  prompt re-runs exactly the judges it affects and nothing else. Packs are regathered
+  after 7 days (a setting).
+* **A run can always be picked up.** Whatever stopped it (the cap, failures, an error,
+  being cancelled), what was stored stays, the report is written, and the next run
+  makes only the calls still missing.
+* **The report** (`RunReport`): why the run stopped, the cap, what was spent in total
+  and per model, how many calls had an unknown cost, and every step with its outcome,
+  calls, cost and note. It is the record to check a bill against.
+* **Who is researched** (`players.py`): the top players by average draft position from
+  a saved Sleeper projections payload, quarterbacks, running backs, receivers and
+  tight ends only (kickers and defenses are not researched).
+
+`ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
+prints the plan and its price and calls nothing. At the 2026-12-11 list prices and the
+design's token guesses, a full pass of 150 players on 32 teams is **about $43
+expected** (gathering $14.10, team outlooks $3.04, judges $21.53, escalations $4.68),
+with a ceiling of $543 if every call ran to its limits twice. The design's own figure
+was about $33; the difference is in the guesses, not in anything measured. **These are
+estimates until a paid pilot measures real token counts.** The gathering figure is the
+least certain: it assumes 100K input tokens per player, which sits right at the point
+where the cheapest model's price goes up five times. The batch discount (50%) is not
+used: batches answer within a day, and the tiers depend on each other.
+
+Choices made where the design did not say (all are settings):
+
+* Per-call limits: gathering 400K input / 16K output / 8 searches; a judge 40K / 6K;
+  a team judge 150K / 6K; an escalation 45K / 12K. Expected use: 100K / 8K / 8, 10K /
+  1.5K, 40K / 1.5K, 11K / 3K, and 15% of usage and injury judges escalated.
+* A usage total over the long-prompt threshold pays the higher rate on all of it (the
+  dearer reading of the price list).
+* Four calls at a time; a call is given up after 10 minutes.
+* A player without a team gets no team outlook. A team outlook is judged from
+  whichever of its players have packs, and judged again when that set changes.
+* A stored finding that was unsure and never escalated (the run stopped first) is
+  escalated by the next run without paying for the first judge again.
+
+Not built yet: the client for a real model and the prompts; a command that runs
+research; the consensus checks on a researched board; feeding findings to the advice
+service (it passes none today); deeper research between picks during a draft.
 
 ### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 
@@ -791,7 +884,7 @@ Both receive the camelCase JSON above over a websocket.
 
 ```
 backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, recommend/, api/, main.py, config.py, cli.py
+  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, research/, recommend/, api/, main.py, config.py, cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
