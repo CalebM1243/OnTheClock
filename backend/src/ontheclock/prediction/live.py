@@ -132,6 +132,10 @@ class AvailabilityReport(DomainModel):
     many players of a position is given no chance of taking another. Empty when the
     draft enforces none. A limit the draft itself has broken is not listed and not
     applied."""
+    odds_corrected: bool = False
+    """True if the odds went through the model's availability correction (fitted on
+    real drafts, see ``prediction/calibration.py``); False means they are the raw
+    share of simulated drafts."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
 
@@ -434,6 +438,9 @@ class LivePredictor:
         if following_pick_no is None:
             second = []  # no later turn to predict for
 
+        correction = (
+            self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
+        )
         if next_pick_no is None:
             p_next = np.ones(universe.size)
             p_following: Array | None = None
@@ -452,6 +459,13 @@ class LivePredictor:
                 raise RuntimeError("simulation returned no checkpoint")
             p_next = result.at_checkpoints[0]
             p_following = result.p_available if following_pick_no is not None else None
+            # A window with no picks in it is certain and stays so: the correction
+            # was fitted on windows in which somebody picks.
+            if correction is not None:
+                if first:
+                    p_next = correction.apply(p_next)
+                if p_following is not None and (first or second):
+                    p_following = correction.apply(p_following)
 
         expected = universe.expected_pick(spec.teams)
         players = tuple(
@@ -482,6 +496,7 @@ class LivePredictor:
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             unknown_players_drafted=live.unknown_players_drafted,
             position_limits=spec.position_limits,
+            odds_corrected=correction is not None and next_pick_no is not None,
             history=history,
         )
 

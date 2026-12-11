@@ -6,14 +6,19 @@ import numpy as np
 import pytest
 
 from ontheclock.domain.enums import Position
+from ontheclock.prediction.calibration import AvailabilityCalibration, fit_calibration
 from ontheclock.prediction.dataset import spec_for
 from ontheclock.prediction.evaluate import (
+    AHEAD_LABELS,
     BOOTSTRAP_SAMPLES,
     CALIBRATION_BINS,
+    FINE_BINS,
+    OVERDUE_LABELS,
     DraftTotals,
     EvalConfig,
     ModelScore,
     compare,
+    correction_effect,
     evaluate,
     format_report,
 )
@@ -390,3 +395,232 @@ def test_availability_only_scoring_skips_pick_scores_but_still_adapts() -> None:
     # Same random numbers, same per-manager updates: identical availability scores.
     assert quick["mixture"].brier == full["mixture"].brier
     assert quick["baseline"].brier == full["baseline"].brier
+
+
+# ------------------------------------------------------- the availability correction
+
+HALF = AvailabilityCalibration((0.0, 1.0), (0.5, 0.5))
+"""Says 50% whatever the simulation said."""
+SAME = AvailabilityCalibration((0.0, 1.0), (0.0, 1.0))
+
+
+def _with(correction: AvailabilityCalibration | None, strength: float = 1.5) -> LogitMixture:
+    model = _follower(strength)
+    model.availability_calibration = correction
+    return model
+
+
+def test_a_model_without_a_correction_has_no_corrected_scores(
+    scores: dict[str, ModelScore],
+) -> None:
+    for score in scores.values():
+        assert score.corrected_brier is None
+        assert score.corrected_calibration == ()
+        assert all(t.corrected_brier_sum == t.brier_sum for t in score.per_draft)
+        assert all(pc is None for _, pc, _, _ in score.by_picks_ahead.values())
+        assert correction_effect(score) is None
+        data = score.to_dict()
+        assert "corrected_brier" not in data
+        assert "corrected_calibration" not in data
+
+
+def test_narrow_bins_hold_the_same_points_as_the_ten_wide_ones(
+    scores: dict[str, ModelScore],
+) -> None:
+    for score in scores.values():
+        fine = score.calibration_fine
+        assert 1 <= len(fine) <= FINE_BINS
+        assert all(n > 0 for _, _, n in fine)
+        assert [x for x, _, _ in fine] == sorted(x for x, _, _ in fine)
+        assert sum(n for _, _, n in fine) == score.availability_points
+        for name in ("odds", "outcomes"):
+            i = 0 if name == "odds" else 1
+            wide = sum(row[i] * row[2] for row in score.calibration)
+            assert sum(row[i] * row[2] for row in fine) == pytest.approx(wide)
+        # A correction can be fitted straight from a score.
+        fitted = fit_calibration(fine, min_points=1, min_bin=20)
+        assert fitted is not None
+        assert fitted.points == score.availability_points
+
+
+def test_breakdowns_cover_every_point_once(scores: dict[str, ModelScore]) -> None:
+    for score in scores.values():
+        for buckets, labels in (
+            (score.by_picks_ahead, AHEAD_LABELS),
+            (score.by_overdue, OVERDUE_LABELS),
+        ):
+            assert set(buckets) <= set(labels)
+            assert list(buckets) == [label for label in labels if label in buckets]
+            assert sum(n for _, _, _, n in buckets.values()) == score.availability_points
+            total = sum(p * n for p, _, _, n in buckets.values())
+            assert total == pytest.approx(sum(p * n for p, _, n in score.calibration))
+            hits = sum(hit * n for _, _, hit, n in buckets.values())
+            assert hits == pytest.approx(sum(hit * n for _, hit, n in score.calibration))
+    # 8 teams: a window is at most 14 picks, and players get likelier to last the
+    # further they are from being due.
+    choice = scores["choice"]
+    assert "16+" not in choice.by_picks_ahead
+    assert len(choice.by_picks_ahead) >= 2
+    early, due = choice.by_overdue["not due yet"], choice.by_overdue["about due"]
+    assert early[2] > due[2]
+    assert early[0] > due[0]
+
+
+def test_the_breakdown_by_picks_ahead_follows_the_window_length() -> None:
+    """One 4-team, 3-round draft where team 0 plays the user: its windows are 6 picks
+    (after pick 1) and 0 picks (picks 8 and 9 are back to back, not scored)."""
+    universe = make_universe(30)
+    draft = make_draft([(f"p{i:03d}", POSITION_CYCLE[i % 6]) for i in range(12)], teams=4, rounds=3)
+    score = evaluate({"m": _with(SAME)}, [(draft, universe, spec_for(draft))], EvalConfig(50))["m"]
+    lengths = {"1-3": 0, "4-8": 0, "9-15": 0, "16+": 0}
+    for label, (_, _, _, n) in score.by_picks_ahead.items():
+        lengths[label] = n
+    assert sum(lengths.values()) == score.availability_points > 0
+    assert lengths["9-15"] == lengths["16+"] == 0  # no window in a 4-team draft is that long
+
+
+def test_a_correction_is_scored_beside_the_odds_as_simulated() -> None:
+    drafts = small_prepared()[:4]
+    config = EvalConfig(sim_runs=80, seed=2)
+    plain = evaluate({"m": _with(None)}, drafts, config)["m"]
+    halved = evaluate({"m": _with(HALF)}, drafts, config)["m"]
+    # Everything about the odds as simulated is untouched by having a correction.
+    assert (halved.brier, halved.calibration, halved.calibration_fine) == (
+        plain.brier,
+        plain.calibration,
+        plain.calibration_fine,
+    )
+    assert halved.log_loss == plain.log_loss
+    # Saying 50% for everything scores exactly a quarter.
+    assert halved.corrected_brier == pytest.approx(0.25)
+    assert sum(t.corrected_brier_sum for t in halved.per_draft) == pytest.approx(
+        0.25 * halved.availability_points
+    )
+    assert [t.brier_sum for t in halved.per_draft] == [t.brier_sum for t in plain.per_draft]
+    bins = halved.corrected_calibration
+    assert len(bins) == CALIBRATION_BINS
+    assert [n for _, _, n in bins].count(0) == CALIBRATION_BINS - 1
+    said, real, n = bins[5]
+    assert said == pytest.approx(0.5)
+    assert n == halved.availability_points
+    assert real == pytest.approx(
+        sum(hit * count for _, hit, count in plain.calibration) / plain.availability_points
+    )
+    for buckets in (halved.by_picks_ahead, halved.by_overdue):
+        assert all(pc == pytest.approx(0.5) for _, pc, _, _ in buckets.values())
+    data = halved.to_dict()
+    assert data["corrected_brier"] == pytest.approx(0.25)
+    assert len(data["corrected_calibration"]) == CALIBRATION_BINS
+    assert set(data["by_picks_ahead"]) == set(halved.by_picks_ahead)
+    assert sum(row[2] for row in data["calibration_fine"]) == halved.availability_points
+
+
+def test_a_correction_that_changes_nothing_scores_the_same() -> None:
+    drafts = small_prepared()[:3]
+    score = evaluate({"m": _with(SAME)}, drafts, EvalConfig(sim_runs=80, seed=2))["m"]
+    assert score.corrected_brier == pytest.approx(score.brier)
+    assert score.corrected_calibration == score.calibration
+    effect = correction_effect(score)
+    assert effect is not None
+    assert effect["brier_delta"] == pytest.approx(0.0, abs=1e-12)
+    assert not effect["helps"]
+
+
+def test_a_correction_fitted_on_other_drafts_helps_a_model_that_is_too_sure() -> None:
+    """A model far surer than these made-up managers deserve: its low odds come true
+    more often than it says. The correction is fitted on some drafts and judged on
+    others. This checks the machinery; it says nothing about real drafts."""
+    prepared = small_prepared(count=60)
+    fit_on, judge_on = prepared[:15], prepared[15:]
+    config = EvalConfig(sim_runs=100, seed=5)
+    too_sure = _with(None, strength=12.0)
+    before = evaluate({"m": too_sure}, fit_on, config)["m"]
+    too_sure.availability_calibration = fit_calibration(
+        before.calibration_fine, drafts=len(fit_on), min_points=1000, min_bin=100
+    )
+    assert too_sure.availability_calibration is not None
+    after = evaluate({"m": too_sure}, judge_on, config)["m"]
+    assert after.corrected_brier is not None
+    assert after.corrected_brier < after.brier - 0.01
+    effect = correction_effect(after, seed=1)
+    assert effect is not None
+    assert effect["helps"]
+    lo, hi = effect["brier_delta_ci95"]
+    assert lo <= effect["brier_delta"] <= hi < 0
+    assert (effect["brier"], effect["corrected_brier"]) == (after.brier, after.corrected_brier)
+    # Where it said "almost never", the corrected odds are nearer to what happened.
+    said, real, n = after.calibration[0]
+    said_c, real_c, n_c = next(row for row in after.corrected_calibration if row[2])
+    assert n > 100
+    assert n_c > 100
+    assert abs(said_c - real_c) < abs(said - real)
+    report = format_report({"m": after}, [], [effect])
+    assert "availability correction HELPS m (brier " in report
+    assert "availability m corrected, said -> real: " in report
+    assert "availability m by picks ahead: " in report
+    assert "availability m by how overdue: " in report
+    assert ", corrected 0." in report
+
+
+def _corrected(per_draft: list[tuple[float, float, int]]) -> ModelScore:
+    """A score from (Brier sum, corrected Brier sum, points) per draft."""
+    totals = tuple(DraftTotals(1.0, 1, raw, n, fixed) for raw, fixed, n in per_draft)
+    points = sum(t.brier_n for t in totals)
+    return ModelScore(
+        name="m",
+        picks=len(totals),
+        log_loss=1.0,
+        top1=0.0,
+        top5=0.0,
+        availability_points=points,
+        brier=sum(t.brier_sum for t in totals) / points if points else math.nan,
+        calibration=(),
+        run_tests={},
+        per_draft=totals,
+        corrected_brier=(
+            sum(t.corrected_brier_sum for t in totals) / points if points else math.nan
+        ),
+    )
+
+
+def test_a_correction_helps_only_if_resampling_the_drafts_cannot_undo_it() -> None:
+    rng = np.random.default_rng(0)
+    steady = _corrected([(12.0, 12.0 - gain, 100) for gain in rng.uniform(0.5, 1.5, 40)])
+    effect = correction_effect(steady)
+    assert effect is not None
+    assert effect["helps"]
+    assert effect["brier_delta"] == pytest.approx(steady.corrected_brier - steady.brier)  # type: ignore[operator]
+    # Better on average, but only thanks to a few drafts: not reliable.
+    lucky = _corrected([(12.0, 12.4, 100)] * 36 + [(12.0, 6.0, 100)] * 4)
+    effect = correction_effect(lucky)
+    assert effect is not None
+    assert effect["brier_delta"] < 0
+    assert effect["brier_delta_ci95"][1] > 0
+    assert not effect["helps"]
+    worse = correction_effect(_corrected([(12.0, 13.0, 100)] * 10))
+    assert worse is not None
+    assert not worse["helps"]
+    report = format_report({}, [], [worse])
+    assert "availability correction does NOT reliably help m" in report
+
+
+def test_with_one_draft_the_plain_difference_decides_and_no_points_means_no_verdict() -> None:
+    one = correction_effect(_corrected([(12.0, 11.0, 100)]))
+    assert one is not None
+    assert all(math.isnan(v) for v in one["brier_delta_ci95"])
+    assert one["helps"]
+    assert correction_effect(_corrected([(0.0, 0.0, 0)])) is None
+    assert correction_effect(_corrected([])) is None
+
+
+def test_the_report_lists_availability_for_every_scored_model(
+    scores: dict[str, ModelScore],
+) -> None:
+    report = format_report(scores, [])
+    for name in scores:
+        assert f"availability {name}, said -> real: " in report
+        assert f"availability {name} by picks ahead: " in report
+        assert f"availability {name} corrected" not in report
+    assert "availability correction" not in report
+    unscored = _score("quiet", [(100.0, 50, 0.0, 0)])
+    assert "availability quiet" not in format_report({"quiet": unscored}, [])

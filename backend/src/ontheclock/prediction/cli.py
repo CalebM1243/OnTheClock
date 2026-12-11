@@ -65,6 +65,13 @@ def _ks(text: str) -> tuple[int, ...]:
     return ks
 
 
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return value
+
+
 def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, help="directory for models, ADP and the report")
     parser.add_argument("--archetypes", type=_ks, default=(3, 5, 7), help="Ks to try, e.g. 3,5,7")
@@ -73,6 +80,12 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-eval-drafts", type=_positive, default=300)
     parser.add_argument("--sim-runs", type=_positive, default=1000)
     parser.add_argument("--em-rounds", type=_positive, default=25)
+    parser.add_argument(
+        "--calibration-drafts",
+        type=_count,
+        default=150,
+        help="training drafts set aside to correct the availability odds (0: no correction)",
+    )
     parser.add_argument("--no-autopick", action="store_true")
     parser.add_argument("--seed", type=int, default=0)
 
@@ -152,6 +165,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         max_eval_drafts=args.max_eval_drafts,
         archetype_ks=args.archetypes,
         em_max_iter=args.em_rounds,
+        calibration_drafts=args.calibration_drafts,
         autopick=not args.no_autopick,
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,

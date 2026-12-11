@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import N_FEATURES, RANK_NAMES, Weights
 from ontheclock.prediction.models import (
     MAX_SURPRISE,
@@ -246,3 +247,46 @@ def test_baseline_round_trips_through_a_file(tmp_path: Path) -> None:
     assert AdpNoiseModel.from_dict({"kind": "adp_noise", "scale": 2}).sim_scale is None
     with pytest.raises(ValueError, match="not an ADP-noise"):
         AdpNoiseModel.from_dict({"kind": "other"})
+
+
+def test_a_mixture_keeps_its_availability_correction_through_a_file(tmp_path: Path) -> None:
+    correction = AvailabilityCalibration((0.02, 0.5, 1.0), (0.08, 0.53, 1.0), points=9000, drafts=7)
+    model = LogitMixture.single(_weights(0), name="choice")
+    assert model.availability_calibration is None
+    assert model.to_dict()["availability_calibration"] is None
+    model.availability_calibration = correction
+    path = tmp_path / "choice.json"
+    save_model(model, path)
+    loaded = load_model(path)
+    assert isinstance(loaded, LogitMixture)
+    assert loaded.availability_calibration == correction
+
+
+def test_a_model_file_from_before_corrections_loads_without_one(tmp_path: Path) -> None:
+    data = LogitMixture.single(_weights(0)).to_dict()
+    del data["availability_calibration"]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(data))
+    loaded = load_model(path)
+    assert isinstance(loaded, LogitMixture)
+    assert loaded.availability_calibration is None
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        "yes",
+        [0.0, 1.0],
+        {"simulated": [0.0, 1.0]},
+        {"simulated": [0.0, 1.0], "observed": [0.9, 0.1]},
+        {"simulated": [0.0, 1.0], "observed": [0.0, 7.0]},
+    ],
+)
+def test_a_model_file_with_a_damaged_correction_is_refused(tmp_path: Path, damaged: object) -> None:
+    """Loading it as "no correction" would quietly serve other odds than were tested."""
+    data = LogitMixture.single(_weights(0)).to_dict()
+    data["availability_calibration"] = damaged
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=r"calibration|knots"):
+        load_model(path)

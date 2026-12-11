@@ -380,6 +380,40 @@ player.
 user's next turn, thousands of runs at once as NumPy arrays (`state.py`). Each opponent's
 style is drawn once per run from their current probabilities and kept for the run.
 
+**The availability correction** (`calibration.py`). On the first clean run over real
+drafts (54,735 held-out picks of 2026) the simulated odds were right at the top and too
+low at the bottom: players it gave a 4% chance of lasting to the user's next pick lasted
+10% of the time, 15% was really 20%, 25% was 30%, and from 55% up the odds matched.
+Some of that is built into simulating picks one by one. A room sometimes does not want
+a player (news the ADP has not caught up with, an injury) and he lasts far longer than
+the average room would let him; the pick models learn the average chance he is taken,
+and average chances compounded over a dozen picks understate how often someone
+survives them all. The correction does not model the cause. It is a lookup from
+simulated odds to how often the player really was still there:
+
+* It is fitted on training-side drafts that are **set aside before any model is
+  fitted** (150 by default, at most a fifth of the training drafts,
+  `--calibration-drafts`), so it is tested on the held-out season like everything else.
+* It is monotone (weighted isotonic regression over narrow bins of the simulated odds),
+  so it never reorders players; it changes how sure the odds are, not who is likelier.
+* Simulated odds of 0 become "as rare as the rarest measured", and an exact 1.0 stays
+  1.0. A window in which nobody picks is not simulated and not corrected.
+* It is stored inside the model file (`availability_calibration`) and applied by
+  `LivePredictor`, so the odds a user sees are the ones that were tested. The report
+  says so (`oddsCorrected`). A model file with a damaged correction is refused, not
+  loaded without it. Model files from before have none and keep working.
+* With too few points (under 2,000 scored player-windows) none is fitted.
+
+The training report shows the odds both ways on the held-out drafts, and says the
+correction **HELPS** only if the Brier score improves by more than resampling the
+drafts can explain. Models are still compared with each other as simulated. The report
+also breaks availability down by how many picks ahead the window looks and by how far
+past his usual slot the player already was, raw and corrected, because one lookup for
+all cases may not be enough: if long-overdue players are still off after correction,
+the next step is to model that directly. **Whether the correction helps on real
+drafts is not known yet**: it needs a training run on the real corpus. On synthetic
+drafts, whose managers behave exactly like the model family, it has nothing to fix.
+
 **Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.
 `dataset.py` keeps the roles apart: half the drafts (by id hash) only produce ADP; the
@@ -467,7 +501,8 @@ Limits on defensive positions are not applied (those drafts are not predicted).
 
 **Evaluation** (`evaluate.py`, `pipeline.py`) replays held-out drafts pick by pick:
 log-loss of the real pick, top-1/top-5, the Brier score and calibration of the
-availability probabilities, and checks after position streaks of 2 to 5+. The build
+availability probabilities (as simulated and corrected, see above), and checks after
+position streaks of 2 to 5+. The build
 order is enforced: baseline, choice model, archetypes, and a model only "beats" the one
 before if its log-loss gain survives a paired bootstrap over drafts and its availability
 score is not worse. `ontheclock predict train` runs all of it.

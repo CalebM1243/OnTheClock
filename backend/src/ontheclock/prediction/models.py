@@ -24,6 +24,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import log_ndtr
 
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
     FA,
     FEATURE_NAMES,
@@ -92,6 +93,10 @@ class LogitMixture:
     autopick: Weights | None = None
     name: str = "choice"
     meta: dict[str, Any] = field(default_factory=dict)
+    availability_calibration: AvailabilityCalibration | None = None
+    """The correction for this model's simulated availability odds, if one was fitted
+    (see :mod:`ontheclock.prediction.calibration`). It belongs to these weights: a
+    refitted model needs a refitted correction."""
 
     def __post_init__(self) -> None:
         if not self.components:
@@ -178,6 +183,11 @@ class LogitMixture:
             "components": [w.vector().tolist() for w in self.components],
             "autopick": None if self.autopick is None else self.autopick.vector().tolist(),
             "meta": self.meta,
+            "availability_calibration": (
+                None
+                if self.availability_calibration is None
+                else self.availability_calibration.to_dict()
+            ),
         }
 
     @classmethod
@@ -187,12 +197,16 @@ class LogitMixture:
         if tuple(data.get("feature_names", ())) != FEATURE_NAMES:
             raise ValueError("model was trained with a different feature set; retrain it")
         auto = data.get("autopick")
+        correction = data.get("availability_calibration")
         return cls(
             components=[Weights.from_vector(np.asarray(c)) for c in data["components"]],
             log_prior=np.asarray(data["log_prior"]),
             autopick=None if auto is None else Weights.from_vector(np.asarray(auto)),
             name=str(data.get("name", "model")),
             meta=dict(data.get("meta", {})),
+            availability_calibration=(
+                None if correction is None else AvailabilityCalibration.from_dict(correction)
+            ),
         )
 
 

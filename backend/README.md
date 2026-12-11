@@ -187,11 +187,20 @@ numbers that only look like predictions.
 3. Fits the ADP-plus-noise baseline, the choice model, then archetypes (trying
    `--archetypes 3,5,7` and keeping the K that does best on a validation slice of the
    training data).
-4. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
+4. Fits the availability correction for the choice and archetype models on training
+   drafts that were set aside before fitting (`--calibration-drafts`, default 150, at
+   most a fifth of the training drafts; 0 for none). Simulated odds ran too low at
+   the bottom on real drafts (a "4%" player was still there 10% of the time); the
+   correction is a monotone lookup from simulated odds to what really happened, saved
+   inside the model file and applied to live odds.
+5. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
    hit rates, the Brier score and calibration of "will this player still be available at
    my next pick", and the streak checks. A model is reported as **BEATS** the one before
    only if its log-loss is lower beyond what resampling the held-out drafts can explain
-   and its availability score is not worse.
+   and its availability score is not worse. Availability is shown as simulated and
+   corrected, with a line saying whether the correction **HELPS** (same rule: beyond
+   what resampling can explain), and broken down by how many picks ahead the window
+   looks and by how overdue the player already was.
 
 `--out` gets `baseline.json`, `choice.json`, `archetypes.json`, `adp.json`,
 `report.json` and `report.txt`. Expect minutes to an hour depending on
@@ -381,7 +390,9 @@ The answer is the same report `sleeper predict --json` prints: for every player 
 board the chance they are still there at that team's next pick and the one after, the
 likeliest picks of the team on the clock, how each opponent has been drafting, and the
 position limits every team was held to (`positionLimits`, empty when the draft enforces
-none).
+none). `oddsCorrected` is true when the odds went through the model's availability
+correction (models trained before it existed have none, and their odds are the raw
+share of simulated drafts).
 
 * `slot` is the team's column on the board. `top` limits the players returned (150 by
   default, best ADP first).

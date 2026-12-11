@@ -20,6 +20,7 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import RosterRequirements, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, spec_for
 from ontheclock.prediction.live import (
@@ -760,3 +761,103 @@ def test_a_league_of_a_size_the_models_were_not_fitted_on_is_refused() -> None:
     with pytest.raises(PredictionUnavailableError, match=r"with 8 teams .* fitted on 10 to 12"):
         check_predictable(context_for(teams=8, rounds=2), team_range=(10, 12))
     assert LivePredictor(follower(8.0), make_table()).team_range == (8, 16)
+
+
+# ------------------------------------------------------- the availability correction
+
+BENT = AvailabilityCalibration((0.0, 0.5, 1.0), (0.1, 0.7, 0.9))
+"""Hand-made, and on purpose not what a fit gives: it would turn a certain 1.0 into
+0.9, so a test can see where it was applied."""
+
+
+def corrected_model(strength: float = 1.0) -> LogitMixture:
+    model = follower(strength)
+    model.availability_calibration = BENT
+    return model
+
+
+def test_live_odds_go_through_the_models_correction() -> None:
+    context = context_for()
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    raw = predictor(follower(1.0)).predict(engine, "m2", rng=rng())
+    fixed = predictor(corrected_model()).predict(engine, "m2", rng=rng())
+    assert not raw.odds_corrected
+    assert fixed.odds_corrected
+    assert [p.player_id for p in fixed.players] == [p.player_id for p in raw.players]
+    p_next = np.array([p.p_next for p in raw.players])
+    p_following = np.array([p.p_following for p in raw.players], dtype=float)
+    assert 0.05 < p_next.min() < 0.9  # the soft follower leaves real doubt
+    assert [p.p_next for p in fixed.players] == pytest.approx(BENT.apply(p_next))
+    assert [p.p_following for p in fixed.players] == pytest.approx(BENT.apply(p_following))
+    # A monotone correction never reorders players.
+    order = np.argsort(p_next, kind="stable")
+    assert np.all(np.diff(np.array([p.p_next for p in fixed.players])[order]) >= 0)
+    assert fixed.model_dump(by_alias=True)["oddsCorrected"] is True
+
+
+def test_a_window_with_no_picks_in_it_stays_certain() -> None:
+    """m4 picks at 4 and 5 (the snake turn): nothing is simulated before either, so
+    there is nothing to correct."""
+    context = context_for()
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    report = predictor(corrected_model()).predict(engine, "m4", rng=rng())
+    assert (report.picks_before_next, report.picks_before_following) == (0, 0)
+    assert all(p.p_next == 1.0 and p.p_following == 1.0 for p in report.players)
+
+
+def test_on_the_clock_only_the_following_pick_is_corrected() -> None:
+    """m1 is on the clock at pick 5 (after a full round of 4, snake: m4 m4 ... no:
+    picks 1-4 are m1..m4, 5-8 are m4..m1). m3 is on the clock at pick 6 and picks
+    again at 11: now is certain, the following pick is corrected."""
+    context = context_for()
+    engine = engine_with(context, ["p000", "p001", "p002", "p003", "p004"])
+    raw = predictor(follower(1.0)).predict(engine, "m3", rng=rng())
+    fixed = predictor(corrected_model()).predict(engine, "m3", rng=rng())
+    assert fixed.on_the_clock
+    assert (fixed.next_pick_no, fixed.following_pick_no) == (6, 11)
+    assert all(p.p_next == 1.0 for p in fixed.players)
+    following = np.array([p.p_following for p in raw.players], dtype=float)
+    assert [p.p_following for p in fixed.players] == pytest.approx(BENT.apply(following))
+    assert fixed.odds_corrected
+
+
+def test_back_to_back_picks_share_one_corrected_window() -> None:
+    """m4 waits for picks 4 and 5: the same three picks come before both."""
+    context = context_for()
+    engine = engine_with(context, ["p000"])
+    raw = predictor(follower(1.0)).predict(engine, "m4", rng=rng())
+    fixed = predictor(corrected_model()).predict(engine, "m4", rng=rng())
+    assert (fixed.picks_before_next, fixed.picks_before_following) == (2, 2)
+    for before, after in zip(raw.players, fixed.players, strict=True):
+        assert after.p_next == pytest.approx(float(BENT.apply(np.array([before.p_next]))[0]))
+        assert after.p_following == after.p_next
+
+
+def test_a_finished_draft_and_a_model_without_a_correction_are_not_marked_corrected() -> None:
+    context = context_for(rounds=2)
+    done = engine_with(context, [f"p{i:03d}" for i in range(8)])
+    finished = predictor(corrected_model()).predict(done, "m1", rng=rng())
+    assert not finished.odds_corrected
+    assert all(p.p_next == 1.0 for p in finished.players)
+    engine = engine_with(context_for(), ["p000"])
+    assert not predictor(AdpNoiseModel()).predict(engine, "m2", rng=rng()).odds_corrected
+    assert predictor(follower(8.0)).predict(engine, "m2", rng=rng()).odds_corrected is False
+
+
+def test_the_last_turn_is_corrected_and_has_no_following_pick() -> None:
+    context = context_for(rounds=2)
+    engine = engine_with(context, [f"p{i:03d}" for i in range(6)])
+    report = predictor(corrected_model()).predict(engine, "m1", rng=rng())
+    assert (report.next_pick_no, report.following_pick_no) == (8, None)
+    assert report.odds_corrected
+    assert all(p.p_following is None for p in report.players)
+    assert all(0.1 <= p.p_next <= 0.9 for p in report.players)
+
+
+def test_load_predictor_brings_the_correction_with_the_model(tmp_path: Path) -> None:
+    table = make_table()
+    (tmp_path / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
+    save_model(corrected_model(), tmp_path / "archetypes.json")
+    loaded = load_predictor(tmp_path, context_for(teams=8), runs=200)
+    assert isinstance(loaded.model, LogitMixture)
+    assert loaded.model.availability_calibration == BENT

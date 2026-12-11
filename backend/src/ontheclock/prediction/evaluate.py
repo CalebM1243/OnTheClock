@@ -9,6 +9,10 @@ For every model, on every held-out draft, replayed pick by pick with the true hi
   user". After each of its picks, the model simulates the picks until its next one, and
   ``P(available)`` for the top ``availability_top`` players by ADP is compared with what
   really happened. This scores the number the product shows.
+  A model that carries an availability correction (see
+  :mod:`ontheclock.prediction.calibration`) is scored twice on the same simulations:
+  as simulated, and corrected. Both are also broken down by how many picks ahead the
+  window looks and by how overdue the player already was, to show where odds go wrong.
 * **Run tests**: after a team took 2, 3, 4 or 5+ players of one position in a row, the
   predicted chance it takes that position again, against how often it really did.
 
@@ -30,6 +34,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.simulate import simulate_availability
@@ -40,6 +45,15 @@ from ontheclock.prediction.universe import Universe
 Array = NDArray[np.float64]
 
 CALIBRATION_BINS = 10
+FINE_BINS = 50
+"""Narrow bins of simulated odds, kept so a correction can be fitted from a score."""
+AHEAD_EDGES = (4, 9, 16)
+AHEAD_LABELS = ("1-3", "4-8", "9-15", "16+")
+"""Breakdown by how many picks the window simulates."""
+OVERDUE_EDGES = (-6.0, 6.0, 18.0)
+OVERDUE_LABELS = ("not due yet", "about due", "6-18 past", "18+ past")
+"""Breakdown by (first simulated pick) - (the player's expected pick): how far past
+his usual slot the player already was when the window opened."""
 RUN_LENGTHS = (2, 3, 4, 5)
 BOOTSTRAP_SAMPLES = 2000
 
@@ -52,6 +66,9 @@ class DraftTotals:
     picks: int
     brier_sum: float
     brier_n: int
+    corrected_brier_sum: float = 0.0
+    """The same points scored after the model's availability correction (equal to
+    ``brier_sum`` for a model without one)."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +94,13 @@ class _Acc:
     calib_p: Array = field(default_factory=lambda: np.zeros(CALIBRATION_BINS))
     calib_hit: Array = field(default_factory=lambda: np.zeros(CALIBRATION_BINS))
     calib_n: Array = field(default_factory=lambda: np.zeros(CALIBRATION_BINS))
+    fine: Array = field(default_factory=lambda: np.zeros((FINE_BINS, 3)))
+    """Per narrow bin of simulated odds: sum of odds, sum of outcomes, count."""
+    corrected_brier_sum: float = 0.0
+    corrected_calib: Array = field(default_factory=lambda: np.zeros((CALIBRATION_BINS, 3)))
+    ahead: Array = field(default_factory=lambda: np.zeros((len(AHEAD_LABELS), 4)))
+    overdue: Array = field(default_factory=lambda: np.zeros((len(OVERDUE_LABELS), 4)))
+    """Per bucket: sum of simulated odds, sum of corrected odds, sum of outcomes, count."""
     run_p: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_hit: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_n: dict[int, int] = field(default_factory=lambda: defaultdict(int))
@@ -98,9 +122,21 @@ class ModelScore:
     """Run length -> (mean predicted P(same position again), observed rate, count)."""
     per_draft: tuple[DraftTotals, ...] = ()
     """Sums per held-out draft, in evaluation order."""
+    calibration_fine: tuple[tuple[float, float, int], ...] = ()
+    """Like ``calibration`` in :data:`FINE_BINS` narrow bins, empty bins left out.
+    Always of the odds as simulated: this is what a correction is fitted from."""
+    corrected_brier: float | None = None
+    """Brier score after the model's availability correction; ``None`` for a model
+    without one."""
+    corrected_calibration: tuple[tuple[float, float, int], ...] = ()
+    """``calibration`` of the corrected odds (binned by the corrected odds)."""
+    by_picks_ahead: dict[str, tuple[float, float | None, float, int]] = field(default_factory=dict)
+    by_overdue: dict[str, tuple[float, float | None, float, int]] = field(default_factory=dict)
+    """Bucket -> (mean simulated odds, mean corrected odds or ``None``, observed rate,
+    count). See :data:`AHEAD_LABELS` and :data:`OVERDUE_LABELS`."""
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "name": self.name,
             "picks": self.picks,
             "log_loss": self.log_loss,
@@ -109,8 +145,15 @@ class ModelScore:
             "availability_points": self.availability_points,
             "brier": self.brier,
             "calibration": [list(b) for b in self.calibration],
+            "calibration_fine": [list(b) for b in self.calibration_fine],
+            "by_picks_ahead": {k: list(v) for k, v in self.by_picks_ahead.items()},
+            "by_overdue": {k: list(v) for k, v in self.by_overdue.items()},
             "run_tests": {str(k): list(v) for k, v in self.run_tests.items()},
         }
+        if self.corrected_brier is not None:
+            out["corrected_brier"] = self.corrected_brier
+            out["corrected_calibration"] = [list(b) for b in self.corrected_calibration]
+        return out
 
 
 @dataclass(frozen=True)
@@ -124,15 +167,28 @@ class EvalConfig:
     availability. Models that adapt per manager still follow every pick."""
 
 
-def _finalize(name: str, a: _Acc) -> ModelScore:
-    calib = tuple(
-        (
-            float(a.calib_p[i] / a.calib_n[i]) if a.calib_n[i] else 0.0,
-            float(a.calib_hit[i] / a.calib_n[i]) if a.calib_n[i] else 0.0,
-            int(a.calib_n[i]),
-        )
-        for i in range(CALIBRATION_BINS)
+def _bins(sums: Array, *, keep_empty: bool) -> tuple[tuple[float, float, int], ...]:
+    """(mean odds, observed rate, count) per row of (sum of odds, sum of outcomes,
+    count)."""
+    return tuple(
+        (float(p / n) if n else 0.0, float(hit / n) if n else 0.0, int(n))
+        for p, hit, n in sums
+        if n or keep_empty
     )
+
+
+def _buckets(
+    sums: Array, labels: Sequence[str], corrected: bool
+) -> dict[str, tuple[float, float | None, float, int]]:
+    return {
+        label: (float(p / n), float(pc / n) if corrected else None, float(hit / n), int(n))
+        for label, (p, pc, hit, n) in zip(labels, sums, strict=True)
+        if n
+    }
+
+
+def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
+    calib = _bins(np.stack([a.calib_p, a.calib_hit, a.calib_n], axis=1), keep_empty=True)
     runs = {
         length: (
             a.run_p[length] / a.run_n[length],
@@ -153,7 +209,20 @@ def _finalize(name: str, a: _Acc) -> ModelScore:
         calibration=calib,
         run_tests=runs,
         per_draft=tuple(a.per_draft),
+        calibration_fine=_bins(a.fine, keep_empty=False),
+        corrected_brier=(
+            (a.corrected_brier_sum / a.brier_n if a.brier_n else float("nan"))
+            if corrected
+            else None
+        ),
+        corrected_calibration=_bins(a.corrected_calib, keep_empty=True) if corrected else (),
+        by_picks_ahead=_buckets(a.ahead, AHEAD_LABELS, corrected),
+        by_overdue=_buckets(a.overdue, OVERDUE_LABELS, corrected),
     )
+
+
+def _correction(model: PickModel) -> AvailabilityCalibration | None:
+    return model.availability_calibration if isinstance(model, LogitMixture) else None
 
 
 def evaluate(
@@ -170,17 +239,25 @@ def evaluate(
         # model's simulations.
         rng = _Rng(config.seed, draft.draft_hash)
         before = {
-            name: (acc.nll, acc.picks, acc.brier_sum, acc.brier_n) for name, acc in accs.items()
+            name: (acc.nll, acc.picks, acc.brier_sum, acc.brier_n, acc.corrected_brier_sum)
+            for name, acc in accs.items()
         }
         _evaluate_draft(models, accs, draft, universe, spec, config, rng)
         for name, acc in accs.items():
             b = before[name]
             acc.per_draft.append(
                 DraftTotals(
-                    acc.nll - b[0], acc.picks - b[1], acc.brier_sum - b[2], acc.brier_n - b[3]
+                    acc.nll - b[0],
+                    acc.picks - b[1],
+                    acc.brier_sum - b[2],
+                    acc.brier_n - b[3],
+                    acc.corrected_brier_sum - b[4],
                 )
             )
-    return {name: _finalize(name, acc) for name, acc in accs.items()}
+    return {
+        name: _finalize(name, acc, _correction(models[name]) is not None)
+        for name, acc in accs.items()
+    }
 
 
 def _evaluate_draft(
@@ -262,6 +339,10 @@ def _evaluate_draft(
             continue
         outcome = np.array([taken_at.get(int(j), 10**9) >= nxt for j in avail], dtype=float)
         windows += 1
+        ahead_bucket = int(np.searchsorted(AHEAD_EDGES, len(upcoming), side="right"))
+        # How far past his usual slot each player already is when the window opens.
+        late = (pick_no + 1) - universe.expected_pick(spec.teams)[avail]
+        overdue_bucket = np.searchsorted(OVERDUE_EDGES, late, side="right")
         for name, model in models.items():
             result = simulate_availability(
                 model,
@@ -280,6 +361,16 @@ def _evaluate_draft(
             np.add.at(acc.calib_p, bins, p)
             np.add.at(acc.calib_hit, bins, outcome)
             np.add.at(acc.calib_n, bins, 1)
+            fine = np.minimum((p * FINE_BINS).astype(int), FINE_BINS - 1)
+            np.add.at(acc.fine, fine, np.stack([p, outcome, np.ones_like(p)], axis=1))
+            correction = _correction(model)
+            pc = p if correction is None else correction.apply(p)
+            acc.corrected_brier_sum += float(np.sum((pc - outcome) ** 2))
+            rows = np.stack([p, pc, outcome, np.ones_like(p)], axis=1)
+            acc.ahead[ahead_bucket] += rows.sum(axis=0)
+            np.add.at(acc.overdue, overdue_bucket, rows)
+            bins_c = np.minimum((pc * CALIBRATION_BINS).astype(int), CALIBRATION_BINS - 1)
+            np.add.at(acc.corrected_calib, bins_c, rows[:, 1:])
 
 
 def _current_run(state: BatchState, team: int) -> tuple[int, int] | None:
@@ -353,8 +444,45 @@ def compare(
     }
 
 
+def correction_effect(score: ModelScore, *, seed: int = 0) -> dict[str, Any] | None:
+    """What a model's availability correction did to its Brier score on these drafts:
+    corrected minus as simulated (negative is better), with a 95% interval from
+    resampling the drafts. ``helps`` only if the whole interval is below zero (with
+    fewer than two drafts: if the plain difference is). ``None`` for a model without a
+    correction or with no availability points."""
+    if score.corrected_brier is None or not score.availability_points:
+        return None
+    rows = score.per_draft
+    delta = np.asarray([r.corrected_brier_sum - r.brier_sum for r in rows], dtype=np.float64)
+    counts = np.asarray([r.brier_n for r in rows], dtype=np.float64)
+    lo, hi = bootstrap_interval(delta, counts, counts, seed)
+    change = score.corrected_brier - score.brier
+    return {
+        "model": score.name,
+        "brier": score.brier,
+        "corrected_brier": score.corrected_brier,
+        "brier_delta": change,
+        "brier_delta_ci95": [lo, hi],
+        "helps": bool(change < 0 and (math.isnan(hi) or hi < 0)),
+    }
+
+
+def _said_real(rows: Sequence[tuple[float, float, int]]) -> str:
+    return ", ".join(f"{p:.0%} -> {hit:.0%}" for p, hit, n in rows if n)
+
+
+def _bucket_line(buckets: Mapping[str, tuple[float, float | None, float, int]]) -> str:
+    parts = []
+    for label, (p, pc, hit, n) in buckets.items():
+        corrected = "" if pc is None else f", corrected {pc:.2f}"
+        parts.append(f"{label}: simulated {p:.2f}{corrected}, real {hit:.2f} (n={n})")
+    return "; ".join(parts)
+
+
 def format_report(
-    scores: Mapping[str, ModelScore], comparisons: Sequence[Mapping[str, Any]]
+    scores: Mapping[str, ModelScore],
+    comparisons: Sequence[Mapping[str, Any]],
+    corrections: Sequence[Mapping[str, Any]] = (),
 ) -> str:
     lines = [
         f"{'model':<22} {'picks':>7} {'log-loss':>9} {'top-1':>7} {'top-5':>7} {'brier':>8}",
@@ -380,7 +508,34 @@ def format_report(
                 for k, (p, h, n) in sorted(s.run_tests.items())
             )
             lines.append(f"run test {s.name}: {parts}")
+    for s in scores.values():
+        if not s.availability_points:
+            continue
+        lines.append(f"availability {s.name}, said -> real: {_said_real(s.calibration)}")
+        if s.corrected_brier is not None:
+            lines.append(
+                f"availability {s.name} corrected, said -> real: "
+                f"{_said_real(s.corrected_calibration)}"
+            )
+        lines.append(f"availability {s.name} by picks ahead: {_bucket_line(s.by_picks_ahead)}")
+        lines.append(f"availability {s.name} by how overdue: {_bucket_line(s.by_overdue)}")
+    for c in corrections:
+        verdict = "HELPS" if c["helps"] else "does NOT reliably help"
+        lines.append(
+            f"availability correction {verdict} {c['model']} "
+            f"(brier {c['brier']:.4f} -> {c['corrected_brier']:.4f}, change "
+            f"{c['brier_delta']:+.4f}, 95% interval {c['brier_delta_ci95'][0]:+.4f} to "
+            f"{c['brier_delta_ci95'][1]:+.4f})"
+        )
     return "\n".join(lines)
 
 
-__all__ = ["DraftTotals", "EvalConfig", "ModelScore", "compare", "evaluate", "format_report"]
+__all__ = [
+    "DraftTotals",
+    "EvalConfig",
+    "ModelScore",
+    "compare",
+    "correction_effect",
+    "evaluate",
+    "format_report",
+]

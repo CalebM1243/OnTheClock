@@ -14,6 +14,7 @@ from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.cli import SYNTHETIC_NOTICE
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
@@ -76,9 +77,13 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     assert info["max_rounds"] == 22
     assert (info["min_teams"], info["max_teams"]) == (8, 16)
     assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2)
-    assert info["train_drafts"] == sum(d.season == "2025" for d in model_half)
+    # One training-side draft in five (here: one draft) is set aside for the
+    # availability correction and never fitted on.
+    before_test = sum(d.season == "2025" for d in model_half)
+    assert info["calibration_drafts"] == before_test // 5 == 1
+    assert info["train_drafts"] == before_test - 1
     assert info["test_drafts"] == sum(d.season == "2026" for d in model_half)
-    assert info["train_drafts"] + info["test_drafts"] == len(model_half) < len(drafts)
+    assert before_test + info["test_drafts"] == len(model_half) < len(drafts)
     assert sum(info["adp_tables"][s] for s in ("2025", "2026")) == len(drafts) - len(model_half)
     assert info["archetype_k"] == 2
     baseline = result.models["baseline"]
@@ -152,7 +157,8 @@ def test_one_season_is_split_by_draft_hash() -> None:
     assert result.info["train_drafts"] > 0
     assert result.info["test_drafts"] > 0
     model_half = sum(not is_adp_draft(d, 0.5) for d in drafts)
-    assert result.info["train_drafts"] + result.info["test_drafts"] == model_half
+    used = sum(result.info[key] for key in ("train_drafts", "calibration_drafts", "test_drafts"))
+    assert used == model_half
 
 
 def test_sample_sizes_are_capped() -> None:
@@ -575,8 +581,9 @@ def test_history_command_keeps_the_training_split_when_the_corpus_grows(
 
 def test_demo_command_is_labelled_synthetic(capsys: pytest.CaptureFixture[str]) -> None:
     args = ["predict", "demo", "--drafts", "24", "--no-autopick", *FAST_FLAGS]
-    assert cli.main(args) == 0
+    assert cli.main([*args, "--calibration-drafts", "0"]) == 0
     out = capsys.readouterr().out
+    assert '"calibration_drafts": 0' in out
     assert out.startswith(SYNTHETIC_NOTICE)
     assert out.rstrip().endswith(SYNTHETIC_NOTICE)
     assert '"data": "synthetic"' in out
@@ -613,7 +620,8 @@ def test_drafts_are_scored_with_the_adp_known_before_their_week() -> None:
     assert all(d.start_week is not None and d.start_week.endswith("-W31") for d in without)
     left_out = info["drafts_without_adp"]
     assert left_out["train"] + left_out["test"] == len(without)
-    assert info["train_drafts"] + info["test_drafts"] == len(model_half) - len(without)
+    used = info["train_drafts"] + info["calibration_drafts"] + info["test_drafts"]
+    assert used == len(model_half) - len(without)
     assert info["train_drafts_available"] + info["test_drafts_available"] == len(model_half)
     assert info["undated_drafts_using_whole_season_adp"] == {"train": 0, "test": 0}
     assert set(info["adp_tables"]) == {"2025", "2025/ppr", "2026", "2026/ppr"}
@@ -668,7 +676,8 @@ def test_keeper_drafts_are_modelled_but_stay_out_of_adp() -> None:
         sum(is_adp_draft(d, 0.5) for d in drafts) - in_adp_half
     )
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
-    assert info["train_drafts"] + info["test_drafts"] == len(model_half)
+    used = info["train_drafts"] + info["calibration_drafts"] + info["test_drafts"]
+    assert used == len(model_half)
     assert info["drafts_without_adp"] == {"train": 0, "test": 0}
     # One pick fewer is scored in each held-out keeper draft.
     held_out = [d for d in model_half if d.season == "2026"]
@@ -707,3 +716,118 @@ def test_a_trained_model_predicts_a_live_draft(result: PipelineResult, tmp_path:
         assert sum(1 - p for p in p_next) == pytest.approx(3.0, abs=0.05)  # 3 players go
         following = [p.p_following for p in report.players]
         assert sum(1 - p for p in following if p is not None) == pytest.approx(7.0, abs=0.05)
+
+
+# ------------------------------------------------------- the availability correction
+
+
+def test_one_set_aside_draft_is_too_few_to_fit_a_correction(result: PipelineResult) -> None:
+    assert result.info["availability_calibration"] == {"choice": None, "archetypes": None}
+    assert result.corrections == []
+    for name in ("choice", "archetypes"):
+        model = result.models[name]
+        assert isinstance(model, LogitMixture)
+        assert model.availability_calibration is None
+        assert result.scores[name].corrected_brier is None
+    assert "availability correction" not in result.report()
+    assert "availability archetypes, said -> real: " in result.report()
+
+
+@pytest.fixture(scope="module")
+def corrected() -> PipelineResult:
+    """More drafts, and thresholds low enough for a correction to be fitted on the
+    few set aside. Made-up drafts: this checks the machinery only."""
+    config = _config(calibration_drafts=3, calibration_min_points=300, calibration_min_bin=40)
+    return run_pipeline(lambda: small_drafts(count=80), config)
+
+
+def test_the_correction_is_fitted_on_drafts_set_aside_from_training(
+    corrected: PipelineResult,
+) -> None:
+    info = corrected.info
+    model_half = [d for d in small_drafts(count=80) if not is_adp_draft(d, 0.5)]
+    before_test = sum(d.season == "2025" for d in model_half)
+    assert info["calibration_drafts"] == 3
+    assert info["train_drafts"] == before_test - 3 >= 15
+    for name in ("choice", "archetypes"):
+        model = corrected.models[name]
+        assert isinstance(model, LogitMixture)
+        fitted = model.availability_calibration
+        assert fitted is not None
+        assert fitted.drafts == 3
+        assert fitted.points >= 300
+        assert info["availability_calibration"][name] == fitted.to_dict()
+        score = corrected.scores[name]
+        assert score.corrected_brier is not None
+        assert 0 < score.corrected_brier < 0.25
+    assert not isinstance(corrected.models["baseline"], LogitMixture)
+    assert corrected.scores["baseline"].corrected_brier is None
+
+
+def test_the_report_says_what_the_correction_did_on_the_held_out_drafts(
+    corrected: PipelineResult, tmp_path: Path
+) -> None:
+    assert [c["model"] for c in corrected.corrections] == ["choice", "archetypes"]
+    for effect in corrected.corrections:
+        score = corrected.scores[effect["model"]]
+        assert effect["brier"] == score.brier
+        assert effect["corrected_brier"] == score.corrected_brier
+        assert effect["brier_delta"] == pytest.approx(effect["corrected_brier"] - effect["brier"])
+        lo, hi = effect["brier_delta_ci95"]
+        assert lo <= hi
+        assert isinstance(effect["helps"], bool)
+    # Models are still compared as simulated.
+    assert corrected.comparisons[1]["brier_delta"] == pytest.approx(
+        corrected.scores["archetypes"].brier - corrected.scores["choice"].brier
+    )
+    text = corrected.report()
+    assert text.count("availability correction ") == 2
+    assert "availability archetypes corrected, said -> real: " in text
+    out = tmp_path / "models"
+    corrected.save(out)
+    saved = json.loads((out / "report.json").read_text())
+    assert saved["corrections"] == corrected.corrections
+    assert "corrected_brier" in saved["scores"]["archetypes"]
+    assert "corrected_brier" not in saved["scores"]["baseline"]
+    loaded = load_model(out / "archetypes.json")
+    archetypes = corrected.models["archetypes"]
+    assert isinstance(loaded, LogitMixture)
+    assert isinstance(archetypes, LogitMixture)
+    assert loaded.availability_calibration == archetypes.availability_calibration
+    assert isinstance(loaded.availability_calibration, AvailabilityCalibration)
+
+
+def test_setting_no_drafts_aside_fits_no_correction_and_trains_on_them_all() -> None:
+    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+    model_half = [d for d in small_drafts() if not is_adp_draft(d, 0.5)]
+    assert without.info["calibration_drafts"] == 0
+    assert without.info["train_drafts"] == sum(d.season == "2025" for d in model_half)
+    assert without.info["availability_calibration"] == {"choice": None, "archetypes": None}
+    assert without.corrections == []
+
+
+def test_never_more_than_a_fifth_of_the_training_drafts_is_set_aside() -> None:
+    greedy = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=10_000))
+    assert greedy.info["calibration_drafts"] == 1
+    assert greedy.info["train_drafts"] == 7
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"calibration_drafts": -1},
+        {"calibration_min_points": 0},
+        {"calibration_min_bin": 0},
+    ],
+)
+def test_calibration_settings_are_checked(changes: dict[str, int]) -> None:
+    with pytest.raises(ValueError, match="calibration"):
+        _config(**changes)
+
+
+def test_the_train_command_refuses_a_negative_number_of_drafts_to_set_aside(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["predict", "demo", "--calibration-drafts", "-1", *FAST_FLAGS])
+    assert "must be 0 or more" in capsys.readouterr().err
