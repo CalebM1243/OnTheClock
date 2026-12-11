@@ -421,11 +421,15 @@ findings and prints:
   - they lower the agreement with the market by more than 0.05;
   - they add more than 10% of the board to the players more than 24 spots from the
     market;
-  - they change the points of the typical (median) player of a position by more than
-    10%, which is a prompt leaning one way and not research about players;
+  - they treat a position as a whole, which is a prompt leaning one way and not
+    research about players: its points changed by more than 10% on average; more than
+    a third of it raised by more than 10%, or lowered; more than 2 games missed on
+    average, or more than a third of it missing more than 2; more than 35% of points
+    as spread or 75% as upside on average;
   - more than 10% of the players have a finding near the edge of what a finding may
-    say (a change to points of half or more, three quarters of the points as spread,
-    one and a half times the points as upside, four games or fewer), which catches a
+    say (after its confidence: a change to points of half or more, three quarters of
+    the points as spread, one and a half times the points as upside, four games or
+    fewer), which catches a
     pass that hands out extreme numbers without changing the order of the board;
   - there are findings and fewer than 10 players to compare with the market.
 
@@ -562,19 +566,24 @@ slots.
   filled (`research run --dir`, `data/research` unless told) and the server applies
   the findings in it to the projections. It runs the check above by itself each time
   it reads the folder (every ten minutes, and when the projections are read again),
-  and uses the findings only if they pass. It only reads the folder: it never runs
+  in every scoring format the projections have draft positions for, and uses the
+  findings only if they pass in all of them. A request waits 3 seconds for the folder
+  at most; after that it is answered from the findings read before, or without any
+  (`reason`: "the research is still being read"). It only reads the folder: it never runs
   research and never calls a model. `research` in the answer says what happened:
 
   ```json
   "research": {"used": true, "findings": 412, "players": 148, "newest": "2027-08-20",
-               "leftOutAsOld": 0, "leftOutAsStale": 3, "reason": null}
+               "leftOutAsOld": 0, "leftOutAsMisdated": 0, "leftOutAsStale": 3,
+               "reason": null}
   ```
 
   With `"used": false` every player is his projection, and `reason` says why: there
   is no research for the season, it is older than
   `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` (21), it is stale, or it did not pass its check
-  (with the check's first failure). Findings about players outside the top 150 by
-  draft position are not used, because the check does not cover them. Without the
+  (with the format, the check's first failure and how many more there are). Findings
+  about players outside the top 150 by draft position are not used, because the check
+  does not cover them; nor are findings dated after tomorrow. Without the
   setting `research` is `null`. (The numbers in the example are made up.)
 * Kicker and defense points run low in Sleeper's projections (see "Projected points in
   a league's scoring").
