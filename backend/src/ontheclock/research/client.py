@@ -266,10 +266,96 @@ class Review:
     not support. Any of these and the finding is given again."""
     minor: tuple[str, ...] = ()
     """Faults that leave the finding standing. Kept on file, and nothing more."""
+    conceded: tuple[str, ...] = ()
+    """Entries left out because they say the statement is supported and name no
+    fault (see :func:`concedes`). Kept on file, so that someone can see afterwards
+    whether one of them was a fault after all."""
 
     @property
     def notes(self) -> tuple[str, ...]:
         return (*self.serious, *self.minor)
+
+
+_CONCEDES = re.compile(
+    r"""(?:
+        \b(?:is|are|so|and)\s+(?:thus\s+|therefore\s+|also\s+|fully\s+)?supported
+            (?:\s+by\s+the\s+notes)?
+      | \bmatch(?:es)?(?:\s+the\s+notes)?
+      | \bconsistent(?:\s+with\s+the\s+notes)?
+      | \b(?:is|are)\s+(?:correct|accurate)
+      | \bnot\s+a\s+fact(?:ual)?\s+claim
+      | \bis\s+(?:a\s+|the\s+reviewer's\s+)?judge?ment
+      | [;,]\s*(?:so\s+)?(?:omitted|not\s+flagged|not\s+listed|no\s+objection|no\s+fault)
+      | \bnotes\s+(?:do\s+)?support\s+(?:this|these|it|that)\b(?P<how>[^.;:]{0,80})
+    )[\s.!"')]*$""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_FAULT_CUE = re.compile(
+    r"""(?:
+        \b(?:but|however|though|although|while|whereas|except|only|instead|otherwise
+            |yet|differs?|different|wrong|incorrect|unsupported|mistaken|missing)\b
+      | \bno\s+(?:page|source|note|outlet)\b
+      | \bnot\s+in\s+the\s+notes\b
+      | \b(?:the\s+rest|everything\s+else|all\s+else)\b
+    )""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_NOTES_SAY = re.compile(
+    r"\bnotes\s+(?:say|give|name|call|list|show|have|put)\b(?!\s+(?:the\s+same|so)\b)",
+    re.IGNORECASE,
+)
+_SO_FINE = re.compile(
+    r"""(?:(?!;|\.\s+[A-Z]).)*?
+        (?:,\s*(?:and\s+)?(?:so|which|thus|therefore|hence)\b
+          |,\s*(?:consistent|supported|matching)\b)""",
+    re.IGNORECASE | re.VERBOSE | re.DOTALL,
+)
+_HEDGED = re.compile(
+    r"\b(?:no|not|never|nor|nowhere|nothing|none|without|absent|lacks?|lacking)\b|n't",
+    re.IGNORECASE,
+)
+
+
+def _set_against_the_notes(entry: str, end: int) -> bool:
+    """Whether the entry, before its conceding end at ``end``, sets the summary
+    against what the notes say and then moves on to something else: "says 12, the
+    notes say 8; the yards figure is correct". "The notes say 12 games, so this is
+    supported" does not: the same clause runs on to its verdict."""
+    said = list(_NOTES_SAY.finditer(entry, 0, end))
+    return bool(said) and _SO_FINE.match(entry, said[-1].end()) is None
+
+
+def concedes(entry: str) -> bool:
+    """Whether a checker's entry says the statement is fine and nothing else ("...,
+    so this is supported", "which matches the notes", "this is judgment, not a fact
+    claim").
+
+    In the run of 2026-12-11 about one serious entry in four was like that: the
+    checker walked through the summary, listed each statement and gave its verdict,
+    and a program that counts entries as objections had findings given again for
+    nothing. The prompt now forbids it; this catches what still comes.
+
+    The entry must end by conceding, and four things keep it all the same: a
+    denial anywhere before the ending ("does not match", "appears nowhere in the
+    notes; the role text is supported"); a word earlier in the entry that marks a
+    fault or a turn ("but", "only", "the rest"), since an entry can name a fault
+    and then concede another part; the notes set against the summary with the
+    concession in a later clause
+    ("says 12, the notes say 8; the yards figure is correct"); and a denial inside
+    "the notes support this ..." ("only for 2024, not for the season named"). It
+    errs towards keeping: an objection kept by mistake costs one more answer, one
+    dropped by mistake leaves a fault standing, and what is dropped is filed with
+    the finding for someone to read."""
+    found = _CONCEDES.search(entry)
+    if found is None:
+        return False
+    before = entry[: found.start()]
+    if _HEDGED.search(before) is not None or _FAULT_CUE.search(before) is not None:
+        return False
+    if _set_against_the_notes(entry, found.start()):
+        return False
+    how = found.group("how") or ""
+    return _FAULT_CUE.search(how) is None and _HEDGED.search(how) is None
 
 
 def _statements(listed: object, field: str) -> tuple[str, ...]:
@@ -303,9 +389,12 @@ def parse_review(reply: ModelReply) -> Review:
         raise ReplyError("the reply is not JSON") from None
     if not isinstance(data, dict) or not {"unsupported"} <= set(data) <= {"unsupported", "minor"}:
         raise ReplyError('the reply is not an object with the fields "unsupported" and "minor"')
-    serious = _statements(data["unsupported"], "unsupported")
-    minor = _statements(data.get("minor", []), "minor")
-    return Review(serious, tuple(one for one in minor if one not in serious))
+    listed = _statements(data["unsupported"], "unsupported")
+    also = tuple(one for one in _statements(data.get("minor", []), "minor") if one not in listed)
+    serious = tuple(one for one in listed if not concedes(one))
+    minor = tuple(one for one in also if not concedes(one))
+    conceded = tuple(one for one in (*listed, *also) if concedes(one))
+    return Review(serious, minor, conceded)
 
 
 __all__ = [
@@ -319,6 +408,7 @@ __all__ = [
     "PromptBook",
     "ReplyError",
     "Review",
+    "concedes",
     "parse_finding",
     "parse_review",
 ]

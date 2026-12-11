@@ -160,6 +160,8 @@ class RunReport(BaseModel):
     """Findings with minor objections alone: kept as they are."""
     revisions: int = 0
     """Of those, the findings their judge then gave again."""
+    conceded: int = 0
+    """Checker entries left out because they said the statement was supported."""
     packs_cut: int = 0
     """Notes gathered in this run that stop early: the reply ran into its limit."""
     evidence_dropped: int
@@ -194,6 +196,11 @@ class RunReport(BaseModel):
                 f"objected to, {self.revisions} given again"
                 + (f", {self.minor_only} with minor faults only" if self.minor_only else "")
             )
+            if self.conceded:
+                lines.append(
+                    f"  the checker listed {self.conceded} statements it found supported; "
+                    "they were not counted as objections"
+                )
         for model, amount in sorted(self.by_model.items()):
             lines.append(f"  {model}: {dollars(amount)}")
         for kind in StepKind:
@@ -321,6 +328,7 @@ class _Run:
         self.objected = 0
         self.minor_only = 0
         self.revisions = 0
+        self.conceded = 0
         self.packs_cut = 0
         self.evidence_dropped = 0
         self.effects_dropped = 0
@@ -421,6 +429,7 @@ class _Run:
             objected=self.objected,
             minor_only=self.minor_only,
             revisions=self.revisions,
+            conceded=self.conceded,
             packs_cut=self.packs_cut,
             evidence_dropped=self.evidence_dropped,
             effects_dropped=self.effects_dropped,
@@ -673,12 +682,14 @@ class _Run:
         if said is None or filed is None or filed.finding != given.finding:
             return  # the check failed (the next run tries again), or the file changed
         self.reviews += 1
+        self.conceded += len(said.conceded)
         objections = said.serious
         marks = {
             "reviewed": True,
             "objections": len(objections),
             "minor_objections": len(said.minor),
             "objection_notes": said.notes,
+            "conceded_notes": said.conceded,
         }
         checked = filed.model_copy(update=marks)
         # Filed before the second try: if that fails, the finding stands as the one

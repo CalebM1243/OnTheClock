@@ -1212,6 +1212,60 @@ calls passed that mark, but the provider's bill (checked against the Console twi
 does not charge a summed search loop at the long-prompt rate, so stopping early would
 cost notes and save nothing. The cap still counts those calls at the dear rate.
 
+**What the first run on those prompts showed (2026-12-11, ten players, $2.42 counted,
+$2.27 likely), and what changed for it** (gather and judge prompts version 5; no real
+model has read version 5 yet):
+
+* *The age fix held.* The checker objected to none of the ten age findings (it had
+  objected to all of them), and to 28 of 60 findings in all (47%, from 77% to 87%).
+* *Three of ten sets of notes said "BORN: not found".* The prompt said the date "is
+  on his statistics page", and the gatherer passed over a page that had it because
+  it was not that kind of page. Any page that states the date now counts, and one
+  search for it is asked for before giving up.
+* *About one serious entry in four objected to nothing.* The checker walked through
+  the summary and listed statements with the verdict "so this is supported", and
+  every entry counts as an objection, so findings were given again for nothing. The
+  prompt now says to list faults only. Behind it, `client.concedes` drops an entry
+  that *ends* by saying the statement is fine ("which matches the notes", "this is
+  judgment, not a fact claim") and names no fault on the way. Four things keep an
+  entry: a denial anywhere before the ending ("do not match", "appears nowhere in
+  the notes; the role text is supported"); a word that marks a fault or a turn
+  earlier in it ("but", "only", "the rest"); the notes set against the summary
+  with the concession in a later clause ("says 12, the notes say 8; the yards figure is correct"); and a denial
+  inside "the notes support this ...". On that run's 99 stored entries it drops 9,
+  all of them true concessions, and keeps every one that names a fault. It errs
+  towards keeping: a kept non-objection costs one more answer, a dropped fault
+  leaves a mistake standing. What is dropped is not thrown away: the run's summary
+  counts it, the finding keeps the words in `conceded_notes`, and `research checks`
+  prints each one as "not counted", so a wrong drop can be found by reading.
+* *Judges wrote what the consensus "assumes", and the checker rightly found no source
+  for it.* The Consensus line is a rank and a number of points. The usage question
+  now compares this season's role with last season's as the notes give it, judges
+  are told not to state what the consensus assumes about anything, nor to set a
+  part-season number against its full-season points, and the checker is told that
+  "his rank and points already expect much of him" is judgment, not a statement to
+  check.
+* *Notes were thinner* (4.8 searches a player, from 5.7; one missed a contract
+  extension, one left the quarterback unnamed, two had no totals for last season).
+  The gatherer now has a short list of facts to check before writing, each worth a
+  search when missing: last season's totals, this season's so far, the birth date,
+  the quarterback and play caller by name, the contract.
+* *A player past the age at which his position fades* (a running back of 30) got no
+  cut, and the question did not say whether he should. Decision: none for his age
+  alone, because the projection knows how old he is; a change in points needs the
+  notes to show the decline arriving or plainly not arriving, and extra spread of
+  0.03 to 0.08 is allowed. The age is still the one on 1 September, so a player who
+  turns 27 later that month is read as 26 all season: the ranges are coarse on
+  purpose and one cutoff keeps two players of one age alike.
+
+Not changed, and known: team findings are not checked against their notes (one used
+last season's rush rate as this season's); a finding given again by the strongest
+model costs about 3 cents, not the 1.2 the estimate assumes for all of them (the
+estimate as a whole still ran 30% over what the run cost); and the projections
+payload carries no birth dates, so a data feed for them would mean a second file to
+fetch (Sleeper's player list may have them; not checked) and is left until the prompt
+fix is measured.
+
 Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
 targets". The checker returns that sentence with what the notes say; the judge is
 asked again, corrects it to "11 catches on 14 targets", and lowers the points it had

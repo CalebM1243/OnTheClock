@@ -18,6 +18,7 @@ from ontheclock.research.prompts import (
     GATHER_VERSION,
     JUDGE_SYSTEM,
     JUDGE_VERSION,
+    REVIEW_SYSTEM,
     SUBJECTS,
     TEAM_PACK_CHARS,
     ResearchPrompts,
@@ -394,7 +395,7 @@ def test_the_gatherer_dates_every_fact_and_gives_the_birth_date_on_its_own_line(
     assert "the earlier first and the later last" in GATHER_SYSTEM
     assert "A number you give in two places must be the same in both" in GATHER_SYSTEM
     assert '"BORN: 1999-10-24 (Pro-Football-Reference)"' in GATHER_SYSTEM
-    assert 'write "BORN: not found"' in GATHER_SYSTEM
+    assert 'Write "BORN: not found" only after that' in GATHER_SYSTEM
     assert "do not count the games played or left" in GATHER_SYSTEM
     # The example line in the prompt is one the program can read.
     assert born_in_notes("BORN: 1999-10-24 (Pro-Football-Reference)") == date(1999, 10, 24)
@@ -421,3 +422,51 @@ def test_judges_and_the_checker_are_told_when_notes_were_cut_short() -> None:
     # The mark is outside the notes, so notes cannot write one of their own.
     text = BOOK.judge(spec, one, cut, TODAY).text
     assert text.index("</notes>") < text.index(CUT_NOTES) < text.index("<sources>")
+
+
+def test_the_gatherer_takes_a_birth_date_from_any_page_and_checks_its_must_haves() -> None:
+    # From the run of 2026-12-11 on these prompts: three of ten sets of notes had
+    # "BORN: not found" because the prompt said the date is on his statistics page,
+    # and notes from fewer searches left out last season's totals and the quarterback.
+    flat = " ".join(GATHER_SYSTEM.split())
+    assert "Any page that states his date of birth will do" in flat
+    assert "search for it once by his name before you give up" in flat
+    assert "is on his statistics page" not in flat
+    for must in (
+        "his totals for the last completed season, with games played",
+        "his totals this season so far",
+        "his date of birth",
+        "starting quarterback and its play caller, by name",
+        "his contract",
+    ):
+        assert must in flat
+    assert "spend a search on each one you cannot" in flat
+
+
+def test_judges_do_not_say_what_the_consensus_assumes() -> None:
+    # The Consensus line is a rank and points. Judges wrote "consensus likely assumes
+    # a heavy role", and the checker rightly found no source for it.
+    flat = " ".join(JUDGE_SYSTEM.split())
+    assert "Do not state what it assumes about his role, his health or anything else" in flat
+    usage = CRITERIA["usage_role"]
+    assert "his role last season, as the notes give it" in usage
+    assert "Do not say what role the consensus assumes" in usage
+    assert "the role a consensus projection assumes" not in usage
+
+
+def test_a_player_past_the_fade_age_is_not_cut_for_his_age_alone() -> None:
+    # My decision (2026-12-11): the projection knows how old he is, so age alone
+    # moves no points; the notes must show the decline arriving. Extra spread is
+    # allowed, inside the range a finding's spread may take.
+    age = CRITERIA["age_arc"]
+    assert "gets no cut in points for his age alone" in age
+    assert "you may report extra spread, 0.03 to 0.08" in age
+    assert "spread_pct" in ResearchSettings(season=SEASON).spec("age_arc").effects
+
+
+def test_the_checker_is_told_to_list_faults_only() -> None:
+    flat = " ".join(REVIEW_SYSTEM.split())
+    assert "List faults only." in flat
+    assert "a statement you checked and found supported is left out" in flat
+    assert "Each entry must say what is wrong" in flat
+    assert "already expect much of him is the reviewer's judgment of a given fact" in flat
