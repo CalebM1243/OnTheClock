@@ -338,10 +338,10 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   `--top` says otherwise; `--adp` picks which scoring's draft position) and prints the
   calls a run would make, the expected cost, the most it could cost, and what a `--cap`
   would do. It makes no calls, spends nothing and writes nothing.
-- The expected cost uses list prices read on the date it prints and **guessed token
-  counts per call**. For 150 players it comes to about $43. The one paid run so far
-  (3 players) cost under half its estimate, so the guesses look high, but they stay
-  as they are until a run's report has measured tokens per step.
+- The expected cost uses list prices read on the date it prints and token counts per
+  call **measured on one small paid run (3 players)**. For 150 players it comes to
+  about $36, most of it gathering. It may be nearer $24: see "about $36 expected" in
+  `docs/ARCHITECTURE.md` for the one billing fact that is not settled.
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.
@@ -405,6 +405,19 @@ sent a terminate signal (`kill`) winds up and saves its report as it does for Ct
 it and stops it) leaves no report**: what it finished is still in `--dir`, but what it
 spent is only in the Anthropic Console. `--max-minutes` and `--cap` stop a run cleanly
 everywhere.
+
+## Comparing two runs of research
+
+```bash
+uv run ontheclock research compare --season 2027 --dir data/research --other data/research-again
+```
+
+This calls nothing and costs nothing. It lists the findings both folders have, how
+many differ in each number, the mean and largest difference, and every difference by
+player. Use it to see how much the judges vary by themselves: copy a finished run's
+`<season>/packs` folder into a new empty folder, run `research run` with `--dir` set
+to it (the notes are reused, so only the judges are paid for), then compare the two
+folders. A later change to the prompts has to move findings by more than that.
 
 ## Checking the research before it is used
 

@@ -37,6 +37,8 @@ from pydantic import ValidationError
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.research.anthropic_client import AnthropicResearchClient, provider_words
 from ontheclock.research.check import MAX_TEAMS, check_board, current_findings, describe_check
+from ontheclock.research.compare import MAX_LISTED as MAX_COMPARED_LISTED
+from ontheclock.research.compare import compare_findings, describe_comparison
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
 from ontheclock.research.plan import (
     CostEstimate,
@@ -116,6 +118,15 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     check.add_argument("--teams", type=int, default=12, help="teams in the league assumed")
     check.add_argument("--json", action="store_true", help="print the whole check as JSON")
 
+    compare = commands.add_parser(
+        "compare",
+        help="how far apart are the findings in two research folders? (calls nothing)",
+    )
+    compare.add_argument("--season", required=True, help="the season researched, such as 2027")
+    compare.add_argument("--dir", type=Path, required=True, help="the first research folder")
+    compare.add_argument("--other", type=Path, required=True, help="the second research folder")
+    compare.add_argument("--json", action="store_true", help="print every difference as JSON")
+
 
 def _add_plan_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -136,6 +147,8 @@ def run(args: argparse.Namespace) -> int:
         return _run(args)
     if args.command == "check":
         return _check(args)
+    if args.command == "compare":
+        return _compare(args)
     plan, settings, _ = _plan(args)
     cap = _amount(args.cap) if args.cap is not None else None
     print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
@@ -211,6 +224,30 @@ def _check(args: argparse.Namespace) -> int:
     else:
         print(describe_check(check))
     return 0 if check.passed else EXIT_CHECK_FAILED
+
+
+def _compare(args: argparse.Namespace) -> int:
+    """Two folders of findings side by side. Every finding filed counts, stale or
+    not: the question is how the two differ, not which a run would keep."""
+    try:
+        season = ResearchSettings(season=args.season).season
+    except ValueError as exc:
+        raise SystemExit(f"cannot compare research: {exc}") from None
+    for folder in (args.dir, args.other):
+        if not folder.is_dir():
+            raise SystemExit(f"cannot compare research: {folder} is not a folder")
+    first, second = ResearchStore(args.dir), ResearchStore(args.other)
+    found = compare_findings(first.findings(season), second.findings(season))
+    if args.json:
+        print(json.dumps(dataclasses.asdict(found), indent=1))
+        return 0
+    names: dict[str, str] = {}
+    for one in found.differences[:MAX_COMPARED_LISTED]:
+        if one.player_id not in names:
+            pack = first.pack(season, one.player_id) or second.pack(season, one.player_id)
+            names[one.player_id] = pack.name if pack is not None else one.player_id
+    print(describe_comparison(found, names))
+    return 0
 
 
 # ------------------------------------------------------------------------ the run
@@ -472,7 +509,7 @@ def describe(
         f"  web searches: about {cost.searches[0]}, at most {cost.searches[1]}",
         f"expected cost: about {dollars(cost.expected)} at list prices read on "
         f"{prices.as_of.isoformat()}",
-        "  (token counts per call are guesses until a paid pilot measures them)",
+        "  (token counts per call were measured on three players; a larger run will differ)",
         f"most it could cost if every call used all it may and was retried: "
         f"{dollars(cost.ceiling)}",
         f"a cap of {dollars(comfortable)} or more leaves room to finish "
