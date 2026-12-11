@@ -1,7 +1,7 @@
 """Live draft sessions: one feed per draft, shared by everyone watching it.
 
 Following a draft costs platform calls for as long as it runs (Sleeper: a picks call
-every 3 seconds). If every request or every viewer started its own feed, two people in
+every 2 seconds). If every request or every viewer started its own feed, two people in
 the same league would double that, and a busy evening would run the server's one IP
 address into the platform's limit. So the server keeps **one session per draft**: one
 :class:`~ontheclock.adapters.base.DraftSource` feeding one
@@ -40,7 +40,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ontheclock.adapters.base import DraftSource
+from ontheclock.adapters.base import DraftSource, HintedSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
 from ontheclock.domain.events import ContextLoaded
 from ontheclock.engine import DraftEngine
@@ -210,6 +210,13 @@ class DraftSession:
 
     def touch(self) -> None:
         self.last_used = self._monotonic()
+
+    def look_now(self) -> bool:
+        """Pass on a hint that a pick was just made, to a source that takes hints and is
+        still running. True if the source took it."""
+        if self.ended or not isinstance(self._source, HintedSource):
+            return False
+        return self._source.look_now()
 
 
 class DraftHub:

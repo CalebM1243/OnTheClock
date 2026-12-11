@@ -20,6 +20,12 @@
   "content_scripts": [
     {
       "matches": ["https://sleeper.com/*", "https://sleeper.app/*"],
+      "js": ["sleeper-tap.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://sleeper.com/*", "https://sleeper.app/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     },

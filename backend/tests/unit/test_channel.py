@@ -26,8 +26,11 @@ from ontheclock.api.channel import (
     BAD_HELLO,
     DRAFT_OVER,
     GOING_DOWN,
+    HINT_BURST,
+    MAX_IGNORED_HINTS,
     NO_HELLO,
     NOT_FOUND,
+    PICK_SEEN,
     SPOKE,
     TOO_MANY,
     TOO_OLD,
@@ -35,6 +38,7 @@ from ontheclock.api.channel import (
     UNAVAILABLE,
     ChannelLimits,
     LiveChannels,
+    is_pick_seen,
 )
 from ontheclock.api.security import Caller, DraftAllowance, Verdict
 from ontheclock.domain import DraftStatus
@@ -689,12 +693,86 @@ async def test_a_team_that_has_gone_from_the_draft_ends_the_predictions(room: Ro
 # ----------------------------------------------------------------------- limits
 
 
-async def test_the_channel_only_sends(room: Room) -> None:
+@pytest.mark.parametrize(
+    "said",
+    [
+        '{"slot": 2}',
+        '{"kind": "pickSeen", "pick": 3}',  # a hint carries nothing
+        '{"kind": "pickseen"}',
+        '["pickSeen"]',
+        "pickSeen",
+        '{"kind": "pickSeen"' + " " * 64 + "}",  # longer than any hint
+        b'{"kind": "pickSeen"}',  # a hint is text
+    ],
+)
+async def test_after_the_hello_a_client_may_only_send_pick_hints(
+    room: Room, said: str | bytes
+) -> None:
     socket = room.connect()
     await socket.until(lambda: socket.of("availability"))
-    socket.say('{"slot": 2}')  # a second message, whatever it says
-    assert await room.over(socket) == (SPOKE, "this channel only sends")
+    socket.say(said)
+    assert await room.over(socket) == (SPOKE, "this channel only takes pick hints")
+    assert room.world.source("d1").hints == 0
     await room.quiet()
+
+
+@pytest.mark.parametrize("hint", [PICK_SEEN, '{ "kind" : "pickSeen" }\n'])
+async def test_a_pick_hint_tells_the_feed_to_look_now(room: Room, hint: str) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    socket.say(hint)
+    source = room.world.source("d1")
+    await socket.until(lambda: source.hints == 1, "the hint never reached the feed")
+    assert socket.closed is None
+    # The hint changes nothing by itself: the board still comes only from the feed.
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("live")) == 2)
+    socket.leave()
+    await room.quiet()
+
+
+async def test_pick_hints_are_paced_and_a_flood_is_disconnected(room: Room) -> None:
+    clock = [0.0]
+    room.channels.monotonic = lambda: clock[0]
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    for _ in range(10):
+        socket.say(PICK_SEEN)
+    await socket.until(lambda: socket.inbox.empty())
+    await settle()
+    assert source.hints == HINT_BURST  # the rest of the burst is ignored
+    clock[0] += 2.0  # two seconds later: two more
+    for _ in range(3):
+        socket.say(PICK_SEEN)
+    await socket.until(lambda: socket.inbox.empty())
+    await settle()
+    assert source.hints == HINT_BURST + 2
+    assert socket.closed is None
+    for _ in range(MAX_IGNORED_HINTS):
+        socket.say(PICK_SEEN)
+    assert await room.over(socket) == (SPOKE, "this channel only takes pick hints")
+    assert source.hints == HINT_BURST + 2
+    await room.quiet()
+
+
+@pytest.mark.parametrize(
+    ("text", "hint"),
+    [
+        (PICK_SEEN, True),
+        ('{"kind":"pickSeen"}', True),
+        ('{"kind": "pickSeen", "kind": "pickSeen"}', True),
+        ('{"kind": "pickSeen", "x": 1}', False),
+        ('{"kind": 1}', False),
+        ("{", False),
+        ("", False),
+        (None, False),
+        (b'{"kind":"pickSeen"}', False),
+        ('"pickSeen"', False),
+    ],
+)
+def test_what_counts_as_a_pick_hint(text: object, hint: bool) -> None:
+    assert is_pick_seen(text) is hint
 
 
 async def test_a_client_that_leaves_takes_everything_of_its_own_with_it(room: Room) -> None:

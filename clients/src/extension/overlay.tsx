@@ -98,6 +98,13 @@ export class Overlay {
     return this.host !== null;
   }
 
+  /** The page has just heard a pick in `draftId` (see `sleeper-tap.ts`): ask the
+   * server to look now. Ignored for any draft but the one shown. */
+  pickSeen(draftId: string): void {
+    if (this.dead || draftId !== this.draftId || this.port === null) return;
+    this.say({ kind: "pickSeen" });
+  }
+
   /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
   get panel(): ShadowRoot | null {
     return this.root;

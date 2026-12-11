@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from ontheclock.domain.events import DraftEvent
 from ontheclock.domain.models import DraftContext, DraftPick
@@ -38,4 +38,15 @@ class DraftSource(Protocol):
     async def wait_synced(self) -> None:
         """Return once :attr:`synced` is true. It may never be (the platform is down):
         wait with a timeout, alongside whatever is consuming :meth:`events`."""
+        ...
+
+
+@runtime_checkable
+class HintedSource(Protocol):
+    """A source that can be told a pick was probably just made, and look sooner
+    (Sleeper: the draft page heard it). Only a hint: the source still reads the picks
+    from the platform, and may ignore it (see the source's budget for hints)."""
+
+    def look_now(self) -> bool:
+        """True if the hint was taken."""
         ...

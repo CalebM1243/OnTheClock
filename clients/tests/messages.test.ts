@@ -54,6 +54,7 @@ describe("parseMessage", () => {
 
   it.each([
     ["no snapshot", (m: any) => delete m.snapshot],
+    ["a hints flag that is not true or false", (m: any) => (m.takesHints = "yes")],
     ["a feed it does not know", (m: any) => (m.feed = "paused")],
     ["picks that are not a list", (m: any) => (m.snapshot.picks = {})],
     ["a pick without a player", (m: any) => (m.snapshot.picks[0].player = null)],

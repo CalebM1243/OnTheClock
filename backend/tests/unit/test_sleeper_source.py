@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import itertools
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -428,12 +429,15 @@ async def test_a_new_stream_starts_unsynced_again(
 
 
 def test_what_following_one_draft_costs() -> None:
-    # Defaults: picks every 3 s (20 a minute), draft and traded picks every 30 s (4).
-    assert PollingConfig().calls_per_minute == pytest.approx(24)
-    assert PollingConfig(picks_seconds=1, draft_seconds=60).calls_per_minute == pytest.approx(62)
-    # A slow picks cadence: waiting for the draft to start is then the dearer state.
+    # Defaults: picks every 2 s (30 a minute), draft and traded picks every 30 s (4),
+    # and up to 20 picks reads a minute on hints from the draft page.
+    assert PollingConfig().calls_per_minute == pytest.approx(54)
+    no_hints = PollingConfig(picks_seconds=1, draft_seconds=60, nudged_polls_per_minute=0)
+    assert no_hints.calls_per_minute == pytest.approx(62)
+    # A slow picks cadence: waiting for the draft to start is then the dearer state,
+    # and a hint there reads the draft and its traded picks.
     slow = PollingConfig(picks_seconds=60, draft_seconds=600, idle_seconds=10)
-    assert slow.calls_per_minute == pytest.approx(12)
+    assert slow.calls_per_minute == pytest.approx(12 + 40)
 
 
 # ------------------------------------------------------------- termination
@@ -936,3 +940,204 @@ async def test_a_new_stream_times_its_own_latest_pick(
     assert picked_at(await collect(source))[30] == FIXED_NOW - timedelta(seconds=600)
     driver.now += 1200  # twenty minutes on, the same source streams the draft again
     assert picked_at(await collect(source))[30] == FIXED_NOW - timedelta(seconds=600)
+
+
+# ------------------------------------------------------------ hints from the page
+
+
+class HintDriver(Driver):
+    """Fake time as above, plus hints from the draft page (``look_now``) at given
+    times. A hint that falls inside a wait cuts it short, as a real one would: the
+    clock stops at the hint and that sleep never finishes."""
+
+    def __init__(self, fake: FakeSleeperAPI) -> None:
+        super().__init__(fake)
+        self.hints: list[float] = []
+        self.taken: list[bool] = []
+        self.reads: list[float] = []
+        """When each picks read was made."""
+        self.made: SleeperDraftSource | None = None
+        calls = fake.calls
+        driver = self
+
+        class Timed(list[str]):
+            def append(self, path: str) -> None:
+                if path == PICKS:
+                    driver.reads.append(driver.now)
+                super().append(path)
+
+        fake.calls = Timed(calls)
+
+    def hint_at(self, *seconds: float) -> None:
+        self.hints = sorted([*self.hints, *seconds])
+
+    def source(
+        self, client: SleeperClient, draft_id: str = DRAFT_ID, **config: Any
+    ) -> SleeperDraftSource:
+        self.made = super().source(client, draft_id, **config)
+        return self.made
+
+    async def sleep(self, seconds: float) -> None:
+        start = self.now
+        if self.hints and self.hints[0] <= self.now + seconds:
+            at = self.hints.pop(0)
+            await super().sleep(max(0.0, at - self.now))
+            assert self.made is not None
+            already = self.made._wake.is_set()  # a read is coming: this wait is the gap
+            self.taken.append(self.made.look_now())
+            if not already and self.made._wake.is_set():
+                await asyncio.Event().wait()  # cut short: the source stops waiting
+            # Turned down: the wait goes on to its end.
+            await self.sleep(max(0.0, seconds - (at - start)))
+            return
+        await super().sleep(seconds)
+
+
+@pytest.fixture
+def hinted(fake_sleeper: FakeSleeperAPI) -> HintDriver:
+    fake_sleeper.load_scenario(SCENARIO)
+    return HintDriver(fake_sleeper)
+
+
+async def timed_picks(driver: HintDriver, source: SleeperDraftSource) -> dict[int, float]:
+    """When (fake time) each pick came out of the stream."""
+    seen: dict[int, float] = {}
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            seen[event.pick.pick_no] = driver.now
+    return seen
+
+
+async def test_a_hint_reads_the_picks_at_once(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.at(1.0, set_picks(all_picks[:11]))
+    hinted.hint_at(1.0)
+    hinted.at(20, set_picks(all_picks), set_status("complete"))
+    seen = await timed_picks(hinted, hinted.source(sleeper_client))
+
+    assert seen[11] == pytest.approx(1.0)  # not at the next poll, at t = 3
+    assert hinted.taken == [True]
+    assert sorted(seen) == list(range(1, 31))
+    # Back to the regular cadence from the hinted read.
+    assert hinted.reads[:4] == pytest.approx([0.0, 1.0, 4.0, 7.0])
+
+
+async def test_a_pick_not_yet_on_sleepers_answer_is_read_again_shortly(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.hint_at(1.0)  # the page hears the pick before the picks answer has it
+    hinted.at(1.5, set_picks(all_picks[:11]))
+    hinted.at(20, set_picks(all_picks), set_status("complete"))
+    seen = await timed_picks(hinted, hinted.source(sleeper_client))
+
+    assert seen[11] == pytest.approx(1.6)  # the first follow-up, 0.6 s on
+    # Found: no second follow-up, the regular cadence again.
+    assert hinted.reads[:4] == pytest.approx([0.0, 1.0, 1.6, 4.6])
+
+
+async def test_follow_ups_stop_after_two(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.hint_at(1.0)  # nothing comes of it
+    hinted.at(20, set_picks(all_picks), set_status("complete"))
+    await timed_picks(hinted, hinted.source(sleeper_client))
+    assert hinted.reads[:5] == pytest.approx([0.0, 1.0, 1.6, 2.8, 5.8])
+
+
+async def test_hints_right_after_a_read_wait_for_the_least_gap(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.hint_at(0.1)
+    hinted.at(20, set_picks(all_picks), set_status("complete"))
+    await timed_picks(hinted, hinted.source(sleeper_client))
+    assert hinted.reads[:2] == pytest.approx([0.0, 0.4])
+
+
+async def test_what_hints_can_cost_is_capped(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    # A page that says "look now" five times a second for two minutes.
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.hint_at(*(0.2 * n for n in range(1, 600)))
+    hinted.at(120, set_picks(all_picks), set_status("complete"))
+    await timed_picks(hinted, hinted.source(sleeper_client))
+
+    reads = [t for t in hinted.reads if t < 120]
+    gaps = [b - a for a, b in itertools.pairwise(reads)]
+    assert min(gaps) >= 0.4 - 1e-9
+    # Two minutes: 40 regular reads at most, and 20 a minute on hints, plus the burst.
+    assert len(reads) <= 40 + 40 + 3
+    assert False in hinted.taken  # most of them were turned down
+
+
+@pytest.mark.parametrize("status", ["drafting", "pre_draft"])
+async def test_a_hint_is_refused_before_the_stream_starts_and_after_the_draft_ends(
+    hinted: HintDriver, sleeper_client: SleeperClient, status: str
+) -> None:
+    hinted.fake.responses[DRAFT] = hinted.fake.responses[DRAFT] | {"status": status}
+    source = hinted.source(sleeper_client)
+    assert source.look_now() is False  # nothing loaded yet
+    hinted.at(5, set_status("complete"))
+    await collect(source)
+    assert source.look_now() is False
+
+
+async def test_hints_can_be_turned_off(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[PICKS] = all_picks[:10]
+    hinted.hint_at(1.0)
+    hinted.at(1.0, set_picks(all_picks[:11]))
+    hinted.at(20, set_picks(all_picks), set_status("complete"))
+    seen = await timed_picks(hinted, hinted.source(sleeper_client, nudged_polls_per_minute=0))
+    assert hinted.taken == [False]
+    assert seen[11] == pytest.approx(3.0)  # the next regular read
+
+
+async def test_a_hint_before_the_draft_starts_checks_the_draft(
+    hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    hinted.fake.responses[DRAFT] = hinted.fake.responses[DRAFT] | {"status": "pre_draft"}
+    hinted.fake.responses[PICKS] = []
+    hinted.at(2.0, set_status("drafting"))
+    hinted.hint_at(2.0)  # the page hears the draft start
+    hinted.at(30, set_picks(all_picks), set_status("complete"))
+    events = await collect(hinted.source(sleeper_client))
+    assert hinted.reads[0] == pytest.approx(2.0)  # not after the 15 s idle wait
+    assert next(e.current for e in events if isinstance(e, StatusChanged)) is DraftStatus.DRAFTING
+
+
+async def test_a_stream_closed_while_waiting_leaves_nothing_running(
+    hinted: HintDriver, sleeper_client: SleeperClient
+) -> None:
+    napping = asyncio.Event()
+
+    async def slow(_seconds: float) -> None:
+        napping.set()
+        await asyncio.Event().wait()
+
+    source = SleeperDraftSource(
+        sleeper_client, DRAFT_ID, config=PollingConfig(), sleep=slow, monotonic=hinted.monotonic
+    )
+    before = len(asyncio.all_tasks())
+    following = asyncio.ensure_future(collect(source))
+    await asyncio.wait_for(napping.wait(), 5.0)
+    # Napping: the stream, a sleep and a wait for a hint.
+    assert len(asyncio.all_tasks()) == before + 3
+    following.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await following
+    await asyncio.sleep(0)
+    assert len(asyncio.all_tasks()) == before
+
+
+def test_the_hint_budget_is_bounded() -> None:
+    with pytest.raises(ValueError, match="nudged_polls_per_minute"):
+        PollingConfig(nudged_polls_per_minute=-1)
+    with pytest.raises(ValueError, match="nudged_polls_per_minute"):
+        PollingConfig(nudged_polls_per_minute=10_000)
