@@ -95,9 +95,22 @@ to 0.87 in late September and October). So the payload is a late-August 2025 vie
 and drafts of weeks 34 to 36 can be replayed against it. The 2024 payload peaks in
 2024-W35 (0.994) and falls in-season the same way, though its summer is flatter.
 
-Two more signs from earlier checks: every skill player is projected for the full
-season, and players who missed half of 2025 were projected like their healthy ADP
-neighbours.
+That dates the ADP, not the projected points. Give `adp-check` the season's stats
+(`--stats`) and it also tests the points: within each position, it compares how well
+the projected points and the payload's own ADP rank the season's actual results.
+Preseason points and preseason ADP know the same things and rank the season about
+equally well; points revised during the season know who got hurt or lost his job and
+rank it clearly better.
+
+| Season | QB | RB | WR | TE | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| 2025: projections / ADP | 0.17 / 0.05 | 0.64 / 0.62 | 0.33 / 0.37 | -0.07 / 0.04 | no sign of a leak |
+| 2024: projections / ADP | 0.60 / 0.33 | 0.70 / 0.61 | 0.56 / 0.36 | 0.51 / 0.53 | **likely leak** |
+
+The 2024 payload's points were revised in-season (its ADP still looks preseason). A
+2024 backtest confirms it: advice from those points finishes first in 69% of leagues
+and beats ADP in 98% of seats, which no preseason information could do. **Do not use
+the 2024 payload.** For 2025 the advice's edge is modest, as honest advice should be.
 
 ## Running it
 

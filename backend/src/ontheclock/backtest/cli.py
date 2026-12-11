@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
-from ontheclock.backtest.adp_check import adp_agreement, payload_adp
+from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.run import (
     MAX_WORKERS,
     STRATEGIES,
@@ -32,12 +32,16 @@ from ontheclock.backtest.run import (
     SeasonData,
     run_backtest,
 )
+from ontheclock.backtest.scoring import points_by_player
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
 from ontheclock.prediction.pipeline import Split, trained_max_rounds, trained_team_range
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
+LEAK_GAP = 0.15
+"""How much better the projections may rank a position's season than the ADP before it
+counts as a sign of in-season knowledge (two positions must show it)."""
 _WEEK = re.compile(r"^\d{4}-W\d{2}$")
 
 
@@ -126,6 +130,12 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     check.add_argument("--bucket", default="ppr", help="drafts of this format (ppr, half...)")
     check.add_argument("--adp-key", default="adp_ppr", help="the payload's ADP field")
     check.add_argument("--top", type=_positive, default=150)
+    check.add_argument(
+        "--stats",
+        type=Path,
+        help="the season's actual stats: also test whether the projected points know "
+        "how the season went",
+    )
 
 
 def _group_lines(title: str, group: GroupResult) -> list[str]:
@@ -235,8 +245,30 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _leak_lines(projections: list[SleeperStatRow], stats: Path, adp_key: str) -> list[str]:
+    actual = points_by_player(_payload(stats), ppr=1.0)
+    lines = ["Within each position, how well each ranks the season's actual PPR points:"]
+    worse = 0
+    for one in leak_check(projections, actual, adp_key=adp_key):
+        gap = one.projections - one.adp
+        worse += gap > LEAK_GAP
+        lines.append(
+            f"  {one.position.value:<3} {one.players:3d} players"
+            f"  projections {one.projections:+.2f}  ADP {one.adp:+.2f}  ({gap:+.2f})"
+        )
+    lines.append(
+        "  LIKELY LEAK: the projected points know the season better than the ADP beside them"
+        if worse >= 2
+        else "  No sign the projected points know how the season went."
+    )
+    return lines
+
+
 def _adp_check(args: argparse.Namespace) -> int:
-    adp = payload_adp(_payload(args.projections), args.adp_key)
+    projections = _payload(args.projections)
+    if args.stats is not None:
+        print("\n".join(_leak_lines(projections, args.stats, args.adp_key)))
+    adp = payload_adp(projections, args.adp_key)
     if not adp:
         raise SystemExit(f"the payload has no {args.adp_key}")
     weeks = adp_agreement(

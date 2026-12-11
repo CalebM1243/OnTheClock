@@ -812,3 +812,53 @@ def test_the_command_line_reads_weekly_stats(
     (weekly / "2025-w02.json").write_text(json.dumps([{"player_id": "p1", "week": 5, "stats": {}}]))
     with pytest.raises(SystemExit, match="another week"):
         cli.main([*base, "--last-week", "2"])
+
+
+def _payload_rows(points_of: dict[int, float]) -> list[dict[str, object]]:
+    return [
+        {
+            "player_id": f"p{n}",
+            "stats": {"pts_std": 0.0, "pts_ppr": points_of[n], "adp_ppr": float(n)},
+            "player": {"position": h.position(n).value},
+        }
+        for n in range(1, h.PLAYERS + 1)
+    ]
+
+
+def test_the_leak_check_spots_projections_that_know_the_season(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+    from ontheclock.backtest.adp_check import leak_check
+
+    rng = np.random.default_rng(3)
+    season_points = {n: float(rng.uniform(0, 300)) for n in range(1, h.PLAYERS + 1)}
+    actual = {f"p{n}": v for n, v in season_points.items()}
+    small = {pos: 10 for pos in (QB, RB, WR, TE)}
+    # Projections that are the season itself: they rank it perfectly, ADP does not.
+    knowing = STAT_ROWS.validate_python(_payload_rows(season_points))
+    result = leak_check(knowing, actual, tops=small)
+    assert [one.position for one in result] == [RB, WR]  # 6 QBs and TEs: too few
+    assert all(one.projections == 1.0 and one.adp < 0.9 for one in result)
+    # Projections that follow ADP know nothing more than it does.
+    blind = STAT_ROWS.validate_python(_payload_rows({n: 300.0 - n for n in season_points}))
+    assert all(one.projections == one.adp for one in leak_check(blind, actual, tops=small))
+
+    corpus, _, _ = write_inputs(tmp_path)
+    stats = tmp_path / "season.json"
+    stats.write_text(
+        json.dumps([{"player_id": k, "stats": {"pts_std": v}} for k, v in actual.items()])
+    )
+    for name, rows, verdict in (
+        ("knowing", _payload_rows(season_points), "LIKELY LEAK"),
+        ("blind", _payload_rows({n: 300.0 - n for n in season_points}), "No sign"),
+    ):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(rows))
+        cli.main(
+            [
+                "backtest", "adp-check", "--corpus", str(corpus), "--season", "2025",
+                "--projections", str(path), "--stats", str(stats), "--top", "30",
+            ]
+        )  # fmt: skip
+        assert verdict in capsys.readouterr().out
