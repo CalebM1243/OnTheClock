@@ -211,6 +211,35 @@ class TestMockLinear:
             ctx = context_for(self.scenario, metadata={"scoring_type": "bespoke"})
         assert ctx.scoring.points_per_reception == 1.0
         assert "bespoke" in caplog.text
+        assert ctx.scoring.platform_label == "bespoke"
+
+    @pytest.mark.parametrize(
+        ("label", "ppr"),
+        [
+            ("ppr", 1.0),
+            ("half_ppr", 0.5),
+            ("std", 0.0),
+            ("2qb", 1.0),
+            # Seen in the first real crawl, where each one logged a warning.
+            ("dynasty_2qb", 1.0),
+            ("dynasty_half_ppr", 0.5),
+            ("dynasty_std", 0.0),
+            ("dynasty", 1.0),
+            ("idp", 1.0),
+            ("idp_1qb", 1.0),
+        ],
+    )
+    def test_known_scoring_labels_are_read_without_a_warning(
+        self, label: str, ppr: float, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING):
+            ctx = context_for(self.scenario, metadata={"scoring_type": label})
+        assert ctx.scoring.points_per_reception == ppr
+        assert ctx.scoring.platform_label == label
+        assert "scoring_type" not in caplog.text
+
+    def test_a_draft_without_a_label_has_none(self) -> None:
+        assert context_for(self.scenario, metadata=None).scoring.platform_label is None
 
 
 # ------------------------------------------------------------------------ auction

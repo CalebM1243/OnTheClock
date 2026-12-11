@@ -95,7 +95,10 @@ def left_out_reason(draft: CorpusDraft, config: DatasetConfig) -> str | None:
             return "mock"
     elif draft.league_kind not in config.league_kinds:
         return f"{draft.league_kind.value} league"
-    if problem := format_problem(draft):
+    problem = format_problem(draft)
+    if problem == DYNASTY_RANKINGS and LeagueKind.DYNASTY in config.league_kinds:
+        problem = None  # whoever asks for dynasty leagues asks for dynasty drafts
+    if problem is not None:
         return problem
     if not config.min_teams <= draft.teams <= config.max_teams:
         return "team count"

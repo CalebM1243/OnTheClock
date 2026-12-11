@@ -36,12 +36,12 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.enums import DraftType, LeagueKind, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
-from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.dataset import IDP_SLOTS, AdpBook
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
@@ -126,6 +126,14 @@ def check_predictable(context: DraftContext) -> None:
     """Raise :class:`PredictionUnavailableError` if this draft can't be predicted."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError("auction drafts are not predicted yet")
+    # The models were fitted on redraft and keeper drafts of offensive players. For
+    # anything else they would give confident numbers about a draft they know nothing
+    # of, so say so instead (the same rules as the training corpus).
+    label = (context.scoring.platform_label or "").lower()
+    if context.league_kind is LeagueKind.DYNASTY or "dynasty" in label:
+        raise PredictionUnavailableError("dynasty drafts are not predicted yet")
+    if "idp" in label or any(context.roster.slots.get(slot) for slot in IDP_SLOTS):
+        raise PredictionUnavailableError("IDP drafts are not predicted yet")
     if not context.has_pick_order:
         raise PredictionUnavailableError("the draft order has not been set")
     slots = set(context.slot_to_manager_id)

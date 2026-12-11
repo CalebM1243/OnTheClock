@@ -238,8 +238,21 @@ dynasty rankings or IDP, if its lineup has IDP slots, or if its league has a typ
 Sleeper does not document (`dataset.format_problem`). The corpus records the platform's
 league type number and best-ball flag as sent, so a rule like this can be changed later
 without crawling again, and `predict stats` prints the format mix so a skewed corpus is
-seen before it is trained on. Whether deep best-ball boards should be modelled apart is
-open until that table has been read on real data.
+seen before it is trained on.
+
+That table on the first corpus (after the rules above): 7,724 usable drafts, of which
+only 28% are the ordinary case (redraft, one QB, up to 16 rounds) and 30% are superflex
+boards of 23 rounds or more in leagues typed as redraft. Whether such a group belongs in
+the same tables is measured, not assumed: `predict formats` (`formats.py`) compares each
+group's ADP with the ordinary group of its season and scoring format, against what
+chance alone gives at those sample sizes, and names the players that differ most. A
+group that drafts the same players in the same order is more data; one that takes
+rookies rounds earlier is a different kind of draft and gets left out or its own ADP.
+The decision waits for that output on the real corpus.
+
+The live path applies the same rules (`live.check_predictable`): a dynasty league, a
+draft room on dynasty rankings (`ScoringSettings.platform_label`) or an IDP draft is
+refused with the reason, not predicted from a model that never saw one.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's

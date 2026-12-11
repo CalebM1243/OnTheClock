@@ -103,6 +103,14 @@ def test_every_draft_left_out_has_one_short_reason() -> None:
     assert left_out_reason(reasons["mock"], with_mocks) is None
     dynasty_mock = _labelled(league_kind=LeagueKind.MOCK, scoring_type="dynasty_ppr")
     assert left_out_reason(dynasty_mock, with_mocks) == "dynasty rankings"
+    # Whoever asks for dynasty leagues gets dynasty drafts, under either name.
+    with_dynasty = DatasetConfig(
+        league_kinds=frozenset({LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.DYNASTY})
+    )
+    assert left_out_reason(reasons["dynasty league"], with_dynasty) is None
+    assert left_out_reason(reasons["dynasty rankings"], with_dynasty) is None
+    assert format_problem(reasons["dynasty rankings"]) == "dynasty rankings"  # still named
+    assert left_out_reason(_labelled(scoring_type="idp"), with_dynasty) == "idp"
     # The first thing wrong is the one reported.
     both = _labelled(draft_type=DraftType.AUCTION, scoring_type="idp")
     assert left_out_reason(both, config) == "auction draft"

@@ -96,11 +96,12 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
 
 ## Training and checking the pick-prediction models
 
-Once a corpus exists, four commands cover the modelling work. They are plain statistics
+Once a corpus exists, five commands cover the modelling work. They are plain statistics
 on your own machine: no API calls and no cost.
 
 ```bash
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
+uv run ontheclock predict formats --corpus data/sleeper    # do its groups draft alike?
 uv run ontheclock predict train --corpus data/sleeper --out models/
 uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
@@ -119,6 +120,28 @@ dynasty rankings, IDP drafts (by label or by lineup), and leagues of a type numb
 Sleeper does not document (the corpus keeps the number; older corpora did not record it,
 so there the label is all there is to go by). These rules apply when the corpus is read,
 so they also clean up a corpus that was crawled before they existed.
+
+`formats` answers the question the `stats` table raises: is a large group of unusual
+drafts (say, 23-round superflex boards in leagues that call themselves redraft) more of
+the same data, or a different kind of draft that would bend the ADP for everyone else?
+For each season and scoring format it compares every group's ADP for the top 100
+players with the ordinary group (redraft, up to 16 rounds), and prints:
+
+- `gap`: the average difference in a player's ADP, in picks of a 12-team draft;
+- `by chance`: the gap two samples of those sizes from the same kind of draft would
+  show, and `x chance`, the ratio (about 1 means no real difference);
+- a first row with two random halves of the ordinary group, which is chance and nothing
+  else, so you can see what "no difference" looks like on this corpus;
+- the players whose ADP differs most, by name. Rookies and young players many rounds
+  earlier and veterans later is what a dynasty startup looks like.
+
+It decides nothing. With thousands of drafts even a one-pick difference is many times
+chance, so read `gap` first: a few picks is more of the same, tens of picks is another
+kind of draft. Groups and formats with too few drafts to judge are listed at the end.
+
+`sleeper predict` refuses a live draft the models were never fitted on (a dynasty
+league, a draft room running on dynasty rankings, an IDP draft) and says so, instead of
+giving numbers that only look like predictions.
 
 `train` does the whole build order and prints a report:
 

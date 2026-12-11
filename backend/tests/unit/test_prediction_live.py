@@ -10,13 +10,14 @@ from ontheclock.domain import (
     DraftContext,
     DraftType,
     Keeper,
+    LeagueKind,
     Manager,
     Position,
     RosterSlot,
     TradedPick,
 )
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import ScoringSettings
+from ontheclock.domain.models import RosterRequirements, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
@@ -25,6 +26,7 @@ from ontheclock.prediction.live import (
     LivePredictor,
     PredictionUnavailableError,
     adp_for,
+    check_predictable,
     load_predictor,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
@@ -52,6 +54,9 @@ STATE_ARRAYS = (
     "recent",
 )
 LINEUP_LIST = [slot for slot, count in LINEUP.items() for _ in range(count)]
+
+
+IDP_ROSTER = RosterRequirements.from_slot_list([*LINEUP_LIST, RosterSlot.LB, RosterSlot.IDP_FLEX])
 
 
 def context_for(teams: int = 4, rounds: int = 6, **overrides: object) -> DraftContext:
@@ -439,6 +444,44 @@ def test_drafts_that_cannot_be_predicted_say_why() -> None:
         live.predict(half_full, "m1")
     with pytest.raises(KeyError, match="no manager 'nobody'"):
         live.predict(engine_with(context_for(), []), "nobody")
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"league_kind": LeagueKind.DYNASTY}, "dynasty drafts are not predicted yet"),
+        # A league set up as redraft or keeper whose draft room runs on dynasty rankings.
+        ({"scoring": ScoringSettings(platform_label="dynasty_2qb")}, "dynasty drafts"),
+        (
+            {
+                "league_kind": LeagueKind.KEEPER,
+                "scoring": ScoringSettings(platform_label="Dynasty_PPR"),
+            },
+            "dynasty drafts",
+        ),
+        ({"scoring": ScoringSettings(platform_label="idp")}, "IDP drafts are not predicted yet"),
+        ({"scoring": ScoringSettings(platform_label="idp_1qb")}, "IDP drafts"),
+        ({"roster": IDP_ROSTER}, "IDP drafts"),
+    ],
+)
+def test_a_kind_of_draft_the_models_never_saw_is_refused_not_guessed_at(
+    changes: dict[str, object], reason: str
+) -> None:
+    """The same rules the training corpus is filtered by. Without them a dynasty
+    startup would get confident numbers from a model fitted on redraft."""
+    engine = DraftEngine(context_for(**changes))  # type: ignore[arg-type]
+    with pytest.raises(PredictionUnavailableError, match=reason):
+        predictor().predict(engine, "m1")
+    with pytest.raises(PredictionUnavailableError, match=reason):
+        check_predictable(engine.context)
+
+
+@pytest.mark.parametrize("label", [None, "ppr", "half_ppr", "std", "2qb"])
+def test_ordinary_formats_are_predicted_whatever_their_label(label: str | None) -> None:
+    context = context_for(scoring=ScoringSettings(points_per_reception=1.0, platform_label=label))
+    check_predictable(context)
+    for kind in (LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK):
+        check_predictable(context.model_copy(update={"league_kind": kind}))
 
 
 def test_a_pick_traded_to_a_team_without_a_draft_slot_is_refused_clearly() -> None:

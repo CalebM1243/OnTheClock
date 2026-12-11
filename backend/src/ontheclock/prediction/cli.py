@@ -23,6 +23,7 @@ from pathlib import Path
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, left_out_reason
 from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_format_check
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
 from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
@@ -75,6 +76,22 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
     stats = commands.add_parser("stats", help="summarize a crawled corpus")
     stats.add_argument("--corpus", type=Path, required=True)
+
+    formats = commands.add_parser(
+        "formats",
+        help="compare how different kinds of draft in a corpus pick (before training on it)",
+    )
+    formats.add_argument("--corpus", type=Path, required=True)
+    formats.add_argument(
+        "--top", type=_positive, default=FormatCheckConfig().top_players, help="players compared"
+    )
+    formats.add_argument(
+        "--min-drafts",
+        type=_positive,
+        default=FormatCheckConfig().min_group_drafts,
+        help="drafts a group needs to be compared",
+    )
+    formats.add_argument("--include-mocks", action="store_true")
 
     train = commands.add_parser("train", help="fit the models on a corpus and score them")
     train.add_argument("--corpus", type=Path, required=True)
@@ -134,14 +151,6 @@ def _require_corpus(path: Path) -> None:
         raise SystemExit(f"no corpus shards (*.jsonl.gz) found at {path}")
 
 
-def _rounds_bucket(rounds: int) -> str:
-    """Redraft boards are mostly 14 to 16 rounds; much deeper ones are best ball, deep
-    keeper leagues, or dynasty startups that got through."""
-    if rounds <= 16:
-        return "up to 16 rounds"
-    return "17-22 rounds" if rounds <= 22 else "23+ rounds"
-
-
 def _counts(counter: Counter[str]) -> str:
     return ", ".join(f"{key}: {n}" for key, n in sorted(counter.items())) or "none"
 
@@ -178,7 +187,7 @@ def _stats(path: Path) -> None:
         by["scoring label"][draft.scoring_type or "none"] += 1
         league_type = draft.platform_league_type
         by["league type number"]["not recorded" if league_type is None else str(league_type)] += 1
-        by["rounds"][_rounds_bucket(draft.rounds)] += 1
+        by["rounds"][rounds_bucket(draft.rounds)] += 1
         best_ball = {None: "not recorded", True: "yes", False: "no"}[draft.best_ball]
         by["best ball"][best_ball] += 1
         reason = left_out_reason(draft, config)
@@ -193,7 +202,7 @@ def _stats(path: Path) -> None:
         key = (
             draft.league_kind.value,
             "superflex" if draft.superflex else "1 QB",
-            _rounds_bucket(draft.rounds),
+            rounds_bucket(draft.rounds),
         )
         formats[key] += 1
         best_ball_in[key] += bool(draft.best_ball)
@@ -270,6 +279,18 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "history":
         _history(args)
+        return 0
+    if args.command == "formats":
+        _require_corpus(args.corpus)
+        try:
+            config = FormatCheckConfig(
+                dataset=DatasetConfig(include_mocks=args.include_mocks),
+                top_players=args.top,
+                min_group_drafts=args.min_drafts,
+            )
+        except ValueError as exc:
+            raise SystemExit(f"cannot compare formats: {exc}") from None
+        print(run_format_check(read_drafts(args.corpus), config).report())
         return 0
     if args.command == "train":
         _require_corpus(args.corpus)

@@ -194,6 +194,10 @@ class ScoringSettings(DomainModel):
     passing_td_points: float = 4.0
     te_reception_bonus: float = 0.0
     """Extra points per TE reception on top of PPR ("TE premium")."""
+    platform_label: str | None = None
+    """The platform's own name for the draft's format, if it has one (Sleeper:
+    ``ppr``, ``2qb``, ``dynasty_2qb``, ``idp``...). It names the ranking list the draft
+    room shows, which is what autopick and many managers follow."""
 
 
 # ------------------------------------------------------------------------- ownership
