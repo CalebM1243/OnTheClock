@@ -71,6 +71,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
     PredictionsNotSetUpError,
 )
+from ontheclock.sessions.tasks import stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -386,10 +387,7 @@ class _Connection:
                     answer, self.asking = self.asking, None
                     await self._answered(answer)
         finally:
-            tasks = [t for t in (listening, closing, changed, self.asking) if t is not None]
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await stop_tasks(listening, closing, changed, self.asking)
 
     async def _listen(self) -> bool:
         """Wait for the client to leave. True if it spoke instead."""
@@ -442,10 +440,8 @@ class _Connection:
             return True  # still down: the last board stands
         if session is not self.session:
             self.session = session
-            if self.asking is not None:
-                self.asking.cancel()
-                await asyncio.gather(self.asking, return_exceptions=True)
-                self.asking = None
+            asking, self.asking = self.asking, None
+            await stop_tasks(asking)
             self.ask_after = 0.0
             return await self._show()
         return True

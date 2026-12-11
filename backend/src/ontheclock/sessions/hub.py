@@ -44,6 +44,7 @@ from ontheclock.adapters.base import DraftSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
 from ontheclock.domain.events import ContextLoaded
 from ontheclock.engine import DraftEngine
+from ontheclock.sessions.tasks import stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -147,9 +148,7 @@ class DraftSession:
         """Stop following the draft. Safe to call more than once."""
         task = self._task
         if task is not None and not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await stop_tasks(task)
         if self.ended_at is None:
             self.ended_at = self._monotonic()
         self._ended.set()
@@ -346,6 +345,4 @@ class DraftHub:
             # no longer start a timer after this one is stopped.
             sweeper, self._sweeper = self._sweeper, None
         if sweeper is not None and not sweeper.done():
-            sweeper.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await sweeper
+            await stop_tasks(sweeper)
