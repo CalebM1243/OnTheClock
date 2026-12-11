@@ -10,8 +10,9 @@ FROM node:22-slim AS dashboard
 WORKDIR /clients
 COPY clients/package.json clients/package-lock.json ./
 # --ignore-scripts: no package's install script runs (none is needed for the build).
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --no-audit --no-fund --ignore-scripts
+# No cache mounts in this file: Railway's builder refuses any without its own
+# service-specific id, and the image must build the same there and in CI.
+RUN npm ci --no-audit --no-fund --ignore-scripts && npm cache clean --force
 COPY clients/ ./
 RUN npm run build:dashboard && test -s dist/dashboard/index.html
 
@@ -25,12 +26,10 @@ WORKDIR /app
 
 # Dependencies first, so code changes don't invalidate this layer.
 COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project --no-cache
 
 COPY backend/src ./src
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-editable
+RUN uv sync --locked --no-dev --no-editable --no-cache
 
 # ---- runtime stage: just Python, the virtualenv and the static files -------
 FROM python:3.13-slim AS runtime
