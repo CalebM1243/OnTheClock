@@ -70,7 +70,7 @@ On <https://railway.com/dashboard>:
 Then link your repository folder to it:
 
 ```powershell
-cd "C:\Users\Caleb'\Source\Repos\OnTheClock"
+cd "C:\path\to\OnTheClock"
 railway link      # pick the OnTheClock project, the production environment, the ontheclock service
 ```
 
@@ -183,7 +183,7 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
   `.gitattributes` keeps `*.sh` as LF; make sure you deploy a commit that has both.
 * **"No linked project" though you ran `railway link`**: the link is stored per
   folder path, letter case included. Run the script from the same spelling of the
-  folder you linked from (`C:\Users\Caleb'\Source\Repos\OnTheClock`).
+  folder you linked from (`C:\path\to\OnTheClock`).
 * **"Service not found"**: the folder's link doesn't match a service. `railway status`
   shows the link; run `railway link` again and pick the project, environment and
   service. (`-Service <name>` deploys to another service of the linked project.)
