@@ -8,10 +8,14 @@ import numpy as np
 import pytest
 
 from ontheclock import cli
+from ontheclock.domain.events import PickMade
+from ontheclock.domain.models import ScoringSettings
+from ontheclock.engine import DraftEngine
 from ontheclock.prediction.cli import SYNTHETIC_NOTICE
 from ontheclock.prediction.corpus import CorpusDraft, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
 from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.live import load_predictor
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
     BASELINE_SIM_SCALES,
@@ -19,7 +23,8 @@ from ontheclock.prediction.pipeline import (
     PipelineResult,
     run_pipeline,
 )
-from ontheclock.prediction.synthetic import generate_drafts
+from ontheclock.prediction.synthetic import LINEUP, generate_drafts
+from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import ROUNDS, SMALL_DATASET, TEAMS, small_drafts, small_world
 
 FAST = PipelineConfig(
@@ -333,3 +338,36 @@ def test_keeper_drafts_are_modelled_but_stay_out_of_adp() -> None:
     held_out = [d for d in model_half if d.season == "2026"]
     keepers_held_out = sum(d.picks[0].is_keeper for d in held_out)
     assert result.scores["choice"].picks <= sum(len(d.picks) for d in held_out) - keepers_held_out
+
+
+def test_a_trained_model_predicts_a_live_draft(result: PipelineResult, tmp_path: Path) -> None:
+    """End to end: what training saves is what the live predictor loads, and it gives
+    sensible odds for a draft of the same season in progress."""
+    result.save(tmp_path)
+    table = result.adp.lookup("2026", "ppr")
+    assert table is not None
+    context = make_context(
+        teams=TEAMS,
+        rounds=ROUNDS,
+        lineup=[slot for slot, count in LINEUP.items() for _ in range(count)],
+        season="2026",
+        scoring=ScoringSettings(points_per_reception=1.0),
+    )
+    engine = DraftEngine(context)
+    for n, entry in enumerate(table.entries[:10], start=1):  # ten picks, in ADP order
+        player = make_player(entry.player_id, entry.position)
+        engine.apply(PickMade(pick=make_pick(context, n, player)))
+    for model in ("archetypes", "choice", "baseline"):
+        live = load_predictor(tmp_path, context, model=model, runs=300)
+        assert live.adp == table
+        report = live.predict(engine, "m3", rng=np.random.default_rng(0))
+        assert (report.next_pick_no, report.following_pick_no) == (14, 19)
+        assert report.runs == 300
+        assert len(report.players) == live.rebuild(engine).state.available[0].sum()
+        p_next = [p.p_next for p in report.players]
+        # Three picks away: the best player left is probably gone, a late one is safe.
+        assert p_next[0] < 0.6
+        assert p_next[40] > 0.95
+        assert sum(1 - p for p in p_next) == pytest.approx(3.0, abs=0.05)  # 3 players go
+        following = [p.p_following for p in report.players]
+        assert sum(1 - p for p in following if p is not None) == pytest.approx(7.0, abs=0.05)

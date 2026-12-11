@@ -11,7 +11,7 @@ RB-heavy acts RB-heavy on both of their picks before the user's turn.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,6 +35,9 @@ class Availability:
     """(players,) share of runs in which the player was still available at the end."""
     runs: int
     picks_simulated: int
+    at_checkpoints: Array | None = None
+    """(checkpoints, players) share of runs in which the player was still available
+    after each requested number of simulated picks."""
 
     def standard_error(self) -> Array:
         p = self.p_available
@@ -51,10 +54,13 @@ def simulate_availability(
     rng: np.random.Generator | None = None,
     log_posteriors: Mapping[int, Array] | None = None,
     chunk: int = DEFAULT_CHUNK,
+    checkpoints: Sequence[int] = (),
 ) -> Availability:
     """Simulate ``upcoming`` picks (``(team, pick_no)`` pairs, in order) ``runs`` times.
 
-    ``state`` is the current single-run state; it is not modified.
+    ``state`` is the current single-run state; it is not modified. ``checkpoints`` asks
+    for availability part-way through as well: ``[5]`` records who is left after the
+    first 5 of the simulated picks, from the same runs.
     """
     if state.runs != 1:
         raise ValueError("start from a single-run state")
@@ -66,19 +72,34 @@ def simulate_availability(
         raise ValueError("upcoming picks name a team outside the draft")
     if universe.size != state.size:
         raise ValueError("state and universe have different sizes")
+    if any(not 0 <= c <= len(upcoming) for c in checkpoints):
+        raise ValueError("checkpoints must be between 0 and the number of upcoming picks")
     rng = rng or np.random.default_rng()
     survived = np.zeros(universe.size)
+    at_checkpoints = np.zeros((len(checkpoints), universe.size))
     done = 0
     while done < runs:
         n = min(chunk, runs - done)
         batch = state.copy(runs=n)
+
+        def record(picks_done: int, batch: BatchState = batch) -> None:
+            for i, checkpoint in enumerate(checkpoints):
+                if checkpoint == picks_done:
+                    at_checkpoints[i] += batch.available.sum(axis=0)
+
+        record(0)
         if isinstance(model, AdpNoiseModel):
-            _run_adp_noise(model, universe, batch, upcoming, rng)
+            _run_adp_noise(model, universe, batch, upcoming, rng, record)
         else:
-            _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {})
+            _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {}, record)
         survived += batch.available.sum(axis=0)
         done += n
-    return Availability(p_available=survived / runs, runs=runs, picks_simulated=len(upcoming))
+    return Availability(
+        p_available=survived / runs,
+        runs=runs,
+        picks_simulated=len(upcoming),
+        at_checkpoints=at_checkpoints / runs if checkpoints else None,
+    )
 
 
 def _run_adp_noise(
@@ -87,11 +108,13 @@ def _run_adp_noise(
     batch: BatchState,
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
+    record: Callable[[int], None],
 ) -> None:
     draws = model.draw(universe, batch.spec, batch.runs, rng)  # once per run
-    for team, _pick_no in upcoming:
+    for done, (team, _pick_no) in enumerate(upcoming, start=1):
         masked = np.where(batch.available, draws, np.inf)
         _apply_choice(batch, universe, team, np.argmin(masked, axis=1))
+        record(done)
 
 
 def _run_mixture(
@@ -101,6 +124,7 @@ def _run_mixture(
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
     log_posteriors: Mapping[int, Array],
+    record: Callable[[int], None],
 ) -> None:
     comps = model.all_components
     k = len(comps)
@@ -118,7 +142,7 @@ def _run_mixture(
     # Rank utilities depend only on the rank, so look them up instead of recomputing
     # logs for runs x players values at every pick.
     rank_table = (rank_features(np.arange(universe.size + 1)) @ wr.T).T.astype(np.float32)
-    for team, pick_no in upcoming:
+    for done, (team, pick_no) in enumerate(upcoming, start=1):
         arch = archetype[team]
         raw = alt_raw(universe, batch.spec, pick_no)
         alt_u = (alt_features(raw.value, raw.rounds, raw.rel_spread) @ wa.T).T  # (K, P)
@@ -132,6 +156,7 @@ def _run_mixture(
         u -= np.log(np.maximum(noise, _TINY))
         u[~batch.available] = -np.inf
         _apply_choice(batch, universe, team, np.argmax(u, axis=1))
+        record(done)
 
 
 def _apply_choice(

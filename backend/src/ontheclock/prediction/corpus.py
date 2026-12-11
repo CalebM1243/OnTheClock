@@ -60,6 +60,17 @@ class CorpusPick(CorpusModel):
     """False when the platform recorded no account for the selection (some autopicks)."""
 
 
+def scoring_bucket(ppr: float, superflex: bool) -> str:
+    """Coarse format label used to group ADP: ``ppr``/``half``/``std`` plus ``-sf``."""
+    if ppr >= 0.75:
+        base = "ppr"
+    elif ppr >= 0.25:
+        base = "half"
+    else:
+        base = "std"
+    return f"{base}-sf" if superflex else base
+
+
 class CorpusDraft(CorpusModel):
     version: int = CORPUS_VERSION
     platform: str
@@ -114,14 +125,7 @@ class CorpusDraft(CorpusModel):
 
     @property
     def scoring_bucket(self) -> str:
-        """Coarse format label used to group ADP: ``ppr``/``half``/``std`` plus ``-sf``."""
-        if self.ppr >= 0.75:
-            base = "ppr"
-        elif self.ppr >= 0.25:
-            base = "half"
-        else:
-            base = "std"
-        return f"{base}-sf" if self.superflex else base
+        return scoring_bucket(self.ppr, self.superflex)
 
 
 # --------------------------------------------------------------------------- hashing

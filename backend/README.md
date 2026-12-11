@@ -122,6 +122,23 @@ uv run ontheclock predict demo                             # same pipeline, made
 `--max-train-drafts` (default 1,500) and the machine. `demo` runs on synthetic drafts and
 says so in its output: it proves the pipeline works, not that the models are good.
 
+### Trying it on a live draft
+
+With trained models, point it at any Sleeper snake or linear draft of a season the crawl
+covered (a mock draft works; the draft id is in its URL):
+
+```bash
+uv run ontheclock sleeper predict <draft_id> --models models/ --slot 3
+uv run ontheclock sleeper predict <draft_id> --models models/ --manager "team name" --json
+```
+
+It reads the draft once and prints, for the team in that board column (or with that
+name), every player still available with the chance they are there at the team's next
+pick and at the one after, the likeliest picks for the team on the clock, and which
+teams look like they are on autopick. Run it again after more picks for fresh numbers.
+`--runs` sets the number of simulated drafts (default 5,000), `--model` picks
+`archetypes`, `choice` or `baseline`.
+
 ## Layout
 
 ```

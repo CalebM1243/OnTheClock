@@ -5,6 +5,8 @@
     ontheclock sleeper record <draft_id> <dir>     save raw Sleeper JSON as test fixtures
     ontheclock sleeper crawl --seed <username> --season 2026 --out data/sleeper
                                                    collect finished public drafts for training
+    ontheclock sleeper predict <draft_id> --models models/ --slot 3
+                                                   who will still be there at your next picks
     ontheclock predict stats|train|demo ...        train and check the pick-prediction models
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
@@ -20,9 +22,10 @@ import sys
 from pathlib import Path
 
 import httpx
+import numpy as np
 
 from ontheclock import __version__
-from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.crawler import (
@@ -41,8 +44,16 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.domain.models import DraftContext
+from ontheclock.engine import DraftEngine
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
+from ontheclock.prediction.live import (
+    AvailabilityReport,
+    PredictionUnavailableError,
+    load_predictor,
+)
+from ontheclock.prediction.simulate import MAX_RUNS
 
 
 def _describe(event: DraftEvent) -> str:
@@ -158,6 +169,143 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
             return await crawler.run(seed_ids, writer.write, skip_draft_hashes=done)
 
 
+async def _load_engine(draft_id: str) -> DraftEngine:
+    """The draft as it stands right now (one read of the context and the picks)."""
+    async with SleeperClient() as client:
+        source = SleeperDraftSource(client, draft_id)
+        context = await source.load_context()
+        picks = await source.fetch_picks(context)
+    engine = DraftEngine(context)
+    for pick in picks:
+        engine.apply(PickMade(pick=pick))
+    return engine
+
+
+def _team_list(context: DraftContext) -> str:
+    by_id = {m.platform_id: m for m in context.managers}
+    rows = [
+        f"  slot {slot}: {by_id[manager_id].name}"
+        for slot, manager_id in sorted(context.slot_to_manager_id.items())
+    ]
+    return "\n".join(rows) or "  (the draft order has not been set)"
+
+
+def _find_manager(context: DraftContext, slot: int | None, name: str | None) -> str:
+    """The team to predict for, by board column or by (part of) its name."""
+    if slot is not None:
+        manager_id = context.slot_to_manager_id.get(slot)
+        if manager_id is None:
+            raise SystemExit(f"no team in slot {slot}; the teams are:\n{_team_list(context)}")
+        return manager_id
+    wanted = (name or "").strip().lower()
+    names = {
+        m.platform_id: (m.name.lower(), (m.display_name or "").lower()) for m in context.managers
+    }
+    exact = [mid for mid, labels in names.items() if wanted in labels]
+    partial = [mid for mid, labels in names.items() if any(wanted in label for label in labels)]
+    matches = exact or partial
+    if not wanted or len(matches) != 1:
+        problem = "no team" if not matches or not wanted else "more than one team"
+        raise SystemExit(f"{problem} matches {name!r}; the teams are:\n{_team_list(context)}")
+    return matches[0]
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def _percent(p: float | None) -> str:
+    return "    -" if p is None else f"{round(p * 100):4d}%"
+
+
+def _format_report(report: AvailabilityReport, context: DraftContext, top: int) -> str:
+    names = {m.platform_id: m.name for m in context.managers}
+    me = names.get(report.manager_id, report.manager_id)
+    lines = [f"{context.league_name or context.draft_id}: availability for {me}"]
+    if report.next_pick_no is None:
+        lines.append("no picks left for this team")
+    else:
+        when = (
+            "on the clock now"
+            if report.on_the_clock
+            else f"{_count(report.picks_before_next, 'pick')} away"
+        )
+        turn = f"next pick #{report.next_pick_no} ({when})"
+        if report.following_pick_no is not None:
+            between = _count(report.picks_before_following or 0, "pick")
+            turn += f", then #{report.following_pick_no} ({between} by other teams before it)"
+        lines.append(turn)
+    lines.append(f"model {report.model_name}, ADP {report.adp_key}, {report.runs} simulated drafts")
+    if report.unknown_players_drafted:
+        lines.append(
+            f"{report.unknown_players_drafted} drafted players are not in the ADP table "
+            "(they still count on rosters)"
+        )
+    next_label = f"at #{report.next_pick_no}" if report.next_pick_no is not None else "next"
+    then_label = (
+        f"at #{report.following_pick_no}" if report.following_pick_no is not None else "then"
+    )
+    lines.append("")
+    lines.append(f"{'ADP':>6}  {'player':<26} {'pos':<4} {next_label:>7} {then_label:>7}")
+    for player in report.players[:top]:
+        lines.append(
+            f"{player.adp:6.1f}  {player.name[:26]:<26} {player.position or '?':<4} "
+            f"{_percent(player.p_next):>7} {_percent(player.p_following):>7}"
+        )
+    if report.current_pick_likely:
+        likely = ", ".join(
+            f"{p.name} {round(p.probability * 100)}%" for p in report.current_pick_likely[:5]
+        )
+        lines.append("")
+        lines.append(f"likeliest pick right now: {likely}")
+    autopick = [
+        f"{names.get(o.manager_id, o.manager_id)} {round(o.autopick_probability * 100)}%"
+        for o in report.opponents
+        if o.autopick_probability is not None and o.autopick_probability >= 0.5
+    ]
+    if autopick:
+        lines.append(f"probably on autopick: {', '.join(autopick)}")
+    return "\n".join(lines)
+
+
+def _predict(args: argparse.Namespace) -> None:
+    try:
+        engine = asyncio.run(_load_engine(args.draft_id))
+    except AdapterError as exc:
+        raise SystemExit(f"cannot load draft {args.draft_id}: {exc}") from None
+    context = engine.context
+    try:
+        predictor = load_predictor(args.models, context, model=args.model, runs=args.runs)
+        manager_id = _find_manager(context, args.slot, args.manager)
+        report = predictor.predict(engine, manager_id, rng=np.random.default_rng(args.seed))
+    except PredictionUnavailableError as exc:
+        raise SystemExit(f"cannot predict this draft: {exc}") from None
+    if args.json:
+        print(report.model_dump_json(indent=2))
+    else:
+        print(_format_report(report, context, args.top))
+
+
+def _add_predict_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    predict = commands.add_parser(
+        "predict", help="chance each player is still there at a team's next two picks"
+    )
+    predict.add_argument("draft_id")
+    predict.add_argument(
+        "--models", type=Path, required=True, help="folder written by `predict train --out`"
+    )
+    who = predict.add_mutually_exclusive_group(required=True)
+    who.add_argument("--slot", type=int, help="the team's column on the draft board (1 = first)")
+    who.add_argument("--manager", help="the team's or manager's name (or a unique part of it)")
+    predict.add_argument(
+        "--model", default="archetypes", choices=("archetypes", "choice", "baseline")
+    )
+    predict.add_argument("--runs", type=int, default=5000, help="simulated drafts (1 to 100000)")
+    predict.add_argument("--top", type=int, default=30, help="players to list, best ADP first")
+    predict.add_argument("--seed", type=int, default=None, help="fix the random numbers")
+    predict.add_argument("--json", action="store_true", help="print the full report as JSON")
+
+
 def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     crawl = commands.add_parser(
         "crawl",
@@ -197,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    _add_predict_parser(commands)
     predict_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
@@ -218,6 +367,10 @@ def main(argv: list[str] | None = None) -> int:
             logging.getLogger("httpcore").setLevel(logging.WARNING)
             stats = asyncio.run(_crawl(args))
             print(stats.summary())
+        elif args.command == "predict":
+            if not 1 <= args.runs <= MAX_RUNS:
+                raise SystemExit(f"--runs must be between 1 and {MAX_RUNS}")
+            _predict(args)
         else:
             _record(args.draft_id, args.out_dir)
     except KeyboardInterrupt:

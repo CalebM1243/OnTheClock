@@ -164,7 +164,7 @@ away, sits on the roster before the draft. A keeper that also appears on the boa
 `snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
 prediction. Fanning snapshots out over websockets comes with the wiring step.
 
-### Pick prediction (models Built, live wiring Next): `backend/src/ontheclock/prediction`
+### Pick prediction (models and live report Built, priors Next): `backend/src/ontheclock/prediction`
 
 The question it answers: for every player, what is the chance they are still on the
 board at the user's next pick?
@@ -215,11 +215,21 @@ Models are small JSON files (weights by feature name), so the backend loads them
 start-up and a model trained with a different feature set is refused instead of
 misread.
 
-Still to build: turning the engine's `DraftSnapshot` into a prediction state and serving
-availability live; starting each manager from past seasons of the same league, matched
-by account id; cross-league opponent profiles on Sleeper (tendencies only, capped in
-weight, opt-out, expiring each season); platform position limits as hard constraints;
-auction prediction.
+**Live** (`live.py`): `LivePredictor` takes the draft engine and a manager and returns
+an `AvailabilityReport`: for every player still on the board, the chance they are there
+at that manager's next pick and at the pick after it, plus each opponent's current style
+probabilities and the likeliest picks for the team on the clock. It rebuilds the same
+state the models were trained on by replaying the engine's picks (a test holds the two
+equal array by array, keepers included), and it accepts per-manager starting
+probabilities (`priors`), which is where league history and profiles will plug in.
+`ontheclock sleeper predict <draft_id> --models models/ --slot N` prints the report for
+a real Sleeper draft. It needs an ADP table for the draft's season, so a new season needs
+a fresh crawl (or, later, the platform's own ADP).
+
+Still to build: serving the report over the API and websockets; starting each manager
+from past seasons of the same league, matched by account id; cross-league opponent
+profiles on Sleeper (tendencies only, capped in weight, opt-out, expiring each season);
+platform position limits as hard constraints; auction prediction.
 
 ### Research and recommendations (Next)
 
