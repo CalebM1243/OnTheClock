@@ -12,6 +12,7 @@ import pytest
 
 from ontheclock import cli
 from ontheclock.backtest import cli as backtest_cli
+from ontheclock.backtest import run as run_module
 from ontheclock.backtest.adp_check import adp_agreement, payload_adp
 from ontheclock.backtest.replay import (
     Ranking,
@@ -22,7 +23,6 @@ from ontheclock.backtest.replay import (
     ranking_from,
     replay,
 )
-from ontheclock.backtest import run as run_module
 from ontheclock.backtest.run import (
     ACTUAL,
     ADP,
@@ -472,7 +472,8 @@ def test_a_draft_whose_replay_fails_is_left_out_and_counted(
     drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
     report = run_backtest(drafts, season(), BacktestConfig(strategies=(ADP,)), workers=workers)
     assert report.left_out["replay failed (KeyError)"] == 1
-    assert report.drafts_used == 0 and report.overall is None
+    assert report.drafts_used == 0
+    assert report.overall is None
 
 
 @pytest.mark.parametrize(
@@ -710,7 +711,8 @@ def test_the_real_managers_players_leave_the_board_at_their_real_pick() -> None:
     assert all("p1" not in roster for roster in result.rosters.values())
     # A real pick the strategy also made is not "gone".
     same = replay(board, 1, Takes(*real_one), players=players(), ranking=by_adp())
-    assert same.gone == [] and same.rosters[1] == real_one
+    assert same.gone == []
+    assert same.rosters[1] == real_one
 
 
 def test_the_advice_never_takes_a_gone_player() -> None:
