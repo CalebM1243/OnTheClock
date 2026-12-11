@@ -33,7 +33,7 @@ from ontheclock.recommend.picks import (
     OptionFinding,
     advise,
 )
-from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
+from ontheclock.recommend.team import ABSENCE, Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand, replacement_levels
@@ -212,14 +212,16 @@ def advise_draft(
     my_picks = [pick.pick_no for pick in engine.remaining_picks() if pick.manager_id == manager_id]
     current = snapshot.on_the_clock
     on_the_clock = current is not None and current.manager_id == manager_id
-    team = team or TeamSettings()
+    team = team or TeamSettings(absence=ABSENCE)
 
     everyone, stray = adjust(baselines, findings, combining)
     taken = engine.taken_player_keys()
     available = {key: one for key, one in everyone.items() if key not in taken}
     demand = Demand.from_open_slots((state.open_slots for state in snapshot.teams), context.roster)
     levels = replacement_levels(
-        ((one.baseline.position, one.points) for one in available.values()), demand
+        ((one.baseline.position, one.points) for one in available.values()),
+        demand,
+        teams=len(snapshot.teams),
     )
     model = TeamModel(context.roster, levels, team)
 

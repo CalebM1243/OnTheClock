@@ -16,7 +16,9 @@ import pytest
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.recommend.picks import (
+    MAX_AHEAD,
     MAX_CANDIDATES,
+    MAX_LOOK_AHEAD_WORK,
     Advice,
     AdviceSettings,
     Candidate,
@@ -55,13 +57,18 @@ def by_id(advice: Advice) -> dict[str, float]:
 
 
 def test_the_expected_best_of_what_may_be_left() -> None:
-    assert _expected_best([]) == 0.0
-    assert _expected_best([(10.0, 1.0), (8.0, 1.0)]) == 10.0
+    assert _expected_best([]) == (0.0, None)
+    assert _expected_best([(10.0, 1.0), (8.0, 1.0)]) == (10.0, 0)
     # The second counts only when the first is gone.
-    assert _expected_best([(8.0, 0.5), (10.0, 0.5)]) == pytest.approx(10 * 0.5 + 8 * 0.5 * 0.5)
+    expected, likeliest = _expected_best([(8.0, 0.5), (10.0, 0.5)])
+    assert (expected, likeliest) == (10 * 0.5 + 8 * 0.5 * 0.5, 1)
     # Nothing is taken that adds nothing, and nothing after a sure thing matters.
-    assert _expected_best([(10.0, 0.5), (-3.0, 1.0)]) == 5.0
-    assert _expected_best([(10.0, 1.0), (9.0, 1.0), (8.0, 0.3)]) == 10.0
+    assert _expected_best([(10.0, 0.5), (-3.0, 1.0)]) == (5.0, 0)
+    assert _expected_best([(10.0, 1.0), (9.0, 1.0), (8.0, 0.3)]) == (10.0, 0)
+    # The one that carries most of the expectation need not be the best one.
+    expected, likeliest = _expected_best([(10.0, 0.1), (8.0, 1.0)])
+    assert expected == pytest.approx(1.0 + 8 * 0.9)
+    assert likeliest == 1
 
 
 def test_how_likely_a_player_is_to_last_given_that_he_is_there_now() -> None:
@@ -246,13 +253,103 @@ def test_taking_the_last_one_allowed_rules_the_position_out_for_the_next_pick() 
     spare_back = BACKUP * (140.0 - 70.0)
     spare_passer = BACKUP * (260.0 - 200.0)
     assert spare_back > spare_passer
-    free = advise(model, mine, candidates, spots=4)
+    one_ahead = AdviceSettings(ahead=1)
+    free = advise(model, mine, candidates, spots=4, settings=one_ahead)
     assert free.options[0].player_id == "rba"
     assert free.options[0].next_best == pytest.approx(spare_back)
-    limited = advise(model, mine, candidates, spots=4, room={RB: 1})
+    limited = advise(model, mine, candidates, spots=4, room={RB: 1}, settings=one_ahead)
     assert limited.options[0].player_id == "rba"
     assert limited.options[0].next_best == pytest.approx(spare_passer)
     assert limited.ruled_out == {}  # today both backs can still be taken
+
+
+# ------------------------------------------------------------ several picks ahead
+
+DEF = Position.DEF
+DEEP = RosterRequirements.from_slot_list(
+    [RosterSlot.RB, RosterSlot.K, RosterSlot.DEF, *[RosterSlot.BENCH] * 3]
+)
+DEEP_LEVELS = ReplacementLevels(
+    points={RB: 100.0, K: 100.0, DEF: 90.0},
+    starters={},
+    waiver={RB: 70.0, K: 100.0, DEF: 90.0},
+)
+DEFENSE = asset("d1", DEF, 105.0)  # 15 over replacement
+KICKER_12 = asset("k9", K, 112.0)  # 12 over replacement
+BACK_130 = asset("rbx", RB, 130.0)  # a backup: BACKUP x 60
+BACK_110 = asset("rby", RB, 110.0)
+FIRST_BACKUP = BACKUP * 60.0
+THEN_SECOND = (1 - math.exp(-0.15) * 1.15) * 40.0  # the 110-point back behind him
+
+
+def test_players_sure_to_last_wait_however_many_of_them_there_are() -> None:
+    """A defense and a kicker add more today than a backup back and will both be there
+    for rounds; the back will not. One pick ahead, the defense goes first because the
+    kicker fills the next pick anyway. Played out to the end, the back goes first:
+    the team ends with all three either way, and only by waiting on him can it lose
+    anything."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(KICKER_12, 1.0, 1.0),
+        Candidate(BACK_130, 1.0, 0.3),
+        Candidate(BACK_110, 1.0, 1.0),
+    ]
+    short = advise(model, MINE, candidates, spots=6, settings=AdviceSettings(ahead=1))
+    assert short.options[0].player_id == "d1"
+    assert short.options[0].next_best == pytest.approx(12.0)
+    far = advise(model, MINE, candidates, spots=6)
+    assert far.options[0].player_id == "rbx"
+    # After the back: the defense, the kicker, then the other back as second backup.
+    assert far.options[0].next_best == pytest.approx(15.0 + 12.0 + THEN_SECOND)
+    assert far.options[0].score == pytest.approx(FIRST_BACKUP + 15.0 + 12.0 + THEN_SECOND)
+    # After the defense: the kicker for sure; then the good back if he lasted two
+    # turns (0.3 x 0.3), else the other one; then whichever back is left, as second.
+    defense = next(option for option in far.options if option.player_id == "d1")
+    second_turn = 0.09 * FIRST_BACKUP + 0.91 * BACKUP * 40.0
+    assert defense.next_best is not None
+    assert defense.behind_best is not None
+    assert 12.0 + second_turn < defense.next_best < 12.0 + second_turn + THEN_SECOND
+    assert defense.behind_best == pytest.approx(far.options[0].score - defense.score)
+    assert defense.behind_best > 1.0
+
+
+def test_the_look_ahead_stops_at_the_teams_last_pick_and_at_its_budget() -> None:
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(KICKER_12, 1.0, 1.0),
+        Candidate(BACK_130, 1.0, 1.0),
+        Candidate(BACK_110, 1.0, 1.0),
+    ]
+    # Three picks left: two turns after this one, whatever was asked for.
+    three = advise(model, MINE, candidates, spots=4)
+    assert three.options[0].player_id == "d1"
+    assert three.options[0].next_best == pytest.approx(12.0 + FIRST_BACKUP)
+    two = advise(model, MINE, candidates, spots=4, settings=AdviceSettings(ahead=2))
+    assert by_id(two) == by_id(three)
+    # A wide look ahead is cut to the turns its budget pays for (one at least).
+    wide = AdviceSettings(consider=200, look_at=200)
+    assert MAX_LOOK_AHEAD_WORK // (wide.consider * wide.look_at) == 1
+    costly = advise(model, MINE, candidates, spots=6, settings=wide)
+    assert by_id(costly) == by_id(
+        advise(model, MINE, candidates, spots=6, settings=AdviceSettings(ahead=1))
+    )
+
+
+def test_a_position_limit_holds_through_the_turns_ahead() -> None:
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(BACK_130, 1.0, 1.0),
+        Candidate(BACK_110, 1.0, 1.0),
+    ]
+    free = advise(model, MINE, candidates, spots=6)
+    limited = advise(model, MINE, candidates, spots=6, room={RB: 1})
+    first_free = next(o for o in free.options if o.player_id == "d1")
+    first_limited = next(o for o in limited.options if o.player_id == "d1")
+    assert first_free.next_best == pytest.approx(FIRST_BACKUP + THEN_SECOND)
+    assert first_limited.next_best == pytest.approx(FIRST_BACKUP)  # one more back, no two
 
 
 # ---------------------------------------------------------------------- settings
@@ -279,7 +376,15 @@ def test_only_the_best_few_get_the_look_ahead_and_the_rest_are_listed_after(
 
 @pytest.mark.parametrize(
     "settings",
-    [{"consider": 0}, {"look_at": 0}, {"show": 0}, {"consider": 201}, {"look_at": 500}],
+    [
+        {"consider": 0},
+        {"look_at": 0},
+        {"show": 0},
+        {"consider": 201},
+        {"look_at": 500},
+        {"ahead": 0},
+        {"ahead": MAX_AHEAD + 1},
+    ],
 )
 def test_advice_settings_are_checked(settings: dict[str, int]) -> None:
     with pytest.raises(ValueError, match="must be"):

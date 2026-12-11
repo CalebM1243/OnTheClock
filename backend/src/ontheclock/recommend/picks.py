@@ -1,21 +1,27 @@
 """The options at a pick, ranked by what taking each one does for the team over this
-pick and the next.
+pick and the ones after it.
 
 For every player the team could take:
 
 * **Team value**: what he adds to the team's strength (:mod:`ontheclock.recommend.team`).
 * **Next best**: if he is taken now, what the team can expect to add with its following
-  pick: each other player's team value on the roster as it would then be, weighted by
-  the chance he is still on the board at that pick and every better option is gone.
+  picks, turn by turn: each other player's team value on the roster as it would then
+  be, weighted by the chance he is still on the board at that turn and every better
+  option is gone. The roster for the turn after is the one with the player who
+  carries most of that expectation.
 * **Score** = team value + next best. The list is ordered by it.
 
 That is the whole wait-or-take comparison. A kicker who adds a little more than a
 backup running back today still ranks below him when the kicker will almost surely be
 there at the next turn and the running back will not: taking the back now and the
-kicker later adds up to more.
+kicker later adds up to more. Several turns are played out because one is not enough
+when several players are sure to last: with a kicker and a defense both waiting, one
+turn ahead sees the kicker fill the next pick whatever happens and takes the defense
+now.
 
 The chances come from the pick predictions (``p_next`` and ``p_following`` of an
-availability report). "Every better option is gone" treats the players' chances as
+availability report); a player's chance of lasting k turns is taken to be his
+chance of lasting one, k times over. "Every better option is gone" treats the players' chances as
 independent, which they are not quite: when one running back goes early another tends
 to last. It is the usual approximation, and it errs on the side of a little too much
 optimism about the next pick for every option alike.
@@ -36,6 +42,11 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.team import Asset, Role, TeamModel
 
 MAX_CANDIDATES = 5_000
+MAX_AHEAD = 8
+MAX_LOOK_AHEAD_WORK = 40_000
+"""The most player valuations one turn of the look ahead may cost times the turns
+played out: ``consider`` x ``look_at`` x turns stays within it (one turn always is
+played)."""
 
 
 @dataclass(frozen=True)
@@ -77,10 +88,16 @@ class AdviceSettings:
     """How many other players each look ahead weighs for the following pick."""
     show: int = 60
     """The most options returned."""
+    ahead: int = 8
+    """How many of the team's following picks the look ahead plays out (fewer when it
+    has fewer left, or when ``consider`` x ``look_at`` is so large that the work would
+    pass :data:`MAX_LOOK_AHEAD_WORK`)."""
 
     def __post_init__(self) -> None:
-        if min(self.consider, self.look_at, self.show) < 1:
-            raise ValueError("consider, look_at and show must be >= 1")
+        if min(self.consider, self.look_at, self.show, self.ahead) < 1:
+            raise ValueError("consider, look_at, show and ahead must be >= 1")
+        if self.ahead > MAX_AHEAD:
+            raise ValueError(f"ahead must be <= {MAX_AHEAD}")
         if max(self.consider, self.look_at) > 200:
             raise ValueError("consider and look_at must be <= 200 (they multiply)")
 
@@ -132,7 +149,8 @@ class Option(DomainModel):
     stays: float | None = Field(default=None, ge=0, le=1)
     """Chance he is still there at the team's following pick if it passes on him now."""
     next_best: float | None = None
-    """Expected team value of the following pick if he is taken now. ``None`` when the
+    """Expected team value of the team's following picks if he is taken now, as many
+    as the look ahead plays out (:attr:`AdviceSettings.ahead`). ``None`` when the
     look ahead was not made for him (no following pick, no predictions, or too far
     down the list)."""
     score: float
@@ -166,18 +184,79 @@ class Advice(DomainModel):
     """How many players were weighed (``options`` holds the best of them)."""
 
 
-def _expected_best(pairs: list[tuple[float, float]]) -> float:
+def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | None]:
     """Expected worth of the best thing still there: ``pairs`` are (worth, chance it is
-    there), and something is only taken if worth more than nothing."""
-    pairs.sort(key=lambda pair: -pair[0])
+    there), and something is only taken if worth more than nothing. With it, the
+    index of the pair that carries most of that expectation (``None`` if none does)."""
+    order = sorted(range(len(pairs)), key=lambda i: -pairs[i][0])
     expected = 0.0
     all_better_gone = 1.0
-    for worth, chance in pairs:
+    most, likeliest = 0.0, None
+    for i in order:
+        worth, chance = pairs[i]
         if worth <= 0 or all_better_gone <= 1e-9:
             break
-        expected += worth * chance * all_better_gone
+        part = worth * chance * all_better_gone
+        expected += part
+        if part > most:
+            most, likeliest = part, i
         all_better_gone *= 1.0 - chance
-    return expected
+    return expected, likeliest
+
+
+def _picks_ahead(
+    model: TeamModel,
+    mine: Sequence[Asset],
+    allowed: Sequence[Candidate],
+    taken_now: int,
+    pool: Sequence[int],
+    spots: int,
+    room: Mapping[Position, int],
+    turns: int,
+) -> float:
+    """What the team can expect to add with its next ``turns`` picks after taking
+    ``allowed[taken_now]`` with this one.
+
+    Turn by turn: every other player in ``pool`` is worth what he adds to the roster as
+    it would then stand, and is there with his chance of lasting one turn, once for
+    every turn waited. The turn counts the expected best of them, and the roster for
+    the turn after is the one with the player who carries most of that expectation.
+    """
+    roster = [*mine, allowed[taken_now].asset]
+    left = dict(room)
+    gone = {taken_now}
+
+    def took(asset: Asset) -> None:
+        if asset.position in left:
+            left[asset.position] -= 1
+
+    took(allowed[taken_now].asset)
+    total = 0.0
+    for turn in range(1, turns + 1):
+        base = model.strength(roster, spots)
+        pairs: list[tuple[float, float]] = []
+        who: list[int] = []
+        for m in pool:
+            other = allowed[m]
+            position = other.asset.position
+            if m in gone or (position is not None and left.get(position, 1) <= 0):
+                continue
+            stays = other.stays
+            # (No odds: nobody is after him.)
+            chance = 1.0 if stays is None else stays**turn
+            if chance <= 0:
+                continue
+            worth = model.strength([*roster, other.asset], spots) - base
+            pairs.append((worth, chance))
+            who.append(m)
+        expected, likeliest = _expected_best(pairs)
+        total += expected
+        if likeliest is None:
+            break  # nothing left worth a pick: nor will there be a turn later
+        gone.add(who[likeliest])
+        roster.append(allowed[who[likeliest]].asset)
+        took(allowed[who[likeliest]].asset)
+    return total
 
 
 def advise(
@@ -254,23 +333,13 @@ def advise(
     next_best: dict[int, float] = {}
     if why_not is None:
         pool = [n for _, n in first[: settings.look_at + 1]]
+        turns = min(
+            settings.ahead,
+            spots - len(mine) - 1,
+            max(1, MAX_LOOK_AHEAD_WORK // (settings.consider * settings.look_at)),
+        )
         for _, n in first[: settings.consider]:
-            taken = allowed[n].asset
-            with_him = [*mine, taken]
-            base = model.strength(with_him, spots)
-            full = taken.position is not None and room.get(taken.position, 2) == 1
-            pairs: list[tuple[float, float]] = []
-            for m in pool:
-                other = allowed[m]
-                if m == n or (full and other.asset.position is taken.position):
-                    continue
-                stays = other.stays
-                chance = 1.0 if stays is None else stays  # no odds: nobody is after him
-                if chance <= 0:
-                    continue
-                worth = model.strength([*with_him, other.asset], spots) - base
-                pairs.append((worth, chance))
-            next_best[n] = _expected_best(pairs)
+            next_best[n] = _picks_ahead(model, mine, allowed, n, pool, spots, room, turns)
 
     scored: list[tuple[float, int]] = []
     for worth, n in first:
