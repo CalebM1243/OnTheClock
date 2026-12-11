@@ -306,3 +306,76 @@ def test_a_second_opinion_sees_the_first_without_being_told_to_agree() -> None:
     # Who and what it is about comes from the step, so it is not repeated as data.
     assert not {"player_id", "criterion", "as_of"} & set(shown)
     assert pack.text in prompt.text
+
+
+# ------------------------------------------------- what the second pilot showed
+
+
+def drafted(number: int, at_position: int, points: float | None) -> Any:
+    return player(7, "KC").model_copy(
+        update={"drafted": number, "position_drafted": at_position, "projected_points": points}
+    )
+
+
+def test_a_judge_is_shown_the_consensus_he_adjusts() -> None:
+    # The second pilot's judges gave the first player of every draft 6% more for
+    # being very good: they were asked what consensus had missed and never shown it.
+    one = drafted(1, 1, 331.4)
+    pack = pack_for(one)
+    line = (
+        "Player: Player 7, RB, KC\n"
+        "Consensus: drafted 1st among the players researched, the 1st RB; "
+        "projected for 331 fantasy points (PPR)\n"
+    )
+    assert BOOK.judge(USAGE, one, pack, TODAY).text.startswith(line)
+    first = Finding(player_id=one.player_id, criterion="usage_role", confidence=0.3, as_of=TODAY)
+    assert BOOK.escalate(USAGE, one, pack, first, TODAY).text.startswith(line)
+    assert "a fine season in the notes is no finding for him" in JUDGE_SYSTEM
+    # The gatherer reports what pages say and is given nothing to measure against.
+    assert "Consensus" not in BOOK.gather(one, SEASON, TODAY).text
+
+
+@pytest.mark.parametrize(
+    ("one", "line"),
+    [
+        (
+            drafted(22, 11, None),
+            "Consensus: drafted 22nd among the players researched, the 11th RB",
+        ),
+        (drafted(113, 3, 0.0), "the 3rd RB; projected for 0 fantasy points (PPR)"),
+        (player(7, "KC").model_copy(update={"projected_points": 210.5}), "Consensus: projected"),
+    ],
+)
+def test_the_consensus_line_says_what_is_known(one: Any, line: str) -> None:
+    assert line in BOOK.judge(USAGE, one, pack_for(one), TODAY).text
+
+
+def test_with_nothing_known_there_is_no_consensus_line() -> None:
+    one = player(7, "KC")
+    assert "Consensus" not in BOOK.judge(USAGE, one, pack_for(one), TODAY).text
+
+
+def test_numbers_keep_the_words_that_say_what_they_count() -> None:
+    # "11 of 14 targets" came back as "11 targets", 19 touchdowns of every kind were
+    # set against 13 rushing ones, and a judge counted the games played, wrongly.
+    assert '"11 catches on 14 targets" must not become "11 targets"' in JUDGE_SYSTEM
+    assert "only when the notes say they count the same thing over the same span" in JUDGE_SYSTEM
+    assert "how many games have been played or are left" in JUDGE_SYSTEM
+    assert "do not state either side as fact" in JUDGE_SYSTEM
+    gather = BOOK.gather(player(7, "KC"), SEASON, TODAY).system
+    assert "with what they count and cover" in gather
+
+
+def test_every_player_of_one_age_and_position_is_read_alike() -> None:
+    # Two running backs of 24: "early prime" for one, "where running backs begin to
+    # fade" for the other.
+    age = CRITERIA["age_arc"]
+    assert "running backs are in their prime from 22 to 26 and fade from 27" in age
+    assert "gets no adjustment for age" in age
+
+
+def test_the_notes_open_with_season_totals_and_keep_to_the_last_two_games() -> None:
+    # One pilot pack had no season totals; all three were mostly single games' lines.
+    gather = BOOK.gather(player(7, "KC"), SEASON, TODAY).system
+    assert "Open ROLE AND WORKLOAD with his totals for the last completed season" in gather
+    assert "give the lines of the last two games at most" in gather

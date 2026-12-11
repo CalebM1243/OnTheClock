@@ -764,3 +764,36 @@ def test_the_command_leaves_stale_findings_out_and_says_how_many(
     assert cli.main(command(payload, cache, "--json")) == 0
     printed = json.loads(capsys.readouterr().out)
     assert (printed["findings"], printed["stale_left_out"], printed["extreme"]) == (1, 8, [])
+
+
+def test_each_player_carries_where_he_is_drafted_and_what_is_projected() -> None:
+    # What a judge is shown as the consensus he adjusts.
+    rows = [
+        row.model_copy(update={"stats": {**row.stats, "pts_ppr": 400.0 - 10 * int(row.player_id)}})
+        for row in board(6, positions=("RB", "WR"))
+    ]
+    rows[3] = rows[3].model_copy(
+        update={"stats": {k: v for k, v in rows[3].stats.items() if k != "pts_ppr"}}
+    )
+    players = players_from_rows(rows, top=5)
+    assert [
+        (p.player_id, p.position.value, p.drafted, p.position_drafted, p.projected_points)
+        for p in players
+    ] == [
+        ("sleeper:1", "WR", 1, 1, 390.0),
+        ("sleeper:2", "RB", 2, 1, 380.0),
+        ("sleeper:3", "WR", 3, 2, 370.0),
+        ("sleeper:4", "RB", 4, 2, None),
+        ("sleeper:5", "WR", 5, 3, 350.0),
+    ]
+    # The place is the place on the list asked for.
+    by_standard = [
+        row.model_copy(update={"stats": {**row.stats, "adp_std": 7.0 - int(row.player_id)}})
+        for row in rows
+    ]
+    assert [
+        (p.player_id, p.drafted) for p in players_from_rows(by_standard, top=2, adp_key="adp_std")
+    ] == [
+        ("sleeper:6", 1),
+        ("sleeper:5", 2),
+    ]

@@ -104,7 +104,7 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
     assert out[5].endswith("claude-haiku-5-5, claude-sonnet-5-5")
     assert out[6].split()[:2] == ["escalate", "3"]
     assert out[6].endswith("(a guess; at most 20)")
-    assert out[7] == "  web searches: about 80, at most 160"
+    assert out[7] == "  web searches: about 70, at most 160"
     # The printed price is the estimate's own number, not a second sum.
     settings = ResearchSettings(season=SEASON)
     players = [player(n, TEAMS[n % 3], Position(POSITIONS[n % 4])) for n in range(1, 11)]
@@ -114,7 +114,7 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
     assert (
         out[8] == f"expected cost: about {dollars(cost.expected)} at list prices read on 2026-12-11"
     )
-    assert "guesses until a paid pilot" in out[9]
+    assert "measured on three players" in out[9]
     assert out[10].endswith(f"was retried: {dollars(cost.ceiling)}")
     room = (cost.expected + cost.largest_call).quantize(Decimal("0.01"), rounding="ROUND_CEILING")
     assert room >= cost.expected + cost.largest_call

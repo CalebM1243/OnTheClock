@@ -755,19 +755,26 @@ the account of whoever runs it.
   tight ends only (kickers and defenses are not researched).
 
 `ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
-prints the plan and its price and calls nothing. At the 2026-12-11 list prices and the
-design's token guesses, a full pass of 150 players on 32 teams is **about $43
-expected** (gathering $14.10, team outlooks $3.04, judges $21.53, escalations $4.68),
-with a ceiling of $543 if every call ran to its limits twice. The design's own figure
-was about $33; the difference is in the guesses, not in anything measured. **These are
-still estimates.** One small paid run has been made (2026-12-11: 3 players, 25 calls,
-all answered): it cost $0.47 where the plan expected $1.09, which would put a full
-pass nearer $20 to $25 if the rest of the board costs the same per player. That is
-three players, and that run's report did not yet record tokens per step, so the
-guesses in the plan have not been changed; the next run's report has the numbers to
-change them from. The gathering figure is the least certain: it assumes 100K input
-tokens per player, which sits right at the point where the cheapest model's price
-goes up five times. The batch discount (50%) is not
+prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
+full pass of 150 players on 32 teams is **about $36 expected** (gathering $22.31, team
+outlooks $1.18, judges $11.07, escalations $1.71), with a ceiling of $543 if every
+call ran to its limits twice. The token counts behind that are no longer the design's
+guesses: they were measured on the second paid run (2026-12-11, three players, 25
+calls, $0.66), which recorded tokens per step. Judges turned out far cheaper than
+guessed (about 6K tokens in and 350 out, against 10K and 1,500) and gathering dearer.
+**Three players are a thin measure, and the figure is an estimate still.**
+
+Gathering is now most of the cost, and one fact about it is not settled. A gathering
+call reads what each of its searches returns, and the usage it reports is the sum
+over those rounds: 80K to 155K tokens over 5 to 7 searches. The cheapest model's
+price goes up five times for a prompt over 100K tokens, and this program's ledger
+charges that rate whenever the reported sum is over 100K, which was two calls of
+three. Whether the provider bills a call that way, when no single round's prompt
+is near 100K, is not known from here; the ledger's reading is the dear one, so the
+cap holds either way. If the provider's own figure for a run comes out below the
+report's, the true price of a pass is nearer $24. Fewer searches would also keep a
+call under the step, at the price of thinner notes, and thin notes were a fault of
+both paid runs, so the search limit stays at 8 until that is known. The batch discount (50%) is not
 used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
@@ -1002,10 +1009,52 @@ findings themselves had faults, and the prompts are at version 2 because of them
   its scheme. A weak scheme finding is still not sent to the stronger model; only
   usage and injury are (unchanged, by the design).
 
-Whether version 2 cures these is not known until a paid run uses it. Still not
-verified: real token counts per call (the next run records them); how often a
-low-effort judge is cut off at its output limit on a larger board; what a gathering
-call's input really comes to.
+**What the second paid run showed (the same three players, version 2), and what
+changed for it.** The injury was counted once, no summary was cut, the packs' links
+were the ones cited and the team notes were fuller. What was left is why the prompts
+are at version 3:
+
+* *Judges adjusted a consensus they could not see.* The player drafted first was
+  given 6% more points for a strong season. A judge is now shown where the player is
+  drafted (overall and at his position, among the players researched) and the points
+  projected for him, and is told that this line already expects a top pick to be
+  excellent (`ResearchPlayer.drafted`, `position_drafted`, `projected_points`, filled
+  by `players_from_rows`). The gatherer is not shown it.
+* *Numbers lost the words that say what they count.* "11 of 14 targets" became "11
+  targets"; 19 touchdowns of every kind were set against 13 rushing ones. The rule is
+  now to copy a number with what it counts and to compare two only when the notes say
+  they count the same thing over the same span.
+* *A judge counted games* (played and left), wrongly. Judges are told not to.
+* *One age was read two ways* (24: "early prime" for one running back, "where running
+  backs begin to fade" for another). The age question now carries ranges per
+  position, and a player inside his position's prime gets no adjustment for age.
+  The ranges are common knowledge put in round numbers, not something fitted.
+* *Notes differed in kind from run to run.* One set had no season totals. The
+  gatherer now opens with last season's totals and this season's so far, and keeps
+  single games to the last two.
+
+Prompts cannot make a model read correctly; they can only take away reasons to read
+wrongly. A second, cheap model that checks each finding's statements against the
+notes is the next step and is not built.
+
+**Noise is not measured yet.** Between the two runs one player's role finding went
+from 3% fewer points to 6% more, with new notes and new prompts at once, so nobody
+can say which caused it. `ontheclock research compare --season <year> --dir <a>
+--other <b>` (`compare.py`) puts two research folders side by side: findings in
+both, how many differ in each number, the mean and the largest difference, and each
+difference by player. An effect left out counts as no change (17 games, 0%). To
+measure the judges alone, copy a finished run's `packs` folder into an empty folder
+and run again with that folder: the notes are reused, only judges are paid for
+(under 10 cents a player in the second run), and what `compare` then shows is noise. A prompt change
+has to move findings by more than that to be called an improvement.
+
+Both paid runs were made in December for a season being played, which research is
+not for: the notes were mostly about the last game and the next one. A fair trial is
+a season that has not begun.
+
+Still not verified: how the provider bills a gathering call past 100K (above); how
+often a low-effort judge is cut off at its output limit on a larger board; a team's
+call with several players' notes.
 
 The server applies findings to its advice only through this check (see "Serving
 advice"). Not built yet: deeper research between picks during a draft.

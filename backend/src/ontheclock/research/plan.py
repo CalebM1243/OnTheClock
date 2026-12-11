@@ -59,6 +59,15 @@ class ResearchPlayer(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     position: Position
     team: str | None = Field(default=None, pattern=TEAM.pattern)
+    drafted: int | None = Field(default=None, ge=1)
+    """Where he is drafted among the players researched (1 is first), on the list of
+    draft positions the run was planned from."""
+    position_drafted: int | None = Field(default=None, ge=1)
+    """The same among the players at his position."""
+    projected_points: float | None = Field(default=None, ge=0, le=1000)
+    """The season's fantasy points (PPR) the projections give him. With the two above
+    it is what a judge's "consensus" is: a judge who cannot see it adjusts a number
+    he has to imagine."""
 
 
 class Tier(StrEnum):
@@ -118,11 +127,16 @@ TEAM_LIMITS = Usage(input_tokens=150_000, output_tokens=6_000)
 ESCALATE_LIMITS = Usage(input_tokens=45_000, output_tokens=12_000)
 """The most one call of each kind may use. Output includes the model's own reasoning."""
 
-GATHER_EXPECTED = Usage(input_tokens=100_000, output_tokens=8_000, searches=8)
-JUDGE_EXPECTED = Usage(input_tokens=10_000, output_tokens=1_500)
-TEAM_EXPECTED = Usage(input_tokens=40_000, output_tokens=1_500)
-ESCALATE_EXPECTED = Usage(input_tokens=11_000, output_tokens=3_000)
-"""Typical use, for the estimate. From the design's guesses; not measured yet."""
+GATHER_EXPECTED = Usage(input_tokens=115_000, output_tokens=8_500, searches=7)
+JUDGE_EXPECTED = Usage(input_tokens=7_000, output_tokens=400)
+TEAM_EXPECTED = Usage(input_tokens=16_000, output_tokens=500)
+ESCALATE_EXPECTED = Usage(input_tokens=7_500, output_tokens=400)
+"""Typical use, for the estimate. From the second paid pilot (three players, December
+2026): gathering read 80K to 155K tokens over 5 to 7 searches and wrote 7K to 10K;
+judges read 5.3K to 6.6K and wrote 116 to 425; a second opinion read 7K and wrote
+366. Three players are a thin measure, so these sit a little above what was seen. A
+team's call read 5.5K to 6.5K with one player's notes; the figure here allows for the
+four or five players a team has on a full board, which has not been measured."""
 
 
 @dataclass(frozen=True)
@@ -149,9 +163,9 @@ class ResearchSettings:
     """A judge of an escalating criterion less confident than this is escalated."""
     expected_escalations: float = 0.15
     pack_max_age_days: int = 7
-    gather_version: str = "2"
+    gather_version: str = "3"
     """Changes when the gathering prompt does; older packs are then gathered again."""
-    judge_version: str = "2"
+    judge_version: str = "3"
     """Changes when a judging prompt does; findings are then judged again, from the
     same packs."""
     max_attempts: int = 2

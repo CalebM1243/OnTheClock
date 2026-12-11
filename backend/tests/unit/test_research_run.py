@@ -23,6 +23,7 @@ from ontheclock.research.plan import (
     build_plan,
     estimate,
 )
+from ontheclock.research.prompts import GATHER_VERSION
 from ontheclock.research.run import (
     BudgetTooSmallError,
     Outcome,
@@ -151,7 +152,7 @@ async def test_a_full_run_gathers_judges_and_files_everything(tmp_path: Path) ->
         links("sleeper:1"),
         NOW,
         "gatherer",
-        "2",
+        GATHER_VERSION,
     )
     findings = store.findings(SEASON)
     assert len(findings) == 18 + 2
@@ -204,7 +205,7 @@ async def test_a_new_judge_prompt_reruns_the_judges_on_the_same_packs(tmp_path: 
     store = ResearchStore(tmp_path)
     players = [player(1, "KC")]
     await run(store, players, model_for(settings()), settings())
-    newer = settings(judge_version="3")
+    newer = settings(judge_version="next")
     model = model_for(newer)
     report = await run(store, players, model, newer, run_id="rejudge")
     assert not model.said("gather")
@@ -212,7 +213,7 @@ async def test_a_new_judge_prompt_reruns_the_judges_on_the_same_packs(tmp_path: 
     assert report.spent == TEAM + PLAYER_JUDGES
     stored = store.finding(SEASON, "sleeper:1", "usage_role")
     assert stored is not None
-    assert stored.prompt_version == "3"
+    assert stored.prompt_version == "next"
 
 
 async def test_an_old_pack_is_gathered_and_judged_again(tmp_path: Path) -> None:

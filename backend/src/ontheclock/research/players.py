@@ -8,7 +8,8 @@ a run that stops early has covered the players who matter most.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections import Counter
+from collections.abc import Collection, Sequence
 
 from pydantic import ValidationError
 
@@ -23,14 +24,16 @@ ADP_KEYS = ("adp_ppr", "adp_half_ppr", "adp_std", "adp_2qb")
 
 
 def players_from_rows(
-    rows: Iterable[SleeperStatRow],
+    rows: Sequence[SleeperStatRow],
     *,
     top: int,
     adp_key: str = "adp_ppr",
     positions: Collection[Position] = RESEARCHED_POSITIONS,
 ) -> list[ResearchPlayer]:
-    """The ``top`` players by average draft position among ``positions``, best first.
-    Players nobody drafts, and rows that do not describe a player, are left out."""
+    """The ``top`` players by average draft position among ``positions``, best first,
+    each with where he is drafted (overall and at his position, among these players)
+    and the points the payload projects for him. Players nobody drafts, and rows that
+    do not describe a player, are left out."""
     if top < 1:
         raise ValueError("top must be >= 1")
     if adp_key not in ADP_KEYS:
@@ -61,7 +64,26 @@ def players_from_rows(
         seen.add(row.player_id)
         ranked.append((adp, row.player_id, player))
     ranked.sort(key=lambda item: (item[0], item[1]))
-    return [player for _, _, player in ranked[:top]]
+    points = {row.player_id: row.stats.get("pts_ppr") for row in rows}
+    placed: list[ResearchPlayer] = []
+    at_position: Counter[Position] = Counter()
+    for number, (_, sleeper_id, player) in enumerate(ranked[:top], start=1):
+        at_position[player.position] += 1
+        projected = points.get(sleeper_id)
+        placed.append(
+            player.model_copy(
+                update={
+                    "drafted": number,
+                    "position_drafted": at_position[player.position],
+                    "projected_points": (
+                        round(projected, 1)
+                        if projected is not None and 0 <= projected <= 1000
+                        else None
+                    ),
+                }
+            )
+        )
+    return placed
 
 
 def _one_line(*parts: str | None) -> str:
