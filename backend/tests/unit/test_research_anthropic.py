@@ -596,3 +596,6 @@ def test_what_the_api_said_is_made_one_short_safe_line() -> None:
     assert "made-up" not in said
     assert len(said) == MAX_PROVIDER_WORDS == 300
     assert said.isprintable()
+    # A reply of any length is cut before it is cleaned.
+    huge = {"error": {"type": "invalid_request_error", "message": "word " * 2_000_000}}
+    assert len(provider_words(refusal(huge))) == 300

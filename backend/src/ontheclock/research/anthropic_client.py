@@ -338,7 +338,12 @@ def provider_words(error: BaseException) -> str:
     if not isinstance(inner, dict):
         return ""
     kind, message = inner.get("type"), inner.get("message")
-    parts = [part for part in (kind, message) if isinstance(part, str) and part.strip()]
+    # Cut long before it is cleaned: the reply is the provider's, of any length.
+    parts = [
+        part[: 10 * MAX_PROVIDER_WORDS]
+        for part in (kind, message)
+        if isinstance(part, str) and part.strip()
+    ]
     said = ": ".join(parts)
     said = "".join(ch if ch.isprintable() else " " for ch in said)
     said = _SECRET.sub("[key removed]", " ".join(said.split()))

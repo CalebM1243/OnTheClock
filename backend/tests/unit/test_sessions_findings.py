@@ -468,14 +468,16 @@ async def test_findings_read_before_stand_in_for_a_slow_read(tmp_path: Path, hol
 
 
 async def test_reads_that_do_not_come_back_are_not_given_more_threads(
-    tmp_path: Path, hold: Hold
+    tmp_path: Path, hold: Hold, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.WARNING, logger=findings_module.__name__)
     clock, rows = Clock(), board(60)
     findings = source(tmp_path, clock, wait_seconds=0.05, max_seasons=2)
     for stamp in (1, 2, 3, 4):
         answer = await asyncio.wait_for(findings.researched(SEASON, rows, stamp), 10)
         assert answer == STILL_READING
     assert findings.reads == 2  # two hang; the third and fourth were not started
+    assert "research for 2027 was not read: 2 reads are still out" in caplog.text
     hold.gate.set()
     for _ in range(500):
         if not findings._reading:

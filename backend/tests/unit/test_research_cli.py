@@ -604,6 +604,20 @@ def test_the_free_check_stops_a_run_the_account_cannot_make(
     assert not (tmp_path / "c" / "runs").exists()
 
 
+def test_the_free_check_names_the_request_the_provider_refused(
+    projections: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: None
+) -> None:
+    api = model_that_answers()
+    api.counted = failure(400, "invalid_request_error", **{"request-id": "req_made_up"})
+    wire(monkeypatch, api)
+    command = run_command(projections, tmp_path / "c", "--top", "3", "--cap", "5", "--spend")
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(command)
+    assert str(stopped.value).endswith(
+        "\n  the API said: invalid_request_error: made up (request req_made_up)"
+    )
+
+
 def test_no_credentials_stops_before_anything_is_sent(
     projections: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: None
 ) -> None:
