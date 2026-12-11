@@ -354,8 +354,10 @@ def _evaluate_draft(
         outcome = np.array([taken_at.get(int(j), 10**9) >= nxt for j in avail], dtype=float)
         windows += 1
         ahead_bucket = int(np.searchsorted(AHEAD_EDGES, len(upcoming), side="right"))
-        # How far past his usual slot each player already is when the window opens.
-        late = (pick_no + 1) - universe.expected_pick(spec.teams)[avail]
+        # How far past his usual slot each player already is at the first pick the
+        # window simulates. That is not always the pick after the user's: kept
+        # players' slots are skipped, and live odds measure from the same pick.
+        late = upcoming[0][1] - universe.expected_pick(spec.teams)[avail]
         overdue_bucket = np.searchsorted(OVERDUE_EDGES, late, side="right")
         late_band = np.searchsorted(LATE_FROM, late, side="right") - 1  # -1: not late
         for name, model in models.items():

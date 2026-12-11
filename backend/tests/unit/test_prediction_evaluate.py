@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
@@ -380,6 +381,51 @@ def test_keeper_slots_are_not_simulated_and_kept_players_are_never_on_offer(
         assert rostered == 4 + real_picks_so_far
     result = evaluate({"m": _follower(1.0)}, [(draft, universe, spec)], EvalConfig(seed=0))
     assert result["m"].picks == 8  # keeper slots are not scored as picks
+
+
+def test_a_delay_is_measured_from_the_first_pick_simulated_not_from_a_keeper_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Team 4 picks at 4, keeps a player at 5, and picks again at 12. Its window opens
+    at pick 9 (5 to 8 are keeper slots), so that is where a delay is counted from, as
+    live odds count it. Counted from pick 5, every player would look four picks less
+    late than he is."""
+    universe = make_universe(30)
+    ids = universe.player_ids
+    players = [
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(4, 8)],
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(4)],
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(8, 12)],
+    ]
+    draft = make_draft(players, teams=4, rounds=3, keepers=frozenset({5, 6, 7, 8}))
+    spec = spec_for(draft)
+    seen: list[tuple[int, float]] = []
+    opened: list[int] = []
+
+    def spy_window(
+        model: PickModel,
+        universe: Universe,
+        state: BatchState,
+        upcoming: list[tuple[int, int]],
+        **kwargs: object,
+    ) -> object:
+        opened.append(upcoming[0][1])
+        return real(model, universe, state, upcoming, **kwargs)  # type: ignore[arg-type]
+
+    def spy_apply(self: AvailabilityCalibration, p: Any, late: Any = None) -> Any:
+        seen.append((opened[-1], float(np.max(late))))
+        return applied(self, p, late)
+
+    real, applied = simulate_availability, AvailabilityCalibration.apply
+    monkeypatch.setattr("ontheclock.prediction.evaluate.simulate_availability", spy_window)
+    monkeypatch.setattr(AvailabilityCalibration, "apply", spy_apply)
+    for seed in range(12):  # different seeds play different teams as the user
+        evaluate({"m": _with(SAME)}, [(draft, universe, spec)], EvalConfig(seed=seed))
+    after_keepers = [latest for first, latest in seen if first == 9]
+    assert after_keepers  # some seed played team 4
+    # Players 0 to 7 are gone by then, so the most overdue player left is number 8.
+    best_left = float(universe.expected_pick(4)[8])
+    assert after_keepers == pytest.approx([9 - best_left] * len(after_keepers))
 
 
 def test_availability_only_scoring_skips_pick_scores_but_still_adapts() -> None:
