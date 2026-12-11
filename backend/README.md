@@ -389,7 +389,41 @@ What the command does to keep the bill under `--cap`:
   provider's bill can be lower than the figure printed, not higher.
 
 Exit codes: 0 the plan was completed (or it was a dry run, or everything was cached
-already); 2 the run stopped early (the summary says why); 130 it was stopped by hand.
+already); 2 the run stopped early (the summary says why); 130 it was stopped by hand;
+143 it was stopped by a terminate signal.
+
+Run it in a terminal you can see. On Linux and macOS a run in the background that is
+sent a terminate signal (`kill`) winds up and saves its report as it does for Ctrl-C.
+**On Windows a run that is killed (Task Manager, a closed window, a tool that started
+it and stops it) leaves no report**: what it finished is still in `--dir`, but what it
+spent is only in the Anthropic Console. `--max-minutes` and `--cap` stop a run cleanly
+everywhere.
+
+## Checking the research before it is used
+
+```bash
+uv run ontheclock research check --projections data/projections-2027.json --season 2027
+```
+
+This calls nothing and costs nothing. It applies the findings in `--dir` to the
+projections, ranks the top players (`--top`, 150 unless told) by the value that
+results, and compares the ranking with where those players are drafted (`--adp`), in a
+standard league of `--teams` teams (12 unless told). It does that with and without the
+findings and prints:
+
+- how well each ranking agrees with the market (1.00 is the same order);
+- every player the findings moved more than 24 spots on our own board, with the
+  findings' own summaries as the reason;
+- every player more than 24 spots from the market, and how far he was before the
+  findings;
+- `PASSED` or `FAILED`. The findings fail when they move more than 15% of the players
+  that far, when they lower the agreement with the market by more than 0.05, or when
+  the board fails the market check with them and passed without them.
+
+With an empty cache it checks the projections alone, which is worth a look by itself:
+projections ranked by value never match draft position exactly. A board that is
+already far from the market without any findings is printed as a note and is not held
+against the research. Exit code 0 is a pass, 1 a fail. `--json` prints everything.
 
 ## Following a live draft through the server
 

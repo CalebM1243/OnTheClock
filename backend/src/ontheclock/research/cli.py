@@ -20,21 +20,28 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import logging
+import signal
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from enum import Enum
 from pathlib import Path
+from typing import cast
 
 import anthropic
 from pydantic import ValidationError
 
-from ontheclock.adapters.sleeper.projections import STAT_ROWS
+from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.research.anthropic_client import AnthropicResearchClient
+from ontheclock.research.check import MAX_TEAMS, check_board, describe_check
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
 from ontheclock.research.plan import (
     CostEstimate,
     Plan,
+    ResearchPlayer,
     ResearchSettings,
     StepKind,
     build_plan,
@@ -53,6 +60,10 @@ dollars worked out from that list, so stale prices make the cap wrong."""
 MAX_RUN_MINUTES = 24 * 60
 PREFLIGHT_TIMEOUT_SECONDS = 30.0
 
+EXIT_CHECK_FAILED = 1
+"""``research check``: the board does not pass."""
+EXIT_BY_HAND = 130
+EXIT_TERMINATED = 143
 EXIT_STOPPED_EARLY = 2
 """The run ended before the plan was done (budget, failures, a call over its limits,
 or the time limit). What it finished is saved and is not paid for again."""
@@ -96,6 +107,15 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         help="stop the run after this long (what is finished is kept)",
     )
 
+    check = commands.add_parser(
+        "check",
+        help="is the researched board believable? compares it with the market (calls nothing)",
+    )
+    _add_plan_options(check)
+    check.add_argument("--top", type=int, default=150, help="players, by draft position")
+    check.add_argument("--teams", type=int, default=12, help="teams in the league assumed")
+    check.add_argument("--json", action="store_true", help="print the whole check as JSON")
+
 
 def _add_plan_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -114,6 +134,8 @@ def _add_plan_options(parser: argparse.ArgumentParser) -> None:
 def run(args: argparse.Namespace) -> int:
     if args.command == "run":
         return _run(args)
+    if args.command == "check":
+        return _check(args)
     plan, settings, _ = _plan(args)
     cap = _amount(args.cap) if args.cap is not None else None
     print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
@@ -127,6 +149,14 @@ def _plan(args: argparse.Namespace) -> tuple[Plan, ResearchSettings, ResearchSto
         )
     except ValueError as exc:
         raise SystemExit(f"cannot plan research: {exc}") from None
+    _, players = _players(args)
+    store = ResearchStore(args.dir)
+    return build_plan(players, store, settings, _today()), settings, store
+
+
+def _players(args: argparse.Namespace) -> tuple[list[SleeperStatRow], list[ResearchPlayer]]:
+    """The payload's rows, and the players a run would research: the top of the draft
+    board, first drafted first."""
     if not 1 <= args.top <= MAX_TOP:
         raise SystemExit(f"--top must be between 1 and {MAX_TOP}")
     try:
@@ -142,12 +172,35 @@ def _plan(args: argparse.Namespace) -> tuple[Plan, ResearchSettings, ResearchSto
     players = players_from_rows(rows, top=args.top, adp_key=args.adp)
     if not players:
         raise SystemExit(f"{args.projections} lists no drafted players ({args.adp})")
-    store = ResearchStore(args.dir)
-    return build_plan(players, store, settings, _today()), settings, store
+    return rows, players
 
 
 def _today() -> date:
     return datetime.now(UTC).date()
+
+
+# ---------------------------------------------------------------------- the check
+
+
+def _check(args: argparse.Namespace) -> int:
+    """Exit 0 if the researched board passes, 1 if it fails."""
+    if not 2 <= args.teams <= MAX_TEAMS:
+        raise SystemExit(f"--teams must be between 2 and {MAX_TEAMS}")
+    try:
+        season = ResearchSettings(season=args.season).season
+    except ValueError as exc:
+        raise SystemExit(f"cannot check research: {exc}") from None
+    rows, players = _players(args)
+    findings = ResearchStore(args.dir).findings(season)
+    try:
+        check = check_board(rows, players, findings, adp_key=args.adp, teams=args.teams)
+    except ValueError as exc:  # weekly rows, or a payload no board can be made of
+        raise SystemExit(f"cannot check {args.projections}: {exc}") from None
+    if args.json:
+        print(json.dumps(dataclasses.asdict(check) | {"passed": check.passed}, indent=1))
+    else:
+        print(describe_check(check))
+    return 0 if check.passed else EXIT_CHECK_FAILED
 
 
 # ------------------------------------------------------------------------ the run
@@ -196,13 +249,21 @@ def _run(args: argparse.Namespace) -> int:
     # when the run is stopped from outside and has no chance to hand it over.
     name = datetime.now(UTC).strftime("%Y%m%dT%H%M%S_%fZ")
     go_on = "Run the same command again to go on; finished work is not paid for twice."
+    paying: list[bool] = []  # filled once the free check has passed
     try:
-        report = asyncio.run(_spend(plan, settings, store, prices, cap, args, name))
+        report = asyncio.run(_spend(plan, settings, store, prices, cap, args, name, paying))
     except KeyboardInterrupt:
+        if not paying:
+            print("stopped by hand during the free check: nothing was spent")
+            return EXIT_BY_HAND
         print(f"stopped by hand: what was finished is saved. {go_on}")
         print(_saved(store, name))
-        return 130
-    if report is None:
+        return EXIT_BY_HAND
+    if report is _Stopped.TERMINATED:
+        print(f"stopped by a terminate signal: what was finished is saved. {go_on}")
+        print(_saved(store, name))
+        return EXIT_TERMINATED
+    if not isinstance(report, RunReport):
         print(f"stopped after {args.max_minutes} minutes: what was finished is saved. {go_on}")
         print(_saved(store, name))
         return EXIT_STOPPED_EARLY
@@ -234,12 +295,23 @@ async def _spend(
     cap: Decimal,
     args: argparse.Namespace,
     name: str,
-) -> RunReport | None:
-    """The paid part. ``None`` means the time limit stopped it (the run saved its own
-    report on the way out)."""
+    paying: list[bool],
+) -> RunReport | _Stopped:
+    """The paid part. A :class:`_Stopped` means the run was stopped from outside (it
+    saved its own report on the way out). ``paying`` is marked once the free check
+    has passed and paid calls may begin."""
+    task = cast("asyncio.Task[object]", asyncio.current_task())
+    terminated: list[bool] = []
+
+    def terminate() -> None:
+        terminated.append(True)
+        task.cancel()
+
     async with _sdk() as sdk:
         await _preflight(sdk, sorted({step.model for step in plan.steps}))
         print("the account reaches every model in the plan; starting paid calls", flush=True)
+        paying.append(True)
+        unwatch = _watch_terminate(terminate)
         try:
             async with asyncio.timeout(args.max_minutes * 60):
                 return await run_research(
@@ -255,7 +327,39 @@ async def _spend(
                     run_id=name,
                 )
         except TimeoutError:
-            return None
+            return _Stopped.TIME
+        except asyncio.CancelledError:
+            if not terminated:
+                raise
+            task.uncancel()
+            return _Stopped.TERMINATED
+        finally:
+            unwatch()
+
+
+class _Stopped(Enum):
+    """Why a run was stopped from outside."""
+
+    TIME = "time"
+    TERMINATED = "terminated"
+
+
+def _watch_terminate(stop: Callable[[], None]) -> Callable[[], None]:
+    """Call ``stop`` when this process is asked to end (SIGTERM, what ``kill`` and most
+    process managers send), so that a run in the background winds up and saves its
+    report like one stopped with Ctrl-C. Returns what undoes it. Where signals cannot
+    be watched (Windows, or not the main thread) nothing is watched: a process killed
+    there leaves no report, only what it had already stored."""
+    loop = asyncio.get_running_loop()
+    try:
+        loop.add_signal_handler(signal.SIGTERM, stop)
+    except (NotImplementedError, RuntimeError, ValueError):
+        return lambda: None
+
+    def unwatch() -> None:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+    return unwatch
 
 
 async def _preflight(sdk: anthropic.AsyncAnthropic, models: list[str]) -> None:

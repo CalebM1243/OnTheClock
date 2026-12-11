@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 import json
 import logging
+import signal
+import threading
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -703,6 +705,92 @@ def test_stopping_by_hand_says_what_was_spent(
     assert saved["calls_of_unknown_cost"] == 1
     assert "gave no usage and were charged the most they could have cost" in out
     assert f"the report is in {path}" in out
+
+
+def test_stopping_by_hand_during_the_free_check_says_nothing_was_spent(
+    projections: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    current: None,
+) -> None:
+    api = model_that_answers()
+    wire(monkeypatch, api)
+
+    async def interrupted(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(research_cli, "_preflight", interrupted)
+    cache = tmp_path / "c"
+    command = run_command(projections, cache, "--top", "3", "--cap", "5", "--spend")
+    assert cli.main(command) == research_cli.EXIT_BY_HAND == 130
+    out = capsys.readouterr().out
+    assert out.rstrip().endswith("stopped by hand during the free check: nothing was spent")
+    assert "console" not in out
+    assert not api.sent
+    assert not (cache / "runs").exists()
+
+
+def test_a_terminate_signal_stops_a_run_like_ctrl_c_and_says_what_was_spent(
+    projections: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    current: None,
+) -> None:
+    cache = tmp_path / "cache"
+    api = model_that_answers()
+    wire(monkeypatch, api)
+    watched: list[Callable[[], None]] = []
+    undone: list[bool] = []
+
+    def watch(stop: Callable[[], None]) -> Callable[[], None]:
+        watched.append(stop)
+        return lambda: undone.append(True)
+
+    async def signalled(seconds: float) -> None:
+        watched[0]()  # the signal arrives while a call is waiting out a rate limit
+        await asyncio.Event().wait()
+
+    api.answers[2:2] = [failure(429, "rate_limit_error")]  # the third paid call
+    waits(monkeypatch, signalled)
+    monkeypatch.setattr(research_cli, "_watch_terminate", watch)
+    command = run_command(projections, cache, "--top", "3", "--cap", "5", "--spend")
+    assert cli.main(command) == research_cli.EXIT_TERMINATED == 143
+    out = capsys.readouterr().out
+    assert "stopped by a terminate signal: what was finished is saved." in out
+    (path,) = (cache / "runs").iterdir()
+    saved = json.loads(path.read_text())
+    assert saved["stop_reason"] == "cancelled"
+    assert saved["calls_of_unknown_cost"] == 1
+    assert f"spent {dollars(Decimal(saved['spent']))} of a $5.00 cap" in out
+    assert f"the report is in {path}" in out
+    assert undone == [True]  # the signal is no longer watched
+
+
+async def test_a_real_terminate_signal_reaches_the_run() -> None:
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("signals can only be watched from the main thread")
+    arrived = asyncio.Event()
+    unwatch = research_cli._watch_terminate(arrived.set)
+    try:
+        if signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:
+            pytest.skip("signals cannot be watched on this platform")
+        signal.raise_signal(signal.SIGTERM)
+        async with asyncio.timeout(5):
+            await arrived.wait()
+    finally:
+        unwatch()
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+
+async def test_where_signals_cannot_be_watched_nothing_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    def cannot(*args: object) -> None:
+        raise NotImplementedError  # what the event loop says on Windows
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "add_signal_handler", cannot)
+    unwatch = research_cli._watch_terminate(lambda: None)
+    assert unwatch() is None
 
 
 def test_a_stop_that_left_no_report_says_where_to_look(

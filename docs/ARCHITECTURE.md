@@ -851,17 +851,53 @@ accident and the reason for every refusal is said:
   prints what was spent (read back from that report when the run was stopped from
   outside; a call that was still out then is counted at the most it could have cost),
   and the same command picks up from there without paying for finished work again.
+* A terminate signal (what `kill` and most process managers send) is handled like
+  Ctrl-C, so a run started in the background also winds up and saves its report.
+  Windows has no such signal: a run that is killed there leaves no report, only what
+  it had already stored, and the provider's console is the record of what it spent.
+  `--max-minutes` and the cap are the stops that work everywhere.
 * Exit code 0 means the plan was completed (or there was nothing to do, or it was a
-  dry run); 2 means it stopped early; 130 means it was stopped by hand.
+  dry run); 2 means it stopped early; 130 means it was stopped by hand; 143 means it
+  was stopped by a terminate signal.
+
+**The check before findings are used** (`check.py`, `ontheclock research check
+--projections <file> --season 2027 [--top 150] [--adp adp_ppr] [--teams 12]`). It
+calls nothing and writes nothing. It applies the findings in the cache to the
+projections, ranks the top of the draft board by the value that results (in a made-up
+standard league: QB, 2 RB, 2 WR, TE, a flex, K, DEF, six on the bench, in the scoring
+the chosen draft positions are for, with a superflex for Sleeper's two-quarterback
+list), and compares that ranking with the market (the checks of "Player value" above).
+
+It does all of that **twice, with and without the findings**, because projections
+ranked by value do not match the market to begin with. Measured on Sleeper's 2026
+payload as read in December 2026, with no findings at all: rank agreement 0.90 (PPR),
+0.91 (half PPR), 0.85 (standard) and 0.91 (two quarterbacks), and 14%, 12%, 26% and 11%
+of the top 150 more than 24 spots from their draft position. The design's 15% cap on
+such players is used up, or passed, before any research. (That payload was read late
+in its season, with draft positions from before it. One read before a season may
+agree better; none has been measured.) So the findings are judged on what they
+change, and they fail when:
+
+* they move more than 15% of the players more than 24 spots **on our own board**
+  (against the projections alone);
+* they lower the rank agreement with the market by more than 0.05;
+* the board fails the market check with them and passed it without them.
+
+A board that fails the market check on the projections alone is reported as a note:
+the findings did not cause it, and advice built on the projections has the same gap.
+The printed check lists every player the findings moved far with the findings'
+summaries (or says that others were moved past him), and every player far from the
+market with how far he was before the findings. Exit code 0 is a pass, 1 a fail. The
+thresholds are first guesses until a pilot shows real findings.
 
 Not verified, because it needs a paid call: that the API accepts these requests as
 built (the tool and schema shapes follow its documentation of 2026-12-11); real token
 counts per call; how often a low-effort judge is cut off at its output limit; what a
 gathering call's input really comes to.
 
-Not built yet: the consensus checks on a researched
-board; feeding findings to the advice service (it passes none today); deeper research
-between picks during a draft.
+Not built yet: feeding findings to the advice service (it passes none today; the
+check above is the gate it will have to pass); deeper research between picks during a
+draft.
 
 ### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 
