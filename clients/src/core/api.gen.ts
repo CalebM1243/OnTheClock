@@ -267,6 +267,7 @@ export interface ProjectionsUsed {
  */
 export interface ResearchUsed {
   readonly findings: number;
+  readonly leftOutAsDisputed: number;
   readonly leftOutAsMisdated: number;
   readonly leftOutAsOld: number;
   readonly leftOutAsStale: number;
