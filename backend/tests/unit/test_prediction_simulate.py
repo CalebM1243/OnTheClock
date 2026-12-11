@@ -189,3 +189,43 @@ def test_baseline_keeps_each_players_draw_for_the_whole_run() -> None:
     )
     # 8 of 10 near-exchangeable players go: each survives about 20% of the time.
     assert result.p_available == pytest.approx(np.full(10, 0.2), abs=0.05)
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
+def test_checkpoints_report_availability_part_way(model: PickModel) -> None:
+    universe = make_universe(24)
+    state, upcoming = _setup()
+    result = simulate_availability(
+        model,
+        universe,
+        state,
+        upcoming,
+        runs=600,
+        rng=np.random.default_rng(8),
+        checkpoints=[0, 3, len(upcoming)],
+    )
+    at = result.at_checkpoints
+    assert at is not None
+    assert at.shape == (3, 24)
+    assert np.array_equal(at[0], state.available[0].astype(float))  # nothing simulated yet
+    assert at[1].sum() == pytest.approx(23 - 3)
+    assert np.array_equal(at[2], result.p_available)
+    assert np.all(at[1] >= at[2])  # players only ever leave
+    plain = simulate_availability(model, universe, state, upcoming, runs=10)
+    assert plain.at_checkpoints is None
+    with pytest.raises(ValueError, match="checkpoints"):
+        simulate_availability(model, universe, state, upcoming, runs=10, checkpoints=[99])
+
+
+def test_seeded_roster_players_are_not_picks() -> None:
+    state = BatchState(make_spec(teams=2, rounds=4), universe_size=6)
+    state.seed_roster(0, 2, 1)
+    state.seed_roster(1, -1, 0)  # a kept player outside the universe
+    assert not state.available[0, 2]
+    assert state.available[0].sum() == 5
+    assert state.counts[0, 0, 1] == 1
+    assert state.counts[0, 1, 0] == 1
+    assert state.picks_made == 0
+    assert state.own_picks[0].tolist() == [0, 0]
+    assert state.last_group[0].tolist() == [-1, -1]
+    assert np.all(state.recent == -1)

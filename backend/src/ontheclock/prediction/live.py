@@ -1,0 +1,426 @@
+"""Live availability: from the draft engine's state to "who will still be there?".
+
+:class:`LivePredictor` holds a fitted pick model and an ADP table. For a manager in a
+live draft it
+
+1. rebuilds the prediction state from the engine (rosters, streaks, who is gone),
+   replaying every pick made so far and updating each opponent's draft-style
+   probabilities after each of their picks, exactly as training and evaluation do on
+   corpus drafts (:func:`ontheclock.prediction.training.replay`): kept players are off
+   the board and on their team's roster from the start, and a keeper's slot is nobody's
+   decision;
+2. simulates the picks until that manager's next turn, and on to the turn after it;
+3. reports, for every player still on the board, the chance they are available at each
+   of those two picks.
+
+When the manager is on the clock, "next" is right now (everyone on the board is
+available) and the useful number is the one for the pick after: who can wait a round.
+The simulation skips the manager's own picks, so each number reads "if I don't take
+him".
+
+It does no I/O and every loop is bounded by the size of the draft, so it can't hang.
+Auctions have no pick order and are refused (:class:`PredictionUnavailableError`).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import NDArray
+from pydantic import Field
+
+from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
+from ontheclock.engine.state import DraftEngine
+from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.corpus import scoring_bucket
+from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.models import LogitMixture, PickModel, load_model
+from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
+from ontheclock.prediction.state import BatchState, DraftSpec
+from ontheclock.prediction.universe import (
+    POSITION_GROUPS,
+    Universe,
+    group_of,
+    universe_size_for,
+)
+
+Array = NDArray[np.float64]
+
+
+class PredictionUnavailableError(Exception):
+    """This draft can't be predicted (yet): the message says why."""
+
+
+# ------------------------------------------------------------------- report models
+
+
+class PlayerOdds(DomainModel):
+    player_id: str
+    """The platform's player id."""
+    name: str
+    position: Position | None
+    adp: float
+    """Expected overall pick in this league (ADP scaled to its number of teams)."""
+    p_next: float = Field(ge=0, le=1)
+    """Chance the player is still available at the manager's next pick."""
+    p_following: float | None = Field(default=None, ge=0, le=1)
+    """Chance they are still available at the pick after that, if nobody on this team
+    takes them first. ``None`` if the manager has no such pick."""
+
+
+class LikelyPick(DomainModel):
+    player_id: str
+    name: str
+    position: Position | None
+    probability: float = Field(ge=0, le=1)
+
+
+class OpponentOutlook(DomainModel):
+    manager_id: str
+    picks_before_next: int
+    """How many picks this team makes before the manager's next pick."""
+    style_probabilities: tuple[float, ...]
+    """Current probability of each draft style (empty for models without styles)."""
+    autopick_probability: float | None = None
+    """Chance this team is drafting straight off the list, if the model has that style."""
+
+
+class AvailabilityReport(DomainModel):
+    draft_id: str
+    engine_version: int
+    manager_id: str
+    model_name: str
+    adp_key: str
+    runs: int
+    on_the_clock: bool
+    """True if it is this manager's turn right now."""
+    next_pick_no: int | None
+    following_pick_no: int | None
+    picks_before_next: int
+    picks_before_following: int | None
+    players: tuple[PlayerOdds, ...]
+    """Every player still on the board that the ADP table knows, best ADP first."""
+    opponents: tuple[OpponentOutlook, ...]
+    current_pick_likely: tuple[LikelyPick, ...] = ()
+    """The likeliest picks for the team on the clock right now (empty if that is this
+    manager, or the draft is over)."""
+    unknown_players_drafted: int = 0
+    """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
+
+
+# ------------------------------------------------------------------------- loading
+
+
+def check_predictable(context: DraftContext) -> None:
+    """Raise :class:`PredictionUnavailableError` if this draft can't be predicted."""
+    if context.settings.draft_type is DraftType.AUCTION:
+        raise PredictionUnavailableError("auction drafts are not predicted yet")
+    if not context.has_pick_order:
+        raise PredictionUnavailableError("the draft order has not been set")
+    slots = set(context.slot_to_manager_id)
+    if slots != set(range(1, context.settings.teams + 1)):
+        raise PredictionUnavailableError("not every draft slot has a team yet")
+
+
+def adp_for(book: AdpBook, context: DraftContext) -> AdpTable:
+    """The ADP table for a live draft: its season and scoring format, everything known
+    so far."""
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    table = book.lookup(context.season, bucket)
+    if table is None or not table.entries:
+        have = sorted(key for key in book.tables if "@" not in key)
+        raise PredictionUnavailableError(
+            f"no ADP for the {context.season} season, scoring {bucket} "
+            f"(have: {', '.join(have) or 'none'})"
+        )
+    return table
+
+
+def load_predictor(
+    models_dir: Path,
+    context: DraftContext,
+    *,
+    model: str = "archetypes",
+    runs: int = 5000,
+) -> LivePredictor:
+    """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
+    ``<model>.json`` and ``adp.json``."""
+    check_predictable(context)
+    model_path, adp_path = models_dir / f"{model}.json", models_dir / "adp.json"
+    for path in (model_path, adp_path):
+        if not path.is_file():
+            raise PredictionUnavailableError(f"missing {path}")
+    book = AdpBook.from_dict(json.loads(adp_path.read_text()))
+    return LivePredictor(load_model(model_path), adp_for(book, context), runs=runs)
+
+
+# ----------------------------------------------------------------------- predictor
+
+
+@dataclass(frozen=True)
+class LiveState:
+    """A live draft as the models see it, rebuilt from the engine."""
+
+    universe: Universe
+    spec: DraftSpec
+    teams: dict[str, int]
+    """Manager id -> 0-based team index (the board column)."""
+    state: BatchState
+    """After every pick made so far."""
+    log_posteriors: dict[int, Array]
+    """Team index -> log-probability of each draft style given its picks (empty for
+    models without styles)."""
+    unknown_players_drafted: int
+
+
+class LivePredictor:
+    """Availability for live drafts from one fitted model and one ADP table."""
+
+    def __init__(
+        self,
+        model: PickModel,
+        adp: AdpTable,
+        *,
+        runs: int = 5000,
+        likely_picks: int = 8,
+        player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
+    ) -> None:
+        """``player_id_of`` maps a pick's player to the id used in the ADP table (for
+        Sleeper they are the same id)."""
+        if not 1 <= runs <= MAX_RUNS:
+            raise ValueError(f"runs must be in 1..{MAX_RUNS}")
+        if not adp.entries:
+            raise ValueError("the ADP table is empty")
+        self.model = model
+        self.adp = adp
+        self.runs = runs
+        self.likely_picks = likely_picks
+        self._player_id_of = player_id_of
+
+    # ------------------------------------------------------------------ set-up
+
+    def _universe(self, context: DraftContext) -> Universe:
+        size = universe_size_for(context.settings.total_picks, len(self.adp.entries))
+        return Universe.from_adp(self.adp, size=size)
+
+    @staticmethod
+    def _teams(context: DraftContext) -> dict[str, int]:
+        """Manager id -> 0-based team index (the board column)."""
+        return {manager_id: slot - 1 for slot, manager_id in context.slot_to_manager_id.items()}
+
+    def _spec(self, context: DraftContext, teams: Mapping[str, int]) -> DraftSpec:
+        settings = context.settings
+        order = [teams[context.owner_of_pick(n)] for n in range(1, settings.total_picks + 1)]
+        return DraftSpec.build(
+            teams=settings.teams,
+            rounds=settings.rounds,
+            roster_slots=context.roster.slots,
+            draft_type=settings.draft_type,
+            reversal_round=settings.reversal_round,
+            order=order,
+        )
+
+    def rebuild(self, engine: DraftEngine, priors: Mapping[str, Array] | None = None) -> LiveState:
+        """The prediction state after every pick so far, and each team's style
+        probabilities given its picks. ``priors`` as in :meth:`predict`."""
+        context = engine.context
+        check_predictable(context)
+        teams = self._teams(context)
+        universe = self._universe(context)
+        spec = self._spec(context, teams)
+        priors = priors or {}
+        model = self.model
+        state = BatchState(spec, universe.size)
+        posteriors: dict[int, Array] = {}
+        if isinstance(model, LogitMixture):
+            for manager_id, team in teams.items():
+                prior = np.asarray(priors.get(manager_id, model.log_prior), dtype=np.float64)
+                if prior.shape != model.log_prior.shape:
+                    raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
+                posteriors[team] = prior - np.logaddexp.reduce(prior)
+        unknown = 0
+        # Keepers first, whether they sit on a roster or on the board as a keeper pick.
+        for team_state in engine.snapshot().teams:
+            for entry in team_state.entries:
+                if not entry.is_keeper:
+                    continue
+                index = universe.index.get(self._player_id_of(entry.player), -1)
+                owner = teams.get(team_state.manager_id)
+                if owner is None:  # kept by a team that has no draft slot: just gone
+                    if index >= 0:
+                        state.available[:, index] = False
+                    continue
+                # The engine may not know a kept player's position; the ADP table does.
+                group = (
+                    int(universe.group[index]) if index >= 0 else group_of(entry.player.position)
+                )
+                state.seed_roster(owner, index, group)
+        for pick in engine.picks:
+            if pick.is_keeper:
+                continue
+            index = universe.index.get(self._player_id_of(pick.player), -1)
+            if index >= 0 and not state.available[0, index]:
+                index = -1  # kept or drafted twice (the engine records the anomaly)
+            owner = teams.get(pick.manager.platform_id)
+            if owner is None:  # a pick by a team that isn't in the draft: just remove him
+                if index >= 0:
+                    state.available[:, index] = False
+                continue
+            if index < 0:
+                unknown += 1
+            elif isinstance(model, LogitMixture):
+                per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
+                posteriors[owner] = model.update(posteriors[owner], per_style[:, 0, index])
+            state.apply(owner, index, group_of(pick.player.position))
+        return LiveState(universe, spec, teams, state, posteriors, unknown)
+
+    # ----------------------------------------------------------------- predict
+
+    def predict(
+        self,
+        engine: DraftEngine,
+        manager_id: str,
+        *,
+        rng: np.random.Generator | None = None,
+        priors: Mapping[str, Array] | None = None,
+    ) -> AvailabilityReport:
+        """Availability for ``manager_id`` at their next two picks.
+
+        ``priors`` gives starting log-probabilities over draft styles per manager id
+        (from league history or profiles); managers without one start from the model's
+        population shares.
+        """
+        context = engine.context
+        live = self.rebuild(engine, priors)
+        teams, universe, spec = live.teams, live.universe, live.spec
+        if manager_id not in teams:
+            raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
+        me = teams[manager_id]
+        state, posteriors = live.state, live.log_posteriors
+
+        # Remaining picks, split at this manager's next two turns.
+        first: list[tuple[int, int]] = []  # other teams' picks before my next pick
+        second: list[tuple[int, int]] = []  # ... and between it and the one after
+        my_picks: list[int] = []
+        for upcoming in engine.remaining_picks():
+            team = teams[upcoming.manager_id]
+            if team == me:
+                my_picks.append(upcoming.pick_no)
+                if len(my_picks) == 2:
+                    break
+            else:
+                (second if my_picks else first).append((team, upcoming.pick_no))
+        current = engine.on_the_clock()
+        on_the_clock = current is not None and teams[current.manager_id] == me
+        next_pick_no = my_picks[0] if my_picks else None
+        following_pick_no = my_picks[1] if len(my_picks) > 1 else None
+        if following_pick_no is None:
+            second = []  # no later turn to predict for
+
+        if next_pick_no is None:
+            p_next = np.ones(universe.size)
+            p_following: Array | None = None
+        else:
+            result = simulate_availability(
+                self.model,
+                universe,
+                state,
+                [*first, *second],
+                runs=self.runs,
+                rng=rng,
+                log_posteriors=posteriors,
+                checkpoints=[len(first)],
+            )
+            if result.at_checkpoints is None:  # pragma: no cover - requested just above
+                raise RuntimeError("simulation returned no checkpoint")
+            p_next = result.at_checkpoints[0]
+            p_following = result.p_available if following_pick_no is not None else None
+
+        expected = universe.expected_pick(spec.teams)
+        players = tuple(
+            PlayerOdds(
+                player_id=universe.player_ids[j],
+                name=universe.names[j],
+                position=POSITION_GROUPS[int(universe.group[j])],
+                adp=round(float(expected[j]), 1),
+                p_next=float(np.clip(p_next[j], 0.0, 1.0)),
+                p_following=None if p_following is None else float(np.clip(p_following[j], 0, 1)),
+            )
+            for j in np.flatnonzero(state.available[0])
+        )
+        return AvailabilityReport(
+            draft_id=context.draft_id,
+            engine_version=engine.version,
+            manager_id=manager_id,
+            model_name=self.model.name,
+            adp_key=self.adp.key,
+            runs=self.runs if next_pick_no is not None else 0,
+            on_the_clock=on_the_clock,
+            next_pick_no=next_pick_no,
+            following_pick_no=following_pick_no,
+            picks_before_next=len(first),
+            picks_before_following=len(first) + len(second) if following_pick_no else None,
+            players=players,
+            opponents=self._opponents(teams, me, first, posteriors),
+            current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
+            unknown_players_drafted=live.unknown_players_drafted,
+        )
+
+    def _opponents(
+        self,
+        teams: Mapping[str, int],
+        me: int,
+        first: list[tuple[int, int]],
+        posteriors: Mapping[int, Array],
+    ) -> tuple[OpponentOutlook, ...]:
+        has_autopick = isinstance(self.model, LogitMixture) and self.model.autopick is not None
+        out = []
+        for manager_id, team in sorted(teams.items(), key=lambda item: item[1]):
+            if team == me:
+                continue
+            probs = np.exp(posteriors[team]) if team in posteriors else np.zeros(0)
+            out.append(
+                OpponentOutlook(
+                    manager_id=manager_id,
+                    picks_before_next=sum(1 for t, _ in first if t == team),
+                    style_probabilities=tuple(round(float(p), 4) for p in probs),
+                    autopick_probability=round(float(probs[-1]), 4) if has_autopick else None,
+                )
+            )
+        return tuple(out)
+
+    def _likely(
+        self,
+        engine: DraftEngine,
+        universe: Universe,
+        state: BatchState,
+        teams: Mapping[str, int],
+        me: int,
+        posteriors: Mapping[int, Array],
+    ) -> tuple[LikelyPick, ...]:
+        current = engine.on_the_clock()
+        if current is None or teams[current.manager_id] == me or self.likely_picks < 1:
+            return ()
+        team = teams[current.manager_id]
+        if isinstance(self.model, LogitMixture):
+            log_p = self.model.log_probs(
+                universe, state, team, current.pick_no, log_posterior=posteriors[team]
+            )
+        else:
+            log_p = self.model.log_probs(universe, state, team, current.pick_no)
+        top = np.argsort(-log_p)[: self.likely_picks]
+        return tuple(
+            LikelyPick(
+                player_id=universe.player_ids[j],
+                name=universe.names[j],
+                position=POSITION_GROUPS[int(universe.group[j])],
+                probability=float(np.exp(log_p[j])),
+            )
+            for j in top
+            if np.isfinite(log_p[j])
+        )
