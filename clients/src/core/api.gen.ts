@@ -293,6 +293,7 @@ export interface ProjectionsUsed {
   readonly season: string | null;
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
+  readonly standsInFor: string | null;
 }
 
 /**

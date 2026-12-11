@@ -223,9 +223,18 @@ def check_predictable(
 
 def adp_for(book: AdpBook, context: DraftContext) -> AdpTable:
     """The ADP table for a live draft: its season and scoring format, everything known
-    so far."""
+    so far.
+
+    A draft held before anyone has drafted for its season (a mock draft in December
+    for next year) has no table of its own. It gets the latest earlier season's, in
+    its scoring format: last season's draft positions are the best guide there is to
+    where players go, and the table's ``key`` (shown in every report as ``adp_key``)
+    says which season it is. At most :data:`MAX_SEASONS_BACK` seasons old, and never
+    a later season's: that would be the future."""
     bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
     table = book.lookup(context.season, bucket)
+    if table is None or not table.entries:
+        table = _latest_earlier(book, context.season, bucket)
     if table is None or not table.entries:
         have = sorted(key for key in book.tables if "@" not in key)
         raise PredictionUnavailableError(
@@ -233,6 +242,34 @@ def adp_for(book: AdpBook, context: DraftContext) -> AdpTable:
             f"(have: {', '.join(have) or 'none'})"
         )
     return table
+
+
+MAX_SEASONS_BACK = 2
+"""How old a stand-in ADP table may be: a draft for next season, on models fitted
+before this season's drafts were in the corpus, is two back. Older than that and the
+table is about other players' careers."""
+
+
+def _latest_earlier(book: AdpBook, season: str, bucket: str) -> AdpTable | None:
+    """The whole-season table of the latest season before ``season`` that has one
+    with players in it, for ``bucket`` (or that season's table for every format)."""
+    if not season.isdecimal():
+        return None
+    earlier = sorted(
+        {
+            int(key.split("/", 1)[0])
+            for key in book.tables
+            if "@" not in key and key.split("/", 1)[0].isdecimal()
+        },
+        reverse=True,
+    )
+    for year in earlier:
+        if not 0 < int(season) - year <= MAX_SEASONS_BACK:
+            continue
+        table = book.lookup(str(year), bucket)
+        if table is not None and table.entries:
+            return table
+    return None
 
 
 def load_predictor(

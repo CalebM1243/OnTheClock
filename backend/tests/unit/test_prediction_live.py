@@ -691,6 +691,43 @@ def test_adp_for_a_draft_follows_its_season_and_scoring() -> None:
         adp_for(AdpBook(), context_for())
 
 
+def test_a_draft_held_before_its_season_has_adp_uses_the_latest_earlier_season() -> None:
+    """A mock draft in December is for next season, which nobody has drafted yet.
+    The table's key says which season stands in."""
+    book = AdpBook(
+        {
+            "2025/ppr": make_table(key="2025/ppr"),
+            "2026/ppr": make_table(key="2026/ppr"),
+            "2026": make_table(key="2026"),
+            "2026/ppr@2026-W33": make_table(key="2026/ppr@2026-W33"),
+            "2029/ppr": make_table(key="2029/ppr"),
+            "junk/ppr": make_table(key="junk/ppr"),
+        }
+    )
+    ppr = ScoringSettings(points_per_reception=1.0)
+    assert adp_for(book, context_for(season="2027", scoring=ppr)).key == "2026/ppr"
+    assert adp_for(book, context_for(season="2027")).key == "2026"  # the pooled table
+    assert adp_for(book, context_for(season="2028", scoring=ppr)).key == "2026/ppr"  # two back
+    # Its own season's table always wins, and a later season's is never used.
+    assert adp_for(book, context_for(season="2026", scoring=ppr)).key == "2026/ppr"
+    assert adp_for(book, context_for(season="2025", scoring=ppr)).key == "2025/ppr"
+    with pytest.raises(PredictionUnavailableError, match="no ADP for the 2024 season"):
+        adp_for(book, context_for(season="2024", scoring=ppr))
+    # Three seasons back is too old; 2029's own table is not "earlier" than 2029.
+    with pytest.raises(PredictionUnavailableError, match="no ADP for the 2032 season"):
+        adp_for(AdpBook({"2029/ppr": make_table(key="2029/ppr")}), context_for(season="2032"))
+    # An earlier season whose table is empty is passed over.
+    emptied = AdpBook(
+        {
+            "2026/ppr": make_table(key="2026/ppr").model_copy(update={"entries": ()}),
+            "2025/ppr": make_table(key="2025/ppr"),
+        }
+    )
+    assert adp_for(emptied, context_for(season="2027", scoring=ppr)).key == "2025/ppr"
+    with pytest.raises(PredictionUnavailableError, match="no ADP for the next season"):
+        adp_for(book, context_for(season="next", scoring=ppr))
+
+
 def trained_on(folder: Path, **info: object) -> None:
     """A training report that says which drafts the models were fitted on (four-team
     leagues included, for these tests)."""

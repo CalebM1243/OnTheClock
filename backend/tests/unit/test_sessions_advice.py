@@ -791,6 +791,126 @@ async def test_a_season_nobody_is_projected_for_yet_is_said_plainly(
         await service.close()
 
 
+def unprojected(season: str) -> list[SleeperStatRow]:
+    """What the platform sends for a season nobody has projected: every player, with
+    draft positions and games, and no points."""
+    return STAT_ROWS.validate_python(
+        [
+            {"player_id": str(n), "stats": {"adp_ppr": 1.0 + n, "gp": 18.0}, "season": season}
+            for n in range(PLAYERS)
+        ]
+    )
+
+
+class TwoSeasons(Sleeper):
+    """Projected for the season being played (2027), not yet for the next (2028)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.next_rows: list[SleeperStatRow] = unprojected("2028")
+        self.next_error: Exception | None = None
+
+    async def fetch(self, season: str) -> list[SleeperStatRow]:
+        rows = await super().fetch(season)
+        if season != "2028":
+            return rows
+        if self.next_error is not None:
+            raise self.next_error
+        return self.next_rows
+
+
+async def test_a_draft_for_next_season_is_advised_on_this_seasons_projections() -> None:
+    """A mock draft in December is for next season, which the platform has not
+    projected. The season being played stands in, and the answer says so."""
+    sleeper = TwoSeasons()
+    service = service_with(sleeper)
+    try:
+        ahead = Followed(season="2028")
+        served = await service.advice(ahead.session, "m1")
+        assert (served.projections.season, served.projections.stands_in_for) == ("2027", "2028")
+        assert served.projections.players == PLAYERS
+        assert served.advice.advice.options  # real advice, on the stand-in numbers
+        # A draft of the season being played is on its own projections, as before.
+        own = (await service.advice(Followed("d2").session, "m1")).projections
+        assert (own.season, own.stands_in_for) == ("2027", None)
+        # Each season is read once, however often the two are asked about.
+        for _ in range(5):
+            await service.advice(ahead.session, "m1")
+        assert sorted(sleeper.calls) == ["2027", "2028"]
+        assert service.calculations == 2
+    finally:
+        await service.close()
+
+
+async def test_next_seasons_own_projections_are_used_once_they_are_out() -> None:
+    sleeper = TwoSeasons()
+    sleeper.next_rows = made_up_rows(season="2028")
+    service = service_with(sleeper)
+    try:
+        used = (await service.advice(Followed(season="2028").session, "m1")).projections
+        assert (used.season, used.stands_in_for) == ("2028", None)
+        assert sleeper.calls == ["2028"]
+    finally:
+        await service.close()
+
+
+async def test_a_failed_read_of_next_season_falls_back_as_well() -> None:
+    sleeper = TwoSeasons()
+    sleeper.next_error = PlatformUnavailableError("404")
+    service = service_with(sleeper)
+    try:
+        used = (await service.advice(Followed(season="2028").session, "m1")).projections
+        assert (used.season, used.stands_in_for) == ("2027", "2028")
+    finally:
+        await service.close()
+
+
+async def test_with_nothing_to_stand_in_a_draft_for_next_season_is_refused() -> None:
+    sleeper = TwoSeasons()
+    sleeper.rows = unprojected("2027")
+    service = service_with(sleeper)
+    try:
+        with pytest.raises(
+            AdviceUnavailableError,
+            match="no projections for the 2028 season yet, nor for 2027 to stand in",
+        ):
+            await service.advice(Followed(season="2028").session, "m1")
+        assert service.calculations == 0
+    finally:
+        await service.close()
+    failing = TwoSeasons()
+    failing.error = PlatformUnavailableError("503")
+    service = service_with(failing)
+    try:
+        with pytest.raises(
+            ProjectionsUnavailableError,
+            match="no projections for the 2028 season yet, and projections for 2027 could not",
+        ):
+            await service.advice(Followed(season="2028").session, "m1")
+    finally:
+        await service.close()
+
+
+async def test_research_for_a_stand_in_season_is_that_seasons(tmp_path: Path) -> None:
+    """Findings adjust the projections they were made on, so a draft advised on the
+    season being played is given that season's findings, not its own (there are none)."""
+    asked: list[str] = []
+
+    class Seen:
+        async def researched(self, season: str, rows: Any, stamp: int) -> None:
+            asked.append(season)
+
+        async def close(self) -> None:
+            return None
+
+    service = service_with(TwoSeasons(), findings=cast(FindingsSource, Seen()))
+    try:
+        await service.advice(Followed(season="2028").session, "m1")
+        assert asked == ["2027"]
+    finally:
+        await service.close()
+
+
 async def test_a_calculation_that_fails_is_logged_without_its_message(
     hold: Hold, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:

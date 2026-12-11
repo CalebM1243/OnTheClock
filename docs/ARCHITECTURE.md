@@ -740,6 +740,28 @@ Choices made where the design did not say (all are settings or one-line changes)
 The research jobs that write findings are the next section. The **baseline
 projection** has a first source, further below.
 
+### Drafts held before their season has data
+
+A mock draft in December is for next season. Nobody has drafted for that season, so
+the models folder has no draft positions for it, and the platform has not projected
+it: in December 2026 Sleeper's 2027 payload is 3,307 players with draft positions and
+games and no points. Both halves fall back, and both say so:
+
+* **Predictions** use the latest earlier season's draft positions in the league's
+  scoring format (`live.adp_for`), at most two seasons old and never a later season's.
+  Every report's `adp_key` names the table used ("2026/ppr").
+* **Advice** uses the projections of the season being played when next season's
+  payload has fewer than ten projected players or cannot be read
+  (`AdviceService._payload_for`). `projections.stands_in_for` holds the draft's own
+  season, and the panel prints "Using 2026 projections: 2027 projections are not out
+  yet." Research findings are read for the season whose projections are used. Only
+  next season falls back: a draft of the season being played with no projections is
+  refused as before.
+
+What this does not do: rookies of the new season are in neither table (they count
+as unknown players when drafted), and players who changed teams keep last season's
+numbers. It is for trying the product and for early mocks, not for a real draft.
+
 ### Research runs (plan, cost cap, cache, runner, model client, prompts and run command Built; no paid call made yet): `backend/src/ontheclock/research`
 
 A research run fills the cache of findings that player value reads. It costs real

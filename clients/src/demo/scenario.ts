@@ -483,6 +483,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       players: DEMO_PLAYERS.length,
       rulesNotApplied: {},
       standardStatsUnpaid: [],
+      standsInFor: null,
     },
     noOddsBecause: null,
     research: {
