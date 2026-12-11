@@ -14,6 +14,8 @@
                                                    train and check the pick-prediction models
     ontheclock research plan --projections payload.json --season 2027
                                                    what researching the top players would cost
+    ontheclock backtest run|adp-check ...
+                                                   replay past drafts with the advice
     ontheclock admin accounts create <name> --server https://...
                                                    give someone a key to a deployed server
 
@@ -53,6 +55,7 @@ from ontheclock.adapters.sleeper.projections import (
     season_baselines,
     standard_check,
 )
+from ontheclock.backtest import cli as backtest_cli
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
@@ -662,6 +665,7 @@ def main(argv: list[str] | None = None) -> int:
     predict_cli.add_parser(platforms)
     research_cli.add_parser(platforms)
     admin_cli.add_parser(platforms)
+    backtest_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -676,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
             return research_cli.run(args)
         if args.platform == "admin":
             return admin_cli.run(args)
+        if args.platform == "backtest":
+            return backtest_cli.run(args)
         if args.command == "watch":
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":

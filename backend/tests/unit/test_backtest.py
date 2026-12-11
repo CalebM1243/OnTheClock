@@ -1,0 +1,872 @@
+"""The backtest: replaying drafts, scoring teams on actual points, the strategies, the
+run and its report, the projections ADP check and the command line."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from ontheclock import cli
+from ontheclock.backtest import cli as backtest_cli
+from ontheclock.backtest import run as run_module
+from ontheclock.backtest.adp_check import adp_agreement, payload_adp
+from ontheclock.backtest.replay import (
+    Ranking,
+    ReplayError,
+    context_for,
+    left_out,
+    manager_id,
+    ranking_from,
+    replay,
+)
+from ontheclock.backtest.run import (
+    ACTUAL,
+    ADP,
+    ADVICE,
+    ADVICE_NO_ODDS,
+    BacktestConfig,
+    DraftTimeoutError,
+    SeasonData,
+    run_backtest,
+)
+from ontheclock.backtest.scoring import (
+    lineup_points,
+    points_by_player,
+    ranks,
+    team_points,
+    week_points,
+)
+from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter, position_caps
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.domain.models import PlayerRef, RosterRequirements
+from ontheclock.engine import DraftEngine
+from ontheclock.prediction.dataset import AdpBook, DatasetConfig
+from ontheclock.prediction.pipeline import Split
+from tests import backtest_helpers as h
+from tests.prediction_helpers import follower
+
+RB, WR, QB, TE, K, DEF = (
+    Position.RB,
+    Position.WR,
+    Position.QB,
+    Position.TE,
+    Position.K,
+    Position.DEF,
+)
+
+
+def players() -> dict[str, PlayerRef]:
+    return {
+        f"p{n}": PlayerRef(
+            platform_id=f"p{n}",
+            player_key=f"sleeper:p{n}",
+            name=f"Player {n}",
+            position=h.position(n),
+            nfl_team="KC",
+        )
+        for n in range(1, h.PLAYERS + 1)
+    }
+
+
+def by_adp() -> Ranking:
+    return ranking_from([f"p{n}" for n in range(1, h.PLAYERS + 1)], players())
+
+
+def season(model: bool = False) -> SeasonData:
+    book = AdpBook.build(h.adp_drafts(), DatasetConfig(min_adp_drafts=30))
+    return SeasonData(
+        season=h.SEASON,
+        projections=h.projection_rows(),
+        stats=h.stat_rows(),
+        book=book,
+        model=follower(2.0) if model else None,
+        max_rounds=None,
+        team_range=(2, 20),
+        split=Split(test_season=h.SEASON, by_hash=False, test_share=0.2) if model else None,
+    )
+
+
+class Takes:
+    """A drafter that takes the given players in turn."""
+
+    def __init__(self, *ids: str) -> None:
+        self.ids = list(ids)
+
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
+        return players()[self.ids.pop(0)]
+
+
+# ----------------------------------------------------------------------- left out
+
+
+def test_a_plain_redraft_board_is_used() -> None:
+    assert left_out(h.draft()) is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"draft_type": DraftType.AUCTION}, "not a snake or linear draft"),
+        ({"league_kind": LeagueKind.MOCK}, "mock draft"),
+        ({"league_kind": LeagueKind.KEEPER}, "keeper or dynasty league"),
+        ({"keepers": frozenset({3})}, "kept players"),
+        ({"team_of": {1: 2, 8: 1}}, "traded picks"),
+        ({"teams": 21, "rounds": 1, "order": list(range(1, 22))}, "board too large"),
+        ({"roster": {RosterSlot.DL: 1, RosterSlot.BENCH: 7}}, "defensive-player slots"),
+        ({"scoring_type": "dynasty_ppr"}, "defensive-player or dynasty rankings"),
+        ({"roster": {RosterSlot.QB: 9}}, "fewer rounds than starting slots"),
+    ],
+)
+def test_boards_that_cannot_be_replayed_faithfully_say_why(
+    changes: dict[str, object], reason: str
+) -> None:
+    assert left_out(h.draft(**changes)) == reason  # type: ignore[arg-type]
+
+
+def test_a_short_board_or_a_player_taken_twice_is_left_out() -> None:
+    short = h.draft()
+    short = short.model_copy(update={"picks": short.picks[:-1]})
+    assert left_out(short) == "incomplete board"
+    order = h.sensible_order()
+    order[5] = order[4]
+    assert left_out(h.draft(order)) == "a player taken twice"
+
+
+def test_mocks_and_weeks_are_chosen_by_the_caller() -> None:
+    mock = h.draft(league_kind=LeagueKind.MOCK)
+    assert left_out(mock, include_mocks=True) is None
+    weeks = ("2025-W34", "2025-W36")
+    assert left_out(h.draft(week="2025-W35"), weeks=weeks) is None
+    assert left_out(h.draft(week="2025-W37"), weeks=weeks) == "outside the weeks asked for"
+    assert left_out(h.draft(week=None), weeks=weeks) == "start week unknown"
+
+
+def test_the_context_has_one_manager_per_column_in_the_board_order() -> None:
+    context = context_for(h.draft())
+    assert context.slot_to_manager_id == {s: manager_id(s) for s in range(1, h.TEAMS + 1)}
+    assert context.owner_of_pick(1) == "m1"
+    assert context.owner_of_pick(h.TEAMS + 1) == f"m{h.TEAMS}"  # the snake turns
+    assert context.scoring.points_per_reception == 1.0
+    assert context.roster.slots == h.LINEUP
+
+
+# ------------------------------------------------------------------------- replay
+
+
+def test_replaying_without_a_drafter_gives_the_real_draft() -> None:
+    board = h.draft()
+    result = replay(board, 2, None, players=players(), ranking=by_adp())
+    assert result.substitutions == 0
+    for slot, roster in result.rosters.items():
+        assert roster == [p.player_id for p in board.picks if p.team == slot]
+
+
+class FirstThenBest:
+    """Takes ``first`` with its first pick, then the best player left by ADP."""
+
+    def __init__(self, first: str) -> None:
+        self.first: str | None = first
+
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
+        if self.first is not None:
+            pid, self.first = self.first, None
+            return players()[pid]
+        taken = {key.removeprefix("sleeper:") for key in engine.taken_player_keys()} | gone
+        best = by_adp().best(taken, allow=lambda _: True)
+        assert best is not None
+        return players()[best]
+
+
+def test_a_player_the_seat_took_is_replaced_by_the_same_position_best_left() -> None:
+    board = h.draft()
+    # Seat 1 takes, at pick 1, the player team 2 really took with its second pick;
+    # team 2 must take the best player of his position still there instead.
+    real_two = [p.player_id for p in board.picks if p.team == 2]
+    back = real_two[1]
+    wanted = h.position(int(back[1:]))
+    result = replay(board, 1, FirstThenBest(back), players=players(), ranking=by_adp())
+    assert result.seat_picks[0] == back
+    stand_in = result.rosters[2][real_two.index(back)]
+    assert stand_in != back
+    assert h.position(int(stand_in[1:])) is wanted
+    assert result.substitutions >= 1
+
+
+def test_with_none_of_his_position_left_the_stand_in_is_the_best_of_any() -> None:
+    only = Ranking(order=("p2", "p3"), positions={"p2": WR, "p3": QB})
+    assert only.best({"p2"}, RB, allow=lambda _: True) is None
+    assert only.best(set(), allow=lambda _: True) == "p2"
+    assert only.best(set(), allow=lambda pid: pid != "p2") == "p3"
+
+
+def test_a_drafter_that_takes_a_taken_player_is_an_error() -> None:
+    board = h.draft()
+    second_pick_of_seat_1 = 2 * h.TEAMS  # snake: picks 1 and 8
+    taken = board.picks[1].player_id  # gone at pick 2
+    with pytest.raises(ReplayError, match="already taken"):
+        replay(board, 1, Takes("p1", taken), players=players(), ranking=by_adp())
+    assert second_pick_of_seat_1 == 8
+
+
+def test_a_seat_outside_the_board_is_refused() -> None:
+    with pytest.raises(ValueError, match="seat 9"):
+        replay(h.draft(), 9, None, players=players(), ranking=by_adp())
+
+
+def test_a_ranking_lists_each_player_once_and_knows_positions() -> None:
+    ranking = ranking_from(["p1", "p2"], players(), extra=["p2", "p3", "zz"])
+    assert ranking.order == ("p1", "p2", "p3", "zz")
+    assert ranking.positions["p3"] is QB
+    assert ranking.positions["zz"] is None
+
+
+# ------------------------------------------------------------------------ scoring
+
+
+def test_the_best_lineup_is_found_exactly_with_flex() -> None:
+    slots = {RosterSlot.RB: 1, RosterSlot.WR: 1, RosterSlot.FLEX: 1, RosterSlot.BENCH: 3}
+    # Greedy (best player to the narrowest slot first) would put the 100-point RB in RB,
+    # then has only the 10-point WR for WR: the exact answer is the same here, but
+    # with two RBs and one WR, flex must take the second RB.
+    team = [(RB, 100.0), (RB, 90.0), (WR, 10.0), (TE, 80.0)]
+    assert lineup_points(slots, team) == pytest.approx(200.0)
+
+
+def test_a_negative_season_sits_and_unknown_positions_cannot_start() -> None:
+    slots = {RosterSlot.DEF: 1, RosterSlot.QB: 1}
+    assert lineup_points(slots, [(DEF, -5.0), (None, 300.0), (QB, 50.0)]) == 50.0
+    assert lineup_points(slots, []) == 0.0
+    assert lineup_points({RosterSlot.BENCH: 2}, [(QB, 9.0)]) == 0.0
+
+
+def test_places_share_ties() -> None:
+    assert ranks({1: 10.0, 2: 30.0, 3: 10.0, 4: 5.0}) == {1: 2.5, 2: 1.0, 3: 2.5, 4: 4.0}
+
+
+def test_actual_points_use_the_leagues_reception_scoring() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    rows = STAT_ROWS.validate_python(
+        [
+            {
+                "player_id": "a",
+                "stats": {"pts_std": 100.0, "rec": 50.0, "bonus_rec_te": 50.0},
+                "player": {"position": "TE"},
+            },
+            {"player_id": "b", "stats": {"rec": 9.0}, "player": {"position": "WR"}},
+        ]
+    )
+    assert points_by_player(rows, ppr=0.0) == {"a": 100.0}
+    assert points_by_player(rows, ppr=1.0, te_premium=0.5) == {"a": pytest.approx(175.0)}
+
+
+# --------------------------------------------------------------------- strategies
+
+
+def engine_at(board_picks: int, order: list[int] | None = None) -> DraftEngine:
+    """An engine after the first ``board_picks`` picks of the sensible board."""
+    from ontheclock.domain.events import PickMade
+    from ontheclock.domain.models import DraftPick
+
+    board = h.draft(order)
+    context = context_for(board)
+    engine = DraftEngine(context)
+    known = players()
+    for pick in board.picks[:board_picks]:
+        place = context.position_of(pick.pick_no)
+        engine.apply(
+            PickMade(
+                pick=DraftPick(
+                    platform=context.platform,
+                    draft_id=context.draft_id,
+                    pick_no=pick.pick_no,
+                    round=place.round,
+                    round_pick=place.round_pick,
+                    draft_slot=place.slot,
+                    manager=context.manager(manager_id(pick.team)),
+                    player=known[pick.player_id],
+                    observed_at="2025-08-20T00:00:00Z",  # type: ignore[arg-type]
+                )
+            )
+        )
+    return engine
+
+
+def test_adp_drafter_takes_the_best_by_adp_early() -> None:
+    engine = engine_at(0)
+    assert AdpDrafter(by_adp(), players()).choose(engine, "m1").platform_id == "p1"
+
+
+def test_adp_drafter_waits_on_kickers_and_fills_open_slots_at_the_end() -> None:
+    caps = position_caps(RosterRequirements(slots=h.LINEUP))
+    assert caps[K] == 1
+    assert caps[DEF] == 1
+    assert caps[QB] == 2
+    assert caps[TE] == 2
+    # Only K and DEF left on the board but the team has picks to spare: the rails
+    # can't be met, so it falls back to the best of anyone left.
+    ranking = Ranking(order=("p9", "p10"), positions={"p9": K, "p10": DEF})
+    pick = AdpDrafter(ranking, players()).choose(engine_at(0), "m1")
+    assert pick.platform_id == "p9"
+    # Late: after 24 picks every team has 2 picks left and K, DEF still open.
+    engine = engine_at(24)
+    choice = AdpDrafter(by_adp(), players()).choose(engine, "m1")
+    assert choice.position in (K, DEF)
+
+
+def test_adp_drafter_respects_a_league_position_limit() -> None:
+    caps = position_caps(RosterRequirements(slots=h.LINEUP, position_limits={QB: 1, RB: 3}))
+    assert caps[QB] == 1
+    assert caps[RB] == 3
+
+
+def test_adp_drafter_with_nobody_left_says_so() -> None:
+    empty = Ranking(order=(), positions={})
+    with pytest.raises(LookupError):
+        AdpDrafter(empty, players()).choose(engine_at(0), "m1")
+
+
+def test_advice_drafter_takes_the_first_option_and_falls_back_without_one() -> None:
+    data = season()
+    baselines = data.baselines(1.0, 0.0)
+    fallback = AdpDrafter(by_adp(), players())
+    advice = AdviceDrafter(baselines, players(), fallback)
+    first = advice.choose(engine_at(0), "m1")
+    assert first.position is not None
+    assert first.position not in (K, DEF)
+    assert advice.fell_back == 0
+    empty = AdviceDrafter((), players(), fallback)
+    assert empty.choose(engine_at(0), "m1").platform_id == "p1"
+    assert empty.fell_back == 1
+
+
+# ---------------------------------------------------------------------------- run
+
+
+def test_a_run_compares_every_strategy_seat_by_seat() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")]
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"), seats_per_draft=2, runs=40, bootstrap=200
+    )
+    report = run_backtest(drafts, season(model=True), config)
+    assert report.strategies == (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
+    assert report.drafts_used == 2
+    assert len(report.seats) == 4
+    assert report.left_out == {"outside the weeks asked for": 32}
+    assert not report.stopped_early
+    for row in report.seats:
+        assert set(row.points) == set(report.strategies)
+        assert row.substitutions[ACTUAL] == 0
+        assert all(1 <= place <= h.TEAMS for place in row.rank.values())
+        # Each real team of the made-up board drafted one kicker and one defense.
+        assert row.kickers_defenses[ACTUAL] == 2
+    assert report.overall is not None
+    names = {(c.first, c.second) for c in report.overall.comparisons}
+    assert (ADVICE, ADP) in names
+    assert (ADVICE, ACTUAL) in names
+    for c in report.overall.comparisons:
+        assert c.low is not None
+        assert c.high is not None
+        assert c.low <= c.high
+    assert set(report.by_bucket) == {"ppr"}
+    assert report.overall.strategies[ACTUAL].mean_kickers_defenses == 2.0
+    # The same input gives the same report.
+    again = run_backtest(drafts, season(model=True), config)
+    assert again.seats == report.seats
+
+
+def test_without_a_model_the_advice_with_odds_is_left_out() -> None:
+    report = run_backtest([*h.adp_drafts(), h.draft()], season(), BacktestConfig(bootstrap=0))
+    assert ADVICE not in report.strategies
+    assert report.overall is not None
+    assert all(c.low is None for c in report.overall.comparisons)
+    with pytest.raises(ValueError, match="no strategy left"):
+        run_backtest([], season(), BacktestConfig(strategies=(ADVICE,)))
+
+
+def test_drafts_of_another_season_or_without_earlier_adp_are_not_replayed() -> None:
+    drafts = [h.draft(draft_hash="early", week="2025-W30"), h.draft(season="2024")]
+    report = run_backtest(
+        [*h.adp_drafts(), *drafts], season(), BacktestConfig(weeks=("2025-W30", "2025-W30"))
+    )
+    assert report.drafts_seen == 33
+    assert report.left_out["no ADP from earlier weeks"] == 1
+    assert report.overall is None
+
+
+def test_a_time_budget_stops_new_drafts_and_says_so() -> None:
+    ticks = iter(float(n) for n in range(1000))
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")]
+    config = BacktestConfig(strategies=(ADP,), time_budget_s=0.5, max_drafts=None)
+    report = run_backtest(drafts, season(), config, clock=lambda: next(ticks))
+    assert report.stopped_early
+    assert report.left_out["time budget ran out"] == 2
+
+
+def test_max_drafts_and_unpredictable_boards_are_counted() -> None:
+    big = h.draft(draft_hash="big", teams=4)
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1"), big]
+    data = season(model=True)
+    data.team_range = (6, 12)  # the model knows nothing of 4-team leagues
+    report = run_backtest(
+        drafts, data, BacktestConfig(max_drafts=1, weeks=("2025-W35", "2025-W35"))
+    )
+    assert report.left_out["outside what the pick model was fitted on"] == 2
+    report = run_backtest(
+        drafts,
+        season(),
+        BacktestConfig(max_drafts=1, weeks=("2025-W35", "2025-W35"), strategies=(ADP,)),
+    )
+    assert report.left_out["past --max-drafts"] == 1
+    assert report.drafts_used == 1
+
+
+@pytest.mark.timeout(120)
+def test_worker_processes_give_the_same_report() -> None:
+    drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"t{i}") for i in range(3))]
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS, ADP), bootstrap=50)
+    one = run_backtest(drafts, season(), config)
+    many = run_backtest(drafts, season(), config, workers=2)
+    assert many.seats == one.seats
+    with pytest.raises(ValueError, match="workers"):
+        run_backtest(drafts, season(), config, workers=-1)
+    with pytest.raises(ValueError, match="draft_timeout_s"):
+        run_backtest(drafts, season(), config, draft_timeout_s=0)
+
+
+def _stuck(*args: object) -> object:
+    time.sleep(120)
+    return [], 0
+
+
+@pytest.mark.timeout(60)
+def test_a_stuck_draft_stops_the_run_instead_of_hanging_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pool's workers are forked here, so they see the stuck replay.
+    monkeypatch.setattr(run_module, "replay_draft", _stuck)
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")]
+    began = time.monotonic()
+    with pytest.raises(DraftTimeoutError, match="stuck"):
+        run_backtest(
+            drafts, season(), BacktestConfig(strategies=(ADP,)), workers=1, draft_timeout_s=1.0
+        )
+    assert time.monotonic() - began < 30
+
+
+def _broken(draft: object, *args: object) -> object:
+    raise KeyError("boom")
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("workers", [0, 1])
+def test_a_draft_whose_replay_fails_is_left_out_and_counted(
+    monkeypatch: pytest.MonkeyPatch, workers: int
+) -> None:
+    monkeypatch.setattr(run_module, "replay_draft", _broken)
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
+    report = run_backtest(drafts, season(), BacktestConfig(strategies=(ADP,)), workers=workers)
+    assert report.left_out["replay failed (KeyError)"] == 1
+    assert report.drafts_used == 0
+    assert report.overall is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"strategies": ("magic",)}, "unknown strategies"),
+        ({"strategies": ()}, "unknown strategies"),
+        ({"strategies": (ADP, ADP)}, "twice"),
+        ({"seats_per_draft": 0}, "seats_per_draft"),
+        ({"max_drafts": 0}, "max_drafts"),
+        ({"runs": 0}, "runs"),
+        ({"bootstrap": -1}, "bootstrap"),
+        ({"time_budget_s": 0.0}, "time_budget_s"),
+        ({"weeks": ("2025-W36", "2025-W34")}, "after the last"),
+    ],
+)
+def test_bad_settings_are_refused(changes: dict[str, object], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        BacktestConfig(**changes)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------- adp check
+
+
+def test_the_payload_adp_agrees_best_with_the_week_it_was_taken() -> None:
+    adp = payload_adp(h.projection_rows())
+    assert adp["p1"] == 1.0
+    assert len(adp) == h.PLAYERS
+    rng = np.random.default_rng(1)
+    drafts = []
+    for week, noise in (("2025-W33", 0), ("2025-W40", 6)):
+        for i in range(6):
+            order = list(range(1, h.PLAYERS + 1))
+            if noise:
+                keys = np.arange(len(order)) + rng.normal(0, noise, len(order))
+                order = [order[j] for j in np.argsort(keys)]
+            drafts.append(h.draft(order, draft_hash=f"{week}-{i}", week=week))
+    weeks = adp_agreement(drafts, adp, season=h.SEASON, top=30)
+    assert [w.week for w in weeks] == ["2025-W33", "2025-W40"]
+    assert weeks[0].spearman > weeks[1].spearman
+    assert weeks[0].drafts == 6
+    # Too few drafts in a week: left out.
+    assert adp_agreement(drafts[:3], adp, season=h.SEASON) == []
+    with pytest.raises(ValueError, match="top"):
+        adp_agreement(drafts, adp, season=h.SEASON, top=3)
+
+
+def test_players_nobody_drafts_have_no_payload_adp() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    rows = STAT_ROWS.validate_python(
+        [{"player_id": "a", "stats": {"adp_ppr": 999.0}}, {"player_id": "b", "stats": {}}]
+    )
+    assert payload_adp(rows) == {}
+
+
+# --------------------------------------------------------------- command line
+
+
+def write_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
+    from ontheclock.prediction.corpus import write_drafts
+
+    corpus = tmp_path / "corpus"
+    write_drafts(corpus, [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")])
+    projections = tmp_path / "proj.json"
+    projections.write_text(json.dumps(h.payload()))
+    stats = tmp_path / "stats.json"
+    stats.write_text(json.dumps(h.payload(stats=True)))
+    return corpus, projections, stats
+
+
+def test_the_command_line_runs_a_backtest_and_writes_the_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus, projections, stats = write_inputs(tmp_path)
+    out = tmp_path / "out" / "report.json"
+    code = cli.main(
+        [
+            "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+            "--projections", str(projections), "--stats", str(stats),
+            "--weeks", "2025-W34:2025-W36", "--out", str(out), "--seats", "1",
+        ]
+    )  # fmt: skip
+    assert code == 0
+    text = capsys.readouterr()
+    assert "advice-no-odds vs adp" in text.out
+    assert "2 drafts replayed" in text.out
+    assert "without pick odds" in text.err
+    saved = json.loads(out.read_text())
+    assert saved["drafts_used"] == 2
+
+
+def test_the_command_line_runs_with_models(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ontheclock.prediction.models import save_model
+
+    corpus, projections, stats = write_inputs(tmp_path)
+    models = tmp_path / "models"
+    save_model(follower(2.0), models / "archetypes.json")
+    info = {"max_rounds": 20, "min_teams": 4, "max_teams": 12}
+    (models / "report.json").write_text(json.dumps({"info": info}))
+    base = [
+        "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+        "--projections", str(projections), "--stats", str(stats), "--models", str(models),
+    ]  # fmt: skip
+    with pytest.raises(SystemExit, match="does not say which drafts"):
+        cli.main(base)
+    info["split_plan"] = {"test_season": "2025", "by_hash": False, "test_share": 0.2}  # type: ignore[assignment]
+    (models / "report.json").write_text(json.dumps({"info": info}))
+    code = cli.main(
+        [
+            "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+            "--projections", str(projections), "--stats", str(stats), "--models", str(models),
+            "--runs", "30", "--max-drafts", "1", "--seats", "1", "--time-budget-min", "30",
+        ]
+    )  # fmt: skip
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "advice vs adp" in out
+    assert "held out (season 2025 (trained on earlier seasons))" in out
+
+
+def test_the_command_line_refuses_bad_input(tmp_path: Path) -> None:
+    corpus, projections, stats = write_inputs(tmp_path)
+    base = [
+        "backtest",
+        "run",
+        "--season",
+        "2025",
+        "--projections",
+        str(projections),
+        "--stats",
+        str(stats),
+    ]
+    with pytest.raises(SystemExit, match="no corpus"):
+        cli.main([*base, "--corpus", str(tmp_path / "nothing")])
+    with pytest.raises(SystemExit, match="unknown strategies"):
+        cli.main([*base, "--corpus", str(corpus), "--strategies", "magic"])
+    with pytest.raises(SystemExit, match="workers"):
+        cli.main([*base, "--corpus", str(corpus), "--workers", "65"])
+    with pytest.raises(SystemExit):
+        cli.main([*base, "--corpus", str(corpus), "--weeks", "August"])
+
+
+def test_weeks_and_counts_are_parsed() -> None:
+    import argparse
+
+    assert backtest_cli._weeks("2025-W34:2025-W36") == ("2025-W34", "2025-W36")
+    assert backtest_cli._weeks("2025-W34") == ("2025-W34", "2025-W34")
+    with pytest.raises(argparse.ArgumentTypeError):
+        backtest_cli._weeks("2025-W36:2025-W34")
+    with pytest.raises(argparse.ArgumentTypeError):
+        backtest_cli._positive("0")
+
+
+def test_a_report_with_nothing_replayed_says_what_was_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus, projections, stats = write_inputs(tmp_path)
+    code = cli.main(
+        [
+            "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+            "--projections", str(projections), "--stats", str(stats),
+            "--weeks", "2025-W50:2025-W51", "--strategies", "adp",
+        ]
+    )  # fmt: skip
+    assert code == 0
+    assert "No draft could be replayed" in capsys.readouterr().out
+
+
+def test_the_adp_check_marks_the_closest_week(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus, projections, _ = write_inputs(tmp_path)
+    code = cli.main(
+        [
+            "backtest",
+            "adp-check",
+            "--corpus",
+            str(corpus),
+            "--season",
+            "2025",
+            "--projections",
+            str(projections),
+            "--top",
+            "30",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "2025-W33" in out
+    assert "<- closest" in out
+    code = cli.main(
+        [
+            "backtest",
+            "adp-check",
+            "--corpus",
+            str(corpus),
+            "--season",
+            "2019",
+            "--projections",
+            str(projections),
+        ]
+    )
+    assert "No week had enough drafts" in capsys.readouterr().out
+    empty = tmp_path / "empty.json"
+    empty.write_text("[]")
+    with pytest.raises(SystemExit, match="no adp_ppr"):
+        cli.main(
+            [
+                "backtest",
+                "adp-check",
+                "--corpus",
+                str(corpus),
+                "--season",
+                "2025",
+                "--projections",
+                str(empty),
+            ]
+        )
+
+
+# ------------------------------------------------------------------- fairness
+
+
+def test_the_real_managers_players_leave_the_board_at_their_real_pick() -> None:
+    board = h.draft()
+    real_one = [p.player_id for p in board.picks if p.team == 1]
+    # The strategy passes on the seat's real first pick (p1) for p2 ...
+    result = replay(board, 1, FirstThenBest("p2"), players=players(), ranking=by_adp())
+    # ... so p1 is gone from pick 1 on: the strategy can't take him later at a
+    # discount, and nobody else gets him either.
+    assert "p1" in result.gone
+    assert all("p1" not in roster for roster in result.rosters.values())
+    # A real pick the strategy also made is not "gone".
+    same = replay(board, 1, Takes(*real_one), players=players(), ranking=by_adp())
+    assert same.gone == []
+    assert same.rosters[1] == real_one
+
+
+def test_the_advice_never_takes_a_gone_player() -> None:
+    data = season()
+    advice = AdviceDrafter(data.baselines(1.0, 0.0), players(), AdpDrafter(by_adp(), players()))
+    gone = frozenset({f"p{n}" for n in range(1, 30)})
+    choice = advice.choose(engine_at(0), "m1", gone)
+    assert choice.platform_id not in gone
+    adp_choice = AdpDrafter(by_adp(), players()).choose(engine_at(0), "m1", gone)
+    assert adp_choice.platform_id == "p30" or adp_choice.platform_id not in gone
+
+
+def test_the_seat_is_placed_against_the_real_other_teams() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
+    report = run_backtest(
+        drafts, season(), BacktestConfig(strategies=(ADP, ACTUAL), seats_per_draft=4)
+    )
+    data = season()
+    real = replay(h.draft(draft_hash="t1"), 1, None, players=players(), ranking=by_adp()).rosters
+    weeks = data.actual(1.0, 0.0)
+    positions = {pid: p.position for pid, p in players().items()}
+    real_scores = {t: team_points(h.LINEUP, r, positions, weeks) for t, r in real.items()}
+    for row in report.seats:
+        assert row.points[ACTUAL] == pytest.approx(real_scores[row.seat], abs=0.01)
+        others = [v for t, v in real_scores.items() if t != row.seat]
+        expected = (
+            1
+            + sum(1 for v in others if v > row.points[ADP])
+            + 0.5 * sum(1 for v in others if v == row.points[ADP])
+        )
+        assert row.rank[ADP] == pytest.approx(expected)
+
+
+def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
+    data = season(model=True)
+    data.split = Split(test_season="2026", by_hash=False, test_share=0.2)  # 2025 = training
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig())
+    assert report.left_out == {
+        "the pick model was trained on it": 1,
+        "no ADP from earlier weeks": 32,
+    }
+    # A season after the model's test season: never seen in training, so replayed.
+    data.split = Split(test_season="2024", by_hash=False, test_share=0.2)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig())
+    assert "the pick model was trained on it" not in report.left_out
+    assert report.drafts_used == 1
+    data.split = None
+    with pytest.raises(ValueError, match="split"):
+        run_backtest([h.draft()], data, BacktestConfig())
+
+
+def test_weekly_scoring_sums_each_weeks_best_lineup() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    slots = {RosterSlot.RB: 1, RosterSlot.BENCH: 1}
+    positions = {"a": RB, "b": RB}
+    # a is hurt in week 2: the backup starts and his points count.
+    weeks = ({"a": 20.0, "b": 5.0}, {"b": 7.0})
+    assert team_points(slots, ["a", "b"], positions, weeks) == pytest.approx(27.0)
+    rows = STAT_ROWS.validate_python(
+        [
+            {"player_id": "a", "week": 2, "stats": {"pts_std": 10.0, "rec": 4.0}},
+            {"player_id": "a", "week": 2, "stats": {"pts_std": 99.0}},
+            {"player_id": "c", "week": 2, "stats": {"rec": 4.0}},
+        ]
+    )
+    assert week_points(rows, ppr=0.5) == {"a": 12.0}
+
+
+def test_weekly_season_data_scores_week_by_week() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    data = season()
+    assert data.scoring == "season totals"
+    week = STAT_ROWS.validate_python([{"player_id": "p1", "week": 1, "stats": {"pts_std": 9.0}}])
+    data.weekly = [week, week]
+    assert data.scoring == "weekly best ball, 2 weeks"
+    assert data.actual(1.0, 0.0) == ({"p1": 9.0}, {"p1": 9.0})
+
+
+def test_the_command_line_reads_weekly_stats(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus, projections, stats = write_inputs(tmp_path)
+    weekly = tmp_path / "weekly"
+    weekly.mkdir()
+    for week in (1, 2):
+        rows = [
+            {"player_id": f"p{n}", "week": week, "stats": {"pts_std": h.actual(n) / 17}}
+            for n in range(1, h.PLAYERS + 1)
+        ]
+        (weekly / f"2025-w{week:02d}.json").write_text(json.dumps(rows))
+    base = [
+        "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+        "--projections", str(projections), "--stats", str(stats), "--strategies", "adp,actual",
+        "--weekly-stats", str(weekly),
+    ]  # fmt: skip
+    assert cli.main([*base, "--last-week", "2"]) == 0
+    assert "weekly best ball, 2 weeks" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="missing"):
+        cli.main([*base, "--last-week", "3"])
+    (weekly / "2025-w02.json").write_text(json.dumps([{"player_id": "p1", "week": 5, "stats": {}}]))
+    with pytest.raises(SystemExit, match="another week"):
+        cli.main([*base, "--last-week", "2"])
+
+
+def _payload_rows(points_of: dict[int, float]) -> list[dict[str, object]]:
+    return [
+        {
+            "player_id": f"p{n}",
+            "stats": {"pts_std": 0.0, "pts_ppr": points_of[n], "adp_ppr": float(n)},
+            "player": {"position": h.position(n).value},
+        }
+        for n in range(1, h.PLAYERS + 1)
+    ]
+
+
+def test_the_leak_check_spots_projections_that_know_the_season(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+    from ontheclock.backtest.adp_check import leak_check
+
+    rng = np.random.default_rng(3)
+    season_points = {n: float(rng.uniform(0, 300)) for n in range(1, h.PLAYERS + 1)}
+    actual = {f"p{n}": v for n, v in season_points.items()}
+    small = {pos: 10 for pos in (QB, RB, WR, TE)}
+    # Projections that are the season itself: they rank it perfectly, ADP does not.
+    knowing = STAT_ROWS.validate_python(_payload_rows(season_points))
+    result = leak_check(knowing, actual, tops=small)
+    assert [one.position for one in result] == [RB, WR]  # 6 QBs and TEs: too few
+    assert all(one.projections == 1.0 and one.adp < 0.9 for one in result)
+    # Projections that follow ADP know nothing more than it does.
+    blind = STAT_ROWS.validate_python(_payload_rows({n: 300.0 - n for n in season_points}))
+    assert all(one.projections == one.adp for one in leak_check(blind, actual, tops=small))
+
+    corpus, _, _ = write_inputs(tmp_path)
+    stats = tmp_path / "season.json"
+    stats.write_text(
+        json.dumps([{"player_id": k, "stats": {"pts_std": v}} for k, v in actual.items()])
+    )
+    for name, rows, verdict in (
+        ("knowing", _payload_rows(season_points), "LIKELY LEAK"),
+        ("blind", _payload_rows({n: 300.0 - n for n in season_points}), "No sign"),
+    ):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(rows))
+        cli.main(
+            [
+                "backtest", "adp-check", "--corpus", str(corpus), "--season", "2025",
+                "--projections", str(path), "--stats", str(stats), "--top", "30",
+            ]
+        )  # fmt: skip
+        assert verdict in capsys.readouterr().out
