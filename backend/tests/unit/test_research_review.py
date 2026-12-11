@@ -17,6 +17,7 @@ from ontheclock.research.client import (
     PromptBook,
     ReplyError,
     Review,
+    concedes,
     parse_review,
 )
 from ontheclock.research.costs import LIST_PRICES, LongPrompt, ModelPrice, PriceList, Usage
@@ -808,3 +809,96 @@ async def test_the_report_gives_the_likely_bill_beside_what_was_counted(tmp_path
     plain = await run(ResearchStore(tmp_path / "b"), model_for(settings()), settings())
     assert plain.likely_spent is None
     assert "likely nearer" not in plain.summary()
+
+
+# ------------------------------------------------ entries that concede support
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "Says he left with a concussion; the notes say the same, so this is supported.",
+        "Says 12 games through Week 13; notes show 12 games, so supported.",
+        "Says he was upgraded to full on Thursday; notes say the same, which is supported.",
+        "Says no suspension or holdout is reported, which matches the notes.",
+        "Says no extension was found; the notes did not find one, consistent.",
+        "Says the ankle belongs to the injury question; this is judgment, not a fact claim.",
+        "Calls it a rest/ankle absence; notes list rest with ankle, which matches.",
+        "The window is Week 13: this is supported and the attribution is correct.",
+        "He started all 17 games in 2025: the notes do say this, so supported; omitted.",
+        "One page reported it, so this is supported as a sourced claim; not flagged.",
+        "Missed one Wednesday practice; notes support this via two outlets",
+    ],
+)
+def test_an_entry_that_ends_by_saying_the_statement_is_fine_concedes(entry: str) -> None:
+    assert concedes(entry)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "Ties the ankle to one game; the notes say it is unclear when, so that is not supported.",
+        "Sets 154 targets in 13 games against 117 in 14, so the two totals do not match.",
+        "The 53% share matches the Week 12 total, not the 1,377 yards the summary pairs it with.",
+        "The pairing is supported, but the 53 percent share is from another page and week.",
+        "Uses Burrow's 2025 absence as current without support in the 2026 notes.",
+        "Says 11 targets; the notes say 11 catches on 14 targets.",
+        "States a pace the notes never give, which the reviewer must have worked out.",
+        "Calls him a rare dual-threat back; nothing in the notes or given facts says this.",
+        "The roster claim is one the notes support only through a headline, without the source.",
+        "The two sources are not consistent with each other and the summary picks one.",
+        "The date given isn't correct",
+        "",
+    ],
+)
+def test_an_entry_that_names_a_fault_does_not_concede(entry: str) -> None:
+    assert not concedes(entry)
+
+
+def test_conceding_entries_are_not_objections() -> None:
+    fault = "Says 11 targets; the notes say 11 catches on 14 targets."
+    fine = "Says 12 games through Week 13; notes show 12 games, so supported."
+    aside = "Calls it a rest/ankle absence; notes list rest with ankle, which matches."
+    slip = "Credits the figure to ESPN; the notes have it from NFL.com."
+    reply = ModelReply(
+        json.dumps({"unsupported": [fine, fault], "minor": [aside, slip]}), REVIEW_USED
+    )
+    assert parse_review(reply) == Review((fault,), (slip,), conceded=2)
+    only_fine = ModelReply(json.dumps({"unsupported": [fine], "minor": [aside]}), REVIEW_USED)
+    assert parse_review(only_fine) == Review((), (), conceded=2)
+    # A conceding entry repeated under minor is still one entry.
+    twice = ModelReply(json.dumps({"unsupported": [fine], "minor": [fine]}), REVIEW_USED)
+    assert parse_review(twice).conceded == 1
+
+
+async def test_a_finding_whose_objections_all_concede_is_not_given_again(tmp_path: Path) -> None:
+    store, config = ResearchStore(tmp_path), checking()
+    model = model_for(config)
+    model.script["review sleeper:1 usage_role"] = [
+        ModelReply(
+            json.dumps(
+                {
+                    "unsupported": [
+                        "Says 12 games through Week 13; notes show 12 games, so supported.",
+                        "Says no holdout is reported, which matches the notes.",
+                    ],
+                    "minor": [],
+                }
+            ),
+            REVIEW_USED,
+        )
+    ]
+    report = await run(store, model, config)
+    assert (report.objected, report.revisions, report.conceded) == (0, 0, 2)
+    assert not model.said("revise sleeper:1 usage_role")
+    filed = store.finding(SEASON, "sleeper:1", "usage_role")
+    assert filed is not None
+    assert (filed.reviewed, filed.objections, filed.objection_notes, filed.disputed) == (
+        True,
+        0,
+        (),
+        False,
+    )
+    assert (
+        "  the checker listed 2 statements it found supported; they were not counted as objections"
+    ) in report.summary().splitlines()

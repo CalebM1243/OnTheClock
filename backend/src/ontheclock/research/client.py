@@ -266,10 +266,46 @@ class Review:
     not support. Any of these and the finding is given again."""
     minor: tuple[str, ...] = ()
     """Faults that leave the finding standing. Kept on file, and nothing more."""
+    conceded: int = 0
+    """Entries left out because they end by saying the statement is supported (see
+    :func:`concedes`)."""
 
     @property
     def notes(self) -> tuple[str, ...]:
         return (*self.serious, *self.minor)
+
+
+_CONCEDES = re.compile(
+    r"""(?:
+        \b(?:is|are|so|and)\s+(?:thus\s+|therefore\s+|also\s+|fully\s+)?supported
+            (?:\s+by\s+the\s+notes)?
+      | \bmatch(?:es)?(?:\s+the\s+notes)?
+      | \bconsistent(?:\s+with\s+the\s+notes)?
+      | \b(?:is|are)\s+(?:correct|accurate)
+      | \bnot\s+a\s+fact(?:ual)?\s+claim
+      | \bis\s+(?:a\s+|the\s+reviewer's\s+)?judge?ment
+      | [;,]\s*(?:so\s+)?(?:omitted|not\s+flagged|not\s+listed|no\s+objection|no\s+fault)
+      | \bnotes\s+(?:do\s+)?support\s+(?:this|these|it|that)\b[^.;:]{0,80}
+    )[\s.!"')]*$""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_DENIED = re.compile(r"(?:\bnot|n't|\bnever|\bno\s+longer|\bhardly|\bnor)\s*$", re.IGNORECASE)
+
+
+def concedes(entry: str) -> bool:
+    """Whether a checker's entry ends by saying the statement is fine ("..., so this
+    is supported", "which matches the notes", "this is judgment, not a fact claim").
+
+    In the run of 2026-12-11 about one serious entry in four was like that: the
+    checker walked through the summary, listed each statement and gave its verdict,
+    and a program that counts entries as objections had findings given again for
+    nothing. The prompt now forbids it; this catches what still comes. It looks only
+    at how the entry ends, and a denial just before ("does not match", "is not
+    supported") is not a concession, so an entry that names a fault is kept. It errs
+    towards keeping: an objection kept by mistake costs one more answer, one dropped
+    by mistake leaves a fault standing."""
+    found = _CONCEDES.search(entry)
+    return found is not None and _DENIED.search(entry[: found.start()]) is None
 
 
 def _statements(listed: object, field: str) -> tuple[str, ...]:
@@ -303,9 +339,11 @@ def parse_review(reply: ModelReply) -> Review:
         raise ReplyError("the reply is not JSON") from None
     if not isinstance(data, dict) or not {"unsupported"} <= set(data) <= {"unsupported", "minor"}:
         raise ReplyError('the reply is not an object with the fields "unsupported" and "minor"')
-    serious = _statements(data["unsupported"], "unsupported")
-    minor = _statements(data.get("minor", []), "minor")
-    return Review(serious, tuple(one for one in minor if one not in serious))
+    listed = _statements(data["unsupported"], "unsupported")
+    serious = tuple(one for one in listed if not concedes(one))
+    also = tuple(one for one in _statements(data.get("minor", []), "minor") if one not in listed)
+    minor = tuple(one for one in also if not concedes(one))
+    return Review(serious, minor, len(listed) - len(serious) + len(also) - len(minor))
 
 
 __all__ = [
@@ -319,6 +357,7 @@ __all__ = [
     "PromptBook",
     "ReplyError",
     "Review",
+    "concedes",
     "parse_finding",
     "parse_review",
 ]

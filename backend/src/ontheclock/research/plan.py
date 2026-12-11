@@ -182,9 +182,9 @@ class ResearchSettings:
     those shown to it and minor faults set aside, the share has not been measured.
     A reading of those runs found a real misread in about one finding in ten."""
     pack_max_age_days: int = 7
-    gather_version: str = "4"
+    gather_version: str = "5"
     """Changes when the gathering prompt does; older packs are then gathered again."""
-    judge_version: str = "4"
+    judge_version: str = "5"
     """Changes when a judging prompt does; findings are then judged again, from the
     same packs."""
     max_attempts: int = 2
