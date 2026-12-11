@@ -36,6 +36,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
 from ontheclock.adapters.base import DraftSource
@@ -47,6 +48,11 @@ log = logging.getLogger(__name__)
 
 SourceFactory = Callable[[str], DraftSource]
 """Makes the source for a draft id. The hub calls it once per session."""
+
+FeedScope = Callable[[], AbstractContextManager[object]]
+"""Entered around a session's whole feed, in the feed's own task. The server passes the
+platform client's log redaction, so nothing a feed logs or reports can quote an id or a
+payload value."""
 
 
 @dataclass(frozen=True)
@@ -87,11 +93,17 @@ class DraftSession:
     """One followed draft. Read :attr:`engine` only after :meth:`ready`."""
 
     def __init__(
-        self, draft_id: str, source: DraftSource, *, monotonic: Callable[[], float]
+        self,
+        draft_id: str,
+        source: DraftSource,
+        *,
+        monotonic: Callable[[], float],
+        feed_scope: FeedScope = contextlib.nullcontext,
     ) -> None:
         self.draft_id = draft_id
         self._source = source
         self._monotonic = monotonic
+        self._feed_scope = feed_scope
         self._engine: DraftEngine | None = None
         self._task: asyncio.Task[None] | None = None
         self._ended = asyncio.Event()
@@ -108,14 +120,15 @@ class DraftSession:
 
     async def _pump(self) -> None:
         try:
-            async for event in self._source.events():
-                if self._engine is None:
-                    # The stream always opens with the context; nothing can be applied
-                    # before it.
-                    if isinstance(event, ContextLoaded):
-                        self._engine = DraftEngine(event.context)
-                    continue
-                self._engine.apply(event)
+            with self._feed_scope():
+                async for event in self._source.events():
+                    if self._engine is None:
+                        # The stream always opens with the context; nothing can be
+                        # applied before it.
+                        if isinstance(event, ContextLoaded):
+                            self._engine = DraftEngine(event.context)
+                        continue
+                    self._engine.apply(event)
         except AdapterError as exc:
             self.error = exc
             log.warning("draft session %s: the feed stopped (%s)", self.draft_id, exc)
@@ -190,8 +203,10 @@ class DraftHub:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        feed_scope: FeedScope = contextlib.nullcontext,
     ) -> None:
         self._source_for = source_for
+        self._feed_scope = feed_scope
         self.limits = limits or SessionLimits()
         self._monotonic = monotonic
         self._sleep = sleep
@@ -267,6 +282,10 @@ class DraftHub:
             if self._closed:
                 raise PlatformUnavailableError("the server is shutting down")
             await self._sweep()
+            if self._closed:
+                # close() was called while the sweep above was stopping a feed. It is
+                # waiting for this lock to stop everything; start nothing new.
+                raise PlatformUnavailableError("the server is shutting down")
             session = self._sessions.get(draft_id)
             if session is None:
                 if self.following >= self.limits.max_sessions:
@@ -280,7 +299,9 @@ class DraftHub:
                     ended = [s for s in self._sessions.values() if s.ended]
                     await self._drop(min(ended, key=lambda s: s.last_used))
                 source = self._source_for(draft_id)
-                session = DraftSession(draft_id, source, monotonic=self._monotonic)
+                session = DraftSession(
+                    draft_id, source, monotonic=self._monotonic, feed_scope=self._feed_scope
+                )
                 self._sessions[draft_id] = session
                 session.start()
             session.touch()
@@ -297,12 +318,14 @@ class DraftHub:
     async def close(self) -> None:
         """Stop every session (server shutdown). Nothing can be opened afterwards."""
         self._closed = True
-        sweeper, self._sweeper = self._sweeper, None
-        if sweeper is not None and not sweeper.done():
-            sweeper.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await sweeper
         async with self._lock:
             sessions, self._sessions = list(self._sessions.values()), {}
             for session in sessions:
                 await session.stop()
+            # Taken under the lock: an open() that held it when close() was called can
+            # no longer start a timer after this one is stopped.
+            sweeper, self._sweeper = self._sweeper, None
+        if sweeper is not None and not sweeper.done():
+            sweeper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeper

@@ -218,7 +218,9 @@ draft reads the same engine.
 * **Failure.** If a feed gives up (draft not found, the platform down for good), the
   session keeps the error for 10 seconds: requests in that time get the same answer
   without new platform calls, and the first request after it starts over. A crash inside
-  a feed is caught and reported the same way; it never takes the server down.
+  a feed is caught and reported the same way; it never takes the server down. Each feed
+  runs inside the Sleeper client's log redaction, so the error text a client is shown
+  (`feedError`) and the log name no account and quote no payload.
 * **Limits.** At most `ONTHECLOCK_MAX_LIVE_DRAFTS` drafts are followed at once (15), or
   fewer if the live part of the Sleeper budget can't pay for that many at about 24 calls
   a minute each. One more is refused with 503 and `Retry-After: 60`. Ended sessions kept

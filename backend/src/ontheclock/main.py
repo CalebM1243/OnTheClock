@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from ontheclock import __version__
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.api import sleeper
 from ontheclock.api.security import ClientRateLimit
@@ -73,6 +74,8 @@ def create_app(
                     idle_seconds=settings.live_idle_seconds,
                     ready_timeout_seconds=settings.live_ready_timeout_seconds,
                 ),
+                # A feed's error text is sent to clients (`feedError`) and logged.
+                feed_scope=redacting_logs,
             )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter

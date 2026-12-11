@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 import time
 from collections.abc import Callable, Iterator
 
@@ -530,6 +531,10 @@ def test_when_sleeper_goes_away_the_last_board_is_served_and_marked(
         stopped = wait_for(lambda: api.get(LIVE), lambda r: r.json()["feed"] == "stopped")
         body = stopped.json()
         assert "gave up" in body["feedError"]
+        # The feed runs inside the client's redaction: its error text names no id but
+        # the draft's own, which the caller asked about.
+        assert "/draft/<id>/picks" in body["feedError"]
+        assert not re.search(r"\d{6,}", body["feedError"].replace(LIVE_ID, ""))
         assert body["snapshot"]["picksMade"] == 30
         # Nothing polls a feed that gave up.
         calls = len(fake_sleeper.calls)

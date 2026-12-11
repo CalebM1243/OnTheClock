@@ -8,8 +8,10 @@ what is being tested).
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
 
@@ -516,6 +518,65 @@ async def test_closing_stops_every_feed_and_nothing_can_be_opened_after() -> Non
     await world.hub.close()  # twice is fine
     tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
     assert not [t for t in tasks if t.get_name().startswith("draft-")]
+
+
+async def test_closing_while_a_request_is_opening_a_draft_leaves_nothing_running() -> None:
+    world = World(idle_seconds=10)
+    world.auto_catch_up = 0
+    await world.hub.engine("old")
+    world.now = 60.0  # "old" has gone idle: the next open stops it first, holding the lock
+    opening = asyncio.create_task(world.hub.open("new"))
+    await asyncio.sleep(0)  # open is now inside its sweep, waiting for the old feed to stop
+    await world.hub.close()
+    with pytest.raises(PlatformUnavailableError, match="shutting down"):
+        await opening
+    assert "new" not in world.sources  # no feed was started for it
+    assert len(world.hub) == 0
+    await settle()
+    tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    assert not [t for t in tasks if t.get_name().startswith("draft-")]
+    assert world.sweeps_waiting == 0
+
+
+async def test_a_feed_runs_inside_the_scope_the_hub_was_given() -> None:
+    # The server passes the Sleeper client's log redaction here; what matters to the hub
+    # is that the scope is open in the feed's own task for as long as the feed runs.
+    inside: contextvars.ContextVar[bool] = contextvars.ContextVar("inside", default=False)
+    seen: list[bool] = []
+    entered = exited = 0
+
+    @contextlib.contextmanager
+    def scope() -> Iterator[None]:
+        nonlocal entered, exited
+        entered += 1
+        token = inside.set(True)
+        try:
+            yield
+        finally:
+            inside.reset(token)
+            exited += 1
+
+    class Watching(FakeSource):
+        async def events(self) -> AsyncIterator[DraftEvent]:
+            seen.append(inside.get())
+            async for event in super().events():
+                yield event
+
+    sources: list[Watching] = []
+
+    def source_for(draft_id: str) -> DraftSource:
+        sources.append(Watching(draft_id))
+        sources[-1].catch_up(1)
+        return sources[-1]
+
+    hub = DraftHub(source_for, SessionLimits(ready_timeout_seconds=0.05), feed_scope=scope)
+    _, engine = await hub.engine("d1")
+    assert len(engine.picks) == 1
+    assert seen == [True]
+    assert not inside.get()  # the request's own task is untouched
+    assert (entered, exited) == (1, 0)
+    await hub.close()
+    assert (entered, exited) == (1, 1)
 
 
 async def test_stopping_a_session_twice_or_before_it_starts_is_fine() -> None:
