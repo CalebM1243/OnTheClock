@@ -35,7 +35,7 @@ import anthropic
 from pydantic import ValidationError
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
-from ontheclock.research.anthropic_client import AnthropicResearchClient
+from ontheclock.research.anthropic_client import AnthropicResearchClient, provider_words
 from ontheclock.research.check import MAX_TEAMS, check_board, current_findings, describe_check
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
 from ontheclock.research.plan import (
@@ -379,10 +379,13 @@ async def _preflight(sdk: anthropic.AsyncAnthropic, models: list[str]) -> None:
                 401: "the key was not accepted",
                 403: "the account may not use this model",
                 404: "the provider does not know this model",
+                400: "the provider refused the check; if its words below do not say why, "
+                "look at the account's credit balance and spend limits",
             }.get(exc.status_code, "the provider refused the check")
+            said = provider_words(exc)
             raise SystemExit(
                 f"cannot use {model} ({type(exc).__name__} {exc.status_code}: {hint}): "
-                "nothing was spent"
+                "nothing was spent" + (f"\n  the API said: {said}" if said else "")
             ) from None
         except anthropic.AnthropicError as exc:
             raise SystemExit(
