@@ -24,7 +24,12 @@ class Client implements ClientLike {
   started = 0;
   retried = 0;
   stopped = 0;
+  hints = 0;
   constructor(readonly options: ChannelOptions) {}
+  pickSeen(): boolean {
+    this.hints += 1;
+    return true;
+  }
   start(): void {
     this.started += 1;
   }
@@ -207,6 +212,8 @@ describe("DraftRelay", () => {
     expect(openSettings).toHaveBeenCalledTimes(1);
     const before = page.got.length;
     relay.received(page, { kind: "ping" });
+    relay.received(page, { kind: "pickSeen" });
+    expect(clients[0]!.hints).toBe(1); // passed on to the channel, which paces it
     relay.received(page, { kind: "watch", draftId: "../x", slot: 1 });
     relay.received(page, "retry");
     await settle();

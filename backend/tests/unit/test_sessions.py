@@ -12,6 +12,7 @@ import contextlib
 import contextvars
 import logging
 from collections.abc import AsyncIterator, Iterator
+from typing import cast
 
 import pytest
 
@@ -60,6 +61,8 @@ class FakeSource:
         self._synced = asyncio.Event()
         self.streams = 0
         self.closed = False
+        self.hints = 0
+        """Hints that a pick was just made (``look_now``) this source was given."""
 
     # -- what the test does
 
@@ -82,6 +85,10 @@ class FakeSource:
         self.sync()
 
     # -- the protocol
+
+    def look_now(self) -> bool:
+        self.hints += 1
+        return True
 
     @property
     def synced(self) -> bool:
@@ -189,6 +196,39 @@ async def test_everyone_asking_about_a_draft_shares_one_feed(world: World) -> No
     assert (await world.hub.engine("d2"))[1] is not engine
     assert world.made == 2
     assert world.hub.following == 2
+
+
+async def test_a_pick_hint_goes_to_a_running_feed_that_takes_hints(world: World) -> None:
+    world.auto_catch_up = 0
+    session, _ = await world.hub.engine("d1")
+    source = world.source("d1")
+    assert session.look_now() is True
+    assert source.hints == 1
+    source.finish()
+    await settle()
+    assert session.ended
+    assert session.look_now() is False  # nothing left to tell
+    assert source.hints == 1
+
+
+async def test_a_feed_that_takes_no_hints_is_left_alone() -> None:
+    class Deaf:
+        """Has everything a source needs, but no ``look_now``."""
+
+        def __init__(self, source: FakeSource) -> None:
+            self.synced = True
+            self._source = source
+
+        async def wait_synced(self) -> None:
+            return None
+
+        def events(self) -> AsyncIterator[DraftEvent]:
+            return self._source.events()
+
+    inner = FakeSource("d1")
+    session = DraftSession("d1", cast(DraftSource, Deaf(inner)), monotonic=lambda: 0.0)
+    assert session.look_now() is False
+    assert inner.hints == 0
 
 
 async def test_the_engine_follows_the_feed(world: World) -> None:

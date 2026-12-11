@@ -20,3 +20,39 @@ export function draftIdFromInput(text: string): string | null {
   if (DRAFT_ID.test(trimmed)) return trimmed;
   return draftIdFromUrl(trimmed) ?? draftIdFromUrl(`https://${trimmed}`);
 }
+
+/** What the Sleeper page tap posts to the content script when the page's own socket
+ * has just told it about a pick in the draft it shows. It carries nothing else. */
+export const SLEEPER_PICK_SEEN = "ontheclock-sleeper-pick-seen";
+
+/** The most of one socket message that is looked at. Pick messages are small; a
+ * large one (a whole player list) is not read through for a hint. */
+export const MAX_HINT_SCAN_CHARS = 64_000;
+
+/**
+ * Does this message from the Sleeper page's socket look like news of a pick in
+ * `draftId`? Only a hint: it names the draft and says "pick". Sleeper's socket
+ * messages are not documented, so this is deliberately loose; the server still reads
+ * the picks from Sleeper's API, and a wrong guess costs one extra read.
+ */
+export function mentionsPick(data: unknown, draftId: string): boolean {
+  let text: string;
+  if (typeof data === "string") {
+    text = data;
+  } else if (data instanceof ArrayBuffer) {
+    if (data.byteLength > MAX_HINT_SCAN_CHARS) return false;
+    text = new TextDecoder().decode(data);
+  } else {
+    return false;
+  }
+  if (text.length > MAX_HINT_SCAN_CHARS || draftId === "") return false;
+  return text.includes(draftId) && /pick/i.test(text);
+}
+
+/** The draft a message from the page tap is about, if it is the tap's hint. */
+export function readPickSeen(data: unknown): string | null {
+  if (typeof data !== "object" || data === null) return null;
+  const message = data as { kind?: unknown; draftId?: unknown };
+  if (message.kind !== SLEEPER_PICK_SEEN || typeof message.draftId !== "string") return null;
+  return DRAFT_ID.test(message.draftId) ? message.draftId : null;
+}

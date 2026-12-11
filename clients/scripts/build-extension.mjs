@@ -19,6 +19,7 @@ mkdirSync(out, { recursive: true });
 for (const [name, entry, format] of [
     ["content", "content.ts", "iife"],
     ["background", "background.ts", "iife"],
+    ["sleeper-tap", "sleeper-tap-main.ts", "iife"],
     ["espn-tap", "espn-tap-main.ts", "iife"],
     ["espn", "espn-content.ts", "iife"],
     ["options", "options.ts", "es"],

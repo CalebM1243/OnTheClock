@@ -34,7 +34,7 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-const { server, hellos } = standInServer(recorded);
+const { server, hellos, said } = standInServer(recorded);
 
 /** The panel lives in a closed shadow root, which page script (and so Playwright's
  * own locators) cannot enter. The browser's debugging protocol can, as its developer
@@ -279,6 +279,26 @@ async function main() {
         await panel.click(".otc-pill");
         await panel.see("You're on the clock");
         check(hellos.at(-1)?.hello.slot === 2, "the team and the folded panel are remembered");
+
+        // A pick heard on the draft page's own socket: the server is told to look now.
+        // (The panel is folded: it still follows the draft.) The page's socket is one
+        // the page makes itself, as Sleeper's does; what it hears is played into it,
+        // since nothing here reaches Sleeper.
+        const hear = (data) =>
+            page.evaluate((text) => {
+                globalThis.sleeperSocket ??= new WebSocket("wss://sleeper.com/socket");
+                globalThis.sleeperSocket.dispatchEvent(new MessageEvent("message", { data: text }));
+            }, JSON.stringify(data));
+        await hear({ topic: "draft:123", event: "chat", text: "gl" });
+        await hear({ topic: "draft:9", event: "player_picked" });
+        await page.waitForTimeout(500);
+        check(said.length === 0, "other news on the page's socket says nothing to the server");
+        await hear({ topic: "draft:123", event: "player_picked", payload: { pick_no: 3 } });
+        for (let i = 0; said.length === 0 && i < 200; i += 1) await page.waitForTimeout(25);
+        check(
+            said.length === 1 && said[0] === '{"kind":"pickSeen"}',
+            `a pick on the page's socket sends the server a bare hint (${JSON.stringify(said)})`,
+        );
 
         // Leaving the draft takes the panel away.
         await page.evaluate(() => history.pushState({}, "", "/leagues/1"));

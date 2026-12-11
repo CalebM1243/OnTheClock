@@ -2,13 +2,23 @@
 
 Sleeper has no public push feed for drafts, so this polls:
 
-* ``GET /draft/<id>/picks`` every ``picks_seconds`` (3 s) while the draft is running,
+* ``GET /draft/<id>/picks`` every ``picks_seconds`` (2 s) while the draft is running,
   diffing by ``pick_no`` to find new picks and commissioner undos;
 * ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
   every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
   changes, the draft order being set, and pick trades.
 
-That is roughly 22 calls a minute per live draft, far below Sleeper's 1,000/min/IP limit.
+**Looking sooner when told to.** The Sleeper draft page itself hears each pick the
+moment it is made, and the browser extension says so (it sends no pick, only "look
+now"). :meth:`SleeperDraftSource.look_now` then cuts the wait short: the picks are read
+at once (at most one read every ``NUDGE_MIN_GAP_SECONDS``), and if the pick is not there
+yet, read again after ``FOLLOW_UP_SECONDS``. What a hint can cost is capped:
+``nudged_polls_per_minute`` reads a minute per draft, with bursts of ``NUDGE_BURST``;
+a hint past that is ignored and the regular polling carries on. The picks still come
+only from Sleeper, so a hint can make the board quicker but never wrong.
+
+That is at most about 54 calls a minute per live draft, far below Sleeper's
+1,000/min/IP limit.
 
 The loop always ends. It stops when the draft completes, when the consumer stops
 iterating or the task is cancelled, after ``give_up_after_failures`` failed polls in a
@@ -21,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -62,9 +73,12 @@ def _utcnow() -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class PollingConfig:
-    picks_seconds: float = 3.0
+    picks_seconds: float = 2.0
     draft_seconds: float = 30.0
     idle_seconds: float = 15.0
+    nudged_polls_per_minute: float = 20.0
+    """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
+    (follow-up reads included). 0 turns the hints off."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -79,18 +93,23 @@ class PollingConfig:
                 raise ValueError(f"{name} must be > 0")
         if self.max_watch_seconds <= 0:
             raise ValueError("max_watch_seconds must be > 0")
+        if not 0 <= self.nudged_polls_per_minute <= MAX_NUDGED_POLLS_PER_MINUTE:
+            raise ValueError(
+                f"nudged_polls_per_minute must be between 0 and {MAX_NUDGED_POLLS_PER_MINUTE}"
+            )
         if not 1 <= self.degrade_after_failures <= self.give_up_after_failures:
             raise ValueError("need 1 <= degrade_after_failures <= give_up_after_failures")
 
     @property
     def calls_per_minute(self) -> float:
-        """The most calls following one draft costs per minute, which is while it is
-        drafting: the picks every ``picks_seconds``, and the draft with its traded picks
-        every ``draft_seconds``. (League data is read once. Before the draft starts it
-        is the draft and traded picks every ``idle_seconds``, which is less with the
-        defaults; this takes the larger of the two.)"""
-        drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds
-        waiting = 2 * 60 / self.idle_seconds
+        """The most calls following one draft can cost a minute. While drafting: the
+        picks every ``picks_seconds``, the draft with its traded picks every
+        ``draft_seconds``, and a picks read per hint. Before the draft starts or while
+        it is paused: the draft and traded picks every ``idle_seconds``, and those two
+        per hint. League data is read once. This takes the dearer of the two."""
+        hints = self.nudged_polls_per_minute
+        drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds + hints
+        waiting = 2 * 60 / self.idle_seconds + 2 * hints
         return max(drafting, waiting)
 
 
@@ -132,6 +151,12 @@ class SleeperDraftSource:
         self._synced = asyncio.Event()
         self._polled = False
         """True once this stream has read the picks in full."""
+        # Hints that a pick was just made (see look_now).
+        self._wake = asyncio.Event()
+        self._tokens = float(NUDGE_BURST)
+        self._tokens_at = monotonic()
+        self._last_tick_at = -math.inf
+        self._follow_ups: list[float] = []
 
     @property
     def draft_id(self) -> str:
@@ -273,6 +298,8 @@ class SleeperDraftSource:
                     f"{self._config.max_watch_seconds:.0f}s without it completing"
                 )
             had_stuck_picks = bool(self._stuck)
+            self._last_tick_at = self._monotonic()
+            self._wake.clear()  # a hint from now on is about a pick this read may miss
             try:
                 done = await self._tick()
             except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
@@ -293,13 +320,74 @@ class SleeperDraftSource:
             if was_degraded and not self._stuck:
                 yield SourceRecovered()
             failures = 0
-            for event in self._drain():
+            events = self._drain()
+            for event in events:
                 yield event
             # The consumer asked for the next event, so it has handled all of these.
             self._synced.set()
             if done:
                 return
-            await self._sleep(self._interval())
+            if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
+                self._follow_ups.clear()  # the pick a hint was about is in
+            if await self._nap(self._next_wait()):
+                # Told a pick was just made: read now, then again shortly if it isn't
+                # on Sleeper's answer yet.
+                gap = self._last_tick_at + NUDGE_MIN_GAP_SECONDS - self._monotonic()
+                if gap > 0:
+                    await self._sleep(gap)
+                self._follow_ups = list(FOLLOW_UP_SECONDS)
+
+    def look_now(self) -> bool:
+        """A hint that a pick was just made (the draft page heard it): read the picks
+        now instead of at the next regular poll. True if the hint was taken; False
+        when the stream isn't running, the draft is over, or the hint budget
+        (``nudged_polls_per_minute``) is spent, and polling carries on as usual."""
+        context = self._context
+        if context is None or context.status is DraftStatus.COMPLETE:
+            return False
+        if self._wake.is_set():
+            return True  # a read is already coming
+        if not self._take_token():
+            return False
+        self._wake.set()
+        return True
+
+    def _take_token(self) -> bool:
+        rate = self._config.nudged_polls_per_minute / 60
+        if rate <= 0:
+            return False
+        now = self._monotonic()
+        self._tokens = min(NUDGE_BURST, self._tokens + max(0.0, now - self._tokens_at) * rate)
+        self._tokens_at = now
+        if self._tokens < 1:
+            return False
+        self._tokens -= 1
+        return True
+
+    def _next_wait(self) -> float:
+        """Until the next read: a follow-up after a hint, while the pick it was about
+        hasn't shown up and the budget allows; otherwise the regular cadence."""
+        if (
+            self._follow_ups
+            and self._live_context.status is DraftStatus.DRAFTING
+            and self._take_token()
+        ):
+            return self._follow_ups.pop(0)
+        self._follow_ups.clear()
+        return self._interval()
+
+    async def _nap(self, seconds: float) -> bool:
+        """Wait ``seconds``, or less if :meth:`look_now` is called. True if it was."""
+        if not self._wake.is_set():
+            sleeping = asyncio.ensure_future(self._sleep(seconds))
+            woken = asyncio.ensure_future(self._wake.wait())
+            try:
+                await asyncio.wait({sleeping, woken}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in (sleeping, woken):
+                    task.cancel()
+                await asyncio.gather(sleeping, woken, return_exceptions=True)
+        return self._wake.is_set()
 
     @property
     def _live_context(self) -> DraftContext:
@@ -437,6 +525,14 @@ def _pick_no(pick: SleeperPick) -> int:
 
 
 EMPTY_POLLS_TO_BELIEVE = 2
+NUDGE_MIN_GAP_SECONDS = 0.4
+"""The least time between two picks reads, however many hints come."""
+NUDGE_BURST = 3
+"""Hinted reads that may come together before ``nudged_polls_per_minute`` paces them."""
+FOLLOW_UP_SECONDS = (0.6, 1.2)
+"""After a hinted read that found nothing new, read again after these waits in turn:
+Sleeper's picks answer may lag its own page by a moment."""
+MAX_NUDGED_POLLS_PER_MINUTE = 120.0
 LATEST_EPOCH_MS = 4_102_444_800_000
 """2100-01-01: a ``last_picked`` past it is not a time."""
 

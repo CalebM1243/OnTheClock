@@ -682,13 +682,14 @@ def test_a_flood_of_lookups_cannot_starve_a_live_draft(fake_sleeper: FakeSleeper
 
 
 def test_the_number_of_live_drafts_follows_from_the_budget() -> None:
-    # Defaults: 600 a minute, 30% for lookups, 24 a minute per followed draft.
+    # Defaults: 600 a minute, 30% for lookups, 54 a minute per followed draft (picks
+    # every 2 s, the draft every 30 s, and up to 20 reads a minute on hints).
     defaults = Settings()
     assert defaults.sleeper_background_calls_per_minute == pytest.approx(180)
-    assert defaults.live_drafts_limit == 15  # 420 // 24 = 17, capped by max_live_drafts
-    assert Settings(max_live_drafts=40).live_drafts_limit == 17
-    assert Settings(sleeper_calls_per_minute=100).live_drafts_limit == 2
-    assert Settings(sleeper_calls_per_minute=900, max_live_drafts=100).live_drafts_limit == 26
+    assert defaults.live_drafts_limit == 7  # 420 // 54
+    assert Settings(max_live_drafts=5).live_drafts_limit == 5
+    assert Settings(sleeper_calls_per_minute=200).live_drafts_limit == 2
+    assert Settings(sleeper_calls_per_minute=900, max_live_drafts=100).live_drafts_limit == 11
     # A budget too small for even one: still one, and the limiter keeps the total honest.
     assert Settings(sleeper_calls_per_minute=10).live_drafts_limit == 1
     for bad in (
@@ -1082,7 +1083,8 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         board = socket.receive_json()
         assert (board["type"], board["feed"]) == ("live", "following")
         assert board["snapshot"]["picksMade"] == 10
-        assert board == {"type": "live", **api.get(LIVE).json()}  # the body /live gives
+        # The body /live gives, and that the channel takes pick hints.
+        assert board == {"type": "live", "takesHints": True, **api.get(LIVE).json()}
         first = read_until(socket, lambda m: m["type"] == "availability")["report"]
         assert first["engineVersion"] == board["snapshot"]["version"]
         assert len(first["players"]) == 5
@@ -1090,6 +1092,7 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         assert asked == first  # and the body /availability gives
 
         fake_sleeper.responses[PICKS_PATH] = all_picks[:12]  # two picks are made
+        socket.send_text('{"kind":"pickSeen"}')  # as the draft page would say: taken, no close
         moved = read_until(
             socket, lambda m: m["type"] == "live" and m["snapshot"]["picksMade"] == 12
         )

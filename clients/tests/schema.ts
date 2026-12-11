@@ -100,8 +100,14 @@ function check(value: unknown, schema: Schema, where: string, problems: string[]
 export function channelProblems(message: Record<string, unknown>): string[] {
   const { type, ...body } = message;
   switch (type) {
-    case "live":
-      return problemsWith(body, "LiveDraft");
+    case "live": {
+      // The channel's own field on top of the /live body (not in the OpenAPI document).
+      const { takesHints, ...draft } = body;
+      return [
+        ...(takesHints === true ? [] : ["takesHints: should be true"]),
+        ...problemsWith(draft, "LiveDraft"),
+      ];
+    }
     case "availability":
       return [
         ...problemsWith(body.report, "AvailabilityReport"),

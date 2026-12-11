@@ -1,4 +1,5 @@
 /** The content script: glue between the page, `chrome` and `Overlay`. */
+import { readPickSeen } from "../core/sleeper";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
 
@@ -14,7 +15,7 @@ function connect(): WorkerPort {
 
 // Only in the top page, never in a frame inside it.
 if (window.top === window) {
-  new Overlay({
+  const overlay = new Overlay({
     document,
     href: () => location.href,
     connect,
@@ -24,5 +25,13 @@ if (window.top === window) {
     clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
     setTimeout: (callback, ms) => setTimeout(callback, ms),
     clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  }).start();
+  });
+  overlay.start();
+  // Hints from the tap in the page (`sleeper-tap.ts`). Anything in the page can post
+  // one; all it can do is ask the server for an early read, which the server paces.
+  window.addEventListener("message", (event: MessageEvent) => {
+    if (event.source !== window) return;
+    const draftId = readPickSeen(event.data);
+    if (draftId !== null) overlay.pickSeen(draftId);
+  });
 }

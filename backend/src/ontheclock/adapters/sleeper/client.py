@@ -1,9 +1,10 @@
 """Thin async HTTP client for Sleeper's public, read-only API.
 
 No auth is needed. Sleeper's only published limit is "stay under 1,000 calls a minute per
-IP"; one live draft polled every 3 seconds costs about 22 calls a minute, so the client
-does not rate limit on its own yet. It does retry transient failures (timeouts, 429, 5xx)
-with exponential backoff, and turns everything else into adapter errors.
+IP"; one live draft costs at most about 54 calls a minute (see ``PollingConfig``), and
+the server passes in a limiter that keeps every call it makes under one budget. The
+client retries transient failures (timeouts, 429, 5xx) with exponential backoff, and
+turns everything else into adapter errors.
 """
 
 from __future__ import annotations

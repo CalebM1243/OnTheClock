@@ -1,6 +1,6 @@
 /**
- * What the live channel sends (`WS /api/v1/sleeper/drafts/{id}/channel`), and the one
- * message a client sends: the hello. The bodies are the REST bodies of `/live`,
+ * What the live channel sends (`WS /api/v1/sleeper/drafts/{id}/channel`), and what a
+ * client sends: the hello, then only pick hints (see `ChannelClient.pickSeen`). The bodies are the REST bodies of `/live`,
  * `/availability` and `/advice`, typed in `api.gen.ts`.
  *
  * Everything that arrives is checked before the rest of the client sees it. The
@@ -20,7 +20,12 @@ export interface Hello {
   readonly adviceTop?: number;
 }
 
-export type LiveMessage = LiveDraft & { readonly type: "live" };
+export type LiveMessage = LiveDraft & {
+  readonly type: "live";
+  /** The server takes pick hints on the channel (older servers leave this out, and
+   * close a channel that sends one). */
+  readonly takesHints?: boolean;
+};
 export interface AvailabilityMessage {
   readonly type: "availability";
   readonly report: AvailabilityReport;
@@ -324,6 +329,11 @@ export function parseMessage(text: unknown): ParseResult {
         "feed",
       );
       need(problems, isNullOr(value.feedError, isText), "feedError");
+      need(
+        problems,
+        isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
+        "takesHints",
+      );
       checkSnapshot(problems, value.snapshot);
       break;
     case "availability":

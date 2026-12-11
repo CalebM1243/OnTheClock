@@ -82,6 +82,7 @@ src/extension/       Manifest V3 extension
   relay.ts           ...its logic, without chrome
   content.ts         content script on sleeper.com
   overlay.tsx        ...its logic: finds the draft in the address, mounts the panel in a shadow root
+  sleeper-tap.ts     Sleeper, in the page itself: hears a pick on the page's socket, asks the server to look now
   espn-tap.ts        ESPN, in the page itself: listens to the draft room's socket, passes on draft lines
   espn-capture.ts    ESPN content script logic: reads the league, collects the lines, talks to the worker
   espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it

@@ -18,9 +18,16 @@
  *   bug) stops it at once.
  *
  * The server never has to be asked for anything: after the hello it only sends, and
- * a reconnecting client is sent the whole board again.
+ * a reconnecting client is sent the whole board again. The one thing a client may
+ * say after the hello is a hint that its draft page has just heard a pick
+ * (`pickSeen`), so the server reads the picks sooner.
  */
 import { encodeHello, parseMessage, type ChannelMessage, type Hello } from "./messages";
+
+/** The pick hint, as the server expects it. */
+export const PICK_SEEN = '{"kind":"pickSeen"}';
+/** The least time between two hints: the server takes one a second. */
+export const HINT_MIN_MS = 1_000;
 
 /** What `WebSocket` gives us; tests pass their own. */
 export interface SocketLike {
@@ -185,6 +192,8 @@ export class ChannelClient {
   private retriedAt: number | null = null;
   private heardAt = 0;
   private current: ChannelStatus = { phase: "idle" };
+  private takesHints = false;
+  private hintedAt: number | null = null;
 
   constructor(private readonly options: ChannelOptions) {
     this.url = channelUrl(options.baseUrl, options.draftId);
@@ -223,6 +232,24 @@ export class ChannelClient {
     this.open();
   }
 
+  /** Tell the server the draft page has just heard a pick, so it reads the picks now
+   * rather than at its next poll. Sent only on an open channel to a server that says
+   * it takes hints, and at most once per `HINT_MIN_MS` (the server's own pace, so it
+   * never has a reason to ignore one). True if it was sent. */
+  pickSeen(): boolean {
+    const socket = this.socket;
+    if (socket === null || this.current.phase !== "open" || !this.takesHints) return false;
+    const now = this.timers.now();
+    if (this.hintedAt !== null && now - this.hintedAt < HINT_MIN_MS) return false;
+    try {
+      socket.send(PICK_SEEN);
+    } catch {
+      return false; // the close that follows is handled where it lands
+    }
+    this.hintedAt = now;
+    return true;
+  }
+
   /** Close for good (until `start()`). */
   stop(): void {
     if (this.current.phase === "idle") return;
@@ -253,6 +280,7 @@ export class ChannelClient {
 
   private open(): void {
     this.heard = false;
+    this.takesHints = false;
     this.set({ phase: "connecting", attempt: this.failures + 1 });
     let socket: SocketLike;
     try {
@@ -298,6 +326,7 @@ export class ChannelClient {
         this.timer = null;
         this.set({ phase: "open" });
       }
+      if (result.message.type === "live") this.takesHints = result.message.takesHints === true;
       this.options.onMessage(result.message);
     };
     socket.onerror = () => {
