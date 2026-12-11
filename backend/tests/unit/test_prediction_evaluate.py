@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
 
 from ontheclock.domain.enums import Position
-from ontheclock.prediction.calibration import AvailabilityCalibration, fit_calibration
+from ontheclock.prediction.calibration import (
+    LATE_FROM,
+    AvailabilityCalibration,
+    fit_calibration,
+)
 from ontheclock.prediction.dataset import spec_for
 from ontheclock.prediction.evaluate import (
     AHEAD_LABELS,
@@ -378,6 +383,51 @@ def test_keeper_slots_are_not_simulated_and_kept_players_are_never_on_offer(
     assert result["m"].picks == 8  # keeper slots are not scored as picks
 
 
+def test_a_delay_is_measured_from_the_first_pick_simulated_not_from_a_keeper_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Team 4 picks at 4, keeps a player at 5, and picks again at 12. Its window opens
+    at pick 9 (5 to 8 are keeper slots), so that is where a delay is counted from, as
+    live odds count it. Counted from pick 5, every player would look four picks less
+    late than he is."""
+    universe = make_universe(30)
+    ids = universe.player_ids
+    players = [
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(4, 8)],
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(4)],
+        *[(ids[i], POSITION_CYCLE[i % 6]) for i in range(8, 12)],
+    ]
+    draft = make_draft(players, teams=4, rounds=3, keepers=frozenset({5, 6, 7, 8}))
+    spec = spec_for(draft)
+    seen: list[tuple[int, float]] = []
+    opened: list[int] = []
+
+    def spy_window(
+        model: PickModel,
+        universe: Universe,
+        state: BatchState,
+        upcoming: list[tuple[int, int]],
+        **kwargs: object,
+    ) -> object:
+        opened.append(upcoming[0][1])
+        return real(model, universe, state, upcoming, **kwargs)  # type: ignore[arg-type]
+
+    def spy_apply(self: AvailabilityCalibration, p: Any, late: Any = None) -> Any:
+        seen.append((opened[-1], float(np.max(late))))
+        return applied(self, p, late)
+
+    real, applied = simulate_availability, AvailabilityCalibration.apply
+    monkeypatch.setattr("ontheclock.prediction.evaluate.simulate_availability", spy_window)
+    monkeypatch.setattr(AvailabilityCalibration, "apply", spy_apply)
+    for seed in range(12):  # different seeds play different teams as the user
+        evaluate({"m": _with(SAME)}, [(draft, universe, spec)], EvalConfig(seed=seed))
+    after_keepers = [latest for first, latest in seen if first == 9]
+    assert after_keepers  # some seed played team 4
+    # Players 0 to 7 are gone by then, so the most overdue player left is number 8.
+    best_left = float(universe.expected_pick(4)[8])
+    assert after_keepers == pytest.approx([9 - best_left] * len(after_keepers))
+
+
 def test_availability_only_scoring_skips_pick_scores_but_still_adapts() -> None:
     best, worst = _follower(8.0).components[0], _follower(-8.0).components[0]
     models: dict[str, PickModel] = {
@@ -624,3 +674,37 @@ def test_the_report_lists_availability_for_every_scored_model(
     assert "availability correction" not in report
     unscored = _score("quiet", [(100.0, 50, 0.0, 0)])
     assert "availability quiet" not in format_report({"quiet": unscored}, [])
+
+
+def test_late_players_are_scored_apart_and_corrected_by_their_own_map() -> None:
+    """Managers who pick almost at random leave good players on the board long past
+    their usual pick, which is what this needs. It checks the machinery only."""
+    prepared = small_prepared(count=30)
+    config = EvalConfig(sim_runs=60, seed=5)
+    model = _with(SAME, strength=0.05)
+    before = evaluate({"m": model}, prepared, config)["m"]
+    after = before
+    judge_on = prepared
+    too_sure = model
+    # The points of late players are also kept apart, for maps of their own.
+    assert set(before.calibration_fine_late) == set(LATE_FROM)
+    in_bands = sum(n for bins in before.calibration_fine_late.values() for _, _, n in bins)
+    late_labels = OVERDUE_LABELS[-len(LATE_FROM) :]
+    assert in_bands == sum(
+        before.by_overdue[label][3] for label in late_labels if label in before.by_overdue
+    )
+    assert 0 < in_bands < sum(n for _, _, n in before.calibration_fine)
+    assert set(before.to_dict()["calibration_fine_late"]) == {f"{start:g}" for start in LATE_FROM}
+    # A late map is used when the score is corrected: one that says "always there"
+    # for late players moves their bucket to 1 and no other.
+    always = AvailabilityCalibration((0.0, 1.0), (1.0, 1.0))
+    plain = SAME
+    too_sure.availability_calibration = AvailabilityCalibration(
+        plain.simulated, plain.observed, late=((LATE_FROM[0], always),)
+    )
+    banded = evaluate({"m": too_sure}, judge_on, config)["m"]
+    for label, (_, corrected, _, _) in banded.by_overdue.items():
+        if label in late_labels:
+            assert corrected == pytest.approx(1.0)
+        else:
+            assert corrected == pytest.approx(after.by_overdue[label][1])

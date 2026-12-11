@@ -378,6 +378,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
                 drafts=len(calibration_prep),
                 min_points=config.calibration_min_points,
                 min_bin=config.calibration_min_bin,
+                late_bins=score.calibration_fine_late,
             )
 
     models: dict[str, PickModel] = {

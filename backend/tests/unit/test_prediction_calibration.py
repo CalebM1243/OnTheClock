@@ -11,6 +11,7 @@ from ontheclock.prediction.calibration import (
     MIN_POINTS,
     AvailabilityCalibration,
     fit_calibration,
+    fit_map,
 )
 
 Bins = list[tuple[float, float, int]]
@@ -238,7 +239,7 @@ def test_bins_that_make_no_sense_are_refused(
     bins: Bins, kwargs: dict[str, int], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        fit_calibration(bins, **kwargs)
+        fit_map(bins, **kwargs)
 
 
 def test_any_bins_give_nothing_or_a_valid_monotone_map() -> None:
@@ -279,3 +280,95 @@ def test_the_fit_keeps_the_overall_share_right() -> None:
     real = np.array([y for _, y, _ in bins])
     at_knots = cal.apply(xs)
     assert float(at_knots @ ns) / ns.sum() == pytest.approx(float(real @ ns) / ns.sum(), abs=2e-3)
+
+
+# ------------------------------------------------------------ players already late
+
+GENERAL = AvailabilityCalibration((0.0, 1.0), (0.0, 1.0))
+FROM_18 = AvailabilityCalibration((0.0, 1.0), (0.2, 1.0))
+FROM_36 = AvailabilityCalibration((0.0, 1.0), (0.4, 1.0))
+BANDED = AvailabilityCalibration((0.0, 1.0), (0.0, 1.0), late=((18.0, FROM_18), (36.0, FROM_36)))
+
+
+def test_a_late_player_gets_the_map_of_the_latest_band_he_has_reached() -> None:
+    p = np.array([0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
+    late = np.array([-40.0, 17.9, 18.0, 35.9, 36.0, 400.0])
+    assert BANDED.apply(p, late).tolist() == pytest.approx([0.5, 0.5, 0.6, 0.6, 0.7, 0.7])
+    # Without the delays every player gets the general map, as before.
+    assert BANDED.apply(p).tolist() == pytest.approx([0.5] * 6)
+    # A delay nobody knows is not a delay.
+    assert BANDED.apply(np.array([0.5]), np.array([float("nan")]))[0] == pytest.approx(0.5)
+    # Any shape, and the caller's arrays are left alone.
+    grid, delays = np.full((2, 3), 0.5), late.reshape(2, 3)
+    assert BANDED.apply(grid, delays).shape == (2, 3)
+    assert grid.tolist() == [[0.5] * 3] * 2
+    with pytest.raises(ValueError, match="shape of the odds"):
+        BANDED.apply(p, late[:3])
+
+
+def test_a_band_without_a_map_falls_to_the_one_below() -> None:
+    only_18 = AvailabilityCalibration((0.0, 1.0), (0.0, 1.0), late=((18.0, FROM_18),))
+    got = only_18.apply(np.array([0.5, 0.5]), np.array([20.0, 90.0]))
+    assert got.tolist() == pytest.approx([0.6, 0.6])
+    only_36 = AvailabilityCalibration((0.0, 1.0), (0.0, 1.0), late=((36.0, FROM_36),))
+    got = only_36.apply(np.array([0.5, 0.5]), np.array([20.0, 90.0]))
+    assert got.tolist() == pytest.approx([0.5, 0.7])
+
+
+def test_late_maps_are_saved_and_read_back_and_old_files_still_load() -> None:
+    data = BANDED.to_dict()
+    assert [one["from"] for one in data["late"]] == [18.0, 36.0]
+    assert AvailabilityCalibration.from_dict(data) == BANDED
+    assert "late" not in GENERAL.to_dict()  # a file without late maps is what it was
+    assert AvailabilityCalibration.from_dict(GENERAL.to_dict()).late == ()
+
+
+@pytest.mark.parametrize(
+    "late",
+    [
+        "18",
+        [18.0],
+        [{"simulated": [0.0, 1.0], "observed": [0.0, 1.0]}],
+        [{"from": -1.0, "simulated": [0.0, 1.0], "observed": [0.0, 1.0]}],
+        [{"from": float("inf"), "simulated": [0.0, 1.0], "observed": [0.0, 1.0]}],
+        [{"from": True, "simulated": [0.0, 1.0], "observed": [0.0, 1.0]}],
+        [{"from": 18.0, "simulated": [0.0, 1.0], "observed": [0.9, 0.1]}],
+        [{"from": 18.0, "simulated": [0.0, 1.0], "observed": [0.0, 1.0], "late": []}],
+        [
+            {"from": 36.0, "simulated": [0.0, 1.0], "observed": [0.0, 1.0]},
+            {"from": 18.0, "simulated": [0.0, 1.0], "observed": [0.0, 1.0]},
+        ],
+        [{"from": float(n), "simulated": [0.0, 1.0], "observed": [0.0, 1.0]} for n in range(9)],
+    ],
+)
+def test_damaged_late_maps_do_not_load(late: object) -> None:
+    data = {"simulated": [0.0, 1.0], "observed": [0.0, 1.0], "late": late}
+    with pytest.raises(ValueError, match=r"late|calibration|knots|decrease"):
+        AvailabilityCalibration.from_dict(data)
+    with pytest.raises(ValueError, match="late maps of its own"):
+        AvailabilityCalibration((0.0, 1.0), (0.0, 1.0), late=((18.0, BANDED),))
+
+
+def test_the_fit_gives_late_players_their_own_map_when_there_are_enough_of_them() -> None:
+    """A made-up world: most players' odds are right, but players already late are
+    still there more often than their odds say. This checks the machinery; what real
+    rooms do is for a retrain on real drafts to show."""
+    everyone = world(lambda p: p, n=200_000, seed=1)
+    slid = world(lambda p: np.minimum(p + 0.08, 1.0), n=100_000, seed=2)
+    few = world(lambda p: p, n=500, seed=3)
+    fitted = fit_calibration(everyone, drafts=40, late_bins={18.0: slid, 36.0: few})
+    assert fitted is not None
+    assert [start for start, _ in fitted.late] == [18.0]  # 500 points fit nothing
+    inner = fitted.late[0][1]
+    assert (inner.points, inner.drafts, inner.late) == (100_000, 40, ())
+    odds = np.array([0.3, 0.5, 0.7])
+    assert fitted.apply(odds, np.array([0.0, 0.0, 0.0])).tolist() == pytest.approx(odds, abs=0.02)
+    late = fitted.apply(odds, np.array([20.0, 50.0, 18.0]))
+    assert late.tolist() == pytest.approx(odds + 0.08, abs=0.03)
+    # No late bins, or none that can be fitted: the general map alone, as before.
+    assert fit_calibration(everyone, drafts=40) == fit_map(everyone, drafts=40)
+    assert fit_calibration(everyone, drafts=40, late_bins={18.0: few}) == fit_map(
+        everyone, drafts=40
+    )
+    # Late maps do not stand without the general one.
+    assert fit_calibration(few, late_bins={18.0: slid}) is None

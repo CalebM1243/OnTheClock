@@ -795,6 +795,33 @@ def test_live_odds_go_through_the_models_correction() -> None:
     assert fixed.model_dump(by_alias=True)["oddsCorrected"] is True
 
 
+def test_players_already_late_get_the_correction_fitted_on_late_players() -> None:
+    context = context_for()
+    # Three picks from further down the board, so the best players have slid.
+    engine = engine_with(context, ["p005", "p006", "p007"])
+    raw = predictor(follower(1.0)).predict(engine, "m2", rng=rng())
+    # m4 is on the clock at pick 4, so the window opens there.
+    late = 4 - np.array([p.adp for p in raw.players])
+    start = 0.5  # between the reported delays of 0.3 and 0.7
+    slid = late >= start
+    assert 0 < slid.sum() < len(late)
+    assert not np.any(np.isclose(late, start, atol=0.1))  # nobody sits on the line
+    model = follower(1.0)
+    flat = AvailabilityCalibration((0.0, 1.0), (0.33, 0.33))
+    model.availability_calibration = AvailabilityCalibration(
+        BENT.simulated, BENT.observed, late=((start, flat),)
+    )
+    fixed = predictor(model).predict(engine, "m2", rng=rng())
+    p_next = np.array([p.p_next for p in raw.players])
+    p_following = np.array([p.p_following for p in raw.players], dtype=float)
+    got_next = np.array([p.p_next for p in fixed.players])
+    got_following = np.array([p.p_following for p in fixed.players], dtype=float)
+    assert got_next[slid].tolist() == pytest.approx([0.33] * int(slid.sum()))
+    assert got_following[slid].tolist() == pytest.approx([0.33] * int(slid.sum()))
+    assert got_next[~slid].tolist() == pytest.approx(BENT.apply(p_next[~slid]))
+    assert got_following[~slid].tolist() == pytest.approx(BENT.apply(p_following[~slid]))
+
+
 def test_a_window_with_no_picks_in_it_stays_certain() -> None:
     """m4 picks at 4 and 5 (the snake turn): nothing is simulated before either, so
     there is nothing to correct."""

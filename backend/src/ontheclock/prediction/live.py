@@ -462,10 +462,14 @@ class LivePredictor:
             # A window with no picks in it is certain and stays so: the correction
             # was fitted on windows in which somebody picks.
             if correction is not None:
+                # How far past his expected pick each player already is at the first
+                # pick the window simulates, as the correction was fitted.
+                opens_at = [*first, *second][0][1] if first or second else None
+                late = None if opens_at is None else opens_at - universe.expected_pick(spec.teams)
                 if first:
-                    p_next = correction.apply(p_next)
+                    p_next = correction.apply(p_next, late)
                 if p_following is not None and (first or second):
-                    p_following = correction.apply(p_following)
+                    p_following = correction.apply(p_following, late)
 
         expected = universe.expected_pick(spec.teams)
         players = tuple(

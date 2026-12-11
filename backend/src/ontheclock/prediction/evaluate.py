@@ -34,7 +34,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from ontheclock.prediction.calibration import AvailabilityCalibration
+from ontheclock.prediction.calibration import LATE_FROM, AvailabilityCalibration
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.simulate import simulate_availability
@@ -50,8 +50,8 @@ FINE_BINS = 50
 AHEAD_EDGES = (4, 9, 16)
 AHEAD_LABELS = ("1-3", "4-8", "9-15", "16+")
 """Breakdown by how many picks the window simulates."""
-OVERDUE_EDGES = (-6.0, 6.0, 18.0)
-OVERDUE_LABELS = ("not due yet", "about due", "6-18 past", "18+ past")
+OVERDUE_EDGES = (-6.0, 6.0, *LATE_FROM)
+OVERDUE_LABELS = ("not due yet", "about due", "6-18 past", "18-36 past", "36+ past")
 """Breakdown by (first simulated pick) - (the player's expected pick): how far past
 his usual slot the player already was when the window opened."""
 RUN_LENGTHS = (2, 3, 4, 5)
@@ -96,6 +96,8 @@ class _Acc:
     calib_n: Array = field(default_factory=lambda: np.zeros(CALIBRATION_BINS))
     fine: Array = field(default_factory=lambda: np.zeros((FINE_BINS, 3)))
     """Per narrow bin of simulated odds: sum of odds, sum of outcomes, count."""
+    fine_late: Array = field(default_factory=lambda: np.zeros((len(LATE_FROM), FINE_BINS, 3)))
+    """The same for the points of each band of late players alone."""
     corrected_brier_sum: float = 0.0
     corrected_calib: Array = field(default_factory=lambda: np.zeros((CALIBRATION_BINS, 3)))
     ahead: Array = field(default_factory=lambda: np.zeros((len(AHEAD_LABELS), 4)))
@@ -125,6 +127,11 @@ class ModelScore:
     calibration_fine: tuple[tuple[float, float, int], ...] = ()
     """Like ``calibration`` in :data:`FINE_BINS` narrow bins, empty bins left out.
     Always of the odds as simulated: this is what a correction is fitted from."""
+    calibration_fine_late: dict[float, tuple[tuple[float, float, int], ...]] = field(
+        default_factory=dict
+    )
+    """``calibration_fine`` of the players in each band of :data:`LATE_FROM` alone,
+    by where the band starts: what the maps for late players are fitted from."""
     corrected_brier: float | None = None
     """Brier score after the model's availability correction; ``None`` for a model
     without one."""
@@ -146,6 +153,10 @@ class ModelScore:
             "brier": self.brier,
             "calibration": [list(b) for b in self.calibration],
             "calibration_fine": [list(b) for b in self.calibration_fine],
+            "calibration_fine_late": {
+                f"{start:g}": [list(b) for b in bins]
+                for start, bins in self.calibration_fine_late.items()
+            },
             "by_picks_ahead": {k: list(v) for k, v in self.by_picks_ahead.items()},
             "by_overdue": {k: list(v) for k, v in self.by_overdue.items()},
             "run_tests": {str(k): list(v) for k, v in self.run_tests.items()},
@@ -210,6 +221,9 @@ def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
         run_tests=runs,
         per_draft=tuple(a.per_draft),
         calibration_fine=_bins(a.fine, keep_empty=False),
+        calibration_fine_late={
+            start: _bins(a.fine_late[i], keep_empty=False) for i, start in enumerate(LATE_FROM)
+        },
         corrected_brier=(
             (a.corrected_brier_sum / a.brier_n if a.brier_n else float("nan"))
             if corrected
@@ -340,9 +354,12 @@ def _evaluate_draft(
         outcome = np.array([taken_at.get(int(j), 10**9) >= nxt for j in avail], dtype=float)
         windows += 1
         ahead_bucket = int(np.searchsorted(AHEAD_EDGES, len(upcoming), side="right"))
-        # How far past his usual slot each player already is when the window opens.
-        late = (pick_no + 1) - universe.expected_pick(spec.teams)[avail]
+        # How far past his usual slot each player already is at the first pick the
+        # window simulates. That is not always the pick after the user's: kept
+        # players' slots are skipped, and live odds measure from the same pick.
+        late = upcoming[0][1] - universe.expected_pick(spec.teams)[avail]
         overdue_bucket = np.searchsorted(OVERDUE_EDGES, late, side="right")
+        late_band = np.searchsorted(LATE_FROM, late, side="right") - 1  # -1: not late
         for name, model in models.items():
             result = simulate_availability(
                 model,
@@ -362,9 +379,12 @@ def _evaluate_draft(
             np.add.at(acc.calib_hit, bins, outcome)
             np.add.at(acc.calib_n, bins, 1)
             fine = np.minimum((p * FINE_BINS).astype(int), FINE_BINS - 1)
-            np.add.at(acc.fine, fine, np.stack([p, outcome, np.ones_like(p)], axis=1))
+            scored = np.stack([p, outcome, np.ones_like(p)], axis=1)
+            np.add.at(acc.fine, fine, scored)
+            is_late = late_band >= 0
+            np.add.at(acc.fine_late, (late_band[is_late], fine[is_late]), scored[is_late])
             correction = _correction(model)
-            pc = p if correction is None else correction.apply(p)
+            pc = p if correction is None else correction.apply(p, late)
             acc.corrected_brier_sum += float(np.sum((pc - outcome) ** 2))
             rows = np.stack([p, pc, outcome, np.ones_like(p)], axis=1)
             acc.ahead[ahead_bucket] += rows.sum(axis=0)
