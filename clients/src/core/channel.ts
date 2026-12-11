@@ -154,6 +154,9 @@ const realTimers: Timers = {
   now: () => performance.now(),
 };
 
+/** The least time between two `retry()` calls that are acted on. */
+export const RETRY_MIN_MS = 3_000;
+
 export class ChannelClient {
   private readonly url: string;
   private readonly helloText: string;
@@ -167,6 +170,7 @@ export class ChannelClient {
   /** Tries in a row that did not hold (see the top of this file). */
   private failures = 0;
   private heard = false;
+  private retriedAt: number | null = null;
   private heardAt = 0;
   private current: ChannelStatus = { phase: "idle" };
 
@@ -194,8 +198,14 @@ export class ChannelClient {
     this.open();
   }
 
-  /** Try again now: after it gave up, or to skip the wait before the next try. */
+  /** Try again now: after it gave up, or to skip the wait before the next try.
+   * Asked again within `RETRY_MIN_MS` it does nothing: a retry starts the count of
+   * failed tries afresh, so without this a caller in a loop would get round the
+   * back-off and the giving up. */
   retry(): void {
+    const now = this.timers.now();
+    if (this.retriedAt !== null && now - this.retriedAt < RETRY_MIN_MS) return;
+    this.retriedAt = now;
     this.drop();
     this.failures = 0;
     this.open();

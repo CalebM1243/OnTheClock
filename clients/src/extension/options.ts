@@ -2,6 +2,12 @@
 import { save, testConnection, type OptionsDeps, type Outcome } from "./options-logic";
 import { loadServerSettings } from "./settings";
 
+// See background.ts: the worker closes the saved settings to content scripts when it
+// starts. Doing it here as well means it has been done before a token is first saved.
+void chrome.storage.local
+  .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
+  .catch(() => undefined);
+
 const deps: OptionsDeps = {
   storage: chrome.storage.local,
   requestOrigin: (origins) => chrome.permissions.request({ origins: [origins] }),

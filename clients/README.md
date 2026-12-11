@@ -92,9 +92,15 @@ Things that are deliberate:
   after 10 seconds; reconnects back off (1, 2, 4 ... 30 seconds, a minute when the
   server says it is full) and stop after 12 failed tries in a row, with a "Try again"
   button; a server that answers and hangs up straight away counts as failing. The
-  content script reconnects to a restarted worker the same way.
-- **The panel can't be restyled by the page** (shadow root, `all: initial`), and adds
-  one element to it.
+  content script reconnects to a restarted worker the same way. "Try again" pressed
+  again within 3 seconds does nothing, so pressing it in a loop cannot get round this.
+- **The page can't restyle the panel or reach into it** (a closed shadow root,
+  `all: initial`): its script can neither read the panel nor press its buttons. The
+  panel adds one element to the page.
+- **A content script can't read the token.** The address and token are in
+  `chrome.storage.local`, which the worker closes to content scripts
+  (`TRUSTED_CONTEXTS`); what the panel remembers (your team per draft, folded or not)
+  is in `chrome.storage.sync`, apart from it. The browser test checks both.
 
 ## The contract with the backend
 

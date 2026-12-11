@@ -3,6 +3,15 @@ import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings } from "./settings";
 
+// The token is kept in `chrome.storage.local`, which content scripts can read unless
+// told otherwise. Close it to them, every time the worker starts: the settings page
+// (which does the same before it saves) and this worker are then its only readers.
+void chrome.storage.local
+  .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
+  .catch((error: unknown) => {
+    console.warn("OnTheClock: could not close the settings to pages", error);
+  });
+
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
