@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
@@ -178,13 +178,74 @@ def test_production_without_a_token_is_closed(
         assert client.get("/healthz").status_code == 200  # the deploy's health check passes
 
 
+LONG_TOKEN = "made-up-test-token-0123456789-abcdefghij"
+
+
 def test_production_with_a_token_works(fake_sleeper: FakeSleeperAPI) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
-    app = create_app(Settings(environment="production", api_token="s3cret-token"))  # type: ignore[arg-type]
+    app = create_app(Settings(environment="production", api_token=LONG_TOKEN))  # type: ignore[arg-type]
     with TestClient(app) as client:
         assert client.get(CONTEXT).status_code == 401
-        ok = client.get(CONTEXT, headers={"Authorization": "Bearer s3cret-token"})
+        ok = client.get(CONTEXT, headers={"Authorization": f"Bearer {LONG_TOKEN}"})
         assert ok.status_code == 200
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+@pytest.mark.parametrize("header", [None, "Bearer", "Bearer ", "Bearer    ", "bearer"])
+def test_a_blank_token_is_no_token_so_production_stays_closed(
+    fake_sleeper: FakeSleeperAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    blank: str,
+    header: str | None,
+) -> None:
+    """A variable left empty in the host's settings page must not open the API to
+    anyone who sends an empty ``Authorization: Bearer``."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    monkeypatch.setenv("ONTHECLOCK_API_TOKEN", blank)
+    monkeypatch.setenv("ONTHECLOCK_ENVIRONMENT", "production")
+    settings = Settings()  # read from the environment, as a deploy does
+    assert settings.api_token is None
+    with TestClient(create_app(settings)) as client:
+        headers = {} if header is None else {"Authorization": header}
+        assert client.get(CONTEXT, headers=headers).status_code == 503
+        assert fake_sleeper.calls == []
+
+
+def test_a_blank_token_given_directly_is_no_token_either() -> None:
+    assert Settings(environment="test", api_token="").api_token is None  # type: ignore[arg-type]
+    assert Settings(environment="test", api_token=SecretStr("  ")).api_token is None
+    kept = Settings(environment="test", api_token="  padded-token  ").api_token  # type: ignore[arg-type]
+    assert kept is not None
+    assert kept.get_secret_value() == "padded-token"
+
+
+def test_an_empty_bearer_never_matches_even_if_an_empty_token_got_in(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    """Second lock on the same door: the check itself refuses an empty token."""
+    with make_api(api_token="s3cret-token") as client:
+        client.app.state.settings = Settings.model_construct(  # type: ignore[attr-defined]
+            environment="test", api_token=SecretStr("")
+        )
+        for header in ("Bearer", "Bearer ", "Bearer   "):
+            assert client.get(CONTEXT, headers={"Authorization": header}).status_code == 401
+        assert fake_sleeper.calls == []
+
+
+@pytest.mark.parametrize("token", ["x", "s3cret-token", "a" * 31])
+def test_production_refuses_to_start_with_a_short_token(token: str) -> None:
+    settings = Settings(environment="production", api_token=token)  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError, match="too short for production") as caught:
+        create_app(settings)
+    assert token not in str(caught.value)  # the message never shows the token
+    assert f"has {len(token)} characters and needs at least 32" in str(caught.value)
+
+
+def test_short_tokens_are_fine_outside_production_and_32_is_enough_in_it() -> None:
+    assert Settings(environment="local", api_token="short").api_token_problem is None  # type: ignore[arg-type]
+    assert Settings(environment="production", api_token="a" * 32).api_token_problem is None  # type: ignore[arg-type]
+    assert Settings(environment="production", api_token=None).api_token_problem is None
+    create_app(Settings(environment="production", api_token="a" * 32))  # type: ignore[arg-type]
 
 
 def test_the_token_is_not_shown_when_settings_are_printed() -> None:

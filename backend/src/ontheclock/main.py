@@ -39,6 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.sleeper_limiter = limiter
             yield
 
+    if problem := settings.api_token_problem:
+        # Refuse to start with a token that could be guessed; the message has no token.
+        raise RuntimeError(problem)
     app = FastAPI(title="OnTheClock", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)

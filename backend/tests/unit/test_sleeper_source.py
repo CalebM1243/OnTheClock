@@ -508,7 +508,7 @@ async def test_picks_past_the_board_wait_for_the_draft_to_be_reread(
     assert "5 more" in warnings[0]
 
 
-async def test_a_pick_that_never_fits_is_held_back_without_ending_the_stream(
+async def test_a_pick_that_never_fits_is_reported_missing_without_ending_the_stream(
     driver: Driver,
     sleeper_client: SleeperClient,
     all_picks: list[dict[str, Any]],
@@ -521,13 +521,62 @@ async def test_a_pick_that_never_fits_is_held_back_without_ending_the_stream(
     with caplog.at_level("WARNING"):
         events = await collect(driver.source(sleeper_client))
 
-    assert picks_made(events) == list(range(1, 9))
-    assert not [e for e in events if isinstance(e, PicksInvalidated | SourceDegraded)]
+    assert picks_made(events) == list(range(1, 9))  # the picks after it keep flowing
+    assert not [e for e in events if isinstance(e, PicksInvalidated | SourceRecovered)]
+    # Once re-reading the draft hasn't helped, the consumer is told its board is missing
+    # a pick: once, not on every poll.
+    degraded = [e for e in events if isinstance(e, SourceDegraded)]
+    assert len(degraded) == 1
+    assert "pick 999 does not fit draft" in degraded[0].message
+    assert "missing this pick" in degraded[0].message
+    assert events.index(degraded[0]) < next(
+        i for i, e in enumerate(events) if isinstance(e, PickMade) and e.pick.pick_no == 6
+    )
     warnings = [r.message for r in caplog.records if "does not fit draft" in r.message]
-    assert len(warnings) == 1  # said once, not on every poll
-    assert "pick 999" in warnings[0]
+    assert len(warnings) == 2  # when first seen, and when the re-read didn't help
+    assert all("pick 999" in w for w in warnings)
     # One extra read of the draft right away; after that only the regular 30 s checks.
     assert driver.fake.calls.count(DRAFT) == 4  # start, forced, 30 s, 60 s (complete at 40)
+
+
+async def test_a_missing_pick_that_goes_away_or_fits_later_is_a_recovery(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    bad = copy.deepcopy(all_picks[0]) | {"pick_no": 999, "player_id": "7777", "round": 84}
+    driver.fake.responses[PICKS] = [*all_picks[:5], bad]
+    driver.at(12, set_picks(all_picks[:7]))  # Sleeper drops the stray pick
+    driver.at(20, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    kinds = [type(e).__name__ for e in events if isinstance(e, SourceDegraded | SourceRecovered)]
+    assert kinds == ["SourceDegraded", "SourceRecovered"]
+    assert picks_made(events) == list(range(1, 8))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]  # it was never sent
+
+
+async def test_an_outage_ending_does_not_hide_a_pick_that_is_still_missing(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """Two reasons to distrust the board at once: "recovered" is only said when both are
+    gone."""
+    bad = copy.deepcopy(all_picks[0]) | {"pick_no": 999, "player_id": "7777", "round": 84}
+    driver.fake.responses[PICKS] = [*all_picks[:5], bad]
+
+    def outage(fake: FakeSleeperAPI) -> None:
+        fake.failures.extend([503] * 6)  # two polls fail (3 attempts each)
+
+    driver.at(9, outage)
+    driver.at(40, set_picks(all_picks[:6]))  # the stray pick is gone
+    driver.at(50, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    marks = [e for e in events if isinstance(e, SourceDegraded | SourceRecovered)]
+    assert [type(e).__name__ for e in marks] == [
+        "SourceDegraded",  # the pick that doesn't fit
+        "SourceDegraded",  # Sleeper unreachable
+        "SourceRecovered",  # only once the stray pick is gone too
+    ]
+    assert "pick 999" in marks[0].message  # type: ignore[union-attr]
+    recovered_at = events.index(marks[2])
+    assert picks_made(events[recovered_at:]) == [6]
 
 
 async def test_one_shot_reads_report_data_that_does_not_fit(
@@ -540,8 +589,9 @@ async def test_one_shot_reads_report_data_that_does_not_fit(
     picks = copy.deepcopy(load_sleeper("mock_linear", "picks"))
     picks[3]["draft_slot"] = 99  # a team that isn't in the draft
     fake_sleeper.responses[f"/draft/{draft_id}/picks"] = picks
-    with pytest.raises(UnexpectedPayloadError, match="pick 4 does not fit draft"):
-        await source.fetch_picks(context)
+    # The pick number says whose turn it was, so the board's owner of pick 4 gets it.
+    mapped = await source.fetch_picks(context)
+    assert mapped[3].manager.platform_id == context.owner_of_pick(4)
     picks[3] = picks[3] | {"draft_slot": 4, "pick_no": 400}
     with pytest.raises(UnexpectedPayloadError, match="pick 400 does not fit draft"):
         await source.fetch_picks(context)

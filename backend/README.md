@@ -171,9 +171,9 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ENVIRONMENT` | `local` | `local`, `test` or `production` |
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
-| `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it the API answers 503 (only `/healthz` works). |
+| `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it (or with it left blank) the API answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
 | `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `60` | Per client address; over it the API answers 429 with `Retry-After` |
-| `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000) |
+| `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |

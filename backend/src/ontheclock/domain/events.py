@@ -44,7 +44,9 @@ class StatusChanged(DomainModel):
 
 
 class SourceDegraded(DomainModel):
-    """The source failed to reach the platform; data may be stale until it recovers."""
+    """The board may be stale or incomplete until :class:`SourceRecovered`: the source
+    could not reach the platform, or the platform reported a pick we can't place on the
+    board (the message says which)."""
 
     kind: Literal["source_degraded"] = "source_degraded"
     consecutive_failures: int = Field(ge=1)

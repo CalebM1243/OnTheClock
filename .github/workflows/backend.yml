@@ -73,7 +73,17 @@ jobs:
           code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url")
           if [ "$code" != 503 ]; then echo "no token set: expected 503, got $code"; docker logs api; exit 1; fi
           docker rm -f api
-          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN=ci-only-token ontheclock-backend:ci
+          # A token left blank is no token: still closed, even for an empty "Bearer".
+          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN= ontheclock-backend:ci
+          code=000
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Authorization: Bearer ' "$url" || true)
+            if [ "$code" = 503 ]; then break; fi
+            sleep 1
+          done
+          if [ "$code" != 503 ]; then echo "blank token: expected 503, got $code"; docker logs api; exit 1; fi
+          docker rm -f api
+          docker run -d --name api -p 8000:8000 -e ONTHECLOCK_API_TOKEN=ci-only-token-0123456789-abcdefghijklmnop ontheclock-backend:ci
           code=000
           for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url" || true)

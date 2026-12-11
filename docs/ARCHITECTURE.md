@@ -137,8 +137,12 @@ path, pytest-timeout fails any test that runs over 30 s, and CI jobs have time l
 Data that doesn't fit never ends the stream. A pick that can't be placed on the board
 (the commissioner added a round and our copy of the draft is up to 30 s old, or a team
 we don't know) is held back, the draft is re-read on the next poll, and the pick is sent
-once it fits; a pick that never fits is logged once and skipped. An answer we can't read
-at all counts as a failed poll (retried with backoff, like an outage). A board that had
+once it fits. A pick from a team Sleeper names but we don't know goes to the board's own
+owner of that pick number. A pick that still has no place after the re-read is skipped,
+and the consumer gets a `SourceDegraded` naming it, so the overlay can say the board is
+missing a pick (`SourceRecovered` follows when nothing is missing and Sleeper is
+reachable). An answer we can't read at all counts as a failed poll (retried with
+backoff, like an outage). A board that had
 picks and suddenly reads empty is believed only on the second poll in a row, so one
 glitch doesn't wipe every client's board. One-shot reads (`fetch_picks`, the API, the
 CLI) report data that doesn't fit as `UnexpectedPayloadError` (API: 502).
@@ -150,7 +154,11 @@ retries included. It spaces calls evenly and has a bounded queue: a call that wo
 more than 5 s is refused (`RequestBudgetExceededError`, a kind of "platform
 unavailable") so a flood fails fast: live feeds back off and retry, the API answers 503.
 The crawler has its own limiter because it runs as a separate process on another
-machine. Still to do when live drafts are served to users over websockets: one poller
+machine. The budget is per process: the server runs as one uvicorn process today, and
+with several workers or replicas behind one address each must get its share
+(`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` divided by their number). When live polling moves
+into the server, reserve part of the budget for it, since a few API clients at their
+per-client limit can use all 600 calls (one picks request costs about six). Still to do when live drafts are served to users over websockets: one poller
 per draft id shared by everyone watching it, so two users in the same league don't
 double the polling.
 
@@ -301,7 +309,9 @@ is never open and unlimited:
 * **Token.** With `ONTHECLOCK_API_TOKEN` set, every `/api` request needs
   `Authorization: Bearer <token>` (compared in constant time; wrong or missing: 401). In
   production the API answers 503 until a token is set, so a fresh deploy is closed, not
-  open. `/healthz` needs no token. This is one shared token for now; per-user accounts
+  open. A token left blank counts as none, and production refuses to start with one
+  shorter than 32 characters (wrong guesses are not slowed by the per-client limit, so
+  the token has to be long). `/healthz` needs no token. This is one shared token for now; per-user accounts
   come with the overlay and dashboard.
 * **Per-client limit.** 60 requests a minute per client address (a token bucket; 429
   with `Retry-After`). Memory is bounded: at most 10,000 addresses are tracked. The

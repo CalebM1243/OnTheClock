@@ -114,6 +114,7 @@ class SleeperDraftSource:
         self._context: DraftContext | None = None
         self._seen: dict[int, str] = {}  # pick_no -> player_id
         self._unmapped: set[int] = set()  # picks that didn't fit the board when seen
+        self._stuck: set[int] = set()  # ... and still don't after the draft was re-read
         self._empty_polls = 0
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
@@ -201,15 +202,18 @@ class SleeperDraftSource:
         :class:`WatchTimeoutError`.
 
         A single pick that doesn't fit the board (the commissioner added a round and we
-        haven't re-read the draft yet, or a team we don't know) never ends the stream:
-        it is held back, the draft is re-read at once, and the pick is sent as soon as
-        it fits.
+        haven't re-read the draft yet) never ends the stream: it is held back, the draft
+        is re-read at once, and the pick is sent as soon as it fits. If it still doesn't
+        fit after the re-read, a :class:`SourceDegraded` says which pick is missing, so
+        a client can warn that the board is incomplete; :class:`SourceRecovered` follows
+        once no pick is missing (and the platform is reachable).
         """
         deadline = self._monotonic() + self._config.max_watch_seconds
         context = await self.load_context()
         self._context = context
         self._seen.clear()
         self._unmapped.clear()
+        self._stuck.clear()
         self._empty_polls = 0
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
@@ -221,6 +225,7 @@ class SleeperDraftSource:
                     f"stopped watching draft {self._draft_id} after "
                     f"{self._config.max_watch_seconds:.0f}s without it completing"
                 )
+            had_stuck_picks = bool(self._stuck)
             try:
                 done = await self._tick()
             except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
@@ -237,7 +242,8 @@ class SleeperDraftSource:
                 await self._sleep(self._backoff(failures))
                 continue
 
-            if failures >= self._config.degrade_after_failures:
+            was_degraded = failures >= self._config.degrade_after_failures or had_stuck_picks
+            if was_degraded and not self._stuck:
                 yield SourceRecovered()
             failures = 0
             for event in self._drain():
@@ -319,6 +325,7 @@ class SleeperDraftSource:
 
         observed_at = self._clock()
         self._unmapped &= current.keys()
+        self._stuck &= current.keys()
         newly_held: list[str] = []
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
@@ -328,15 +335,27 @@ class SleeperDraftSource:
                 if pick_no not in self._unmapped:
                     self._unmapped.add(pick_no)
                     newly_held.append(str(exc))
+                elif pick_no not in self._stuck:
+                    # The draft has been re-read since the first try and the pick still
+                    # has no place: tell the consumer its board is missing a pick.
+                    self._stuck.add(pick_no)
+                    log.warning("%s, even after re-reading the draft", exc)
+                    self._pending.append(
+                        SourceDegraded(
+                            consecutive_failures=2,
+                            message=f"{exc}; the board is missing this pick",
+                        )
+                    )
                 continue
             self._unmapped.discard(pick_no)
+            self._stuck.discard(pick_no)
             self._seen[pick_no] = sleeper_pick.player_id
             self._pending.append(PickMade(pick=pick))
 
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
-            # tick. Said once per pick; if the same pick still doesn't fit afterwards it
-            # waits for the regular refresh instead of a re-read on every poll.
+            # tick. If the same pick still doesn't fit afterwards it is reported once as
+            # missing, and waits for the regular refresh (no re-read on every poll).
             more = f" (and {len(newly_held) - 1} more)" if len(newly_held) > 1 else ""
             log.warning("%s%s; re-reading the draft and trying again", newly_held[0], more)
             self._next_draft_check = self._monotonic()
