@@ -51,10 +51,12 @@ def make_feeds(clock: Clock, **limits: object) -> EspnFeeds:
     )
 
 
-def start(feeds: EspnFeeds, client: str = "1.2.3.4", **league: object) -> EspnDraftSource:
+def start(
+    feeds: EspnFeeds, client: str = "1.2.3.4", league_id: str = "424242", **league: object
+) -> EspnDraftSource:
     feed = feeds.create(
         EspnLeague.model_validate(espn_league(**league)),  # type: ignore[arg-type]
-        league_id="424242",
+        league_id=league_id,
         season="2027",
         players=[EspnPlayer.model_validate(p) for p in espn_players()],
         index=None,
@@ -230,13 +232,37 @@ async def test_a_client_past_its_limit_replaces_its_oldest_feed() -> None:
     clock = Clock()
     feeds = make_feeds(clock, per_client=2)
     sources = []
-    for _ in range(3):
+    for league_id in ("1", "2", "3"):
         clock.now += 1
-        sources.append(start(feeds, client="a"))
+        sources.append(start(feeds, client="a", league_id=league_id))
     assert sources[0].closed
     assert len(feeds) == 2
     start(feeds, client="b")
     assert len(feeds) == 3
+
+
+async def test_a_new_feed_for_the_same_league_replaces_the_clients_old_one() -> None:
+    ended: list[str] = []
+    feeds = EspnFeeds(FeedLimits(), on_end=lambda feed: ended.append(feed.feed_id))
+    first = start(feeds, client="a")
+    start(feeds, client="b")  # another client's feed of the same league stays
+    second = start(feeds, client="a")
+    assert first.closed
+    assert ended == [first.context.draft_id]
+    assert len(feeds) == 2
+    feeds.end(second.context.draft_id)
+    assert ended[-1] == second.context.draft_id
+
+
+async def test_a_failing_on_end_does_not_stop_a_feed_ending() -> None:
+    def broken(feed: object) -> None:
+        raise RuntimeError("boom")
+
+    feeds = EspnFeeds(FeedLimits(), on_end=broken)
+    source = start(feeds)
+    feeds.end(source.context.draft_id)
+    assert source.closed
+    assert len(feeds) == 0
 
 
 async def test_the_server_limit() -> None:

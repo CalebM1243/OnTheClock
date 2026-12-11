@@ -321,6 +321,11 @@ class EspnFeed:
     players: PlayerResolver
     unmapped_scoring: tuple[int, ...] = ()
     created_at: float = field(default=0.0)
+    league_key: tuple[str, str] = ("", "")
+    """(league id, season): a client's new feed for the same league replaces its old
+    one (a reload of the draft room)."""
+    owner: object | None = field(default=None, repr=False, compare=False)
+    """Whoever started it, for ``on_end`` (the API keeps its caller here)."""
     _tokens: float = field(default=-1.0, repr=False)
     _tokens_at: float = field(default=0.0, repr=False)
 
@@ -360,8 +365,12 @@ class EspnFeeds:
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = _utcnow,
         token: Callable[[int], str] = secrets.token_hex,
+        on_end: Callable[[EspnFeed], None] | None = None,
     ) -> None:
+        """``on_end``: told of every feed that ends, however it ends (finished, timed
+        out, replaced), so what was counted for it can be given back."""
         self.limits = limits or FeedLimits()
+        self._on_end = on_end
         self._monotonic = monotonic
         self._now = now
         self._token = token
@@ -408,6 +417,14 @@ class EspnFeeds:
         """A new feed for this league. Raises :class:`UnexpectedPayloadError` for a
         league that can't be followed and :class:`TooManyFeedsError` past the limits."""
         self._prune()
+        # A reload of the draft room starts a new feed for the same league: it
+        # replaces the client's old one rather than adding to its count.
+        for old in [
+            f.feed_id
+            for f in self._feeds.values()
+            if f.client == client and f.league_key == (league_id, season)
+        ]:
+            self.end(old)
         mine = Counter(feed.client for feed in self._feeds.values())
         if mine[client] >= self.limits.per_client:
             # The client's oldest feed is replaced: a restarted extension makes a new
@@ -443,6 +460,7 @@ class EspnFeeds:
             players=resolver,
             unmapped_scoring=unmapped,
             created_at=self._monotonic(),
+            league_key=(league_id, season),
         )
         self._feeds[feed_id] = feed
         log.info(
@@ -460,6 +478,11 @@ class EspnFeeds:
         feed = self._feeds.pop(feed_id, None)
         if feed is not None:
             feed.source.close()
+            if self._on_end is not None:
+                try:
+                    self._on_end(feed)
+                except Exception:
+                    log.exception("ESPN feed %s: on_end failed", feed_id)
 
     def close(self) -> None:
         for feed_id in list(self._feeds):

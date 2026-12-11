@@ -11,14 +11,14 @@ from fastapi import FastAPI
 
 from ontheclock import __version__
 from ontheclock.accounts import AccountStore
-from ontheclock.adapters.espn.source import EspnFeeds, FeedLimits
+from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.api import admin, channel, espn, sleeper, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
-from ontheclock.api.security import ClientRateLimit, DraftAllowance, Gate
+from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
@@ -272,7 +272,14 @@ def espn_parts(
         per_client=settings.espn_feeds_per_client,
         give_up_seconds=settings.espn_give_up_seconds,
     )
-    feeds = EspnFeeds(limits)
+
+    def given_back(feed: EspnFeed) -> None:
+        # A feed that ended (replaced by a reload, timed out, finished) stops counting
+        # as one of its account's drafts, unless a channel of that account holds it.
+        if isinstance(feed.owner, Caller):
+            drafts.forget(feed.owner, feed.feed_id)
+
+    feeds = EspnFeeds(limits, on_end=given_back)
     hub = DraftHub(
         feeds.source_for,
         SessionLimits(

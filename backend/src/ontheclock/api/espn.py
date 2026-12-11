@@ -185,8 +185,10 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     except TooManyFeedsError as exc:
         raise _unavailable(exc) from exc
     allowance, caller = _allowance(request)
+    feed.owner = caller
     if allowance is not None and caller is not None:
-        # An ESPN feed is one of the account's live drafts, like a Sleeper draft.
+        # An ESPN feed is one of the account's live drafts, like a Sleeper draft. (A
+        # feed it replaced, such as the one from before a reload, gave its place back.)
         refused = allowance.use(caller, feed.feed_id)
         if refused is not None:
             feeds.end(feed.feed_id)
@@ -196,9 +198,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     except BaseException as exc:
         # Refused, cancelled (the client went away) or anything else: the feed's place
         # and the account's are given back, not held until they time out.
-        feeds.end(feed.feed_id)
-        if allowance is not None and caller is not None:
-            allowance.forget(caller, feed.feed_id)
+        feeds.end(feed.feed_id)  # gives the allowance place back (see espn_parts)
         if isinstance(exc, AdapterError):
             raise _unavailable(exc) from exc
         raise

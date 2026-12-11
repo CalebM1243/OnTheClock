@@ -212,15 +212,16 @@ def test_routes_need_the_token(fake_sleeper: FakeSleeperAPI) -> None:
 def test_the_server_limit_on_feeds(fake_sleeper: FakeSleeperAPI) -> None:
     with espn_api(espn_max_feeds=2, espn_feeds_per_client=1) as api:
         first = start(api)
-        # The same client replaces its feed rather than holding two.
-        second = start(api)
+        # The same client replaces its feed rather than holding two, even for
+        # another league.
+        second = api.post(FEEDS, json={**start_body(), "leagueId": "515151"}).json()
         url = f"{FEEDS}/{first['feedId']}/frames"
         assert api.post(url, json={"writeKey": first["writeKey"], "lines": []}).status_code == 404
         url = f"{FEEDS}/{second['feedId']}/frames"
         assert api.post(url, json={"writeKey": second["writeKey"], "lines": []}).status_code == 200
     with espn_api(espn_max_feeds=1) as api:
         start(api)
-        response = api.post(FEEDS, json=start_body())
+        response = api.post(FEEDS, json={**start_body(), "leagueId": "515151"})
         assert response.status_code == 503
         assert response.headers["Retry-After"] == "60"
 
@@ -307,7 +308,7 @@ def test_an_espn_feed_is_one_of_the_accounts_live_drafts(
         assert api.post(f"{FEEDS}/{feed_id}/frames", json=frames, headers=first).status_code == 200
         assert api.get(f"{FEEDS}/{feed_id}/live", headers=first).status_code == 200
         # A second feed is past this account's allowance, and its place is given back.
-        refused = api.post(FEEDS, json=start_body(), headers=first)
+        refused = api.post(FEEDS, json={**start_body(), "leagueId": "515151"}, headers=first)
         assert refused.status_code == 429
         assert refused.headers["Retry-After"] == "60"
         assert len(api.app.state.espn_feeds) == 1  # type: ignore[attr-defined]
@@ -335,3 +336,29 @@ def test_the_espn_channel_takes_account_keys(fake_sleeper: FakeSleeperAPI, tmp_p
             with pytest.raises(WebSocketDisconnect) as closed:
                 socket.receive_json()
             assert closed.value.code == 4401
+
+
+def test_reloading_the_draft_room_replaces_the_feed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        _, key = store.create("a")
+    headers = {"Authorization": f"Bearer {key}"}
+    with espn_api(accounts_db=path, live_drafts_per_account=3) as api:
+        ids = []
+        for _ in range(5):
+            started = api.post(FEEDS, json=start_body(), headers=headers)
+            assert started.status_code == 201, started.text
+            ids.append(started.json()["feedId"])
+        assert len(api.app.state.espn_feeds) == 1  # type: ignore[attr-defined]
+        assert api.get(f"{FEEDS}/{ids[-1]}/live", headers=headers).status_code == 200
+        allowance = api.app.state.draft_allowance  # type: ignore[attr-defined]
+        caller = next(iter(allowance._drafts))
+        assert list(allowance._drafts[caller]) == [ids[-1]]
+        # Another league is a second draft; the old feed is gone for good.
+        other = {**start_body(), "leagueId": "515151"}
+        assert api.post(FEEDS, json=other, headers=headers).status_code == 201
+        assert len(api.app.state.espn_feeds) == 2  # type: ignore[attr-defined]
+        old = {"writeKey": "x" * 64, "lines": []}
+        assert api.post(f"{FEEDS}/{ids[0]}/frames", json=old, headers=headers).status_code == 404
