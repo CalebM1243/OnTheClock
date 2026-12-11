@@ -52,15 +52,26 @@ Set-StrictMode -Version Latest
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-# Oldest Railway CLI with `railway config plan/apply` for .railway\railway.ts.
-$minimumCli = [version]"5.63.0"
+# The CLI version .railway\railway.ts was generated and checked with. Older ones lack
+# steps docs\DEPLOY.md gives (`config migrate cutover` arrived in 5.63.4).
+$minimumCli = [version]"5.80.5"
 
 function Invoke-ConfigPlan {
     # Prints the plan and returns its exit code. A plan that would remove or detach
     # anything (the volume holds every account) stops the script before -ApplyConfig
     # can apply it: such a change is made by hand, never by a deploy.
-    $output = railway config plan --detailed-exit-code 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE
+    # Continue: Windows PowerShell 5.1 turns a native command's stderr line into a
+    # terminating error under Stop; $LASTEXITCODE carries the result either way.
+    # UTF-8: the plan prints arrows, which 5.1 would otherwise decode with the console
+    # code page.
+    $ErrorActionPreference = "Continue"
+    $savedEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $output = @(railway config plan --detailed-exit-code 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    }
+    finally { [Console]::OutputEncoding = $savedEncoding }
     $output | Write-Host
     if (($output -join "`n") -match '(?i)\b[1-9]\d*\s+(destructive|to destroy)|\bdetach|(\u2192|->)\s*null') {
         if ($code -ne 0) {

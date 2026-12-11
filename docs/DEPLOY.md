@@ -39,7 +39,7 @@ a time and memory stays under 0.5 GB.
 ### 1. Install Node.js and the Railway CLI
 
 The deploy script needs [Node.js](https://nodejs.org) 22.6 or newer (Railway's CLI uses
-it to read `.railway/railway.ts`) and the Railway CLI 5.63.0 or newer:
+it to read `.railway/railway.ts`) and the Railway CLI 5.80.5 or newer:
 
 ```powershell
 node --version

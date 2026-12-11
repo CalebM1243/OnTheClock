@@ -34,6 +34,11 @@ export default defineRailway(() => {
   // the volume from /data, and the server would lose every account. Its size and
   // region are declared too: left out, the plan clears them (a destructive change).
   // Both were checked with a plan against the live service.
+  // Once applied, this file OWNS the volume: deleting or renaming this line plans
+  // deleting the volume itself (every account), not only detaching it. To stop
+  // managing it here, first run `railway config partials release OnTheClock
+  // --resource volume.ontheclock-volume` (ownership only, nothing changes on Railway),
+  // then remove the line and check that `railway config plan` deletes nothing.
   const data = volume(VOLUME_NAME, { region: REGION, sizeMB: VOLUME_SIZE_MB });
 
   // No source: the service is deployed from the operator's PC with `railway up`

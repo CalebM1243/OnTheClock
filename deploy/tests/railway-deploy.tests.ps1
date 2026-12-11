@@ -42,6 +42,7 @@ case "`$1 `$2" in
   "--version "*) echo '$CliVersion' ;;
   "config plan")
     cat '$root/plan-text'
+    echo 'Checking for updates' >&2
     code=`$(head -n1 '$root/plan-exits'); sed -i 1d '$root/plan-exits'; exit `${code:-1} ;;
   "config apply") exit $ApplyExit ;;
 esac
