@@ -1,0 +1,219 @@
+"""``ontheclock backtest ...``: replay past drafts with our advice and score the teams.
+
+    ontheclock backtest run --corpus data/sleeper --season 2025 \\
+        --projections 2025-projections.json --stats 2025-stats.json \\
+        --weeks 2025-W34:2025-W36 --models data/models --out report.json
+        does following the advice draft better teams than taking the best by ADP?
+    ontheclock backtest adp-check --corpus data/sleeper --season 2025 \\
+        --projections 2025-projections.json
+        was a projections payload made before the season? (its ADP, week by week)
+
+Plain statistics on this machine: no API calls and no cost. The payloads are Sleeper's
+season projections and season stats, saved with ``ontheclock sleeper projections
+--save`` or fetched by hand; they are never committed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.backtest.adp_check import adp_agreement, payload_adp
+from ontheclock.backtest.run import (
+    MAX_WORKERS,
+    STRATEGIES,
+    BacktestConfig,
+    BacktestReport,
+    GroupResult,
+    SeasonData,
+    run_backtest,
+)
+from ontheclock.prediction.corpus import read_drafts, shard_files
+from ontheclock.prediction.dataset import AdpBook, DatasetConfig
+from ontheclock.prediction.models import load_model
+from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
+
+MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
+_WEEK = re.compile(r"^\d{4}-W\d{2}$")
+
+
+def _weeks(text: str) -> tuple[str, str]:
+    first, _, last = text.partition(":")
+    last = last or first
+    if not (_WEEK.match(first) and _WEEK.match(last)) or first > last:
+        raise argparse.ArgumentTypeError("use FIRST:LAST ISO weeks, e.g. 2025-W34:2025-W36")
+    return first, last
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return value
+
+
+def _payload(path: Path) -> list[SleeperStatRow]:
+    if path.stat().st_size > MAX_PAYLOAD_BYTES:
+        raise SystemExit(f"{path} is larger than {MAX_PAYLOAD_BYTES // 2**20} MB")
+    return STAT_ROWS.validate_json(path.read_bytes())
+
+
+def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    backtest = platforms.add_parser("backtest", help="replay past drafts with the advice")
+    commands = backtest.add_subparsers(dest="command", required=True)
+
+    run = commands.add_parser("run", help="does the advice draft better teams?")
+    run.add_argument("--corpus", type=Path, required=True, help="crawled drafts")
+    run.add_argument("--season", required=True, help="the season to replay, e.g. 2025")
+    run.add_argument("--projections", type=Path, required=True, help="preseason projections")
+    run.add_argument("--stats", type=Path, required=True, help="the season's actual stats")
+    run.add_argument(
+        "--weeks",
+        type=_weeks,
+        help="only drafts that started in these ISO weeks, e.g. 2025-W34:2025-W36 "
+        "(choose weeks after the projections were made and before the season)",
+    )
+    run.add_argument("--models", type=Path, help="trained pick models (for the odds)")
+    run.add_argument(
+        "--strategies",
+        default=",".join(STRATEGIES),
+        help=f"comma-separated, from {', '.join(STRATEGIES)}",
+    )
+    run.add_argument("--seats", type=_positive, default=2, help="seats replayed per draft")
+    run.add_argument("--max-drafts", type=_positive, help="replay at most this many drafts")
+    run.add_argument("--include-mocks", action="store_true", help="mock drafts too")
+    run.add_argument("--runs", type=_positive, default=300, help="simulations per prediction")
+    run.add_argument("--workers", type=_positive, default=1, help="processes to use")
+    run.add_argument(
+        "--time-budget-min", type=float, help="start no new draft after this many minutes"
+    )
+    run.add_argument("--seed", type=int, default=2025)
+    run.add_argument("--out", type=Path, help="write the whole report here as JSON")
+
+    check = commands.add_parser("adp-check", help="was a projections payload preseason?")
+    check.add_argument("--corpus", type=Path, required=True)
+    check.add_argument("--season", required=True)
+    check.add_argument("--projections", type=Path, required=True)
+    check.add_argument("--bucket", default="ppr", help="drafts of this format (ppr, half...)")
+    check.add_argument("--adp-key", default="adp_ppr", help="the payload's ADP field")
+    check.add_argument("--top", type=_positive, default=150)
+
+
+def _group_lines(title: str, group: GroupResult) -> list[str]:
+    lines = [f"{title} ({group.seats} seats)"]
+    for name, one in group.strategies.items():
+        lines.append(
+            f"  {name:<15} {one.mean_points:8.1f} pts   place {one.mean_rank:5.2f}"
+            f"   first {one.first_share:6.1%}   top 3 {one.top3_share:6.1%}"
+        )
+    for c in group.comparisons:
+        interval = "" if c.low is None else f" [{c.low:+.1f}, {c.high:+.1f}]"
+        lines.append(
+            f"  {c.first} vs {c.second}: {c.mean_points_gain:+.1f} pts{interval},"
+            f" better in {c.first_better_share:.1%} of seats,"
+            f" {c.mean_rank_gain:+.2f} places"
+        )
+    return lines
+
+
+def format_report(report: BacktestReport) -> str:
+    weeks = "all weeks" if report.weeks is None else f"weeks {report.weeks[0]} to {report.weeks[1]}"
+    lines = [
+        f"Backtest {report.season}, {weeks}: {report.drafts_used} drafts replayed"
+        f" of {report.drafts_seen} ({report.seconds:.0f} s)"
+        + (", STOPPED EARLY (time budget)" if report.stopped_early else ""),
+        "Points: the best lineup's actual season points. Place: 1 is first in the league.",
+    ]
+    if report.advice_fell_back:
+        lines.append(f"Advice had no option for {report.advice_fell_back} picks (ADP made them).")
+    if report.overall is None:
+        lines.append("No draft could be replayed. Left out: " + json.dumps(report.left_out))
+        return "\n".join(lines)
+    lines += _group_lines("All", report.overall)
+    for key, group in report.by_bucket.items():
+        lines += _group_lines(f"Format {key}", group)
+    for key, group in report.by_seat_third.items():
+        lines += _group_lines(f"Draft slot {key}", group)
+    lines.append("Left out: " + ", ".join(f"{k} {v}" for k, v in report.left_out.items()))
+    return "\n".join(lines)
+
+
+def _run(args: argparse.Namespace) -> int:
+    strategies = tuple(part.strip() for part in args.strategies.split(",") if part.strip())
+    if args.workers > MAX_WORKERS:
+        raise SystemExit(f"--workers must be at most {MAX_WORKERS}")
+    if not shard_files(args.corpus):
+        raise SystemExit(f"no corpus at {args.corpus}")
+    try:
+        config = BacktestConfig(
+            weeks=args.weeks,
+            strategies=strategies,
+            seats_per_draft=args.seats,
+            max_drafts=args.max_drafts,
+            include_mocks=args.include_mocks,
+            runs=args.runs,
+            seed=args.seed,
+            time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    drafts = list(read_drafts(args.corpus))
+    book = AdpBook.build(drafts, DatasetConfig())
+    model = max_rounds = team_range = None
+    if args.models is not None:
+        model = load_model(args.models / "archetypes.json")
+        max_rounds = trained_max_rounds(args.models)
+        team_range = trained_team_range(args.models)
+    elif "advice" in strategies:
+        print("No --models: the advice runs without pick odds only.", file=sys.stderr)
+    data = SeasonData(
+        season=args.season,
+        projections=_payload(args.projections),
+        stats=_payload(args.stats),
+        book=book,
+        model=model,
+        max_rounds=max_rounds,
+        team_range=team_range,
+    )
+
+    def progress(done: int, total: int) -> None:
+        if done % 25 == 0 or done == total:
+            print(f"  {done}/{total} drafts", file=sys.stderr, flush=True)
+
+    report = run_backtest(drafts, data, config, workers=args.workers, progress=progress)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(report.model_dump_json(indent=1))
+    print(format_report(report))
+    return 0
+
+
+def _adp_check(args: argparse.Namespace) -> int:
+    adp = payload_adp(_payload(args.projections), args.adp_key)
+    if not adp:
+        raise SystemExit(f"the payload has no {args.adp_key}")
+    weeks = adp_agreement(
+        read_drafts(args.corpus), adp, season=args.season, bucket=args.bucket, top=args.top
+    )
+    if not weeks:
+        print("No week had enough drafts to compare.")
+        return 0
+    best = max(weeks, key=lambda w: w.spearman)
+    print(f"{args.adp_key} of the payload vs the corpus's {args.bucket} ADP, week by week:")
+    for one in weeks:
+        mark = "  <- closest" if one is best else ""
+        print(
+            f"  {one.week}  {one.drafts:5d} drafts  agreement {one.spearman:.3f}"
+            f"  mean gap {one.mean_gap:5.1f} picks{mark}"
+        )
+    return 0
+
+
+def run(args: argparse.Namespace) -> int:
+    if args.command == "run":
+        return _run(args)
+    return _adp_check(args)
