@@ -557,15 +557,60 @@ release: the public API is meant for personal use.
 Still to build: ESPN's position limits (the model and the predictions are ready for
 them; they arrive with the ESPN adapter); auction prediction.
 
-### Research and recommendations (Next)
+### Player value (arithmetic Built, research and recommendations Next): `backend/src/ontheclock/valuation`
 
 Before the draft, agents research roughly the top 150 players, one agent per criterion
-(injury risk, usage and role, scheme and team outlook, positional scarcity, and an
-open-ended list that can grow). Findings become per-criterion scores cached in Postgres
-per player and shared by all users. During a draft, idle time between the user's picks
-goes to deeper research on players likely to fall to them. The recommender combines
-cached scores with league scoring, roster needs and availability probabilities. Model
-use is mixed to control cost (see Decisions).
+(injury risk, usage and role, scheme and team outlook, efficiency, age, off-field, upside,
+and a list that can grow). During a draft, idle time between the user's picks goes to
+deeper research on players likely to fall to them. Model use is mixed to control cost
+(see Decisions). **None of that research is built yet, and nothing here calls a model.**
+
+What is built is the arithmetic the research feeds, so that the agents have a fixed
+record to write and the recommender a fixed number to read:
+
+* **Findings** (`findings.py`). A criterion does not grade a player from 0 to 100. It
+  reports effects in real units: a change to season points (`points_pct`), expected
+  games out of 17, extra uncertainty (`spread_pct`), how much better the season could go
+  (`upside_pct`), and a confidence from 0 to 1, with a summary and links to the
+  evidence. Every field is bounded, so a wild finding is refused, not averaged in.
+* **Combining** (`combine.py`). `adjusted = base x games / 17 x (1 + change)`, where
+  `change` is the sum over criteria of `weight x confidence x points_pct`, clipped to 25%
+  either way. Games is the most pessimistic estimate (an injury and a suspension that
+  describe the same missed weeks are not counted twice), pulled back towards a full
+  season by low confidence. The newest finding per criterion counts.
+* **Replacement level** (`replacement.py`). The best player at a position who would not
+  start for anyone, when the league's open starting slots are filled with the best
+  players left; flex and superflex slots go to whoever is best among the positions they
+  take. Before a draft the open slots are every lineup; during one they are what each
+  team has yet to fill and the players are those still on the board, so a position
+  becomes scarce as it is drafted.
+* **Value** (`value.py`). `value = (adjusted - replacement) - 0.5 x spread + 0.3 x upside`,
+  per player, with the findings that moved the number kept beside it as the reasons.
+  The findings are about players and shared by everyone; only this arithmetic is
+  per league (its scoring comes in through the baseline, its lineup through the
+  replacement level).
+* **Checks** (`checks.py`). A board is compared with the market before it is used: rank
+  correlation with the consensus order of at least 0.8, players more than 24 spots away
+  flagged with the findings behind them, a fail if more than 15% are flagged, and a
+  warning when the position mix of the top 50 is off by more than 3.
+
+Choices made where the design did not say (all are settings or one-line changes):
+
+* Confidence shrinks a change to points, a games estimate and upside, but **not**
+  spread: thin evidence is no reason to call a player safer.
+* Spreads from different criteria add in quadrature (as independent uncertainties);
+  upside adds up and is capped at 100% of the player's points.
+* A criterion with no weight still acts through games, spread and upside. If it reports
+  a change to points, that change does not count and the board names the criterion
+  (`unweighted_criteria`), so a new criterion is never ignored without a trace.
+* The weights (usage 1.0, scheme 0.6, efficiency 0.5, age 0.4), the clip, the risk and
+  upside factors and the check thresholds are the design's first guesses. They are to
+  be tuned by backtesting on past seasons, which needs past projections and results.
+
+Still to build, in order: where the **baseline projection** comes from (the value needs
+season points per player in the league's scoring; see Open questions); the recommender,
+which combines value with the availability odds and the user's roster; then the
+research jobs that write findings, with a hard cost cap per run.
 
 ### Clients (Later)
 
@@ -579,7 +624,7 @@ Both receive the camelCase JSON above over a websocket.
 
 ```
 backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, api/, main.py, config.py, cli.py
+  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, api/, main.py, config.py, cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
@@ -657,6 +702,12 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   crawl shows how many drafts kept to their limits and how many broke them, which
   answers most of this.
 * Whether Sleeper's player database carries an ESPN id for cross-platform matching.
+* Where the baseline projection for player value comes from. Candidates: a platform's
+  own season projections (ESPN's league API is believed to carry them in the league's
+  scoring, and Sleeper has a projections endpoint that is not documented; neither has
+  been checked from here), a consensus of public projections,
+  or, with no projection at all, points implied by ADP from past seasons. Stat-level
+  projections are needed to score a league's own settings exactly.
 * Whether a manager's past drafts improve predictions at all, and at what weight
   (`ontheclock predict history` on the first real corpus).
 * Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of

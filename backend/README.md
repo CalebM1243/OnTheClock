@@ -426,6 +426,8 @@ src/ontheclock/
                      predictions.py: availability reports for them, simulated off the main loop;
                      history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
+  valuation/         what a player is worth: research findings + baseline -> value over replacement
+                     (arithmetic only; no research runs yet)
   api/               FastAPI routes; security.py: API token and per-client request limit;
                      channel.py: the websocket that pushes a draft's board and predictions
   privacy.py         the exclusion list: accounts that asked not to be profiled
