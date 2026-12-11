@@ -125,11 +125,22 @@ so they also clean up a corpus that was crawled before they existed.
 drafts (say, 23-round superflex boards in leagues that call themselves redraft) more of
 the same data, or a different kind of draft that would bend the ADP for everyone else?
 For each season and scoring format it compares every group's ADP for the top 100
-players with the ordinary group (redraft, up to 16 rounds), and prints:
+players with the ordinary group (redraft, up to 16 rounds).
 
+The comparison goes week by week. ADP moves through the year with every injury, and
+groups don't draft at the same time (the first real corpus showed stars who got hurt in
+September as the players that "differ most", which is the calendar and not the format).
+So a group's drafts of a week are compared with the ordinary drafts of the same week,
+and the weeks are averaged by how many of the group's drafts they hold. Weeks with fewer
+than 5 ordinary drafts are left out (`--min-week-drafts`). It prints:
+
+- `drafts`: how many of the group's drafts could be compared, of how many it has, and on
+  the next line when the group drafted;
 - `gap`: the average difference in a player's ADP, in picks of a 12-team draft;
-- `by chance`: the gap two samples of those sizes from the same kind of draft would
-  show, and `x chance`, the ratio (about 1 means no real difference);
+- `by chance`: the gap samples of those sizes from the same kind of draft would show,
+  and `x chance`, the ratio (about 1 means no real difference);
+- `season`: the gap over the whole season with timing ignored. Where it is much larger
+  than `gap`, the group simply drafted at another time of year;
 - a first row with two random halves of the ordinary group, which is chance and nothing
   else, so you can see what "no difference" looks like on this corpus;
 - the players whose ADP differs most, by name. Rookies and young players many rounds
@@ -138,6 +149,8 @@ players with the ordinary group (redraft, up to 16 rounds), and prints:
 It decides nothing. With thousands of drafts even a one-pick difference is many times
 chance, so read `gap` first: a few picks is more of the same, tens of picks is another
 kind of draft. Groups and formats with too few drafts to judge are listed at the end.
+Drafts with kept players are left out and counted: with stars off the board everyone
+else goes earlier, and training takes no ADP from those drafts either.
 
 `sleeper predict` refuses a live draft the models were never fitted on (a dynasty
 league, a draft room running on dynasty rankings, an IDP draft) and says so, instead of

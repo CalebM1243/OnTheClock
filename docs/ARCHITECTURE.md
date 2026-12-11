@@ -248,7 +248,12 @@ group's ADP with the ordinary group of its season and scoring format, against wh
 chance alone gives at those sample sizes, and names the players that differ most. A
 group that drafts the same players in the same order is more data; one that takes
 rookies rounds earlier is a different kind of draft and gets left out or its own ADP.
-The decision waits for that output on the real corpus.
+The comparison is made week by week (a group's drafts against the ordinary drafts of the
+same ISO week, averaged by the group's drafts per week), because the first run on the
+real corpus compared whole seasons and mostly measured when groups draft: its biggest
+differences were players who got hurt in September. Drafts with kept players are left
+out, as they are from the ADP itself. The decision waits for the week-by-week output on
+the real corpus.
 
 The live path applies the same rules (`live.check_predictable`): a dynasty league, a
 draft room on dynasty rankings (`ScoringSettings.platform_label`) or an IDP draft is

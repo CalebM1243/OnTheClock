@@ -91,6 +91,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         default=FormatCheckConfig().min_group_drafts,
         help="drafts a group needs to be compared",
     )
+    formats.add_argument(
+        "--min-week-drafts",
+        type=_positive,
+        default=FormatCheckConfig().min_week_drafts,
+        help="reference drafts a week needs for the group's drafts of that week to be compared",
+    )
     formats.add_argument("--include-mocks", action="store_true")
 
     train = commands.add_parser("train", help="fit the models on a corpus and score them")
@@ -287,6 +293,7 @@ def run(args: argparse.Namespace) -> int:
                 dataset=DatasetConfig(include_mocks=args.include_mocks),
                 top_players=args.top,
                 min_group_drafts=args.min_drafts,
+                min_week_drafts=args.min_week_drafts,
             )
         except ValueError as exc:
             raise SystemExit(f"cannot compare formats: {exc}") from None
