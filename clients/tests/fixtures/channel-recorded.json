@@ -117,6 +117,7 @@
    ],
    "version": 0
   },
+  "takesHints": true,
   "type": "live"
  },
  {
@@ -1448,6 +1449,7 @@
    ],
    "version": 1
   },
+  "takesHints": true,
   "type": "live"
  },
  {
@@ -2735,6 +2737,7 @@
    ],
    "version": 2
   },
+  "takesHints": true,
   "type": "live"
  },
  {

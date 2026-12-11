@@ -189,6 +189,22 @@ describe("Overlay", () => {
     await r.see("Which team is yours?");
   });
 
+  it("passes on the page's pick hints for the draft it shows, and only that one", async () => {
+    const r = rig();
+    r.overlay.pickSeen("123"); // not started: no port
+    await r.start();
+    const port = r.port;
+    r.overlay.pickSeen("999");
+    r.overlay.pickSeen("123");
+    expect(port.said).toEqual([
+      { kind: "watch", draftId: "123", slot: null },
+      { kind: "pickSeen" },
+    ]);
+    r.overlay.stop();
+    r.overlay.pickSeen("123");
+    expect(port.said).toHaveLength(2);
+  });
+
   it("remembers the person's team for the draft", async () => {
     const r = rig();
     await r.start();

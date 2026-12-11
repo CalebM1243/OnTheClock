@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   ChannelClient,
+  HINT_MIN_MS,
+  PICK_SEEN,
   RETRY_MIN_MS,
   channelUrl,
   planFor,
@@ -12,6 +14,8 @@ import { demoMessages } from "../src/demo/scenario";
 import { FakeSocket, FakeTimers, demo } from "./helpers";
 
 const [live, availability] = demoMessages(demo());
+/** The board from a server older than pick hints. */
+const { takesHints: _hints, ...olderLive } = live as ChannelMessage & { takesHints?: boolean };
 
 class Rig {
   readonly timers = new FakeTimers();
@@ -130,6 +134,41 @@ describe("ChannelClient", () => {
     expect(rig.messages).toEqual([live, availability]);
     expect(rig.socket.sent).toHaveLength(1); // after the hello the client never speaks
     expect(rig.timers.waiting).toBe(0);
+  });
+
+  it("sends a pick hint only to a server that takes them, and no faster than it takes them", () => {
+    const rig = new Rig();
+    expect(rig.client.pickSeen()).toBe(false); // not connected
+    rig.client.start();
+    rig.socket.open();
+    expect(rig.client.pickSeen()).toBe(false); // the server hasn't spoken yet
+    rig.socket.say(olderLive); // says nothing about hints
+    expect(rig.client.pickSeen()).toBe(false);
+    rig.socket.say(live);
+    expect(rig.client.pickSeen()).toBe(true);
+    expect(rig.socket.sent.at(-1)).toBe(PICK_SEEN);
+    expect(JSON.parse(PICK_SEEN)).toEqual({ kind: "pickSeen" });
+    rig.timers.advance(HINT_MIN_MS - 1);
+    expect(rig.client.pickSeen()).toBe(false);
+    rig.timers.advance(1);
+    expect(rig.client.pickSeen()).toBe(true);
+    expect(rig.socket.sent.filter((text) => text === PICK_SEEN)).toHaveLength(2);
+    rig.timers.advance(HINT_MIN_MS);
+    rig.socket.failSend = true;
+    expect(rig.client.pickSeen()).toBe(false);
+  });
+
+  it("asks a new connection's server again whether it takes hints", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.socket.open();
+    rig.socket.say(live);
+    rig.socket.drop(1012, "restart");
+    while (rig.sockets.length < 2) rig.timers.advance(100);
+    rig.socket.open();
+    rig.socket.say(olderLive); // came back as an older server
+    rig.timers.advance(HINT_MIN_MS);
+    expect(rig.client.pickSeen()).toBe(false);
   });
 
   it("starting twice makes one connection", () => {

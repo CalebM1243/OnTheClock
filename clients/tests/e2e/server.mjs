@@ -1,7 +1,8 @@
 // A stand-in for the backend, for the browser tests: a few lines of Node on
 // 127.0.0.1 that answer /healthz, optionally serve a folder of static files (as the
 // backend will serve the dashboard), and speak just enough websocket to take a hello
-// and send back what the backend's channel really sent (the recorded messages).
+// and send back what the backend's channel really sent (the recorded messages), and
+// keep what a client says after its hello (pick hints).
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -27,20 +28,30 @@ function frame(text) {
     return Buffer.concat([head, data]);
 }
 
-/** The client's first frame as text (masked, and short, as a hello always is). */
-function firstFrameText(buffer) {
-    let length = buffer[1] & 127;
-    let at = 2;
-    if (length === 126) {
-        length = buffer.readUInt16BE(2);
-        at = 4;
-    } else if (length === 127) {
-        throw new Error("the hello was longer than expected");
+/** Client frames (masked, short, as a hello and a hint always are) from the front
+ * of `buffer`: their text and opcodes, and what is left over for the next read. */
+function clientFrames(buffer) {
+    const frames = [];
+    while (buffer.length >= 2) {
+        let length = buffer[1] & 127;
+        let at = 2;
+        if (length === 126) {
+            if (buffer.length < 4) break;
+            length = buffer.readUInt16BE(2);
+            at = 4;
+        } else if (length === 127) {
+            throw new Error("a client frame was longer than expected");
+        }
+        if (buffer.length < at + 4 + length) break;
+        const mask = buffer.subarray(at, at + 4);
+        const body = buffer.subarray(at + 4, at + 4 + length);
+        frames.push({
+            opcode: buffer[0] & 15,
+            text: Buffer.from(body.map((byte, i) => byte ^ mask[i % 4])).toString("utf8"),
+        });
+        buffer = buffer.subarray(at + 4 + length);
     }
-    const mask = buffer.subarray(at, at + 4);
-    const body = buffer.subarray(at + 4, at + 4 + length);
-    if (body.length !== length) throw new Error("the hello came in pieces");
-    return Buffer.from(body.map((byte, i) => byte ^ mask[i % 4])).toString("utf8");
+    return { frames, rest: buffer };
 }
 
 const TYPES = {
@@ -73,11 +84,13 @@ function filesIn(folder, prefix = "/") {
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
  * @param {{ staticDir?: string }} [options]
- * @returns the server (not yet listening) and the hellos it has been sent
+ * @returns the server (not yet listening), the hellos it has been sent, and what
+ *   clients said after their hello
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
     const hellos = [];
+    const said = [];
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const file = files.get(path === "/" ? "/index.html" : path);
@@ -99,11 +112,23 @@ export function standInServer(recorded, options = {}) {
             "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                 `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
         );
-        socket.once("data", (buffer) => {
-            hellos.push({ path: request.url, hello: JSON.parse(firstFrameText(buffer)) });
-            for (const message of recorded) socket.write(frame(JSON.stringify(message)));
-        });
         socket.on("error", () => undefined);
+        let pending = Buffer.alloc(0);
+        let greeted = false;
+        socket.on("data", (buffer) => {
+            const { frames, rest } = clientFrames(Buffer.concat([pending, buffer]));
+            pending = rest;
+            for (const { opcode, text } of frames) {
+                if (opcode !== 1) continue; // close, ping: nothing to keep
+                if (!greeted) {
+                    greeted = true;
+                    hellos.push({ path: request.url, hello: JSON.parse(text) });
+                    for (const message of recorded) socket.write(frame(JSON.stringify(message)));
+                } else {
+                    said.push(text);
+                }
+            }
+        });
     });
-    return { server, hellos };
+    return { server, hellos, said };
 }

@@ -1,0 +1,146 @@
+# Backtesting the pick advice
+
+The question: **does a team drafted by following our advice do better than one drafted
+by taking the best player available by ADP?** The backtest answers it on real drafts of
+past seasons, scored on what the players really did.
+
+Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (and
+`ontheclock backtest adp-check`, below).
+
+## How it works
+
+1. **Drafts.** Finished Sleeper drafts from the crawl corpus. Only drafts that can be
+   replayed faithfully are used: complete snake or linear drafts of real redraft
+   leagues (mocks only with `--include-mocks`), with no kept players, no traded picks
+   and no defensive-player slots, inside the weeks asked for. With `--models`, also
+   only boards the pick model was fitted on (league size, rounds). The report counts
+   every draft left out, by reason.
+2. **Seats.** A few board columns per draft (`--seats`, chosen at random with a fixed
+   seed, the same for every strategy).
+3. **Replay.** For each strategy the draft is replayed with the strategy making the
+   seat's picks. Every other team takes the player it really took; when the seat
+   already has him, the team takes the best player of the same position still on the
+   board by ADP (any position if none is left). The report counts these stand-ins.
+   The players the seat's real manager took leave the board at the pick he took them,
+   whether or not the strategy took them (see "Making it fair").
+4. **Score.** With weekly stats (`--weekly-stats`, the fair way), the seat's team
+   scores, every week from 1 to 17, the points of the best lineup it could field that
+   week, summed ("best ball"): a starter who is hurt or on bye scores nothing and his
+   backup plays, so depth counts. Lineups are found exactly (flex slots included), in
+   the draft's own reception scoring. Without weekly stats the same is done once on
+   season totals (cruder). The seat is **placed against the league's real other
+   teams**, as they really drafted, scored the same way.
+5. **Compare.** Strategies are compared seat by seat (same draft, same seat, same
+   opponents), with a 95% bootstrap interval on the mean difference, the share of
+   seats where one beat the other, and the mean change in league place. Results are
+   also split by scoring format and by draft slot (early, middle, late third).
+
+### Strategies
+
+| Name | What drafts the seat |
+| --- | --- |
+| `advice` | The first option of the live advice (`recommend.live.advise_draft`), with the availability predictions of the trained pick model (`--models`). This is the product. |
+| `advice-no-odds` | The same advice without predictions: options ranked by what they add to the team today. Shows what the predictions add. |
+| `adp` | Best available by ADP, with auto-draft guard rails: kicker and defense only in the last picks, at most one quarterback and tight end more than can start, the last picks go to open starting slots, league position limits kept. |
+| `actual` | The real manager's real picks (no replay changes). |
+
+## Making it fair
+
+Every rule below closes a way the comparison could flatter the advice (or any
+strategy against the real manager):
+
+| Risk | Rule |
+| --- | --- |
+| Projections that know how the season went | Only a payload dated preseason by `adp-check`, and only drafts held **after** its date, so the projections are never fresher than the ADP the other strategies see. 2025: drafts of 2025-W35 and W36. |
+| Research findings that know the season | Never used. |
+| A pick model fitted on the drafts it is tested on | With `--models`, `report.json`'s `split_plan` says which drafts its training held out; only those are replayed (others: "the pick model was trained on it"). The 2025 run uses a model trained on 2024 drafts only. |
+| ADP from the future | Stand-ins, the ADP drafter and the pick model's ADP use drafts of earlier weeks only. |
+| Season totals favour star-heavy rosters | Weekly best ball over weeks 1 to 17: byes and injuries hit, depth counts. |
+| A strategy passes on the real manager's reach and gets him later at a discount (the other teams follow their real picks, so nobody else would take him) | The real manager's players leave the board at their real pick. This errs slightly against the strategies. |
+| Opponents weakened by stand-ins make the seat's place look better | Places are counted against the real other teams, not the replay's. Points are the seat's own. |
+| A strawman baseline | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too. |
+| One crashed or stuck draft hiding in the totals | A failing draft is left out and counted; a stuck one stops the run with an error. |
+
+## Keeping the future out
+
+A backtest that knows how the season went proves nothing, so nothing a strategy sees
+may come from after the draft:
+
+* **ADP** (for stand-ins, the ADP drafter and the pick model) is built from corpus drafts
+  of **earlier weeks only** (`AdpBook.table_for`). A draft with no earlier ADP is left out.
+* **Projections** are one payload, made at one time. The run takes it on trust, so
+  pick `--weeks` that start after the payload was made and end before the season.
+  `adp-check` dates a payload (below).
+* **Research findings are never used.** The models that write them know how past
+  seasons went. The backtest measures the projections-plus-advice pipeline only.
+* **The pick model** may have been fitted on some of the replayed drafts. It predicts
+  managers' picks, not player outcomes, so it cannot leak how players scored; it can
+  make the odds a little better than they would have been live.
+
+### Dating a projections payload: `adp-check`
+
+Sleeper stamps a past season's projections with a date after that season ended, so the
+stamp says nothing. The `adp_ppr` the payload carries does: draft positions move all
+summer with news, so the corpus ADP of one week's drafts agrees with the payload best
+in the week its ADP was taken.
+
+```
+ontheclock backtest adp-check --corpus data/sleeper --season 2025 \
+    --projections 2025-projections.json
+```
+
+Result for the 2025 payload (December 2026): agreement climbs from 0.97 in July to
+**0.992 in 2025-W34** (18 to 24 August), then falls (0.98 in early September, 0.83
+to 0.87 in late September and October). So the payload is a late-August 2025 view,
+and drafts of weeks 34 to 36 can be replayed against it. The 2024 payload peaks in
+2024-W35 (0.994) and falls in-season the same way, though its summer is flatter.
+
+That dates the ADP, not the projected points. Give `adp-check` the season's stats
+(`--stats`) and it also tests the points: within each position, it compares how well
+the projected points and the payload's own ADP rank the season's actual results.
+Preseason points and preseason ADP know the same things and rank the season about
+equally well; points revised during the season know who got hurt or lost his job and
+rank it clearly better.
+
+| Season | QB | RB | WR | TE | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| 2025: projections / ADP | 0.17 / 0.05 | 0.64 / 0.62 | 0.33 / 0.37 | -0.07 / 0.04 | no sign of a leak |
+| 2024: projections / ADP | 0.60 / 0.33 | 0.70 / 0.61 | 0.56 / 0.36 | 0.51 / 0.53 | **likely leak** |
+
+The 2024 payload's points were revised in-season (its ADP still looks preseason). A
+2024 backtest confirms it: advice from those points finishes first in 69% of leagues
+and beats ADP in 98% of seats, which no preseason information could do. **Do not use
+the 2024 payload.** For 2025 the advice's edge is modest, as honest advice should be.
+
+## Running it
+
+From `backend/`, with the corpus, a trained model folder and the two Sleeper payloads
+(season projections and season stats, `/v1/projections/nfl/<season>` and
+`/v1/stats/nfl/<season>` with `season_type=regular`; never commit them):
+
+```
+ontheclock backtest run --corpus data/sleeper --season 2025 \
+    --projections 2025-projections.json --stats 2025-stats.json \
+    --weekly-stats weekly/ --weeks 2025-W35:2025-W36 \
+    --models data/models-trained-on-2024 --workers 4 --out report.json
+```
+
+About two seconds per seat per advice strategy with `--runs 300` on one core (the
+odds re-read the whole board at every pick, as the live draft does). `--max-drafts`
+and `--time-budget-min` bound a run; a draft that takes over 30 minutes ends the worker
+processes and stops the run with an error instead of hanging it. A model trained on
+earlier seasons only: `ontheclock predict train --corpus data/sleeper --test-season
+2025 --out data/models-trained-on-2024`.
+
+Weekly stats: `https://api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`,
+saved as `<folder>/<season>-w01.json` ... `-w17.json`.
+
+## What it does not measure
+
+* **Lineup decisions, matchups, waivers and trades.** Best ball assumes the best
+  lineup every week; real managers set lineups from projections, play head-to-head and
+  use the waiver wire. Drafting is all that is compared.
+* **The managers' reactions.** Other teams keep their plans; a real room would react
+  to the seat's picks a little.
+* **League scoring** beyond reception points and the TE premium (passing touchdowns at
+  4 points; the corpus does not keep the full table).

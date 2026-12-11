@@ -505,7 +505,13 @@ export function demoMessages(
   options: DemoOptions,
 ): [LiveMessage, AvailabilityMessage, AdviceMessage] {
   return [
-    { type: "live", feed: "following", feedError: null, snapshot: demoSnapshot(options) },
+    {
+      type: "live",
+      feed: "following",
+      feedError: null,
+      takesHints: true,
+      snapshot: demoSnapshot(options),
+    },
     { type: "availability", report: demoReport(options) },
     { type: "advice", ...demoAdvice(options) },
   ];

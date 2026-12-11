@@ -19,7 +19,9 @@ export type ToWorker =
   | { readonly kind: "retry" }
   | { readonly kind: "openSettings" }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
-  | { readonly kind: "ping" };
+  | { readonly kind: "ping" }
+  /** The page has just heard a pick: the server may read the picks now. */
+  | { readonly kind: "pickSeen" };
 
 export type ToPage =
   | { readonly kind: "status"; readonly status: ChannelStatus }
@@ -48,6 +50,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "openSettings" };
     case "ping":
       return { kind: "ping" };
+    case "pickSeen":
+      return { kind: "pickSeen" };
     default:
       return null;
   }

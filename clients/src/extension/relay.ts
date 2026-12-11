@@ -2,7 +2,7 @@
  * The background worker's logic, without `chrome`: for each draft page that
  * connects, one live channel to the server, passed on to that page.
  *
- * A page can only ask for four things (see `protocol.ts`); everything else it sends
+ * A page can only ask for five things (see `protocol.ts`); everything else it sends
  * is ignored. One page gets one channel; when the page goes, the channel is closed.
  */
 import { ChannelClient, type ChannelOptions } from "../core/channel";
@@ -20,6 +20,7 @@ export interface ClientLike {
   start(): void;
   retry(): void;
   stop(): void;
+  pickSeen(): boolean;
 }
 
 export interface RelayDeps {
@@ -81,6 +82,9 @@ export class DraftRelay {
     if (message === null) return;
     switch (message.kind) {
       case "ping":
+        return;
+      case "pickSeen":
+        served.client?.pickSeen();
         return;
       case "openSettings":
         this.deps.openSettings();

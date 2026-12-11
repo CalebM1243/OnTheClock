@@ -20,13 +20,17 @@ sends:
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
   predictions carry on without it.
 
-**The client speaks once.** Its first message, within a few seconds, is a hello:
+**The client says little.** Its first message, within a few seconds, is a hello:
 ``{"token": "...", "slot": 3, "top": 150, "advice": true, "adviceTop": 30}``. ``slot``
 is the team to predict for (leave it out for the board alone); ``advice`` asks for pick
 advice for that team as well. The token goes here and not in the URL or a header: a
 browser can't set headers on a websocket, and a URL ends up in logs. Because nothing is
 taken from cookies, another site's page can't open a channel on a user's behalf. After
-the hello the channel only sends; a client that says anything else is disconnected.
+the hello the one thing a client may send is ``{"kind": "pickSeen"}``: the draft page
+it sits in has just heard a pick, so the feed should read the picks now (see
+:meth:`DraftSession.look_now`). It carries no pick: the board still comes only from the
+platform. Hints past ``HINTS_PER_SECOND`` (bursts of ``HINT_BURST``) are ignored, and a
+client that keeps sending them anyway, or says anything else, is disconnected.
 
 **Everything is bounded.** Connections in total and per client address, the wait for the
 hello, the time one send may take (a client that stops reading is dropped, it does not
@@ -56,6 +60,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import math
 import time
@@ -101,6 +106,25 @@ TokenCheck = Callable[[str | None, str], Verdict]
 API (HTTP status, message). :meth:`Gate.check` is one."""
 
 
+PICK_SEEN = '{"kind":"pickSeen"}'
+"""The hint a client sends when its draft page has just heard a pick."""
+HINT_BURST = 4
+HINTS_PER_SECOND = 1.0
+MAX_IGNORED_HINTS = 300
+"""Hints past the pace above that a connection may send before it is disconnected."""
+
+
+def is_pick_seen(text: object) -> bool:
+    """True for the pick hint, spaced however JSON allows; nothing else."""
+    if not isinstance(text, str) or len(text) > 64:
+        return False
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(value, dict) and value == {"kind": "pickSeen"}
+
+
 class Hello(DomainModel):
     """The one message a client sends."""
 
@@ -117,6 +141,9 @@ class Hello(DomainModel):
 
 class LiveMessage(LiveDraft):
     type: Literal["live"] = "live"
+    takes_hints: bool = True
+    """This server takes pick hints (``{"kind": "pickSeen"}``) on the channel. A client
+    sends none to a server that doesn't say so: an older one closes on them."""
 
 
 class AvailabilityMessage(DomainModel):
@@ -497,7 +524,9 @@ class _Connection:
                     return
                 if listening in done:
                     if listening.result():
-                        await channels.close_socket(self.socket, SPOKE, "this channel only sends")
+                        await channels.close_socket(
+                            self.socket, SPOKE, "this channel only takes pick hints"
+                        )
                     return
                 if changed.done():
                     # Something changed: predictions and advice may have too. Watch
@@ -514,12 +543,28 @@ class _Connection:
             await stop_tasks(listening, closing, changed, self.asking, self.advising)
 
     async def _listen(self) -> bool:
-        """Wait for the client to leave. True if it spoke instead."""
-        try:
-            message = await self.socket.receive()
-        except Exception:
-            return False
-        return message.get("type") == "websocket.receive"
+        """Wait for the client to leave (False), passing its pick hints on to the
+        draft's feed. True if it said something else, or too many hints."""
+        now = self.channels.monotonic
+        tokens, at, ignored = float(HINT_BURST), now(), 0
+        while True:
+            try:
+                message = await self.socket.receive()
+            except Exception:
+                return False
+            if message.get("type") != "websocket.receive":
+                return False
+            if not is_pick_seen(message.get("text")):
+                return True
+            tokens = min(float(HINT_BURST), tokens + (now() - at) * HINTS_PER_SECOND)
+            at = now()
+            if tokens < 1:
+                ignored += 1
+                if ignored > MAX_IGNORED_HINTS:
+                    return True
+                continue
+            tokens -= 1
+            self.session.look_now()
 
     async def _show(self) -> bool:
         """Send what is new and start what is needed. False once the channel is closed."""

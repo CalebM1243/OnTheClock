@@ -129,10 +129,29 @@ and `events()`, an async stream of domain events.
 | Mapping | `sleeper/mapping.py` | Pure functions from raw payloads to `DraftContext` / `DraftPick`. |
 | Live source | `sleeper/source.py` | Polling loop that diffs picks and emits events. |
 
-Polling: picks every 3 s while drafting; the draft (status, order, traded picks) every
+Polling: picks every 2 s while drafting; the draft (status, order, traded picks) every
 30 s while drafting and every 15 s before the start or while paused; an immediate status
-check once the board is full. That is about 22 calls a minute per draft against Sleeper's
-limit of 1,000 a minute per IP. League, users and rosters load once per draft. Failures
+check once the board is full.
+
+Hints from the draft page (built; not yet tried against a real Sleeper draft):
+Sleeper's own page hears each pick over its socket the moment it is made. The extension
+listens to that socket in the page (`sleeper-tap.ts`, MAIN world, `document_start`,
+wrapping `WebSocket` like the ESPN tap; it never sends on a socket or opens one). When a
+message names the draft in the page's address and says "pick", it posts a bare hint to
+the content script, and the worker sends `{"kind": "pickSeen"}` on the live channel: a
+hint with no pick in it, sent only to a server whose `live` message says
+`takesHints: true`, at most once a second. Sleeper's socket messages are undocumented, so
+the match is loose on purpose; if it never matches, picks arrive at the 2 s poll as
+before. The feed then reads the picks at once
+(never two reads within 0.4 s), and again after 0.6 s and 1.2 s if the pick isn't on
+Sleeper's answer yet. Hints are capped at 20 reads a minute per draft (bursts of 3) and
+one a second per connection; past that they are ignored, and the regular polling goes
+on. Since the board still comes only from Sleeper's API, a hint can make it quicker but
+never wrong, and nothing from the page reaches the server.
+
+All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
+minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
+means 7 drafts followed at once. League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 
@@ -373,8 +392,10 @@ the protocol and the close codes. How it is built:
   seconds apart), and shutdown (connections are told and given 2 s). Connections are
   capped in total (`ONTHECLOCK_CHANNEL_CONNECTIONS`, 300) and per client address (20),
   and a connect counts against the per-client request limit.
-* **The channel only sends.** After the hello, any message from the client closes it,
-  so there is nothing to parse and nothing to flood.
+* **The channel takes only pick hints.** After the hello, the one message a client may
+  send is `{"kind": "pickSeen"}` (64 characters at most, checked exactly). Hints past one
+  a second (bursts of 4) are ignored, 300 ignored hints close the connection (1008), and
+  so does any other message.
 * A report that was worked out for a board that has since moved is not sent; the next
   one is. A bug in one connection closes that connection (4503) and is logged; it can't
   reach the others or the feed.
