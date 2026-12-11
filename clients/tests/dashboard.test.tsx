@@ -1,0 +1,256 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { ChannelOptions } from "../src/core/channel";
+import { demoMessages } from "../src/demo/scenario";
+import {
+  App,
+  OPTIONS_PER_ADVICE,
+  PLAYERS_PER_REPORT,
+  loadRemembered,
+  saveRemembered,
+  type ClientLike,
+  type TextStore,
+} from "../src/dashboard/app";
+import { demo } from "./helpers";
+
+afterEach(cleanup);
+
+const KEY = "ontheclock.dashboard.v1";
+const TOKEN = "dashboard-token-0123456789";
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  fail = false;
+
+  getItem(key: string): string | null {
+    if (this.fail) throw new Error("storage is off");
+    return this.data.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    if (this.fail) throw new Error("storage is full");
+    this.data.set(key, value);
+  }
+
+  get saved(): unknown {
+    return JSON.parse(this.data.get(KEY) ?? "null");
+  }
+}
+
+class Client implements ClientLike {
+  started = 0;
+  retried = 0;
+  stopped = 0;
+
+  constructor(readonly options: ChannelOptions) {}
+
+  start(): void {
+    this.started += 1;
+  }
+
+  retry(): void {
+    this.retried += 1;
+  }
+
+  stop(): void {
+    this.stopped += 1;
+  }
+
+  /** The server answers, as it would for the demo draft. */
+  feed(options = {}): void {
+    this.options.onStatus({ phase: "open" });
+    for (const message of demoMessages(demo(options))) this.options.onMessage(message);
+  }
+}
+
+function show(extra: { draftFromAddress?: string | null; store?: Store; refuse?: string } = {}) {
+  const store = extra.store ?? new Store();
+  const clients: Client[] = [];
+  const createClient = (options: ChannelOptions): ClientLike => {
+    if (extra.refuse !== undefined) throw new Error(extra.refuse);
+    const client = new Client(options);
+    clients.push(client);
+    return client;
+  };
+  const result = render(
+    <App
+      serverUrl="https://draft.example"
+      storage={store}
+      createClient={createClient}
+      {...(extra.draftFromAddress === undefined
+        ? {}
+        : { draftFromAddress: extra.draftFromAddress })}
+    />,
+  );
+  const last = (): Client => {
+    const client = clients.at(-1);
+    if (client === undefined) throw new Error("no client yet");
+    return client;
+  };
+  return { ...result, store, clients, last };
+}
+
+function fill(label: string, value: string): void {
+  fireEvent.input(screen.getByLabelText(label, { exact: false }), { target: { value } });
+}
+
+async function follow(draft: string, token = TOKEN): Promise<void> {
+  fill("Draft link or number", draft);
+  fill("Access token", token);
+  fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+  await screen.findByTestId("otc-panel");
+}
+
+describe("what the dashboard remembers", () => {
+  it("is nothing when nothing, or nonsense, was stored", () => {
+    const empty = { token: "", draftId: null, slots: {} };
+    const store = new Store();
+    expect(loadRemembered(store)).toEqual(empty);
+    for (const text of ["", "{", "null", "7", '"text"', "[]"]) {
+      store.data.set(KEY, text);
+      expect(loadRemembered(store), text).toEqual(empty);
+    }
+    store.fail = true;
+    expect(loadRemembered(store)).toEqual(empty);
+  });
+
+  it("keeps only what it could have written itself", () => {
+    const store = new Store();
+    store.data.set(
+      KEY,
+      JSON.stringify({
+        token: "t".repeat(513),
+        draftId: "https://example.com/draft/nfl/1",
+        slots: { 123: 4, 124: 0, 125: 65, 126: 2.5, 127: "3", "x/y": 3, 128: 64 },
+        extra: true,
+      }),
+    );
+    expect(loadRemembered(store)).toEqual({ token: "", draftId: null, slots: { 123: 4, 128: 64 } });
+    store.data.set(KEY, JSON.stringify({ token: 5, draftId: 123, slots: [1, 2] }));
+    expect(loadRemembered(store)).toEqual({ token: "", draftId: null, slots: {} });
+    store.data.set(KEY, JSON.stringify({ token: TOKEN, draftId: "123", slots: null }));
+    expect(loadRemembered(store)).toEqual({ token: TOKEN, draftId: "123", slots: {} });
+  });
+
+  it("remembers the teams of the latest fifty drafts, and survives a store that refuses", () => {
+    const store = new Store();
+    const slots = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`9${i + 100}`, 3]));
+    saveRemembered(store, { token: TOKEN, draftId: "9100", slots });
+    const back = loadRemembered(store);
+    expect(Object.keys(back.slots)).toHaveLength(50);
+    expect(back.slots["9100"]).toBeUndefined();
+    expect(back.slots["9159"]).toBe(3);
+    store.fail = true;
+    expect(() => saveRemembered(store, back)).not.toThrow();
+  });
+});
+
+describe("the dashboard", () => {
+  it("asks for a draft first, and says what is wrong with one that is not", () => {
+    const { clients } = show();
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect(screen.getByRole("alert").textContent).toContain("That is not a Sleeper draft.");
+    fill("Draft link or number", "https://example.com/draft/nfl/1");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fill("Draft link or number", "123");
+    fill("Access token", "t".repeat(513));
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect(screen.getByRole("alert").textContent).toContain("too long");
+    expect(clients).toHaveLength(0);
+  });
+
+  it("follows a pasted draft link: the board first, then the chosen team's advice", async () => {
+    const { store, clients, last } = show();
+    await follow(" https://sleeper.com/draft/nfl/123?ftue=1 ", `  ${TOKEN} `);
+    expect(clients).toHaveLength(1);
+    expect(last().started).toBe(1);
+    expect(last().options).toMatchObject({
+      baseUrl: "https://draft.example",
+      draftId: "123",
+      hello: { token: TOKEN },
+    });
+    expect(store.saved).toEqual({ token: TOKEN, draftId: "123", slots: {} });
+
+    last().feed({ slot: null });
+    fireEvent.click(await screen.findByText("Which team is yours?"));
+    const first = clients[0];
+    fireEvent.click(document.querySelectorAll(".otc-picker button")[6] as HTMLButtonElement);
+    await waitFor(() => expect(clients).toHaveLength(2));
+    expect(first?.stopped).toBe(1);
+    expect(last().options.hello).toEqual({
+      token: TOKEN,
+      slot: 7,
+      top: PLAYERS_PER_REPORT,
+      advice: true,
+      adviceTop: OPTIONS_PER_ADVICE,
+    });
+    expect(store.saved).toEqual({ token: TOKEN, draftId: "123", slots: { 123: 7 } });
+
+    // The old team's answers are gone until the new ones come.
+    expect(screen.queryByText("Best pick now")).toBeNull();
+    last().feed();
+    expect(await screen.findByText("You're on the clock")).toBeTruthy();
+    expect(screen.getByLabelText("Best pick now")).toBeTruthy();
+    // The token is nowhere on the page.
+    expect(document.body.textContent).not.toContain(TOKEN);
+    expect(document.querySelector(`[value="${TOKEN}"]`)).toBeNull();
+  });
+
+  it("passes on 'Try again', and goes back to the form from the settings button", async () => {
+    const { last, clients } = show();
+    await follow("123");
+    last().options.onStatus({ phase: "stopped", reason: "gaveUp", detail: "" });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(last().retried).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("button", { name: "Follow the draft" });
+    expect(last().stopped).toBe(1);
+    // The form comes back filled in.
+    expect(screen.getByLabelText<HTMLInputElement>("Draft link or number").value).toBe("123");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    await screen.findByTestId("otc-panel");
+    expect(clients).toHaveLength(2);
+  });
+
+  it("does not connect by itself for a remembered draft, only for one in the address", async () => {
+    const store = new Store();
+    saveRemembered(store, { token: TOKEN, draftId: "123", slots: { 123: 2, 456: 5 } });
+    const remembered = show({ store });
+    expect(screen.getByRole("button", { name: "Follow the draft" })).toBeTruthy();
+    expect(remembered.clients).toHaveLength(0);
+    cleanup();
+
+    const named = show({ store, draftFromAddress: "456" });
+    await screen.findByTestId("otc-panel");
+    expect(named.last().options).toMatchObject({
+      draftId: "456",
+      hello: { token: TOKEN, slot: 5, advice: true },
+    });
+    cleanup();
+
+    // Nonsense in the address is not followed.
+    const bad = show({ store, draftFromAddress: "../admin" });
+    expect(screen.getByRole("button", { name: "Follow the draft" })).toBeTruthy();
+    expect(bad.clients).toHaveLength(0);
+  });
+
+  it("stops the channel when the page goes", async () => {
+    const { last, unmount } = show();
+    await follow("123");
+    const client = last();
+    unmount();
+    await waitFor(() => expect(client.stopped).toBe(1));
+  });
+
+  it("says so when the connection cannot be set up at all", async () => {
+    show({ refuse: "The server address is not usable." });
+    fill("Draft link or number", "123");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect(
+      await screen.findByText("The server address is not usable.", { exact: false }),
+    ).toBeTruthy();
+  });
+});

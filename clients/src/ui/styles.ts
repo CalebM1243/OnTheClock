@@ -144,6 +144,17 @@ export const PANEL_CSS = `
 .otc-picker button:hover { border-color: var(--accent); }
 .otc-picker button span { color: var(--faint); font-weight: 500; width: 18px; flex-shrink: 0; }
 
+/* Fingers need bigger targets than a mouse does. */
+@media (pointer: coarse) {
+  .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
+  .otc-tab { height: 44px; font-size: 14px; }
+  .otc-btn, .otc-select { height: 44px; }
+  .otc-icon-btn { width: 44px; height: 44px; }
+  .otc-picker button { height: 48px; }
+  .otc-row { padding-top: 12px; padding-bottom: 12px; }
+  .otc-foot { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+}
+
 .otc-pill { all: initial; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: #14181f; color: #eef1f5; border: 1px solid #2a323d; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }
 .otc-pill svg { color: #ffb224; }
 .otc-pill[data-mode="mine"] { background: #2a2110; border-color: #ffb224; color: #ffb224; }

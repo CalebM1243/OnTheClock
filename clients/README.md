@@ -1,7 +1,7 @@
 # OnTheClock clients
 
 The browser extension that puts the OnTheClock panel on a Sleeper draft page, and the
-start of the web dashboard. TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
+dashboard: the same panel as a web page, for a phone. TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
 See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) ("Clients") for how it fits with
 the backend.
 
@@ -25,16 +25,16 @@ npm ci
 
 ## Everyday commands
 
-| Task                                    | Command                                                                                      |
-| --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| The panel in a browser, on made-up data | `npm run dev`, then open http://127.0.0.1:5173                                               |
-| Tests                                   | `npm test`                                                                                   |
-| Tests with coverage (what CI runs)      | `npm run test:coverage`                                                                      |
-| Type-check                              | `npm run typecheck`                                                                          |
-| Lint                                    | `npm run lint`                                                                               |
-| Format                                  | `npm run format`                                                                             |
-| Build the extension and the demo page   | `npm run build`                                                                              |
-| The built extension in a real Chromium  | `npm run build:extension && npm run test:e2e` (once: `npx playwright-core install chromium`) |
+| Task                                                 | Command                                                                            |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The panel in a browser, on made-up data              | `npm run dev`, then open http://127.0.0.1:5173                                     |
+| Tests                                                | `npm test`                                                                         |
+| Tests with coverage (what CI runs)                   | `npm run test:coverage`                                                            |
+| Type-check                                           | `npm run typecheck`                                                                |
+| Lint                                                 | `npm run lint`                                                                     |
+| Format                                               | `npm run format`                                                                   |
+| Build the extension, dashboard and demo              | `npm run build`                                                                    |
+| The built extension and dashboard in a real Chromium | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`) |
 
 The demo page needs no server: it feeds the real panel a made-up 12-team draft. Its
 links switch between the panel's states (on the clock, waiting, choosing a team,
@@ -75,9 +75,11 @@ src/extension/       Manifest V3 extension
   content.ts         content script on sleeper.com
   overlay.tsx        ...its logic: finds the draft in the address, mounts the panel in a shadow root
   options.*          the settings page
+src/dashboard/       the dashboard page: a form (draft link, token), then the panel, full screen
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
-tests/e2e/           the built extension in Chromium, with a stand-in page and server
+tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
+                     in Chromium against a stand-in server
 ```
 
 Things that are deliberate:
@@ -122,10 +124,25 @@ if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shap
 up as a type error here instead of as a broken panel during a draft. It also records
 the channel afresh and runs the contract tests on that recording.
 
+## The dashboard
+
+`npm run build:dashboard` writes `dist/dashboard`: an `index.html` and one script, with
+relative paths, for the backend to serve from its own origin (it does not yet; see
+"Not built yet"). The page talks only to the origin it was loaded from, so there is
+nothing to configure in it and no cross-origin request.
+
+- It opens on a form: the draft's link (or number) and the server's access token.
+  `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
+- The token, the last draft and the team chosen per draft are kept in that browser's
+  local storage, for that origin only. Unlike the extension there is no worker to
+  hold the token away from the page, so the page that shows the panel holds it; the
+  page loads no script from anywhere else and renders everything it receives as text.
+- On touch screens the panel's tabs, buttons and rows are larger (44 px and up).
+
 ## Not built yet
 
-- The dashboard as a page of its own (the panel and all its logic are shared; the demo
-  page is its starting point). The backend will serve it from its own origin.
+- Serving the dashboard: the backend has to serve `dist/dashboard` (and should send a
+  strict Content-Security-Policy with it).
 - ESPN.
 - Finding the person's team by itself (today: a picker, remembered per draft).
 - Research evidence per player, every opponent's likely picks, and NFL teams on

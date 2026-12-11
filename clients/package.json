@@ -9,8 +9,9 @@
   },
   "scripts": {
     "dev": "vite --config vite.demo.config.ts",
-    "build": "npm run build:extension && npm run build:demo",
+    "build": "npm run build:extension && npm run build:dashboard && npm run build:demo",
     "build:extension": "node scripts/build-extension.mjs",
+    "build:dashboard": "vite build --config vite.dashboard.config.ts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -19,7 +20,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs && prettier --write src/core/api.gen.ts",
-    "test:e2e": "node tests/e2e/extension.e2e.mjs"
+    "test:e2e": "node tests/e2e/extension.e2e.mjs && node tests/e2e/dashboard.e2e.mjs"
   },
   "dependencies": {
     "preact": "^11.3.0"

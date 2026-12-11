@@ -21,8 +21,9 @@ crawler that collects finished public drafts for training; and the pick-predicti
 models with their training and evaluation pipeline, a live availability report for a
 running Sleeper draft, and starting points for each manager from the league's past
 drafts and from their drafts in other Sleeper leagues (with an opt-out and an exclusion
-list), pick advice, and the in-page panel for Sleeper drafts as a browser extension.
-Next: the web dashboard, research in the panel, then ESPN.
+list), pick advice, and the panel for Sleeper drafts: in the page as a browser extension, and
+as a web page for a phone (not served by the backend yet).
+Next: serving the dashboard, research in the panel, then ESPN.
 
 ## Repository
 
