@@ -8,6 +8,7 @@ draft re-checked every 30 s while drafting and every 15 s otherwise.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from collections.abc import Callable
 from typing import Any
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.base import DraftSource
-from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError, WatchTimeoutError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.events import (
@@ -63,11 +64,13 @@ class Driver:
         if self.now > 3600:  # pragma: no cover - guard against a hung test
             raise AssertionError("polling loop did not finish")
 
-    def source(self, client: SleeperClient, draft_id: str = DRAFT_ID) -> SleeperDraftSource:
+    def source(
+        self, client: SleeperClient, draft_id: str = DRAFT_ID, **config: Any
+    ) -> SleeperDraftSource:
         return SleeperDraftSource(
             client,
             draft_id,
-            config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15),
+            config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15, **config),
             clock=lambda: FIXED_NOW,
             monotonic=self.monotonic,
             sleep=self.sleep,
@@ -340,3 +343,114 @@ async def test_for_league_without_drafts(
 def test_implements_draft_source_protocol(sleeper_client: SleeperClient) -> None:
     source: DraftSource = SleeperDraftSource(sleeper_client, DRAFT_ID)  # checked by mypy
     assert source is not None
+
+
+# ------------------------------------------------------------- termination
+
+
+async def test_gives_up_after_repeated_failures(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    driver.at(3, lambda f: f.failures.extend([503] * 10_000))  # Sleeper never comes back
+    events: list[DraftEvent] = []
+
+    async def consume() -> None:
+        source = driver.source(sleeper_client, give_up_after_failures=8, max_backoff_seconds=20)
+        async for event in source.events():
+            events.append(event)
+
+    with pytest.raises(PlatformUnavailableError, match=r"gave up .* after 8 failed polls"):
+        await consume()
+    assert sum(isinstance(e, SourceDegraded) for e in events) == 1
+    backoffs = driver.sleeps[1:]
+    assert backoffs == [3, 6, 12, 20, 20, 20, 20]  # doubles, then capped
+    assert max(driver.sleeps) <= 20
+
+
+async def test_stops_after_max_watch_time(driver: Driver, sleeper_client: SleeperClient) -> None:
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
+    with pytest.raises(WatchTimeoutError, match="after 300s"):
+        await collect(driver.source(sleeper_client, max_watch_seconds=300))
+    assert driver.now == 300  # stopped on the first check past the deadline
+
+
+async def test_consumer_can_stop_early(driver: Driver, sleeper_client: SleeperClient) -> None:
+    events = driver.source(sleeper_client).events()
+    async for event in events:
+        if isinstance(event, PickMade):
+            break
+    await events.aclose()  # type: ignore[attr-defined]
+    calls = len(driver.fake.calls)
+    assert driver.sleeps == []  # never started waiting for the next poll
+    assert len(driver.fake.calls) == calls
+
+
+async def test_cancellation_stops_a_real_polling_loop(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)  # drafting forever
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=0.01, draft_seconds=0.05, idle_seconds=0.01),
+    )
+    seen: list[DraftEvent] = []
+
+    async def consume() -> None:
+        async for event in source.events():
+            seen.append(event)
+
+    task = asyncio.create_task(consume())
+    await asyncio.sleep(0.2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, timeout=2)
+    assert task.cancelled()
+    calls_after_cancel = len(fake_sleeper.calls)
+    await asyncio.sleep(0.05)
+    assert len(fake_sleeper.calls) == calls_after_cancel  # nothing still polling
+    assert picks_made(seen) == list(range(1, 31))
+
+
+async def test_real_time_draft_runs_to_completion(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """End to end with real asyncio.sleep: the draft finishes and the stream ends."""
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = all_picks[:5]
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=0.01, draft_seconds=0.03, idle_seconds=0.01),
+    )
+
+    async def advance() -> None:
+        for n in range(6, 31):
+            await asyncio.sleep(0.005)
+            fake_sleeper.responses[PICKS] = all_picks[:n]
+        fake_sleeper.responses[DRAFT] = fake_sleeper.responses[DRAFT] | {"status": "complete"}
+
+    async with asyncio.timeout(5):
+        drafter = asyncio.create_task(advance())
+        events = await collect(source)
+        await drafter
+    assert picks_made(events) == list(range(1, 31))
+    assert isinstance(events[-1], PickMade | StatusChanged)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"picks_seconds": 0},
+        {"idle_seconds": -1},
+        {"max_backoff_seconds": 0},
+        {"max_watch_seconds": 0},
+        {"degrade_after_failures": 0},
+        {"degrade_after_failures": 5, "give_up_after_failures": 4},
+    ],
+)
+def test_polling_config_rejects_values_that_could_spin_or_never_stop(
+    overrides: dict[str, float],
+) -> None:
+    with pytest.raises(ValueError, match=r"must be|need"):
+        PollingConfig(**overrides)  # type: ignore[arg-type]

@@ -17,3 +17,7 @@ class PlatformUnavailableError(AdapterError):
 
 class UnexpectedPayloadError(AdapterError):
     """The platform returned data we could not parse. Usually means its API changed."""
+
+
+class WatchTimeoutError(AdapterError):
+    """A live draft was watched for longer than the configured maximum without finishing."""

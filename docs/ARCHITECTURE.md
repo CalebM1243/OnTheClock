@@ -126,8 +126,13 @@ Polling: picks every 3 s while drafting; the draft (status, order, traded picks)
 30 s while drafting and every 15 s before the start or while paused; an immediate status
 check once the board is full. That is about 22 calls a minute per draft against Sleeper's
 limit of 1,000 a minute per IP. League, users and rosters load once per draft. Failures
-back off exponentially; two failed polls in a row emit `SourceDegraded` so the UI can
+back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
+
+The loop always terminates: when the draft completes, when the consumer stops or
+cancels, after 30 failed polls in a row (raises), or after a 24-hour watch cap
+(raises). Every request has a 10 s timeout and at most 3 attempts. Tests prove each exit
+path, pytest-timeout fails any test that runs over 30 s, and CI jobs have time limits.
 
 **ESPN (Next, after Sleeper).** ESPN publishes picks only after the draft ends, so the
 extension captures them in the draft room: a script in the page wraps the draft

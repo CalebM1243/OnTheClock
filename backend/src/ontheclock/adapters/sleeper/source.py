@@ -9,6 +9,12 @@ Sleeper has no public push feed for drafts, so this polls:
   changes, the draft order being set, and pick trades.
 
 That is roughly 22 calls a minute per live draft, far below Sleeper's 1,000/min/IP limit.
+
+The loop always ends. It stops when the draft completes, when the consumer stops
+iterating or the task is cancelled, after ``give_up_after_failures`` failed polls in a
+row (raises :class:`PlatformUnavailableError`), or after ``max_watch_seconds`` (raises
+:class:`WatchTimeoutError`). Every HTTP request has a timeout and a bounded number of
+retries, and backoff between failed polls is capped.
 """
 
 from __future__ import annotations
@@ -20,7 +26,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    WatchTimeoutError,
+)
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.mapping import build_context, map_pick
 from ontheclock.adapters.sleeper.schemas import (
@@ -56,7 +66,20 @@ class PollingConfig:
     idle_seconds: float = 15.0
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
+    give_up_after_failures: int = 30
+    """Consecutive failed polls before giving up (about 25 minutes at the backoff cap)."""
     max_backoff_seconds: float = 60.0
+    max_watch_seconds: float = 24 * 3600
+    """Hard cap on how long one ``events()`` stream may run, pre-draft wait included."""
+
+    def __post_init__(self) -> None:
+        for name in ("picks_seconds", "draft_seconds", "idle_seconds", "max_backoff_seconds"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be > 0")
+        if self.max_watch_seconds <= 0:
+            raise ValueError("max_watch_seconds must be > 0")
+        if not 1 <= self.degrade_after_failures <= self.give_up_after_failures:
+            raise ValueError("need 1 <= degrade_after_failures <= give_up_after_failures")
 
 
 @dataclass(slots=True)
@@ -149,8 +172,12 @@ class SleeperDraftSource:
         The first event is always :class:`ContextLoaded`, followed by a :class:`PickMade`
         for every pick already made (so a client that joins mid-draft catches up).
         Failing to load the draft at all raises; failures after that are retried
-        with backoff and reported as :class:`SourceDegraded` / :class:`SourceRecovered`.
+        with backoff and reported as :class:`SourceDegraded` / :class:`SourceRecovered`,
+        until ``give_up_after_failures`` in a row, which raises
+        :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
+        :class:`WatchTimeoutError`.
         """
+        deadline = self._monotonic() + self._config.max_watch_seconds
         context = await self.load_context()
         self._context = context
         self._seen.clear()
@@ -159,6 +186,11 @@ class SleeperDraftSource:
 
         failures = 0
         while True:
+            if self._monotonic() >= deadline:
+                raise WatchTimeoutError(
+                    f"stopped watching draft {self._draft_id} after "
+                    f"{self._config.max_watch_seconds:.0f}s without it completing"
+                )
             try:
                 done = await self._tick()
             except PlatformUnavailableError as exc:
@@ -166,6 +198,10 @@ class SleeperDraftSource:
                     yield event
                 failures += 1
                 log.warning("Sleeper poll failed (%d in a row): %s", failures, exc)
+                if failures >= self._config.give_up_after_failures:
+                    raise PlatformUnavailableError(
+                        f"gave up on draft {self._draft_id} after {failures} failed polls: {exc}"
+                    ) from exc
                 if failures == self._config.degrade_after_failures:
                     yield SourceDegraded(consecutive_failures=failures, message=str(exc))
                 await self._sleep(self._backoff(failures))
