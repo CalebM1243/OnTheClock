@@ -1,0 +1,157 @@
+"""What counts as an absurd roster, and how often a merely odd one may happen.
+
+Nothing here is a rule the advice follows: the advice has no position rules or count
+caps, and its rosters come from one value calculation. These are the checks a person
+would make looking at the team the advice drafted, run over many drafts so that a
+change to the value calculation that makes silly rosters shows up in CI instead of in
+a live draft.
+
+Two kinds of finding:
+
+* **absurd**: should essentially never happen (Caleb's bar for three kickers or three
+  defenses: "like 1 in a million"). One in any simulated draft fails the check. A
+  third kicker, a fourth quarterback in a one-QB league, a starting slot left empty,
+  a kicker in the first third of the draft.
+* **odd**: can be right now and then (a second defense when the value says so), but
+  not often. Each kind fails the check when its share of advised teams in a league
+  is over its limit (:class:`Limits`).
+
+A very deep bench (:attr:`Limits.deep_bench`) turns the absurd pile-ups into odd ones:
+with twenty bench spots a third kicker can be the best use of the last pick.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass, field
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.engine.lineup import fill_lineup
+from ontheclock.sanity.leagues import League
+from ontheclock.sanity.simulate import SeatResult
+
+SPARE = (Position.K, Position.DEF)
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The most of each odd roster a league's advised teams may show (a share)."""
+
+    second_spare: float = 0.10
+    """A kicker or defense more than the lineup starts (each counted on its own)."""
+    early_spare: float = 0.05
+    """A kicker or defense taken in the first half of the draft."""
+    extra_qb: float = 0.10
+    """Two quarterbacks more than can start (counting a superflex as one)."""
+    extra_te: float = 0.10
+    """Two tight ends more than start."""
+    thin_bench: float = 0.10
+    """A bench of three or more with no running back or receiver on it."""
+    deep_bench: int = 12
+    """From this many bench spots on, the pile-ups are odd rather than absurd."""
+
+    def limit(self, kind: str) -> float:
+        return {
+            "second K": self.second_spare,
+            "second DEF": self.second_spare,
+            "early K": self.early_spare,
+            "early DEF": self.early_spare,
+            "QB +2": self.extra_qb,
+            "TE +2": self.extra_te,
+            "bench without RB/WR": self.thin_bench,
+            "deep-bench pile-up": 0.5,
+        }[kind]
+
+
+ODD_KINDS = (
+    "second K",
+    "second DEF",
+    "early K",
+    "early DEF",
+    "QB +2",
+    "TE +2",
+    "bench without RB/WR",
+    "deep-bench pile-up",
+)
+
+
+@dataclass
+class Verdict:
+    counts: Counter[Position]
+    absurd: list[str] = field(default_factory=list)
+    odd: list[str] = field(default_factory=list)
+    first_spare_round: dict[Position, int] = field(default_factory=dict)
+
+
+def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Verdict:
+    """The findings on one advised team at the end of its draft."""
+    limits = limits or Limits()
+    roster = league.roster
+    slots = roster.slots
+    positions = [player.position for _, player in seat.picks]
+    counts: Counter[Position] = Counter(p for p in positions if p is not None)
+    verdict = Verdict(counts=counts)
+    if seat.error:
+        verdict.absurd.append(f"the advice failed: {seat.error}")
+    if seat.fell_back:
+        verdict.absurd.append(f"the advice gave no option at {seat.fell_back} pick(s)")
+    deep = slots.get(RosterSlot.BENCH, 0) >= limits.deep_bench
+
+    fill = fill_lineup(roster, positions)
+    if fill.open_starters:
+        verdict.absurd.append(f"{fill.open_starters} starting slot(s) left empty")
+
+    rounds = league.rounds
+    drafted = [(round_no, player) for round_no, player in seat.picks]
+    for position in SPARE:
+        own = slots.get(RosterSlot(position.value), 0)
+        have = counts[position]
+        if own == 0 and have:
+            verdict.absurd.append(f"{have} {position.value} in a league that starts none")
+        elif have >= own + 2:
+            text = f"{have} {position.value} ({own} starts)"
+            (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
+        elif have == own + 1 and own:
+            verdict.odd.append(f"second {position.value}")
+        rounds_taken = sorted(r for r, p in drafted if p.position is position)
+        if rounds_taken:
+            first = rounds_taken[0]
+            verdict.first_spare_round[position] = first
+            if first <= math.ceil(rounds / 3):
+                verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
+            elif first <= rounds // 2:
+                verdict.odd.append(f"early {position.value}")
+
+    qb_cap = slots.get(RosterSlot.QB, 0) + slots.get(RosterSlot.SUPER_FLEX, 0)
+    if counts[Position.QB] >= qb_cap + 3:
+        text = f"{counts[Position.QB]} QB ({qb_cap} can start)"
+        (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
+    elif counts[Position.QB] == qb_cap + 2:
+        verdict.odd.append("QB +2")
+    te_cap = slots.get(RosterSlot.TE, 0)
+    if counts[Position.TE] >= te_cap + 3:
+        text = f"{counts[Position.TE]} TE ({te_cap} start)"
+        (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
+    elif counts[Position.TE] == te_cap + 2:
+        verdict.odd.append("TE +2")
+
+    bench = _bench(league, positions)
+    if len(bench) >= 3 and not any(p in (Position.RB, Position.WR) for p in bench):
+        verdict.odd.append("bench without RB/WR")
+    # One count per kind and team.
+    verdict.odd = sorted(set(verdict.odd))
+    return verdict
+
+
+def _bench(league: League, positions: list[Position | None]) -> list[Position | None]:
+    """The players that start nowhere, taking players into the lineup in pick order
+    (the earlier pick usually the better player)."""
+    bench: list[Position | None] = []
+    held: list[Position | None] = []
+    for position in positions:
+        before = fill_lineup(league.roster, held).open_starters
+        held.append(position)
+        if fill_lineup(league.roster, held).open_starters == before:
+            bench.append(position)
+    return bench

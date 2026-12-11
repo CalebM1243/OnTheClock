@@ -54,6 +54,33 @@ jobs:
         # On every core; a test file stays on one worker (what its tests share is built once).
         run: uv run pytest -n auto --dist loadfile --cov --cov-report=term --cov-fail-under=90
 
+  sanity:
+    # Whole simulated drafts with the pick advice across league settings; fails on
+    # silly rosters (docs/SANITY.md). Seeded, so a run is the same every time.
+    name: draft advice sanity check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install
+        run: uv sync --locked
+      - name: Simulated drafts (quick grid, made-up board)
+        timeout-minutes: 10
+        run: >-
+          uv run ontheclock sanity run --synthetic --grid quick --drafts 8 --workers 4
+          --draft-timeout-s 120 --out sanity-report.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanity-report
+          path: backend/sanity-report.json
+          if-no-files-found: ignore
+
   docker:
     name: docker build and smoke test
     runs-on: ubuntu-latest
