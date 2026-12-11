@@ -364,6 +364,17 @@ player.
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
   probability over styles that updates by Bayes' rule after each of their picks, which is
   how the model adapts to a manager during a draft.
+* *How the weights are fitted* (`training.py`). The loss of a softmax model is convex,
+  so the weights are found by Newton's method: the exact gradient and Hessian from one
+  pass over the training picks, a step, and a check that the loss went down (the step
+  is halved until it has). A single model needs under ten passes; each EM round takes
+  one step for all styles at once. A pass never builds a players-by-features matrix:
+  a player's features are his own value numbers, the rank features of his place in the
+  list and his position's features, so every product comes from sums per pick and
+  position. The passes run in float32 over cache-sized blocks; tests compare them with
+  the same sums done the slow, obvious way in float64, and the fitted weights with a
+  general-purpose optimizer's. (The first version used L-BFGS, which ran out of steps
+  before it finished and took most of a 155-minute training run.)
 
 **Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the
 user's next turn, thousands of runs at once as NumPy arrays (`state.py`). Each opponent's

@@ -15,6 +15,7 @@ from ontheclock.prediction.features import (
     VALUE_CLIP,
     Weights,
     alt_features,
+    alt_features_by_feature,
     alt_raw,
     alt_utility,
     group_feature_index,
@@ -227,3 +228,17 @@ def test_logsumexp_handles_empty_rows() -> None:
     assert out[1] == -np.inf
     assert logsumexp(a, axis=1, keepdims=True).shape == (2, 1)
     assert logsumexp(np.array([1000.0, 1000.0])) == pytest.approx(1000 + np.log(2))
+
+
+def test_the_training_layout_of_the_alt_features_is_the_same_numbers() -> None:
+    rng = np.random.default_rng(5)
+    value = rng.normal(scale=1.5, size=(7, 11)).astype(np.float32)
+    rounds = rng.normal(scale=3.0, size=(7, 11)).astype(np.float32)
+    spread = rng.normal(size=(7, 11)).astype(np.float32)
+    by_cell = alt_features(value, rounds, spread)  # (7, 11, FA)
+    by_feature = alt_features_by_feature(value, rounds, spread)  # (FA, 77)
+    assert by_feature.shape == (FA, 77)
+    assert by_feature.dtype == np.float32
+    assert np.array_equal(by_feature.T, by_cell.reshape(77, FA))
+    assert (by_cell[:, :, 1:6] > 0).any()  # some hinges are open,
+    assert (by_cell[:, :, 1:6] == 0).any()  # and some are shut

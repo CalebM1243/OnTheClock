@@ -157,6 +157,26 @@ def alt_features[F: np.floating](
     return np.stack(cols, axis=-1)
 
 
+def alt_features_by_feature(
+    value: NDArray[np.float32], rounds: NDArray[np.float32], rel_spread: NDArray[np.float32]
+) -> NDArray[np.float32]:
+    """The same numbers as :func:`alt_features`, laid out (FA, cells): one row per
+    feature, each written in one sweep. Training builds these for every pass over the
+    data, and this layout is several times cheaper to fill. Keep the two in step (a
+    test compares them)."""
+    v, r = value.reshape(-1), rounds.reshape(-1)
+    out = np.empty((FA, v.shape[0]), dtype=np.float32)
+    out[0] = v
+    for row, knot in enumerate(VALUE_KNOTS, start=1):
+        np.subtract(v, np.float32(knot), out=out[row])
+        np.maximum(out[row], 0.0, out=out[row])
+    first = 1 + len(VALUE_KNOTS)
+    out[first] = r
+    np.maximum(r, 0.0, out=out[first + 1])
+    out[first + 2] = rel_spread.reshape(-1)
+    return out
+
+
 def alt_utility(raw: AltRaw, w: Array) -> Array:
     """``alt_features(raw) @ w`` for one weight vector: (players,)."""
     return np.asarray(alt_features(raw.value, raw.rounds, raw.rel_spread) @ w)
