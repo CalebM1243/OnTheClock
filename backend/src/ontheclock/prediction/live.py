@@ -110,7 +110,8 @@ class UpcomingPickOutlook(DomainModel):
     pick_no: int = Field(ge=1)
     manager_id: str
     team_slot: int = Field(ge=1)
-    """The draft slot (board column) of the team making the pick."""
+    """The draft slot of the team making the pick: its own column on the board. For a
+    traded pick that is the new owner's slot, not the column the pick sits in."""
     likely: tuple[LikelyPick, ...] = Field(default=(), max_length=UPCOMING_LIKELY)
     """Likeliest first: the share of simulated drafts in which this pick took him,
     so each counts what the picks before it may already have taken."""

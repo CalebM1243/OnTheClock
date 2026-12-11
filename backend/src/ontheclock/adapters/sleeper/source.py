@@ -24,7 +24,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -130,11 +130,8 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
-        self._last_picked: datetime | None = None
-        """The draft's ``last_picked`` at the latest read of the draft."""
-        self._draft_read_since_poll = False
-        self._last_poll_at: datetime | None = None
-        """When the picks were last read in full."""
+        self._polled = False
+        """True once this stream has read the picks in full."""
 
     @property
     def draft_id(self) -> str:
@@ -166,26 +163,28 @@ class SleeperDraftSource:
 
     async def load_context(self) -> DraftContext:
         draft = await self._client.get_draft(self._draft_id)
-        context = await self._context_for(draft)
-        self._note_draft(draft)
-        return context
+        return await self._context_for(draft)
 
-    def _note_draft(self, draft: SleeperDraft) -> None:
-        self._last_picked = _from_epoch_ms(draft.last_picked)
-        self._draft_read_since_poll = True
+    async def _time_of_latest(self, observed_at: datetime) -> datetime | None:
+        """When the latest pick of a picks read was made: the draft's ``last_picked``,
+        read *after* the picks. That read is about the latest pick Sleeper has; it is
+        the one the picks read saw unless another was made in between, and such a pick
+        has a time after ``observed_at`` (when the picks were read), so a time after
+        it is not taken. ``None`` when Sleeper gives none or the read fails: the pick
+        then only says when it was seen.
 
-    def _picked_at(self, observed_at: datetime) -> datetime | None:
-        """When the pick that is the latest one in this poll was made, from the draft
-        read just before, if that read can be about this pick: the draft was read since
-        the previous poll of the picks, and its time is not before that poll (a pick
-        that poll did not see was made after it). Never later than ``observed_at``:
-        the two clocks differ a little."""
-        if not self._draft_read_since_poll or self._last_picked is None:
+        What this can't catch: a draft answer older than the picks answer (a cache in
+        front of Sleeper), which would give an earlier pick's time. Sleeper's docs
+        show no such cache; a real draft should confirm it."""
+        try:
+            draft = await self._client.get_draft(self._draft_id)
+        except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
+            log.info("draft %s: no time for the latest pick (%s)", self._draft_id, exc)
             return None
-        previous = self._last_poll_at
-        if previous is not None and self._last_picked < previous - CLOCK_SKEW:
-            return None  # the draft was read before this pick was made
-        return min(self._last_picked, observed_at)
+        made = _from_epoch_ms(draft.last_picked)
+        if made is None or made > observed_at:
+            return None
+        return made
 
     async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
         """Every pick made so far. A pick that doesn't fit ``context`` (e.g. it is past
@@ -261,7 +260,7 @@ class SleeperDraftSource:
         self._unmapped.clear()
         self._stuck.clear()
         self._empty_polls = 0
-        self._last_poll_at = None
+        self._polled = False
         self._synced.clear()
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
@@ -338,7 +337,6 @@ class SleeperDraftSource:
         old = self._live_context
         draft = await self._client.get_draft(self._draft_id)
         new = await self._context_for(draft)
-        self._note_draft(draft)
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         self._context = new
         if new.model_copy(update={"status": old.status}) != old:
@@ -378,7 +376,11 @@ class SleeperDraftSource:
         self._unmapped &= current.keys()
         self._stuck &= current.keys()
         newly_held: list[str] = []
-        latest = max(current, default=None)
+        # Only the picks already on the board when the stream starts (someone opening
+        # the panel mid-draft) need the platform's time: a pick seen live is seen
+        # within one poll of being made.
+        latest = max(current, default=None) if not self._polled else None
+        stamp: int | None = None
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
             try:
@@ -400,16 +402,20 @@ class SleeperDraftSource:
                     )
                 continue
             if pick_no == latest:
-                picked_at = self._picked_at(observed_at)
-                if picked_at is not None:
-                    pick = pick.model_copy(update={"picked_at": picked_at})
+                stamp = len(self._pending)
             self._unmapped.discard(pick_no)
             self._stuck.discard(pick_no)
             self._seen[pick_no] = sleeper_pick.player_id
             self._pending.append(PickMade(pick=pick))
 
-        self._draft_read_since_poll = False
-        self._last_poll_at = observed_at
+        self._polled = True
+        if stamp is not None:
+            made = await self._time_of_latest(observed_at)
+            event = self._pending[stamp]
+            if made is not None and isinstance(event, PickMade):
+                self._pending[stamp] = PickMade(
+                    pick=event.pick.model_copy(update={"picked_at": made})
+                )
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
             # tick. If the same pick still doesn't fit afterwards it is reported once as
@@ -431,9 +437,6 @@ def _pick_no(pick: SleeperPick) -> int:
 
 
 EMPTY_POLLS_TO_BELIEVE = 2
-CLOCK_SKEW = timedelta(seconds=10)
-"""How far Sleeper's clock and ours may differ, and how late a pick may show up in its
-list after it was made."""
 LATEST_EPOCH_MS = 4_102_444_800_000
 """2100-01-01: a ``last_picked`` past it is not a time."""
 

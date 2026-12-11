@@ -69,9 +69,12 @@ adapters imports platform code.
   `round_pick`, `draft_slot`, the owning `Manager`, a `PlayerRef` (platform id, our
   cross-platform `player_key`, name, normalized position and NFL team), keeper flag,
   auction price, who clicked, `observed_at` (when our adapter first saw it) and
-  `picked_at` (when the platform says it was made: Sleeper times only its latest pick,
-  through the draft's `last_picked`, so only the pick that was the latest when the
-  draft was read carries it, and only when that read can be about it).
+  `picked_at` (when the platform says it was made). Sleeper times only its latest
+  pick, through the draft's `last_picked`, and that matters only for the picks already
+  on the board when the server starts following (a pick seen live is seen within one
+  poll). So after the first picks read the draft is read once more, and its time goes
+  to the latest pick of that read unless it is later than the read (then another pick
+  was made in between and the time is its).
 * **Events**: `ContextLoaded`, `PickMade`, `PicksInvalidated` (commissioner undo),
   `StatusChanged`, `SourceDegraded` / `SourceRecovered`. The draft engine consumes only
   these.
