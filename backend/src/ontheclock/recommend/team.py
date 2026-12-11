@@ -92,6 +92,17 @@ in 2024 and 2025 (quarterbacks 0.16, backs 0.12, receivers 0.18, tight ends 0.20
 kickers 0.12; a defense never misses a game)."""
 
 
+LEAD_KEPT: Mapping[Position, float] = {Position.K: 0.55}
+"""How much of a projected lead showed up in the results, where it was less than all
+of it. Measured on 2024 and 2025: across the players projected inside two and a half
+times a ten-team league's starters, the slope of actual points on projected points
+(both centred per season, results scaled to the projections' level) was 1.23 for
+quarterbacks, 1.20 for backs, 1.11 for receivers, 0.99 for tight ends, 1.14 for
+defenses and 0.55 for kickers. A slope of 1 or more means a projected lead held in
+full; only the kickers' did not. Fifty kicker-seasons: the 90% range is -0.66 to
+1.56, so this is the best single figure, not a firm one."""
+
+
 @dataclass(frozen=True)
 class TeamSettings:
     risk_aversion: float = 0.5
@@ -106,10 +117,18 @@ class TeamSettings:
     absence: Mapping[Position, float] = field(default_factory=dict)
     """The same per position, where it is known. The live advice passes the measured
     table (:data:`ABSENCE`)."""
+    lead_kept: Mapping[Position, float] = field(default_factory=dict)
+    """Per position, the share of a projected lead over the replacement level that a
+    starter is counted for (1 where not listed). The live advice passes the measured
+    table (:data:`LEAD_KEPT`)."""
     breakout_capture: float = 0.3
     """How much of a bench player's chance to outscore a starter a team can act on:
     it finds out as the season goes, not before it. A judgement, to be tuned by
     backtesting."""
+
+    count_wire: bool = True
+    """Whether a bench player counts only as far as the wire would not have supplied
+    the same (the levels' ``wire_access``). Off, a backup's cover counts in full."""
 
     def __post_init__(self) -> None:
         for name in ("risk_aversion", "upside_appetite", "bench_upside_appetite"):
@@ -120,6 +139,8 @@ class TeamSettings:
             raise ValueError("absence_rate must be between 0 and 1")
         if any(not 0 <= rate <= 1 for rate in self.absence.values()):  # (also refuses NaN)
             raise ValueError("absence must be between 0 and 1 at every position")
+        if any(not 0 <= kept <= 1 for kept in self.lead_kept.values()):
+            raise ValueError("lead_kept must be between 0 and 1 at every position")
         if not 0 <= self.breakout_capture <= 1:
             raise ValueError("breakout_capture must be between 0 and 1")
 
@@ -262,9 +283,12 @@ class TeamModel:
         scored = sorted(
             (
                 (
-                    asset.points
-                    - settings.risk_aversion * asset.spread
-                    + settings.upside_appetite * asset.upside,
+                    self._kept(
+                        asset.position,
+                        asset.points
+                        - settings.risk_aversion * asset.spread
+                        + settings.upside_appetite * asset.upside,
+                    ),
                     n,
                 )
                 for n, asset in enumerate(assets)
@@ -368,9 +392,10 @@ class TeamModel:
                 total += slot.waiver
                 if record is not None:
                     record[2].append(slot.slot)
-        # What a bench player has to beat to start: the least that any slot he could
-        # fill counts for now.
-        bar_for: dict[Position, float] = {}
+        # What a bench player has to beat to start: what a slot he could fill counts
+        # for now. A slot can be bettered by one breakout only, so each bench player in
+        # turn aims at the weakest such slot that no bench player before him aims at.
+        bars: list[tuple[float, int]] = []
         if self.levels.spread:
             for slot_no, holder in enumerate(owner):
                 slot = slots[slot_no]
@@ -378,9 +403,9 @@ class TeamModel:
                     counts = score_of[holder]
                 else:
                     counts = slot.fallback if slot_no in picked else slot.waiver
-                for position in slot.eligible:
-                    if counts < bar_for.get(position, math.inf):
-                        bar_for[position] = counts
+                bars.append((counts, slot_no))
+            bars.sort()
+        aimed_at: set[int] = set()
         # Everyone else is on the bench, deepest last at each position.
         ahead: dict[Position | None, int] = {}
         bench = sorted(
@@ -401,8 +426,13 @@ class TeamModel:
                 over = safe - self.levels.waiver_of(asset.position)
                 if over > 0:
                     needed = chance_needed(self._expected_out.get(asset.position, 0.0), depth)
-                    worth += needed * over
-                worth += self._breakout(asset, bar_for) / (depth + 1)
+                    # (As far as the wire would not have had a starter that week.)
+                    worth += needed * over * self._scarce(asset.position)
+                for bar, slot_no in bars:
+                    if slot_no not in aimed_at and asset.position in slots[slot_no].eligible:
+                        aimed_at.add(slot_no)
+                        worth += self._breakout(asset, bar)
+                        break
             benched.append((worth, n, depth + 1))
         # A roster has only so many bench spots (the league's, or more if the team is
         # to end with more players than that). Players past that number will be let go
@@ -422,17 +452,35 @@ class TeamModel:
                 record[0][assets[n].player_id] = Place(Role.BENCH, worth, depth=place)
         return total
 
-    def _breakout(self, asset: Asset, bar_for: Mapping[Position, float]) -> float:
-        """What a bench player is worth for the chance that his season ends above the
-        starter he would have to beat: the expected amount by which it does, as far as
-        a team can act on it, and only as far as the wire would not have supplied a
-        starter anyway. Zero when the levels carry no outcome spread."""
+    def slots_taking(self, position: Position | None) -> int:
+        """How many of the lineup's starting slots a player at ``position`` can take."""
+        return len(self._slots_for.get(position, ())) if position is not None else 0
+
+    def _kept(self, position: Position, score: float) -> float:
+        """A starter's score with only as much of his lead over the replacement level
+        as projected leads at his position have held (``TeamSettings.lead_kept``)."""
+        kept = self.settings.lead_kept.get(position, 1.0)
+        level = self.levels.of(position)
+        return score if kept == 1.0 or score <= level else level + kept * (score - level)
+
+    def _scarce(self, position: Position) -> float:
+        """The share of a position's surprise starters that the wire will not hold
+        (1 when the levels say nothing about the wire)."""
+        if not self.settings.count_wire:
+            return 1.0
+        return max(0.0, 1.0 - self.levels.wire_access.get(position, 0.0))
+
+    def _breakout(self, asset: Asset, bar: float) -> float:
+        """What a bench player is worth for the chance that his season ends above
+        ``bar``, what the starter he would have to beat counts for: the expected amount
+        by which it does, as far as a team can act on it, and only as far as the wire
+        would not have supplied a starter anyway. Zero when the levels carry no outcome
+        spread."""
         position = _position(asset)
         share = self.levels.spread.get(position)
-        bar = bar_for.get(position)
-        if share is None or bar is None:
+        if share is None:
             return 0.0
-        scarce = 1.0 - self.levels.wire_access.get(position, 0.0)
+        scarce = self._scarce(position)
         if scarce <= 0:
             return 0.0
         chance = expected_over(asset.points, share * abs(asset.points), bar)

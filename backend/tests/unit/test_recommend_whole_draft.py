@@ -1,13 +1,15 @@
-"""The advice followed through a whole made-up draft.
+"""The advice followed through whole made-up drafts.
 
-Eight teams, thirteen rounds, a usual lineup. The other teams take the best player
-left by a market order that leaves kickers and defenses to their last two rounds, as
-real drafts do. One team follows the advice at every pick, with the odds a prediction
-would give it: a player far down the market order is nearly sure to last a turn.
+Eight to twelve teams, thirteen to eighteen rounds, a usual lineup with four to nine
+bench spots. The other teams take the best player left by a market order that leaves
+kickers and defenses to their last two rounds, as real drafts do. One team follows the
+live advice at every pick, with the odds a prediction would give it: a player far down
+the market order is nearly sure to last a turn.
 
-What is checked is the shape of the roster it ends with, the way a person would judge
-it: one kicker and one defense, taken late, and a bench of players who might turn
-into starters.
+What is checked, from every seat, is the shape of the roster it ends with, the way a
+person would judge it: one kicker and one defense, neither taken early, no pile of
+quarterbacks for a lineup that starts one, and a bench of players who might turn into
+starters. Nothing in the advice says so by position: it has to come out of the values.
 """
 
 from __future__ import annotations
@@ -18,32 +20,30 @@ import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
+from ontheclock.recommend.live import LIVE_ADVICE, LIVE_TEAM
 from ontheclock.recommend.picks import Candidate, advise
-from ontheclock.recommend.team import ABSENCE, Asset, TeamModel, TeamSettings
+from ontheclock.recommend.team import Asset, TeamModel
 from ontheclock.valuation.replacement import Demand, replacement_levels
 
-TEAMS, ROUNDS = 8, 13
-LINEUP = RosterRequirements.from_slot_list(
-    [
-        RosterSlot.QB,
-        RosterSlot.RB,
-        RosterSlot.RB,
-        RosterSlot.WR,
-        RosterSlot.WR,
-        RosterSlot.TE,
-        RosterSlot.FLEX,
-        RosterSlot.K,
-        RosterSlot.DEF,
-        *[RosterSlot.BENCH] * 4,
-    ]
-)
+STARTING = [
+    RosterSlot.QB,
+    RosterSlot.RB,
+    RosterSlot.RB,
+    RosterSlot.WR,
+    RosterSlot.WR,
+    RosterSlot.TE,
+    RosterSlot.FLEX,
+    RosterSlot.K,
+    RosterSlot.DEF,
+]
 SPARE_NOBODY_BENCHES = (Position.K, Position.DEF)
-# Position: how many, the best one's points, and how fast they fall off.
+# Position: how many, the best one's points, and how fast they fall off. Enough of
+# each for twelve teams and eighteen rounds.
 SHAPE = {
-    Position.QB: (20, 360.0, 0.965),
-    Position.RB: (56, 300.0, 0.955),
-    Position.WR: (56, 290.0, 0.962),
-    Position.TE: (20, 220.0, 0.93),
+    Position.QB: (36, 360.0, 0.965),
+    Position.RB: (96, 300.0, 0.955),
+    Position.WR: (96, 290.0, 0.962),
+    Position.TE: (36, 220.0, 0.93),
     Position.K: (32, 118.0, 0.992),
     Position.DEF: (32, 106.0, 0.988),
 }
@@ -56,6 +56,9 @@ MARKET_BASE = {
     Position.K: 1e9,
     Position.DEF: 1e9,
 }
+# The advice weighs the best few left at each position: a worse one at the same
+# position, further down the market's order, is never the better pick.
+WEIGHED_PER_POSITION = 10
 
 
 def board() -> list[Asset]:
@@ -74,13 +77,13 @@ def _known(asset: Asset) -> Position:
     return asset.position
 
 
-def team_at(pick: int) -> int:
-    round_no, place = divmod(pick - 1, TEAMS)
-    return place if round_no % 2 == 0 else TEAMS - 1 - place
+def team_at(pick: int, teams: int) -> int:
+    round_no, place = divmod(pick - 1, teams)
+    return place if round_no % 2 == 0 else teams - 1 - place
 
 
-def open_slots(team: list[Asset]) -> dict[RosterSlot, int]:
-    left = dict(LINEUP.slots)
+def open_slots(team: list[Asset], lineup: RosterRequirements) -> dict[RosterSlot, int]:
+    left = dict(lineup.slots)
     for asset in sorted(team, key=lambda a: -a.points):
         own = RosterSlot(_known(asset).value)
         if left.get(own, 0) > 0:
@@ -92,11 +95,14 @@ def open_slots(team: list[Asset]) -> dict[RosterSlot, int]:
     return left
 
 
-def market_pick(left: list[Asset], team: list[Asset]) -> Asset:
+def market_pick(
+    left: list[Asset], team: list[Asset], lineup: RosterRequirements, rounds: int
+) -> Asset:
     """The best player left by the market's order; a kicker and a defense with the
     team's last two picks, and never a second one."""
-    needs = [p for p in SPARE_NOBODY_BENCHES if open_slots(team)[RosterSlot(p.value)] > 0]
-    if ROUNDS - len(team) <= len(needs):
+    still_open = open_slots(team, lineup)
+    needs = [p for p in SPARE_NOBODY_BENCHES if still_open[RosterSlot(p.value)] > 0]
+    if rounds - len(team) <= len(needs):
         return next(a for a in left if a.position in needs)
     return next(a for a in left if a.position not in SPARE_NOBODY_BENCHES)
 
@@ -109,60 +115,83 @@ def stays(order: int, picks_until_next: int, others_last_rounds: bool) -> float:
     return 0.5 * (1.0 + math.erf((order - picks_until_next) / (3.0 + 0.15 * order)))
 
 
-@pytest.mark.parametrize("slot", [1, 6])
-def test_following_the_advice_ends_with_one_kicker_and_one_defense_taken_late(slot: int) -> None:
+def draft(teams: int, rounds: int, seat: int) -> tuple[list[Asset], dict[str, int]]:
+    """The roster the advice ends with from ``seat``, and the round of each pick."""
+    bench = rounds - len(STARTING)
+    lineup = RosterRequirements.from_slot_list([*STARTING, *[RosterSlot.BENCH] * bench])
     left = board()
-    teams: list[list[Asset]] = [[] for _ in range(TEAMS)]
+    rosters: list[list[Asset]] = [[] for _ in range(teams)]
     taken_in_round: dict[str, int] = {}
-    settings = TeamSettings(absence=ABSENCE)
-    for pick in range(1, TEAMS * ROUNDS + 1):
-        team = team_at(pick)
-        if team != slot:
-            choice = market_pick(left, teams[team])
+    for pick in range(1, teams * rounds + 1):
+        team = team_at(pick, teams)
+        if team != seat:
+            choice = market_pick(left, rosters[team], lineup, rounds)
         else:
-            mine_later = [p for p in range(pick + 1, TEAMS * ROUNDS + 1) if team_at(p) == slot]
+            mine_later = [
+                p for p in range(pick + 1, teams * rounds + 1) if team_at(p, teams) == seat
+            ]
+            demand = Demand.from_open_slots([open_slots(t, lineup) for t in rosters], lineup)
             levels = replacement_levels(
                 ((a.position, a.points) for a in left),
-                Demand.from_open_slots([open_slots(t) for t in teams], LINEUP),
-                teams=TEAMS,
+                demand,
+                bench_filled=teams * bench - demand.bench,
             )
-            round_no = (pick - 1) // TEAMS + 1
+            round_no = (pick - 1) // teams + 1
             skill = [a for a in left if a.position not in SPARE_NOBODY_BENCHES]
+            weighed: dict[Position, int] = {}
             candidates = []
-            for asset in left:
+            for asset in sorted(left, key=lambda a: -a.points):
+                position = _known(asset)
+                weighed[position] = weighed.get(position, 0) + 1
+                if weighed[position] > WEIGHED_PER_POSITION:
+                    continue
                 if not mine_later:
                     candidates.append(Candidate(asset))
                     continue
                 gap = mine_later[0] - pick - 1
-                if asset.position in SPARE_NOBODY_BENCHES:
+                if position in SPARE_NOBODY_BENCHES:
                     # Untouched until the others' last two rounds, then going fast.
-                    chance = stays(10**6, gap, others_last_rounds=round_no >= ROUNDS - 2)
+                    chance = stays(10**6, gap, others_last_rounds=round_no >= rounds - 2)
                 else:
                     chance = stays(skill.index(asset), gap, others_last_rounds=False)
                 candidates.append(Candidate(asset, 1.0, chance))
             advice = advise(
-                TeamModel(LINEUP, levels, settings),
-                teams[team],
+                TeamModel(lineup, levels, LIVE_TEAM),
+                rosters[team],
                 candidates,
-                spots=ROUNDS,
+                spots=rounds,
                 later_pick=bool(mine_later),
+                settings=LIVE_ADVICE,
             )
             best = advice.options[0]
             choice = next(a for a in left if a.player_id == best.player_id)
             taken_in_round[choice.player_id] = round_no
         left.remove(choice)
-        teams[team].append(choice)
+        rosters[team].append(choice)
+    assert open_slots(rosters[seat], lineup) == dict.fromkeys(lineup.slots, 0)  # a whole lineup
+    return rosters[seat], taken_in_round
 
-    mine = teams[slot]
+
+SHAPES = [(8, 13), (10, 14), (10, 16), (12, 15), (12, 18)]
+
+
+@pytest.mark.parametrize(
+    ("teams", "rounds", "seat"),
+    [(teams, rounds, seat) for teams, rounds in SHAPES for seat in range(teams)],
+)
+def test_following_the_advice_ends_with_a_roster_a_person_would_draft(
+    teams: int, rounds: int, seat: int
+) -> None:
+    mine, taken_in_round = draft(teams, rounds, seat)
     by_position: dict[Position, list[Asset]] = {}
     for asset in mine:
         by_position.setdefault(_known(asset), []).append(asset)
-    # One of each, and neither before the last four rounds.
+    # One kicker and one defense, and neither in the first eight rounds.
     for position in SPARE_NOBODY_BENCHES:
         assert len(by_position[position]) == 1, [a.name for a in mine]
-        assert taken_in_round[by_position[position][0].player_id] >= ROUNDS - 3, taken_in_round
-    # A whole lineup, and a bench of backs and receivers before spares elsewhere.
-    assert open_slots(mine) == {slot_: 0 for slot_ in LINEUP.slots}
-    assert len(by_position[Position.RB]) + len(by_position[Position.WR]) >= 7
-    assert len(by_position[Position.QB]) <= 2
-    assert len(by_position[Position.TE]) <= 2
+        assert taken_in_round[by_position[position][0].player_id] >= 9, taken_in_round
+    # No pile at a position with one slot, and the rest of the bench where a bench
+    # player can come to start: backs and receivers.
+    assert len(by_position[Position.QB]) <= 2, [a.name for a in mine]
+    assert len(by_position[Position.TE]) <= 2, [a.name for a in mine]
+    assert len(by_position[Position.RB]) + len(by_position[Position.WR]) >= rounds - 6

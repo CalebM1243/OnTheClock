@@ -17,6 +17,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.recommend.team import (
     ABSENCE,
+    LEAD_KEPT,
     MAX_ROSTER,
     Asset,
     Role,
@@ -466,32 +467,55 @@ WIRE = ReplacementLevels(
 
 
 def test_a_bench_player_is_worth_the_chance_that_he_outscores_a_starter() -> None:
-    """His season may end above the least of the slots he could fill. That counts as
-    far as a team can act on it and as far as the wire would not have had a starter
-    anyway, and less for each better backup at his position."""
+    """His season may end above a slot he could fill. That counts as far as a team can
+    act on it and as far as the wire would not have had a starter anyway. A slot can
+    be bettered once: each backup in turn aims at the weakest slot still unaimed at."""
     model = TeamModel(SMALL, WIRE)
     team = [asset("rb1", RB, 150.0), asset("wr1", WR, 120.0), asset("rb2", RB, 110.0)]
-    lineup = model.lineup([*team, asset("rb3", RB, 90.0), asset("rb4", RB, 85.0)], spots=5)
-    # The flex holds the 110-point back: that is the bar for a back on the bench.
+    backs = [asset("rb3", RB, 90.0), asset("rb4", RB, 85.0), asset("rb5", RB, 80.0)]
+    lineup = model.lineup([*team, *backs], spots=6)
+    # The flex holds the 110-point back: that is the bar for the first back on the
+    # bench. His cover for an absent starter counts as far as the wire has none (0.9).
     chance = expected_over(90.0, 0.5 * 90.0, 110.0)
-    assert lineup.places["rb3"].worth == pytest.approx(RB_BACKUP * 20.0 + 0.3 * 0.9 * chance)
-    second = expected_over(85.0, 0.5 * 85.0, 110.0)
-    assert lineup.places["rb4"].worth == pytest.approx(
-        (1 - math.exp(-0.2) * 1.2) * 15.0 + 0.3 * 0.9 * second / 2
-    )
+    assert lineup.places["rb3"].worth == pytest.approx(RB_BACKUP * 20.0 * 0.9 + 0.3 * 0.9 * chance)
+    # The second aims at the other slot a back can fill, the 150-point starter's.
+    second = expected_over(85.0, 0.5 * 85.0, 150.0)
+    twice_out = 1 - math.exp(-0.2) * 1.2
+    assert lineup.places["rb4"].worth == pytest.approx(twice_out * 15.0 * 0.9 + 0.3 * 0.9 * second)
+    # The third has no slot left to better: his cover is all he is worth.
+    thrice_out = 1 - math.exp(-0.2) * 1.22
+    assert lineup.places["rb5"].worth == pytest.approx(thrice_out * 10.0 * 0.9)
     # A slot held open for a later pick counts its replacement level: that is the bar.
     held = model.lineup([team[0], team[1], asset("rb3", RB, 90.0)], spots=5)
     assert held.open_slots == (RosterSlot.FLEX,)
     assert held.places["rb3"].worth == pytest.approx(
-        RB_BACKUP * 20.0 + 0.3 * 0.9 * expected_over(90.0, 45.0, 100.0)
+        RB_BACKUP * 20.0 * 0.9 + 0.3 * 0.9 * expected_over(90.0, 45.0, 100.0)
     )
-    # Where the wire always has a starter, a spare is worth his cover and no more.
+    # Where the wire always has a starter, a spare is worth nothing: neither his cover
+    # nor his chance of a big season is anything the wire would not have given.
     spare = model.lineup([*team, asset("wr2", WR, 80.0)], spots=5).places["wr2"]
-    assert spare.worth == pytest.approx(WR_BACKUP * 20.0)
+    assert spare.worth == 0.0
     # The team's own share of what it can act on.
     none = TeamModel(SMALL, WIRE, TeamSettings(breakout_capture=0.0))
     plain = none.lineup([*team, asset("rb3", RB, 90.0)], spots=5).places["rb3"]
-    assert plain.worth == pytest.approx(RB_BACKUP * 20.0)
+    assert plain.worth == pytest.approx(RB_BACKUP * 20.0 * 0.9)
+
+
+def test_a_starters_lead_counts_as_far_as_such_leads_have_held() -> None:
+    """Where projected leads over the replacement level have held only in part, a
+    starter counts for that part of his; a player at or under the level is unchanged."""
+    settings = TeamSettings(lead_kept={RB: 0.5})
+    model = TeamModel(SMALL, LEVELS, settings)
+    plain = TeamModel(SMALL, LEVELS)
+    team = [asset("rb1", RB, 150.0), asset("wr1", WR, 120.0)]
+    assert plain.lineup(team, spots=2).places["rb1"].worth == 150.0
+    assert model.lineup(team, spots=2).places["rb1"].worth == 100.0 + 0.5 * 50.0
+    assert model.lineup(team, spots=2).places["wr1"].worth == 120.0  # no rule for him
+    low = [asset("rb1", RB, 95.0), asset("wr1", WR, 120.0)]
+    assert model.lineup(low, spots=2).places["rb1"].worth == 95.0
+    assert LEAD_KEPT == {K: 0.55}
+    assert model.slots_taking(RB) == 2  # its own slot and the flex
+    assert (model.slots_taking(QB), model.slots_taking(None)) == (0, 0)
 
 
 def test_absences_can_be_given_per_position() -> None:
@@ -509,6 +533,7 @@ def test_absences_can_be_given_per_position() -> None:
 @pytest.mark.parametrize(
     "settings",
     [{"absence": {RB: 1.5}}, {"absence": {RB: math.nan}}, {"breakout_capture": -0.1},
+     {"lead_kept": {RB: 1.5}}, {"lead_kept": {RB: -0.1}}, {"lead_kept": {RB: math.nan}},
      {"breakout_capture": 1.1}, {"breakout_capture": math.nan}],
 )  # fmt: skip
 def test_the_new_team_settings_are_checked(settings: dict[str, Any]) -> None:

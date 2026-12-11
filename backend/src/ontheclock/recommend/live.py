@@ -17,15 +17,17 @@ from urllib.parse import urlsplit
 
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.recommend.picks import (
+    LATER_WEIGHT,
     MAX_FINDING_LINKS,
     MAX_LINK_LENGTH,
     MAX_OPTION_FINDINGS,
+    TOO_CLOSE,
     Advice,
     AdviceSettings,
     Candidate,
@@ -33,11 +35,16 @@ from ontheclock.recommend.picks import (
     OptionFinding,
     advise,
 )
-from ontheclock.recommend.team import ABSENCE, Asset, TeamModel, TeamSettings
+from ontheclock.recommend.team import ABSENCE, LEAD_KEPT, Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand, replacement_levels
 from ontheclock.valuation.value import Adjusted, Baseline, adjust
+
+LIVE_TEAM = TeamSettings(absence=ABSENCE, lead_kept=LEAD_KEPT)
+"""The team settings of the live advice: the measured absences and kept leads."""
+LIVE_ADVICE = AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE)
+"""The advice settings of the live advice."""
 
 
 class AdviceUnavailableError(Exception):
@@ -212,7 +219,8 @@ def advise_draft(
     my_picks = [pick.pick_no for pick in engine.remaining_picks() if pick.manager_id == manager_id]
     current = snapshot.on_the_clock
     on_the_clock = current is not None and current.manager_id == manager_id
-    team = team or TeamSettings(absence=ABSENCE)
+    team = team or LIVE_TEAM
+    settings = settings or LIVE_ADVICE
 
     everyone, stray = adjust(baselines, findings, combining)
     taken = engine.taken_player_keys()
@@ -221,7 +229,10 @@ def advise_draft(
     levels = replacement_levels(
         ((one.baseline.position, one.points) for one in available.values()),
         demand,
-        teams=len(snapshot.teams),
+        bench_filled=max(
+            0,
+            len(snapshot.teams) * context.roster.slots.get(RosterSlot.BENCH, 0) - demand.bench,
+        ),
     )
     model = TeamModel(context.roster, levels, team)
 

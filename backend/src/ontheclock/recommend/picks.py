@@ -32,7 +32,7 @@ value alone; the advice says so.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import Field
@@ -44,6 +44,12 @@ from ontheclock.recommend.team import Asset, Role, TeamModel
 MAX_CANDIDATES = 5_000
 MAX_AHEAD = 8
 MAX_LOOK_AHEAD_WORK = 40_000
+MAX_TOO_CLOSE = 25.0
+LATER_WEIGHT = 0.95
+"""The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
+TOO_CLOSE = 1.0
+"""The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
+less than the projections behind the scores can tell apart."""
 """The most player valuations one turn of the look ahead may cost times the turns
 played out: ``consider`` x ``look_at`` x turns stays within it (one turn always is
 played)."""
@@ -93,7 +99,26 @@ class AdviceSettings:
     has fewer left, or when ``consider`` x ``look_at`` is so large that the work would
     pass :data:`MAX_LOOK_AHEAD_WORK`)."""
 
+    later_weight: float = 1.0
+    """What a point expected from a later turn counts for against a point today, per
+    turn waited. Below 1 (the live advice uses :data:`LATER_WEIGHT`) the later turns
+    count for less, because they rest on rougher odds: of two plans that add up the
+    same, the one that takes more now is the surer."""
+
+    too_close: float = 0.0
+    """Scores nearer than this many season points are not told apart. Of such bench
+    options the one that more of the lineup's slots can take goes first (there are
+    more ways for him to end up of use than the numbers count), then the higher score.
+    A player who would start keeps his place by score, except when the team has no
+    more picks than open starting slots: then he goes before the bench options he is
+    close to, so that no slot is left to the waiver wire for a fraction of a point.
+    0 ranks by score alone; the live advice uses :data:`TOO_CLOSE`."""
+
     def __post_init__(self) -> None:
+        if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
+            raise ValueError("later_weight must be between 0 and 1")
+        if not 0 <= self.too_close <= MAX_TOO_CLOSE:  # (also refuses NaN)
+            raise ValueError(f"too_close must be between 0 and {MAX_TOO_CLOSE}")
         if min(self.consider, self.look_at, self.show, self.ahead) < 1:
             raise ValueError("consider, look_at, show and ahead must be >= 1")
         if self.ahead > MAX_AHEAD:
@@ -204,6 +229,39 @@ def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | N
     return expected, likeliest
 
 
+_STARTS = 1_000_000  # (more than any number of lineup slots)
+
+
+def _with_ties_settled(
+    scored: Sequence[tuple[float, int]],
+    too_close: float,
+    *,
+    looked: Callable[[int], bool],
+    of_use: Callable[[int], int | None],
+) -> list[tuple[float, int]]:
+    """``scored`` (best first) with every place given, among the options left whose
+    scores are within ``too_close`` of the best one left, to the one ``of_use`` puts
+    highest (the best score among equals). An option it gives ``None`` is placed by
+    score alone: it passes nobody and nobody passes it. Options with a look ahead are
+    never mixed with the others."""
+    left = list(scored)
+    out: list[tuple[float, int]] = []
+    while left:
+        top, head = left[0]
+        pick = 0
+        most = of_use(head)
+        if most is not None:
+            for at in range(1, len(left)):
+                score, n = left[at]
+                use = of_use(n)
+                if top - score >= too_close or looked(n) != looked(head) or use is None:
+                    break
+                if use > most:
+                    pick, most = at, use
+        out.append(left.pop(pick))
+    return out
+
+
 def _picks_ahead(
     model: TeamModel,
     mine: Sequence[Asset],
@@ -213,14 +271,16 @@ def _picks_ahead(
     spots: int,
     room: Mapping[Position, int],
     turns: int,
+    later_weight: float,
 ) -> float:
     """What the team can expect to add with its next ``turns`` picks after taking
     ``allowed[taken_now]`` with this one.
 
     Turn by turn: every other player in ``pool`` is worth what he adds to the roster as
     it would then stand, and is there with his chance of lasting one turn, once for
-    every turn waited. The turn counts the expected best of them, and the roster for
-    the turn after is the one with the player who carries most of that expectation.
+    every turn waited. The turn counts the expected best of them, at ``later_weight``
+    for every turn waited, and the roster for the turn after is the one with the
+    player who carries most of that expectation.
     """
     roster = [*mine, allowed[taken_now].asset]
     left = dict(room)
@@ -250,7 +310,7 @@ def _picks_ahead(
             pairs.append((worth, chance))
             who.append(m)
         expected, likeliest = _expected_best(pairs)
-        total += expected
+        total += later_weight**turn * expected
         if likeliest is None:
             break  # nothing left worth a pick: nor will there be a turn later
         gone.add(who[likeliest])
@@ -339,7 +399,9 @@ def advise(
             max(1, MAX_LOOK_AHEAD_WORK // (settings.consider * settings.look_at)),
         )
         for _, n in first[: settings.consider]:
-            next_best[n] = _picks_ahead(model, mine, allowed, n, pool, spots, room, turns)
+            next_best[n] = _picks_ahead(
+                model, mine, allowed, n, pool, spots, room, turns, settings.later_weight
+            )
 
     scored: list[tuple[float, int]] = []
     for worth, n in first:
@@ -348,6 +410,22 @@ def advise(
     # Options that got the look ahead come first: their scores hold the next pick too.
     scored.sort(key=lambda pair: (pair[1] not in next_best, -pair[0], pair[1]))
     scored = scored[: settings.show]
+    after_taking = {n: model.lineup([*mine, allowed[n].asset], spots) for _, n in scored}
+
+    # With no more picks than open starting slots, a pick that is not a starter leaves
+    # a slot to the waiver wire.
+    must_start = spots - len(mine) <= len(now.open_slots) + len(now.unfilled_slots)
+
+    def of_use(n: int) -> int | None:
+        asset = allowed[n].asset
+        if after_taking[n].places[asset.player_id].role is Role.STARTER:
+            return _STARTS if must_start else None
+        return model.slots_taking(asset.position)
+
+    if settings.too_close > 0:
+        scored = _with_ties_settled(
+            scored, settings.too_close, looked=lambda n: n in next_best, of_use=of_use
+        )
     best_score = scored[0][0] if scored else 0.0
 
     options: list[Option] = []
@@ -355,7 +433,7 @@ def advise(
     for score, n in scored:
         candidate = allowed[n]
         asset = candidate.asset
-        after = model.lineup([*mine, asset], spots)
+        after = after_taking[n]
         place = after.places[asset.player_id]
         replaces: str | None = None
         if place.role is Role.STARTER:

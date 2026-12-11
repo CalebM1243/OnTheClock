@@ -888,34 +888,43 @@ def test_the_expected_amount_over_a_bar() -> None:
     assert expected_over(90.0, 30.0, 100.0) > expected_over(90.0, 10.0, 100.0) > 0
 
 
-def test_the_wire_yields_starters_where_many_near_starters_go_unrostered() -> None:
+def test_the_wire_holds_the_surprise_starters_that_no_bench_does() -> None:
     """Two teams, one defense and one back each, two bench spots that go to backs.
-    Eight defenses within a few points of each other are left over; the backs nobody
-    rosters are far below the ones who start."""
+    Eight defenses within a few points of each other are left over and nobody benches
+    one; the backs nobody rosters are far below the ones who start."""
     pool = [(DEF, 100.0 - n) for n in range(10)]
     pool += [(RB, points) for points in (250.0, 240.0, 200.0, 180.0, 80.0, 60.0, 50.0)]
     demand = Demand({RosterSlot.DEF: 2, RosterSlot.RB: 2}, bench=2, bench_shares={RB: 1.0})
-    levels = replacement_levels(pool, demand, teams=2)
+    levels = replacement_levels(pool, demand, bench_filled=0)
     assert levels.points == {DEF: 98.0, RB: 200.0}
     assert levels.waiver == {DEF: 98.0, RB: 80.0}
     assert levels.spread == {DEF: OUTCOME_SPREAD[DEF], RB: OUTCOME_SPREAD[RB]}
-    # Eight free defenses, each close to a coin flip to finish above the bar.
+    # Every defense that ends above the bar is on the wire: no bench holds one.
     assert levels.wire_access[DEF] == 1.0
-    # Three free backs who would need the season of their lives.
-    by_hand = sum(
-        0.5 * (1 + math.erf((points - 200.0) / (0.49 * points) / math.sqrt(2)))
-        for points in (80.0, 60.0, 50.0)
-    )
-    assert levels.wire_access[RB] == pytest.approx(by_hand / 2)
+
+    def rises(points: float) -> float:
+        z = (points - 200.0) / (OUTCOME_SPREAD[RB] * points)
+        return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+    # The two backs the open bench spots take against the three left free, who would
+    # need the season of their lives.
+    free = rises(80.0) + rises(60.0) + rises(50.0)
+    to_bench = rises(200.0) + rises(180.0)
+    assert levels.wire_access[RB] == pytest.approx(free / (free + to_bench))
     assert levels.wire_access[RB] < 0.01
+    # Benches already filled hold surprise starters too: an even chance each.
+    later = replacement_levels(pool, demand, bench_filled=2)
+    assert later.wire_access[RB] == pytest.approx(free / (free + to_bench + 0.5 * 2))
+    assert later.wire_access[DEF] == 1.0
     # The caller's own spread, and a position it leaves out.
-    sure = replacement_levels(pool, demand, teams=2, spread={DEF: 0.0})
+    sure = replacement_levels(pool, demand, bench_filled=0, spread={DEF: 0.0})
     assert sure.wire_access == {DEF: 0.0}  # nobody under the bar ends over it
-    # Without the number of teams there is nothing to say, as before.
+    # Without the filled bench spots there is nothing to say, as before.
     bare = replacement_levels(pool, demand)
     assert (bare.wire_access, bare.spread) == ({}, {})
-    with pytest.raises(ValueError, match="teams"):
-        replacement_levels(pool, demand, teams=0)
+    for bad in (-1, 10_001):
+        with pytest.raises(ValueError, match="bench_filled"):
+            replacement_levels(pool, demand, bench_filled=bad)
 
 
 def test_the_measured_spread_covers_every_drafted_position() -> None:

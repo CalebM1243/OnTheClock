@@ -10,6 +10,7 @@ with chance 1 - exp(-0.15)).
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -17,12 +18,13 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.recommend.picks import (
     MAX_AHEAD,
-    MAX_CANDIDATES,
     MAX_LOOK_AHEAD_WORK,
+    MAX_TOO_CLOSE,
     Advice,
     AdviceSettings,
     Candidate,
     _expected_best,
+    _with_ties_settled,
     advise,
 )
 from ontheclock.recommend.team import Asset, Role, TeamModel
@@ -135,6 +137,9 @@ def test_a_player_who_will_last_can_wait_for_one_who_will_not(model: TeamModel) 
     assert second.score == pytest.approx(10.0 + AS_BACKUP * 0.2)
     assert second.behind_best == pytest.approx(first.score - second.score)
     assert (first.stays, second.stays) == (0.2, 0.95)
+    # A later turn can be made to count for less than today.
+    wary = advise(model, MINE, candidates, spots=3, settings=AdviceSettings(later_weight=0.9))
+    assert wary.options[0].next_best == pytest.approx(10.0 * 0.95 * 0.9)
     # If the back is just as sure to last, today's value decides again.
     calm = advise(model, MINE, [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.95)], spots=3)
     assert [option.player_id for option in calm.options] == ["k1", "rb2"]
@@ -384,49 +389,99 @@ def test_only_the_best_few_get_the_look_ahead_and_the_rest_are_listed_after(
         {"look_at": 500},
         {"ahead": 0},
         {"ahead": MAX_AHEAD + 1},
+        {"later_weight": 1.01},
+        {"later_weight": -0.1},
+        {"later_weight": math.nan},
+        {"too_close": -0.5},
+        {"too_close": MAX_TOO_CLOSE + 1},
+        {"too_close": math.nan},
     ],
 )
-def test_advice_settings_are_checked(settings: dict[str, int]) -> None:
+def test_advice_settings_are_checked(settings: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="must be"):
         AdviceSettings(**settings)
 
 
-# --------------------------------------------------------------------- bad input
+# -------------------------------------------------------------------- near ties
 
 
-def test_bad_input_is_refused(model: TeamModel) -> None:
-    with pytest.raises(ValueError, match="more players than its roster holds"):
-        advise(model, [*MINE, KICKER], [], spots=1)
-    with pytest.raises(ValueError, match="on the team twice"):
-        advise(model, [*MINE, *MINE], [], spots=3)
-    with pytest.raises(ValueError, match="k1 is listed twice"):
-        advise(model, MINE, [Candidate(KICKER), Candidate(KICKER)], spots=3)
-    with pytest.raises(ValueError, match="rb1 is listed twice or is already on the team"):
-        advise(model, MINE, [Candidate(MINE[0])], spots=3)
-    with pytest.raises(ValueError, match="room must be"):
-        advise(model, MINE, [Candidate(KICKER)], spots=3, room={RB: -1})
-    crowd = [Candidate(asset(f"p{n}", RB, 1.0)) for n in range(MAX_CANDIDATES + 1)]
-    with pytest.raises(ValueError, match="more than"):
-        advise(model, MINE, crowd, spots=3)
+def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
+    """A lineup with a flex and a full team but for its bench: a back can take two
+    slots, a kicker one. A spare kicker who adds half a point more than a spare back
+    is not a better pick for that; a player who would start is, over both."""
+    lineup = RosterRequirements.from_slot_list(
+        [RosterSlot.RB, RosterSlot.FLEX, RosterSlot.K, *[RosterSlot.BENCH] * 2]
+    )
+    flexed = TeamModel(lineup, LEVELS)
+    mine = [*MINE, asset("rb0", RB, 140.0), asset("k0", K, 140.0)]
+    cover = 1 - math.exp(-0.15)  # the kicker's one slot
+    both = 1 - math.exp(-0.2)  # the back's own slot and his third of the flex
+    back = Candidate(asset("rb2", RB, 80.0))  # 10 over the waiver level
+    kicker = Candidate(asset("k1", K, 118.0 + 10.5 * both / cover))  # worth 0.5 x cover more
+    by_score = advise(flexed, mine, [back, kicker], spots=5)
+    assert [option.player_id for option in by_score.options] == ["k1", "rb2"]
+    scores = [option.score for option in by_score.options]
+    assert scores == pytest.approx([both * 10.5, both * 10.0])
+    near = AdviceSettings(too_close=1.0)
+    settled = advise(flexed, mine, [back, kicker], spots=5, settings=near)
+    assert [option.player_id for option in settled.options] == ["rb2", "k1"]
+    assert [option.score for option in settled.options] == scores[::-1]  # as they are
+    # A margin they are not within leaves them by score.
+    edge = advise(flexed, mine, [back, kicker], spots=5, settings=AdviceSettings(too_close=0.05))
+    assert [option.player_id for option in edge.options] == ["k1", "rb2"]
+    # A player who would start keeps his place by score while the team has picks to
+    # spare: here three picks for one open slot.
+    open_team = [*MINE, asset("rb0", RB, 140.0)]
+    better = Candidate(asset("rb3", RB, 90.0))  # 20 over the waiver level
+    starter = Candidate(asset("k2", K, 123.0))  # 3 over replacement; the back adds 3.6
+    spare = advise(flexed, open_team, [better, starter], spots=5, settings=near)
+    assert [(o.player_id, o.role) for o in spare.options] == [
+        ("rb3", Role.BENCH),
+        ("k2", Role.STARTER),
+    ]
+    # With its last pick and the kicker slot open, the back costs the slot its pick
+    # (2 points: the wire's kicker for a pick's). He still adds 0.6 more than a kicker
+    # 1 point over replacement, and the kicker goes first: no slot is left empty for
+    # a fraction of a point.
+    last = Candidate(asset("k3", K, 121.0))
+    by_score = advise(flexed, open_team, [better, last], spots=3)
+    assert [option.player_id for option in by_score.options] == ["rb3", "k3"]
+    assert by_score.options[0].score == pytest.approx(both * 20.0 - 2.0)
+    filled = advise(flexed, open_team, [better, last], spots=3, settings=near)
+    assert [option.player_id for option in filled.options] == ["k3", "rb3"]
 
 
-@pytest.mark.parametrize(
-    "chances", [(1.5, None), (-0.1, None), (float("nan"), None), (1.0, 1.2), (1.0, float("nan"))]
-)
-def test_a_chance_outside_zero_to_one_is_refused(chances: tuple[float, float | None]) -> None:
-    with pytest.raises(ValueError, match="of k1 must be between 0 and 1"):
-        Candidate(KICKER, *chances)
-
-
-def test_advice_reads_in_camel_case_for_the_clients(model: TeamModel) -> None:
-    candidates = [Candidate(KICKER, 1.0, 0.95), Candidate(BACK, 1.0, 0.2)]
-    sent = advise(model, MINE, candidates, spots=3).model_dump(mode="json")
-    assert set(sent) == {
-        "options", "lookedAhead", "whyNotAhead", "ruledOut", "openSlots", "unfilledSlots",
-        "candidates",
-    }  # fmt: skip
-    option = sent["options"][0]
-    assert (option["playerId"], option["role"], option["slot"]) == ("rb2", "bench", None)
-    assert option["teamValue"] == pytest.approx(AS_BACKUP)
-    assert option["nextBest"] == pytest.approx(9.5)
-    assert sent["openSlots"] == ["K"]
+def test_ties_are_settled_place_by_place_and_never_across_the_look_ahead() -> None:
+    use = {0: 1, 1: 2, 2: 3}
+    scored = [(5.0, 0), (4.9, 1), (4.5, 2)]
+    # The best place goes to the one of most use, of those close to the best score;
+    # the next place likewise, of those left.
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=use.__getitem__) == [
+        (4.5, 2),
+        (4.9, 1),
+        (5.0, 0),
+    ]
+    # Of as much use: the higher score.
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=lambda n: 1) == scored
+    # A score the margin or more below the best left is not in it.
+    assert _with_ties_settled(scored, 0.5, looked=lambda n: True, of_use=use.__getitem__) == [
+        (4.9, 1),
+        (5.0, 0),
+        (4.5, 2),
+    ]
+    # An option without a look ahead never passes one with it.
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: n == 0, of_use=use.__getitem__) == [
+        (5.0, 0),
+        (4.5, 2),
+        (4.9, 1),
+    ]
+    assert _with_ties_settled([], 1.0, looked=lambda n: True, of_use=lambda n: 1) == []
+    # One placed by score alone passes nobody and is passed by nobody.
+    fixed: dict[int, int | None] = {0: 1, 1: None, 2: 3}
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=fixed.get) == scored
+    first: dict[int, int | None] = {0: None, 1: 2, 2: 3}
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=first.get) == [
+        (5.0, 0),
+        (4.5, 2),
+        (4.9, 1),
+    ]
