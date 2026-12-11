@@ -12,13 +12,15 @@ from ontheclock.research.plan import DEFAULT_CRITERIA, CriterionSpec, ResearchSe
 from ontheclock.research.prompts import (
     CRITERIA,
     GATHER_VERSION,
+    JUDGE_SYSTEM,
     JUDGE_VERSION,
+    SUBJECTS,
     TEAM_PACK_CHARS,
     ResearchPrompts,
     finding_schema,
 )
 from ontheclock.valuation.findings import Finding
-from tests.research_helpers import SEASON, TODAY, links, pack_for, player
+from tests.research_helpers import SEASON, TODAY, finding_reply, links, pack_for, player
 
 BOOK: PromptBook = ResearchPrompts()
 BY_NAME = {spec.criterion: spec for spec in DEFAULT_CRITERIA}
@@ -108,9 +110,71 @@ def test_gathering_names_the_player_the_season_and_the_date() -> None:
     lines = prompt.text.split("\n")
     assert lines[0].startswith("Player: ")
     assert lines[0].endswith(", RB, KC")
-    assert lines[1] == f"Season to prepare for: {SEASON}"
+    assert lines[1] == f"Season to prepare for: the {SEASON} regular season"
     assert lines[2] == f"Today's date: {TODAY.isoformat()}"
     assert "no team listed" in BOOK.gather(player(7, None), SEASON, TODAY).text
+
+
+# What the first paid pilot showed the judges were not told.
+
+
+@pytest.mark.parametrize("spec", DEFAULT_CRITERIA, ids=lambda spec: spec.criterion)
+def test_every_judge_is_told_what_the_other_questions_cover(spec: CriterionSpec) -> None:
+    # One sprained ankle came back as fewer games under injuries and again as fewer
+    # points and more spread under role and workload.
+    one = player(7, "KC")
+    prompt = BOOK.judge(spec, one, pack_for(one), TODAY)
+    (others,) = [line for line in prompt.text.split("\n") if line.startswith("Other reviewers")]
+    for criterion, subject in SUBJECTS.items():
+        assert (subject in others) == (criterion != spec.criterion)
+    assert others.endswith("Leave those to them.")
+    assert "Time a player misses is counted once, as games_expected" in prompt.system
+    assert "do not lower points or add spread for it under any other question" in prompt.system
+
+
+def test_every_question_has_its_subject() -> None:
+    assert set(SUBJECTS) == set(CRITERIA) == {spec.criterion for spec in DEFAULT_CRITERIA}
+
+
+def test_points_are_about_the_games_played_and_games_about_the_ones_missed() -> None:
+    one = player(7, "KC")
+    usage = next(spec for spec in DEFAULT_CRITERIA if spec.criterion == "usage_role")
+    text = BOOK.judge(usage, one, pack_for(one), TODAY).text
+    assert "scores in the games he plays" in text
+    assert "Games he may miss are not part of it" in text
+    assert "His own injury is not part of this question" in text
+
+
+def test_every_prompt_states_the_whole_season_as_the_horizon() -> None:
+    # The pilot ran with four weeks of a season left: judges wrote about "the rest of
+    # the season" while their numbers were applied to a projection of all 17 games.
+    one, other = player(7, "KC"), player(8, "KC")
+    usage = next(spec for spec in DEFAULT_CRITERIA if spec.criterion == "usage_role")
+    team = next(spec for spec in DEFAULT_CRITERIA if spec.per_team)
+    first = parse_finding(
+        ModelReply(finding_reply(usage, links(one.player_id)), Usage()),
+        subject=one.player_id, spec=usage, as_of=TODAY, sources=links(one.player_id),
+    ).finding  # fmt: skip
+    line = f"Season: the whole {SEASON} regular season (17 games)"
+    for prompt in (
+        BOOK.judge(usage, one, pack_for(one), TODAY),
+        BOOK.team(team, "KC", [pack_for(one), pack_for(other)], TODAY),
+        BOOK.escalate(usage, one, pack_for(one), first, TODAY),
+    ):
+        assert line in prompt.text.split("\n")
+        assert prompt.system == JUDGE_SYSTEM
+    assert "not about the weeks that are left" in JUDGE_SYSTEM
+    assert "about that whole regular season (17 games)" in BOOK.gather(one, SEASON, TODAY).system
+
+
+def test_nobody_is_to_work_out_numbers_of_their_own() -> None:
+    # A pace and a count of seasons in the pilot's summaries were the judge's own
+    # arithmetic, and slightly off.
+    assert "Do not work out new ones (a pace, a total" in JUDGE_SYSTEM
+    gather = BOOK.gather(player(7, "KC"), SEASON, TODAY).system
+    assert "Do not work out paces, totals or counts of your own" in gather
+    assert "a similar name is not about him and stays out" in gather
+    assert "ends on a full sentence" in JUDGE_SYSTEM
 
 
 def test_a_judge_gets_the_notes_fenced_and_the_sources_listed() -> None:

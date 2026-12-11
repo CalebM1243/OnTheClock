@@ -144,7 +144,8 @@ class AnthropicResearchClient:
 
         total = NOTHING
         text: list[str] = []
-        sources: list[str] = []
+        cited: list[str] = []
+        listed: list[str] = []
         resumes = 0
         while True:
             message = await self._send(
@@ -164,7 +165,7 @@ class AnthropicResearchClient:
                 )
             # Searches are billed whether or not the usage block lists them: go by
             # whichever is larger, the count reported or the results in the reply.
-            found = _read(message, text, sources)
+            found = _read(message, text, cited, listed)
             if found > round_used.searches:
                 round_used = Usage(round_used.input_tokens, round_used.output_tokens, found)
             total = total + round_used
@@ -195,7 +196,12 @@ class AnthropicResearchClient:
         return ModelReply(
             text="".join(text).strip(),
             usage=total,
-            sources=tuple(dict.fromkeys(sources)),
+            # The pages the notes were written from. A search also lists pages that
+            # have nothing to do with the player (a search for a receiver named Chase
+            # listed a bank's foundation), and a judge may cite any source as
+            # evidence. Without a single citation there is no telling which pages
+            # were used, and every page listed is kept.
+            sources=tuple(dict.fromkeys(cited or listed)),
             complete=stopped in ("end_turn", "stop_sequence"),
         )
 
@@ -324,9 +330,10 @@ def _describe(error: anthropic.APIError) -> str:
     return f"{name} {status}" if status is not None else name
 
 
-def _read(message: Message, text: list[str], sources: list[str]) -> int:
-    """Add a message's text and the pages it read, and return how many searches came
-    back with results (failed searches are not billed). All the text is kept, also
+def _read(message: Message, text: list[str], cited: list[str], listed: list[str]) -> int:
+    """Add a message's text, the pages its text cites and the pages its searches
+    listed, and return how many searches came back with results (failed searches are
+    not billed). All the text is kept, also
     what was written between searches: a gatherer may write its notes as it goes, and
     a stray "let me look that up" in a pack costs less than lost notes. Blocks of a
     kind this code does not know are passed over."""
@@ -337,14 +344,14 @@ def _read(message: Message, text: list[str], sources: list[str]) -> int:
             words = getattr(block, "text", None)
             if isinstance(words, str):
                 text.append(words)
-            for cited in getattr(block, "citations", None) or ():
-                _add_link(getattr(cited, "url", None), sources)
+            for citation in getattr(block, "citations", None) or ():
+                _add_link(getattr(citation, "url", None), cited)
         elif kind == "web_search_tool_result":
             found = getattr(block, "content", None)
             if isinstance(found, list):
                 searches += 1
                 for result in found:
-                    _add_link(getattr(result, "url", None), sources)
+                    _add_link(getattr(result, "url", None), listed)
     return searches
 
 

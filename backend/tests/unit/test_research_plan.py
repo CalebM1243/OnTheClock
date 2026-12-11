@@ -35,7 +35,7 @@ def finding(subject: str, criterion: str, digest: str, **changes: object) -> Sto
         "model": "strong",
         "judged_at": NOW,
         "pack_digest": digest,
-        "prompt_version": "1",
+        "prompt_version": "2",
     }
     return StoredFinding.model_validate({**fields, **changes})
 
@@ -179,9 +179,9 @@ def test_a_new_judge_prompt_reuses_the_packs_and_a_new_gather_prompt_does_not(
         digest = packs_digest([pack]) if spec.per_team else pack.digest
         store.save_finding(SEASON, finding("sleeper:1", spec.criterion, digest))
     assert not build_plan([one], store, settings(), TODAY).steps
-    rejudge = build_plan([one], store, settings(judge_version="2"), TODAY)
+    rejudge = build_plan([one], store, settings(judge_version="3"), TODAY)
     assert [step.kind for step in rejudge.steps] == [StepKind.TEAM] + [StepKind.JUDGE] * 6
-    regather = build_plan([one], store, settings(gather_version="2"), TODAY)
+    regather = build_plan([one], store, settings(gather_version="3"), TODAY)
     assert len(regather.steps) == 8
 
 

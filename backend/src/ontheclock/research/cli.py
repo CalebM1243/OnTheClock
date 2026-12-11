@@ -179,6 +179,14 @@ def _today() -> date:
     return datetime.now(UTC).date()
 
 
+def season_under_way(season: str, today: date) -> bool:
+    """Whether ``season``'s games are being played (the first week of September to
+    the middle of January, roughly: nothing depends on the exact days)."""
+    if not season.isdigit() or not 2000 <= int(season) <= 2200:
+        return False
+    return date(int(season), 9, 1) <= today <= date(int(season) + 1, 1, 15)
+
+
 # ---------------------------------------------------------------------- the check
 
 
@@ -225,6 +233,12 @@ def _run(args: argparse.Namespace) -> int:
     print(describe(plan, cost, prices, cap, spending=args.spend))
     if not plan.steps:
         return 0
+    if season_under_way(plan.season, _today()):
+        print(
+            f"note: the {plan.season} season is under way. Research is for the weeks "
+            "before a draft: findings adjust a projection of the whole season, and "
+            "this week's news weighs more in them than it will have mattered."
+        )
     if not args.spend:
         print("this was a dry run: add --spend to make these calls and pay for them")
         return 0

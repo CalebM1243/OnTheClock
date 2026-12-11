@@ -149,9 +149,9 @@ class ResearchSettings:
     """A judge of an escalating criterion less confident than this is escalated."""
     expected_escalations: float = 0.15
     pack_max_age_days: int = 7
-    gather_version: str = "1"
+    gather_version: str = "2"
     """Changes when the gathering prompt does; older packs are then gathered again."""
-    judge_version: str = "1"
+    judge_version: str = "2"
     """Changes when a judging prompt does; findings are then judged again, from the
     same packs."""
     max_attempts: int = 2
