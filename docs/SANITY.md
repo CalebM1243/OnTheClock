@@ -40,14 +40,14 @@ Per advised team (`sanity/checks.py`):
 | --- | --- |
 | a kicker or defense two over its starting slots (3 K with 1 K slot) | absurd |
 | a kicker in a league that starts none | absurd |
-| quarterbacks three over the starters (4 QB in 1-QB, 5 in superflex) | absurd |
+| quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB) | absurd |
 | tight ends three over the starters | absurd |
 | a starting slot left empty | absurd |
 | a kicker or defense in the first third of the draft | absurd |
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
 | a kicker or defense in the first half of the draft | odd, limit 5% |
-| quarterbacks or tight ends two over the starters | odd, limit 10% |
+| quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 
 **Absurd** findings fail the league on any one occurrence: Caleb's bar for three
@@ -61,6 +61,9 @@ with twenty bench spots a third kicker can be the best use of a late pick.
 Leagues are a few drafts each, so the same test also runs over **every advised team
 of the run** for each odd kind: one league can't show that 30% of teams carry a second
 kicker, the whole grid (72 teams in CI) can, from about 21%.
+
+With two quarterbacks starting, a third and fourth are the usual bye and injury cover
+(24 of the 32 NFL starters are on rosters), so four is not flagged (decided 12-11).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 

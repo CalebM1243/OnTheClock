@@ -331,7 +331,12 @@ def test_quarterbacks_count_the_superflex_as_a_starter() -> None:
     four = replace_round(three, 13, Position.QB)
     assert judge(TWELVE, seat(*four)).absurd == ["4 QB (1 can start)"]
     superflex = League(12, "sf", "ppr", bench=6)
-    assert judge(superflex, seat(*four)).odd == ["QB +2"]
+    # Two starting: a third and fourth are cover, a fifth is odd, a sixth absurd.
+    assert judge(superflex, seat(*four)).odd == []
+    five = replace_round(four, 9, Position.QB)
+    assert judge(superflex, seat(*five)).odd == ["QB +2"]
+    six = replace_round(five, 10, Position.QB)
+    assert judge(League(12, "2qb", "ppr", bench=7), seat(*six)).absurd == ["6 QB (2 can start)"]
 
 
 def test_tight_ends_and_a_bench_without_backs_or_receivers() -> None:

@@ -10,8 +10,8 @@ Two kinds of finding:
 
 * **absurd**: should essentially never happen (Caleb's bar for three kickers or three
   defenses: "like 1 in a million"). One in any simulated draft fails the check. A
-  third kicker, a fourth quarterback in a one-QB league, a starting slot left empty,
-  a kicker in the first third of the draft.
+  third kicker, a fourth quarterback in a one-QB league (a sixth with two starting),
+  a starting slot left empty, a kicker in the first third of the draft.
 * **odd**: can be right now and then (a second defense when the value says so), but
   not often. Each kind fails the check when its share of advised teams in a league
   is over its limit (:class:`Limits`).
@@ -43,7 +43,8 @@ class Limits:
     early_spare: float = 0.05
     """A kicker or defense taken in the first half of the draft."""
     extra_qb: float = 0.10
-    """Two quarterbacks more than can start (counting a superflex as one)."""
+    """Two quarterbacks more than can start (counting a superflex as one); with two
+    starting, three more (a fourth is normal cover)."""
     extra_te: float = 0.10
     """Two tight ends more than start."""
     thin_bench: float = 0.10
@@ -124,10 +125,13 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
                 verdict.odd.append(f"early {position.value}")
 
     qb_cap = slots.get(RosterSlot.QB, 0) + slots.get(RosterSlot.SUPER_FLEX, 0)
-    if counts[Position.QB] >= qb_cap + 3:
+    # With two quarterbacks starting, a third and fourth are the usual bye and injury
+    # cover (24 of the 32 NFL starters are on rosters); with one, a second is.
+    qb_room = qb_cap + (1 if qb_cap >= 2 else 0)
+    if counts[Position.QB] >= qb_room + 3:
         text = f"{counts[Position.QB]} QB ({qb_cap} can start)"
         (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
-    elif counts[Position.QB] == qb_cap + 2:
+    elif counts[Position.QB] == qb_room + 2:
         verdict.odd.append("QB +2")
     te_cap = slots.get(RosterSlot.TE, 0)
     if counts[Position.TE] >= te_cap + 3:
