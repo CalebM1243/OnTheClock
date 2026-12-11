@@ -27,7 +27,8 @@ COPY --from=build --chown=app:app /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    ONTHECLOCK_ENVIRONMENT=production
+    ONTHECLOCK_ENVIRONMENT=production \
+    FORWARDED_ALLOW_IPS="*"
 USER app
 WORKDIR /home/app
 EXPOSE 8000
@@ -35,5 +36,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ.get('PORT', '8000')}/healthz\", timeout=2)"]
 
-# Railway injects $PORT; default to 8000 locally.
-CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --forwarded-allow-ips='*'"]
+# Railway injects $PORT; default to 8000 locally. Client addresses come from the proxy's
+# headers. FORWARDED_ALLOW_IPS="*" trusts any proxy, which is right behind Railway's
+# edge; if the port is ever exposed directly, set it to the proxy's address, or clients
+# could fake their address and dodge the per-client request limit.
+CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers"]

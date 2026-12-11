@@ -130,10 +130,16 @@ class DraftPick(DomainModel):
 # ------------------------------------------------------------------------- settings
 
 
+MAX_TEAMS = 64
+MAX_ROUNDS = 100
+"""Far above any real league. They bound every loop over the board, whatever a platform
+(or, for ESPN, a user's browser extension) sends."""
+
+
 class DraftSettings(DomainModel):
     draft_type: DraftType
-    teams: int = Field(ge=1)
-    rounds: int = Field(ge=1)
+    teams: int = Field(ge=1, le=MAX_TEAMS)
+    rounds: int = Field(ge=1, le=MAX_ROUNDS)
     pick_timer_seconds: int | None = Field(default=None, ge=0)
     """``None`` or ``0`` means no timer (offline/slow drafts)."""
     reversal_round: int = Field(default=0, ge=0)

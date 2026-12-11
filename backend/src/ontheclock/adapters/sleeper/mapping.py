@@ -319,13 +319,14 @@ def map_player(pick: SleeperPick) -> PlayerRef:
 
 
 def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
-    if pick.roster_id is not None:
-        candidate = str(pick.roster_id)
-        if candidate in {m.platform_id for m in context.managers}:
-            return candidate
-    if context.league_kind is LeagueKind.MOCK:
+    known = {m.platform_id for m in context.managers}
+    if pick.roster_id is not None and str(pick.roster_id) in known:
+        return str(pick.roster_id)
+    if context.league_kind is LeagueKind.MOCK and str(pick.draft_slot) in known:
         return str(pick.draft_slot)
     if context.has_pick_order:
+        # Sleeper named a team we don't know. The pick number already says whose turn
+        # it was, so the board's own owner of that pick is the best answer.
         return context.owner_of_pick(pick.pick_no)
     raise UnexpectedPayloadError(
         f"cannot tell which team made pick {pick.pick_no} (roster_id={pick.roster_id})"

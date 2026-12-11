@@ -126,6 +126,20 @@ class TestValidation:
                 traded=(TradedPick(round=1, original_manager_id="m1", owner_manager_id="x"),)
             )
 
+    @pytest.mark.parametrize(
+        ("teams", "rounds", "ok"),
+        [(64, 100, True), (65, 10, False), (10, 101, False), (10**6, 10**6, False)],
+    )
+    def test_board_size_is_capped(self, teams: int, rounds: int, ok: bool) -> None:
+        """Loops over the board run ``teams * rounds`` times; no input may make that
+        unbounded."""
+        if ok:
+            settings = DraftSettings(draft_type=DraftType.SNAKE, teams=teams, rounds=rounds)
+            assert settings.total_picks == teams * rounds
+        else:
+            with pytest.raises(ValidationError, match="less than or equal to"):
+                DraftSettings(draft_type=DraftType.SNAKE, teams=teams, rounds=rounds)
+
     def test_duplicate_manager_ids(self) -> None:
         dupes = (Manager(platform_id="m1"), Manager(platform_id="m1"))
         with pytest.raises(ValidationError, match="duplicate"):

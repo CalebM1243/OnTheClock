@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
+    UnexpectedPayloadError,
     WatchTimeoutError,
 )
 from ontheclock.adapters.sleeper.client import SleeperClient
@@ -112,6 +113,9 @@ class SleeperDraftSource:
         # Live-stream state.
         self._context: DraftContext | None = None
         self._seen: dict[int, str] = {}  # pick_no -> player_id
+        self._unmapped: set[int] = set()  # picks that didn't fit the board when seen
+        self._stuck: set[int] = set()  # ... and still don't after the draft was re-read
+        self._empty_polls = 0
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
 
@@ -123,11 +127,13 @@ class SleeperDraftSource:
     async def for_league(
         cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
     ) -> SleeperDraftSource:
-        """The source for a league's current draft (Sleeper lists the newest first)."""
+        """The source for a league's current draft: one that is under way if there is
+        one, else one still to come, else the most recent finished one. The order
+        Sleeper lists them in is not relied on."""
         drafts = await client.get_league_drafts(league_id)
         if not drafts:
             raise NotFoundError(f"league {league_id} has no drafts")
-        return cls(client, drafts[0].draft_id, config=config)
+        return cls(client, max(drafts, key=_currency).draft_id, config=config)
 
     # ------------------------------------------------------------ one-shot reads
 
@@ -136,22 +142,39 @@ class SleeperDraftSource:
         return await self._context_for(draft)
 
     async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
+        """Every pick made so far. A pick that doesn't fit ``context`` (e.g. it is past
+        the last pick) raises :class:`UnexpectedPayloadError`: reload the context."""
         observed_at = self._clock()
         picks = await self._client.get_draft_picks(self._draft_id)
-        return [map_pick(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
+        return [self._map(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
+
+    def _map(self, pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+        try:
+            return map_pick(pick, context, observed_at)
+        except (ValueError, KeyError) as exc:  # includes pydantic's ValidationError
+            raise UnexpectedPayloadError(
+                f"pick {pick.pick_no} does not fit draft {self._draft_id}: {exc}"
+            ) from exc
 
     async def _context_for(self, draft: SleeperDraft) -> DraftContext:
-        if draft.league_id is None:
-            return build_context(draft)
-        league_data = await self._load_league_data(draft.league_id)
-        traded = await self._client.get_traded_picks(draft.draft_id)
-        return build_context(
-            draft,
-            league=league_data.league,
-            users=league_data.users,
-            rosters=league_data.rosters,
-            traded_picks=traded,
-        )
+        league_data = traded = None
+        if draft.league_id is not None:
+            league_data = await self._load_league_data(draft.league_id)
+            traded = await self._client.get_traded_picks(draft.draft_id)
+        try:
+            if league_data is None:
+                return build_context(draft)
+            return build_context(
+                draft,
+                league=league_data.league,
+                users=league_data.users,
+                rosters=league_data.rosters,
+                traded_picks=traded or [],
+            )
+        except (ValueError, KeyError) as exc:
+            raise UnexpectedPayloadError(
+                f"draft {self._draft_id} has settings we can't use: {exc}"
+            ) from exc
 
     async def _load_league_data(self, league_id: str) -> _LeagueData:
         # League, users and rosters don't change during a draft; load them once.
@@ -171,16 +194,27 @@ class SleeperDraftSource:
 
         The first event is always :class:`ContextLoaded`, followed by a :class:`PickMade`
         for every pick already made (so a client that joins mid-draft catches up).
-        Failing to load the draft at all raises; failures after that are retried
-        with backoff and reported as :class:`SourceDegraded` / :class:`SourceRecovered`,
-        until ``give_up_after_failures`` in a row, which raises
+        Failing to load the draft at all raises; failures after that (Sleeper
+        unreachable, or an answer we can't read) are retried with backoff and reported
+        as :class:`SourceDegraded` / :class:`SourceRecovered`, until
+        ``give_up_after_failures`` in a row, which raises
         :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
         :class:`WatchTimeoutError`.
+
+        A single pick that doesn't fit the board (the commissioner added a round and we
+        haven't re-read the draft yet) never ends the stream: it is held back, the draft
+        is re-read at once, and the pick is sent as soon as it fits. If it still doesn't
+        fit after the re-read, a :class:`SourceDegraded` says which pick is missing, so
+        a client can warn that the board is incomplete; :class:`SourceRecovered` follows
+        once no pick is missing (and the platform is reachable).
         """
         deadline = self._monotonic() + self._config.max_watch_seconds
         context = await self.load_context()
         self._context = context
         self._seen.clear()
+        self._unmapped.clear()
+        self._stuck.clear()
+        self._empty_polls = 0
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
 
@@ -191,9 +225,10 @@ class SleeperDraftSource:
                     f"stopped watching draft {self._draft_id} after "
                     f"{self._config.max_watch_seconds:.0f}s without it completing"
                 )
+            had_stuck_picks = bool(self._stuck)
             try:
                 done = await self._tick()
-            except PlatformUnavailableError as exc:
+            except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
                 for event in self._drain():
                     yield event
                 failures += 1
@@ -207,7 +242,8 @@ class SleeperDraftSource:
                 await self._sleep(self._backoff(failures))
                 continue
 
-            if failures >= self._config.degrade_after_failures:
+            was_degraded = failures >= self._config.degrade_after_failures or had_stuck_picks
+            if was_degraded and not self._stuck:
                 yield SourceRecovered()
             failures = 0
             for event in self._drain():
@@ -262,6 +298,18 @@ class SleeperDraftSource:
 
     async def _poll_picks(self) -> None:
         raw = await self._client.get_draft_picks(self._draft_id)
+        # A board that had picks and is suddenly empty is more often a glitch than a
+        # reset. Believe it only when the next poll says so too.
+        if raw or len(self._seen) <= 1:
+            self._empty_polls = 0
+        else:
+            self._empty_polls += 1
+            if self._empty_polls < EMPTY_POLLS_TO_BELIEVE:
+                log.warning(
+                    "draft %s: Sleeper returned no picks (%d were on the board); checking again",
+                    self._draft_id, len(self._seen),
+                )  # fmt: skip
+                return
         current = {p.pick_no: p for p in raw}
 
         changed = [
@@ -276,11 +324,41 @@ class SleeperDraftSource:
             self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
 
         observed_at = self._clock()
+        self._unmapped &= current.keys()
+        self._stuck &= current.keys()
+        newly_held: list[str] = []
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
-            pick = map_pick(sleeper_pick, self._live_context, observed_at)
+            try:
+                pick = self._map(sleeper_pick, self._live_context, observed_at)
+            except UnexpectedPayloadError as exc:
+                if pick_no not in self._unmapped:
+                    self._unmapped.add(pick_no)
+                    newly_held.append(str(exc))
+                elif pick_no not in self._stuck:
+                    # The draft has been re-read since the first try and the pick still
+                    # has no place: tell the consumer its board is missing a pick.
+                    self._stuck.add(pick_no)
+                    log.warning("%s, even after re-reading the draft", exc)
+                    self._pending.append(
+                        SourceDegraded(
+                            consecutive_failures=2,
+                            message=f"{exc}; the board is missing this pick",
+                        )
+                    )
+                continue
+            self._unmapped.discard(pick_no)
+            self._stuck.discard(pick_no)
             self._seen[pick_no] = sleeper_pick.player_id
             self._pending.append(PickMade(pick=pick))
+
+        if newly_held:
+            # Most likely our copy of the draft is out of date: re-read it on the next
+            # tick. If the same pick still doesn't fit afterwards it is reported once as
+            # missing, and waits for the regular refresh (no re-read on every poll).
+            more = f" (and {len(newly_held) - 1} more)" if len(newly_held) > 1 else ""
+            log.warning("%s%s; re-reading the draft and trying again", newly_held[0], more)
+            self._next_draft_check = self._monotonic()
 
         if (
             self._live_context.status is DraftStatus.DRAFTING
@@ -292,3 +370,13 @@ class SleeperDraftSource:
 
 def _pick_no(pick: SleeperPick) -> int:
     return pick.pick_no
+
+
+EMPTY_POLLS_TO_BELIEVE = 2
+
+_STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
+
+
+def _currency(draft: SleeperDraft) -> tuple[int, str, int]:
+    """Sort key for "which of a league's drafts is the current one"."""
+    return (_STATUS_RANK.get(draft.status, 0), draft.season, draft.start_time or 0)

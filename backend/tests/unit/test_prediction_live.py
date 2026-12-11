@@ -473,6 +473,23 @@ def test_drafts_that_cannot_be_predicted_say_why() -> None:
         live.predict(engine_with(context_for(), []), "nobody")
 
 
+def test_a_pick_traded_to_a_team_without_a_draft_slot_is_refused_clearly() -> None:
+    """m5 is in the league and owns m2's round-3 pick (pick 10), but has no column on
+    the board, so there is no roster to predict for that pick."""
+    context = context_for(
+        managers=(*context_for().managers, Manager(platform_id="m5")),
+        traded=(TradedPick(round=3, original_manager_id="m2", owner_manager_id="m5"),),
+    )
+    engine = engine_with(context, ["p000"])
+    live = predictor()
+    with pytest.raises(
+        PredictionUnavailableError, match=r"pick 10 belongs to a team with no draft slot \(m5\)"
+    ):
+        live.predict(engine, "m1")
+    with pytest.raises(PredictionUnavailableError, match="pick 10"):
+        live.rebuild(engine)
+
+
 def test_predictor_validates_its_settings() -> None:
     with pytest.raises(ValueError, match="runs must be in"):
         LivePredictor(follower(1.0), make_table(), runs=0)

@@ -24,6 +24,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperDraftSummary,
@@ -72,8 +73,11 @@ class SleeperClient:
         backoff_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         redact_logs: bool = False,
+        limiter: RateLimiter | None = None,
     ) -> None:
-        """``redact_logs`` keeps account ids out of logs and error messages (crawling)."""
+        """``redact_logs`` keeps account ids out of logs and error messages (crawling).
+        ``limiter`` is asked before every request, retries included; share one between
+        everything in the process that talks to Sleeper."""
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
         self._owns_http = http is None
@@ -86,6 +90,7 @@ class SleeperClient:
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
         self._redact = redact_logs
+        self._limiter = limiter
 
     async def __aenter__(self) -> Self:
         return self
@@ -153,6 +158,8 @@ class SleeperClient:
         shown = redact_ids(path) if self._redact else path
         last_error = "no attempts made"
         for attempt in range(1, self._max_attempts + 1):
+            if self._limiter is not None:
+                await self._limiter.acquire()
             try:
                 response = await self._http.get(url)
             except httpx.TransportError as exc:

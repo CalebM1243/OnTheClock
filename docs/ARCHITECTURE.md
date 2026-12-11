@@ -134,6 +134,34 @@ cancels, after 30 failed polls in a row (raises), or after a 24-hour watch cap
 (raises). Every request has a 10 s timeout and at most 3 attempts. Tests prove each exit
 path, pytest-timeout fails any test that runs over 30 s, and CI jobs have time limits.
 
+Data that doesn't fit never ends the stream. A pick that can't be placed on the board
+(the commissioner added a round and our copy of the draft is up to 30 s old, or a team
+we don't know) is held back, the draft is re-read on the next poll, and the pick is sent
+once it fits. A pick from a team Sleeper names but we don't know goes to the board's own
+owner of that pick number. A pick that still has no place after the re-read is skipped,
+and the consumer gets a `SourceDegraded` naming it, so the overlay can say the board is
+missing a pick (`SourceRecovered` follows when nothing is missing and Sleeper is
+reachable). An answer we can't read at all counts as a failed poll (retried with
+backoff, like an outage). A board that had
+picks and suddenly reads empty is believed only on the second poll in a row, so one
+glitch doesn't wipe every client's board. One-shot reads (`fetch_picks`, the API, the
+CLI) report data that doesn't fit as `UnexpectedPayloadError` (API: 502).
+
+**One budget for Sleeper.** Sleeper blocks an IP above 1,000 calls a minute, and every
+user's live draft would go down with it. So every Sleeper call the server makes goes
+through one process-wide `RateLimiter` (600 a minute by default, never more than 900),
+retries included. It spaces calls evenly and has a bounded queue: a call that would wait
+more than 5 s is refused (`RequestBudgetExceededError`, a kind of "platform
+unavailable") so a flood fails fast: live feeds back off and retry, the API answers 503.
+The crawler has its own limiter because it runs as a separate process on another
+machine. The budget is per process: the server runs as one uvicorn process today, and
+with several workers or replicas behind one address each must get its share
+(`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` divided by their number). When live polling moves
+into the server, reserve part of the budget for it, since a few API clients at their
+per-client limit can use all 600 calls (one picks request costs about six). Still to do when live drafts are served to users over websockets: one poller
+per draft id shared by everyone watching it, so two users in the same league don't
+double the polling.
+
 **ESPN (Next, after Sleeper).** ESPN publishes picks only after the draft ends, so the
 extension captures them in the draft room: a script in the page wraps the draft
 websocket and reads the pick frames (it never sends on or opens a socket). The extension
@@ -273,13 +301,38 @@ dashboard/          (Later) web dashboard
 * **Live tests** (`tests/live`, opt-in) check the adapter against a real draft.
 * CI enforces formatting, lint, strict mypy, and at least 90% coverage.
 
+## API access (Built): `backend/src/ontheclock/api/security.py`
+
+Each API request costs several Sleeper calls from the server's one address, so the API
+is never open and unlimited:
+
+* **Token.** With `ONTHECLOCK_API_TOKEN` set, every `/api` request needs
+  `Authorization: Bearer <token>` (compared in constant time; wrong or missing: 401). In
+  production the API answers 503 until a token is set, so a fresh deploy is closed, not
+  open. A token left blank counts as none, and production refuses to start with one
+  shorter than 32 characters (wrong guesses are not slowed by the per-client limit, so
+  the token has to be long). `/healthz` needs no token. This is one shared token for now; per-user accounts
+  come with the overlay and dashboard.
+* **Per-client limit.** 60 requests a minute per client address (a token bucket; 429
+  with `Retry-After`). Memory is bounded: at most 10,000 addresses are tracked. The
+  address comes from the proxy's headers, which a client can forge unless the host
+  overwrites them, so this is a courtesy limit; the token and the Sleeper budget above
+  are the guards that hold regardless.
+* **Ids.** Draft and league ids in the path must be numbers (422 otherwise), so nothing
+  a caller types can change the URL we call on Sleeper.
+* **Board size.** `DraftSettings` caps teams at 64 and rounds at 100, which bounds every
+  loop over the board whatever a platform or (for ESPN) a user's browser sends.
+
 ## Deployment
 
 The backend ships as one Docker image (multi-stage, uv-built virtualenv, non-root user,
 `/healthz` health check, listens on `$PORT`). On Railway: create a service from this
 repo with root directory `backend`, so Railway builds `backend/Dockerfile`, then add a
 Postgres plugin when the draft engine needs storage. Configuration is all `ONTHECLOCK_*`
-environment variables.
+environment variables. Set `ONTHECLOCK_API_TOKEN` before first use: the image runs in
+production mode, where the API stays closed (503) without one. The image trusts the
+proxy's forwarded client address (`FORWARDED_ALLOW_IPS=*`), which is right behind
+Railway's edge; narrow it if the container port is ever exposed directly.
 
 ## Open questions
 
@@ -294,3 +347,10 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
   its own archetype).
 * Whether Sleeper's player database carries an ESPN id for cross-platform matching.
+
+To check at the first Railway deploy:
+
+* Whether Railway's edge overwrites `X-Forwarded-For` or appends to what the client
+  sent. If it appends, the per-client request limit can be dodged by forging the header
+  (the token and the shared Sleeper budget still hold), and the limit should key on the
+  last address instead.

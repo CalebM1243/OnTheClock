@@ -148,10 +148,10 @@ src/ontheclock/
     base.py          DraftSource protocol every platform implements
     sleeper/         client (HTTP) -> schemas (raw JSON) -> mapping (to domain) -> source (live polling)
                      crawler + corpus: collect finished drafts for training
-    ratelimit.py     request spacing for bulk crawling
+    ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
-  api/               FastAPI routes
+  api/               FastAPI routes; security.py: API token and per-client request limit
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
   cli.py             `ontheclock` command
@@ -171,4 +171,17 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ENVIRONMENT` | `local` | `local`, `test` or `production` |
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
+| `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it (or with it left blank) the API answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
+| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `60` | Per client address; over it the API answers 429 with `Retry-After` |
+| `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
+| `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
+| `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
+
+Choose a long random token, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`,
+and set it in the host's settings (Railway: the service's Variables tab). Never commit it.
+With a token set locally:
+
+```bash
+curl -H "Authorization: Bearer $ONTHECLOCK_API_TOKEN" http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/context
+```

@@ -199,7 +199,7 @@ class TestPickEvents:
 
     def test_anomalies_are_capped(self) -> None:
         engine = DraftEngine(make_context(teams=2, rounds=1))
-        far = make_context(teams=2, rounds=200)
+        far = make_context(teams=4, rounds=100)
         for n in range(3, 3 + DraftEngine.MAX_ANOMALIES + 20):
             engine.apply(PickMade(pick=make_pick(far, n, "a")))
         assert len(engine.snapshot().anomalies) == DraftEngine.MAX_ANOMALIES
