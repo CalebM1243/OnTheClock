@@ -147,6 +147,7 @@ def create_app(
                     max_connections=settings.channel_connections,
                     per_client=settings.channel_connections_per_client,
                 ),
+                advice=advice,
             )
             app.state.live_channels = channels
             try:

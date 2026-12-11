@@ -284,10 +284,4 @@ async def draft_advice(
         ) from exc
     except (AdviceBusyError, PredictionBusyError) as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
-    options = served.advice.advice.options
-    if len(options) > top:
-        trimmed = served.advice.advice.model_copy(update={"options": options[:top]})
-        served = served.model_copy(
-            update={"advice": served.advice.model_copy(update={"advice": trimmed})}
-        )
-    return served
+    return served.top(top)

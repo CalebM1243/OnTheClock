@@ -307,9 +307,11 @@ again. The server reads them **once per followed draft**:
 
 **The live channel** (`api/channel.py`,
 `WS /api/v1/sleeper/drafts/{id}/channel`) turns the polling around: one websocket per
-client, and the server sends the `/live` body (`type: "live"`) and the `/availability`
-body for one team (`type: "availability"`, or `"unavailable"` with the reason) whenever
-they change. `backend/README.md` has the protocol and the close codes. How it is built:
+client, and the server sends the `/live` body (`type: "live"`), the `/availability`
+body for one team (`type: "availability"`, or `"unavailable"` with the reason) and, for
+a client whose hello asks for it, the `/advice` body (`type: "advice"`, or
+`"adviceUnavailable"` with the reason) whenever they change. `backend/README.md` has
+the protocol and the close codes. How it is built:
 
 * **It adds no work of its own.** A connection watches the hub's session
   (`DraftSession.wait_changed`, woken by every applied event, by the feed ending and by
@@ -331,6 +333,13 @@ they change. `backend/README.md` has the protocol and the close codes. How it is
 * A report that was worked out for a board that has since moved is not sent; the next
   one is. A bug in one connection closes that connection (4503) and is logged; it can't
   reach the others or the feed.
+* **Advice is an extra, and never costs the board.** A connection asks the
+  `AdviceService` the way a request would (so a room costs one calculation per pick and
+  team), after every change and at every tick, and sends an advice only when it is a
+  new one for the board as it stands. "Busy" is retried without a word. A draft with no
+  advice (an auction, a season with no projections) is asked about again only when the
+  draft changes. If working the advice out fails, the client is told there is none for
+  this pick and the connection stays open: the board and the predictions matter more.
 
 Not built: resuming from a version on reconnect (a reconnecting client is sent the whole
 board, which is what it needs after a gap), and per-user limits (they need accounts).
@@ -755,7 +764,8 @@ draft. It is the same shape of service as the predictions:
   `workers + 8` are running or waiting, 4 per client address; a request waits at most
   10 seconds and a calculation under way finishes for the retry.
 * No research findings exist yet, so every player is his projection: no risk, no
-  upside. The websocket channel does not push advice yet; clients poll with `since`.
+  upside. The live channel pushes the same body to clients that ask for it in their
+  hello (see "The live channel").
 
 
 ### Clients (Later)

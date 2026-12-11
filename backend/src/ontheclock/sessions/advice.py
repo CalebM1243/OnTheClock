@@ -273,6 +273,16 @@ class ServedAdvice(DomainModel):
     no_odds_because: str | None = None
     """Why the advice has no pick predictions behind it, when it has none."""
 
+    def top(self, options: int) -> ServedAdvice:
+        """This advice with its best ``options`` options only."""
+        ranked = self.advice.advice.options
+        if len(ranked) <= options:
+            return self
+        trimmed = self.advice.advice.model_copy(update={"options": ranked[:options]})
+        return self.model_copy(
+            update={"advice": self.advice.model_copy(update={"advice": trimmed})}
+        )
+
 
 @dataclass(eq=False)
 class _Job:

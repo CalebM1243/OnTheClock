@@ -1,5 +1,5 @@
 """The live channel: a websocket that sends a followed draft's board, and one team's
-predictions, as they change.
+predictions and pick advice, as they change.
 
 ``/live`` and ``/availability`` answer when asked; a client following a draft asks every
 second or two. The channel turns that around. One connection per client, and the server
@@ -12,11 +12,18 @@ sends:
   the team the client named, after every change, and again when the managers' past
   drafts have been read;
 * ``{"type": "unavailable", "detail": "..."}``: why there are no predictions (the same
-  reasons ``/availability`` answers 409 or 503 with), once per reason.
+  reasons ``/availability`` answers 409 or 503 with), once per reason;
+* ``{"type": "advice", "advice": {...}, "projections": {...}, "noOddsBecause": ...}``:
+  the same body as ``/advice`` for that team, for a client whose hello asked for it,
+  after every change and again when the predictions behind it have changed;
+* ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
+  reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
+  predictions carry on without it.
 
 **The client speaks once.** Its first message, within a few seconds, is a hello:
-``{"token": "...", "slot": 3, "top": 150}``. ``slot`` is the team to predict for (leave
-it out for the board alone). The token goes here and not in the URL or a header: a
+``{"token": "...", "slot": 3, "top": 150, "advice": true, "adviceTop": 30}``. ``slot``
+is the team to predict for (leave it out for the board alone); ``advice`` asks for pick
+advice for that team as well. The token goes here and not in the URL or a header: a
 browser can't set headers on a websocket, and a URL ends up in logs. Because nothing is
 taken from cookies, another site's page can't open a channel on a user's behalf. After
 the hello the channel only sends; a client that says anything else is disconnected.
@@ -25,8 +32,9 @@ the hello the channel only sends; a client that says anything else is disconnect
 hello, the time one send may take (a client that stops reading is dropped, it does not
 hold memory), the age of a connection, and the attempts to pick a stopped feed up
 again. The work is shared: the board is serialised once per change however many are
-connected, and predictions come from the :class:`PredictionService`, one simulation per
-pick and team.
+connected, predictions come from the :class:`PredictionService`, one simulation per
+pick and team, and advice from the :class:`AdviceService`, one calculation per pick and
+team.
 
 Close codes (4000-4999 are ours): 1000 the draft is over; 1001 the server is going
 down; 1008 the client spoke after its hello; 4000 the connection reached its age limit
@@ -48,6 +56,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -65,7 +74,15 @@ from ontheclock.config import Settings
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    ProjectionsUnavailableError,
+    ServedAdvice,
+)
 from ontheclock.sessions.predictions import (
     PredictionBusyError,
     PredictionService,
@@ -91,6 +108,10 @@ class Hello(DomainModel):
     """The team to predict for (its column on the board). Without it: the board only."""
     top: int = Field(default=150, ge=1, le=1000)
     """Players per availability report, best ADP first."""
+    advice: bool = False
+    """Send pick advice for the team in ``slot`` as well."""
+    advice_top: int = Field(default=30, ge=1, le=200)
+    """Options per advice, best first."""
 
 
 class LiveMessage(LiveDraft):
@@ -104,6 +125,15 @@ class AvailabilityMessage(DomainModel):
 
 class UnavailableMessage(DomainModel):
     type: Literal["unavailable"] = "unavailable"
+    detail: str
+
+
+class AdviceMessage(ServedAdvice):
+    type: Literal["advice"] = "advice"
+
+
+class AdviceUnavailableMessage(DomainModel):
+    type: Literal["adviceUnavailable"] = "adviceUnavailable"
     detail: str
 
 
@@ -175,11 +205,14 @@ class LiveChannels:
         token_check: TokenCheck,
         limits: ChannelLimits | None = None,
         *,
+        advice: AdviceService | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``advice=None``: a client that asks for advice is told there is none."""
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
+        self.advice = advice
         self._token_check = token_check
         self.monotonic = monotonic
         self._by_client: Counter[str] = Counter()
@@ -253,6 +286,9 @@ class LiveChannels:
             code = NOT_FOUND if isinstance(exc, NotFoundError) else UNAVAILABLE
             await self.close_socket(socket, code, str(exc))
             return
+        if hello.advice and hello.slot is None:
+            await self.close_socket(socket, BAD_HELLO, "advice is for a team: send its slot")
+            return
         manager_id: str | None = None
         if hello.slot is not None:
             manager_id = engine.context.slot_to_manager_id.get(hello.slot)
@@ -261,7 +297,7 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
-        await _Connection(self, socket, draft_id, session, manager_id, hello.top, client).run()
+        await _Connection(self, socket, draft_id, session, manager_id, hello, client).run()
 
     async def _hello(self, socket: Socket) -> Hello | None:
         limits = self.limits
@@ -332,7 +368,7 @@ class _Connection:
         draft_id: str,
         session: DraftSession,
         manager_id: str | None,
-        top: int,
+        hello: Hello,
         client: str,
     ) -> None:
         self.channels = channels
@@ -341,13 +377,19 @@ class _Connection:
         self.draft_id = draft_id
         self.session = session
         self.manager_id = manager_id
-        self.top = top
+        self.top = hello.top
         self.client = client
         self.sent_live: object = None
         self.sent_report: AvailabilityReport | None = None
         self.sent_refusal: object = None
         self.asking: asyncio.Task[AvailabilityReport] | None = None
         self.ask_after = 0.0
+        self.advise = hello.advice
+        self.advice_top = hello.advice_top
+        self.sent_advice: ServedAdvice | None = None
+        self.sent_no_advice: object = None
+        self.advising: asyncio.Task[ServedAdvice] | None = None
+        self.advise_after = 0.0
         self.reopen_at = 0.0
         self.reopens = 0
 
@@ -371,6 +413,8 @@ class _Connection:
                 waits: set[asyncio.Task[Any]] = {listening, closing, changed}
                 if self.asking is not None:
                     waits.add(self.asking)
+                if self.advising is not None:
+                    waits.add(self.advising)
                 pause = max(0.0, min(limits.tick_seconds, deadline - now()))
                 done, _ = await asyncio.wait(waits, timeout=pause, return_when="FIRST_COMPLETED")
                 changed.cancel()
@@ -382,12 +426,16 @@ class _Connection:
                         await channels.close_socket(self.socket, SPOKE, "this channel only sends")
                     return
                 if changed in done:
-                    self.ask_after = 0.0  # something changed: predictions may have too
+                    # Something changed: predictions and advice may have too.
+                    self.ask_after = self.advise_after = 0.0
                 if self.asking is not None and self.asking.done():
                     answer, self.asking = self.asking, None
                     await self._answered(answer)
+                if self.advising is not None and self.advising.done():
+                    advised, self.advising = self.advising, None
+                    await self._advised(advised)
         finally:
-            await stop_tasks(listening, closing, changed, self.asking)
+            await stop_tasks(listening, closing, changed, self.asking, self.advising)
 
     async def _listen(self) -> bool:
         """Wait for the client to leave. True if it spoke instead."""
@@ -419,7 +467,22 @@ class _Connection:
                 channels.predictions.availability(session, self.manager_id, client=self.client),
                 name=f"channel-ask-{self.draft_id}",
             )
+        if (
+            self.advise
+            and self.manager_id is not None
+            and self.advising is None
+            and now() >= self.advise_after
+        ):
+            self.advising = asyncio.create_task(
+                self._advice(session, self.manager_id), name=f"channel-advise-{self.draft_id}"
+            )
         return True
+
+    async def _advice(self, session: DraftSession, manager_id: str) -> ServedAdvice:
+        service = self.channels.advice
+        if service is None:
+            raise AdviceNotSetUpError("pick advice is not set up on this server")
+        return await service.advice(session, manager_id, client=self.client)
 
     async def _reopen(self) -> bool:
         """The feed gave up on the platform. Its last board has been sent; every so
@@ -441,8 +504,9 @@ class _Connection:
         if session is not self.session:
             self.session = session
             asking, self.asking = self.asking, None
-            await stop_tasks(asking)
-            self.ask_after = 0.0
+            advising, self.advising = self.advising, None
+            await stop_tasks(asking, advising)
+            self.ask_after = self.advise_after = 0.0
             return await self._show()
         return True
 
@@ -479,6 +543,52 @@ class _Connection:
             message = UnavailableMessage(detail=detail)
             await self.channels.send(self.socket, message.model_dump_json())
 
+    async def _advised(self, task: asyncio.Task[ServedAdvice]) -> None:
+        """The advice asked for has come back, one way or another. Whatever went wrong
+        with it, the board and the predictions carry on."""
+        channels, limits, now = self.channels, self.limits, self.channels.monotonic
+        self.advise_after = now() + limits.tick_seconds
+        try:
+            served = task.result()
+        except (AdviceBusyError, PredictionBusyError, asyncio.CancelledError):
+            self.advise_after = now() + limits.retry_seconds
+        except AdviceNotSetUpError as exc:
+            self.advise = False  # it will not be set up while this connection lasts
+            await self._no_advice(("server",), str(exc))
+        except AdviceUnavailableError as exc:
+            self.advise_after = math.inf  # until the draft changes
+            await self._no_advice((self.session, str(exc)), str(exc))
+        except ProjectionsUnavailableError as exc:
+            await self._no_advice(("projections",), str(exc))
+        except KeyError:
+            self.manager_id = None
+            await self._refuse(("team",), "this team is not in the draft any more")
+        except Exception as exc:
+            # A fault in the advice is not a reason to take the board away. (The
+            # service has logged it.) Nothing more is tried until the draft changes.
+            log.warning(
+                "no advice on the channel for draft %s (%s)", self.draft_id, type(exc).__name__
+            )
+            self.advise_after = math.inf
+            await self._no_advice(
+                (self.session, self.session.engine.version, "failed"),
+                "the advice could not be worked out for this pick",
+            )
+        else:
+            if served.advice.engine_version != self.session.engine.version:
+                self.advise_after = 0.0  # the board moved while it was worked out
+            elif served is not self.sent_advice:
+                self.sent_advice = served
+                self.sent_no_advice = None
+                fields = dict(served.top(self.advice_top))
+                await channels.send(self.socket, AdviceMessage(**fields).model_dump_json())
+
+    async def _no_advice(self, key: object, detail: str) -> None:
+        if key != self.sent_no_advice:
+            self.sent_no_advice = key
+            message = AdviceUnavailableMessage(detail=detail)
+            await self.channels.send(self.socket, message.model_dump_json())
+
 
 # ------------------------------------------------------------------------ the route
 
@@ -501,6 +611,12 @@ def channels_for(
     predictions: PredictionService,
     settings: Settings,
     limits: ChannelLimits | None = None,
+    *,
+    advice: AdviceService | None = None,
 ) -> LiveChannels:
     """The channels of an app with these settings (its API token is the channel's)."""
-    return LiveChannels(hub, predictions, lambda token: token_problem(settings, token), limits)
+
+    def check(token: str | None) -> tuple[int, str] | None:
+        return token_problem(settings, token)
+
+    return LiveChannels(hub, predictions, check, limits, advice=advice)

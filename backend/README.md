@@ -433,7 +433,8 @@ slots.
 ### The live channel (websocket)
 
 A client that follows a draft doesn't have to poll. It can open one websocket and be
-sent the board and its team's predictions whenever they change:
+sent the board, its team's predictions and (if it asks) pick advice whenever they
+change:
 
 ```
 ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
@@ -441,9 +442,10 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
 
 1. Connect, then send one message within five seconds, the hello:
    `{"token": "<api token>", "slot": 3, "top": 150}`. `slot` is the team to predict for
-   (leave it out to get the board only); `top` limits the players per report. The token
-   goes in this message, not in the URL or a header: a browser can't set headers on a
-   websocket, and a URL ends up in logs.
+   (leave it out to get the board only); `top` limits the players per report. Add
+   `"advice": true` to be sent pick advice for that team as well (`"adviceTop": 30`
+   limits its options). The token goes in this message, not in the URL or a header: a
+   browser can't set headers on a websocket, and a URL ends up in logs.
 2. The server then sends JSON messages, each with a `type`:
    * `live`: the body `/live` gives (`feed`, `feedError`, `snapshot`), on connect and
      after every change. Replace your board with each one; if the feed restarts, the
@@ -452,6 +454,12 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
      and once more when the managers' past drafts have been read.
    * `unavailable`: `detail` says why there are no predictions (what `/availability`
      answers `409` or `503` with). Sent once per reason; the board keeps coming.
+   * `advice`: the body `/advice` gives (`advice`, `projections`, `noOddsBecause`),
+     after every change, and again when the predictions behind it change. Only for a
+     hello with `"advice": true`.
+   * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
+     `409` or `503` with, or that it could not be worked out for this pick). Sent once
+     per reason; the board and the predictions keep coming.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 
@@ -464,7 +472,7 @@ The server closes the connection with a code that says why:
 | `1008` | The client sent a second message | Fix the client |
 | `1009` | The message was larger than the web server allows (4 KB in the Docker image) | Fix the client |
 | `4000` | The connection reached its age limit (six hours) | Connect again |
-| `4400` | The first message was not a hello | Fix the client |
+| `4400` | The first message was not a hello (or it asked for advice without a `slot`) | Fix the client |
 | `4401` | Missing or wrong API token | Fix the token |
 | `4404` | No such draft, or no team in that slot | Check the id and slot |
 | `4408` | No hello within five seconds | Send it sooner |
@@ -474,8 +482,8 @@ The server closes the connection with a code that says why:
 A client that stops reading (a sleeping laptop) is dropped after ten seconds of unsent
 data and connects again when it wakes. Connecting counts as one request against the
 per-client request limit. Everyone connected to a draft shares its one feed, one copy of
-each board message, and one simulation per pick and team, the same as with `/live` and
-`/availability`, which stay available.
+each board message, and one simulation and one advice calculation per pick and team,
+the same as with `/live`, `/availability` and `/advice`, which stay available.
 
 When the server faces the internet, start uvicorn with `--ws-max-size 4096`, as the
 Docker image does. The hello is the only message a client sends and it is at most 2 KB,
@@ -506,7 +514,7 @@ src/ontheclock/
   recommend/         who to take: what each player adds to one team, now or at its next pick
                      (served by `/advice`; see sessions/advice.py)
   api/               FastAPI routes; security.py: API token and per-client request limit;
-                     channel.py: the websocket that pushes a draft's board and predictions
+                     channel.py: the websocket that pushes a draft's board, predictions and advice
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables

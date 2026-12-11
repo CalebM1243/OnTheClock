@@ -1432,3 +1432,65 @@ def test_advice_settings_have_limits() -> None:
     ):
         with pytest.raises(ValidationError):
             Settings(**bad)
+
+
+def test_the_channel_pushes_advice_to_a_client_that_asks_for_it(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    all_picks = list(fake_sleeper.responses[PICKS_PATH])
+    fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
+    asked = serve_projections(fake_sleeper)
+    with (
+        live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=200) as api,
+        api.websocket_connect(CHANNEL) as socket,
+    ):
+        socket.send_json({"slot": 3, "advice": True, "adviceTop": 5})
+        board = socket.receive_json()
+        assert board["type"] == "live"
+        first = read_until(socket, lambda m: m["type"] == "advice")
+        assert first["advice"]["engineVersion"] == board["snapshot"]["version"]
+        assert len(first["advice"]["advice"]["options"]) == 5
+        assert first["noOddsBecause"] is None
+        # The body /advice gives, with the message's type.
+        polled = api.get(ADVICE, params={"slot": 3, "top": 5}).json()
+        assert first == {**polled, "type": "advice"}
+
+        fake_sleeper.responses[PICKS_PATH] = all_picks[:12]  # two picks are made
+        moved = read_until(
+            socket, lambda m: m["type"] == "live" and m["snapshot"]["picksMade"] == 12
+        )
+        later = read_until(
+            socket,
+            lambda m: (
+                m["type"] == "advice"
+                and m["advice"]["engineVersion"] == moved["snapshot"]["version"]
+            ),
+        )
+        assert later["advice"]["managerId"] == first["advice"]["managerId"]
+        assert later["advice"]["oddsEngineVersion"] == moved["snapshot"]["version"]
+        taken = {f"sleeper:{pick['player_id']}" for pick in all_picks[:12]}
+        assert not taken & {option["playerId"] for option in later["advice"]["advice"]["options"]}
+    assert len(asked) == 1  # one read of the projections for all of it
+
+
+def test_the_channel_says_when_the_server_gives_no_advice(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    asked = serve_projections(fake_sleeper)
+    with live_api() as api, api.websocket_connect(CHANNEL) as socket:
+        socket.send_json({"slot": 3, "advice": True})
+        assert socket.receive_json()["type"] == "live"
+        refused = read_until(socket, lambda m: m["type"] == "adviceUnavailable")
+        assert refused == {
+            "type": "adviceUnavailable",
+            "detail": "pick advice is not set up on this server",
+        }
+    with live_api() as api, api.websocket_connect(CHANNEL) as socket:
+        socket.send_json({"advice": True})  # advice for which team?
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        assert (closed.value.code, closed.value.reason) == (
+            4400,
+            "advice is for a team: send its slot",
+        )
+    assert asked == []
