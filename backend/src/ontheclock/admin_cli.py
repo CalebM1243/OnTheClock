@@ -1,0 +1,195 @@
+"""``ontheclock admin``: the operator's tools for a deployed server.
+
+    ontheclock admin new-secret                 a random secret for ONTHECLOCK_ADMIN_TOKEN
+    ontheclock admin accounts list              who has an account
+    ontheclock admin accounts create NAME       a new account; prints its key once
+    ontheclock admin accounts rotate NAME       a new key; the old one stops working
+    ontheclock admin accounts disable NAME      the key stops working (enable undoes it)
+    ontheclock admin accounts enable NAME
+    ontheclock admin accounts delete NAME       forget the account
+
+The ``accounts`` commands talk to a server, ``--server https://...`` (or
+``ONTHECLOCK_SERVER``), with the admin token from ``ONTHECLOCK_ADMIN_TOKEN``: never
+from the command line, where it would end up in the shell's history. ``--db FILE``
+works on an accounts file directly instead, for a server on this computer.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import secrets
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+import httpx
+
+from ontheclock.accounts import Account, AccountError, AccountStore
+
+TIMEOUT_SECONDS = 20.0
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+ACTIONS = ("list", "create", "rotate", "disable", "enable", "delete")
+
+
+def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    admin = groups.add_parser("admin", help="manage a deployed server's accounts")
+    commands = admin.add_subparsers(dest="command", required=True)
+    commands.add_parser("new-secret", help="print a random secret (for the admin token)")
+    accounts = commands.add_parser("accounts", help="list, create or change accounts")
+    accounts.add_argument("action", choices=ACTIONS)
+    accounts.add_argument("name", nargs="?", help="the account (not for list)")
+    where = accounts.add_mutually_exclusive_group()
+    where.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
+    where.add_argument("--db", type=Path, help="work on this accounts file directly")
+
+
+def run(args: argparse.Namespace) -> int:
+    if args.command == "new-secret":
+        print(secrets.token_urlsafe(32))
+        return 0
+    if args.action != "list" and not args.name:
+        raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
+    if args.db is not None:
+        return _local(args.db, args.action, args.name)
+    server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
+    if not server:
+        raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
+    token = os.environ.get("ONTHECLOCK_ADMIN_TOKEN", "").strip()
+    if not token:
+        raise SystemExit(
+            "set ONTHECLOCK_ADMIN_TOKEN to the server's admin token first (PowerShell: "
+            "$env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'admin token')"
+        )
+    return _remote(_base_url(server), token, args.action, args.name)
+
+
+def _base_url(server: str) -> str:
+    parts = urlsplit(server.strip())
+    if parts.scheme not in ("https", "http") or not parts.hostname:
+        raise SystemExit(f"--server must be an https:// address, not {server!r}")
+    if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
+        # The admin token would cross the network in the clear.
+        raise SystemExit("--server must use https:// (plain http only for localhost)")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+# ------------------------------------------------------------------ printing
+
+
+def _when(moment: datetime | str | None) -> str:
+    if moment is None:
+        return "never"
+    if isinstance(moment, str):
+        moment = datetime.fromisoformat(moment)
+    return moment.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _row(name: str, hint: str, disabled: bool, created: Any, seen: Any) -> str:
+    state = "DISABLED" if disabled else "active"
+    return f"{name:<20} {hint}...  {state:<8}  created {_when(created)}  last seen {_when(seen)}"
+
+
+def _print_key(name: str, key: str) -> None:
+    print(f"Key for {name} (shown once; the server keeps only its hash):\n")
+    print(f"    {key}\n")
+    print("Give it to them privately. They paste it into the extension or dashboard.")
+
+
+# ------------------------------------------------------------------ the two ways
+
+
+def _local(path: Path, action: str, name: str | None) -> int:
+    store = AccountStore(path)
+    try:
+        if action == "list":
+            accounts: list[Account] = store.accounts()
+            for account in accounts:
+                print(
+                    _row(
+                        account.name,
+                        account.key_hint,
+                        account.disabled,
+                        account.created_at,
+                        account.last_seen_at,
+                    )
+                )
+            if not accounts:
+                print("no accounts yet")
+            return 0
+        if name is None:  # run() checks this; for the type checker
+            raise SystemExit("an account NAME is needed")
+        if action in ("create", "rotate"):
+            account, key = store.create(name) if action == "create" else store.rotate(name)
+            _print_key(account.name, key)
+        elif action in ("disable", "enable"):
+            account = store.set_disabled(name, action == "disable")
+            print(f"{account.name}: {'disabled' if account.disabled else 'enabled'}")
+        else:
+            store.delete(name)
+            print(f"deleted {name}")
+        return 0
+    except AccountError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        store.close()
+
+
+def _remote(base: str, token: str, action: str, name: str | None) -> int:
+    url = f"{base}/api/v1/admin/accounts"
+    if name is not None and action != "create":
+        url += "/" + quote(name.strip(), safe="")
+    method, body = "POST", None
+    if action == "list":
+        method = "GET"
+    elif action == "create":
+        body = {"name": name}
+    elif action == "delete":
+        method = "DELETE"
+    else:
+        url += "/" + action
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
+            response = client.request(method, url, json=body, headers=headers)
+    except httpx.HTTPError as exc:
+        print(f"error: could not reach {base} ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    if response.status_code == 404 and action == "list":
+        print(
+            "error: the server has no admin routes: is ONTHECLOCK_ADMIN_TOKEN set on it?",
+            file=sys.stderr,
+        )
+        return 1
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text[:200]
+        print(f"error ({response.status_code}): {detail}", file=sys.stderr)
+        return 1
+    if action == "delete":
+        print(f"deleted {name}")
+        return 0
+    data = response.json()
+    if action == "list":
+        for row in data:
+            print(
+                _row(
+                    row["name"],
+                    row["keyHint"],
+                    row["disabled"],
+                    row["createdAt"],
+                    row["lastSeenAt"],
+                )
+            )
+        if not data:
+            print("no accounts yet")
+    elif action in ("create", "rotate"):
+        _print_key(data["account"]["name"], data["key"])
+    else:
+        print(f"{data['name']}: {'disabled' if data['disabled'] else 'enabled'}")
+    return 0

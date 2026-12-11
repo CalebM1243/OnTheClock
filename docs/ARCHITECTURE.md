@@ -24,7 +24,7 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
 | Storage | Postgres (players, research cache, draft history); Redis optional | One relational store is enough at this scale; Redis only if pub/sub or caching needs it. |
 | Background work | Job queue for research agents | Research runs for minutes and must not block the request path. |
 | Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone). One package, Preact | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. Preact because the panel is injected into someone else's page: the whole content script is about 55 KB. |
-| Hosting | Railway, deployed from the backend Dockerfile | Simple managed hosting with Postgres; Docker keeps it portable. |
+| Hosting | Railway, one service from `backend/Dockerfile`, deployed from the operator's PC, accounts in SQLite on a volume (see Deployment) | Simple managed hosting on the free plan; Docker keeps it portable. |
 | Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty is read but out of scope for v1. |
 | Research models | Mixed: Haiku 5.5 gathers, Sonnet 5.5 judges, Opus 5.5 escalates hard cases; results cached per player and shared by all users | Keeps per-pass cost low while using strong judgment where it matters. |
 | Prediction | Choice model with manager archetypes trained on crawled Sleeper drafts, updated live; league history matched by account id | See "Pick prediction" below. |
@@ -1528,14 +1528,44 @@ is never open and unlimited:
 
 ## Deployment
 
-The backend ships as one Docker image (multi-stage, uv-built virtualenv, non-root user,
-`/healthz` health check, listens on `$PORT`). On Railway: create a service from this
-repo with root directory `backend`, so Railway builds `backend/Dockerfile`, then add a
-Postgres plugin when the draft engine needs storage. Configuration is all `ONTHECLOCK_*`
-environment variables. Set `ONTHECLOCK_API_TOKEN` before first use: the image runs in
-production mode, where the API stays closed (503) without one. The image trusts the
-proxy's forwarded client address (`FORWARDED_ALLOW_IPS=*`), which is right behind
-Railway's edge; narrow it if the container port is ever exposed directly.
+Step by step: `docs/DEPLOY.md`. The decisions:
+
+* **One image** (`backend/Dockerfile`, built from the repository root): a Node stage
+  builds the phone dashboard, a uv stage the virtualenv, and the runtime stage holds
+  Python, the virtualenv and the static files, all owned by root. The entrypoint
+  starts as root only to hand the `/data` volume to the `app` user (Railway mounts
+  volumes as root) and then runs the server as that user with `no_new_privs`. The
+  image runs in production mode: no `/docs` or `/openapi.json`, HSTS, and the API
+  closed (503) until accounts or a token are set up.
+* **Deployed from the operator's PC** (`deploy/railway-deploy.ps1`, `railway up`), not
+  from GitHub pushes: the trained models and research findings live on that PC and
+  never go into the public repository. The script uploads one commit (`git archive`)
+  plus a bundle folder (`deploy/bundle/`) that the image copies to `/app/bundle`; the
+  entrypoint points the settings at what the bundle holds unless a variable says
+  otherwise. Railway config-as-code: `railway.json` (Dockerfile path, `/healthz`
+  health check, restart on failure).
+* **Accounts are invite only** (`ontheclock/accounts.py`). The operator creates them
+  through the admin API (`/api/v1/admin/accounts`, on only when
+  `ONTHECLOCK_ADMIN_TOKEN` is set, left out of the OpenAPI document) with
+  `ontheclock admin accounts ...`. A key is `otc_` plus 256 random bits, shown once;
+  the SQLite file on the volume keeps its SHA-256 (a slow hash buys nothing against
+  256 bits). Accounts are held in memory; a change by another process is picked up
+  through SQLite's `data_version` before the next lookup, so disabling takes effect on
+  the next request. Wrong keys are counted per address (429 past 20 a minute).
+* **Limits are per account** once a caller is let in: requests per minute, simulations
+  and advice waiting, channels, and live drafts followed (`DraftAllowance`: a draft
+  counts while one of the account's channels is open on it and for the idle time after
+  its last request; a draft that can't be read gives its place back). The operator's
+  shared token, and a local server without keys, count by client address as before.
+* **One process, one replica.** Sessions, limits and the platform budget live in memory
+  (see "Live sessions"), and the accounts file is SQLite on one volume.
+* **Headers** (`api/web.py`): every response gets `nosniff`, `no-referrer`,
+  `X-Frame-Options: DENY` and a same-origin opener/resource policy; API responses
+  `Cache-Control: no-store` and a CSP that allows nothing; the dashboard the CSP its
+  build was made for (own scripts and connections, inline styles, `data:` images, no
+  framing, no `<base>`), `no-cache` on the page and a year on hashed assets.
+* CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
+  it, on every change to `backend/`, `clients/` or `deploy/`.
 
 ## Open questions
 

@@ -38,7 +38,8 @@ team.
 
 Close codes (4000-4999 are ours): 1000 the draft is over; 1001 the server is going
 down; 1008 the client spoke after its hello; 4000 the connection reached its age limit
-(connect again); 4400 bad hello; 4401 wrong token; 4404 no such draft or team; 4408 no
+(connect again); 4400 bad hello; 4401 wrong key, or the key stopped working (rotated,
+disabled or deleted: checked every tick); 4404 no such draft or team; 4408 no
 hello in time; 4429 too many connections or requests; 4503 the draft can't be read (or
 the API is closed).
 
@@ -68,9 +69,8 @@ from fastapi import APIRouter, Path, WebSocket
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
-from ontheclock.api.security import ClientRateLimit, token_problem
+from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate, Verdict
 from ontheclock.api.sleeper import LiveDraft, feed_state
-from ontheclock.config import Settings
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -96,8 +96,9 @@ DRAFT_OVER, GOING_DOWN, SPOKE = 1000, 1001, 1008
 TOO_OLD, BAD_HELLO, UNAUTHORIZED, NOT_FOUND = 4000, 4400, 4401, 4404
 NO_HELLO, TOO_MANY, UNAVAILABLE = 4408, 4429, 4503
 
-TokenCheck = Callable[[str | None], tuple[int, str] | None]
-"""Why the sender of this token may not use the API (HTTP status, message), or ``None``."""
+TokenCheck = Callable[[str | None, str], Verdict]
+"""Who sent this key from this address (a :class:`Caller`), or why they may not use the
+API (HTTP status, message). :meth:`Gate.check` is one."""
 
 
 class Hello(DomainModel):
@@ -141,7 +142,10 @@ class AdviceUnavailableMessage(DomainModel):
 class ChannelLimits:
     max_connections: int = 300
     per_client: int = 20
-    """Connections from one client address (a household drafting together shares one)."""
+    """Connections from one client address (a household drafting together shares one).
+    Counted before the hello, when nothing else is known."""
+    per_account: int = 6
+    """Connections one account may hold (counted after its hello)."""
     hello_seconds: float = 5.0
     max_hello_bytes: int = 2048
     send_seconds: float = 10.0
@@ -158,8 +162,15 @@ class ChannelLimits:
     """No connection is older than this; the client connects again."""
 
     def __post_init__(self) -> None:
-        if self.max_connections < 1 or self.per_client < 1 or self.max_reopens < 0:
-            raise ValueError("max_connections and per_client must be >= 1, max_reopens >= 0")
+        if (
+            self.max_connections < 1
+            or self.per_client < 1
+            or self.per_account < 1
+            or self.max_reopens < 0
+        ):
+            raise ValueError(
+                "max_connections, per_client and per_account must be >= 1, max_reopens >= 0"
+            )
         if self.max_hello_bytes < 2:
             raise ValueError("max_hello_bytes must be >= 2")
         for name in (
@@ -206,16 +217,25 @@ class LiveChannels:
         limits: ChannelLimits | None = None,
         *,
         advice: AdviceService | None = None,
+        drafts: DraftAllowance | None = None,
+        still_valid: Callable[[Caller], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
-        """``advice=None``: a client that asks for advice is told there is none."""
+        """``advice=None``: a client that asks for advice is told there is none.
+        ``drafts``: how many drafts one account may follow (no limit without it).
+        ``still_valid``: asked about an account's connection every ``tick_seconds``;
+        once it says no (the key was rotated, the account disabled or deleted), the
+        connection is closed with 4401."""
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
         self.advice = advice
         self._token_check = token_check
+        self.drafts = drafts
+        self.still_valid = still_valid
         self.monotonic = monotonic
         self._by_client: Counter[str] = Counter()
+        self._by_account: Counter[str] = Counter()
         self._closing = asyncio.Event()
         self._nobody = asyncio.Event()
         self._nobody.set()
@@ -230,6 +250,9 @@ class LiveChannels:
 
     def connections_of(self, client: str) -> int:
         return self._by_client[client]
+
+    def connections_of_account(self, key: str) -> int:
+        return self._by_account[key]
 
     # ------------------------------------------------------------ connections
 
@@ -275,14 +298,45 @@ class LiveChannels:
         hello = await self._hello(socket)
         if hello is None:
             return
-        problem = self._token_check(hello.token)
-        if problem is not None:
-            status, detail = problem
-            await self.close_socket(socket, UNAUTHORIZED if status == 401 else UNAVAILABLE, detail)
+        # Off the event loop: a key lookup may read the accounts file.
+        verdict = await asyncio.to_thread(self._token_check, hello.token, client)
+        if not isinstance(verdict, Caller):
+            status, detail = verdict
+            code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
+            await self.close_socket(socket, code, detail)
             return
+        if verdict.account is None:
+            await self._serve_caller(socket, draft_id, hello, verdict, new=False)
+            return
+        if self._by_account[verdict.key] >= self.limits.per_account:
+            await self.close_socket(socket, TOO_MANY, "too many connections for this account")
+            return
+        self._by_account[verdict.key] += 1
+        try:
+            if self.drafts is None:
+                await self._serve_caller(socket, draft_id, hello, verdict, new=False)
+                return
+            new = not self.drafts.has(verdict, draft_id)
+            with self.drafts.hold(verdict, draft_id) as refused:
+                if refused is not None:
+                    await self.close_socket(socket, TOO_MANY, refused)
+                    return
+                await self._serve_caller(socket, draft_id, hello, verdict, new=new)
+        finally:
+            self._by_account[verdict.key] -= 1
+            if self._by_account[verdict.key] <= 0:
+                del self._by_account[verdict.key]
+
+    async def _serve_caller(
+        self, socket: Socket, draft_id: str, hello: Hello, caller: Caller, *, new: bool
+    ) -> None:
+        """``new``: this connection is what put ``draft_id`` on the caller's account
+        (it is given back if the draft can't be followed)."""
         try:
             session, engine = await self.hub.engine(draft_id)
         except AdapterError as exc:
+            if self.drafts is not None and caller.account is not None and new:
+                self.drafts.forget(caller, draft_id, held=1)
             code = NOT_FOUND if isinstance(exc, NotFoundError) else UNAVAILABLE
             await self.close_socket(socket, code, str(exc))
             return
@@ -297,7 +351,7 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
-        await _Connection(self, socket, draft_id, session, manager_id, hello, client).run()
+        await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
     async def _hello(self, socket: Socket) -> Hello | None:
         limits = self.limits
@@ -369,16 +423,17 @@ class _Connection:
         session: DraftSession,
         manager_id: str | None,
         hello: Hello,
-        client: str,
+        caller: Caller,
     ) -> None:
         self.channels = channels
+        self.caller = caller
         self.limits = channels.limits
         self.socket = socket
         self.draft_id = draft_id
         self.session = session
         self.manager_id = manager_id
         self.top = hello.top
-        self.client = client
+        self.client = caller.key
         self.sent_live: object = None
         self.sent_report: AvailabilityReport | None = None
         self.sent_refusal: object = None
@@ -396,6 +451,7 @@ class _Connection:
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
         deadline = now() + limits.max_seconds
+        checked_at = now()
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
@@ -405,6 +461,17 @@ class _Connection:
                 if now() >= deadline:
                     await channels.close_socket(self.socket, TOO_OLD, "time limit; connect again")
                     return
+                if (
+                    channels.still_valid is not None
+                    and self.caller.account is not None
+                    and now() - checked_at >= limits.tick_seconds
+                ):
+                    checked_at = now()
+                    if not channels.still_valid(self.caller):
+                        await channels.close_socket(
+                            self.socket, UNAUTHORIZED, "this key no longer works"
+                        )
+                        return
                 # Subscribe, then look. Looking sends things, and a send can wait on a
                 # slow client: a change made meanwhile must still wake the wait below.
                 # (The wait is bound to this moment by the call, not by when the task
@@ -618,14 +685,19 @@ async def draft_channel(
 def channels_for(
     hub: DraftHub,
     predictions: PredictionService,
-    settings: Settings,
+    gate: Gate,
     limits: ChannelLimits | None = None,
     *,
     advice: AdviceService | None = None,
+    drafts: DraftAllowance | None = None,
 ) -> LiveChannels:
-    """The channels of an app with these settings (its API token is the channel's)."""
-
-    def check(token: str | None) -> tuple[int, str] | None:
-        return token_problem(settings, token)
-
-    return LiveChannels(hub, predictions, check, limits, advice=advice)
+    """The channels of an app with this gate (its keys are the channel's)."""
+    return LiveChannels(
+        hub,
+        predictions,
+        gate.check,
+        limits,
+        advice=advice,
+        drafts=drafts,
+        still_valid=gate.still_valid,
+    )

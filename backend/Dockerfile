@@ -1,7 +1,19 @@
 # syntax=docker/dockerfile:1
-# OnTheClock backend image. Build from the backend/ directory:
-#   docker build -t ontheclock-backend .
-#   docker run --rm -p 8000:8000 ontheclock-backend
+# OnTheClock server image: the API and the phone dashboard. Build from the REPOSITORY
+# ROOT (the dashboard comes from clients/):
+#   docker build -f backend/Dockerfile -t ontheclock .
+#   docker run --rm -p 8000:8000 ontheclock
+# Deploying it: docs/DEPLOY.md.
+
+# ---- dashboard: the phone page, built to static files ----------------------
+FROM node:22-slim AS dashboard
+WORKDIR /clients
+COPY clients/package.json clients/package-lock.json ./
+# --ignore-scripts: no package's install script runs (none is needed for the build).
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund --ignore-scripts
+COPY clients/ ./
+RUN npm run build:dashboard && test -s dist/dashboard/index.html
 
 # ---- build stage: resolve and install dependencies with uv -----------------
 FROM python:3.13-slim AS build
@@ -12,34 +24,44 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, so code changes don't invalidate this layer.
-COPY pyproject.toml uv.lock README.md ./
+COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-project
 
-COPY src ./src
+COPY backend/src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
-# ---- runtime stage: just Python and the virtualenv -------------------------
+# ---- runtime stage: just Python, the virtualenv and the static files -------
 FROM python:3.13-slim AS runtime
 RUN useradd --create-home --uid 10001 app
-COPY --from=build --chown=app:app /app/.venv /app/.venv
+COPY --from=build --chown=root:root /app/.venv /app/.venv
+COPY --from=dashboard --chown=root:root /clients/dist/dashboard /app/dashboard
+# Models and research findings a deploy brings along (docs/DEPLOY.md); in the
+# repository the folder holds only its README.
+COPY --chown=root:root deploy/bundle/ /app/bundle/
+COPY --chown=root:root --chmod=755 backend/docker-entrypoint.sh /app/docker-entrypoint.sh
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ONTHECLOCK_ENVIRONMENT=production \
+    ONTHECLOCK_DASHBOARD_DIR=/app/dashboard \
     FORWARDED_ALLOW_IPS="*"
-USER app
 WORKDIR /home/app
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ.get('PORT', '8000')}/healthz\", timeout=2)"]
 
+# The entrypoint starts as root only to hand the data volume to the app user (Railway
+# mounts volumes as root), then runs the command below as that user, never as root.
+# The code, virtualenv and static files belong to root, so the server can't change them.
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+
 # Railway injects $PORT; default to 8000 locally. Client addresses come from the proxy's
 # headers. FORWARDED_ALLOW_IPS="*" trusts any proxy, which is right behind Railway's
 # edge; if the port is ever exposed directly, set it to the proxy's address, or clients
-# could fake their address and dodge the per-client request limit.
+# could fake their address (accounts are counted by account, not address, either way).
 # --ws-max-size: the only message a client may send on the live channel is its hello
 # (at most 2 KB). The web server reads a whole message into memory before the app can
 # look at its size, and its default limit is 16 MB, so without this anyone could make
