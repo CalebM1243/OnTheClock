@@ -416,10 +416,27 @@ correction **HELPS** only if the Brier score improves by more than resampling th
 drafts can explain. Models are still compared with each other as simulated. The report
 also breaks availability down by how many picks ahead the window looks and by how far
 past his usual slot the player already was, raw and corrected, because one lookup for
-all cases may not be enough: if long-overdue players are still off after correction,
-the next step is to model that directly. **Whether the correction helps on real
-drafts is not known yet**: it needs a training run on the real corpus. On synthetic
-drafts, whose managers behave exactly like the model family, it has nothing to fix.
+all cases may not be enough. On real drafts the correction **helps** (three retrains
+of 2026-12-11; with 24 archetypes the Brier score goes from 0.1185 to 0.1183, interval
+-0.0003 to -0.0001), and corrected odds are within two to four points of what happened
+at every level. On synthetic drafts, whose managers behave exactly like the model
+family, it has nothing to fix.
+
+**Players already far past their usual pick** were the one group still off after
+correction: of 13,870 scored points where the player was 18 or more picks past his
+expected pick when the window opened, he was still there 72% of the time where the
+corrected odds said 67%; every other group was within a point. Being passed over is
+evidence that this room does not want him, and a lookup that sees only the simulated
+odds cannot use it. So the correction may carry further maps for players at least
+18 and at least 36 picks late (`calibration.LATE_FROM`), each fitted on such
+players alone, from the same set-aside drafts and by the same rules (2,000 points or
+none). A player gets the map of the latest band he has reached that has one, else the
+general map. Within a band the map is monotone; between bands two players with the
+same simulated odds can now get different corrected odds, which is the point. Live,
+a player's delay is (the first pick the window simulates) - (his expected pick), as
+when fitted. Old model files have no late maps and behave as before. **Whether the
+late maps help on real drafts is not known yet**: the next retrain's "by how overdue"
+line (now split into 18-36 and 36+) and its HELPS line will say.
 
 **Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.

@@ -193,7 +193,9 @@ numbers that only look like predictions.
    most a fifth of the training drafts; 0 for none). Simulated odds ran too low at
    the bottom on real drafts (a "4%" player was still there 10% of the time); the
    correction is a monotone lookup from simulated odds to what really happened, saved
-   inside the model file and applied to live odds.
+   inside the model file and applied to live odds. Players already 18 or more picks
+   past their usual pick get a lookup of their own when the set-aside drafts hold
+   enough of them (they last longer than their odds say).
 5. Scores all three on the held-out drafts: log-loss of the real pick, top-1 and top-5
    hit rates, the Brier score and calibration of "will this player still be available at
    my next pick", and the streak checks. A model is reported as **BEATS** the one before
