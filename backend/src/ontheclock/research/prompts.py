@@ -49,6 +49,7 @@ Version 3 has not been tried on a model yet.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from datetime import date
 from html import escape
@@ -358,9 +359,12 @@ def finding_schema(spec: CriterionSpec) -> dict[str, Any]:
     }
 
 
+_GIVEN_TAG = re.compile(r"<(given)", re.IGNORECASE)
+
+
 def _fenced(text: str) -> str:
     """Text that cannot close the tag it is put inside."""
-    return text.replace("</", "< /").replace("<given", "< given")
+    return _GIVEN_TAG.sub(lambda tag: f"< {tag.group(1)}", text.replace("</", "< /"))
 
 
 def _notes(pack: SourcePack, limit: int | None = None) -> str:
