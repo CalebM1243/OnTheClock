@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
+import { checkServerUrl } from "../core/server-url";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
@@ -200,6 +201,18 @@ export function App(props: AppProps): JSX.Element {
       onStatus: (status) => store.dispatch({ kind: "status", status }),
       onMessage: (message) => store.dispatch({ kind: "message", message }),
     };
+    // As in the extension: the token goes in the hello, so it is only ever sent over
+    // https (or to this computer). A page opened over plain http on a network says
+    // so and connects nowhere.
+    const checked = checkServerUrl(props.serverUrl);
+    if (!checked.ok) {
+      const detail = "This page must be opened over https:// to keep the token private.";
+      store.dispatch({
+        kind: "status",
+        status: { phase: "stopped", reason: "unconfigured", detail },
+      });
+      return undefined;
+    }
     let made: ClientLike;
     try {
       made = (props.createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
