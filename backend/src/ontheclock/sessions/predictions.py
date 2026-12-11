@@ -61,6 +61,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import (
+    TEAM_RANGE,
     AvailabilityReport,
     LivePredictor,
     PredictionUnavailableError,
@@ -158,7 +159,8 @@ class ModelStore:
         self._clock = clock
         self._lock = threading.Lock()
         self._loaded: tuple[PickModel, AdpBook, int | None] | None = None
-        self._team_range: tuple[int, int] | None = None
+        # Until the folder says otherwise, the careful answer (never "no limit").
+        self._team_range: tuple[int, int] | None = TEAM_RANGE
         self._failed_at: float | None = None
 
     def _load(self) -> tuple[PickModel, AdpBook, int | None]:
@@ -343,6 +345,7 @@ class PredictionService:
         # What was worked out without them is not served any more.
         draft.generation += 1
         draft.reports.clear()
+        draft.session.notify()  # whoever is watching the draft can ask for the new one
 
     def __len__(self) -> int:
         return len(self._drafts)

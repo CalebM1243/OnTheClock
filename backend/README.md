@@ -344,8 +344,51 @@ likeliest picks of the team on the clock, and how each opponent has been draftin
   list the server reads no past drafts at all, because it can't know who asked to be
   left out, and `history` is `null`.
 
-These are the request/response form of the live channel. Websockets will push the same
-snapshots and reports from the same feed.
+### The live channel (websocket)
+
+A client that follows a draft doesn't have to poll. It can open one websocket and be
+sent the board and its team's predictions whenever they change:
+
+```
+ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
+```
+
+1. Connect, then send one message within five seconds, the hello:
+   `{"token": "<api token>", "slot": 3, "top": 150}`. `slot` is the team to predict for
+   (leave it out to get the board only); `top` limits the players per report. The token
+   goes in this message, not in the URL or a header: a browser can't set headers on a
+   websocket, and a URL ends up in logs.
+2. The server then sends JSON messages, each with a `type`:
+   * `live`: the body `/live` gives (`feed`, `feedError`, `snapshot`), on connect and
+     after every change. Replace your board with each one; if the feed restarts, the
+     version numbers start again from zero.
+   * `availability`: `report` is the body `/availability` gives, after every change,
+     and once more when the managers' past drafts have been read.
+   * `unavailable`: `detail` says why there are no predictions (what `/availability`
+     answers `409` or `503` with). Sent once per reason; the board keeps coming.
+3. After the hello the channel only sends. A client that sends anything else is
+   disconnected.
+
+The server closes the connection with a code that says why:
+
+| Code | Meaning | What the client does |
+| --- | --- | --- |
+| `1000` | The draft is over (the final board was sent) | Nothing |
+| `1001` | The server is going down | Connect again in a few seconds |
+| `1008` | The client sent a second message | Fix the client |
+| `4000` | The connection reached its age limit (six hours) | Connect again |
+| `4400` | The first message was not a hello | Fix the client |
+| `4401` | Missing or wrong API token | Fix the token |
+| `4404` | No such draft, or no team in that slot | Check the id and slot |
+| `4408` | No hello within five seconds | Send it sooner |
+| `4429` | Too many connections or requests from this address, or the server is full | Wait a minute |
+| `4503` | The draft can't be read right now, or the API is closed | Try again later |
+
+A client that stops reading (a sleeping laptop) is dropped after ten seconds of unsent
+data and connects again when it wakes. Connecting counts as one request against the
+per-client request limit. Everyone connected to a draft shares its one feed, one copy of
+each board message, and one simulation per pick and team, the same as with `/live` and
+`/availability`, which stay available.
 
 ## Layout
 
@@ -364,7 +407,8 @@ src/ontheclock/
                      predictions.py: availability reports for them, simulated off the main loop;
                      history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
-  api/               FastAPI routes; security.py: API token and per-client request limit
+  api/               FastAPI routes; security.py: API token and per-client request limit;
+                     channel.py: the websocket that pushes a draft's board and predictions
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
@@ -402,6 +446,8 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PROFILE_SALT_FILE` | (none) | The secret the exclusion list is hashed with, if it is not in `ONTHECLOCK_PROFILE_SALT`. Must be the one the list was written with |
 | `ONTHECLOCK_HISTORY_SEASONS` | `3` | Earlier seasons of a league read for starting styles (0 to 5; 0 turns past drafts off) |
 | `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` | `180` | Reading one draft's past drafts is given up after this long |
+| `ONTHECLOCK_CHANNEL_CONNECTIONS` | `300` | Live channels (websockets) open at once, all clients together |
+| `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_CLIENT` | `20` | Live channels one client address may hold |
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |

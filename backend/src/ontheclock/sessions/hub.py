@@ -107,6 +107,7 @@ class DraftSession:
         self._engine: DraftEngine | None = None
         self._task: asyncio.Task[None] | None = None
         self._ended = asyncio.Event()
+        self._pulse = asyncio.Event()
         self.error: AdapterError | None = None
         """Why the feed stopped, if it failed (``None`` for a finished draft)."""
         self.started_at = self.last_used = monotonic()
@@ -129,6 +130,7 @@ class DraftSession:
                             self._engine = DraftEngine(event.context)
                         continue
                     self._engine.apply(event)
+                    self.notify()
         except AdapterError as exc:
             self.error = exc
             log.warning("draft session %s: the feed stopped (%s)", self.draft_id, exc)
@@ -138,6 +140,7 @@ class DraftSession:
         finally:
             self.ended_at = self._monotonic()
             self._ended.set()
+            self.notify()
 
     async def stop(self) -> None:
         """Stop following the draft. Safe to call more than once."""
@@ -149,6 +152,20 @@ class DraftSession:
         if self.ended_at is None:
             self.ended_at = self._monotonic()
         self._ended.set()
+        self.notify()
+
+    # ---------------------------------------------------------------- watching
+
+    def notify(self) -> None:
+        """Wake everyone in :meth:`wait_changed`: something about this draft that a
+        watcher shows has changed (the board, the feed stopping, new predictions)."""
+        pulse, self._pulse = self._pulse, asyncio.Event()
+        pulse.set()
+
+    async def wait_changed(self) -> None:
+        """Return at the next :meth:`notify`. Look at the state first and then wait,
+        with no ``await`` in between, and no change can be missed."""
+        await self._pulse.wait()
 
     # ------------------------------------------------------------------- state
 

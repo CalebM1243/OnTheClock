@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     """Simulations running at once; each uses one processor core while it runs."""
     prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its report before it is told to ask again."""
+    channel_connections: int = Field(default=300, ge=1, le=10_000)
+    """Live channels (websockets) open at once, all clients together."""
+    channel_connections_per_client: int = Field(default=20, ge=1, le=1000)
+    """Live channels one client address may hold. A household drafting together shares
+    an address, so this is well above one."""
     prediction_per_client: int = Field(default=2, ge=1, le=64)
     """Simulations one client address may have running or waiting at once, so one
     client can't fill the short queue. Asking for a report someone else's request is

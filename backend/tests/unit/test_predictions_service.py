@@ -57,6 +57,10 @@ class Followed:
         self.engine = DraftEngine(self.context)
         self.made = 0
         self.ended = False
+        self.notified = 0
+
+    def notify(self) -> None:
+        self.notified += 1
 
     def pick(self) -> None:
         """The next pick takes the best player left."""
@@ -883,8 +887,11 @@ async def test_past_drafts_are_read_once_and_reports_use_them_when_they_are_in()
         assert past.contexts[0] is draft.context
         assert await service.availability(draft.session, "m2") is first  # kept meanwhile
 
+        assert draft.notified == 0
         past.gate.set()
         await history_read(service)
+        await settle()
+        assert draft.notified == 1  # whoever watches the draft is told to ask again
         # What was worked out without them is not served any more.
         second = await service.availability(draft.session, "m2")
         assert second is not first

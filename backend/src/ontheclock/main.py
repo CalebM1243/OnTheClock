@@ -13,7 +13,8 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import sleeper
+from ontheclock.api import channel, sleeper
+from ontheclock.api.channel import ChannelLimits, channels_for
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -122,9 +123,21 @@ def create_app(
             app.state.sleeper_background_limiter = background
             app.state.draft_hub = hub
             app.state.predictions = predictions
+            channels = channels_for(
+                hub,
+                predictions,
+                settings,
+                ChannelLimits(
+                    max_connections=settings.channel_connections,
+                    per_client=settings.channel_connections_per_client,
+                ),
+            )
+            app.state.live_channels = channels
             try:
                 yield
             finally:
+                # First the people watching: they are told, then nothing asks any more.
+                await channels.close()
                 await predictions.close()
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
@@ -140,6 +153,7 @@ def create_app(
             "ONTHECLOCK_API_TOKEN is not set: the API answers 503 until it is"
         )
     app.include_router(sleeper.router)
+    app.include_router(channel.router)
 
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:

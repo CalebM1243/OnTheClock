@@ -296,7 +296,7 @@ again. The server reads them **once per followed draft**:
   when they arrived is returned but not kept. If the read fails or times out, the note
   says why and it is not tried again for that session. (The engine version does not
   change when history arrives, so a `since` request still gets 204 until the next
-  pick; the websocket channel will push the new report.)
+  pick; the live channel pushes the new report.)
 * **the exclusion list is required** (`ONTHECLOCK_PROFILE_EXCLUSIONS_FILE`). A server
   that can't know who asked not to be profiled reads nobody's past drafts, and one whose
   list can't be read (a damaged file, the wrong salt) reads nobody's either;
@@ -305,7 +305,35 @@ again. The server reads them **once per followed draft**:
   uses the style of the team it is for. Nothing is stored: the starting styles live in
   memory with the session and go when it does. The reads run under `redacting_logs()`.
 
-Then websockets push the same snapshots and reports.
+**The live channel** (`api/channel.py`,
+`WS /api/v1/sleeper/drafts/{id}/channel`) turns the polling around: one websocket per
+client, and the server sends the `/live` body (`type: "live"`) and the `/availability`
+body for one team (`type: "availability"`, or `"unavailable"` with the reason) whenever
+they change. `backend/README.md` has the protocol and the close codes. How it is built:
+
+* **It adds no work of its own.** A connection watches the hub's session
+  (`DraftSession.wait_changed`, woken by every applied event, by the feed ending and by
+  the prediction service when past drafts arrive) and asks the `PredictionService` like
+  a request would, so a room still costs one feed and one simulation per pick and team.
+  The board is serialised once per change, not once per connection. A connected client
+  keeps the draft followed (`touch`), like a client that polls.
+* **The token is in the first message**, not the URL (logs) or a header (browsers can't
+  set one). Nothing is taken from cookies, so another site's page can't open a channel
+  with a user's standing. The check is the one the requests use (`token_problem`).
+* **Every wait has an end.** The hello (5 s), each send (10 s: a client that stops
+  reading is dropped instead of having messages pile up for it), the connection itself
+  (6 h, then the client reconnects), the tries to pick up a feed that stopped (30, ten
+  seconds apart), and shutdown (connections are told and given 2 s). Connections are
+  capped in total (`ONTHECLOCK_CHANNEL_CONNECTIONS`, 300) and per client address (20),
+  and a connect counts against the per-client request limit.
+* **The channel only sends.** After the hello, any message from the client closes it,
+  so there is nothing to parse and nothing to flood.
+* A report that was worked out for a board that has since moved is not sent; the next
+  one is. A bug in one connection closes that connection (4503) and is logged; it can't
+  reach the others or the feed.
+
+Not built: resuming from a version on reconnect (a reconnecting client is sent the whole
+board, which is what it needs after a gap), and per-user limits (they need accounts).
 
 ### Pick prediction (models, live report, league history and cross-league profiles Built): `backend/src/ontheclock/prediction`
 
@@ -501,9 +529,7 @@ ESPN has no lookup of a member's other leagues, so there a profile can only come
 leagues our own users have connected. Sleeper's terms need a check before a public
 release: the public API is meant for personal use.
 
-Still to build: past drafts in the served report (league history and profiles built once
-per draft and kept in memory, not re-read on every request); websockets; platform
-position limits as hard constraints; auction prediction.
+Still to build: platform position limits as hard constraints; auction prediction.
 
 ### Research and recommendations (Next)
 

@@ -122,7 +122,7 @@ class LiveDraft(DomainModel):
     snapshot: DraftSnapshot
 
 
-def _feed(session: DraftSession) -> Literal["following", "finished", "stopped"]:
+def feed_state(session: DraftSession) -> Literal["following", "finished", "stopped"]:
     if not session.ended:
         return "following"
     return "finished" if session.error is None else "stopped"
@@ -149,7 +149,7 @@ async def live_draft(
         session, engine = await hub.engine(draft_id)
     except AdapterError as exc:
         raise _to_http(exc) from exc
-    feed = _feed(session)
+    feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
     return LiveDraft(

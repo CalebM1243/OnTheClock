@@ -538,6 +538,45 @@ async def test_closing_while_a_request_is_opening_a_draft_leaves_nothing_running
     assert world.sweeps_waiting == 0
 
 
+async def test_watchers_are_woken_by_every_change_and_by_the_end(world: World) -> None:
+    session, engine = await world.hub.engine("d1")
+    source = world.source("d1")
+    woken: list[int] = []
+
+    async def watch() -> None:
+        while not session.ended:
+            await session.wait_changed()
+            woken.append(engine.version)
+
+    watchers = [asyncio.create_task(watch()) for _ in range(3)]
+    await settle()
+    assert woken == []  # nothing has changed: nobody is woken
+    source.send(source.pick(1))
+    await settle()
+    assert woken == [1, 1, 1]  # everyone, once
+    source.send(source.pick(2), source.pick(3))
+    await settle()
+    assert woken[3:] in ([2, 2, 2, 3, 3, 3], [3, 3, 3])  # never a missed last state
+    assert engine.version == 3
+    session.notify()  # anyone may say "look again" (new predictions do)
+    await settle()
+    before = len(woken)
+    source.finish()
+    await settle()
+    assert len(woken) == before + 3  # the end wakes them too, and their loops are over
+    await asyncio.wait_for(asyncio.gather(*watchers), 1.0)
+
+
+async def test_stopping_a_session_wakes_its_watchers(world: World) -> None:
+    session, _engine = await world.hub.engine("d1")
+    watcher = asyncio.create_task(session.wait_changed())
+    await settle()
+    assert not watcher.done()
+    await session.stop()
+    await asyncio.wait_for(watcher, 1.0)
+    assert session.ended
+
+
 async def test_a_feed_runs_inside_the_scope_the_hub_was_given() -> None:
     # The server passes the Sleeper client's log redaction here; what matters to the hub
     # is that the scope is open in the feed's own task for as long as the feed runs.

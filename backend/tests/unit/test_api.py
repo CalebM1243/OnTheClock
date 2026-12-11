@@ -7,11 +7,14 @@ import re
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
+from starlette.testclient import WebSocketTestSession
+from starlette.websockets import WebSocketDisconnect
 
 from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
@@ -1032,3 +1035,145 @@ def test_history_settings_have_limits_and_blank_files_are_no_files(
     # Without models there is nothing for past drafts to start.
     with live_api(profile_exclusions_file=tmp_path / "exclusions") as api:
         assert api.app.state.predictions._history is None  # type: ignore[attr-defined]
+
+
+# ------------------------------------------------------------- the live channel
+
+CHANNEL = f"/api/v1/sleeper/drafts/{LIVE_ID}/channel"
+
+
+def read_until(socket: WebSocketTestSession, wanted: Callable[[dict[str, Any]], bool]) -> Any:
+    """The next message that is the wanted one (bounded: a channel that never sends it
+    fails the test)."""
+    for _ in range(50):
+        message = socket.receive_json()
+        if wanted(message):
+            return message
+    raise AssertionError("the wanted message never came")
+
+
+def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    all_picks = list(fake_sleeper.responses[PICKS_PATH])
+    fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
+    with (
+        live_api(models_dir=models_dir, prediction_runs=200) as api,
+        api.websocket_connect(CHANNEL) as socket,
+    ):
+        socket.send_json({"slot": 3, "top": 5})
+        board = socket.receive_json()
+        assert (board["type"], board["feed"]) == ("live", "following")
+        assert board["snapshot"]["picksMade"] == 10
+        assert board == {"type": "live", **api.get(LIVE).json()}  # the body /live gives
+        first = read_until(socket, lambda m: m["type"] == "availability")["report"]
+        assert first["engineVersion"] == board["snapshot"]["version"]
+        assert len(first["players"]) == 5
+        asked = api.get(AVAILABILITY, params={"slot": 3, "top": 5}).json()
+        assert asked == first  # and the body /availability gives
+
+        fake_sleeper.responses[PICKS_PATH] = all_picks[:12]  # two picks are made
+        moved = read_until(
+            socket, lambda m: m["type"] == "live" and m["snapshot"]["picksMade"] == 12
+        )
+        later = read_until(
+            socket,
+            lambda m: (
+                m["type"] == "availability"
+                and m["report"]["engineVersion"] == moved["snapshot"]["version"]
+            ),
+        )
+        assert later["report"]["managerId"] == first["managerId"]
+        service = api.app.state.predictions  # type: ignore[attr-defined]
+        assert len(api.app.state.live_channels) == 1  # type: ignore[attr-defined]
+    assert service.simulations <= 3  # one per state of the board it was asked about
+
+
+def test_the_channel_takes_the_api_token_in_the_hello(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(api_token="s3cret-token") as api:
+        for hello in ({}, {"token": "wrong"}):
+            with api.websocket_connect(CHANNEL) as socket:
+                socket.send_json(hello)
+                with pytest.raises(WebSocketDisconnect) as refused:
+                    socket.receive_json()
+            assert (refused.value.code, refused.value.reason) == (
+                4401,
+                "Missing or wrong API token.",
+            )
+        assert fake_sleeper.calls == []  # nothing was followed for them
+        with api.websocket_connect(CHANNEL) as socket:
+            socket.send_json({"token": "s3cret-token"})
+            assert socket.receive_json()["type"] == "live"
+    # A production server with no token set is closed, on the channel as everywhere.
+    with live_api(environment="production") as api, api.websocket_connect(CHANNEL) as socket:
+        socket.send_json({})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        assert closed.value.code == 4503
+
+
+def test_the_channel_refuses_what_the_requests_refuse(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        # An id that is not a number never reaches Sleeper: the handshake is refused.
+        with (
+            pytest.raises(WebSocketDisconnect),
+            api.websocket_connect("/api/v1/sleeper/drafts/..%2Fuser/channel"),
+        ):
+            pass
+        assert fake_sleeper.calls == []
+        with api.websocket_connect("/api/v1/sleeper/drafts/42/channel") as socket:
+            socket.send_json({})
+            with pytest.raises(WebSocketDisconnect) as missing:
+                socket.receive_json()
+        assert missing.value.code == 4404
+        with api.websocket_connect(CHANNEL) as socket:
+            socket.send_json({"slot": 40})
+            with pytest.raises(WebSocketDisconnect) as no_team:
+                socket.receive_json()
+        assert (no_team.value.code, no_team.value.reason) == (
+            4404,
+            "no team in slot 40 of this draft",
+        )
+
+
+def test_channel_connections_count_as_requests_and_have_their_own_limits(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+
+    def refusal(api: TestClient) -> tuple[int, str]:
+        with api.websocket_connect(CHANNEL) as socket:
+            socket.send_json({})
+            with pytest.raises(WebSocketDisconnect) as refused:
+                socket.receive_json()
+        return refused.value.code, refused.value.reason
+
+    with live_api(api_requests_per_minute=2) as api:
+        for _ in range(2):
+            with api.websocket_connect(CHANNEL) as socket:
+                socket.send_json({})
+                assert socket.receive_json()["type"] == "live"
+        assert refusal(api) == (4429, "too many requests; try again in a minute")
+    with (
+        live_api(channel_connections_per_client=1) as api,
+        api.websocket_connect(CHANNEL) as socket,
+    ):
+        socket.send_json({})
+        assert socket.receive_json()["type"] == "live"
+        assert refusal(api) == (4429, "too many connections")
+        limits = api.app.state.live_channels.limits  # type: ignore[attr-defined]
+        assert (limits.max_connections, limits.per_client) == (300, 1)
+    defaults = Settings()
+    assert defaults.channel_connections == 300
+    assert defaults.channel_connections_per_client == 20
+    for bad in (
+        {"channel_connections": 0},
+        {"channel_connections": 10**6},
+        {"channel_connections_per_client": 0},
+        {"channel_connections_per_client": 10**4},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**bad)  # type: ignore[arg-type]

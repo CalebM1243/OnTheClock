@@ -67,29 +67,32 @@ class ClientRateLimit:
         return len(self._buckets)
 
 
-def require_token(request: Request) -> None:
-    """FastAPI dependency: enforce the API token."""
-    settings: Settings = request.app.state.settings
+def token_problem(settings: Settings, sent: str | None) -> tuple[int, str] | None:
+    """Why a caller who sent this token may not use the API, as an HTTP status and a
+    message, or ``None`` if they may. One rule for requests and for the live channel."""
     if settings.api_token is None:
         if settings.environment == "production":
-            raise HTTPException(
-                status_code=503,
-                detail="The API is closed: set ONTHECLOCK_API_TOKEN on the server.",
-            )
-        return
-    scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
-    sent, expected = sent.strip(), settings.api_token.get_secret_value()
+            return 503, "The API is closed: set ONTHECLOCK_API_TOKEN on the server."
+        return None
+    sent, expected = (sent or "").strip(), settings.api_token.get_secret_value()
     # An empty token never matches, whatever the settings hold (they turn a blank token
     # into "no token", so this is a second lock on the same door).
     matches = (
         bool(sent) and bool(expected) and secrets.compare_digest(sent.encode(), expected.encode())
     )
-    if scheme.lower() != "bearer" or not matches:
-        raise HTTPException(
-            status_code=401,
-            detail="Missing or wrong API token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    return None if matches else (401, "Missing or wrong API token.")
+
+
+def require_token(request: Request) -> None:
+    """FastAPI dependency: enforce the API token."""
+    scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
+    problem = token_problem(
+        request.app.state.settings, sent if scheme.lower() == "bearer" else None
+    )
+    if problem is not None:
+        status, detail = problem
+        headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+        raise HTTPException(status_code=status, detail=detail, headers=headers)
 
 
 def client_address(request: Request) -> str:
