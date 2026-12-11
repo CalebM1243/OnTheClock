@@ -44,7 +44,7 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
             ┌──────▼───────────────┴─────────────────────────┴──────────┐
             │  Backend (FastAPI)                                        │
             │                                                           │
-            │  adapters/ ──► domain events ──► draft engine (Next)      │
+            │  adapters/ ──► domain events ──► draft engine             │
             │   sleeper (polls API)              │   ├─ prediction       │
             │   espn (ingests frames)            │   └─ recommendation   │
             │                                    ▼                       │
@@ -141,11 +141,28 @@ forwards frames to the backend, where an ESPN adapter maps them into the same ev
 League settings come from ESPN's REST API; private leagues use the user's ESPN login
 cookies, which stay in the browser. See the ESPN extension design doc.
 
-### Draft engine (Next)
+### Draft engine (Built): `backend/src/ontheclock/engine`
 
-Holds the live state of each attached draft (context plus picks), applies events, and
-fans out updates to the client websockets. It runs prediction after every pick and asks
-the recommender for a ranked list when the user's pick approaches.
+`DraftEngine` holds the live state of one attached draft. Adapters feed it domain events
+(`apply`); it does no I/O, so it can't hang. It answers:
+
+* every pick so far, with commissioner undos applied and anomalies (a player drafted
+  twice, a pick past the board) recorded instead of crashing;
+* each team's roster, position counts, open lineup slots (`engine/lineup.py`, a
+  most-specific-slot-first fill) and, in auctions, budget spent, budget left and max bid;
+* who is on the clock and every remaining pick in order, from `DraftContext` (snake,
+  reversal round, linear, traded picks);
+* `picks_until_next_turn(manager)`: the picks other teams make before that manager's
+  next pick, which is the window pick prediction simulates;
+* the available player pool (the pool minus picks and keepers).
+
+Keepers: a keeper whose round is known occupies that round's pick of its team (so it is
+skipped in the pick order); a keeper without a round, or whose round's pick was traded
+away, sits on the roster before the draft. A keeper that also appears on the board as an
+`is_keeper` pick (Sleeper's way) counts once.
+
+`snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
+prediction. Fanning snapshots out over websockets comes with the wiring step.
 
 ### Pick prediction (Next)
 

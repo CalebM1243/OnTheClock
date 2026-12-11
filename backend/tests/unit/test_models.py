@@ -207,3 +207,21 @@ class TestSmallModels:
         assert Position.QB in RosterSlot.SUPER_FLEX.eligible
         assert Position.QB not in RosterSlot.FLEX.eligible
         assert RosterSlot.BENCH.eligible == set(Position)
+
+
+class TestContextCopy:
+    def test_copy_with_new_trades_answers_with_new_owners(self) -> None:
+        ctx = make_context()
+        assert ctx.owner_of_pick(8) == "m1"  # warms the cached trade index
+        traded = (TradedPick(round=2, original_manager_id="m1", owner_manager_id="m3"),)
+        copy = ctx.model_copy(update={"traded_picks": traded})
+        assert copy.owner_of_pick(8) == "m3"
+        assert ctx.owner_of_pick(8) == "m1"
+
+    def test_copy_is_validated(self) -> None:
+        with pytest.raises(ValidationError):
+            make_context().model_copy(update={"slot_to_manager_id": {1: "ghost"}})
+
+    def test_deep_copy(self) -> None:
+        ctx = make_context()
+        assert ctx.model_copy(deep=True) == ctx
