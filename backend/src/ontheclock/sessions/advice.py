@@ -12,6 +12,13 @@ already held keeps being used, and nothing is asked of the platform again for
 ``projections_retry_seconds``, so an outage there costs one call a minute, not one per
 request. Each league's own scoring of the payload is worked out once and kept.
 
+**Which seasons.** The season comes from the draft, and anyone can ask about any draft,
+so it is not the caller who decides what the server reads: there is advice for the
+season being played and the next one (:func:`seasons_with_projections`), and a draft of
+any other season is refused before anything is read. The store has its own floor as
+well: once it holds ``max_seasons`` seasons, a read that would push one of them out
+happens at most once per ``projections_retry_seconds``.
+
 **Odds are optional.** A draft that can't be predicted, or a server with no models,
 still gets advice: players are then ranked by what they add today, and the answer says
 why there are no odds. Only "the prediction is not ready yet" is passed on as *ask
@@ -40,9 +47,8 @@ from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime
 
-from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import (
     MAX_ROWS,
     ProjectionBoard,
@@ -148,6 +154,8 @@ class ProjectionStore:
         self._failed: dict[str, tuple[float, str]] = {}
         """Per season: when the last read failed, and how."""
         self._reading: dict[str, asyncio.Task[Payload]] = {}
+        self._displaced_at: float | None = None
+        """When a read was last started that pushes a held season out."""
         self._stamp = 0
         self._boards: OrderedDict[tuple[object, ...], ProjectionBoard] = OrderedDict()
         self._boards_lock = threading.Lock()
@@ -172,6 +180,15 @@ class ProjectionStore:
             raise ProjectionsUnavailableError(failed[1])
         reading = self._reading.get(season)
         if reading is None:
+            if held is None and len(self._payloads) >= self.limits.max_seasons:
+                # This read pushes another season out. Asking for seasons in turn must
+                # not become a read per request.
+                last = self._displaced_at
+                if last is not None and now - last < self.limits.projections_retry_seconds:
+                    raise ProjectionsUnavailableError(
+                        f"projections for {season} are not held yet; ask again in a minute"
+                    )
+                self._displaced_at = now
             reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
             self._reading[season] = reading
             reading.add_done_callback(_looked_at)
@@ -190,10 +207,14 @@ class ProjectionStore:
             rows = await self._fetch(season)
             if len(rows) > MAX_ROWS or any(row.week is not None for row in rows):
                 raise ValueError("not a season's projections")
-        except (AdapterError, ValueError) as exc:
-            # The text may quote the platform; keep the kind, which is enough to act on.
+        except Exception as exc:
+            # Whatever it was (the platform, the payload, a fault of ours): no read
+            # again for a while. The text may quote the platform; keep the kind, which
+            # is enough to act on.
             problem = f"projections for {season} could not be read ({type(exc).__name__})"
-            self._failed[season] = (self._clock(), problem)
+            now, wait = self._clock(), self.limits.projections_retry_seconds
+            self._failed = {s: f for s, f in self._failed.items() if now - f[0] < wait}
+            self._failed[season] = (now, problem)
             log.warning("%s", problem)
             raise ProjectionsUnavailableError(problem) from None
         finally:
@@ -281,6 +302,18 @@ async def _result_of(work: Future[ServedAdvice]) -> ServedAdvice:
     return await asyncio.wrap_future(work)
 
 
+def seasons_with_projections(today: date) -> tuple[str, str]:
+    """The seasons there can be projections for on this day: the one being played and
+    the next. (January and February still belong to the season that started the year
+    before.)"""
+    playing = today.year if today.month >= 3 else today.year - 1
+    return str(playing), str(playing + 1)
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
 def check_advisable(context: DraftContext) -> None:
     """Raise :class:`AdviceUnavailableError` for a draft there is no advice for, before
     anything is read for it."""
@@ -300,9 +333,12 @@ class AdviceService:
         limits: AdviceLimits | None = None,
         *,
         settings: AdviceSettings | None = None,
+        today: Callable[[], date] | None = None,
     ) -> None:
-        """``projections=None``: advice is not set up; every request says so."""
+        """``projections=None``: advice is not set up; every request says so.
+        ``today``: the date that decides which seasons are advised on (the clock's)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
+        self._today = today if today is not None else _today
         self._projections = projections
         self._predictions = predictions
         self._settings = settings
@@ -337,6 +373,13 @@ class AdviceService:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
         context = session.engine.context
         check_advisable(context)
+        # Before anything is read: which seasons the server reads is not the caller's
+        # choice (a draft of any season can be asked about).
+        seasons = seasons_with_projections(self._today())
+        if context.season not in seasons:
+            raise AdviceUnavailableError(
+                f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
+            )
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
         payload = await store.payload(context.season)

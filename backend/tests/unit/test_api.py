@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.models import save_model
 from ontheclock.privacy import ExclusionList
 from ontheclock.sessions import DraftSession
+from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions.advice import AdviceBusyError
 from ontheclock.sessions.history import SleeperHistory
 from tests.conftest import FakeSleeperAPI, load_sleeper
@@ -1186,6 +1188,13 @@ ADVICE = f"/api/v1/sleeper/drafts/{LIVE_ID}/advice"
 PROJECTIONS_URL = "https://api.sleeper.com/projections/"
 
 
+@pytest.fixture(autouse=True)
+def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fixture drafts are of the 2027 season, and advice is for the season being
+    played and the next: these tests must not start failing when the calendar moves."""
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
+
+
 def projection_rows() -> list[dict[str, Any]]:
     """Made-up season projections: the fixture draft's own players (drafted, so only
     needed as teammates) and the made-up ADP table's ``p000..`` as the board."""
@@ -1308,6 +1317,25 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
         assert api.get(unknown, params={"slot": 3}).status_code == 404
         assert api.get(ADVICE).status_code == 422  # which team?
         assert api.get(ADVICE, params={"slot": 3, "top": 0}).status_code == 422
+
+
+def test_a_draft_of_a_season_long_gone_gets_no_advice_and_costs_no_read(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Any draft can be asked about, and its season decides which projections are read.
+    fake_sleeper.load_scenario("league_snake_3rr")
+    asked = serve_projections(fake_sleeper)
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2031, 8, 20))
+    with live_api(advice_projections="sleeper") as api:
+        for _ in range(3):
+            answer = api.get(ADVICE, params={"slot": 3})
+            assert answer.status_code == 409
+            assert answer.json()["detail"] == (
+                "there is advice for drafts of the 2031 and 2032 seasons only"
+            )
+            assert "Retry-After" not in answer.headers
+        assert api.get(LIVE).status_code == 200  # the board is served all the same
+    assert asked == []
 
 
 def test_advice_uses_the_pick_predictions_when_the_server_has_models(

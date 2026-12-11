@@ -8,9 +8,11 @@ needs a calculation to take its time, the worker waits on an event the test hold
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import threading
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 import pytest
@@ -36,6 +38,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     ProjectionsUnavailableError,
+    seasons_with_projections,
 )
 from ontheclock.sessions.predictions import PredictionBusyError, PredictionService
 from tests.factories import make_context, make_pick, make_player
@@ -215,6 +218,11 @@ def hold(monkeypatch: pytest.MonkeyPatch) -> Iterator[Hold]:
 QUICK = AdviceLimits(timeout_seconds=5.0)
 
 
+def draft_season() -> date:
+    """A day on which the made-up drafts' season (2027) is the one being played."""
+    return date(2027, 8, 20)
+
+
 def service_with(
     sleeper: Sleeper,
     odds: Odds | None = None,
@@ -222,7 +230,7 @@ def service_with(
     clock: Clock | None = None,
 ) -> AdviceService:
     store = ProjectionStore(sleeper.fetch, limits, clock=clock or Clock())
-    return AdviceService(store, (odds or Odds()).service, limits)
+    return AdviceService(store, (odds or Odds()).service, limits, today=draft_season)
 
 
 # ------------------------------------------------------------------- the advice
@@ -536,6 +544,65 @@ async def test_drafts_there_is_no_advice_for_cost_the_platform_nothing() -> None
         await service.close()
 
 
+@pytest.mark.parametrize(
+    ("today", "seasons"),
+    [
+        (date(2026, 12, 11), ("2026", "2027")),  # the season is being played
+        (date(2027, 1, 20), ("2026", "2027")),  # its playoffs
+        (date(2027, 2, 28), ("2026", "2027")),
+        (date(2027, 3, 1), ("2027", "2028")),
+        (date(2027, 8, 20), ("2027", "2028")),  # draft season
+    ],
+)
+def test_the_seasons_there_are_projections_for_follow_the_date(
+    today: date, seasons: tuple[str, str]
+) -> None:
+    assert seasons_with_projections(today) == seasons
+
+
+async def test_a_draft_of_another_season_is_refused_before_anything_is_read() -> None:
+    # Anyone can ask about any draft, and a draft says which season it is of. Asking
+    # about old drafts in turn must not make the server read (and drop) projections.
+    sleeper, odds = Sleeper(), Odds()
+    service = service_with(sleeper, odds)
+    try:
+        for n in range(30):
+            old = Followed(season=("2018", "2019", "2020", "2026", "0000", "9999")[n % 6])
+            with pytest.raises(AdviceUnavailableError) as refused:
+                await service.advice(old.session, "m1")
+            assert str(refused.value) == (
+                "there is advice for drafts of the 2027 and 2028 seasons only"
+            )
+        assert (sleeper.calls, odds.calls, service.calculations) == ([], 0, 0)
+        # The two seasons it does advise on are read once each, however often asked.
+        for n in range(30):
+            now = Followed(season=("2027", "2028")[n % 2])
+            assert (await service.advice(now.session, "m1")).projections.players == PLAYERS
+        assert sorted(sleeper.calls) == ["2027", "2028"]
+    finally:
+        await service.close()
+
+
+async def test_which_seasons_are_advised_on_moves_with_the_date() -> None:
+    sleeper = Sleeper()
+    today = [date(2027, 2, 27)]
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
+    service = AdviceService(store, Odds().service, QUICK, today=lambda: today[0])
+    try:
+        ahead = Followed(season="2028")
+        with pytest.raises(AdviceUnavailableError, match="the 2026 and 2027 seasons only"):
+            await service.advice(ahead.session, "m1")
+        today[0] = date(2027, 3, 2)
+        assert (await service.advice(ahead.session, "m1")).projections.players == PLAYERS
+    finally:
+        await service.close()
+
+
+def test_the_date_is_the_clocks_unless_one_is_given() -> None:
+    before = datetime.now(UTC).date()
+    assert before <= advice_module._today() <= datetime.now(UTC).date()
+
+
 async def test_a_season_nobody_is_projected_for_yet_is_said_plainly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -680,6 +747,60 @@ async def test_a_failed_read_is_not_tried_again_at_once(
     assert store.reads == 2
 
 
+async def test_any_failure_of_a_read_is_not_tried_again_at_once() -> None:
+    # A fault that is neither the platform's nor the payload's (a bug, say) must not
+    # become a read per request either.
+    sleeper, clock = Sleeper(), Clock()
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=clock)
+    sleeper.error = RuntimeError("secret detail of a bug")
+    for _ in range(5):
+        with pytest.raises(ProjectionsUnavailableError) as failed:
+            await store.payload("2027")
+        assert str(failed.value) == "projections for 2027 could not be read (RuntimeError)"
+    assert store.reads == 1
+    clock.now += QUICK.projections_retry_seconds + 1
+    sleeper.error = None
+    assert len((await store.payload("2027")).rows) == PLAYERS
+    assert store.reads == 2
+
+
+async def test_failures_are_forgotten_once_they_no_longer_hold_a_read_back() -> None:
+    sleeper, clock = Sleeper(), Clock()
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=clock)
+    sleeper.error = PlatformUnavailableError("down")
+    for year in range(2000, 2010):
+        with pytest.raises(ProjectionsUnavailableError):
+            await store.payload(str(year))
+        clock.now += QUICK.projections_retry_seconds / 4
+    assert len(store._failed) <= 4  # not one for every season ever asked about
+
+
+async def test_asking_for_seasons_in_turn_does_not_become_a_read_per_request() -> None:
+    sleeper, clock = Sleeper(), Clock()
+    limits = AdviceLimits(max_seasons=2)
+    store = ProjectionStore(sleeper.fetch, limits, clock=clock)
+    refused: list[str] = []
+    for n in range(30):
+        try:
+            await store.payload(("2018", "2019", "2020")[n % 3])
+        except ProjectionsUnavailableError as exc:
+            refused.append(str(exc))
+    # Two fill the store, one more pushes a season out, and then no more for a while.
+    assert (store.reads, len(refused)) == (3, 9)
+    assert set(refused) == {"projections for 2018 are not held yet; ask again in a minute"}
+    clock.now += limits.projections_retry_seconds + 1
+    for n in range(30):
+        with contextlib.suppress(ProjectionsUnavailableError):
+            await store.payload(("2018", "2019", "2020")[n % 3])
+    assert store.reads == 4
+    # A season that is held is served all along, and refreshed when it is old.
+    held = next(reversed(store._payloads))
+    assert (await store.payload(held)).season == held
+    clock.now += limits.projections_ttl_seconds + 1
+    assert (await store.payload(held)).season == held
+    assert store.reads == 5
+
+
 async def test_when_a_refresh_fails_the_projections_already_held_are_used() -> None:
     sleeper, clock = Sleeper(), Clock()
     store = ProjectionStore(sleeper.fetch, QUICK, clock=clock)
@@ -728,6 +849,7 @@ async def test_only_a_few_seasons_and_boards_are_held() -> None:
     await store.payload("2027")
     await store.payload("2026")
     assert store.reads == 3
+    clock.now += limits.projections_retry_seconds + 1
     await store.payload("2025")  # dropped when the third arrived
     assert store.reads == 4
 

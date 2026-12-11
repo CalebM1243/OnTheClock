@@ -411,6 +411,9 @@ slots.
   `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` (6). If a later read fails, the ones held keep
   being used and Sleeper is asked again at most once a minute. If none are held, the
   answer is `503` with `Retry-After: 60`.
+* There is advice for drafts of the season being played and of the next one (from
+  March on, that year's season and the one after). A draft of any other season gets
+  `409`, and nothing is read for it.
 * **Odds are optional.** With a models folder the advice uses the same report as
   `/availability` (one simulation serves both) and looks one pick ahead. Without one,
   or for a draft the models can't predict, players are ranked by what they add today

@@ -9,6 +9,7 @@ that supplies them to Sleeper.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -434,6 +435,39 @@ async def test_the_client_refuses_positions_it_does_not_know(
     with pytest.raises(ValueError, match="positions must be"):
         await sleeper_client.get_season_projections("2027", positions=positions)
     assert seen == []
+
+
+async def test_the_payload_is_parsed_and_checked_off_the_event_loop(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The real payload is 3 MB and thousands of rows: tens of milliseconds that every
+    # live draft would wait for if it were done on the loop.
+    serve_projections(fake_sleeper, ROWS)
+    here = threading.current_thread()
+    where: dict[str, threading.Thread] = {}
+    read_json, check = httpx.Response.json, client_module._parse_list
+
+    def reading(response: httpx.Response, **kwargs: Any) -> Any:
+        if response.url.host == "api.sleeper.com":
+            where["json"] = threading.current_thread()
+        return read_json(response, **kwargs)
+
+    def checking(*args: Any, **kwargs: Any) -> Any:
+        where["rows"] = threading.current_thread()
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(httpx.Response, "json", reading)
+    monkeypatch.setattr(client_module, "_parse_list", checking)
+    assert len(await sleeper_client.get_season_projections("2027")) == 5
+    assert set(where) == {"json", "rows"}
+    assert here not in where.values()
+    # The published API's small answers are parsed where they arrive.
+    fake_sleeper.load_scenario("league_snake_3rr")
+    where.clear()
+    assert await sleeper_client.get_draft(load_sleeper("league_snake_3rr", "draft")["draft_id"])
+    assert where == {}
 
 
 async def test_a_payload_of_another_shape_is_an_adapter_error(

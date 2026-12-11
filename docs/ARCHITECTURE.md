@@ -735,7 +735,15 @@ draft. It is the same shape of service as the predictions:
   hours, one read at a time however many requests wait for it. A failed refresh keeps
   the payload already held and is not retried for a minute; with nothing held the
   request is told to come back in a minute. Each league's scoring of a payload is
-  worked out once and kept (a small table, safe to use from worker threads).
+  worked out once and kept (a small table, safe to use from worker threads). The
+  payload (3 MB, thousands of rows) is parsed and checked on a thread, not on the
+  event loop.
+* **The caller does not choose what is read.** The season comes from the draft, and
+  any draft can be asked about. So advice is given for the season being played and the
+  next one only (worked out from the date; January and February belong to the season
+  before), and a draft of another season is refused with 409 before anything is read.
+  The store holds two seasons and has a floor of its own: a read that would push a
+  held season out happens at most once a minute.
 * **Odds are optional.** The service asks the prediction service for the team's
   report (so one simulation serves `/availability` and `/advice`). A draft that
   can't be predicted, or a server without models, still gets advice, ranked by what

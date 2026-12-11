@@ -228,7 +228,9 @@ class SleeperClient:
         data = await self.get_raw_season_projections(season, positions)
         if isinstance(data, list) and len(data) > MAX_ROWS:
             raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
-        return _parse_list(STAT_ROWS, data, "projections")
+        # Thousands of rows take tens of milliseconds to check: not on the event loop,
+        # where every live draft would wait for it.
+        return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
 
     async def get_raw_season_projections(
         self, season: str, positions: Sequence[str] = SEASON_POSITIONS
@@ -244,6 +246,7 @@ class SleeperClient:
             f"/projections/nfl/{season}?season_type=regular&{asked}&order_by=adp_ppr",
             base_url=self._projections_url,
             max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
         )
 
     async def get_raw(self, path: str) -> Any:
@@ -253,10 +256,16 @@ class SleeperClient:
     # --------------------------------------------------------------- transport
 
     async def _get_json(
-        self, path: str, *, base_url: str | None = None, max_bytes: int | None = None
+        self,
+        path: str,
+        *,
+        base_url: str | None = None,
+        max_bytes: int | None = None,
+        off_loop: bool = False,
     ) -> Any:
         """``max_bytes``: a longer body is refused before it is parsed (it has been
-        received by then; this bounds what parsing it would cost)."""
+        received by then; this bounds what parsing it would cost). ``off_loop``: the
+        body is megabytes, so it is parsed on a thread."""
         url = f"{base_url or self._base_url}{path}"
         redact = self._redact or _must_redact(path)
         shown = redact_ids(path) if redact else path
@@ -285,7 +294,10 @@ class SleeperClient:
                             f"response for {shown} is {len(response.content)} bytes"
                         )
                     try:
-                        data = response.json()
+                        if off_loop:
+                            data = await asyncio.to_thread(response.json)
+                        else:
+                            data = response.json()
                     except ValueError as exc:
                         raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc
                     # Sleeper answers unknown ids with 200 and a literal ``null`` body.
