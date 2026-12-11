@@ -214,21 +214,21 @@ def test_the_estimate_adds_up_by_hand(tmp_path: Path) -> None:
     plan = build_plan([player(1, "KC"), player(2, None)], ResearchStore(tmp_path), config, TODAY)
     got = estimate(plan, PRICES, config)
     assert got.calls == {"gather": 2, "team": 1, "judge": 12}
-    gather = D(115_000) / 1_000_000 * 1 + D(8_500) / 1_000_000 * 5 + D("0.07")
+    gather = D(105_000) / 1_000_000 * 1 + D(12_000) / 1_000_000 * 5 + D("0.06")
     strong = D(7_000) / 1_000_000 * 2 + D(400) / 1_000_000 * 10
     light = D(7_000) / 1_000_000 * 1 + D(400) / 1_000_000 * 5
     team = D(16_000) / 1_000_000 * 2 + D(500) / 1_000_000 * 10
-    escalation = D(7_500) / 1_000_000 * 4 + D(400) / 1_000_000 * 20
+    escalation = D(7_500) / 1_000_000 * 4 + D(800) / 1_000_000 * 20
     assert got.expected_by_kind == {
         "gather": 2 * gather,
         "team": team,
         "judge": 2 * (4 * strong + 2 * light),
-        "escalate": 4 * D("0.15") * escalation,
+        "escalate": 4 * D("0.27") * escalation,
     }
     assert got.expected == sum(got.expected_by_kind.values())
-    assert got.escalations[0] == pytest.approx(0.6)
+    assert got.escalations[0] == pytest.approx(1.08)
     assert got.escalations[1] == 4
-    assert got.searches == (14, 32)
+    assert got.searches == (12, 32)
     gather_most = D(400_000) / 1_000_000 * 1 + D(16_000) / 1_000_000 * 5 + D("0.08")
     strong_most = D(40_000) / 1_000_000 * 2 + D(6_000) / 1_000_000 * 10
     light_most = D(40_000) / 1_000_000 * 1 + D(6_000) / 1_000_000 * 5
@@ -261,7 +261,7 @@ def test_a_plan_with_a_model_nobody_priced_cannot_be_estimated(tmp_path: Path) -
 
 def test_a_full_pass_at_list_prices_costs_what_the_arithmetic_says(tmp_path: Path) -> None:
     """150 players on 32 teams with the default settings. The expected figure is only
-    as good as the token counts in the settings (measured on three players); this
+    as good as the token counts in the settings (measured on ten players); this
     pins the arithmetic."""
     config = ResearchSettings(season=SEASON)
     teams = [f"T{chr(65 + n // 26)}{chr(65 + n % 26)}" for n in range(32)]
@@ -269,24 +269,26 @@ def test_a_full_pass_at_list_prices_costs_what_the_arithmetic_says(tmp_path: Pat
     plan = build_plan(players, ResearchStore(tmp_path), config, TODAY)
     got = estimate(plan, LIST_PRICES, config)
     assert got.calls == {"gather": 150, "team": 32, "judge": 900}
-    assert got.searches == (1050, 2400)
+    assert got.searches == (900, 2400)
     haiku_judge = D("0.0007") + D("0.0002")
     sonnet_judge = D("0.014") + D("0.004")
-    # Gathering reads 115K tokens, past the 100K where the cheapest model's price
-    # goes up five times, for all of the call.
+    # Gathering is counted at 105K tokens, past the 100K where the cheapest model's
+    # price goes up five times, for all of the call.
     assert got.expected_by_kind == {
-        "gather": 150 * (D("0.0575") + D("0.02125") + D("0.07")),
+        "gather": 150 * (D("0.0525") + D("0.03") + D("0.06")),
         "team": 32 * (D("0.032") + D("0.005")),
         "judge": 150 * (4 * sonnet_judge + 2 * haiku_judge),
-        "escalate": 300 * D("0.15") * (D("0.03") + D("0.008")),
-        # Every player finding is read by a checker (the cheapest model), and three
-        # in ten are expected to be given again by their judge.
-        "review": 900 * (D("0.0007") + D("0.00015")),
-        "revise": 150 * D("0.3") * (4 * sonnet_judge + 2 * haiku_judge),
+        "escalate": 300 * D("0.27") * (D("0.03") + D("0.016")),
+        # Every player finding is read by a checker (the cheapest model), and half
+        # are expected to be given again by their judge.
+        "review": 900 * (D("0.0006") + D("0.00025")),
+        "revise": 150 * D("0.5") * (4 * sonnet_judge + 2 * haiku_judge),
     }
     assert got.reviews == 900
-    assert got.revisions == pytest.approx(270.0)
-    assert got.expected == D("40.3625")
+    assert got.revisions == pytest.approx(450.0)
+    assert got.expected == D("43.655")
+    # What the provider is likely to bill: gathering at the ordinary rate.
+    assert got.likely == got.expected - 150 * (D("0.042") + D("0.024"))
     assert got.ceiling > 5 * got.expected
 
 

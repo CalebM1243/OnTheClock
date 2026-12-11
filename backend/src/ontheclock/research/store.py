@@ -51,6 +51,8 @@ MAX_PACK_CHARS = 80_000
 MAX_MODEL_NAME = 80
 MAX_OBJECTIONS = 5
 """Objections a checker may raise against one finding; more are cut off."""
+MAX_OBJECTION_NOTE = 320
+"""Characters of one stored objection (the client cuts them shorter)."""
 MAX_SOURCES = 80
 MAX_FILE_BYTES = 2_000_000
 """No file this code writes is near this size; a larger one is not ours."""
@@ -141,6 +143,17 @@ class StoredFinding(BaseModel):
     revised: bool = False
     """True when the judge gave the finding again after objections. A finding with
     objections that was not revised (the second try failed) is the one objected to."""
+    minor_objections: int = Field(default=0, ge=0, le=MAX_OBJECTIONS)
+    """Statements the checker faulted without calling the finding into question (a
+    source named loosely, a date left off). They are kept and counted, and the
+    finding is not given again for them."""
+    objection_notes: tuple[
+        Annotated[str, Field(min_length=1, max_length=MAX_OBJECTION_NOTE)], ...
+    ] = Field(default=(), max_length=2 * MAX_OBJECTIONS)
+    """What the checker said, the serious objections first: without the words, nobody
+    can tell afterwards whether the checker was right."""
+    before_revision: Finding | None = None
+    """The finding as first given, when it was given again: what the checker read."""
 
     @property
     def disputed(self) -> bool:
@@ -234,6 +247,10 @@ class ResearchStore:
         """Every stored finding about a player for the season, in a fixed order. Team
         subjects are left out: each team finding was also filed under its players."""
         return [stored.finding for stored in self._filed(season)]
+
+    def stored_findings(self, season: str) -> list[StoredFinding]:
+        """The same findings with where each came from and what its checker said."""
+        return list(self._filed(season))
 
     def current_findings(
         self, season: str, judge_version: str, team_criteria: Collection[str] = ()

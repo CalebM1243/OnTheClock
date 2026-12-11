@@ -102,14 +102,14 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
     assert out[4].split()[:2] == ["team", "3"]
     assert out[5].split()[:2] == ["judge", "60"]
     assert out[5].endswith("claude-haiku-5-5, claude-sonnet-5-5")
-    assert out[6].split()[:2] == ["escalate", "3"]
+    assert out[6].split()[:2] == ["escalate", "5"]
     assert out[6].endswith("(a guess; at most 20)")
     # Every one of the 60 findings about a player is read by a checker, and some
     # are expected to be given again.
     assert out[7].split()[:2] == ["review", "60"]
-    assert out[8].split()[:2] == ["revise", "18"]
+    assert out[8].split()[:2] == ["revise", "30"]
     assert out[8].endswith("(a guess; at most 60)")
-    assert out[9] == "  web searches: about 70, at most 160"
+    assert out[9] == "  web searches: about 60, at most 160"
     # The printed price is the estimate's own number, not a second sum.
     settings = ResearchSettings(season=SEASON)
     players = [player(n, TEAMS[n % 3], Position(POSITIONS[n % 4])) for n in range(1, 11)]
@@ -120,7 +120,7 @@ def test_plan_prints_the_calls_and_what_they_would_cost(
         out[10]
         == f"expected cost: about {dollars(cost.expected)} at list prices read on 2026-12-11"
     )
-    assert "measured on three players" in out[11]
+    assert "measured on ten players" in out[11]
     # Gathering is counted at the dearest rate it could be billed; what the provider
     # is likely to charge is said beside it.
     assert cost.likely < cost.expected

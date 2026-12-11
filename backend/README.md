@@ -339,13 +339,19 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   calls a run would make, the expected cost, the most it could cost, and what a `--cap`
   would do. It makes no calls, spends nothing and writes nothing.
 - The expected cost uses list prices read on the date it prints and token counts per
-  call **measured on one small paid run (3 players)**. For 150 players it comes to
-  about $40, and the line under it says what the provider is likely to bill, about
-  $31. The first figure counts a call that searches at the dearest rate it could be
+  call **measured on small paid runs (10 players at most)**. For 150 players it comes
+  to about $44, and the line under it says what the provider is likely to bill, about
+  $34. The first figure counts a call that searches at the dearest rate it could be
   billed, and it is the one the cap is held to, so set `--cap` against it; the bill
   comes in lower ("Two figures, and why" in `docs/ARCHITECTURE.md`).
 - Every finding about a player is checked against its notes by the cheapest model,
-  and a finding the checker objects to is given again once. The plan lists both
+  and a finding the checker objects to seriously is given again once (a minor fault,
+  such as a fact credited to the wrong page, is stored and counted and nothing more).
+  The checker is shown what the judge was given besides the notes, including the
+  player's age, which the program works out from the birth date in the notes. Each
+  stored finding keeps the checker's words and the first answer, and
+  `ontheclock research checks --season 2027 --dir <folder>` prints them (it calls
+  nothing): read the minor ones after a paid run. The plan lists both
   (`review`, `revise`); the run's summary says how many were checked, objected to
   and given again. A finding that was objected to and could not be given again (the
   second call failed) is kept out of advice and out of `research check`, both of
