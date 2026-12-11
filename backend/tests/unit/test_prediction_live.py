@@ -47,6 +47,7 @@ from tests.prediction_helpers import (
 STATE_ARRAYS = (
     "available",
     "counts",
+    "kept",
     "own_picks",
     "last_group",
     "run_length",
@@ -481,49 +482,42 @@ def test_a_limit_the_draft_has_already_broken_is_not_applied() -> None:
     assert live.rebuild(only).spec.limits is None
 
 
-def test_kept_players_count_towards_a_position_limit() -> None:
+def test_kept_players_do_not_count_towards_a_position_limit() -> None:
+    """Whether Sleeper counts keepers is not verified. Until it is, a kept quarterback
+    leaves his team free to draft up to the limit, and two kept ones break nothing."""
     quarterback = group_of(Position.QB)
     keepers = (Keeper(manager_id="m2", player_platform_id="p002", round=2),)
     engine = engine_with(limited({Position.QB: 1}, keepers=keepers), [])
     rebuilt = predictor().rebuild(engine)
     assert rebuilt.spec.position_limits == {Position.QB: 1}
-    assert rebuilt.state.counts[0, 1, quarterback] == 1
-    mine = rebuilt.state.open_to(1, rebuilt.universe.group)[0]
-    assert not mine[rebuilt.universe.group == quarterback].any()
-    assert rebuilt.state.open_to(0, rebuilt.universe.group)[0, 8]
-    # A second kept quarterback on the same team shows the limit is not enforced.
+    assert rebuilt.state.counts[0, 1, quarterback] == rebuilt.state.kept[0, 1, quarterback] == 1
+    assert rebuilt.state.open_to(1, rebuilt.universe.group)[0, 8]
     two = (*keepers, Keeper(manager_id="m2", player_platform_id="p008", round=3))
-    assert (
-        predictor().rebuild(engine_with(limited({Position.QB: 1}, keepers=two), [])).spec.limits
-        is None
-    )
+    twice = engine_with(limited({Position.QB: 1}, keepers=two), [])
+    assert predictor().rebuild(twice).spec.position_limits == {Position.QB: 1}
+    # Once m2 drafts a quarterback, it is full.
+    drafted = engine_with(limited({Position.QB: 1}, keepers=keepers), ["p000", "p008"])
+    after = predictor().rebuild(drafted)
+    assert after.state.counts[0, 1, quarterback] == 2
+    closed = after.state.open_to(1, after.universe.group)[0]
+    assert not closed[after.universe.group == quarterback].any()
 
 
-def test_limits_look_past_teams_without_a_draft_slot_and_unknown_keepers() -> None:
-    """A fifth team with no column holds two quarterbacks: that says nothing about the
-    limit of the teams that draft. A kept player the ADP table doesn't know counts by
-    the position the platform gives."""
+def test_limits_look_past_teams_without_a_draft_slot() -> None:
+    """A fifth team with no column takes two quarterbacks: that says nothing about the
+    limit of the teams that draft."""
     extra = Manager(platform_id="m5")
-    base = limited({Position.QB: 1, Position.K: 1})
-    context = base.model_copy(
-        update={
-            "managers": (*base.managers, extra),
-            "keepers": (
-                Keeper(manager_id="m5", player_platform_id="p002", round=None),
-                Keeper(manager_id="m3", player_platform_id="rookie-k", round=None),
-            ),
-        }
-    )
-    engine = DraftEngine(context, player_pool=[make_player("rookie-k", Position.K)])
-    stray = make_pick(context, 1, make_player("p008", Position.QB)).model_copy(
-        update={"manager": extra}
-    )
-    engine.apply(PickMade(pick=stray))
+    base = limited({Position.QB: 1})
+    context = base.model_copy(update={"managers": (*base.managers, extra)})
+    engine = engine_with(context, ["p000"])
+    for pick_no, player_id in ((2, "p002"), (3, "p008")):
+        stray = make_pick(context, pick_no, make_player(player_id, Position.QB)).model_copy(
+            update={"manager": extra}
+        )
+        engine.apply(PickMade(pick=stray))
     rebuilt = predictor().rebuild(engine)
-    assert rebuilt.spec.position_limits == {Position.QB: 1, Position.K: 1}
-    kickers = rebuilt.universe.group == group_of(Position.K)
-    assert not rebuilt.state.open_to(2, rebuilt.universe.group)[0, kickers].any()
-    assert rebuilt.state.open_to(1, rebuilt.universe.group)[0, kickers].all()
+    assert rebuilt.spec.position_limits == {Position.QB: 1}
+    assert not rebuilt.state.available[0, [2, 8]].any()
 
 
 # ------------------------------------------------------------ order and refusals

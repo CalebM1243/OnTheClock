@@ -286,10 +286,11 @@ def spec_for(draft: CorpusDraft) -> DraftSpec:
 
 
 def _held(draft: CorpusDraft) -> NDArray[np.int64]:
-    """(teams, G) players of each position group every team ended the draft with."""
+    """(teams, G) players of each position group every team drafted (kept players are
+    not counted towards a limit, see :meth:`BatchState.open_to`)."""
     counts = np.zeros((draft.teams, G), dtype=np.int64)
     for pick in draft.picks:
-        if pick.pick_no <= draft.total_picks:
+        if pick.pick_no <= draft.total_picks and not pick.is_keeper:
             counts[pick.team - 1, group_of(pick.position)] += 1
     return counts
 

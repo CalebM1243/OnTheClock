@@ -157,7 +157,8 @@ def limits_kept(
 ) -> NDArray[np.int64] | None:
     """``limits`` without the ones the draft itself has broken.
 
-    ``counts`` is (teams, G): what each team holds so far, kept players included. A
+    ``counts`` is (teams, G): what each team has drafted so far (kept players are not
+    counted, see :meth:`BatchState.open_to`). A
     team over a limit shows that the draft room is not holding teams to it (the
     commissioner made the pick, the setting changed after the draft, or the platform
     counts differently than we assume). A limit that has been broken once is not a hard
@@ -215,6 +216,9 @@ class BatchState:
         teams = spec.teams
         self.available = np.ones((runs, universe_size), dtype=bool)
         self.counts = np.zeros((runs, teams, G), dtype=np.int64)
+        self.kept = np.zeros((runs, teams, G), dtype=np.int64)
+        """Players on each roster from before the draft (keepers), per position group.
+        They are part of :attr:`counts` too."""
         self.own_picks = np.zeros((runs, teams), dtype=np.int64)
         self.last_group = np.full((runs, teams), -1, dtype=np.int64)
         self.run_length = np.zeros((runs, teams), dtype=np.int64)
@@ -267,6 +271,7 @@ class BatchState:
         if player >= 0:
             self.available[:, player] = False
         self.counts[:, team, group] += 1
+        self.kept[:, team, group] += 1
 
     def open_to(self, team: int, groups: NDArray[np.int64]) -> NDArray[np.bool_]:
         """(runs, size) the players ``team`` may take now: still available, and not of
@@ -275,11 +280,22 @@ class BatchState:
 
         Without limits this is :attr:`available` itself, not a copy. A run in which the
         limits leave the team nobody to take falls back to everyone available, so there
-        is always a choice to make while players remain."""
+        is always a choice to make while players remain.
+
+        Only players drafted count towards a limit, not kept ones. Whether a platform
+        counts keepers is not verified, and closing a position to a team that may still
+        draft there is the worse mistake: left open, the team merely keeps a small
+        chance at a pick it can't make.
+
+        A team's count goes by the position each pick was recorded with, while a player
+        here is closed by the position the ADP table gives him. The two differ only for
+        a player whose position changed between the table and the draft, which can
+        close (or leave open) that one player wrongly."""
         limits = self.spec.limits
         if limits is None:
             return self.available
-        full = self.counts[:, team, :] >= limits  # (runs, G)
+        drafted = self.counts[:, team, :] - self.kept[:, team, :]
+        full = drafted >= limits  # (runs, G)
         if not full.any():
             return self.available
         allowed = self.available & ~full[:, groups]
@@ -299,6 +315,7 @@ class BatchState:
 _ARRAYS = (
     "available",
     "counts",
+    "kept",
     "own_picks",
     "last_group",
     "run_length",

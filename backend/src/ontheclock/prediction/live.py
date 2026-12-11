@@ -314,33 +314,16 @@ class LivePredictor:
             position_limits=context.roster.position_limits,
         )
 
-    def _held(
-        self, engine: DraftEngine, universe: Universe, teams: Mapping[str, int]
-    ) -> NDArray[np.int64]:
-        """(teams, G) how many players of each position group every team holds now,
-        kept players included, counted the way :meth:`rebuild` fills the rosters."""
+    def _drafted(self, engine: DraftEngine, teams: Mapping[str, int]) -> NDArray[np.int64]:
+        """(teams, G) how many players of each position group every team has drafted,
+        counted the way :meth:`rebuild` replays the picks. Kept players are not counted
+        towards a limit (see :meth:`BatchState.open_to`)."""
         counts = np.zeros((len(teams), G), dtype=np.int64)
-        for team_state in engine.snapshot().teams:
-            owner = teams.get(team_state.manager_id)
-            if owner is None:
-                continue
-            for entry in team_state.entries:
-                if entry.is_keeper:
-                    counts[owner, self._group(universe, entry.player, by_table=True)] += 1
         for pick in engine.picks:
             owner = teams.get(pick.manager.platform_id)
             if owner is not None and not pick.is_keeper:
-                counts[owner, self._group(universe, pick.player, by_table=False)] += 1
+                counts[owner, group_of(pick.player.position)] += 1
         return counts
-
-    def _group(self, universe: Universe, player: PlayerRef, *, by_table: bool) -> int:
-        """A player's position group. The engine may not know a kept player's position,
-        so for keepers the ADP table is asked first (``by_table``)."""
-        if by_table:
-            index = universe.index.get(self._player_id_of(player), -1)
-            if index >= 0:
-                return int(universe.group[index])
-        return group_of(player.position)
 
     def rebuild(self, engine: DraftEngine, priors: Mapping[str, Array] | None = None) -> LiveState:
         """The prediction state after every pick so far, and each team's style
@@ -352,7 +335,7 @@ class LivePredictor:
         spec = self._spec(context, teams)
         if spec.limits is not None:
             # A limit some team is already over is not one the draft room enforces.
-            kept = limits_kept(spec.limits, self._held(engine, universe, teams))
+            kept = limits_kept(spec.limits, self._drafted(engine, teams))
             if kept is not spec.limits:
                 spec = replace(spec, limits=kept)
                 log.debug(
@@ -382,7 +365,11 @@ class LivePredictor:
                     if index >= 0:
                         state.available[:, index] = False
                     continue
-                state.seed_roster(owner, index, self._group(universe, entry.player, by_table=True))
+                # The engine may not know a kept player's position; the ADP table does.
+                group = (
+                    int(universe.group[index]) if index >= 0 else group_of(entry.player.position)
+                )
+                state.seed_roster(owner, index, group)
         for pick in engine.picks:
             if pick.is_keeper:
                 continue

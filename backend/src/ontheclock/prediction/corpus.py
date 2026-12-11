@@ -118,6 +118,9 @@ class CorpusDraft(CorpusModel):
         for pick in self.picks:
             if pick.team > self.teams:
                 raise ValueError(f"pick {pick.pick_no} has team {pick.team} > {self.teams}")
+        for position, limit in (self.position_limits or {}).items():
+            if limit < 1:
+                raise ValueError(f"position limit for {position} must be at least 1")
         return self
 
     @property

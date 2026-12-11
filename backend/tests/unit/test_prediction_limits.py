@@ -128,12 +128,20 @@ def test_a_full_team_is_closed_to_that_position_and_nobody_else_is() -> None:
     assert state.ranks(mine)[0, :2].tolist() == [1, 2]
 
 
-def test_kept_players_count_towards_a_limit() -> None:
+def test_kept_players_do_not_count_towards_a_limit() -> None:
+    # Whether a platform counts keepers is not verified, and closing a position to a
+    # team that may still draft there is the worse mistake.
     universe = make_universe(12)
     state = BatchState(make_spec(position_limits=ONE_QB), universe_size=12)
     state.seed_roster(1, 8, QB)
-    assert not state.open_to(1, universe.group)[0, 2]
-    assert state.open_to(0, universe.group)[0, 2]
+    assert state.counts[0, 1, QB] == state.kept[0, 1, QB] == 1
+    assert state.open_to(1, universe.group) is state.available  # may still draft one
+    state.apply(1, 2, QB)
+    assert state.counts[0, 1, QB] == 2
+    assert not state.open_to(1, universe.group)[0, universe.group == QB].any()
+    copy = state.copy(runs=3)
+    assert copy.kept.shape == (3, 4, G)
+    assert copy.kept[:, 1, QB].tolist() == [1, 1, 1]
 
 
 def test_a_team_the_limits_leave_nobody_for_may_take_anyone() -> None:
@@ -319,7 +327,9 @@ def test_a_corpus_drafts_limits_apply_if_its_own_picks_kept_to_them() -> None:
     assert position_limit_status(unknown) == "not recorded"
 
 
-def test_a_kept_player_past_a_limit_breaks_it_too() -> None:
+def test_a_kept_player_past_a_limit_does_not_break_it() -> None:
+    # Team 1 keeps the quarterback p002 and drafts p008: one drafted, which the limit
+    # allows as far as we know. Had it drafted both, the limit would be broken.
     draft = make_draft(
         _players([2, 0, 4, 8, 3, 1]),
         teams=2,
@@ -327,7 +337,13 @@ def test_a_kept_player_past_a_limit_breaks_it_too() -> None:
         keepers=frozenset({1}),
         position_limits=ONE_QB,
     )
-    assert spec_for(draft).limits is None
+    assert spec_for(draft).position_limits == ONE_QB
+    assert position_limit_status(draft) == "kept to"
+
+
+def test_a_corpus_draft_with_a_limit_of_nothing_is_refused() -> None:
+    with pytest.raises(ValueError, match="position limit for QB must be at least 1"):
+        make_draft(_players([2, 0]), teams=2, rounds=1, position_limits={Position.QB: 0})
 
 
 def test_picks_past_the_board_say_nothing_about_a_limit() -> None:

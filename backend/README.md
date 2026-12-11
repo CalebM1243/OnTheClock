@@ -234,10 +234,12 @@ teams look like they are on autopick. Run it again after more picks for fresh nu
 
 If the league has position limits and its draft room enforces them (Sleeper's
 `position_limit_qb` and so on, with `enforce_position_limits` on), they are hard rules
-here too: a team that holds that many players of a position, kept players included, is
-given no chance of taking another, now or in any simulated draft. The report lists the
+here too: a team that has drafted that many players of a position is given no chance
+of taking another, now or in any simulated draft. (Kept players are not counted: it is
+not yet confirmed that Sleeper counts them, and wrongly ruling a pick out is worse than
+leaving a small chance on one that can't happen.) The report lists the
 limits it applied (`position limits: QB 3, K 1 ...`, `positionLimits` in the JSON). A
-limit the draft has already gone past (a team holds more than it allows) is not
+limit the draft has already gone past (a team has drafted more than it allows) is not
 applied and not listed: something let that pick through, so it is not a rule to rely
 on.
 

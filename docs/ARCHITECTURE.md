@@ -423,17 +423,20 @@ ADP, because everyone else goes earlier once the best players are gone.
 **Position limits** are hard rules, not features. Where the platform's draft room
 refuses a pick past a limit (`RosterRequirements.position_limits`: on Sleeper the
 draft's `position_limit_<position>` settings, and only when `enforce_position_limits`
-is on), a team that holds that many players of a position has no chance of taking
-another: `BatchState.open_to(team)` is the set a team chooses from, and every model,
+is on), a team that has drafted that many players of a position has no chance of
+taking another: `BatchState.open_to(team)` is the set a team chooses from, and every model,
 the simulator and the training examples use it in place of "everyone available". Ranks
 are counted inside that set, so the best player a full team may still take is its
 number one, exactly as if the closed position were off the board (a test holds the two
-equal). Kept players count towards a limit.
+equal).
 
-Two guards keep a wrong limit from doing harm, because calling a possible pick
+Three guards keep a wrong limit from doing harm, because calling a possible pick
 impossible is the worse mistake. Limits are taken only from a draft that says it
-enforces them. And a limit the draft itself has broken (some team holds more than it
-allows: a commissioner's pick, a setting changed after the fact, or the platform
+enforces them. Kept players are not counted towards a limit until it is confirmed that
+the platform counts them (`BatchState.kept`): a team with two kept quarterbacks and a
+limit of three is predicted as free to draft three, which errs on the side of leaving
+a small chance on a pick that can't happen. And a limit the draft itself has broken
+(some team has drafted more than it allows: a commissioner's pick, a setting changed after the fact, or the platform
 counting differently than assumed) is dropped for every team (`state.limits_kept`),
 live and in corpus drafts alike; the report lists the limits that were applied. The
 corpus records each draft's limits from now on (`CorpusDraft.position_limits`, `None`
@@ -645,8 +648,9 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
   its own archetype).
 * Position limits: that `enforce_position_limits` and `position_limit_<position>` in a
-  draft's settings mean what we take them to mean, that kept players count towards a
-  limit, and what a limit of 0 means (read as "no limit"). Sleeper's help pages say
+  draft's settings mean what we take them to mean, whether kept players count towards
+  a limit (not counted until a recorded keeper draft settles it), and what a limit of 0
+  means (read as "no limit"). Sleeper's help pages say
   that a league's positional limits are enforced during the draft unless the
   commissioner switches that off; the field names come from other projects' recorded
   Sleeper payloads, not from Sleeper's API documentation. `predict stats` on a new
