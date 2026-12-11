@@ -158,16 +158,37 @@ teams look like they are on autopick. Run it again after more picks for fresh nu
 `archetypes`, `choice` or `baseline`.
 
 For a league draft it also reads the league's last three seasons from Sleeper (a few
-calls) and starts each manager from the style their own past drafts showed, lightly:
-one past season moves a manager at most 30% of the way from the population towards it,
-all seasons together at most 60%, and this draft's picks take over from there. Managers
-are matched by Sleeper account, never by team name or draft slot. The report says what
-it found, for example `league history: 10 of 12 managers matched in 1 past draft (2026)`,
-and why a season was left out (most often: the crawl has no drafts of that season, so
-there is no ADP to replay it with; also a past draft of a kind the model was not trained
-on, such as fewer than 8 teams or a dynasty league). History can't stop a prediction: a
-past draft that can't be read or replayed is left out and noted. `--no-history` turns it off; `--history-seasons N`
-reads more or fewer seasons (1 to 5).
+calls) and starts each manager from the style their own past drafts showed, lightly: one
+past season moves a manager at most 30% of the way from the population towards it, all
+seasons together at most 60%, and this draft's picks take over from there. Managers are
+matched by Sleeper account, never by team name or draft slot. The report says what it
+found, for example `league history: 10 of 12 managers matched in 1 past draft (2026)`, and
+why a season was left out (most often: the crawl has no drafts of that season, so there is
+no ADP to replay it with; also a past draft of a kind the model was not trained on, such
+as fewer than 8 teams or a dynasty league). History can't stop a prediction: a past draft
+that can't be read or replayed is left out and noted. `--no-history` turns it off;
+`--history-seasons N` reads more or fewer seasons (1 to 5).
+
+It also looks at each opponent's drafts in their **other** Sleeper leagues (this season
+and the last, up to three finished snake or linear league drafts each; mocks, auctions
+and dynasty leagues are skipped). Those count for less than the league's own history:
+15% for a league with the same format, 6% for a different one, inside the same 60% cap.
+The first line then reads, for example,
+`past drafts: 11 of 12 managers matched in 1 league draft and 9 drafts from their other leagues (2026)`.
+This costs up to about 120 Sleeper calls for a 12-team league. The calls are paced at 10
+a second, so allow up to about 12 seconds. The rules it keeps to:
+
+- It only runs for a real league draft that is under way or scheduled within a week,
+  and only for that draft's managers. Your own account is not looked up.
+- Nothing is saved. Other people in those leagues are dropped as soon as a draft is
+  read, and no account id is printed or logged.
+- `--no-profiles` turns it off (`--no-history` turns off the league's history too).
+- Anyone can ask to be left out: `uv run ontheclock sleeper exclude <username>` adds
+  their account to the exclusion list (`~/.ontheclock/profile_exclusions`, stored as
+  keyed hashes with the secret in `~/.ontheclock/profile_salt`; keep both files
+  together). An excluded account is never looked up and starts every draft like a
+  manager nobody has seen before. If the list can't be read, nobody is profiled.
+  `--remove` takes an account off again.
 
 ## Layout
 
@@ -179,10 +200,12 @@ src/ontheclock/
     sleeper/         client (HTTP) -> schemas (raw JSON) -> mapping (to domain) -> source (live polling)
                      crawler + corpus: collect finished drafts for training
                      history: a league's earlier drafts, for managers' starting styles
+                     profiles: the managers' drafts in their other leagues, same purpose
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   api/               FastAPI routes; security.py: API token and per-client request limit
+  privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
   cli.py             `ontheclock` command

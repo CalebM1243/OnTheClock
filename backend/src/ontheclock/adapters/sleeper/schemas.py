@@ -63,6 +63,8 @@ class SleeperLeagueSettings(SleeperModel):
     draft_rounds: LooseInt = None
     reserve_slots: LooseInt = None
     taxi_slots: LooseInt = None
+    best_ball: LooseInt = None
+    """1 for a best-ball league (unverified)."""
 
 
 class SleeperLeague(SleeperModel):
@@ -165,6 +167,8 @@ class SleeperDraftSummary(SleeperModel):
     status: str | None = None
     season: str | None = None
     sport: str | None = None
+    start_time: LooseInt = None
+    """Unix epoch milliseconds, when the list carries it."""
 
 
 class SleeperPickMetadata(SleeperModel):

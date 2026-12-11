@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 from collections.abc import Iterable
 from pathlib import Path
@@ -238,15 +240,23 @@ def test_stats_command_summarizes_a_corpus(
     assert "usable with a start week: 0 of 60" in out
 
 
-@pytest.mark.timeout(120)  # a whole (small) training run; slower on shared CI machines
-def test_train_command_fits_scores_and_saves(
-    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    out_dir = tmp_path / "models"
+@pytest.fixture(scope="module")
+def trained(corpus: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
+    """One `predict train` run on the corpus, shared by the tests that need a trained
+    models folder (a run takes about ten seconds). Returns the folder and what the
+    command printed."""
+    out_dir = tmp_path_factory.mktemp("trained") / "models"
     args = ["predict", "train", "--corpus", str(corpus), "--out", str(out_dir), *FAST_FLAGS]
     args += ["--min-adp-drafts", "5"]  # the corpus has about 15 ADP drafts a season
-    assert cli.main(args) == 0
-    out = capsys.readouterr().out
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        assert cli.main(args) == 0
+    return out_dir, printed.getvalue()
+
+
+@pytest.mark.timeout(120)  # a whole (small) training run; slower on shared CI machines
+def test_train_command_fits_scores_and_saves(trained: tuple[Path, str]) -> None:
+    out_dir, out = trained
     assert "baseline" in out
     assert '"test_season": "2026"' in out
     assert f"wrote models, adp.json and report to {out_dir}" in out
@@ -274,13 +284,9 @@ def test_bad_flags_are_rejected(corpus: Path, flags: list[str]) -> None:
 
 @pytest.mark.timeout(120)
 def test_history_command_checks_a_trained_model_on_the_corpus(
-    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    out = tmp_path / "models"
-    train = ["predict", "train", "--corpus", str(corpus), "--out", str(out),
-             "--min-adp-drafts", "5", *FAST_FLAGS]  # fmt: skip
-    assert cli.main(train) == 0
-    capsys.readouterr()
+    out, _ = trained
     numbers = tmp_path / "checks" / "history.json"
     check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
              "--min-adp-drafts", "5", "--max-drafts", "6", "--out", str(numbers)]  # fmt: skip

@@ -18,10 +18,12 @@ from ontheclock.prediction.live import LivePredictor
 from ontheclock.prediction.models import LogitMixture
 from ontheclock.prediction.priors import (
     EvidenceKind,
+    ManagerStart,
     PastDraft,
     PriorConfig,
     StyleEvidence,
     blend,
+    closeness,
     evidence_weight,
     leaning,
     unusable_reason,
@@ -412,13 +414,13 @@ def test_no_history_at_all_is_reported_plainly() -> None:
     priors, report = starting_points(best_or_worst(), live_context(), [], book())
     assert priors == {}
     assert (report.managers_matched, report.drafts_used) == (0, 0)
-    assert report.summary() == "league history: none used"
+    assert report.summary() == "past drafts: none used"
     assert all(not m.matched for m in report.managers)
 
     only_unusable = [PastDraft(styled_draft({}, season="2020"))]
     _, report = starting_points(best_or_worst(), live_context(), only_unusable, book())
     assert report.summary() == (
-        "league history: none used (2020 draft left out: no ADP for that season (scoring ppr))"
+        "past drafts: none used (2020 draft left out: no ADP for that season (scoring ppr))"
     )
 
 
@@ -502,3 +504,100 @@ def test_a_prior_of_the_wrong_shape_is_refused_by_the_predictor() -> None:
     live = LivePredictor(best_or_worst(), make_table(POOL), runs=50)
     with pytest.raises(ValueError, match="wrong number of styles"):
         live.predict(engine_with(live_context(), []), "m1", priors={"m2": np.zeros(3)})
+
+
+# ------------------------------------------------- other leagues and exclusions
+
+
+def test_how_close_a_past_draft_is() -> None:
+    league = ["a", "b", "c", "d", None]
+    # Half of this draft's managers (and at least two) were there: the same league,
+    # whatever its format says.
+    assert closeness(league, ["a", "b", "x", "y"], same_format=False) is EvidenceKind.LEAGUE
+    assert closeness(league, ["a", "x", "y", None], same_format=True) is EvidenceKind.SAME_FORMAT
+    assert closeness(league, ["a", "x", "y"], same_format=False) is EvidenceKind.OTHER_FORMAT
+    # Teams without an account never count as shared.
+    assert closeness([None, None], [None, None], same_format=True) is EvidenceKind.SAME_FORMAT
+    # Two managers are too few to call anything a league by one shared person...
+    assert closeness(["a", "b"], ["a", "x"], same_format=True) is EvidenceKind.SAME_FORMAT
+    # ...and an account with two teams is still one person.
+    assert closeness(["a", "a", "b", "c"], ["a", "a"], same_format=True) is (
+        EvidenceKind.SAME_FORMAT
+    )
+    assert closeness(["a", "b", "c"], ["a", "b"], same_format=True) is EvidenceKind.LEAGUE
+
+
+def test_drafts_from_other_leagues_count_for_less_and_are_reported_apart() -> None:
+    model = best_or_worst()
+    everyone: dict[int, str | None] = {slot: f"user{slot}" for slot in range(1, TEAMS + 1)}
+    elsewhere = {1: "user1", 2: "stranger", 3: None, 4: None}
+    history = [
+        PastDraft(styled_draft({1: "worst"}, accounts=everyone, draft_hash="league")),
+        PastDraft(
+            styled_draft({1: "worst"}, accounts=elsewhere, draft_hash="other-1"),
+            EvidenceKind.SAME_FORMAT,
+        ),
+        PastDraft(
+            styled_draft({1: "worst"}, accounts=elsewhere, draft_hash="other-2"),
+            EvidenceKind.OTHER_FORMAT,
+        ),
+    ]
+    _, report = starting_points(model, live_context(), history, book("2026"))
+    assert (report.drafts_used, report.other_league_drafts) == (3, 2)
+    assert report.summary() == (
+        "past drafts: 4 of 4 managers matched in 1 league draft and "
+        "2 drafts from their other leagues (2026)"
+    )
+    by_id = {m.manager_id: m for m in report.managers}
+    full = ROUNDS / 10
+    assert by_id["m1"].weight == pytest.approx((0.3 + 0.15 + 0.06) * full)
+    assert by_id["m1"].drafts_used == 3
+    assert by_id["m2"].weight == pytest.approx(0.3 * full)
+    assert "stranger" not in report.model_dump_json()
+
+    _, alone = starting_points(model, live_context(), history[1:2], book("2026"))
+    assert alone.summary() == (
+        "past drafts: 1 of 4 managers matched in 1 draft from their other leagues (2026)"
+    )
+    _, league_only = starting_points(model, live_context(), history[:1], book("2026"))
+    assert league_only.other_league_drafts == 0
+    assert league_only.summary() == (
+        "league history: 4 of 4 managers matched in 1 past draft (2026)"
+    )
+
+
+def test_a_reason_shared_by_many_drafts_is_said_once() -> None:
+    history = [
+        PastDraft(styled_draft({}, season="2025", draft_hash=f"d{n}"), EvidenceKind.SAME_FORMAT)
+        for n in range(3)
+    ]
+    history.append(PastDraft(styled_draft({}, season="2024", draft_hash="older")))
+    _, report = starting_points(best_or_worst(), live_context(), history, book("2026"))
+    assert report.notes == (
+        "2025 draft left out: no ADP for that season (scoring ppr) (3 drafts)",
+        "2024 draft left out: no ADP for that season (scoring ppr)",
+    )
+
+
+def test_an_excluded_account_starts_from_the_population() -> None:
+    """Someone who asked not to be profiled: their past drafts are in the history (it is
+    the league's own), but nothing is taken from them, and the report reads as it does
+    for a manager with no history."""
+    model = best_or_worst()
+    history = [PastDraft(styled_draft({1: "worst", 2: "worst"}))]
+    priors, report = starting_points(
+        model, live_context(), history, book("2026"), exclude={"user2"}
+    )
+    assert set(priors) == {"m1", "m3", "m4"}
+    by_id = {m.manager_id: m for m in report.managers}
+    assert by_id["m2"] == ManagerStart(
+        manager_id="m2", matched=False, style_probabilities=(0.5, 0.5)
+    )
+    assert by_id["m1"].matched
+    assert (report.managers_matched, report.managers_total) == (3, 4)
+    newcomer = live_context({1: "user1", 2: "new", 3: "user3", 4: "user4"})
+    _, same = starting_points(model, newcomer, history, book("2026"))
+    as_excluded = by_id["m2"].model_dump()
+    as_new = next(m for m in same.managers if m.manager_id == "m2").model_dump()
+    assert as_excluded == as_new
+    assert report.notes == same.notes == ()

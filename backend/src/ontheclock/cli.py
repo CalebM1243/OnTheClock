@@ -7,6 +7,7 @@
                                                    collect finished public drafts for training
     ontheclock sleeper predict <draft_id> --models models/ --slot 3
                                                    who will still be there at your next picks
+    ontheclock sleeper exclude <username>          never profile this account
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
 
@@ -37,6 +38,7 @@ from ontheclock.adapters.sleeper.crawler import (
     SleeperCrawler,
 )
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
+from ontheclock.adapters.sleeper.profiles import OtherDrafts, load_other_drafts
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
@@ -60,6 +62,7 @@ from ontheclock.prediction.live import (
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
+from ontheclock.privacy import ExclusionList
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +133,8 @@ def _record(draft_id: str, out_dir: Path) -> None:
 
 
 DEFAULT_SALT_FILE = Path.home() / ".ontheclock" / "corpus_salt"
+PROFILE_CALLS_PER_MINUTE = 600
+"""Pace of the calls that read managers' other drafts (Sleeper allows under 1,000)."""
 
 
 async def _crawl(args: argparse.Namespace) -> CrawlStats:
@@ -293,33 +298,78 @@ def _format_report(report: AvailabilityReport, context: DraftContext, top: int) 
     return "\n".join(lines)
 
 
+def _profile_limiter() -> RateLimiter | None:
+    return RateLimiter(PROFILE_CALLS_PER_MINUTE)
+
+
+async def _load_profiles(
+    context: DraftContext,
+    own_account: str | None,
+    exclude: frozenset[str],
+    history: LeagueHistory,
+) -> OtherDrafts:
+    async with SleeperClient(redact_logs=True, limiter=_profile_limiter()) as client:
+        return await load_other_drafts(
+            client,
+            context,
+            own_account=own_account,
+            exclude=exclude,
+            # What the league's own history already covers.
+            skip_draft_ids={draft.draft_hash for draft in history.drafts},
+            skip_league_ids={d.league_hash for d in history.drafts if d.league_hash},
+        )
+
+
 def _history_for(
-    context: DraftContext, args: argparse.Namespace, model: PickModel
+    context: DraftContext, args: argparse.Namespace, model: PickModel, manager_id: str
 ) -> tuple[dict[str, NDArray[np.float64]], HistoryReport | None]:
-    """Starting styles from the league's earlier drafts. A league whose history can't be
-    read is predicted without it (and the report says so); it never stops the command."""
+    """Starting styles from past drafts: the league's earlier seasons, and the managers'
+    drafts in their other leagues. Whatever can't be read is left out and the report
+    says so; past drafts never stop the command."""
     if args.no_history or context.league_id is None:
         return {}, None
 
-    def unread(note: str) -> HistoryReport:
+    def unused(note: str) -> HistoryReport:
         return HistoryReport(
             managers_total=len(context.managers), managers_matched=0, drafts_used=0, notes=(note,)
         )
 
     try:
+        exclusions = ExclusionList.load(args.exclusions, salt_file=args.profile_salt_file)
+        excluded = exclusions.excluded(m.user_id for m in context.managers)
+    except (OSError, ValueError) as exc:
+        # Without the list we can't tell who asked to be left out, so nobody is profiled.
+        log.warning("the exclusion list could not be read (%s)", type(exc).__name__)
+        return {}, unused("the exclusion list could not be read, so no past drafts are used")
+
+    notes: list[str] = []
+    try:
         history = asyncio.run(_load_history(context.league_id, args.history_seasons))
     except AdapterError as exc:
-        return {}, unread(f"could not be read ({type(exc).__name__}); predicting without it")
+        history = LeagueHistory(())
+        notes.append(f"league history could not be read ({type(exc).__name__})")
+    notes.extend(history.notes)
+    past = [PastDraft(draft) for draft in history.drafts]
+    if not args.no_profiles:
+        own_account = next(
+            (m.user_id for m in context.managers if m.platform_id == manager_id), None
+        )
+        try:
+            other = asyncio.run(_load_profiles(context, own_account, excluded, history))
+        except AdapterError as exc:  # pragma: no cover - the reader reports, never raises
+            other = OtherDrafts(notes=(f"other leagues could not be read ({type(exc).__name__})",))
+        notes.extend(other.notes)
+        past.extend(other.drafts)
     try:
         priors, report = starting_points(
-            model, context, [PastDraft(d) for d in history.drafts], load_book(args.models)
+            model, context, past, load_book(args.models), exclude=excluded
         )
     except (ValueError, KeyError, IndexError, ArithmeticError) as exc:
         # starting_points already skips a past draft it can't replay; this is the last
         # line of defence, so that history can never be why a prediction fails.
-        log.warning("league history could not be used (%s)", type(exc).__name__)
-        return {}, unread(f"could not be used ({type(exc).__name__}); predicting without it")
-    return priors, report.model_copy(update={"notes": (*history.notes, *report.notes)})
+        log.warning("past drafts could not be used (%s)", type(exc).__name__)
+        return {}, unused(f"they could not be used ({type(exc).__name__})")
+    return priors, report.model_copy(update={"notes": (*notes, *report.notes)})
 
 
 def _predict(args: argparse.Namespace) -> None:
@@ -331,7 +381,7 @@ def _predict(args: argparse.Namespace) -> None:
     try:
         predictor = load_predictor(args.models, context, model=args.model, runs=args.runs)
         manager_id = _find_manager(context, args.slot, args.manager)
-        priors, history = _history_for(context, args, predictor.model)
+        priors, history = _history_for(context, args, predictor.model, manager_id)
         report = predictor.predict(
             engine,
             manager_id,
@@ -376,6 +426,57 @@ def _add_predict_parser(commands: argparse._SubParsersAction[argparse.ArgumentPa
         default=3,
         help=f"how many earlier seasons of the league to read (1 to {MAX_SEASONS})",
     )
+    predict.add_argument(
+        "--no-profiles",
+        action="store_true",
+        help="don't look at the managers' drafts in their other leagues",
+    )
+    _add_exclusion_files(predict)
+
+
+def _add_exclusion_files(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--exclusions",
+        type=Path,
+        default=None,
+        help="list of accounts that asked not to be profiled "
+        "(default: ~/.ontheclock/profile_exclusions)",
+    )
+    parser.add_argument(
+        "--profile-salt-file",
+        type=Path,
+        default=None,
+        help="secret the exclusion list is hashed with (default: ~/.ontheclock/profile_salt)",
+    )
+
+
+async def _account_id(user: str) -> str:
+    async with SleeperClient(redact_logs=True) as client:
+        return (await client.get_user(user)).user_id
+
+
+def _exclude(args: argparse.Namespace) -> None:
+    """Put a Sleeper account on the exclusion list. Prints no id."""
+    try:
+        account = args.user if args.is_id else asyncio.run(_account_id(args.user))
+    except NotFoundError:
+        raise SystemExit("Sleeper has no such user") from None
+    except AdapterError as exc:
+        raise SystemExit(
+            f"could not look the user up ({type(exc).__name__}); nothing was changed"
+        ) from None
+    try:
+        exclusions = ExclusionList.load(args.exclusions, salt_file=args.profile_salt_file)
+        changed = exclusions.remove(account) if args.remove else exclusions.add(account)
+        if changed:
+            exclusions.save(args.exclusions)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot update the exclusion list: {exc}") from None
+    if args.remove:
+        state = "taken off" if changed else "was not on"
+    else:
+        state = "added to" if changed else "already on"
+    print(f"{state} the exclusion list ({_count(len(exclusions), 'account')})")
 
 
 def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -418,6 +519,17 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
     _add_predict_parser(commands)
+    exclude = commands.add_parser(
+        "exclude", help="never profile this account (someone asked to be left out)"
+    )
+    exclude.add_argument("user", help="Sleeper username (or the account id with --is-id)")
+    exclude.add_argument(
+        "--is-id", action="store_true", help="USER is an account id; skip the lookup"
+    )
+    exclude.add_argument(
+        "--remove", action="store_true", help="take the account off the list again"
+    )
+    _add_exclusion_files(exclude)
     predict_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
@@ -439,7 +551,13 @@ def main(argv: list[str] | None = None) -> int:
             logging.getLogger("httpcore").setLevel(logging.WARNING)
             stats = asyncio.run(_crawl(args))
             print(stats.summary())
+        elif args.command == "exclude":
+            _exclude(args)
         elif args.command == "predict":
+            # httpx logs full URLs, and the history and profile calls have account ids
+            # in them.
+            logging.getLogger("httpx").setLevel(logging.WARNING)
+            logging.getLogger("httpcore").setLevel(logging.WARNING)
             if not 1 <= args.runs <= MAX_RUNS:
                 raise SystemExit(f"--runs must be between 1 and {MAX_RUNS}")
             if not 1 <= args.history_seasons <= MAX_SEASONS:

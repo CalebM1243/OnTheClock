@@ -62,6 +62,7 @@ from ontheclock.prediction.priors import (
     PriorConfig,
     StyleEvidence,
     blend,
+    closeness,
     draft_evidence,
 )
 from ontheclock.prediction.training import replay
@@ -148,14 +149,10 @@ def _meta(draft: CorpusDraft, config: DatasetConfig) -> _Meta:
 
 
 def kind_of(target: _Meta, earlier: _Meta) -> EvidenceKind:
-    """How close ``earlier`` is to ``target`` (see the module docstring)."""
-    mine = {m for m in target.managers if m}
-    shared = len(mine & {m for m in earlier.managers if m})
-    if mine and shared >= max(2, math.ceil(len(mine) / 2)):
-        return EvidenceKind.LEAGUE
-    if earlier.bucket == target.bucket and earlier.league_kind == target.league_kind:
-        return EvidenceKind.SAME_FORMAT
-    return EvidenceKind.OTHER_FORMAT
+    """How close ``earlier`` is to ``target`` (see the module docstring): the same rule
+    as the live readers use."""
+    same_format = earlier.bucket == target.bucket and earlier.league_kind == target.league_kind
+    return closeness(target.managers, earlier.managers, same_format=same_format)
 
 
 @dataclass

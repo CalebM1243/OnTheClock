@@ -41,7 +41,9 @@ memory for the length of the request and are never written anywhere.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Sequence
+import math
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -144,6 +146,25 @@ class StyleEvidence:
 class PastDraft:
     draft: CorpusDraft
     kind: EvidenceKind = EvidenceKind.LEAGUE
+
+
+def closeness(
+    current: Iterable[str | None], past: Iterable[str | None], *, same_format: bool
+) -> EvidenceKind:
+    """How close a past draft is to the one being predicted, from the two drafts'
+    manager accounts and whether their formats match.
+
+    A past draft counts as the **same league** when at least half of the current
+    draft's managers (and at least two) were in it. That covers a league that was
+    created afresh instead of renewed, which leaves no link between its seasons, and
+    it is the only test available in the training corpus, which stores no link at all.
+    Used by the live readers and by the held-out check, so both mean the same thing.
+    """
+    mine = {account for account in current if account}
+    shared = len(mine & {account for account in past if account})
+    if mine and shared >= max(2, math.ceil(len(mine) / 2)):
+        return EvidenceKind.LEAGUE
+    return EvidenceKind.SAME_FORMAT if same_format else EvidenceKind.OTHER_FORMAT
 
 
 # ------------------------------------------------------------------------ evidence
@@ -268,6 +289,16 @@ def blend(
 # --------------------------------------------------------------------- live drafts
 
 
+def _drafts(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def _counted(notes: Iterable[str]) -> tuple[str, ...]:
+    """Notes in first-seen order, a repeated one once with its count."""
+    counts = Counter(notes)
+    return tuple(note if n == 1 else f"{note} ({n} drafts)" for note, n in counts.items())
+
+
 class ManagerStart(DomainModel):
     manager_id: str
     matched: bool
@@ -285,6 +316,9 @@ class HistoryReport(DomainModel):
     managers_total: int
     managers_matched: int
     drafts_used: int
+    other_league_drafts: int = 0
+    """How many of ``drafts_used`` come from the managers' other leagues (cross-league
+    profiles); the rest are this league's earlier seasons."""
     seasons: tuple[str, ...] = ()
     """Seasons of the past drafts that were used, newest first."""
     notes: tuple[str, ...] = ()
@@ -294,12 +328,16 @@ class HistoryReport(DomainModel):
     def summary(self) -> str:
         if self.drafts_used == 0:
             reason = f" ({self.notes[0]})" if self.notes else ""
-            return f"league history: none used{reason}"
-        drafts = f"{self.drafts_used} past draft{'s' if self.drafts_used != 1 else ''}"
-        return (
-            f"league history: {self.managers_matched} of {self.managers_total} managers "
-            f"matched in {drafts} ({', '.join(self.seasons)})"
-        )
+            return f"past drafts: none used{reason}"
+        matched = f"{self.managers_matched} of {self.managers_total} managers matched in"
+        seasons = ", ".join(self.seasons)
+        own = self.drafts_used - self.other_league_drafts
+        if self.other_league_drafts == 0:
+            return f"league history: {matched} {_drafts(own, 'past draft')} ({seasons})"
+        other = _drafts(self.other_league_drafts, "draft") + " from their other leagues"
+        if own == 0:
+            return f"past drafts: {matched} {other} ({seasons})"
+        return f"past drafts: {matched} {_drafts(own, 'league draft')} and {other} ({seasons})"
 
 
 def starting_points(
@@ -310,6 +348,7 @@ def starting_points(
     config: PriorConfig | None = None,
     *,
     dataset: DatasetConfig | None = None,
+    exclude: Collection[str] = (),
 ) -> tuple[dict[str, Array], HistoryReport]:
     """Starting style probabilities for the managers of a live draft.
 
@@ -319,6 +358,10 @@ def starting_points(
     ``book``; a draft whose season has no table is left out and noted, and so is a
     draft of a kind the model was not trained on (``dataset``, by default the training
     defaults) or one that can't be replayed. History never raises for a bad past draft.
+
+    Accounts in ``exclude`` (people who asked not to be profiled) start from the
+    population whatever the past drafts hold, and the report does not single them out:
+    they read as managers with no history.
     """
     config = config or PriorConfig()
     drafting = [m for m in context.managers if m.platform_id in context.slot_to_manager_id.values()]
@@ -337,11 +380,14 @@ def starting_points(
     for manager in teams:
         if manager.user_id:
             by_account.setdefault(manager.user_id, []).append(manager.platform_id)
+    # Excluded accounts stay in the report, exactly as an account with no past drafts
+    # would; they are only never read from a past draft.
+    profiled = [account for account in by_account if account not in exclude]
 
     notes: list[str] = []
     evidence: dict[str, list[StyleEvidence]] = {}
     seasons: list[str] = []
-    drafts_used = 0
+    drafts_used = other_league_drafts = 0
     for past in history:
         draft = past.draft
         reason = unusable_reason(draft, dataset)
@@ -355,7 +401,7 @@ def starting_points(
             continue
         try:
             found = draft_evidence(
-                model, draft, table, past.kind, accounts=by_account.keys(), dataset=dataset
+                model, draft, table, past.kind, accounts=profiled, dataset=dataset
             )
         except (ValueError, KeyError, IndexError) as exc:
             # Past drafts come straight from the platform, not through the corpus checks.
@@ -370,6 +416,7 @@ def starting_points(
             notes.append(f"{draft.season} draft: none of this draft's managers were in it")
             continue
         drafts_used += 1
+        other_league_drafts += past.kind is not EvidenceKind.LEAGUE
         seasons.append(draft.season)
         for account, item in found.items():
             evidence.setdefault(account, []).append(item)
@@ -397,9 +444,10 @@ def starting_points(
     if not by_account:
         notes.append("no manager in this draft has a platform account we can match")
     return priors, report(
-        notes,
+        _counted(notes),
         managers_matched=sum(m.matched for m in managers),
         drafts_used=drafts_used,
+        other_league_drafts=other_league_drafts,
         seasons=tuple(sorted(set(seasons), reverse=True)),
         managers=managers,
     )

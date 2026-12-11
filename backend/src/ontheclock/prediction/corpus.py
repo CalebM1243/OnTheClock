@@ -142,13 +142,14 @@ class UserHasher:
         self._salt = salt
 
     @classmethod
-    def from_file(cls, path: Path) -> UserHasher:
+    def from_file(cls, path: Path, *, env: str | None = None) -> UserHasher:
         """Use the salt in ``path``, creating a random one (mode 600) if it doesn't exist.
 
-        ``ONTHECLOCK_CORPUS_SALT`` (hex) overrides the file.
+        The environment variable ``env`` (hex; ``ONTHECLOCK_CORPUS_SALT`` unless another
+        name is given) overrides the file.
         """
-        if env := os.environ.get(cls.SALT_ENV):
-            return cls(bytes.fromhex(env))
+        if value := os.environ.get(env or cls.SALT_ENV):
+            return cls(bytes.fromhex(value))
         if path.exists():
             return cls(bytes.fromhex(path.read_text().strip()))
         path.parent.mkdir(parents=True, exist_ok=True)

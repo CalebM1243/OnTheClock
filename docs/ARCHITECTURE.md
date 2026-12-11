@@ -192,7 +192,7 @@ away, sits on the roster before the draft. A keeper that also appears on the boa
 `snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
 prediction. Fanning snapshots out over websockets comes with the wiring step.
 
-### Pick prediction (models, live report and league history Built; profiles Next): `backend/src/ontheclock/prediction`
+### Pick prediction (models, live report, league history and cross-league profiles Built): `backend/src/ontheclock/prediction`
 
 The question it answers: for every player, what is the chance they are still on the
 board at the user's next pick?
@@ -288,10 +288,50 @@ drafts, where managers keep one style for life, history helps, and shuffling the
 makes the gain vanish; both are tests. Whether it helps on real drafts is an open
 question for the first real corpus, and if it does not, the default should be off.
 
-Still to build: serving the report over the API and websockets; cross-league opponent
-profiles on Sleeper (tendencies only, capped in weight, opt-out, expiring each season),
-which reuse the blend and the check above with the lower weights for other leagues;
-platform position limits as hard constraints; auction prediction.
+**Cross-league profiles (Sleeper).** Many Sleeper players draft in several leagues a
+year, so a manager's other drafts can say more about their style than one season of one
+league. Sleeper lists every draft an account was in, and `adapters/sleeper/profiles.py`
+reads a few of them for each manager of the draft being predicted: finished snake or
+linear league drafts of this season and the one before, newest first, three per manager
+by default. Mocks, auctions, dynasty leagues, drafts outside the trained team sizes and
+drafts where most teams had no manager are left out. The drafts go through the same
+`starting_points` as league history, with the lower weights: 0.15 for another league
+with the same format (same scoring group, same redraft/keeper kind, not best ball), 0.06
+for a different format, inside the same 0.6 cap. A draft that at least half of this
+league's managers were in counts as league history (0.3): that is a league that was
+created afresh instead of renewed, which has no `previous_league_id` link. The same rule
+(`priors.closeness`) is what the held-out check uses, so the check measures what the
+live path does.
+
+Looking at people's other leagues needs rules, and the code enforces them itself:
+
+* Only the managers of a draft one of our users is in, and only around draft time: the
+  reader takes that draft's context and refuses unless the draft is running or is
+  scheduled to start within a week. Mock drafts get no profiles. It is not a lookup tool.
+* Only tendencies come out. A past draft lives in memory just long enough to be replayed
+  into style probabilities. Nothing is written to disk, so there is nothing to expire
+  or delete; a server that later caches profiles may cache only those probabilities and
+  the number of drafts behind them, for the length of the draft.
+* Other people are dropped on the way in. The account ids of everyone who is not in this
+  draft are discarded when a past draft is converted, and the other league's draft and
+  league ids are replaced by local labels. Logs carry counts and error types, never ids.
+* Opt-out for the user: `--no-profiles` (and `--no-history` for everything).
+* Opt-out for anyone: `ontheclock sleeper exclude <username>` puts an account on the
+  exclusion list (`privacy.py`). An excluded account is never looked up, is dropped from
+  drafts read for others, gets nothing from league history either, and shows in the
+  report exactly like a manager with no past drafts. The list stores only a keyed hash
+  of the account id, with its own secret salt. If the list can't be read, nobody is
+  profiled. `--remove` takes an account off again.
+* Bounded: at most 250 calls and 45 seconds per build, paced under Sleeper's limit, and
+  the user's own account is skipped. A 12-team league costs about 120 calls.
+
+ESPN has no lookup of a member's other leagues, so there a profile can only come from
+leagues our own users have connected. Sleeper's terms need a check before a public
+release: the public API is meant for personal use.
+
+Still to build: serving the report over the API and websockets (with profiles built
+once per draft and kept in memory, not re-read on every request); platform position
+limits as hard constraints; auction prediction.
 
 ### Research and recommendations (Next)
 
@@ -385,6 +425,11 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   (`ontheclock predict history` on the first real corpus).
 * Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of
   earlier seasons; the history reader falls back to roster owners when it is missing.
+* What `/user/<id>/drafts/nfl/<season>` really lists per draft (the profile reader needs
+  only the draft id and league id, and checks everything else on the draft itself), and
+  whether `settings.best_ball` marks a best-ball league.
+* Whether cross-league profiles help beyond league history (`predict history` compares
+  "same league only" with "all history"); if not, turn them off by default.
 
 To check at the first Railway deploy:
 
