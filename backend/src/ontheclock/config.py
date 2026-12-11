@@ -7,6 +7,7 @@ place the app reads them. Example: ``ONTHECLOCK_LOG_LEVEL=DEBUG``.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -14,6 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.prediction.simulate import MAX_RUNS
 
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
@@ -48,11 +50,22 @@ class Settings(BaseSettings):
     live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
     """How long the first request for a draft waits for the first full read of it
     before it is told to come back."""
+    models_dir: Path | None = None
+    """The folder ``ontheclock predict train --out`` wrote. Without it the server
+    follows drafts but answers that predictions are not set up."""
+    prediction_runs: int = Field(default=3000, ge=100, le=MAX_RUNS)
+    """Simulated drafts per availability report (about a second for 5,000)."""
+    prediction_workers: int = Field(default=2, ge=1, le=16)
+    """Simulations running at once; each uses one processor core while it runs."""
+    prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    """How long a request waits for its report before it is told to ask again."""
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""
-    api_requests_per_minute: int = Field(default=60, ge=1)
-    """Per client address, across the ``/api`` routes."""
+    api_requests_per_minute: int = Field(default=240, ge=1)
+    """Per client address, across the ``/api`` routes. A client following a draft asks
+    for the board every second or two and for predictions after every pick, so this
+    has to leave room for that (it was 60 before the live endpoints existed)."""
 
     @field_validator("api_token", mode="before")
     @classmethod
@@ -62,6 +75,14 @@ class Settings(BaseSettings):
         text = value.get_secret_value() if isinstance(value, SecretStr) else value
         if isinstance(text, str):
             return text.strip() or None
+        return value
+
+    @field_validator("models_dir", mode="before")
+    @classmethod
+    def _blank_folder_is_no_folder(cls, value: object) -> object:
+        """An empty variable must not mean "the folder the server was started in"."""
+        if isinstance(value, str) and not value.strip():
+            return None
         return value
 
     @property

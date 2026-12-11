@@ -232,8 +232,34 @@ draft reads the same engine.
 
 Sessions live in the memory of one process. With several processes each would follow the
 same draft once, which is the same caveat as the Sleeper budget and one more reason the
-server runs as a single process today. Still to come on top of sessions: availability
-predictions per session, then websockets that push the same snapshots.
+server runs as a single process today.
+
+**Predictions for followed drafts** (`sessions/predictions.py`,
+`GET /api/v1/sleeper/drafts/{id}/availability?slot=&since=&top=`). A report is a
+simulation, about a second of processor time, so `PredictionService` keeps it away from
+everything else:
+
+* it runs on a small thread pool (`ONTHECLOCK_PREDICTION_WORKERS`, 2), on a **copy** of
+  the session's engine (`DraftEngine.copy()`), never on the event loop and never on the
+  engine the feed is updating;
+* a request waits for a free worker in the event loop and copies the engine only when it
+  has one, so a queued request never simulates a board that has moved on;
+* one simulation per draft and team at a time, and the last report per draft and team is
+  kept until the engine's version changes. A room polling between picks costs nothing;
+* a request waits at most 10 seconds (503 with `Retry-After: 2`); the simulation carries
+  on, since a thread can't be stopped, and its report is there for the retry;
+* reports are kept for at most twice as many drafts as the server follows, and a new
+  session for the same draft never gets the old session's reports (its versions start
+  from zero again);
+* the random numbers are seeded from the draft, team and engine version, so the same
+  state gives the same report on any process.
+
+The models (`ModelStore`) are read once, by the first prediction, from
+`ONTHECLOCK_MODELS_DIR`. No folder: 503 "predictions are not set up". A draft the models
+can't answer for: 409 with the reason (`check_predictable`, the same rules as training).
+Starting styles from past drafts are not wired into the service yet; they need the
+league history and profiles read once per draft, which is the next piece. Then
+websockets push the same snapshots and reports.
 
 ### Pick prediction (models, live report, league history and cross-league profiles Built): `backend/src/ontheclock/prediction`
 
@@ -427,9 +453,9 @@ ESPN has no lookup of a member's other leagues, so there a profile can only come
 leagues our own users have connected. Sleeper's terms need a check before a public
 release: the public API is meant for personal use.
 
-Still to build: serving the report over the API and websockets (with profiles built
-once per draft and kept in memory, not re-read on every request); platform position
-limits as hard constraints; auction prediction.
+Still to build: past drafts in the served report (league history and profiles built once
+per draft and kept in memory, not re-read on every request); websockets; platform
+position limits as hard constraints; auction prediction.
 
 ### Research and recommendations (Next)
 
@@ -485,8 +511,11 @@ is never open and unlimited:
   shorter than 32 characters (wrong guesses are not slowed by the per-client limit, so
   the token has to be long). `/healthz` needs no token. This is one shared token for now; per-user accounts
   come with the overlay and dashboard.
-* **Per-client limit.** 60 requests a minute per client address (a token bucket; 429
-  with `Retry-After`). Memory is bounded: at most 10,000 addresses are tracked. The
+* **Per-client limit.** 240 requests a minute per client address (a token bucket; 429
+  with `Retry-After`). It was 60 before the live endpoints; a client following a draft
+  asks for the board every second or two and for predictions after each pick. Lookups
+  that cost Sleeper calls are held back by the background share of the Sleeper budget
+  whatever this limit is. Memory is bounded: at most 10,000 addresses are tracked. The
   address comes from the proxy's headers, which a client can forge unless the host
   overwrites them, so this is a courtesy limit; the token and the Sleeper budget above
   are the guards that hold regardless.

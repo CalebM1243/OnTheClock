@@ -17,6 +17,7 @@ from ontheclock.api import sleeper
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
+from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -77,13 +78,29 @@ def create_app(
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
             )
+            store = (
+                ModelStore(settings.models_dir, runs=settings.prediction_runs)
+                if settings.models_dir is not None
+                else None
+            )
+            predictions = PredictionService(
+                store.predictor_for if store is not None else None,
+                PredictionLimits(
+                    runs=settings.prediction_runs,
+                    workers=settings.prediction_workers,
+                    timeout_seconds=settings.prediction_timeout_seconds,
+                    max_drafts=2 * settings.live_drafts_limit,
+                ),
+            )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
             app.state.draft_hub = hub
+            app.state.predictions = predictions
             try:
                 yield
             finally:
+                await predictions.close()
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 

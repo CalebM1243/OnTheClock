@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import re
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,7 +17,10 @@ from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.models import save_model
 from tests.conftest import FakeSleeperAPI, load_sleeper
+from tests.prediction_helpers import follower, make_table
 
 
 @pytest.fixture
@@ -678,3 +683,184 @@ def test_the_app_follows_drafts_within_its_settings(fake_sleeper: FakeSleeperAPI
         assert limits.max_sessions == 4
         assert limits.idle_seconds == 77
         assert limits.ready_timeout_seconds == 3
+
+
+# ----------------------------------------------------------------- predictions
+
+AVAILABILITY = f"/api/v1/sleeper/drafts/{LIVE_ID}/availability"
+
+
+@pytest.fixture
+def models_dir(tmp_path: Path) -> Path:
+    """What `predict train --out` writes, with a tiny model and made-up ADP."""
+    folder = tmp_path / "models"
+    folder.mkdir()
+    save_model(follower(8.0), folder / "archetypes.json")
+    book = AdpBook({"2027": make_table(260, key="2027")})
+    (folder / "adp.json").write_text(json.dumps(book.to_dict(history=False)))
+    (folder / "report.json").write_text(json.dumps({"info": {"max_rounds": 22}}))
+    return folder
+
+
+def test_availability_for_a_team_in_a_followed_draft(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    all_picks = list(fake_sleeper.responses[PICKS_PATH])
+    fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
+    with live_api(models_dir=models_dir, prediction_runs=200) as api:
+        response = api.get(AVAILABILITY, params={"slot": 3})
+        assert response.status_code == 200, response.text
+        report = response.json()
+        board = api.get(LIVE).json()["snapshot"]
+        assert report["draftId"] == LIVE_ID
+        assert report["managerId"] == board["context"]["slotToManagerId"]["3"]
+        assert report["engineVersion"] == board["version"]
+        assert (report["runs"], report["adpKey"], report["modelName"]) == (
+            200,
+            "2027",
+            "follower8.0",
+        )
+        assert report["nextPickNo"] > 10
+        assert len(report["players"]) == 150  # the default `top`
+        assert {"playerId", "name", "position", "adp", "pNext", "pFollowing"} <= set(
+            report["players"][0]
+        )
+        assert len(report["opponents"]) == 11
+        few = api.get(AVAILABILITY, params={"slot": 3, "top": 5}).json()
+        assert [p["playerId"] for p in few["players"]] == [
+            p["playerId"] for p in report["players"][:5]
+        ]
+        everyone = api.get(AVAILABILITY, params={"slot": 3, "top": 1000}).json()
+        assert 150 < len(everyone["players"]) <= 260  # all the table knows that is left
+
+        # Asking again costs nothing until the draft changes, whoever asks.
+        service = api.app.state.predictions  # type: ignore[attr-defined]
+        assert service.simulations == 1
+        version = report["engineVersion"]
+        unchanged = api.get(AVAILABILITY, params={"slot": 3, "since": version})
+        assert (unchanged.status_code, unchanged.content) == (204, b"")
+        assert api.get(AVAILABILITY, params={"slot": 3, "since": version - 1}).json() == report
+        assert service.simulations == 1
+        assert api.get(AVAILABILITY, params={"slot": 7}).json()["managerId"] != report["managerId"]
+        assert service.simulations == 2
+
+        fake_sleeper.responses[PICKS_PATH] = all_picks[:12]
+        changed = wait_for(
+            lambda: api.get(AVAILABILITY, params={"slot": 3, "since": version}),
+            lambda r: r.status_code == 200,
+        ).json()
+        assert changed["engineVersion"] > version
+        # One feed serves the board and the predictions.
+        hub = api.app.state.draft_hub  # type: ignore[attr-defined]
+        assert len(hub) == 1
+
+
+def test_availability_says_which_team_or_draft_it_cannot_answer_for(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(models_dir=models_dir, prediction_runs=200) as api:
+        missing = api.get(AVAILABILITY, params={"slot": 13})
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "no team in slot 13 of this draft"
+        for params in (
+            {},
+            {"slot": 0},
+            {"slot": 65},
+            {"slot": 3, "top": 0},
+            {"slot": 3, "since": -1},
+        ):
+            assert api.get(AVAILABILITY, params=params).status_code == 422
+        unknown = api.get("/api/v1/sleeper/drafts/42/availability", params={"slot": 1})
+        assert unknown.status_code == 404
+        assert api.app.state.predictions.simulations == 0  # type: ignore[attr-defined]
+
+
+def test_a_draft_the_models_were_not_fitted_on_is_refused_with_the_reason(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    draft = copy.deepcopy(fake_sleeper.responses[f"/draft/{LIVE_ID}"])
+    draft["metadata"]["scoring_type"] = "dynasty_ppr"
+    fake_sleeper.responses[f"/draft/{LIVE_ID}"] = draft
+    with live_api(models_dir=models_dir, prediction_runs=200) as api:
+        refused = api.get(AVAILABILITY, params={"slot": 3})
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "dynasty drafts are not predicted yet"
+        assert "Retry-After" not in refused.headers
+        assert api.get(LIVE).status_code == 200  # the board is still served
+
+
+def test_a_server_without_models_follows_drafts_but_has_no_predictions(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        answer = api.get(AVAILABILITY, params={"slot": 3})
+        assert answer.status_code == 503
+        assert answer.json()["detail"] == "predictions are not set up on this server"
+        assert "Retry-After" not in answer.headers
+        assert api.get(LIVE).status_code == 200
+    # A folder that is set but empty is a reason too, and names no path.
+    with live_api(models_dir=tmp_path / "nothing-here") as api:
+        answer = api.get(AVAILABILITY, params={"slot": 3})
+        assert answer.status_code == 409
+        assert answer.json()["detail"] == "the server's models folder has no archetypes.json"
+
+
+def test_a_report_that_is_not_ready_in_time_says_when_to_ask_again(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(
+        models_dir=models_dir, prediction_runs=200, prediction_timeout_seconds=0.000_001
+    ) as api:
+        api.get(LIVE)
+        busy = api.get(AVAILABILITY, params={"slot": 3})
+        assert busy.status_code == 503
+        assert busy.headers["Retry-After"] == "2"
+        assert "try again in a moment" in busy.json()["detail"]
+        # The simulation carried on; the retry finds its report.
+        ready = wait_for(
+            lambda: api.get(AVAILABILITY, params={"slot": 3}), lambda r: r.status_code == 200
+        )
+        assert ready.json()["runs"] == 200
+        assert api.app.state.predictions.simulations == 1  # type: ignore[attr-defined]
+
+
+def test_prediction_settings_have_limits_and_a_blank_folder_is_no_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    defaults = Settings()
+    assert defaults.models_dir is None
+    assert (defaults.prediction_runs, defaults.prediction_workers) == (3000, 2)
+    assert defaults.prediction_timeout_seconds == 10
+    assert defaults.api_requests_per_minute == 240  # room for a client that polls
+    monkeypatch.setenv("ONTHECLOCK_MODELS_DIR", "  ")
+    assert Settings().models_dir is None  # not "the folder the server started in"
+    monkeypatch.setenv("ONTHECLOCK_MODELS_DIR", "/srv/models")
+    assert Settings().models_dir == Path("/srv/models")
+    for bad in (
+        {"prediction_runs": 10},
+        {"prediction_runs": 10**9},
+        {"prediction_workers": 0},
+        {"prediction_workers": 99},
+        {"prediction_timeout_seconds": 0},
+        {"prediction_timeout_seconds": 600},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**bad)  # type: ignore[arg-type]
+
+
+def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
+    with live_api(
+        models_dir=models_dir,
+        prediction_runs=500,
+        prediction_workers=3,
+        prediction_timeout_seconds=7,
+        max_live_drafts=4,
+    ) as api:
+        limits = api.app.state.predictions.limits  # type: ignore[attr-defined]
+        assert (limits.runs, limits.workers, limits.timeout_seconds) == (500, 3, 7)
+        assert limits.max_drafts == 8

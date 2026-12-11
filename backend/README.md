@@ -298,8 +298,39 @@ curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
   most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
   first read is not done after 15 seconds; ask again.
 
-This is the request/response form of the live channel. Websockets will push the same
-snapshots from the same feed.
+### Predictions for a team
+
+With a models folder (`ONTHECLOCK_MODELS_DIR`, what `predict train --out` wrote), the
+server also answers "who will still be there?" for any team in a draft it follows:
+
+```bash
+ONTHECLOCK_MODELS_DIR=models uv run uvicorn ontheclock.main:app
+curl "http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/availability?slot=3"
+```
+
+The answer is the same report `sleeper predict --json` prints: for every player on the
+board the chance they are still there at that team's next pick and the one after, the
+likeliest picks of the team on the clock, and how each opponent has been drafting.
+
+* `slot` is the team's column on the board. `top` limits the players returned (150 by
+  default, best ADP first).
+* Pass `since=<engineVersion>` of the report you have: the answer is an empty `204`
+  until the draft changes.
+* A report is a simulation (about a second for a few thousand simulated drafts). It
+  runs once per pick and team however many people ask, off the server's main loop, at
+  most `ONTHECLOCK_PREDICTION_WORKERS` at a time. If it is not ready within 10 seconds
+  the answer is `503` with `Retry-After`; the simulation carries on and the retry gets
+  it.
+* `409` means this draft can't be predicted, and the message says why (an auction, a
+  dynasty or IDP draft, a board deeper than the models were fitted on, no ADP for its
+  season, the draft order not set yet). `503` without `Retry-After` means the server has
+  no models folder.
+* It uses the feed `/live` uses, so asking for predictions also keeps the draft followed.
+* Not in the API yet: starting styles from managers' past drafts (league history and
+  other leagues). `sleeper predict` on the command line has them.
+
+These are the request/response form of the live channel. Websockets will push the same
+snapshots and reports from the same feed.
 
 ## Layout
 
@@ -314,7 +345,8 @@ src/ontheclock/
                      profiles: the managers' drafts in their other leagues, same purpose
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
-  sessions/          the drafts the server follows: one feed and one engine per draft id
+  sessions/          the drafts the server follows: one feed and one engine per draft id;
+                     predictions.py: availability reports for them, simulated off the main loop
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   api/               FastAPI routes; security.py: API token and per-client request limit
   privacy.py         the exclusion list: accounts that asked not to be profiled
@@ -338,7 +370,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
 | `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it (or with it left blank) the API answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
-| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `60` | Per client address; over it the API answers 429 with `Retry-After` |
+| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per client address; over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
@@ -346,6 +378,10 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a followed draft costs about 24 calls a minute) |
 | `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
 | `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
+| `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |
+| `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
+| `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
+| `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 
