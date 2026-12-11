@@ -678,6 +678,69 @@
     "title": "DraftType",
     "type": "string"
    },
+   "FeedStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "context": {
+      "$ref": "#/components/schemas/DraftContext"
+     },
+     "feedId": {
+      "title": "Feedid",
+      "type": "string"
+     },
+     "scoringNotRead": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Scoringnotread",
+      "type": "array"
+     },
+     "writeKey": {
+      "title": "Writekey",
+      "type": "string"
+     }
+    },
+    "required": [
+     "feedId",
+     "writeKey",
+     "context",
+     "scoringNotRead"
+    ],
+    "title": "FeedStarted",
+    "type": "object"
+   },
+   "FramesApplied": {
+    "additionalProperties": false,
+    "properties": {
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "lines": {
+      "title": "Lines",
+      "type": "integer"
+     },
+     "missing": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "lines",
+     "picks",
+     "missing",
+     "complete"
+    ],
+    "title": "FramesApplied",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -1843,6 +1906,156 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/espn/feeds": {
+   "post": {
+    "description": "Start following an ESPN draft for the extension in its draft room.",
+    "operationId": "start_feed_api_v1_espn_feeds_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "description": "The league can't be read or followed; the detail says why."
+     },
+     "503": {
+      "description": "The server is following as many drafts as it allows."
+     }
+    },
+    "summary": "Start Feed",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/feeds/{feed_id}/frames": {
+   "post": {
+    "description": "The draft room's lines, in the order they arrived, from the extension that\nstarted the feed.",
+    "operationId": "push_frames_api_v1_espn_feeds__feed_id__frames_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^espn-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FramesApplied"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended: start a new one."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push Frames",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/feeds/{feed_id}/live": {
+   "get": {
+    "description": "The board of a followed ESPN draft (the same body as Sleeper's ``/live``).",
+    "operationId": "live_feed_api_v1_espn_feeds__feed_id__live_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^espn-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The `snapshot.version` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `snapshot.version` the client already has.",
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveDraft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "Nothing has changed since version `since`."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Live Feed",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
   "/api/v1/sleeper/drafts/{draft_id}/advice": {
    "get": {
     "description": "Who the team in ``slot`` should take at its next pick: every player left, by\nwhat he adds to this team now plus what the team can expect from its following\npick if he is taken. It uses projected season points in the league's own scoring\nand, when the draft can be predicted, the chances from ``/availability``. Without\nthem players are ranked by what they add today and ``noOddsBecause`` says why.",

@@ -1,0 +1,440 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BATCH,
+  FLUSH_DELAY_MS,
+  HEARTBEAT_MS,
+  MAX_LINES,
+  EspnRelay,
+  readCaptureMessage,
+  type CapturePort,
+  type Reply,
+  type WorkerToCapture,
+} from "../src/extension/espn-relay";
+import type { ServerSettings } from "../src/extension/settings";
+import { FakeTimers, settle } from "./helpers";
+
+const FEED = `espn-${"0a".repeat(16)}`;
+const FEED_2 = `espn-${"0b".repeat(16)}`;
+const KEY = "k".repeat(43);
+const ROOM = { leagueId: "77", season: "2027", teamId: 4 };
+const START = { kind: "espnStart", room: ROOM, league: { id: 77 }, players: [{ id: 1 }] };
+
+class Port implements CapturePort {
+  readonly told: WorkerToCapture[] = [];
+  closed = false;
+  breaks = false;
+  postMessage(message: WorkerToCapture): void {
+    if (this.breaks) throw new Error("gone");
+    this.told.push(message);
+  }
+  disconnect(): void {
+    this.closed = true;
+  }
+  get last(): WorkerToCapture | undefined {
+    return this.told.at(-1);
+  }
+}
+
+interface Call {
+  url: string;
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+  signal: AbortSignal;
+  answer(status: number, body?: unknown, headers?: Record<string, string>): void;
+  fail(): void;
+}
+
+function reply(status: number, body: unknown, headers: Record<string, string>): Reply {
+  return {
+    status,
+    headers: { get: (name) => headers[name] ?? null },
+    json: () => (body === undefined ? Promise.reject(new Error("no body")) : Promise.resolve(body)),
+  };
+}
+
+function started(feedId = FEED, slot = 3): unknown {
+  return {
+    feedId,
+    writeKey: KEY,
+    context: {
+      managers: [
+        { platformId: "1", draftSlot: 1 },
+        { platformId: "4", draftSlot: slot },
+      ],
+    },
+  };
+}
+
+class Rig {
+  readonly timers = new FakeTimers();
+  readonly calls: Call[] = [];
+  settings: ServerSettings = { serverUrl: "https://otc.example.test", token: "t".repeat(40) };
+  settingsFail = false;
+  readonly logs: string[] = [];
+  readonly relay: EspnRelay;
+
+  constructor(options: { maxFailures?: number; maxRestarts?: number } = {}) {
+    this.relay = new EspnRelay({
+      loadSettings: () =>
+        this.settingsFail ? Promise.reject(new Error("no")) : Promise.resolve(this.settings),
+      fetch: (url, init) =>
+        new Promise<Reply>((resolve, reject) => {
+          const call: Call = {
+            url,
+            body: JSON.parse(init.body) as Record<string, unknown>,
+            headers: init.headers,
+            signal: init.signal,
+            answer: (status, body, headers = {}) => resolve(reply(status, body, headers)),
+            fail: () => reject(new Error("network")),
+          };
+          init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+          this.calls.push(call);
+        }),
+      timers: this.timers,
+      log: (text) => this.logs.push(text),
+      ...options,
+    });
+  }
+
+  get call(): Call {
+    const call = this.calls.at(-1);
+    if (call === undefined) throw new Error("no request yet");
+    return call;
+  }
+
+  async page(): Promise<Port> {
+    const port = new Port();
+    this.relay.connected(port);
+    this.relay.received(port, START);
+    await settle();
+    return port;
+  }
+
+  async startFeed(port: Port, feedId = FEED): Promise<void> {
+    this.call.answer(201, started(feedId));
+    await settle();
+    expect(port.last).toEqual({ kind: "espnFeed", feedId, slot: 3 });
+  }
+
+  lines(port: Port, lines: string[]): void {
+    this.relay.received(port, { kind: "espnLines", lines });
+  }
+
+  async tick(ms: number): Promise<void> {
+    this.timers.advance(ms);
+    await settle();
+  }
+}
+
+describe("readCaptureMessage", () => {
+  it("accepts the three messages", () => {
+    expect(readCaptureMessage({ kind: "ping" })).toEqual({ kind: "ping" });
+    expect(readCaptureMessage({ kind: "espnLines", lines: ["A"] })).toEqual({
+      kind: "espnLines",
+      lines: ["A"],
+    });
+    expect(readCaptureMessage(START)).toEqual(START);
+    expect(readCaptureMessage({ ...START, room: { ...ROOM, teamId: null } })).not.toBeNull();
+  });
+
+  it.each([
+    null,
+    "ping",
+    { kind: "other" },
+    { kind: "espnLines", lines: "A" },
+    { kind: "espnLines", lines: [1] },
+    { kind: "espnLines", lines: Array.from({ length: BATCH + 1 }, () => "A") },
+    { kind: "espnLines", lines: ["A".repeat(300_000)] },
+    { ...START, room: null },
+    { ...START, room: { ...ROOM, leagueId: "x" } },
+    { ...START, room: { ...ROOM, leagueId: 77 } },
+    { ...START, room: { ...ROOM, season: "27" } },
+    { ...START, room: { ...ROOM, teamId: 0 } },
+    { ...START, room: { ...ROOM, teamId: "4" } },
+    { ...START, league: [] },
+    { ...START, league: null },
+    { ...START, players: {} },
+    { ...START, players: Array.from({ length: 6001 }, () => ({})) },
+  ])("refuses %j", (message) => {
+    expect(readCaptureMessage(message)).toBeNull();
+  });
+});
+
+describe("EspnRelay", () => {
+  it("starts a feed with the token and passes on lines in order", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    expect(rig.call.url).toBe("https://otc.example.test/api/v1/espn/feeds");
+    expect(rig.call.headers.Authorization).toBe(`Bearer ${"t".repeat(40)}`);
+    expect(rig.call.body).toEqual({
+      leagueId: "77",
+      season: "2027",
+      league: { id: 77 },
+      players: [{ id: 1 }],
+    });
+    rig.lines(port, ["SELECTING 1 1000"]); // before the feed exists: kept
+    await rig.startFeed(port);
+    await rig.tick(0);
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/frames`);
+    expect(rig.call.body).toEqual({ writeKey: KEY, lines: ["SELECTING 1 1000"] });
+    rig.lines(port, ["SELECTED 1 2 3"]); // while a request is out: waits for it
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(0);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3"]);
+    expect(rig.calls).toHaveLength(3);
+  });
+
+  it("batches lines and keeps the feed alive when quiet", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(
+      port,
+      Array.from({ length: BATCH }, (_, i) => `SELECTING ${i} 1`),
+    );
+    rig.lines(port, ["CLOCK 1 1 1"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.body.lines).toHaveLength(BATCH);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(0);
+    expect(rig.call.body.lines).toEqual(["CLOCK 1 1 1"]);
+    rig.call.answer(200, {});
+    await settle();
+    const before = rig.calls.length;
+    await rig.tick(HEARTBEAT_MS - 1);
+    expect(rig.calls).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.calls).toHaveLength(before + 1);
+    expect(rig.call.body.lines).toEqual([]);
+  });
+
+  it("keeps at most MAX_LINES lines", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    for (let i = 0; i < MAX_LINES / BATCH + 2; i += 1)
+      rig.lines(
+        port,
+        Array.from({ length: BATCH }, (_, j) => `SELECTING ${i} ${j}`),
+      );
+    await rig.startFeed(port);
+    await rig.tick(0);
+    expect(rig.call.body.lines).toHaveLength(BATCH);
+    expect((rig.call.body.lines as string[])[0]).toBe("SELECTING 2 0");
+  });
+
+  it("starts a new feed with every line when the server ended the old one", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, {});
+    await settle();
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(404, { detail: "gone" });
+    await settle();
+    expect(rig.call.url).toMatch(/\/feeds$/);
+    await rig.startFeed(port, FEED_2);
+    await rig.tick(0);
+    expect(rig.call.url).toContain(FEED_2);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTED 2 3 4"]);
+  });
+
+  it("gives up after too many restarts", async () => {
+    const rig = new Rig({ maxRestarts: 1 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["A"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(403, {});
+    await settle();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(404, {});
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+    const count = rig.calls.length;
+    await rig.tick(120_000);
+    expect(rig.calls).toHaveLength(count);
+  });
+
+  it("tries again later, slower each time, then stops", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    rig.call.fail();
+    await settle();
+    expect(port.last).toEqual({
+      kind: "espnProblem",
+      detail: "The server can't be reached; trying again.",
+      fatal: false,
+    });
+    await rig.tick(999);
+    expect(rig.calls).toHaveLength(1);
+    await rig.tick(1);
+    expect(rig.calls).toHaveLength(2);
+    rig.call.answer(503, {}, { "Retry-After": "7" });
+    await settle();
+    expect(port.last).toMatchObject({ detail: "The server is busy; trying again." });
+    await rig.tick(6999);
+    expect(rig.calls).toHaveLength(2);
+    await rig.tick(1);
+    expect(rig.calls).toHaveLength(3);
+    rig.call.answer(500, {}, { "Retry-After": "soon" });
+    await settle();
+    await rig.tick(4000);
+    rig.call.answer(500, {});
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+    await rig.tick(120_000);
+    expect(rig.calls).toHaveLength(4);
+  });
+
+  it("gives up on a request that never answers", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.tick(15_000);
+    expect(rig.calls[0]?.signal.aborted).toBe(true);
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: false });
+  });
+
+  it.each([
+    [401, undefined, "The server refused the access token."],
+    [422, { detail: "this league can't be followed" }, "this league can't be followed"],
+    [400, undefined, "the server answered 400"],
+  ])("tells the page when the server refuses the league (%i)", async (status, body, detail) => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answer(status, body);
+    await settle();
+    expect(port.last).toEqual({ kind: "espnProblem", detail, fatal: true });
+  });
+
+  it.each([
+    { feedId: "nope", writeKey: KEY },
+    { feedId: FEED, writeKey: "short" },
+    null,
+    undefined,
+  ])("refuses a start answer it can't read: %j", async (body) => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answer(201, body);
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+  });
+
+  it("finds no slot when the page names no team", async () => {
+    const rig = new Rig();
+    const port = new Port();
+    rig.relay.connected(port);
+    rig.relay.received(port, { ...START, room: { ...ROOM, teamId: null } });
+    await settle();
+    rig.call.answer(201, started());
+    await settle();
+    expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED, slot: null });
+  });
+
+  it("skips a batch the server can't take, and stops on a refused token", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["A"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(422, {});
+    await settle();
+    expect(rig.logs).toEqual(["ESPN lines refused (422); skipped"]);
+    rig.lines(port, ["B"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.body.lines).toEqual(["B"]);
+    rig.call.answer(401, {});
+    await settle();
+    expect(port.last).toMatchObject({ detail: "The server refused the access token." });
+  });
+
+  it("tells the page when no server is set up or settings can't be read", async () => {
+    const rig = new Rig();
+    rig.settings = { serverUrl: "", token: "" };
+    const port = await rig.page();
+    expect(rig.calls).toHaveLength(0);
+    expect(port.last).toEqual({
+      kind: "espnProblem",
+      detail: "No server has been set up yet.",
+      fatal: true,
+    });
+    rig.settings = { serverUrl: "ftp://x", token: "" };
+    rig.relay.received(port, START);
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+    rig.settingsFail = true;
+    rig.relay.received(port, START);
+    await settle();
+    expect(port.last).toMatchObject({ detail: "The saved settings could not be read." });
+  });
+
+  it("sends no token header without a token", async () => {
+    const rig = new Rig();
+    rig.settings = { serverUrl: "http://127.0.0.1:8000", token: "" };
+    await rig.page();
+    expect(rig.call.headers.Authorization).toBeUndefined();
+  });
+
+  it("starts again on new settings, dropping the old answer", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    const first = rig.call;
+    rig.settings = { serverUrl: "https://other.example.test", token: "u".repeat(40) };
+    rig.relay.settingsChanged();
+    await settle();
+    expect(rig.call.url).toBe("https://other.example.test/api/v1/espn/feeds");
+    first.answer(201, started(FEED_2));
+    await settle();
+    expect(port.told).toEqual([]);
+    await rig.startFeed(port);
+  });
+
+  it("refuses a league too large to send", async () => {
+    const rig = new Rig();
+    const port = new Port();
+    rig.relay.connected(port);
+    rig.relay.received(port, { ...START, league: { blob: "x".repeat(2_000_001) } });
+    await settle();
+    expect(rig.calls).toHaveLength(0);
+    expect(port.last).toMatchObject({ detail: "The league is too large to send." });
+  });
+
+  it("forgets a page that went away, and ignores what it can't read", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.relay.received(port, { kind: "nonsense" });
+    rig.relay.received(port, { kind: "ping" });
+    rig.relay.received(new Port(), START);
+    rig.relay.disconnected(port);
+    rig.relay.disconnected(port);
+    expect(rig.relay.size).toBe(0);
+    rig.call.answer(201, started());
+    await settle();
+    expect(port.told).toEqual([]);
+    await rig.tick(120_000);
+    expect(rig.calls).toHaveLength(1);
+  });
+
+  it("drops a page whose port broke", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    port.breaks = true;
+    rig.call.answer(201, started());
+    await settle();
+    expect(rig.relay.size).toBe(0);
+  });
+
+  it("follows at most eight pages", () => {
+    const rig = new Rig();
+    const ports = Array.from({ length: 9 }, () => new Port());
+    for (const port of ports) rig.relay.connected(port);
+    expect(rig.relay.size).toBe(8);
+    expect(ports[8]?.closed).toBe(true);
+  });
+});

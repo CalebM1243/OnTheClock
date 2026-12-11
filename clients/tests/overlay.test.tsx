@@ -7,6 +7,7 @@ import {
   MAX_PORT_FAILURES,
   Overlay,
   draftIdFromUrl,
+  type OverlayDeps,
   type WorkerPort,
 } from "../src/extension/overlay";
 import type { ToPage, ToWorker } from "../src/extension/protocol";
@@ -62,6 +63,9 @@ class Port implements WorkerPort {
   }
 }
 
+/** Deps the next Rig's overlay is given on top of its own (ESPN pages set these). */
+let extraDeps: Partial<OverlayDeps> = {};
+
 class Rig {
   href = "https://sleeper.com/draft/nfl/123";
   readonly ports: Port[] = [];
@@ -101,6 +105,7 @@ class Rig {
     },
     setTimeout: (callback, ms) => this.timers.set(callback, ms),
     clearTimeout: (handle) => this.timers.clear(handle),
+    ...extraDeps,
   });
 
   get port(): Port {
@@ -154,6 +159,7 @@ function rig(): Rig {
 }
 
 afterEach(() => {
+  extraDeps = {};
   current?.overlay.stop();
   current = null;
   document.getElementById(HOST_ID)?.remove();
@@ -367,5 +373,36 @@ describe("Overlay", () => {
     await settle();
     expect(r.host).toBeNull();
     expect(r.ports).toHaveLength(0);
+  });
+
+  it("follows the draft it is given and starts on the given team (ESPN)", async () => {
+    const FEED = `espn-${"0a".repeat(16)}`;
+    let feed: string | null = null;
+    extraDeps = { draftId: () => feed, defaultSlot: (id) => (id === FEED ? 4 : null) };
+    const r = rig();
+    r.href = "https://fantasy.espn.com/football/draft?leagueId=77";
+    await r.start();
+    expect(r.ports).toHaveLength(0);
+    feed = FEED;
+    r.overlay.sync();
+    await settle();
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: FEED, slot: 4 }]);
+  });
+
+  it("prefers the remembered team over the given one", async () => {
+    const FEED = `espn-${"0a".repeat(16)}`;
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    r.storage.data.slots = { [FEED]: 9 };
+    await r.start();
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: FEED, slot: 9 }]);
+  });
+
+  it("starts on the given team when nothing can be remembered", async () => {
+    extraDeps = { draftId: () => `espn-${"0a".repeat(16)}`, defaultSlot: () => 4 };
+    const r = rig();
+    r.storage.fail = true;
+    await r.start();
+    expect(r.port.said.at(-1)).toMatchObject({ slot: 4 });
   });
 });

@@ -2,18 +2,36 @@
   "manifest_version": 3,
   "name": "OnTheClock",
   "version": "0.1.0",
-  "description": "Live fantasy football draft help: who will still be there at your next pick, and who to take now.",
+  "description": "Live fantasy football draft help on Sleeper and ESPN: who will still be there at your next pick, and who to take now.",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*/*"],
-  "background": { "service_worker": "background.js" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
-  "action": { "default_title": "OnTheClock settings" },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "OnTheClock settings"
+  },
   "content_scripts": [
     {
       "matches": ["https://sleeper.com/*", "https://sleeper.app/*"],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://fantasy.espn.com/football/draft*"],
+      "js": ["espn-tap.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://fantasy.espn.com/football/draft*"],
+      "js": ["espn.js"],
       "run_at": "document_idle"
     }
   ]

@@ -168,12 +168,43 @@ and then at the process-wide one (`LimiterChain`). That slower limiter lets 20 c
 together after a quiet spell, since one lookup is a handful of calls; over a minute the
 share still holds, and the process-wide limiter spaces every call whatever its source.
 
-**ESPN (Next, after Sleeper).** ESPN publishes picks only after the draft ends, so the
-extension captures them in the draft room: a script in the page wraps the draft
-websocket and reads the pick frames (it never sends on or opens a socket). The extension
-forwards frames to the backend, where an ESPN adapter maps them into the same events.
-League settings come from ESPN's REST API; private leagues use the user's ESPN login
-cookies, which stay in the browser. See the ESPN extension design doc.
+**ESPN (Built against synthetic frames; not yet tried in a real ESPN draft).** ESPN
+publishes picks only after the draft ends, so the extension captures them in the draft
+room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
+`WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
+a socket or opens one (ESPN allows one connection per team). Only the draft lines
+leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`);
+`TOKEN`, `JOINED` and `LEFT` carry the person's account id and never do, and a
+`SELECTED` line is cut to `team player slot`.
+
+The content script reads the league (`mSettings`, `mTeam`, `mDraftDetail`) and ESPN's
+player list from ESPN's read API with the page's own login, cut down to what the
+server reads (no member or owner ids), and hands them with the lines to the background
+worker. The worker starts a *feed* on the server (`POST /api/v1/espn/feeds`, answered
+with a feed id `espn-<32 hex>` and a write key only the worker holds) and posts the lines
+to it in order (`POST /api/v1/espn/feeds/{id}/frames`). The panel then follows the feed
+like a Sleeper draft, on `/api/v1/espn/feeds/{id}/channel`. Login cookies never leave
+the browser.
+
+On the server (`adapters/espn`): `frames.py` reads lines (and the base64 `INIT` board
+a reconnect sends, with a bounded search for its record size); `mapping.py` turns the
+league into a `DraftContext` (lineup slots, ESPN scoring as Sleeper stat keys, draft
+type; offline drafts refused); `players.py` maps ESPN player ids to Sleeper's; `board.py`
+places picks (deduped by player, so replays are harmless; a missed pick marks the feed
+degraded until `INIT` fills it); `source.py` is the `DraftSource` the hub follows, ended
+after 90 s of silence is degraded, 30 minutes of silence or 12 hours in all. A feed is
+in memory only: after a server restart the worker starts a new one and sends every line
+again.
+
+**How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
+ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
+NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
+predicted). Predictions use Sleeper ADP for the league's scoring as a stand-in for
+ESPN's own pre-draft rankings, which drive ESPN's autodraft and the room's default list
+(not read yet). Advice uses Sleeper's projections with the league's ESPN scoring
+translated to Sleeper stat keys (stats with no Sleeper equivalent are reported back as
+`scoringNotRead`). There is no history for ESPN leagues (no lookup of a member's past
+drafts), and auctions get the board only.
 
 ### Draft engine (Built): `backend/src/ontheclock/engine`
 
@@ -1300,7 +1331,7 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
-### Clients (Sleeper overlay and dashboard page Built; ESPN Later): `clients/`
+### Clients (Sleeper and ESPN overlay and dashboard page Built): `clients/`
 
 One TypeScript package (Preact, Vite) holds everything a client needs, so the overlay
 and the dashboard share all of it. `clients/README.md` has the commands and the layout.
@@ -1312,8 +1343,8 @@ and the dashboard share all of it. `clients/README.md` has the commands and the 
   team and the time to every word and number the panel shows.
 * **Panel** (`src/ui`): renders a view. It decides nothing, so each of its states can
   be built in a test without a server.
-* **Extension** (`src/extension`, Manifest V3): the overlay on the Sleeper draft page.
-  ESPN's page and ESPN pick capture come later.
+* **Extension** (`src/extension`, Manifest V3): the overlay on the Sleeper draft page
+  and in ESPN's draft room, where it also captures the picks (see "ESPN" above).
 * **Dashboard** (`src/dashboard`; the page is Built, serving it is Later): the same
   panel as a web page for phones and other devices. A form takes the draft's link and
   the access token; the page then holds the live channel itself, to the origin it was
@@ -1465,7 +1496,11 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   Sleeper payloads, not from Sleeper's API documentation. `predict stats` on a new
   crawl shows how many drafts kept to their limits and how many broke them, which
   answers most of this.
-* Whether Sleeper's player database carries an ESPN id for cross-platform matching.
+* ESPN, all of it unverified until a real ESPN mock draft is watched: the draft room's
+  line formats (above all `INIT`'s layout and what `CLOCK` means), the draft page's
+  address, whether the content script may read ESPN's API with the page's login,
+  `mDraftDetail` for keepers and traded picks, auction lines, and how many of ESPN's
+  players Sleeper's `espn_id` covers.
 * Whether Sleeper's projections stay the baseline source. They are built (see
   "Projection source") but come from an endpoint Sleeper does not publish, and the
   owner has not yet confirmed the choice. The alternatives: a consensus of public

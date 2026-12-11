@@ -53,15 +53,23 @@ are real; every number is invented.
 5. Open a Sleeper draft (a mock draft works): `https://sleeper.com/draft/nfl/<id>`. The
    panel appears on the right; choose your team in it.
 
-The extension asks the browser for two things: to run on `sleeper.com`, and to reach
-the server address you save (asked when you save it). It reads the draft's id from the
-page's address and nothing else from the page.
+The extension asks the browser for three things: to run on `sleeper.com`, to run in
+ESPN's draft room (`fantasy.espn.com/football/draft`), and to reach the server address
+you save (asked when you save it). On Sleeper it reads the draft's id from the page's
+address and nothing else from the page.
+
+**ESPN.** Open your league's draft room (a mock draft in your own league works). The
+extension listens to the room's own connection (it never sends anything on it), reads
+the league's settings from ESPN as the page does, with your ESPN login, and passes the
+picks to the server. Your ESPN cookies stay in the browser. The panel picks your team
+from the room's address; you can change it. Not yet tried in a real ESPN draft.
 
 ## How it is put together
 
 ```
 api/openapi.json     the backend's description of its JSON (written by scripts/dump_openapi.py)
 src/core/            no browser, no framework: everything here is plain functions and classes
+  espn.ts            ESPN: which socket lines may leave the page, the room's address, trimming league JSON
   api.gen.ts         types generated from api/openapi.json (npm run gen:api)
   messages.ts        the live channel's messages; every incoming one is checked here
   channel.ts         the websocket client: hello, reconnects with back-off, gives up after a limit
@@ -74,6 +82,10 @@ src/extension/       Manifest V3 extension
   relay.ts           ...its logic, without chrome
   content.ts         content script on sleeper.com
   overlay.tsx        ...its logic: finds the draft in the address, mounts the panel in a shadow root
+  espn-tap.ts        ESPN, in the page itself: listens to the draft room's socket, passes on draft lines
+  espn-capture.ts    ESPN content script logic: reads the league, collects the lines, talks to the worker
+  espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it
+  espn-content.ts    ESPN content script glue (capture + overlay)
   options.*          the settings page
 src/dashboard/       the dashboard page: a form (draft link, token), then the panel, full screen
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
@@ -145,7 +157,7 @@ nothing to configure in it and no cross-origin request.
 
 - Serving the dashboard: the backend has to serve `dist/dashboard` (and should send a
   strict Content-Security-Policy with it).
-- ESPN.
+- A try in a real ESPN draft room (the tests use stand-in lines and pages).
 - Finding the person's team by itself (today: a picker, remembered per draft).
 - Research evidence per player, every opponent's likely picks, and NFL teams on
   options: the backend does not send these yet. The panel shows them as they arrive.

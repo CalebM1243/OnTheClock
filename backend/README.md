@@ -682,6 +682,23 @@ Docker image does. The hello is the only message a client sends and it is at mos
 but uvicorn reads a whole message into memory before the application can look at it,
 and its own limit is 16 MB per message.
 
+## Following an ESPN draft
+
+ESPN has no public live-draft API, so the browser extension in ESPN's draft room sends
+what the room hears (`clients/README.md`). The server side:
+
+- `POST /api/v1/espn/feeds` with `{leagueId, season, league, players}` (the league and
+  player JSON as ESPN's read API gives them, cut down by the extension) answers `201`
+  with `{feedId, writeKey, context, scoringNotRead}`. `422` when the league can't be
+  followed (an offline draft, a draft type or roster we can't read).
+- `POST /api/v1/espn/feeds/{feedId}/frames` with `{writeKey, lines}` (at most 500 lines)
+  applies them. `403` for a wrong key, `404` once the feed has ended.
+- `GET /api/v1/espn/feeds/{feedId}/live` and the websocket
+  `/api/v1/espn/feeds/{feedId}/channel` work like their Sleeper twins.
+
+None of this has met a real ESPN draft yet: the tests use synthetic lines built from
+open-source projects' notes on ESPN's draft room.
+
 ## Layout
 
 ```
@@ -707,7 +724,10 @@ src/ontheclock/
                      run would cost; `research run --spend` is the only paid command)
   recommend/         who to take: what each player adds to one team, now or at its next pick
                      (served by `/advice`; see sessions/advice.py)
+  adapters/espn/     frames (draft-room lines) -> board (picks) -> source (a feed the hub follows);
+                     mapping: league JSON -> DraftContext; players: ESPN ids -> Sleeper ids
   api/               FastAPI routes; security.py: API token and per-client request limit;
+                     espn.py: ESPN feeds, started and fed by the browser extension;
                      channel.py: the websocket that pushes a draft's board, predictions and advice
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
@@ -756,6 +776,10 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
 | `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` | `21` | Findings dated longer ago than this are not used (1 to 366) |
+| `ONTHECLOCK_ESPN_MAX_FEEDS` | `200` | ESPN drafts followed at once, all clients together |
+| `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one client may hold; a fifth replaces its oldest |
+| `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
+| `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 
