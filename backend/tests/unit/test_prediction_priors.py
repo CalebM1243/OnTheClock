@@ -4,14 +4,16 @@ by account, and the effect on a live prediction."""
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import pytest
 
-from ontheclock.domain import DraftContext, DraftType, Manager
+from ontheclock.domain import DraftContext, DraftType, LeagueKind, Manager
 from ontheclock.domain.draft_order import position_of_pick
+from ontheclock.prediction import priors as priors_module
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_usable
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.prediction.models import LogitMixture
 from ontheclock.prediction.priors import (
@@ -20,10 +22,8 @@ from ontheclock.prediction.priors import (
     PriorConfig,
     StyleEvidence,
     blend,
-    draft_evidence,
     evidence_weight,
     leaning,
-    starting_points,
     unusable_reason,
 )
 from ontheclock.prediction.synthetic import LINEUP
@@ -38,6 +38,11 @@ from tests.prediction_helpers import (
 
 LINEUP_LIST = [slot for slot, count in LINEUP.items() for _ in range(count)]
 TEAMS, ROUNDS, POOL = 4, 6, 40
+ANY_SIZE = DatasetConfig(min_teams=2)
+"""The model is trained on 8 to 16 teams and history is filtered the same way. These
+tests use 4-team drafts to stay small, so they widen the range."""
+draft_evidence = partial(priors_module.draft_evidence, dataset=ANY_SIZE)
+starting_points = partial(priors_module.starting_points, dataset=ANY_SIZE)
 BEST, WORST = 0, 1  # the two styles of ``best_or_worst()``
 PULL = 0.3 * ROUNDS / 10
 """What one of these 6-pick seasons pulls: the league weight, scaled because a draft
@@ -158,13 +163,37 @@ def test_an_account_with_two_teams_gets_both_teams_picks() -> None:
 
 def test_drafts_we_cannot_replay_give_no_evidence() -> None:
     auction = styled_draft({}, draft_type=DraftType.AUCTION)
-    assert unusable_reason(auction) == "auction drafts are not predicted yet"
+    assert unusable_reason(auction, ANY_SIZE) == "auction drafts are not predicted yet"
     assert draft_evidence(best_or_worst(), auction, make_table(POOL)) == {}
     full = styled_draft({})
     unfinished = full.model_copy(update={"picks": full.picks[:10]})
-    assert unusable_reason(unfinished) == "the draft was not finished"
+    assert unusable_reason(unfinished, ANY_SIZE) == "the draft was not finished"
     assert draft_evidence(best_or_worst(), unfinished, make_table(POOL)) == {}
-    assert unusable_reason(full) is None
+    assert unusable_reason(full, ANY_SIZE) is None
+
+
+def test_history_keeps_to_the_kinds_of_draft_the_model_was_trained_on() -> None:
+    """The same filters as the training corpus: 8 to 16 teams, redraft or keeper, no
+    mocks (unless training included them)."""
+    four_teams = styled_draft({})
+    reason = "it had 4 teams (the model was trained on 8 to 16)"
+    assert unusable_reason(four_teams) == reason
+    assert priors_module.draft_evidence(best_or_worst(), four_teams, make_table(POOL)) == {}
+    dynasty = styled_draft({}, league_kind=LeagueKind.DYNASTY)
+    assert unusable_reason(dynasty, ANY_SIZE) == "the model was not trained on dynasty leagues"
+    keeper = styled_draft({}, league_kind=LeagueKind.KEEPER)
+    assert unusable_reason(keeper, ANY_SIZE) is None
+    mock = styled_draft({}, league_kind=LeagueKind.MOCK)
+    assert unusable_reason(mock, ANY_SIZE) == "mock drafts are not used"
+    assert unusable_reason(mock, replace(ANY_SIZE, include_mocks=True)) is None
+    for draft in (four_teams, dynasty, keeper, mock):
+        assert (unusable_reason(draft) is None) == is_usable(draft, DatasetConfig())
+
+    _, report = priors_module.starting_points(
+        best_or_worst(), live_context(), [PastDraft(four_teams)], book("2026")
+    )
+    assert report.drafts_used == 0
+    assert report.notes == (f"2026 draft left out: {reason}",)
 
 
 def test_a_pick_no_style_expects_cannot_break_the_evidence() -> None:
@@ -348,6 +377,35 @@ def test_history_we_cannot_use_is_left_out_and_explained() -> None:
         "2028 draft left out: it is from a later season than this draft",
         "2026 draft: none of this draft's managers were in it",
     )
+
+
+def test_a_past_draft_that_cannot_be_replayed_is_skipped_not_fatal(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Past drafts come straight from the platform. If one breaks the replay, the
+    others still count and the prediction goes ahead."""
+    real = priors_module.draft_evidence
+
+    def flaky(model: LogitMixture, draft: CorpusDraft, *args: object, **kwargs: object) -> object:
+        if draft.draft_hash == "broken":
+            raise ValueError("pick 7 is out of order for user 8000000000000001")
+        return real(model, draft, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(priors_module, "draft_evidence", flaky)
+    history = [
+        PastDraft(styled_draft({}, season="2026", draft_hash="broken")),
+        PastDraft(styled_draft({}, season="2025", draft_hash="fine")),
+    ]
+    with caplog.at_level("WARNING"):
+        priors, report = starting_points(
+            best_or_worst(), live_context(), history, book("2025", "2026")
+        )
+    assert report.drafts_used == 1
+    assert report.seasons == ("2025",)
+    assert len(priors) == 4
+    assert report.notes == ("2026 draft left out: it could not be replayed",)
+    assert "ValueError" in caplog.text
+    assert "8000000000000001" not in caplog.text  # the error text can hold ids
 
 
 def test_no_history_at_all_is_reported_plainly() -> None:

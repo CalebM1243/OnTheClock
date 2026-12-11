@@ -8,11 +8,13 @@ import json
 import math
 from collections.abc import Iterable
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pytest
 
 from ontheclock.domain.enums import LeagueKind
+from ontheclock.prediction import history_check
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import DatasetConfig
 from ontheclock.prediction.history_check import (
@@ -25,6 +27,7 @@ from ontheclock.prediction.history_check import (
     run_history_check,
 )
 from ontheclock.prediction.models import LogitMixture
+from ontheclock.prediction.pipeline import Split
 from ontheclock.prediction.priors import EvidenceKind, PriorConfig
 from ontheclock.prediction.synthetic import generate_drafts, make_world
 from tests.prediction_helpers import (
@@ -146,14 +149,15 @@ def test_the_report_reads_as_a_table(check: HistoryCheckResult) -> None:
     lines = text.splitlines()
     assert lines[0].startswith("History check: ")
     assert "held-out drafts of season 2026, model archetypes" in lines[0]
-    assert lines[1].startswith("managers with earlier drafts: ")
-    assert lines[2].startswith("earlier drafts used: ")
-    assert "same format" in lines[2]
-    assert "rounds 1-3" in lines[4]
-    assert lines[5].startswith(NO_HISTORY)
-    assert lines[6].startswith(LEAGUE_ONLY)
-    assert "[" in lines[7]
-    assert "]" in lines[7]
+    assert lines[1] == "held-out split: earlier seasons (planned from this corpus)"
+    assert lines[2].startswith("managers with earlier drafts: ")
+    assert lines[3].startswith("earlier drafts used: ")
+    assert "same format" in lines[3]
+    assert "rounds 1-3" in lines[5]
+    assert lines[6].startswith(NO_HISTORY)
+    assert lines[7].startswith(LEAGUE_ONLY)
+    assert "[" in lines[8]
+    assert "]" in lines[8]
     assert lines[-1] == check.verdict
 
 
@@ -337,6 +341,73 @@ def test_other_weights_can_be_checked(model: LogitMixture, drafts: tuple[CorpusD
 def test_a_model_with_one_style_has_nothing_to_check(drafts: tuple[CorpusDraft, ...]) -> None:
     with pytest.raises(ValueError, match="one draft style"):
         run_history_check(lambda: drafts, follower(4.0), CONFIG)
+
+
+def _scored_drafts(
+    monkeypatch: pytest.MonkeyPatch,
+    drafts: tuple[CorpusDraft, ...],
+    model: LogitMixture,
+    config: HistoryCheckConfig,
+) -> tuple[HistoryCheckResult, list[CorpusDraft]]:
+    """Run the check and also return the drafts it scored as held out."""
+    scored: list[CorpusDraft] = []
+    real = history_check._score_draft
+
+    def recording(model: LogitMixture, draft: CorpusDraft, *rest: Any) -> Any:
+        scored.append(draft)
+        return real(model, draft, *rest)
+
+    monkeypatch.setattr(history_check, "_score_draft", recording)
+    return run_history_check(lambda: drafts, model, config), scored
+
+
+def test_the_held_out_drafts_are_the_ones_training_held_out(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A model trained while the corpus had only 2026 held out a hash-chosen share of
+    that season and trained on the rest. Now the corpus also has 2025. The check must
+    score only that share, never the 2026 drafts the model was trained on."""
+    at_training = Split("2026", by_hash=True, test_share=0.5)
+    result, scored = _scored_drafts(monkeypatch, drafts, model, replace(CONFIG, split=at_training))
+    assert scored
+    assert {at_training.role(draft) for draft in scored} == {"test"}
+    assert result.info["split"] == "same season, by draft id hash"
+    assert result.info["split_source"] == "the training run"
+    assert "held-out split: same season, by draft id hash (the training run)" in result.report()
+
+    # Planned afresh from today's corpus, the split holds out the whole season, and
+    # drafts that training used come up as "held out": the mistake the config prevents.
+    replanned, scored_afresh = _scored_drafts(monkeypatch, drafts, model, CONFIG)
+    assert replanned.info["split"] == "earlier seasons"
+    assert replanned.info["split_source"] == "planned from this corpus"
+    assert "train" in {at_training.role(draft) for draft in scored_afresh}
+
+
+def test_a_training_split_by_season_leaves_later_seasons_out(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trained with 2025 held out (by draft id, nothing was earlier). 2026 drafts were
+    never part of that run, and they are not what it held out either."""
+    earlier = tuple(
+        d.model_copy(update={"season": "2024", "draft_hash": f"old-{d.draft_hash}"})
+        for d in drafts
+        if d.season == "2025"
+    )
+    at_training = Split("2025", by_hash=False, test_share=0.2)
+    result, scored = _scored_drafts(
+        monkeypatch, (*drafts, *earlier), model, replace(CONFIG, split=at_training)
+    )
+    assert scored
+    assert {draft.season for draft in scored} == {"2025"}
+    assert result.info["test_season"] == "2025"
+
+
+def test_a_split_for_a_season_the_corpus_lacks_is_refused(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    config = replace(CONFIG, split=Split("2031", by_hash=False, test_share=0.2))
+    with pytest.raises(ValueError, match="no held-out drafts in season 2031"):
+        run_history_check(lambda: drafts, model, config)
 
 
 def test_an_empty_corpus_is_reported(model: LogitMixture) -> None:

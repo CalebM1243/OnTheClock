@@ -40,6 +40,7 @@ memory for the length of the request and are never written anywhere.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -53,11 +54,19 @@ from ontheclock.domain.enums import DraftType
 from ontheclock.domain.models import DomainModel, DraftContext
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.dataset import AdpBook, spec_for, universe_for
+from ontheclock.prediction.dataset import (
+    AdpBook,
+    DatasetConfig,
+    is_usable,
+    spec_for,
+    universe_for,
+)
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.training import replay
 
 Array = NDArray[np.float64]
+
+log = logging.getLogger(__name__)
 
 
 class EvidenceKind(StrEnum):
@@ -140,13 +149,29 @@ class PastDraft:
 # ------------------------------------------------------------------------ evidence
 
 
-def unusable_reason(draft: CorpusDraft) -> str | None:
-    """Why a past draft can't be replayed for evidence, or ``None`` if it can."""
+def unusable_reason(draft: CorpusDraft, dataset: DatasetConfig | None = None) -> str | None:
+    """Why a past draft can't be replayed for evidence, or ``None`` if it can.
+
+    These are the training corpus's own filters (:func:`dataset.is_usable`), so the
+    model is only asked about the kinds of draft it was fitted on."""
+    dataset = dataset or DatasetConfig()
     if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR):
         return f"{draft.draft_type} drafts are not predicted yet"
     if not draft.is_complete:
         return "the draft was not finished"
-    return None
+    if draft.is_mock:
+        if not dataset.include_mocks:
+            return "mock drafts are not used"
+    elif draft.league_kind not in dataset.league_kinds:
+        return f"the model was not trained on {draft.league_kind} leagues"
+    if not dataset.min_teams <= draft.teams <= dataset.max_teams:
+        return (
+            f"it had {draft.teams} teams (the model was trained on {dataset.min_teams} "
+            f"to {dataset.max_teams})"
+        )
+    if is_usable(draft, dataset):
+        return None
+    return "the model was not trained on drafts like it"  # pragma: no cover - same rules
 
 
 def draft_evidence(
@@ -156,12 +181,14 @@ def draft_evidence(
     kind: EvidenceKind = EvidenceKind.LEAGUE,
     *,
     accounts: Collection[str] | None = None,
+    dataset: DatasetConfig | None = None,
 ) -> dict[str, StyleEvidence]:
     """Evidence about every manager of ``draft`` (only ``accounts``, if given), by
     account key. Kept players and players the ADP table doesn't know are not choices
     the model can score, so they don't count. An account running several teams in the
-    draft gets all their picks."""
-    if unusable_reason(draft) is not None or not table.entries:
+    draft gets all their picks. ``dataset`` holds the filters the model was trained
+    with (see :func:`unusable_reason`)."""
+    if unusable_reason(draft, dataset) is not None or not table.entries:
         return {}
     account_of_team = {
         slot - 1: account
@@ -281,13 +308,17 @@ def starting_points(
     history: Sequence[PastDraft],
     book: AdpBook,
     config: PriorConfig | None = None,
+    *,
+    dataset: DatasetConfig | None = None,
 ) -> tuple[dict[str, Array], HistoryReport]:
     """Starting style probabilities for the managers of a live draft.
 
     Returns ``priors`` for :meth:`LivePredictor.predict` (manager id -> log
     probabilities; only managers whose history changed something) and a report of what
     was matched. Each past draft is replayed with its own season's ADP table from
-    ``book``; a draft whose season has no table is left out and noted.
+    ``book``; a draft whose season has no table is left out and noted, and so is a
+    draft of a kind the model was not trained on (``dataset``, by default the training
+    defaults) or one that can't be replayed. History never raises for a bad past draft.
     """
     config = config or PriorConfig()
     drafting = [m for m in context.managers if m.platform_id in context.slot_to_manager_id.values()]
@@ -313,7 +344,7 @@ def starting_points(
     drafts_used = 0
     for past in history:
         draft = past.draft
-        reason = unusable_reason(draft)
+        reason = unusable_reason(draft, dataset)
         table = book.lookup(draft.season, draft.scoring_bucket)
         if reason is None and (table is None or not table.entries):
             reason = f"no ADP for that season (scoring {draft.scoring_bucket})"
@@ -322,7 +353,19 @@ def starting_points(
         if reason is not None or table is None:
             notes.append(f"{draft.season} draft left out: {reason}")
             continue
-        found = draft_evidence(model, draft, table, past.kind, accounts=by_account.keys())
+        try:
+            found = draft_evidence(
+                model, draft, table, past.kind, accounts=by_account.keys(), dataset=dataset
+            )
+        except (ValueError, KeyError, IndexError) as exc:
+            # Past drafts come straight from the platform, not through the corpus checks.
+            # One that can't be replayed is left out; it never stops the prediction. The
+            # error text can hold ids, so only its type is logged.
+            log.warning(
+                "history: a %s draft could not be replayed (%s)", draft.season, type(exc).__name__
+            )
+            notes.append(f"{draft.season} draft left out: it could not be replayed")
+            continue
         if not found:
             notes.append(f"{draft.season} draft: none of this draft's managers were in it")
             continue

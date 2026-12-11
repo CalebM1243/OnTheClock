@@ -28,6 +28,7 @@ from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
     PipelineConfig,
     PipelineResult,
+    Split,
     corpus_source,
     run_pipeline,
 )
@@ -94,7 +95,6 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     history.add_argument(
         "--models", type=Path, required=True, help="folder written by `predict train --out`"
     )
-    history.add_argument("--test-season", help="season to score (default: the latest)")
     history.add_argument("--include-mocks", action="store_true")
     history.add_argument("--min-adp-drafts", type=_positive, default=DatasetConfig().min_adp_drafts)
     history.add_argument("--max-drafts", type=_positive, default=200, help="held-out drafts")
@@ -175,21 +175,40 @@ def _stats(path: Path) -> None:
     )
 
 
+def _training_split(models_dir: Path) -> Split:
+    """The held-out split of the training run that wrote ``models_dir``. The check must
+    score the drafts that run held out, whatever the corpus looks like now."""
+    path = models_dir / "report.json"
+    try:
+        info = json.loads(path.read_text()).get("info")
+        if not isinstance(info, dict):
+            raise ValueError("no info block")
+        return Split.from_info(info)
+    except (OSError, ValueError, AttributeError) as exc:
+        reason = "is missing" if isinstance(exc, FileNotFoundError) else "can't be used"
+        raise ValueError(
+            f"{path} {reason}, so the drafts this model was trained on are not known "
+            "(run `ontheclock predict train --out` again, then this check)"
+        ) from None
+
+
 def _history(args: argparse.Namespace) -> None:
     _require_corpus(args.corpus)
     path = args.models / "archetypes.json"
     if not path.is_file():
         raise SystemExit(f"missing {path} (run `ontheclock predict train --out` first)")
     model = load_model(path)
-    config = HistoryCheckConfig(
-        dataset=DatasetConfig(include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts),
-        test_season=args.test_season,
-        max_targets=args.max_drafts,
-        seed=args.seed,
-    )
     try:
         if not isinstance(model, LogitMixture):
             raise ValueError("the saved model has no draft styles")
+        config = HistoryCheckConfig(
+            dataset=DatasetConfig(
+                include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts
+            ),
+            split=_training_split(args.models),
+            max_targets=args.max_drafts,
+            seed=args.seed,
+        )
         result = run_history_check(corpus_source(args.corpus), model, config)
     except ValueError as exc:
         raise SystemExit(f"cannot check history: {exc}") from None
@@ -234,7 +253,11 @@ def run(args: argparse.Namespace) -> int:
             check = run_history_check(
                 lambda: drafts,
                 archetypes,
-                HistoryCheckConfig(dataset=DatasetConfig(min_adp_drafts=3), seed=args.seed),
+                HistoryCheckConfig(
+                    dataset=DatasetConfig(min_adp_drafts=3),
+                    split=Split.from_info(result.info),
+                    seed=args.seed,
+                ),
             )
             print(check.report())
         except ValueError as exc:

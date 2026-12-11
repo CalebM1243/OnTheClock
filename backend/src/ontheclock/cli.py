@@ -61,6 +61,8 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
 
+log = logging.getLogger(__name__)
+
 
 def _describe(event: DraftEvent) -> str:
     match event:
@@ -298,16 +300,25 @@ def _history_for(
     read is predicted without it (and the report says so); it never stops the command."""
     if args.no_history or context.league_id is None:
         return {}, None
+
+    def unread(note: str) -> HistoryReport:
+        return HistoryReport(
+            managers_total=len(context.managers), managers_matched=0, drafts_used=0, notes=(note,)
+        )
+
     try:
         history = asyncio.run(_load_history(context.league_id, args.history_seasons))
     except AdapterError as exc:
-        note = f"could not be read ({type(exc).__name__}); predicting without it"
-        return {}, HistoryReport(
-            managers_total=len(context.managers), managers_matched=0, drafts_used=0, notes=(note,)
+        return {}, unread(f"could not be read ({type(exc).__name__}); predicting without it")
+    try:
+        priors, report = starting_points(
+            model, context, [PastDraft(d) for d in history.drafts], load_book(args.models)
         )
-    priors, report = starting_points(
-        model, context, [PastDraft(draft) for draft in history.drafts], load_book(args.models)
-    )
+    except (ValueError, KeyError, IndexError, ArithmeticError) as exc:
+        # starting_points already skips a past draft it can't replay; this is the last
+        # line of defence, so that history can never be why a prediction fails.
+        log.warning("league history could not be used (%s)", type(exc).__name__)
+        return {}, unread(f"could not be used ({type(exc).__name__}); predicting without it")
     return priors, report.model_copy(update={"notes": (*history.notes, *report.notes)})
 
 

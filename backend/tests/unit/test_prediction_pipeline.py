@@ -21,6 +21,7 @@ from ontheclock.prediction.pipeline import (
     BASELINE_SIM_SCALES,
     PipelineConfig,
     PipelineResult,
+    Split,
     run_pipeline,
 )
 from ontheclock.prediction.synthetic import LINEUP, generate_drafts
@@ -66,6 +67,8 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
     assert info["test_season"] == "2026"
     assert info["split"] == "earlier seasons"
+    assert info["split_plan"] == {"test_season": "2026", "by_hash": False, "test_share": 0.2}
+    assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2)
     assert info["train_drafts"] == sum(d.season == "2025" for d in model_half)
     assert info["test_drafts"] == sum(d.season == "2026" for d in model_half)
     assert info["train_drafts"] + info["test_drafts"] == len(model_half) < len(drafts)
@@ -149,6 +152,36 @@ def test_sample_sizes_are_capped() -> None:
     assert result.info["test_drafts"] == 2
     assert result.info["train_drafts_available"] > 3
     assert len(result.scores["choice"].per_draft) == 2
+
+
+def test_the_split_can_be_read_back_from_a_report() -> None:
+    by_hash = Split("2026", by_hash=True, test_share=0.3)
+    assert Split.from_info({"split_plan": by_hash.to_dict()}) == by_hash
+    assert json.loads(json.dumps(by_hash.to_dict())) == by_hash.to_dict()
+    # Reports from before ``split_plan`` say the same thing in words.
+    old_hash = {"test_season": "2026", "split": "same season, by draft id hash"}
+    assert Split.from_info(old_hash) == Split("2026", by_hash=True, test_share=0.2)
+    old_season = {"test_season": "2025", "split": "earlier seasons"}
+    assert Split.from_info(old_season) == Split("2025", by_hash=False, test_share=0.2)
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        {},
+        {"test_season": "2026"},
+        {"test_season": "2026", "split": "something else"},
+        {"test_season": 2026, "split": "earlier seasons"},
+        {"split_plan": {"test_season": "2026", "by_hash": "yes", "test_share": 0.2}},
+        {"split_plan": {"test_season": "", "by_hash": True, "test_share": 0.2}},
+        {"split_plan": {"test_season": "2026", "by_hash": True, "test_share": 1.0}},
+        {"split_plan": {"test_season": "2026", "by_hash": True, "test_share": True}},
+        {"split_plan": {"test_season": "2026", "by_hash": True}},
+    ],
+)
+def test_a_report_that_does_not_name_its_split_is_refused(info: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="does not say which drafts were held out"):
+        Split.from_info(info)
 
 
 def test_an_explicit_test_season_ignores_later_seasons() -> None:
@@ -254,11 +287,13 @@ def test_history_command_checks_a_trained_model_on_the_corpus(
     assert cli.main(check) == 0
     text = capsys.readouterr().out
     assert text.startswith("History check: 6 held-out drafts of season 2026, model archetypes")
+    assert "held-out split: earlier seasons (the training run)" in text
     assert "no history" in text
     assert "all history x1" in text
     assert f"wrote {numbers}" in text
     saved = json.loads(numbers.read_text())
     assert saved["info"]["drafts_scored"] == 6
+    assert saved["info"]["split_source"] == "the training run"
     assert set(saved["variants"]) >= {"no history", "same league only", "all history x1"}
     assert saved["verdict"] in text
 
@@ -274,6 +309,7 @@ def test_history_command_explains_what_is_missing(corpus: Path, tmp_path: Path) 
     single = tmp_path / "single"
     single.mkdir()
     save_model(follower(4.0), single / "archetypes.json")
+    _write_report(single, Split("2026", by_hash=False, test_share=0.2))
     with pytest.raises(SystemExit, match="cannot check history: this model has one draft style"):
         cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(single)])
     baseline = tmp_path / "baseline"
@@ -285,15 +321,104 @@ def test_history_command_explains_what_is_missing(corpus: Path, tmp_path: Path) 
         cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(baseline)])
 
 
-def test_history_command_reports_a_season_it_cannot_score(corpus: Path, tmp_path: Path) -> None:
+def _write_report(models_dir: Path, held_out: Split | None, **info: object) -> None:
+    plan = {} if held_out is None else {"split_plan": held_out.to_dict()}
+    (models_dir / "report.json").write_text(json.dumps({"info": {**plan, **info}}))
+
+
+def _saved_archetypes(tmp_path: Path) -> Path:
     out = tmp_path / "models"
     out.mkdir()
-    archetypes = fast_pipeline().models["archetypes"]
-    save_model(archetypes, out / "archetypes.json")
+    save_model(fast_pipeline().models["archetypes"], out / "archetypes.json")
+    return out
+
+
+def test_history_command_reports_a_season_it_cannot_score(corpus: Path, tmp_path: Path) -> None:
+    """The season comes from the training run; a corpus without it can't be scored."""
+    out = _saved_archetypes(tmp_path)
+    _write_report(out, Split("1999", by_hash=False, test_share=0.2))
     args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
-            "--min-adp-drafts", "5", "--test-season", "1999"]  # fmt: skip
+            "--min-adp-drafts", "5"]  # fmt: skip
     with pytest.raises(SystemExit, match="cannot check history: no held-out drafts in season 1999"):
         cli.main(args)
+    with pytest.raises(SystemExit) as exit_info:  # the season is no longer a flag
+        cli.main([*args, "--test-season", "2026"])
+    assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("report", "problem"),
+    [
+        (None, "is missing"),
+        ("not json", "can't be used"),
+        ("[1, 2]", "can't be used"),
+        ('{"scores": {}}', "can't be used"),
+        ('{"info": {"test_season": "2026"}}', "can't be used"),
+    ],
+)
+def test_history_command_needs_the_split_training_used(
+    corpus: Path, tmp_path: Path, report: str | None, problem: str
+) -> None:
+    """Without the training run's report the check can't tell held-out drafts from
+    training drafts, so it refuses instead of planning a split of its own."""
+    out = _saved_archetypes(tmp_path)
+    if report is not None:
+        (out / "report.json").write_text(report)
+    args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+            "--min-adp-drafts", "5"]  # fmt: skip
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(args)
+    message = str(exit_info.value)
+    assert message.startswith("cannot check history: ")
+    assert f"report.json {problem}, so the drafts this model was trained on are not known" in (
+        message
+    )
+
+
+def test_history_command_reads_reports_from_before_the_split_was_recorded(
+    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _saved_archetypes(tmp_path)
+    _write_report(out, None, test_season="2026", split="earlier seasons")
+    args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+            "--min-adp-drafts", "5", "--max-drafts", "3"]  # fmt: skip
+    assert cli.main(args) == 0
+    assert "held-out split: earlier seasons (the training run)" in capsys.readouterr().out
+
+
+@pytest.mark.timeout(120)
+def test_history_command_keeps_the_training_split_when_the_corpus_grows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Train while the corpus has one season (split by draft id), then the crawl adds an
+    earlier season. Planned afresh, the split would hold out the whole 2026 season,
+    training drafts included; the check must keep to the drafts training held out."""
+    by_season: dict[str, list[CorpusDraft]] = {"2025": [], "2026": []}
+    for draft in small_drafts(60):
+        by_season[draft.season].append(draft)
+    corpus = tmp_path / "corpus"
+    write_drafts(corpus, by_season["2026"])
+    out = tmp_path / "models"
+    train = ["predict", "train", "--corpus", str(corpus), "--out", str(out),
+             "--min-adp-drafts", "5", *FAST_FLAGS]  # fmt: skip
+    assert cli.main(train) == 0
+    trained_with = Split.from_info(json.loads((out / "report.json").read_text())["info"])
+    assert trained_with == Split("2026", by_hash=True, test_share=0.2)
+
+    write_drafts(corpus, by_season["2025"])
+    capsys.readouterr()
+    numbers = tmp_path / "history.json"
+    check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+             "--min-adp-drafts", "5", "--out", str(numbers)]  # fmt: skip
+    assert cli.main(check) == 0
+    text = capsys.readouterr().out
+    assert "held-out split: same season, by draft id hash (the training run)" in text
+    held_out = [d for d in by_season["2026"] if trained_with.role(d) == "test"]
+    trained_on = [d for d in by_season["2026"] if trained_with.role(d) == "train"]
+    assert held_out
+    assert trained_on
+    info = json.loads(numbers.read_text())["info"]
+    assert 1 <= info["drafts_scored"] <= info["held_out_drafts_with_history"] <= len(held_out)
 
 
 def test_demo_command_is_labelled_synthetic(capsys: pytest.CaptureFixture[str]) -> None:

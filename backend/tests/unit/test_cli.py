@@ -350,6 +350,31 @@ def test_predict_carries_on_when_history_cannot_be_read(
     assert any("Player 5029" in line for line in out)  # the prediction is still there
 
 
+def test_predict_carries_on_when_history_cannot_be_used(
+    fake_sleeper: FakeSleeperAPI,
+    models_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """History is read but turning it into starting points fails. The command still
+    predicts, from the population, and says so."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
+
+    def broken(*args: object, **kwargs: object) -> object:
+        raise ValueError("draft 8000000000000001 can't be replayed")
+
+    monkeypatch.setattr(cli, "starting_points", broken)
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
+    captured = capsys.readouterr()
+    out = captured.out.splitlines()
+    assert out[3] == (
+        "league history: none used (could not be used (ValueError); predicting without it)"
+    )
+    assert any("Player 5029" in line for line in out)
+    assert "8000000000000001" not in captured.out + captured.err
+
+
 def test_predict_checks_the_history_flags(fake_sleeper: FakeSleeperAPI, models_dir: Path) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
     for seasons in ("0", "6"):

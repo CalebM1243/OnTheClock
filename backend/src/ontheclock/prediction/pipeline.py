@@ -24,7 +24,7 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -102,6 +102,7 @@ class PipelineResult:
     comparisons: list[dict[str, Any]]
     adp: AdpBook
     info: dict[str, Any]
+    """Includes ``split_plan``: which drafts were held out (see :meth:`Split.from_info`)."""
 
     def report(self) -> str:
         return format_report(self.scores, self.comparisons)
@@ -143,6 +144,10 @@ def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]
         yield draft, universe_for(draft, table), spec_for(draft)
 
 
+SPLIT_BY_HASH = "same season, by draft id hash"
+SPLIT_BY_SEASON = "earlier seasons"
+
+
 @dataclass(frozen=True)
 class Split:
     test_season: str
@@ -163,6 +168,50 @@ class Split:
         if season == self.test_season:
             return "test"
         return "train" if season < self.test_season else None
+
+    @property
+    def description(self) -> str:
+        return SPLIT_BY_HASH if self.by_hash else SPLIT_BY_SEASON
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "test_season": self.test_season,
+            "by_hash": self.by_hash,
+            "test_share": self.test_share,
+        }
+
+    @classmethod
+    def from_info(cls, info: Mapping[str, Any]) -> Split:
+        """The split a training run used, from the ``info`` block of its
+        ``report.json``. Anything that checks a saved model on "held-out" drafts must
+        use this and not plan a new split: a corpus that has grown since training (the
+        crawl adds an earlier season, say) plans a different one, and drafts the model
+        was trained on would count as held out.
+
+        Reports written before ``split_plan`` existed carry the same facts as text
+        (``test_season`` and ``split``); their share was always the default.
+        """
+        plan = info.get("split_plan")
+        if isinstance(plan, Mapping):
+            season, by_hash, share = (
+                plan.get("test_season"),
+                plan.get("by_hash"),
+                plan.get("test_share"),
+            )
+        else:
+            season = info.get("test_season")
+            by_hash = {SPLIT_BY_HASH: True, SPLIT_BY_SEASON: False}.get(str(info.get("split")))
+            share = PipelineConfig.test_share
+        if (
+            not isinstance(season, str)
+            or not season
+            or not isinstance(by_hash, bool)
+            or isinstance(share, bool)
+            or not isinstance(share, int | float)
+            or not 0 < share < 1
+        ):
+            raise ValueError("the training report does not say which drafts were held out")
+        return cls(season, by_hash=by_hash, test_share=float(share))
 
 
 def plan_split(seasons: Counter[str], config: PipelineConfig) -> Split:
@@ -293,7 +342,8 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     ]
     info: dict[str, Any] = {
         "test_season": split.test_season,
-        "split": "same season, by draft id hash" if split.by_hash else "earlier seasons",
+        "split": split.description,
+        "split_plan": split.to_dict(),
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
         "adp_tables": {
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key

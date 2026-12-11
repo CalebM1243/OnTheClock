@@ -5,7 +5,10 @@ shares and what their earlier drafts point to. Its weights are guesses. This mod
 measures them on a corpus, where the same (hashed) manager often appears in several
 drafts:
 
-1. take held-out drafts (the same test split as training, so the model never saw them);
+1. take held-out drafts: the test split **that training used** (``config.split``, read
+   from the training run's ``report.json``), so the model never saw them. The split is
+   not planned again from the corpus, because a corpus that grew since training would
+   plan a different one;
 2. for each manager in one, find their **strictly earlier** drafts in the corpus (an
    earlier season, or an earlier week of the same season);
 3. score that manager's picks twice with the same model and the same pick-by-pick
@@ -21,7 +24,10 @@ draft's managers were in it (the corpus stores no link between a league's season
 shared managers stand in for it); otherwise it is another league with the same format
 (same scoring group and redraft/keeper kind) or a different one.
 
-The corpus is streamed twice and only the held-out sample is kept in memory.
+The corpus is streamed twice. Whole drafts are kept only for the held-out sample; for
+every other usable draft the check remembers its date, format and manager keys (about
+a hundred bytes a team), which is what finding "earlier drafts by the same manager"
+needs.
 """
 
 from __future__ import annotations
@@ -50,7 +56,7 @@ from ontheclock.prediction.dataset import (
 )
 from ontheclock.prediction.evaluate import bootstrap_interval
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture
-from ontheclock.prediction.pipeline import PipelineConfig, Source, plan_split
+from ontheclock.prediction.pipeline import PipelineConfig, Source, Split, plan_split
 from ontheclock.prediction.priors import (
     EvidenceKind,
     PriorConfig,
@@ -70,8 +76,12 @@ LEAGUE_ONLY = "same league only"
 class HistoryCheckConfig:
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     prior: PriorConfig = field(default_factory=PriorConfig)
-    test_season: str | None = None
-    test_share: float = 0.2
+    split: Split | None = None
+    """Which drafts are held out: the split the model's training run used
+    (:meth:`Split.from_info` on its ``report.json``). ``None`` plans one from the
+    corpus as training would today, which is only right for a model that was not
+    trained on any draft of this corpus, or was trained on exactly this corpus with the
+    default split settings (tests, the demo)."""
     max_targets: int = 200
     """Held-out drafts scored (a sample fixed by draft id)."""
     max_evidence_per_manager: int = 3
@@ -171,6 +181,7 @@ class HistoryCheckResult:
         lines = [
             f"History check: {info['drafts_scored']} held-out drafts of season "
             f"{info['test_season']}, model {info['model']}",
+            f"held-out split: {info['split']} ({info['split_source']})",
             f"managers with earlier drafts: {info['managers_with_history']} of "
             f"{info['managers_in_scored_drafts']}; picks scored: {info['picks_scored']} "
             f"({info['early_picks_scored']} in {early})",
@@ -226,9 +237,9 @@ def run_history_check(
                 yield draft
 
     book = AdpBook.build(adp_half(), ds)
-    split = plan_split(
-        seasons, PipelineConfig(test_season=config.test_season, test_share=config.test_share)
-    )
+    split = config.split or plan_split(seasons, PipelineConfig())
+    if seasons[split.test_season] == 0:
+        raise ValueError(f"no held-out drafts in season {split.test_season}")
     by_manager: dict[str, list[_Meta]] = {}
     for meta in metas.values():
         for account in {m for m in meta.managers if m}:
@@ -289,7 +300,7 @@ def run_history_check(
             if table is None or not table.entries:
                 without_adp += 1
                 continue
-            found_evidence = draft_evidence(model, draft, table, accounts=wanted[key])
+            found_evidence = draft_evidence(model, draft, table, accounts=wanted[key], dataset=ds)
             for account, item in found_evidence.items():
                 evidence[(key, account)] = item
 
@@ -381,7 +392,10 @@ def run_history_check(
     info: dict[str, Any] = {
         "model": model.name,
         "test_season": split.test_season,
-        "split": "same season, by draft id hash" if split.by_hash else "earlier seasons",
+        "split": split.description,
+        "split_source": "the training run"
+        if config.split is not None
+        else "planned from this corpus",
         "usable_drafts": len(metas),
         "held_out_drafts_with_history": len(candidates),
         "drafts_scored": len(counts),
