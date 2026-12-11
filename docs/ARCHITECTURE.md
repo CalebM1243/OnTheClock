@@ -467,14 +467,26 @@ corrected odds said 67%; every other group was within a point. Being passed over
 evidence that this room does not want him, and a lookup that sees only the simulated
 odds cannot use it. So the correction may carry further maps for players at least
 18 and at least 36 picks late (`calibration.LATE_FROM`), each fitted on such
-players alone, from the same set-aside drafts and by the same rules (2,000 points or
-none). A player gets the map of the latest band he has reached that has one, else the
+players alone, from the same set-aside drafts and by the same rules, except that a
+band needs 1,200 points of its own (`MIN_LATE_POINTS`), not 2,000. A player gets
+the map of the latest band he has reached that has one, else the
 general map. Within a band the map is monotone; between bands two players with the
 same simulated odds can now get different corrected odds, which is the point. Live,
 a player's delay is (the first pick the window simulates) - (his expected pick), as
-when fitted. Old model files have no late maps and behave as before. **Whether the
-late maps help on real drafts is not known yet**: the next retrain's "by how overdue"
-line (now split into 18-36 and 36+) and its HELPS line will say.
+when fitted. Old model files have no late maps and behave as before.
+
+*The first retrain with late maps (K=24, 150 drafts set aside, 300 held out)* showed
+why a band needs fewer points. Players 18 to 36 picks late came out right (said 68%,
+really 69%, 9,605 points). Players 36 or more late did not move: said 69%, really 77%
+(4,267 points). The reason was not the method. The 150 set-aside drafts held about
+4,500 points in the first band and just under 2,000 in the second, so at 2,000 "or
+none" the second band got no map and its players were given the first band's. The
+report said nothing of it. Now a band is fitted from 1,200 points (no fewer: in
+simulation a map fitted on 600 points is about 5 points off by itself, as much as
+the misses it is there to fix), and the report has a
+line per model naming each band, its points and whether it got a map of its own ("NO
+map of its own" is the thing to look for). **Whether the 36+ map closes that gap on
+real drafts is not known yet**: the next retrain's "by how overdue" line will say.
 
 **Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.

@@ -503,6 +503,8 @@ def format_report(
     scores: Mapping[str, ModelScore],
     comparisons: Sequence[Mapping[str, Any]],
     corrections: Sequence[Mapping[str, Any]] = (),
+    *,
+    late_bands: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> str:
     lines = [
         f"{'model':<22} {'picks':>7} {'log-loss':>9} {'top-1':>7} {'top-5':>7} {'brier':>8}",
@@ -547,6 +549,15 @@ def format_report(
             f"{c['brier_delta']:+.4f}, 95% interval {c['brier_delta_ci95'][0]:+.4f} to "
             f"{c['brier_delta_ci95'][1]:+.4f})"
         )
+    for name, bands in (late_bands or {}).items():
+        said = "; ".join(
+            f"{band['from']:g}+ picks late: "
+            + ("own map" if band["fitted"] else "NO map of its own")
+            + f" ({band['points']} points)"
+            for band in bands
+        )
+        if said:
+            lines.append(f"availability correction for late players, {name}: {said}")
     return "\n".join(lines)
 
 

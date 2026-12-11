@@ -8,10 +8,12 @@ import pytest
 from ontheclock.prediction.calibration import (
     MAX_KNOTS,
     MIN_BIN,
+    MIN_LATE_POINTS,
     MIN_POINTS,
     AvailabilityCalibration,
     fit_calibration,
     fit_map,
+    late_bands,
 )
 
 Bins = list[tuple[float, float, int]]
@@ -372,3 +374,36 @@ def test_the_fit_gives_late_players_their_own_map_when_there_are_enough_of_them(
     )
     # Late maps do not stand without the general one.
     assert fit_calibration(few, late_bins={18.0: slid}) is None
+
+
+def test_a_band_of_late_players_needs_fewer_points_than_the_general_map() -> None:
+    """Late players are rare: 150 real drafts gave the band from 36 picks late just
+    under 2,000 points, and at the general minimum the band with the largest miss
+    got no map. A band is fitted from 1,200 points, and the report names each band
+    with its points and whether it got a map."""
+    # Low enough for that band (about 1,990 points), and no lower than a map is worth.
+    assert 1_000 <= MIN_LATE_POINTS <= 1_990 < MIN_POINTS
+    everyone = world(lambda p: p, n=200_000, seed=1)
+    slid = world(lambda p: np.minimum(p + 0.08, 1.0), n=100_000, seed=2)
+    rare = world(lambda p: np.minimum(p + 0.15, 1.0), n=1_990, seed=4)
+    handful = world(lambda p: p, n=MIN_LATE_POINTS - 1, seed=5)
+    bins = {18.0: slid, 36.0: rare, 54.0: handful}
+    fitted = fit_calibration(everyone, drafts=150, late_bins=bins)
+    assert fitted is not None
+    assert [start for start, _ in fitted.late] == [18.0, 36.0]
+    odds = np.array([0.4, 0.6])
+    far = fitted.apply(odds, np.array([40.0, 60.0]))  # 60 falls back to the 36 band
+    assert far.tolist() == pytest.approx(odds + 0.15, abs=0.06)
+    assert late_bands(bins, fitted) == [
+        {"from": 18.0, "points": 100_000, "fitted": True},
+        {"from": 36.0, "points": 1_990, "fitted": True},
+        {"from": 54.0, "points": MIN_LATE_POINTS - 1, "fitted": False},
+    ]
+    assert late_bands(bins, None) == [
+        {"from": start, "points": points, "fitted": False}
+        for start, points in ((18.0, 100_000), (36.0, 1_990), (54.0, MIN_LATE_POINTS - 1))
+    ]
+    # The old threshold is still there to ask for.
+    strict = fit_calibration(everyone, drafts=150, late_bins=bins, min_late_points=MIN_POINTS)
+    assert strict is not None
+    assert [start for start, _ in strict.late] == [18.0]
