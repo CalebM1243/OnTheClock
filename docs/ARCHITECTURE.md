@@ -282,7 +282,9 @@ again. The server reads them **once per followed draft**:
 
 * after the draft's first report (so a draft that can't be predicted costs Sleeper
   nothing), in a background task, one draft at a time, for at most
-  `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` (180) counted from when its turn starts;
+  `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` (180) counted from when its turn starts. A
+  draft that has finished or is no longer followed when its turn comes is skipped, so
+  it doesn't hold up the ones behind it;
 * through a third Sleeper client whose limiter is half the background share (with the
   same small burst), chained before the background and shared limiters, with no limit
   on the wait: it can't crowd out lookups or live polling, and it doesn't fail for
@@ -379,9 +381,11 @@ model is the way back in when there is a reason to serve them. The training repo
 records the limit, and the history check and the live path read it from there.
 
 The live path applies the same rules (`live.check_predictable`): a dynasty league, a
-draft room on dynasty rankings (`ScoringSettings.platform_label`), an IDP draft, a board
-deeper than the models were fitted on, or reception scoring out of range is refused with
-the reason, not predicted from a model that never saw one.
+draft room on dynasty rankings (`ScoringSettings.platform_label`), an IDP draft, a
+league smaller or larger than the models were fitted on (8 to 16 teams; `report.json`
+records the sizes like the round limit), a board deeper than they were fitted on, or
+reception scoring out of range is refused with the reason, not predicted from a model
+that never saw one.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's

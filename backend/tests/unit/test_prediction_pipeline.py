@@ -27,6 +27,7 @@ from ontheclock.prediction.pipeline import (
     Split,
     run_pipeline,
     trained_max_rounds,
+    trained_team_range,
 )
 from ontheclock.prediction.synthetic import LINEUP, generate_drafts
 from tests.factories import make_context, make_pick, make_player
@@ -73,6 +74,7 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     assert info["split"] == "earlier seasons"
     assert info["split_plan"] == {"test_season": "2026", "by_hash": False, "test_share": 0.2}
     assert info["max_rounds"] == 22
+    assert (info["min_teams"], info["max_teams"]) == (8, 16)
     assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2)
     assert info["train_drafts"] == sum(d.season == "2025" for d in model_half)
     assert info["test_drafts"] == sum(d.season == "2026" for d in model_half)
@@ -118,6 +120,7 @@ def test_results_are_saved_and_load_back(result: PipelineResult, tmp_path: Path)
     report = json.loads((out / "report.json").read_text())
     assert report["info"]["test_season"] == "2026"
     assert trained_max_rounds(out) == 22
+    assert trained_team_range(out) == (8, 16)
     assert report["comparisons"][0]["challenger"] == "choice"
     assert report["scores"]["choice"]["picks"] == result.scores["choice"].picks
     assert (out / "report.txt").read_text().startswith("model")
@@ -312,6 +315,30 @@ def test_the_deepest_board_trained_on_is_read_from_the_report_or_assumed_careful
     if report is not None:
         (tmp_path / "report.json").write_text(report)
     assert trained_max_rounds(tmp_path) == expected
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (None, (8, 16)),  # no report at all
+        ("not json", (8, 16)),
+        ('{"info": {}}', (8, 16)),  # a report from before the sizes were recorded
+        ('{"info": {"min_teams": 10, "max_teams": 14}}', (10, 14)),
+        ('{"info": {"min_teams": 4, "max_teams": 32}}', (4, 32)),
+        ('{"info": {"min_teams": 12}}', (8, 16)),  # half a range is no range
+        ('{"info": {"min_teams": 14, "max_teams": 10}}', (8, 16)),
+        ('{"info": {"min_teams": 0, "max_teams": 10}}', (8, 16)),
+        ('{"info": {"min_teams": true, "max_teams": 10}}', (8, 16)),
+        ('{"info": {"min_teams": "8", "max_teams": "16"}}', (8, 16)),
+        ('{"info": null}', (8, 16)),
+    ],
+)
+def test_the_league_sizes_trained_on_are_read_from_the_report_or_assumed(
+    tmp_path: Path, report: str | None, expected: tuple[int, int]
+) -> None:
+    if report is not None:
+        (tmp_path / "report.json").write_text(report)
+    assert trained_team_range(tmp_path) == expected
 
 
 def test_training_leaves_deep_boards_out_unless_told_otherwise(

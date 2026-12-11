@@ -77,7 +77,15 @@ def engine_with(
 
 
 def predictor(model: PickModel | None = None, **kwargs: object) -> LivePredictor:
+    """These tests draft in four-team leagues to stay small; the rule about league size
+    has tests of its own."""
+    kwargs.setdefault("team_range", None)
     return LivePredictor(model or follower(8.0), make_table(), runs=400, **kwargs)  # type: ignore[arg-type]
+
+
+def check(context: DraftContext, **kwargs: object) -> None:
+    kwargs.setdefault("team_range", None)
+    check_predictable(context, **kwargs)  # type: ignore[arg-type]
 
 
 RNG_SEED = 11
@@ -144,7 +152,7 @@ def test_live_state_matches_the_training_replay(upto: int, keepers: frozenset[in
 def test_live_style_probabilities_match_the_evaluations_updates() -> None:
     draft, engine = corpus_and_engine(PLAYERS, upto=12, keepers=frozenset({6}))
     model = best_or_worst()
-    live = LivePredictor(model, make_table()).rebuild(engine)
+    live = LivePredictor(model, make_table(), team_range=None).rebuild(engine)
     expected = {team: model.log_prior.copy() for team in range(4)}
     for step in replay(draft, live.universe, spec_for(draft)):
         if step.pick.pick_no > 12:
@@ -277,7 +285,9 @@ def test_opponents_styles_are_learned_from_their_picks() -> None:
         taker = context.owner_of_pick(n)
         players.append(left.pop(-1 if taker == "m1" else 0))
     engine = engine_with(context, players)
-    report = LivePredictor(best_or_worst(), make_table(), runs=200).predict(engine, "m4", rng=rng())
+    report = LivePredictor(best_or_worst(), make_table(), runs=200, team_range=None).predict(
+        engine, "m4", rng=rng()
+    )
     styles = {o.manager_id: o.style_probabilities for o in report.opponents}
     assert set(styles) == {"m1", "m2", "m3"}  # not the manager themselves
     assert styles["m1"][1] > 0.99  # the "worst player" style
@@ -305,7 +315,7 @@ def test_opponents_styles_are_learned_from_their_picks() -> None:
 
 def test_priors_start_a_manager_somewhere_else_and_are_checked() -> None:
     engine = engine_with(context_for(), [])
-    live = LivePredictor(best_or_worst(), make_table(), runs=50)
+    live = LivePredictor(best_or_worst(), make_table(), runs=50, team_range=None)
     plain = live.rebuild(engine)
     np.testing.assert_allclose(np.exp(plain.log_posteriors[0]), [0.5, 0.5])
     nudged = live.rebuild(engine, {"m1": np.log(np.array([1.0, 3.0]))})  # unnormalized
@@ -326,7 +336,9 @@ def test_the_autopick_share_is_reported_when_the_model_has_that_style() -> None:
         name="with-autopick",
     )
     engine = engine_with(context_for(), ["p000", "p001", "p002", "p003"])
-    report = LivePredictor(model, make_table(), runs=50).predict(engine, "m1", rng=rng())
+    report = LivePredictor(model, make_table(), runs=50, team_range=None).predict(
+        engine, "m1", rng=rng()
+    )
     for opponent in report.opponents:
         assert opponent.autopick_probability == opponent.style_probabilities[-1]
         assert opponent.autopick_probability > 0.3  # each took the top of the list
@@ -363,7 +375,7 @@ def test_a_keeper_pick_on_the_board_is_not_a_choice() -> None:
         context_for(keepers=(Keeper(manager_id="m2", player_platform_id="p039", round=2),)),
         first_four,
     )
-    live = LivePredictor(best_or_worst(), make_table(), runs=50)
+    live = LivePredictor(best_or_worst(), make_table(), runs=50, team_range=None)
     a, b = live.rebuild(on_board), live.rebuild(named)
     for team in range(4):
         np.testing.assert_allclose(a.log_posteriors[team], b.log_posteriors[team])
@@ -405,7 +417,7 @@ def test_players_taken_by_a_team_without_a_draft_slot_are_just_gone() -> None:
         update={"manager": extra}
     )
     engine.apply(PickMade(pick=stray))
-    live = LivePredictor(best_or_worst(), make_table(), runs=50)
+    live = LivePredictor(best_or_worst(), make_table(), runs=50, team_range=None)
     rebuilt = live.rebuild(engine)
     assert rebuilt.state.available[0, :4].tolist() == [False, False, False, True]
     assert rebuilt.state.counts[0].sum() == 1  # only m1's real pick is on a roster
@@ -473,22 +485,22 @@ def test_a_kind_of_draft_the_models_never_saw_is_refused_not_guessed_at(
     with pytest.raises(PredictionUnavailableError, match=reason):
         predictor().predict(engine, "m1")
     with pytest.raises(PredictionUnavailableError, match=reason):
-        check_predictable(engine.context)
+        check(engine.context)
 
 
 def test_a_board_deeper_than_the_models_were_fitted_on_is_refused() -> None:
     deep = context_for(rounds=23)
     reason = r"drafts of more than 22 rounds are not predicted yet \(this one has 23\)"
     with pytest.raises(PredictionUnavailableError, match=reason):
-        check_predictable(deep)
+        check(deep)
     with pytest.raises(PredictionUnavailableError, match=reason):
         predictor().predict(DraftEngine(deep), "m1")
-    check_predictable(context_for(rounds=22))
+    check(context_for(rounds=22))
     # Models fitted with another limit, or none, answer for what they were fitted on.
-    check_predictable(deep, max_rounds=None)
-    check_predictable(deep, max_rounds=30)
+    check(deep, max_rounds=None)
+    check(deep, max_rounds=30)
     with pytest.raises(PredictionUnavailableError, match="more than 5 rounds"):
-        check_predictable(context_for(), max_rounds=5)
+        check(context_for(), max_rounds=5)
     unlimited = predictor(max_rounds=None)
     assert unlimited.max_rounds is None
     assert unlimited.rebuild(DraftEngine(deep)).spec.rounds == 23
@@ -504,18 +516,16 @@ def test_a_board_deeper_than_the_models_were_fitted_on_is_refused() -> None:
 )
 def test_scoring_no_league_plays_with_is_refused(scoring: ScoringSettings) -> None:
     with pytest.raises(PredictionUnavailableError, match="reception scoring is out of range"):
-        check_predictable(context_for(scoring=scoring))
-    check_predictable(
-        context_for(scoring=ScoringSettings(points_per_reception=1.0, te_reception_bonus=1.5))
-    )
+        check(context_for(scoring=scoring))
+    check(context_for(scoring=ScoringSettings(points_per_reception=1.0, te_reception_bonus=1.5)))
 
 
 @pytest.mark.parametrize("label", [None, "ppr", "half_ppr", "std", "2qb"])
 def test_ordinary_formats_are_predicted_whatever_their_label(label: str | None) -> None:
     context = context_for(scoring=ScoringSettings(points_per_reception=1.0, platform_label=label))
-    check_predictable(context)
+    check(context)
     for kind in (LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK):
-        check_predictable(context.model_copy(update={"league_kind": kind}))
+        check(context.model_copy(update={"league_kind": kind}))
 
 
 def test_a_pick_traded_to_a_team_without_a_draft_slot_is_refused_clearly() -> None:
@@ -587,8 +597,16 @@ def test_adp_for_a_draft_follows_its_season_and_scoring() -> None:
         adp_for(AdpBook(), context_for())
 
 
+def trained_on(folder: Path, **info: object) -> None:
+    """A training report that says which drafts the models were fitted on (four-team
+    leagues included, for these tests)."""
+    report = {"info": {"min_teams": 4, "max_teams": 16, **info}}
+    (folder / "report.json").write_text(json.dumps(report))
+
+
 def test_load_predictor_reads_what_training_wrote(tmp_path: Path) -> None:
     context = context_for()
+    trained_on(tmp_path)
     with pytest.raises(PredictionUnavailableError, match=r"missing .*archetypes\.json"):
         load_predictor(tmp_path, context)
     with pytest.raises(PredictionUnavailableError, match="auction"):
@@ -608,13 +626,44 @@ def test_load_predictor_reads_what_training_wrote(tmp_path: Path) -> None:
 
     # The deepest board the models were fitted on comes from the training report.
     deep = context_for(rounds=23)
-    assert live.max_rounds == 22  # no report: the default
+    assert live.max_rounds == 22  # the report doesn't say: the default
     with pytest.raises(PredictionUnavailableError, match="more than 22 rounds"):
         load_predictor(tmp_path, deep)
-    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": 30}}))
+    trained_on(tmp_path, max_rounds=30)
     assert load_predictor(tmp_path, deep, runs=100).max_rounds == 30
-    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": None}}))
+    trained_on(tmp_path, max_rounds=None)
     assert load_predictor(tmp_path, deep, runs=100).max_rounds is None
-    (tmp_path / "report.json").write_text(json.dumps({"info": {"max_rounds": 4}}))
+    trained_on(tmp_path, max_rounds=4)
     with pytest.raises(PredictionUnavailableError, match="more than 4 rounds"):
         load_predictor(tmp_path, context)
+
+    # So do the league sizes. A folder that doesn't say was fitted on 8 to 16 teams.
+    assert live.team_range == (4, 16)
+    (tmp_path / "report.json").unlink()
+    with pytest.raises(PredictionUnavailableError, match=r"with 4 teams .* fitted on 8 to 16"):
+        load_predictor(tmp_path, context)
+    eight = load_predictor(tmp_path, context_for(teams=8, rounds=5), runs=100)
+    assert eight.team_range == (8, 16)
+    report = eight.predict(engine_with(eight_teams := context_for(teams=8, rounds=5), []), "m3")
+    assert (report.next_pick_no, len(eight_teams.managers)) == (3, 8)
+
+
+def test_a_league_of_a_size_the_models_were_not_fitted_on_is_refused() -> None:
+    """Training leaves out drafts of fewer than 8 or more than 16 teams. How long a
+    player lasts between a team's picks is most of what is predicted, so a 4-team or a
+    20-team draft would get confident numbers from models that never saw one."""
+    for teams in (4, 7, 17, 20):
+        reason = rf"drafts with {teams} teams are not predicted yet \(.* fitted on 8 to 16\)"
+        context = context_for(teams=teams, rounds=2)
+        with pytest.raises(PredictionUnavailableError, match=reason):
+            check_predictable(context)
+        with pytest.raises(PredictionUnavailableError, match=reason):
+            LivePredictor(follower(8.0), make_table(), runs=50).predict(DraftEngine(context), "m1")
+    for teams in (8, 12, 16):
+        check_predictable(context_for(teams=teams, rounds=2))
+    # Models fitted on other sizes, or with no limit, answer for what they were fitted on.
+    check_predictable(context_for(teams=20, rounds=2), team_range=(8, 20))
+    check_predictable(context_for(teams=4, rounds=2), team_range=None)
+    with pytest.raises(PredictionUnavailableError, match=r"with 8 teams .* fitted on 10 to 12"):
+        check_predictable(context_for(teams=8, rounds=2), team_range=(10, 12))
+    assert LivePredictor(follower(8.0), make_table()).team_range == (8, 16)

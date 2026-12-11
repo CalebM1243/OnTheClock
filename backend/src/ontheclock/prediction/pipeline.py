@@ -35,6 +35,8 @@ from ontheclock.prediction.archetypes import fit_archetypes, mixture_log_likelih
 from ontheclock.prediction.corpus import CorpusDraft, read_drafts
 from ontheclock.prediction.dataset import (
     MAX_ROUNDS,
+    MAX_TEAMS,
+    MIN_TEAMS,
     AdpBook,
     DatasetConfig,
     hash_uniform,
@@ -346,6 +348,8 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "split": split.description,
         "split_plan": split.to_dict(),
         "max_rounds": ds.max_rounds,
+        "min_teams": ds.min_teams,
+        "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
         "adp_tables": {
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
@@ -421,6 +425,18 @@ def trained_max_rounds(models_dir: Path) -> int | None:
     )
 
 
+def trained_team_range(models_dir: Path) -> tuple[int, int]:
+    """The smallest and largest league the training run in ``models_dir`` used. A folder
+    that doesn't say (or says something that is not a range) gets the default."""
+    try:
+        info = json.loads((models_dir / "report.json").read_text())["info"]
+        low, high = info["min_teams"], info["max_teams"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MIN_TEAMS, MAX_TEAMS
+    whole = all(isinstance(value, int) and not isinstance(value, bool) for value in (low, high))
+    return (low, high) if whole and 2 <= low <= high else (MIN_TEAMS, MAX_TEAMS)
+
+
 def corpus_source(path: Path) -> Source:
     def source() -> Iterable[CorpusDraft]:
         return read_drafts(path)
@@ -434,4 +450,5 @@ __all__ = [
     "corpus_source",
     "run_pipeline",
     "trained_max_rounds",
+    "trained_team_range",
 ]

@@ -41,9 +41,16 @@ from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
-from ontheclock.prediction.dataset import IDP_SLOTS, MAX_ROUNDS, AdpBook, scoring_in_range
+from ontheclock.prediction.dataset import (
+    IDP_SLOTS,
+    MAX_ROUNDS,
+    MAX_TEAMS,
+    MIN_TEAMS,
+    AdpBook,
+    scoring_in_range,
+)
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
-from ontheclock.prediction.pipeline import trained_max_rounds
+from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
@@ -123,9 +130,18 @@ class AvailabilityReport(DomainModel):
 # ------------------------------------------------------------------------- loading
 
 
-def check_predictable(context: DraftContext, *, max_rounds: int | None = MAX_ROUNDS) -> None:
+TEAM_RANGE = (MIN_TEAMS, MAX_TEAMS)
+
+
+def check_predictable(
+    context: DraftContext,
+    *,
+    max_rounds: int | None = MAX_ROUNDS,
+    team_range: tuple[int, int] | None = TEAM_RANGE,
+) -> None:
     """Raise :class:`PredictionUnavailableError` if this draft can't be predicted.
-    ``max_rounds`` is the deepest board the models were fitted on (``None``: no limit)."""
+    ``max_rounds`` is the deepest board the models were fitted on and ``team_range`` the
+    smallest and largest league (``None``: no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError("auction drafts are not predicted yet")
     # The models were fitted on redraft and keeper drafts of offensive players. For
@@ -136,6 +152,12 @@ def check_predictable(context: DraftContext, *, max_rounds: int | None = MAX_ROU
         raise PredictionUnavailableError("dynasty drafts are not predicted yet")
     if "idp" in label or any(context.roster.slots.get(slot) for slot in IDP_SLOTS):
         raise PredictionUnavailableError("IDP drafts are not predicted yet")
+    teams = context.settings.teams
+    if team_range is not None and not team_range[0] <= teams <= team_range[1]:
+        raise PredictionUnavailableError(
+            f"drafts with {teams} teams are not predicted yet "
+            f"(the models were fitted on {team_range[0]} to {team_range[1]})"
+        )
     rounds = context.settings.rounds
     if max_rounds is not None and rounds > max_rounds:
         # Measured, not assumed: boards this deep draft differently (dataset.MAX_ROUNDS).
@@ -184,16 +206,21 @@ def load_predictor(
     runs: int = 5000,
 ) -> LivePredictor:
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
-    ``<model>.json``, ``adp.json`` and, for the deepest board trained on,
-    ``report.json``."""
+    ``<model>.json``, ``adp.json`` and, for the deepest board and the league sizes
+    trained on, ``report.json``."""
     max_rounds = trained_max_rounds(models_dir)
-    check_predictable(context, max_rounds=max_rounds)
+    team_range = trained_team_range(models_dir)
+    check_predictable(context, max_rounds=max_rounds, team_range=team_range)
     model_path = models_dir / f"{model}.json"
     if not model_path.is_file():
         raise PredictionUnavailableError(f"missing {model_path}")
     book = load_book(models_dir)
     return LivePredictor(
-        load_model(model_path), adp_for(book, context), runs=runs, max_rounds=max_rounds
+        load_model(model_path),
+        adp_for(book, context),
+        runs=runs,
+        max_rounds=max_rounds,
+        team_range=team_range,
     )
 
 
@@ -237,9 +264,11 @@ class LivePredictor:
         likely_picks: int = 8,
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
         max_rounds: int | None = MAX_ROUNDS,
+        team_range: tuple[int, int] | None = TEAM_RANGE,
     ) -> None:
         """``player_id_of`` maps a pick's player to the id used in the ADP table (for
-        Sleeper they are the same id). ``max_rounds`` as in :func:`check_predictable`."""
+        Sleeper they are the same id). ``max_rounds`` and ``team_range`` as in
+        :func:`check_predictable`."""
         if not 1 <= runs <= MAX_RUNS:
             raise ValueError(f"runs must be in 1..{MAX_RUNS}")
         if not adp.entries:
@@ -249,6 +278,7 @@ class LivePredictor:
         self.runs = runs
         self.likely_picks = likely_picks
         self.max_rounds = max_rounds
+        self.team_range = team_range
         self._player_id_of = player_id_of
 
     # ------------------------------------------------------------------ set-up
@@ -278,7 +308,7 @@ class LivePredictor:
         """The prediction state after every pick so far, and each team's style
         probabilities given its picks. ``priors`` as in :meth:`predict`."""
         context = engine.context
-        check_predictable(context, max_rounds=self.max_rounds)
+        check_predictable(context, max_rounds=self.max_rounds, team_range=self.team_range)
         teams = self._teams(context)
         universe = self._universe(context)
         spec = self._spec(context, teams)

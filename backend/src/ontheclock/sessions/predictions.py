@@ -69,7 +69,7 @@ from ontheclock.prediction.live import (
     load_book,
 )
 from ontheclock.prediction.models import PickModel, load_model
-from ontheclock.prediction.pipeline import trained_max_rounds
+from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.sessions.history import Array, HistorySource, no_history
@@ -158,6 +158,7 @@ class ModelStore:
         self._clock = clock
         self._lock = threading.Lock()
         self._loaded: tuple[PickModel, AdpBook, int | None] | None = None
+        self._team_range: tuple[int, int] | None = None
         self._failed_at: float | None = None
 
     def _load(self) -> tuple[PickModel, AdpBook, int | None]:
@@ -187,6 +188,7 @@ class ModelStore:
                     log.warning("the models folder could not be read (%s)", type(exc).__name__)
                     self._failed_at = self._clock()
                     raise unreadable from None
+                self._team_range = trained_team_range(self.models_dir)
                 self._loaded = loaded
                 log.info("prediction models loaded (%s)", self.model_name)
             return self._loaded
@@ -198,14 +200,24 @@ class ModelStore:
 
     def predictor_for(self, context: DraftContext) -> LivePredictor:
         model, book, max_rounds = self._load()
-        check_predictable(context, max_rounds=max_rounds)
-        return LivePredictor(model, adp_for(book, context), runs=self.runs, max_rounds=max_rounds)
+        team_range = self._team_range
+        check_predictable(context, max_rounds=max_rounds, team_range=team_range)
+        return LivePredictor(
+            model,
+            adp_for(book, context),
+            runs=self.runs,
+            max_rounds=max_rounds,
+            team_range=team_range,
+        )
 
 
 def _seed(draft_id: str, manager_id: str, version: int) -> int:
     """The same draft state gives the same report, on any process."""
     digest = hashlib.sha256(f"{draft_id}:{manager_id}:{version}".encode()).digest()
     return int.from_bytes(digest[:8], "big")
+
+
+_NOT_FOLLOWED = "the draft is over or no longer followed, so its past drafts were not read"
 
 
 @dataclass(eq=False)
@@ -304,12 +316,20 @@ class PredictionService:
         )
 
     async def _reading(self, draft: _Draft, source: HistorySource, context: DraftContext) -> None:
+        priors: Mapping[str, Array]
         try:
             # One draft at a time: the reads share one slow allowance of platform
             # calls, and drafts opened together would otherwise all run out of time.
             # The time limit starts when the draft's turn does.
-            async with self._reading_turn, asyncio.timeout(self.limits.history_timeout_seconds):
-                priors, report = await source(context)
+            async with self._reading_turn:
+                if draft.session.ended:
+                    # It waited its turn and nobody is watching any more (the draft
+                    # finished, or the feed was dropped as idle): a read now would
+                    # only hold up the drafts behind it.
+                    priors, report = {}, no_history(context, _NOT_FOLLOWED)
+                else:
+                    async with asyncio.timeout(self.limits.history_timeout_seconds):
+                        priors, report = await source(context)
         except TimeoutError:
             log.warning("draft %s: reading past drafts took too long", context.draft_id)
             priors, report = {}, no_history(context, "reading past drafts took too long")

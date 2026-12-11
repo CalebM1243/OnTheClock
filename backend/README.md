@@ -327,8 +327,8 @@ likeliest picks of the team on the clock, and how each opponent has been draftin
   straight away and nothing is queued, so one client asking for every team of every
   draft can't make everyone else wait. Ask for your own team and retry when told to.
 * `409` means this draft can't be predicted, and the message says why (an auction, a
-  dynasty or IDP draft, a board deeper than the models were fitted on, no ADP for its
-  season, the draft order not set yet). `503` without `Retry-After` means the server has
+  dynasty or IDP draft, a league of fewer than 8 or more than 16 teams, a board deeper
+  than the models were fitted on, no ADP for its season, the draft order not set yet). `503` without `Retry-After` means the server has
   no models folder, or one it can't read.
 * It uses the feed `/live` uses, so asking for predictions also keeps the draft followed.
 * **Past drafts.** If the server has an exclusion list

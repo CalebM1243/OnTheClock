@@ -500,7 +500,7 @@ def test_history_moves_the_start_and_live_picks_override_it() -> None:
     priors, history = starting_points(
         model, context, [PastDraft(styled_draft({2: "worst"}))], book()
     )
-    live = LivePredictor(model, make_table(POOL), runs=300)
+    live = LivePredictor(model, make_table(POOL), runs=300, team_range=None)
 
     fresh = engine_with(context, [])
     plain = live.predict(fresh, "m1", rng=np.random.default_rng(1))
@@ -526,7 +526,7 @@ def test_history_moves_the_start_and_live_picks_override_it() -> None:
 def test_a_prior_of_the_wrong_shape_is_refused_by_the_predictor() -> None:
     from tests.unit.test_prediction_live import engine_with
 
-    live = LivePredictor(best_or_worst(), make_table(POOL), runs=50)
+    live = LivePredictor(best_or_worst(), make_table(POOL), runs=50, team_range=None)
     with pytest.raises(ValueError, match="wrong number of styles"):
         live.predict(engine_with(live_context(), []), "m1", priors={"m2": np.zeros(3)})
 

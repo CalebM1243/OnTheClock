@@ -56,6 +56,7 @@ class Followed:
         )
         self.engine = DraftEngine(self.context)
         self.made = 0
+        self.ended = False
 
     def pick(self) -> None:
         """The next pick takes the best player left."""
@@ -96,7 +97,7 @@ class Workshop:
                 raise RuntimeError("the test never let the worker go")
             if self.error is not None:
                 raise self.error
-            return LivePredictor(self.model, make_table(), runs=200)
+            return LivePredictor(self.model, make_table(), runs=200, team_range=None)
         finally:
             with self._lock:
                 self.at_once -= 1
@@ -691,7 +692,9 @@ def write_models(folder: Path, *, max_rounds: object = 22) -> None:
     save_model(follower(8.0), folder / "archetypes.json")
     book = AdpBook({"2027": make_table(key="2027")})
     (folder / "adp.json").write_text(json.dumps(book.to_dict(history=False)))
-    (folder / "report.json").write_text(json.dumps({"info": {"max_rounds": max_rounds}}))
+    # These tests draft in four-team leagues, so the folder says it was fitted on them.
+    info = {"max_rounds": max_rounds, "min_teams": 4, "max_teams": 16}
+    (folder / "report.json").write_text(json.dumps({"info": info}))
 
 
 def test_the_models_folder_is_read_once_and_shared(tmp_path: Path) -> None:
@@ -759,6 +762,17 @@ def test_the_store_answers_for_the_boards_its_models_were_fitted_on(tmp_path: Pa
     assert store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST)).max_rounds == 5
     with pytest.raises(PredictionUnavailableError, match="no ADP for the 2030 season"):
         store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST, season="2030"))
+    # League sizes too: this folder says 4 to 16 teams.
+    assert store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST)).team_range == (
+        4,
+        16,
+    )
+    with pytest.raises(PredictionUnavailableError, match=r"with 18 teams .* fitted on 4 to 16"):
+        store.predictor_for(make_context(teams=18, rounds=2, lineup=LINEUP_LIST))
+    # A folder that doesn't say was fitted on 8 to 16.
+    (tmp_path / "report.json").unlink()
+    with pytest.raises(PredictionUnavailableError, match=r"with 4 teams .* fitted on 8 to 16"):
+        ModelStore(tmp_path).predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST))
 
 
 async def test_the_service_and_the_store_together(tmp_path: Path) -> None:
@@ -1014,6 +1028,31 @@ async def test_a_report_begun_before_the_past_drafts_were_in_is_given_but_not_ke
         assert style_of(fresh, "m1") == (0.9, 0.1)
     finally:
         workshop.gate.set()
+        await service.close()
+
+
+async def test_a_draft_nobody_follows_any_more_is_not_read_when_its_turn_comes() -> None:
+    past = Past()
+    past.gate.clear()
+    _workshop, service = with_past(past)
+    first, gone, last = (Followed(f"d{n}") for n in range(3))
+    try:
+        for draft in (first, gone, last):
+            await service.availability(draft.session, "m2")
+        await settle()
+        assert past.calls == 1
+        gone.ended = True  # the draft finished, or the hub dropped it as idle
+        past.gate.set()
+        for draft in (first, gone, last):
+            await history_read(service, draft.draft_id)
+        # Its turn came and went without a call; the one behind it was not held up.
+        assert [context.draft_id for context in past.contexts] == ["d0", "d2"]
+        report = await service.availability(gone.session, "m2")
+        assert report.history is not None
+        assert report.history.notes == (
+            "the draft is over or no longer followed, so its past drafts were not read",
+        )
+    finally:
         await service.close()
 
 

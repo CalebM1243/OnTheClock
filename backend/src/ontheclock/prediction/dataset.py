@@ -45,10 +45,16 @@ MAX_RECEPTION_POINTS = 5.0
 but a joke or a typing mistake; a real crawl had a tight-end bonus of 99,999."""
 
 
+MIN_TEAMS, MAX_TEAMS = 8, 16
+"""League sizes the models are fitted on. A 4-team or a 20-team draft runs differently
+(how long a player lasts between a team's picks is most of what is predicted), and the
+corpus has too few of them to learn from."""
+
+
 @dataclass(frozen=True)
 class DatasetConfig:
-    min_teams: int = 8
-    max_teams: int = 16
+    min_teams: int = MIN_TEAMS
+    max_teams: int = MAX_TEAMS
     max_rounds: int | None = MAX_ROUNDS
     """Deeper boards are left out; ``None`` for no limit."""
     include_mocks: bool = False
