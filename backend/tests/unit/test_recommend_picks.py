@@ -10,6 +10,7 @@ with chance 1 - exp(-0.15)).
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -452,36 +453,62 @@ def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
 
 
 def test_ties_are_settled_place_by_place_and_never_across_the_look_ahead() -> None:
-    use = {0: 1, 1: 2, 2: 3}
+    def one_group(standing: dict[int, float]) -> Callable[[int], tuple[int, tuple[float, ...]]]:
+        return lambda n: (0, (standing[n],))
+
+    use = one_group({0: 1, 1: 2, 2: 3})
     scored = [(5.0, 0), (4.9, 1), (4.5, 2)]
-    # The best place goes to the one of most use, of those close to the best score;
-    # the next place likewise, of those left.
-    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=use.__getitem__) == [
+    # The best place goes to the one that stands highest, of those close to the best
+    # score; the next place likewise, of those left.
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=use) == [
         (4.5, 2),
         (4.9, 1),
         (5.0, 0),
     ]
-    # Of as much use: the higher score.
-    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=lambda n: 1) == scored
+    # Standing as high: the higher score.
+    level = one_group({0: 1, 1: 1, 2: 1})
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=level) == scored
     # A score the margin or more below the best left is not in it.
-    assert _with_ties_settled(scored, 0.5, looked=lambda n: True, of_use=use.__getitem__) == [
+    assert _with_ties_settled(scored, 0.5, looked=lambda n: True, of_use=use) == [
         (4.9, 1),
         (5.0, 0),
         (4.5, 2),
     ]
     # An option without a look ahead never passes one with it.
-    assert _with_ties_settled(scored, 1.0, looked=lambda n: n == 0, of_use=use.__getitem__) == [
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: n == 0, of_use=use) == [
         (5.0, 0),
         (4.5, 2),
         (4.9, 1),
     ]
-    assert _with_ties_settled([], 1.0, looked=lambda n: True, of_use=lambda n: 1) == []
-    # One placed by score alone passes nobody and is passed by nobody.
-    fixed: dict[int, int | None] = {0: 1, 1: None, 2: 3}
-    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=fixed.get) == scored
-    first: dict[int, int | None] = {0: None, 1: 2, 2: 3}
-    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=first.get) == [
+    assert _with_ties_settled([], 1.0, looked=lambda n: True, of_use=use) == []
+    # One of another group passes nobody and is passed by nobody.
+    groups = {0: (0, (1.0,)), 1: (1, (9.0,)), 2: (0, (3.0,))}
+    assert (
+        _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=groups.__getitem__) == scored
+    )
+    apart = {0: (1, (1.0,)), 1: (0, (2.0,)), 2: (0, (3.0,))}
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=apart.__getitem__) == [
         (5.0, 0),
         (4.5, 2),
         (4.9, 1),
     ]
+
+
+def test_of_starters_too_close_to_tell_apart_the_one_who_adds_more_today_goes_first(
+    model: TeamModel,
+) -> None:
+    """Two kickers for the open slot. The worse one now and the better one with the
+    next pick (he is sure to last) scores a shade more than the better one now: not a
+    reason to end with two kickers."""
+    good = Candidate(asset("k1", K, 130.0), 1.0, 1.0)
+    fair = Candidate(asset("k2", K, 129.0), 1.0, 0.5)
+    spare = BACKUP * 11.0  # the fair kicker on the bench: 11 over the waiver level
+    by_score = advise(model, MINE, [good, fair], spots=3)
+    assert [option.player_id for option in by_score.options] == ["k2", "k1"]
+    assert by_id(by_score) == pytest.approx({"k2": 9.0 + 1.0 + spare, "k1": 10.0 + 0.5 * spare})
+    settled = advise(model, MINE, [good, fair], spots=3, settings=AdviceSettings(too_close=1.0))
+    assert [option.player_id for option in settled.options] == ["k1", "k2"]
+    # A full point or more is a difference.
+    sure = [good, Candidate(asset("k2", K, 129.0), 1.0, 0.0)]
+    wide = advise(model, MINE, sure, spots=3, settings=AdviceSettings(too_close=1.0))
+    assert [option.player_id for option in wide.options] == ["k2", "k1"]

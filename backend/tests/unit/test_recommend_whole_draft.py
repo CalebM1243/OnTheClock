@@ -14,6 +14,7 @@ starters. Nothing in the advice says so by position: it has to come out of the v
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import pytest
@@ -56,6 +57,10 @@ MARKET_BASE = {
     Position.K: 1e9,
     Position.DEF: 1e9,
 }
+# The live settings, with a narrower look ahead so that a draft takes about a second:
+# the options and the players weighed for later turns are the best few of the sixty
+# candidates, not thirty and forty of them.
+ADVICE = dataclasses.replace(LIVE_ADVICE, consider=12, look_at=20)
 # The advice weighs the best few left at each position: a worse one at the same
 # position, further down the market's order, is never the better pick.
 WEIGHED_PER_POSITION = 10
@@ -161,7 +166,7 @@ def draft(teams: int, rounds: int, seat: int) -> tuple[list[Asset], dict[str, in
                 candidates,
                 spots=rounds,
                 later_pick=bool(mine_later),
-                settings=LIVE_ADVICE,
+                settings=ADVICE,
             )
             best = advice.options[0]
             choice = next(a for a in left if a.player_id == best.player_id)
@@ -172,13 +177,17 @@ def draft(teams: int, rounds: int, seat: int) -> tuple[list[Asset], dict[str, in
     return rosters[seat], taken_in_round
 
 
-SHAPES = [(8, 13), (10, 14), (10, 16), (12, 15), (12, 18)]
+# Every seat of the two commonest shapes; the first, a middle and the last seat of the
+# others. (The sanity checker covers many more leagues; this is the guard that runs
+# with the unit tests.)
+EVERY_SEAT = [(8, 13), (12, 15)]
+THREE_SEATS = [(10, 14), (10, 16), (12, 18)]
+DRAFTS = [(teams, rounds, seat) for teams, rounds in EVERY_SEAT for seat in range(teams)] + [
+    (teams, rounds, seat) for teams, rounds in THREE_SEATS for seat in (0, teams // 2, teams - 1)
+]
 
 
-@pytest.mark.parametrize(
-    ("teams", "rounds", "seat"),
-    [(teams, rounds, seat) for teams, rounds in SHAPES for seat in range(teams)],
-)
+@pytest.mark.parametrize(("teams", "rounds", "seat"), DRAFTS)
 def test_following_the_advice_ends_with_a_roster_a_person_would_draft(
     teams: int, rounds: int, seat: int
 ) -> None:

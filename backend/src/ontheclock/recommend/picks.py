@@ -106,13 +106,15 @@ class AdviceSettings:
     same, the one that takes more now is the surer."""
 
     too_close: float = 0.0
-    """Scores nearer than this many season points are not told apart. Of such bench
-    options the one that more of the lineup's slots can take goes first (there are
-    more ways for him to end up of use than the numbers count), then the higher score.
-    A player who would start keeps his place by score, except when the team has no
-    more picks than open starting slots: then he goes before the bench options he is
-    close to, so that no slot is left to the waiver wire for a fraction of a point.
-    0 ranks by score alone; the live advice uses :data:`TOO_CLOSE`."""
+    """Scores nearer than this many season points are not told apart. Of bench
+    options that close, the one that more of the lineup's slots can take goes first
+    (there are more ways for him to end up of use than the numbers count); of
+    starters that close, and of bench options that as many slots can take, the one
+    who adds more today (a point today is surer than one from a later turn). A
+    starter and a bench option keep their order by score, except when the team has
+    no more picks than open starting slots: then the starter goes first, so that no
+    slot is left to the waiver wire for a fraction of a point. 0 ranks by score
+    alone; the live advice uses :data:`TOO_CLOSE`."""
 
     def __post_init__(self) -> None:
         if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
@@ -229,35 +231,32 @@ def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | N
     return expected, likeliest
 
 
-_STARTS = 1_000_000  # (more than any number of lineup slots)
-
-
 def _with_ties_settled(
     scored: Sequence[tuple[float, int]],
     too_close: float,
     *,
     looked: Callable[[int], bool],
-    of_use: Callable[[int], int | None],
+    of_use: Callable[[int], tuple[int, tuple[float, ...]]],
 ) -> list[tuple[float, int]]:
-    """``scored`` (best first) with every place given, among the options left whose
-    scores are within ``too_close`` of the best one left, to the one ``of_use`` puts
-    highest (the best score among equals). An option it gives ``None`` is placed by
-    score alone: it passes nobody and nobody passes it. Options with a look ahead are
-    never mixed with the others."""
+    """``scored`` (best first) with near ties settled. ``of_use`` gives an option's
+    group and its standing in it. Every place in turn goes, among the options left
+    that follow the best one left with scores within ``too_close`` of it, as far as
+    they are of its group, to the one that stands highest (the best score among
+    equals). An option of another group ends the run: it passes nobody and nobody
+    passes it. Options with a look ahead are never mixed with the others."""
     left = list(scored)
     out: list[tuple[float, int]] = []
     while left:
         top, head = left[0]
         pick = 0
-        most = of_use(head)
-        if most is not None:
-            for at in range(1, len(left)):
-                score, n = left[at]
-                use = of_use(n)
-                if top - score >= too_close or looked(n) != looked(head) or use is None:
-                    break
-                if use > most:
-                    pick, most = at, use
+        group, most = of_use(head)
+        for at in range(1, len(left)):
+            score, n = left[at]
+            other, standing = of_use(n)
+            if top - score >= too_close or looked(n) != looked(head) or other != group:
+                break
+            if standing > most:
+                pick, most = at, standing
         out.append(left.pop(pick))
     return out
 
@@ -416,11 +415,13 @@ def advise(
     # a slot to the waiver wire.
     must_start = spots - len(mine) <= len(now.open_slots) + len(now.unfilled_slots)
 
-    def of_use(n: int) -> int | None:
+    def of_use(n: int) -> tuple[int, tuple[float, ...]]:
         asset = allowed[n].asset
-        if after_taking[n].places[asset.player_id].role is Role.STARTER:
-            return _STARTS if must_start else None
-        return model.slots_taking(asset.position)
+        starts = after_taking[n].places[asset.player_id].role is Role.STARTER
+        slots = 0 if starts else model.slots_taking(asset.position)
+        if must_start:
+            return 0, (float(starts), slots, team_value[n])
+        return int(starts), (slots, team_value[n])
 
     if settings.too_close > 0:
         scored = _with_ties_settled(
