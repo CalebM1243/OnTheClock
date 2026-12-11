@@ -820,8 +820,8 @@ async def test_the_report_gives_the_likely_bill_beside_what_was_counted(tmp_path
         "Says he left with a concussion; the notes say the same, so this is supported.",
         "Says 12 games through Week 13; notes show 12 games, so supported.",
         "Says he was upgraded to full on Thursday; notes say the same, which is supported.",
-        "Says no suspension or holdout is reported, which matches the notes.",
-        "Says no extension was found; the notes did not find one, consistent.",
+        "Says a one-game suspension is reported, which matches the notes.",
+        "Says an extension was signed in March; the notes list one, consistent.",
         "Says the ankle belongs to the injury question; this is judgment, not a fact claim.",
         "Calls it a rest/ankle absence; notes list rest with ankle, which matches.",
         "The window is Week 13: this is supported and the attribution is correct.",
@@ -862,6 +862,14 @@ def test_an_entry_that_ends_by_saying_the_statement_is_fine_concedes(entry: str)
         "Says 11; the notes say 7; the summary's yardage, which I checked, is correct.",
         "The notes give 900 yards. The 1,100 here is another season's, which is consistent.",
         "The notes support this without naming any outlet",
+        # A denial in an earlier clause, with no other cue.
+        "The 68% route share appears nowhere in the notes; the role text is supported.",
+        "Nothing in the notes backs the 'lead back' label; the carry count matches.",
+        "The notes never mention a holdout; the contract length is correct.",
+        # True concessions that are kept all the same, because they deny something on
+        # the way: each costs one more answer, which is the cheap side to be wrong on.
+        "Says no suspension or holdout is reported, which matches the notes.",
+        "Says no extension was found; the notes did not find one, consistent.",
     ],
 )
 def test_an_entry_that_names_a_fault_does_not_concede(entry: str) -> None:
@@ -893,7 +901,7 @@ async def test_a_finding_whose_objections_all_concede_is_not_given_again(tmp_pat
                 {
                     "unsupported": [
                         "Says 12 games through Week 13; notes show 12 games, so supported.",
-                        "Says no holdout is reported, which matches the notes.",
+                        "Says a holdout is reported, which matches the notes.",
                     ],
                     "minor": [],
                 }
@@ -918,7 +926,7 @@ async def test_a_finding_whose_objections_all_concede_is_not_given_again(tmp_pat
     # What was left out is on file, word for word, and the checks command prints it.
     assert filed.conceded_notes == (
         "Says 12 games through Week 13; notes show 12 games, so supported.",
-        "Says no holdout is reported, which matches the notes.",
+        "Says a holdout is reported, which matches the notes.",
     )
 
 
@@ -928,7 +936,7 @@ async def test_the_checks_command_prints_the_entries_that_were_not_counted(
     store, config = ResearchStore(tmp_path), checking()
     model = model_for(config)
     fine = "Says 12 games through Week 13; notes show 12 games, so supported."
-    aside = "Says no holdout is reported, which matches the notes."
+    aside = "Says a holdout is reported, which matches the notes."
     model.script["review sleeper:1 usage_role"] = [
         ModelReply(json.dumps({"unsupported": [fine], "minor": []}), REVIEW_USED)
     ]

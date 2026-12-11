@@ -290,7 +290,6 @@ _CONCEDES = re.compile(
     )[\s.!"')]*$""",
     re.IGNORECASE | re.VERBOSE,
 )
-_DENIED = re.compile(r"(?:\bnot|n't|\bnever|\bno\s+longer|\bhardly|\bnor)\s*$", re.IGNORECASE)
 _FAULT_CUE = re.compile(
     r"""(?:
         \b(?:but|however|though|although|while|whereas|except|only|instead|otherwise
@@ -311,7 +310,10 @@ _SO_FINE = re.compile(
           |,\s*(?:consistent|supported|matching)\b)""",
     re.IGNORECASE | re.VERBOSE | re.DOTALL,
 )
-_HEDGED = re.compile(r"\b(?:not|never|nor|without)\b|n't", re.IGNORECASE)
+_HEDGED = re.compile(
+    r"\b(?:no|not|never|nor|nowhere|nothing|none|without|absent|lacks?|lacking)\b|n't",
+    re.IGNORECASE,
+)
 
 
 def _set_against_the_notes(entry: str, end: int) -> bool:
@@ -334,10 +336,11 @@ def concedes(entry: str) -> bool:
     nothing. The prompt now forbids it; this catches what still comes.
 
     The entry must end by conceding, and four things keep it all the same: a
-    denial just before the ending ("does not match", "is not supported"); a word
-    earlier in the entry that marks a fault or a turn ("but", "only", "the rest",
-    "no page says so"), since an entry can name a fault and then concede another
-    part; the notes set against the summary with the concession in a later clause
+    denial anywhere before the ending ("does not match", "appears nowhere in the
+    notes; the role text is supported"); a word earlier in the entry that marks a
+    fault or a turn ("but", "only", "the rest"), since an entry can name a fault
+    and then concede another part; the notes set against the summary with the
+    concession in a later clause
     ("says 12, the notes say 8; the yards figure is correct"); and a denial inside
     "the notes support this ..." ("only for 2024, not for the season named"). It
     errs towards keeping: an objection kept by mistake costs one more answer, one
@@ -347,7 +350,7 @@ def concedes(entry: str) -> bool:
     if found is None:
         return False
     before = entry[: found.start()]
-    if _DENIED.search(before) is not None or _FAULT_CUE.search(before) is not None:
+    if _HEDGED.search(before) is not None or _FAULT_CUE.search(before) is not None:
         return False
     if _set_against_the_notes(entry, found.start()):
         return False

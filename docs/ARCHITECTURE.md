@@ -1228,11 +1228,11 @@ model has read version 5 yet):
   prompt now says to list faults only. Behind it, `client.concedes` drops an entry
   that *ends* by saying the statement is fine ("which matches the notes", "this is
   judgment, not a fact claim") and names no fault on the way. Four things keep an
-  entry: a denial just before the ending ("do not match", "is not supported"); a
-  word that marks a fault or a turn earlier in it ("but", "only", "the rest", "no
-  page says so"); the notes set against the summary with the concession in a later
-  clause ("says 12, the notes say 8; the yards figure is correct"); and a denial
-  inside "the notes support this ...". On that run's 99 stored entries it drops 11,
+  entry: a denial anywhere before the ending ("do not match", "appears nowhere in
+  the notes; the role text is supported"); a word that marks a fault or a turn
+  earlier in it ("but", "only", "the rest"); the notes set against the summary
+  with the concession in a later clause ("says 12, the notes say 8; the yards figure is correct"); and a denial
+  inside "the notes support this ...". On that run's 99 stored entries it drops 9,
   all of them true concessions, and keeps every one that names a fault. It errs
   towards keeping: a kept non-objection costs one more answer, a dropped fault
   leaves a mistake standing. What is dropped is not thrown away: the run's summary
