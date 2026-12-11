@@ -69,7 +69,14 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
         timeout-minutes: 5
-        run: npx playwright-core install --with-deps chromium
+        run: |
+          # Installing Chromium's system libraries runs "apt-get update", which fails
+          # when any package source on the runner is down. The runner image lists
+          # packages.microsoft.com, which this job needs nothing from and which has
+          # answered 403; leave it out so only Ubuntu's own sources are read.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f
+          npx playwright-core install --with-deps chromium
       - name: Build the extension
         timeout-minutes: 3
         run: npm run build:extension
