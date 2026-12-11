@@ -49,6 +49,8 @@ from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError, check_predictable
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
+from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.recommend.team import TeamSettings
 from ontheclock.valuation.value import Baseline
 
 ADVICE = "advice"
@@ -58,6 +60,7 @@ ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
 
 MAX_SEATS = 20
+TUNE_SHARE = 0.3
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
 DRAFT_TIMEOUT_S = 1_800.0
@@ -87,8 +90,18 @@ class BacktestConfig:
     time_budget_s: float | None = None
     """Stop starting new drafts after this long (the report says so)."""
     bootstrap: int = 2_000
+    part: str | None = None
+    """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
+    the draft id (:data:`TUNE_SHARE` tune). Choose the advice's settings on the tune
+    part and report on the test part, so the result isn't fitted to its own drafts."""
+    team: TeamSettings | None = None
+    """The advice's team settings (``None``: what the live advice uses)."""
+    advice: AdviceSettings | None = None
+    """The advice's settings (``None``: the defaults)."""
 
     def __post_init__(self) -> None:
+        if self.part not in (None, "tune", "test"):
+            raise ValueError("part must be tune or test")
         unknown = set(self.strategies) - set(STRATEGIES)
         if unknown or not self.strategies:
             raise ValueError(f"unknown strategies: {sorted(unknown)} (have {STRATEGIES})")
@@ -349,6 +362,8 @@ def _drafter(
         adp,
         predictor=predictor,
         rng=np.random.default_rng(_seed(config.seed, f"{draft.draft_hash}:{seat}")),
+        settings=config.advice,
+        team=config.team,
     )
     return advice, advice
 
@@ -379,6 +394,10 @@ def _usable(
                     )
                 except PredictionUnavailableError:
                     reason = "outside what the pick model was fitted on"
+        if reason is None and config.part is not None:
+            tune = _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
+            if tune != (config.part == "tune"):
+                reason = f"in the {'tune' if tune else 'test'} part"
         if reason is None:
             usable.append(draft)
         else:

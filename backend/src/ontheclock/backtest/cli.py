@@ -121,6 +121,12 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "--time-budget-min", type=float, help="start no new draft after this many minutes"
     )
     run.add_argument("--seed", type=int, default=2025)
+    run.add_argument(
+        "--part",
+        choices=("tune", "test"),
+        help="only the tune (30%%) or test (70%%) part of the drafts: tune settings on one, "
+        "report on the other",
+    )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
@@ -199,6 +205,7 @@ def _run(args: argparse.Namespace) -> int:
             runs=args.runs,
             seed=args.seed,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
+            part=args.part,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

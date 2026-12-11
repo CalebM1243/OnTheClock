@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +47,7 @@ from ontheclock.domain.models import PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.pipeline import Split
+from ontheclock.recommend.picks import AdviceSettings
 from tests import backtest_helpers as h
 from tests.prediction_helpers import follower
 
@@ -870,3 +872,25 @@ def test_the_leak_check_spots_projections_that_know_the_season(
             ]
         )  # fmt: skip
         assert verdict in capsys.readouterr().out
+
+
+def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() -> None:
+    drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"t{i}") for i in range(12))]
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
+    tune = run_backtest(drafts, season(), replace(config, part="tune"))
+    test = run_backtest(drafts, season(), replace(config, part="test"))
+    tuned = {row.draft for row in tune.seats}
+    tested = {row.draft for row in test.seats}
+    assert tuned
+    assert tested
+    assert not tuned & tested
+    assert len(tuned | tested) == 12
+    assert tune.left_out["in the test part"] == len(tested)
+    with pytest.raises(ValueError, match="part"):
+        BacktestConfig(part="train")
+    # A setting that leaves nothing to look at still drafts (the advice ranks by value).
+    one = run_backtest(
+        drafts, season(), replace(config, advice=AdviceSettings(consider=1, look_at=1, show=1))
+    )
+    assert one.drafts_used == 12
+    assert one.advice_fell_back == 0
