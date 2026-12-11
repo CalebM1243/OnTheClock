@@ -18,7 +18,9 @@ they were not given; a write key keeps a viewer from writing.
 Nothing waits or grows without an end:
 
 * a batch is at most ``max_lines`` lines, each at most :data:`~.frames.MAX_LINE_CHARS`;
-  decoding an ``INIT`` is bounded work;
+  decoding an ``INIT`` is bounded work, and only one is read per batch;
+* a feed may send about two batches a second (``batches_per_second``, ``batch_burst``);
+* a feed nobody follows is ended by the registry on the same time limits;
 * the extension says something at least every 30 seconds (an empty batch is a
   heartbeat). After ``quiet_seconds`` without one the board is marked stale
   (``SourceDegraded``); after ``give_up_seconds`` the feed ends with an error and the
@@ -89,6 +91,14 @@ class FeedLimits:
     max_feeds: int = 200
     per_client: int = 4
     """Feeds one client may have open at once (one draft tab or two, and a restart)."""
+    inits_per_batch: int = 1
+    """``INIT`` lines read per batch (a room sends one when it joins); the rest are
+    refused. Decoding one is bounded but not free (tens of milliseconds at worst)."""
+    batches_per_second: float = 2.0
+    """Batches a feed may send per second, on average. A room sends a few lines a
+    second; the extension's backlog of up to 20,000 lines is 40 batches."""
+    batch_burst: int = 20
+    """Batches a feed may send at once before ``batches_per_second`` applies."""
 
     def __post_init__(self) -> None:
         for name in ("quiet_seconds", "give_up_seconds", "max_watch_seconds"):
@@ -96,7 +106,9 @@ class FeedLimits:
                 raise ValueError(f"{name} must be > 0")
         if self.quiet_seconds >= self.give_up_seconds:
             raise ValueError("quiet_seconds must be shorter than give_up_seconds")
-        for name in ("max_lines", "max_feeds", "per_client"):
+        if self.batches_per_second <= 0:
+            raise ValueError("batches_per_second must be > 0")
+        for name in ("max_lines", "max_feeds", "per_client", "inits_per_batch", "batch_burst"):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be >= 1")
 
@@ -228,6 +240,7 @@ class EspnDraftSource:
         observed_at = self._now()
         events: list[DraftEvent] = []
         read = 0
+        inits = 0
         for line in batch:
             if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
                 self.lines_refused += 1
@@ -238,6 +251,11 @@ class EspnDraftSource:
                 # dropped here too, unread.
                 self.lines_refused += 1
                 continue
+            if command == "INIT":
+                inits += 1
+                if inits > self.limits.inits_per_batch:
+                    self.lines_refused += 1
+                    continue
             read += 1
             frame = parse_line(line, league_id=self._league_id)
             events.extend(self.tracker.apply(frame, observed_at))
@@ -259,6 +277,16 @@ class EspnDraftSource:
             picks=len(self.tracker.picks),
             missing=self.tracker.missing(),
             complete=self.tracker.complete,
+        )
+
+    def expired(self) -> bool:
+        """Past the feed's time limits, whether or not anyone follows it: silent for
+        ``give_up_seconds``, or older than ``max_watch_seconds``. (A followed feed ends
+        by these in :meth:`events`; this ends one nobody follows.)"""
+        now = self._monotonic()
+        return (
+            now - self.last_push >= self.limits.give_up_seconds
+            or now - self.started_at >= self.limits.max_watch_seconds
         )
 
     def wake(self) -> None:
@@ -293,6 +321,24 @@ class EspnFeed:
     players: PlayerResolver
     unmapped_scoring: tuple[int, ...] = ()
     created_at: float = field(default=0.0)
+    _tokens: float = field(default=-1.0, repr=False)
+    _tokens_at: float = field(default=0.0, repr=False)
+
+    def take_batch(self, now: float) -> float | None:
+        """Count one batch against the feed's rate (a token bucket). None when it may
+        go ahead, else the seconds to wait."""
+        limits = self.source.limits
+        if self._tokens < 0:
+            self._tokens, self._tokens_at = float(limits.batch_burst), now
+        elapsed = max(0.0, now - self._tokens_at)
+        self._tokens = min(
+            float(limits.batch_burst), self._tokens + elapsed * limits.batches_per_second
+        )
+        self._tokens_at = now
+        if self._tokens >= 1.0:
+            self._tokens -= 1.0
+            return None
+        return (1.0 - self._tokens) / limits.batches_per_second
 
     def allows(self, write_key: str | None) -> bool:
         if not write_key:
@@ -326,13 +372,19 @@ class EspnFeeds:
         return len(self._feeds)
 
     def _prune(self) -> None:
-        for feed_id in [f for f, feed in self._feeds.items() if feed.source.closed]:
-            del self._feeds[feed_id]
+        for feed_id in [f for f, feed in self._feeds.items() if self._over(feed)]:
+            self.end(feed_id)
+
+    @staticmethod
+    def _over(feed: EspnFeed) -> bool:
+        # Ended, or past its time limits: a feed nobody follows has no stream to end
+        # it, so the registry does.
+        return feed.source.closed or feed.source.expired()
 
     def get(self, feed_id: str) -> EspnFeed | None:
         feed = self._feeds.get(feed_id)
-        if feed is not None and feed.source.closed:
-            del self._feeds[feed_id]
+        if feed is not None and self._over(feed):
+            self.end(feed_id)
             return None
         return feed
 
@@ -399,6 +451,10 @@ class EspnFeeds:
             context.settings.rounds,
         )  # fmt: skip
         return feed
+
+    def take_batch(self, feed: EspnFeed) -> float | None:
+        """Count a batch against the feed's rate: None to go ahead, else seconds to wait."""
+        return feed.take_batch(self._monotonic())
 
     def end(self, feed_id: str) -> None:
         feed = self._feeds.pop(feed_id, None)

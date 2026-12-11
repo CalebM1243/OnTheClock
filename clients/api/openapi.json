@@ -1982,6 +1982,9 @@
        }
       },
       "description": "Validation Error"
+     },
+     "429": {
+      "description": "Too many batches for this feed; `Retry-After` says when."
      }
     },
     "summary": "Push Frames",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -121,6 +122,32 @@ def test_writes_need_the_feeds_key(fake_sleeper: FakeSleeperAPI) -> None:
         assert api.post(url, json={"writeKey": "", "lines": []}).status_code == 403
         other = f"{FEEDS}/espn-{'0' * 32}/frames"
         assert api.post(other, json={"writeKey": "x", "lines": []}).status_code == 404
+
+
+def test_a_feed_sending_too_fast_is_told_to_wait(fake_sleeper: FakeSleeperAPI) -> None:
+    with espn_api() as api:
+        started = start(api)
+        feed = api.app.state.espn_feeds.get(started["feedId"])  # type: ignore[attr-defined]
+        feed._tokens, feed._tokens_at = 0.0, time.monotonic() + 3600  # bucket empty
+        url = f"{FEEDS}/{started['feedId']}/frames"
+        response = api.post(url, json={"writeKey": started["writeKey"], "lines": []})
+        assert response.status_code == 429
+        assert response.headers["Retry-After"] == "1"
+
+
+def test_a_start_that_fails_after_the_feed_was_made_gives_its_place_back(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with espn_api() as api:
+        hub = api.app.state.espn_hub  # type: ignore[attr-defined]
+
+        async def broken(draft_id: str) -> None:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(hub, "open", broken)
+        with pytest.raises(RuntimeError):
+            api.post(FEEDS, json=start_body())
+        assert len(api.app.state.espn_feeds) == 0  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(

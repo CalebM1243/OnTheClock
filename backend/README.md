@@ -692,7 +692,8 @@ what the room hears (`clients/README.md`). The server side:
   with `{feedId, writeKey, context, scoringNotRead}`. `422` when the league can't be
   followed (an offline draft, a draft type or roster we can't read).
 - `POST /api/v1/espn/feeds/{feedId}/frames` with `{writeKey, lines}` (at most 500 lines)
-  applies them. `403` for a wrong key, `404` once the feed has ended.
+  applies them. `403` for a wrong key, `404` once the feed has ended, `429` (with
+  `Retry-After`) past about two batches a second. Only one `INIT` line per batch is read.
 - `GET /api/v1/espn/feeds/{feedId}/live` and the websocket
   `/api/v1/espn/feeds/{feedId}/channel` work like their Sleeper twins.
 

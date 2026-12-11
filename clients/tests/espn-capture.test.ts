@@ -162,6 +162,17 @@ describe("EspnCapture", () => {
     expect(rig.capture.heardLines).toBe(3);
   });
 
+  it("filters what it is posted again, whoever posted it", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    rig.win.tap(
+      ["TOKEN {SWID} 1", "SELECTED 1 2 3 {SWID}", "JOINED 1 {SWID}\nCLOCK 1 1 1", "x"],
+      true,
+    );
+    await rig.tick(250);
+    expect(rig.port.lines()).toEqual(["SELECTED 1 2 3", "CLOCK 1 1 1"]);
+  });
+
   it("sends lines in batches the worker accepts", async () => {
     const rig = new Rig();
     rig.capture.begin();

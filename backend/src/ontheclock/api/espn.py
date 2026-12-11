@@ -19,6 +19,7 @@ none), and every route needs the API token and counts against the client's limit
 from __future__ import annotations
 
 import logging
+import math
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, WebSocket
@@ -175,6 +176,11 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     except AdapterError as exc:
         feeds.end(feed.feed_id)
         raise _unavailable(exc) from exc
+    except BaseException:
+        # Cancelled (the client went away) or anything else: the feed's place is
+        # given back, not held until it times out.
+        feeds.end(feed.feed_id)
+        raise
     return FeedStarted(
         feed_id=feed.feed_id,
         write_key=feed.write_key,
@@ -188,6 +194,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     response_model=FramesApplied,
     responses={
         403: {"description": "Wrong write key."},
+        429: {"description": "Too many batches for this feed; `Retry-After` says when."},
         404: {"description": "No such feed, or it has ended: start a new one."},
         413: {"description": "The body is too large."},
     },
@@ -203,6 +210,13 @@ async def push_frames(
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
     if not feed.allows(batch.write_key):
         raise HTTPException(status_code=403, detail="wrong write key for this feed")
+    wait = feeds.take_batch(feed)
+    if wait is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="too many batches for this feed; slow down",
+            headers={"Retry-After": str(max(1, math.ceil(wait)))},
+        )
     try:
         result = feed.source.push(batch.lines)
     except NotFoundError as exc:

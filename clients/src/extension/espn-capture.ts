@@ -10,6 +10,7 @@
  */
 import {
   draftRoomFromUrl,
+  forwardable,
   leagueForServer,
   leagueUrl,
   playersForServer,
@@ -124,7 +125,9 @@ export class EspnCapture {
     } else if (!this.backlogSeen) {
       return; // it is in the backlog that is on its way
     }
-    for (const line of lines) if (typeof line === "string") this.lines.push(line);
+    // Any script on the page can post this message, not only our tap: filter again,
+    // so a line that must not leave the page never does, whoever sent it.
+    for (const line of lines) for (const kept of forwardable(line)) this.lines.push(kept);
     if (this.lines.length > MAX_LINES) {
       const drop = this.lines.length - MAX_LINES;
       this.lines.splice(0, drop);

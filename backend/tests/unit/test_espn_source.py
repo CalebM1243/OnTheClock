@@ -10,6 +10,7 @@ from typing import cast
 import pytest
 
 from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError, WatchTimeoutError
+from ontheclock.adapters.espn.frames import encode_init
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import (
     EspnDraftSource,
@@ -107,6 +108,16 @@ async def test_lines_the_extension_must_not_send_are_dropped_unread() -> None:
     assert result.lines == 0
     assert source.lines_refused == 5
     assert source.tracker.stats.frames == 0
+
+
+async def test_only_one_init_per_batch_is_read() -> None:
+    source = start(make_feeds(Clock()))
+    owners = [int(source.context.owner_of_pick(n)) for n in range(1, 4)]
+    blob = encode_init([(team, 2000 + i) for i, team in enumerate(owners)], league_id=424242)
+    result = source.push([f"INIT {blob}"] * 5)
+    assert result.lines == 1
+    assert result.picks == 3
+    assert source.lines_refused == 4
 
 
 async def test_a_batch_too_long_is_refused() -> None:
@@ -270,6 +281,52 @@ async def test_the_hub_follows_a_feed_and_drops_it_when_its_stream_ends() -> Non
     await hub.close()
 
 
+async def test_a_feed_nobody_follows_ages_out() -> None:
+    clock = Clock()
+    feeds = make_feeds(clock, max_feeds=3, quiet_seconds=10, give_up_seconds=60)
+    sources = [start(feeds, client=c) for c in "abc"]
+    with pytest.raises(TooManyFeedsError):
+        start(feeds, client="d")
+    clock.now += 30
+    sources[0].push(["STATE 1"])  # still talking: kept
+    clock.now += 30
+    assert len(feeds) == 1
+    assert sources[1].closed
+    assert feeds.get(sources[1].context.draft_id) is None
+    start(feeds, client="d")  # its place is free again
+    clock.now += 60
+    assert feeds.get(sources[0].context.draft_id) is None
+
+
+async def test_a_feed_talking_forever_still_ends_at_the_watch_limit() -> None:
+    clock = Clock()
+    feeds = make_feeds(clock, quiet_seconds=10, give_up_seconds=60, max_watch_seconds=100)
+    source = start(feeds)
+    for _ in range(4):
+        clock.now += 30
+        source.push([])
+    assert len(feeds) == 0
+    assert source.closed
+    with pytest.raises(NotFoundError):
+        source.push([])
+
+
+async def test_a_feed_sends_batches_at_a_bounded_rate() -> None:
+    clock = Clock()
+    feeds = make_feeds(clock, batches_per_second=2.0, batch_burst=3)
+    source = start(feeds)
+    feed = feeds.get(source.context.draft_id)
+    assert feed is not None
+    assert [feeds.take_batch(feed) for _ in range(3)] == [None, None, None]
+    wait = feeds.take_batch(feed)
+    assert wait == pytest.approx(0.5)
+    clock.now += 0.5
+    assert feeds.take_batch(feed) is None
+    assert feeds.take_batch(feed) is not None
+    clock.now += 100  # refills to the burst, no further
+    assert [feeds.take_batch(feed) for _ in range(4)][-1] is not None
+
+
 async def test_limits_are_checked() -> None:
     with pytest.raises(ValueError, match="quiet_seconds"):
         FeedLimits(quiet_seconds=100, give_up_seconds=50)
@@ -277,3 +334,7 @@ async def test_limits_are_checked() -> None:
         FeedLimits(max_lines=0)
     with pytest.raises(ValueError, match="max_watch_seconds"):
         FeedLimits(max_watch_seconds=0)
+    with pytest.raises(ValueError, match="batches_per_second"):
+        FeedLimits(batches_per_second=0)
+    with pytest.raises(ValueError, match="inits_per_batch"):
+        FeedLimits(inits_per_batch=0)
