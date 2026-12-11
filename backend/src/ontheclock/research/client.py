@@ -30,7 +30,7 @@ player's value.
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
@@ -65,6 +65,9 @@ cut, not refused: refusing it would pay for the call twice."""
 class Prompt:
     system: str
     text: str
+    reply_schema: Mapping[str, Any] | None = None
+    """The JSON schema the reply must follow, for a client that can hold a model to
+    one. The reply is checked either way (:func:`parse_finding`)."""
 
 
 @dataclass(frozen=True)
@@ -83,7 +86,8 @@ class ModelReply:
     sources: tuple[str, ...] = ()
     """Pages a searching call read, as the provider reports them."""
     complete: bool = True
-    """False when the reply was cut short (the output limit, a refusal)."""
+    """False when the reply was cut short (it ran into its output limit). A judge's
+    cut-off reply is not used; a gatherer's notes are kept as far as they got."""
 
 
 class ModelCallError(Exception):

@@ -315,8 +315,9 @@ The server uses the same projections for its pick advice when it is told to (see
 ## What player research would cost
 
 Research (models reading about each player and writing findings) costs money per call.
-Nothing in this repository calls a model yet. What exists is the plan, the prices and
-the cap, so the cost is known before the first paid call:
+No command here calls a model yet, and the tests never do (they use a fake API). What
+exists is the plan, the prices, the cap, the client and the prompts, so the cost is
+known before the first paid call:
 
 ```bash
 uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
@@ -536,8 +537,9 @@ src/ontheclock/
                      history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   valuation/         what a player is worth: research findings + baseline -> value over replacement
-  research/          the run that writes findings: plan, prices, hard cost cap, cache, runner
-                     (no model is called yet; `research plan` prints what a run would cost)
+  research/          the run that writes findings: plan, prices, hard cost cap, cache, runner,
+                     the Claude client and the prompts (no paid call is made yet;
+                     `research plan` prints what a run would cost)
   recommend/         who to take: what each player adds to one team, now or at its next pick
                      (served by `/advice`; see sessions/advice.py)
   api/               FastAPI routes; security.py: API token and per-client request limit;

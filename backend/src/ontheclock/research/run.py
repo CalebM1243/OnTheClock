@@ -436,10 +436,10 @@ class _Run:
 
     def _pack(self, player_id: str) -> SourcePack | None:
         pack = self.store.pack(self.plan.season, player_id)
-        # The date now, not the date the run began: a long run crosses midnight, and
-        # the packs it has just gathered must still count.
-        now = max(self.today, self.clock().date())
-        return pack if self.settings.pack_is_fresh(pack, now) else None
+        # Against the date the run began, like the plan: a pack the plan counted as
+        # current stays current for the whole run, and one this run gathers after
+        # midnight is dated a day ahead, which ``pack_is_fresh`` allows.
+        return pack if self.settings.pack_is_fresh(pack, self.today) else None
 
     async def gather(self, step: Step) -> None:
         player = step.player

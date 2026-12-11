@@ -39,7 +39,9 @@ def create_app(
     # httpx logs every outgoing URL at INFO: one line per poll, and some URLs hold
     # account ids. The Sleeper client redacts those lines; the server doesn't want the
     # rest either.
-    for noisy in ("httpx", "httpcore"):
+    # httpx2 is the same library under its new name (the model SDK and the test
+    # client use it); it logs the same line per request.
+    for noisy in ("httpx", "httpcore", "httpx2", "httpcore2"):
         logging.getLogger(noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
 
     @asynccontextmanager

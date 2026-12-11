@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 import pytest
@@ -58,12 +58,13 @@ def test_the_server_does_not_log_every_outgoing_url(
     """httpx writes one INFO line per request with the full URL. On the server that is
     a line per poll, and some URLs name an account."""
     fake_sleeper.load_scenario("league_snake_3rr")
-    for name in ("httpx", "httpcore"):
+    noisy = ("httpx", "httpcore", "httpx2", "httpcore2")
+    for name in noisy:
         caplog.set_level(logging.NOTSET, logger=name)  # put back when the test ends
     app = create_app(Settings(environment="test"))
     with caplog.at_level(logging.INFO), TestClient(app) as c:
-        assert logging.getLogger("httpx").level >= logging.WARNING
-        assert logging.getLogger("httpcore").level >= logging.WARNING
+        for name in noisy:
+            assert logging.getLogger(name).level >= logging.WARNING
         assert c.get(CONTEXT).status_code == 200
     assert fake_sleeper.calls
     assert "HTTP Request" not in caplog.text
@@ -200,7 +201,7 @@ def test_token_is_required_when_one_is_set(
 
 def test_non_ascii_token_guess_is_refused_not_an_error(fake_sleeper: FakeSleeperAPI) -> None:
     with make_api(api_token="s3cret-token") as client:
-        response = client.get(CONTEXT, headers={"Authorization": b"Bearer caf\xe9"})
+        response = client.get(CONTEXT, headers={b"Authorization": b"Bearer caf\xe9"})
         assert response.status_code == 401
 
 
@@ -422,9 +423,17 @@ def live_api(polling: PollingConfig = FAST, **settings: object) -> TestClient:
     return TestClient(create_app(Settings(**values), polling=polling))  # type: ignore[arg-type]
 
 
-def wait_for(
-    get: Callable[[], httpx.Response], wanted: Callable[[httpx.Response], bool]
-) -> httpx.Response:
+class _Answer(Protocol):
+    """What the test client answers with. Starlette's client is built on ``httpx2``
+    when that is installed and on ``httpx`` otherwise; the tests take either."""
+
+    @property
+    def status_code(self) -> int: ...
+    @property
+    def text(self) -> str: ...
+
+
+def wait_for[R: _Answer](get: Callable[[], R], wanted: Callable[[R], bool]) -> R:
     """Ask until the answer is the wanted one. Bounded: a feed that never gets there
     fails the test instead of hanging it."""
     for _ in range(400):

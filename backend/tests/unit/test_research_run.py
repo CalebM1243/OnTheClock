@@ -951,3 +951,40 @@ async def test_two_runs_started_in_the_same_second_keep_both_reports(tmp_path: P
     for moment in moments:
         await run(store, [], model_for(config), config, now=moment)
     assert len(saved_reports(tmp_path)) == 2
+
+
+async def test_a_pack_on_its_last_day_lasts_the_run_that_planned_on_it(tmp_path: Path) -> None:
+    # One pack is exactly as old as packs may be when the run starts, just before
+    # midnight. The plan counted on it, so the run judges from it after midnight too.
+    store = ResearchStore(tmp_path)
+    config = settings()
+    model = model_for(config)
+    started = NOW.replace(hour=23, minute=59, second=59)
+    oldest = started - timedelta(days=config.pack_max_age_days)
+    store.save_pack(pack_for(player(1, "KC"), gathered_at=oldest))
+    ticks = 0
+
+    def clock() -> datetime:
+        nonlocal ticks
+        ticks += 1
+        return started + timedelta(seconds=ticks)
+
+    players = [player(1, "KC"), player(2, "KC")]
+    plan = build_plan(players, store, config, started.date())
+    assert [step.key for step in plan.of(StepKind.GATHER)] == ["gather/sleeper:2"]
+    report = await run_research(
+        plan,
+        client=model,
+        prompts=PlainPrompts(),
+        store=store,
+        settings=config,
+        prices=PRICES,
+        cap=PLENTY,
+        today=started.date(),
+        clock=clock,
+    )
+    assert report.count(Outcome.DONE) == len(report.steps)
+    assert [r.prompt.text for r in model.said("team")] == [
+        "team KC scheme_team sleeper:1,sleeper:2"
+    ]
+    assert len(model.said("judge sleeper:1")) == 6

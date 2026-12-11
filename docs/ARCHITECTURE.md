@@ -631,13 +631,14 @@ Choices made where the design did not say (all are settings or one-line changes)
 The research jobs that write findings are the next section. The **baseline
 projection** has a first source, further below.
 
-### Research runs (plan, cost cap, cache and runner Built; no model called yet): `backend/src/ontheclock/research`
+### Research runs (plan, cost cap, cache, runner, model client and prompts Built; no paid call made yet): `backend/src/ontheclock/research`
 
 A research run fills the cache of findings that player value reads. It costs real
 money, so the part that decides what is called, what it may cost and what is kept is
-built and tested first, with **no model behind it**. A run is handed a `ModelClient`;
-the tests hand it a scripted one. The client that talks to a real model, and the
-prompts, are the next piece, and nothing is spent until the owner says so.
+built and tested with **no model behind it**. A run is handed a `ModelClient`; the
+tests hand it a scripted one. The client that talks to a real model and the prompts
+are built too (below) and tested against a fake API. **No paid call has been made,
+there is no command that makes one yet, and nothing is spent until the owner says so.**
 
 * **Three tiers** (the design's): one *gathering* call per player (the cheapest model,
   with web search) writes a source pack; *judges* read the pack and return one finding
@@ -729,9 +730,54 @@ Choices made where the design did not say (all are settings):
 * A stored finding that was unsure and never escalated (the run stopped first) is
   escalated by the next run without paying for the first judge again.
 
-Not built yet: the client for a real model and the prompts; a command that runs
-research; the consensus checks on a researched board; feeding findings to the advice
-service (it passes none today); deeper research between picks during a draft.
+**The model client** (`anthropic_client.py`) sends a run's calls to Claude through
+Anthropic's SDK. What it does for the cap:
+
+* The prompt is counted with the provider's free token counter before it is sent. A
+  prompt over the call's input limit, less 5% because the count is an estimate, is
+  refused without sending.
+* `max_tokens` is the call's output limit. Thinking is billed as output and is inside
+  it. How hard each kind of call thinks (`effort`) is a setting: low for gathering and
+  judges, medium for escalations, so that a judge's expected 1,500 output tokens are
+  not mostly thinking.
+* A searching call gets the web search tool with `max_uses` set to its search limit,
+  called directly. (The tool's default lets the model search from code it writes, and
+  those searches stop counting against `max_uses` once a paused call is resumed.)
+* A long search the API pauses is resumed at most three times, each time with what is
+  left of the call's limits, and not at all if sending the conversation back would
+  pass the input limit.
+* The SDK's own retries are off: a retry the run cannot see could be billed twice.
+  A request turned away for rate (not billed) is the one thing waited out and resent.
+* A timeout, a dropped connection, a server error, or a reply that is not a message
+  with usage in it, may have been billed: the error says its cost is unknown and the
+  run charges the whole reservation. A request the API refuses outright was not
+  billed. A refusal by the model is billed and not asked again.
+* Nothing unpriced is sent: no prompt caching, no fast mode, no fallback to another
+  model. Usage counts cache tokens as input in case a provider default ever adds them.
+* Judges are held to a JSON schema built per criterion (`prompts.finding_schema`), so
+  a model cannot return an effect its criterion may not move. Searching calls cannot
+  have a schema (the API refuses one together with search citations), and do not
+  need one: their reply is notes.
+* Error text in logs and reports is the kind of error and its status, never the
+  API's message, the request or the key.
+
+**The prompts** (`prompts.py`): one to gather notes under fixed headings, one judge
+prompt with a question per criterion and the meaning of each effect it may report, a
+team version over several players' notes, and a second-opinion version that shows the
+first finding without asking for agreement. Notes are fenced in tags they cannot
+close and judges are told to treat them as information only; the real defence is the
+schema, the reply checks and the bounds on every number. **The wording is a first
+draft that no real model has read.** Changing it means bumping `GATHER_VERSION` or
+`JUDGE_VERSION`, or cached work is taken for current.
+
+Not verified, because it needs a paid call: that the API accepts these requests as
+built (the tool and schema shapes follow its documentation of 2026-12-11); real token
+counts per call; how often a low-effort judge is cut off at its output limit; what a
+gathering call's input really comes to.
+
+Not built yet: a command that runs research; the consensus checks on a researched
+board; feeding findings to the advice service (it passes none today); deeper research
+between picks during a draft.
 
 ### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 

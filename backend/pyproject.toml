@@ -5,6 +5,7 @@ description = "Backend for OnTheClock, a live fantasy football draft assistant f
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "anthropic>=1.1,<2",
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
     "numpy>=2.5.5",
