@@ -18,6 +18,7 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
 from functools import cached_property
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
@@ -252,6 +253,19 @@ class DraftContext(DomainModel):
             if tp.original_manager_id not in ids or tp.owner_manager_id not in ids:
                 raise ValueError(f"traded pick references unknown manager: {tp}")
         return self
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        """Copy with changes, re-validated.
+
+        Pydantic's ``model_copy`` copies cached lookups (the trade index) and skips
+        validation, so a copy with new ``traded_picks`` would answer with the old owners.
+        This version builds a fresh, validated context instead.
+        """
+        data = {name: getattr(self, name) for name in type(self).model_fields}
+        data.update(update or {})
+        copy = type(self).model_validate(data)
+        # A fresh copy has no cached lookups yet, so the stock deep copy is safe on it.
+        return super(DraftContext, copy).model_copy(deep=True) if deep else copy
 
     # ------------------------------------------------------------------- lookups
 
