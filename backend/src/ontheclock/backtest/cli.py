@@ -144,6 +144,7 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
         lines.append(
             f"  {name:<15} {one.mean_points:8.1f} pts   place {one.mean_rank:5.2f}"
             f"   first {one.first_share:6.1%}   top 3 {one.top3_share:6.1%}"
+            f"   K+DEF {one.mean_kickers_defenses:4.2f}"
         )
     for c in group.comparisons:
         interval = "" if c.low is None else f" [{c.low:+.1f}, {c.high:+.1f}]"

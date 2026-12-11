@@ -41,6 +41,7 @@ from ontheclock.backtest.replay import (
 )
 from ontheclock.backtest.scoring import points_by_player, ranks, team_points, week_points
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef, ScoringSettings
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
@@ -121,10 +122,15 @@ class SeatResult(ReportModel):
     substitutions: dict[str, int] = Field(default_factory=dict)
     gone: dict[str, int] = Field(default_factory=dict)
     """Strategy -> the real manager's players that left the board unpicked by it."""
+    kickers_defenses: dict[str, int] = Field(default_factory=dict)
+    """Strategy -> kickers and defenses the seat drafted (a sanity check: a team needs
+    as many as it has K and DEF slots)."""
 
 
 class StrategySummary(ReportModel):
     seats: int
+    mean_kickers_defenses: float = 0.0
+    """Kickers and defenses drafted per seat."""
     mean_points: float
     mean_rank: float
     first_share: float
@@ -286,8 +292,10 @@ def _group(
         places = [r.rank[name] for r in rows if name in r.rank]
         if not points:
             continue
+        kd = [r.kickers_defenses[name] for r in rows if name in r.kickers_defenses]
         summaries[name] = StrategySummary(
             seats=len(points),
+            mean_kickers_defenses=round(float(np.mean(kd)), 3) if kd else 0.0,
             mean_points=round(float(np.mean(points)), 2),
             mean_rank=round(float(np.mean(places)), 3),
             first_share=round(sum(1 for p in places if p <= 1) / len(places), 4),
@@ -362,7 +370,7 @@ def _usable(
         if reason is None and data.book.table_for(draft) is None:
             reason = "no ADP from earlier weeks"
         if reason is None and predicts and data.split is not None:
-            if data.split.role(draft) != "test":
+            if data.split.role(draft) == "train":
                 reason = "the pick model was trained on it"
             else:
                 try:
@@ -418,14 +426,18 @@ def replay_draft(
         place: dict[str, float] = {}
         subs: dict[str, int] = {}
         gone: dict[str, int] = {}
+        kd: dict[str, int] = {}
         for name in strategies:
             drafter, advice = _drafter(name, draft, seat, data, config, ranking, table)
             if drafter is None:
+                roster = real[seat]
                 mine, subs[name], gone[name] = real_scores[seat], 0, 0
             else:
                 result = replay(draft, seat, drafter, players=players, ranking=ranking)
-                mine = score(result.rosters[seat])
+                roster = result.rosters[seat]
+                mine = score(roster)
                 subs[name], gone[name] = result.substitutions, len(result.gone)
+            kd[name] = sum(1 for pid in roster if positions.get(pid) in (Position.K, Position.DEF))
             if advice is not None:
                 fell_back += advice.fell_back
             points[name] = round(mine, 2)
@@ -441,6 +453,7 @@ def replay_draft(
                 rank=place,
                 substitutions=subs,
                 gone=gone,
+                kickers_defenses=kd,
             )
         )
     return rows, fell_back

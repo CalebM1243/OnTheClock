@@ -366,6 +366,8 @@ def test_a_run_compares_every_strategy_seat_by_seat() -> None:
         assert set(row.points) == set(report.strategies)
         assert row.substitutions[ACTUAL] == 0
         assert all(1 <= place <= h.TEAMS for place in row.rank.values())
+        # Each real team of the made-up board drafted one kicker and one defense.
+        assert row.kickers_defenses[ACTUAL] == 2
     assert report.overall is not None
     names = {(c.first, c.second) for c in report.overall.comparisons}
     assert (ADVICE, ADP) in names
@@ -375,6 +377,7 @@ def test_a_run_compares_every_strategy_seat_by_seat() -> None:
         assert c.high is not None
         assert c.low <= c.high
     assert set(report.by_bucket) == {"ppr"}
+    assert report.overall.strategies[ACTUAL].mean_kickers_defenses == 2.0
     # The same input gives the same report.
     again = run_backtest(drafts, season(model=True), config)
     assert again.seats == report.seats
@@ -754,6 +757,11 @@ def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
         "the pick model was trained on it": 1,
         "no ADP from earlier weeks": 32,
     }
+    # A season after the model's test season: never seen in training, so replayed.
+    data.split = Split(test_season="2024", by_hash=False, test_share=0.2)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig())
+    assert "the pick model was trained on it" not in report.left_out
+    assert report.drafts_used == 1
     data.split = None
     with pytest.raises(ValueError, match="split"):
         run_backtest([h.draft()], data, BacktestConfig())
