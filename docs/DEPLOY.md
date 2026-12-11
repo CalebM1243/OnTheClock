@@ -62,8 +62,10 @@ On <https://railway.com/dashboard>:
 2. In the project, **Create**, then **Empty Service**. Open the service, **Settings**,
    and rename it `ontheclock` (any name works: the script deploys to the service this
    folder is linked to).
-3. Leave the service's **Source** unconnected. You deploy from your PC with the script
-   (step 7), because the prediction models are on your PC and never go to GitHub.
+3. Leave the service's **Source** unconnected (if you connected the GitHub repo,
+   disconnect it in **Settings**, **Source**). You deploy from your PC with the script
+   (step 7), because the prediction models are on your PC and never go to GitHub: a
+   build from GitHub would replace the running server with one that has no models.
 
 Then link your repository folder to it:
 
@@ -107,7 +109,8 @@ draft alone.
 
 Service **Settings**, **Networking**, **Generate Domain**. You get something like
 `https://ontheclock-production-1234.up.railway.app`. If it asks for a port, enter
-`8000`.
+`8080`: Railway tells the server to listen on its own `PORT`, which is 8080 (the image's
+8000 is only the default for running it elsewhere).
 
 ## Deploying (first time and every update)
 
@@ -172,6 +175,15 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 
 ## If something goes wrong
 
+* **502 from the domain while the deploy is healthy**: the domain's target port is
+  not the one the server listens on. Service **Settings**, **Networking**: set it to
+  8080 (Railway's `PORT`).
+* **Container exits with "docker-entrypoint.sh: No such file"**: the script got
+  Windows line endings. The deploy script archives with `core.autocrlf=false` and
+  `.gitattributes` keeps `*.sh` as LF; make sure you deploy a commit that has both.
+* **"No linked project" though you ran `railway link`**: the link is stored per
+  folder path, letter case included. Run the script from the same spelling of the
+  folder you linked from (`C:\Users\Caleb'\Source\Repos\OnTheClock`).
 * **"Service not found"**: the folder's link doesn't match a service. `railway status`
   shows the link; run `railway link` again and pick the project, environment and
   service. (`-Service <name>` deploys to another service of the linked project.)

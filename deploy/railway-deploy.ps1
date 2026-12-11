@@ -55,7 +55,9 @@ try {
     New-Item -ItemType Directory -Path $staging | Out-Null
     try {
         $archive = Join-Path $staging "code.tar"
-        git archive --format=tar -o $archive HEAD
+        # autocrlf off: with Windows' default (true) the archive would carry CRLF line
+        # endings, and the container's entrypoint script would not run.
+        git -c core.autocrlf=false archive --format=tar -o $archive HEAD
         tar -xf $archive -C $staging
         Remove-Item $archive
 
