@@ -1,0 +1,258 @@
+"""A live Sleeper draft as a stream of domain events.
+
+Sleeper has no public push feed for drafts, so this polls:
+
+* ``GET /draft/<id>/picks`` every ``picks_seconds`` (3 s) while the draft is running,
+  diffing by ``pick_no`` to find new picks and commissioner undos;
+* ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
+  every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
+  changes, the draft order being set, and pick trades.
+
+That is roughly 22 calls a minute per live draft, far below Sleeper's 1,000/min/IP limit.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.mapping import build_context, map_pick
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperLeague,
+    SleeperPick,
+    SleeperRoster,
+    SleeperUser,
+)
+from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.events import (
+    ContextLoaded,
+    DraftEvent,
+    PickMade,
+    PicksInvalidated,
+    SourceDegraded,
+    SourceRecovered,
+    StatusChanged,
+)
+from ontheclock.domain.models import DraftContext, DraftPick
+
+log = logging.getLogger(__name__)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class PollingConfig:
+    picks_seconds: float = 3.0
+    draft_seconds: float = 30.0
+    idle_seconds: float = 15.0
+    degrade_after_failures: int = 2
+    """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
+    max_backoff_seconds: float = 60.0
+
+
+@dataclass(slots=True)
+class _LeagueData:
+    league: SleeperLeague | None
+    users: list[SleeperUser]
+    rosters: list[SleeperRoster]
+
+
+class SleeperDraftSource:
+    """Implements :class:`ontheclock.adapters.base.DraftSource` for Sleeper."""
+
+    def __init__(
+        self,
+        client: SleeperClient,
+        draft_id: str,
+        *,
+        config: PollingConfig | None = None,
+        clock: Callable[[], datetime] = _utcnow,
+        monotonic: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._client = client
+        self._draft_id = draft_id
+        self._config = config or PollingConfig()
+        self._clock = clock
+        self._monotonic = monotonic
+        self._sleep = sleep
+        self._league_data: _LeagueData | None = None
+        # Live-stream state.
+        self._context: DraftContext | None = None
+        self._seen: dict[int, str] = {}  # pick_no -> player_id
+        self._next_draft_check = 0.0
+        self._pending: list[DraftEvent] = []
+
+    @property
+    def draft_id(self) -> str:
+        return self._draft_id
+
+    @classmethod
+    async def for_league(
+        cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
+    ) -> SleeperDraftSource:
+        """The source for a league's current draft (Sleeper lists the newest first)."""
+        drafts = await client.get_league_drafts(league_id)
+        if not drafts:
+            raise NotFoundError(f"league {league_id} has no drafts")
+        return cls(client, drafts[0].draft_id, config=config)
+
+    # ------------------------------------------------------------ one-shot reads
+
+    async def load_context(self) -> DraftContext:
+        draft = await self._client.get_draft(self._draft_id)
+        return await self._context_for(draft)
+
+    async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
+        observed_at = self._clock()
+        picks = await self._client.get_draft_picks(self._draft_id)
+        return [map_pick(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
+
+    async def _context_for(self, draft: SleeperDraft) -> DraftContext:
+        if draft.league_id is None:
+            return build_context(draft)
+        league_data = await self._load_league_data(draft.league_id)
+        traded = await self._client.get_traded_picks(draft.draft_id)
+        return build_context(
+            draft,
+            league=league_data.league,
+            users=league_data.users,
+            rosters=league_data.rosters,
+            traded_picks=traded,
+        )
+
+    async def _load_league_data(self, league_id: str) -> _LeagueData:
+        # League, users and rosters don't change during a draft; load them once.
+        if self._league_data is None:
+            league, users, rosters = await asyncio.gather(
+                self._client.get_league(league_id),
+                self._client.get_league_users(league_id),
+                self._client.get_league_rosters(league_id),
+            )
+            self._league_data = _LeagueData(league=league, users=users, rosters=rosters)
+        return self._league_data
+
+    # ------------------------------------------------------------- live stream
+
+    async def events(self) -> AsyncIterator[DraftEvent]:
+        """Stream draft events until the draft completes.
+
+        The first event is always :class:`ContextLoaded`, followed by a :class:`PickMade`
+        for every pick already made (so a client that joins mid-draft catches up).
+        Failing to load the draft at all raises; failures after that are retried
+        with backoff and reported as :class:`SourceDegraded` / :class:`SourceRecovered`.
+        """
+        context = await self.load_context()
+        self._context = context
+        self._seen.clear()
+        self._next_draft_check = self._monotonic() + self._config.draft_seconds
+        yield ContextLoaded(context=context)
+
+        failures = 0
+        while True:
+            try:
+                done = await self._tick()
+            except PlatformUnavailableError as exc:
+                for event in self._drain():
+                    yield event
+                failures += 1
+                log.warning("Sleeper poll failed (%d in a row): %s", failures, exc)
+                if failures == self._config.degrade_after_failures:
+                    yield SourceDegraded(consecutive_failures=failures, message=str(exc))
+                await self._sleep(self._backoff(failures))
+                continue
+
+            if failures >= self._config.degrade_after_failures:
+                yield SourceRecovered()
+            failures = 0
+            for event in self._drain():
+                yield event
+            if done:
+                return
+            await self._sleep(self._interval())
+
+    @property
+    def _live_context(self) -> DraftContext:
+        if self._context is None:
+            raise RuntimeError("events() has not loaded the draft yet")
+        return self._context
+
+    def _drain(self) -> list[DraftEvent]:
+        events, self._pending = self._pending, []
+        return events
+
+    def _interval(self) -> float:
+        if self._live_context.status is DraftStatus.DRAFTING:
+            return self._config.picks_seconds
+        return self._config.idle_seconds
+
+    def _backoff(self, failures: int) -> float:
+        base = self._interval()
+        return float(min(base * 2 ** (failures - 1), self._config.max_backoff_seconds))
+
+    async def _tick(self) -> bool:
+        """One polling step. Appends events to ``self._pending``; True when finished."""
+        status = self._live_context.status
+
+        refresh_due = self._monotonic() >= self._next_draft_check
+        if status is not DraftStatus.DRAFTING or refresh_due:
+            await self._refresh_context()
+            status = self._live_context.status
+
+        if status in (DraftStatus.DRAFTING, DraftStatus.COMPLETE):
+            await self._poll_picks()
+        return status is DraftStatus.COMPLETE
+
+    async def _refresh_context(self) -> None:
+        old = self._live_context
+        draft = await self._client.get_draft(self._draft_id)
+        new = await self._context_for(draft)
+        self._next_draft_check = self._monotonic() + self._config.draft_seconds
+        self._context = new
+        if new.model_copy(update={"status": old.status}) != old:
+            self._pending.append(ContextLoaded(context=new))
+        if new.status is not old.status:
+            log.info("draft %s: %s -> %s", self._draft_id, old.status, new.status)
+            self._pending.append(StatusChanged(previous=old.status, current=new.status))
+
+    async def _poll_picks(self) -> None:
+        raw = await self._client.get_draft_picks(self._draft_id)
+        current = {p.pick_no: p for p in raw}
+
+        changed = [
+            pick_no
+            for pick_no, player_id in self._seen.items()
+            if pick_no not in current or current[pick_no].player_id != player_id
+        ]
+        if changed:
+            from_pick_no = min(changed)
+            log.info("draft %s: picks from %d were undone or changed", self._draft_id, from_pick_no)
+            self._seen = {k: v for k, v in self._seen.items() if k < from_pick_no}
+            self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
+
+        observed_at = self._clock()
+        for pick_no in sorted(current.keys() - self._seen.keys()):
+            sleeper_pick = current[pick_no]
+            pick = map_pick(sleeper_pick, self._live_context, observed_at)
+            self._seen[pick_no] = sleeper_pick.player_id
+            self._pending.append(PickMade(pick=pick))
+
+        if (
+            self._live_context.status is DraftStatus.DRAFTING
+            and len(self._seen) >= self._live_context.settings.total_picks
+        ):
+            # Board is full: check for "complete" on the next tick, not in up to 30 s.
+            self._next_draft_check = self._monotonic()
+
+
+def _pick_no(pick: SleeperPick) -> int:
+    return pick.pick_no

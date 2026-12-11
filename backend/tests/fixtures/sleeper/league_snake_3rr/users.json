@@ -1,0 +1,115 @@
+[
+  {
+    "avatar": null,
+    "display_name": "Gridirongus",
+    "is_owner": true,
+    "league_id": "1180000000000000001",
+    "metadata": {},
+    "user_id": "800000000000000001",
+    "username": "gridirongus"
+  },
+  {
+    "avatar": null,
+    "display_name": "WaiverwireWendy",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Waiverwire"
+    },
+    "user_id": "800000000000000002",
+    "username": "waiverwire_wendy"
+  },
+  {
+    "avatar": null,
+    "display_name": "Tacotuesday",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Tacotuesday"
+    },
+    "user_id": "800000000000000003",
+    "username": "tacotuesday"
+  },
+  {
+    "avatar": null,
+    "display_name": "FourthandLong",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {},
+    "user_id": "800000000000000004",
+    "username": "fourthand_long"
+  },
+  {
+    "avatar": null,
+    "display_name": "PprPrince",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Ppr"
+    },
+    "user_id": "800000000000000005",
+    "username": "ppr_prince"
+  },
+  {
+    "avatar": null,
+    "display_name": "HandcuffHank",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Handcuff"
+    },
+    "user_id": "800000000000000006",
+    "username": "handcuff_hank"
+  },
+  {
+    "avatar": null,
+    "display_name": "ZeroRbZoe",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {},
+    "user_id": "800000000000000007",
+    "username": "zero_rb_zoe"
+  },
+  {
+    "avatar": null,
+    "display_name": "SleeperCell",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Sleeper"
+    },
+    "user_id": "800000000000000008",
+    "username": "sleeper_cell"
+  },
+  {
+    "avatar": null,
+    "display_name": "KneelDown",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Kneel"
+    },
+    "user_id": "800000000000000009",
+    "username": "kneel_down"
+  },
+  {
+    "avatar": null,
+    "display_name": "ByeWeekBlues",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {},
+    "user_id": "800000000000000010",
+    "username": "bye_week_blues"
+  },
+  {
+    "avatar": null,
+    "display_name": "FantasyPhil",
+    "is_owner": false,
+    "league_id": "1180000000000000001",
+    "metadata": {
+      "team_name": "Team Fantasy"
+    },
+    "user_id": "800000000000000011",
+    "username": "fantasy_phil"
+  }
+]

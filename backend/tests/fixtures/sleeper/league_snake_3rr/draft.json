@@ -1,0 +1,65 @@
+{
+  "created": 1780000000000,
+  "creators": [
+    "800000000000000001"
+  ],
+  "draft_id": "1180000000000000101",
+  "draft_order": {
+    "800000000000000001": 8,
+    "800000000000000002": 12,
+    "800000000000000003": 4,
+    "800000000000000004": 11,
+    "800000000000000005": 9,
+    "800000000000000006": 5,
+    "800000000000000007": 10,
+    "800000000000000008": 2,
+    "800000000000000009": 1,
+    "800000000000000010": 7,
+    "800000000000000011": 3
+  },
+  "last_picked": 1819494900000,
+  "league_id": "1180000000000000001",
+  "metadata": {
+    "description": "",
+    "name": "Synthetic Keeper League",
+    "scoring_type": "ppr"
+  },
+  "season": "2027",
+  "season_type": "regular",
+  "settings": {
+    "alpha_sort": 0,
+    "cpu_autopick": 1,
+    "pick_timer": 90,
+    "player_type": 0,
+    "reversal_round": 3,
+    "rounds": 16,
+    "slots_bn": 6,
+    "slots_def": 1,
+    "slots_flex": 1,
+    "slots_k": 1,
+    "slots_qb": 1,
+    "slots_rb": 2,
+    "slots_super_flex": 1,
+    "slots_te": 1,
+    "slots_wr": 2,
+    "teams": 12
+  },
+  "slot_to_roster_id": {
+    "1": 9,
+    "10": 7,
+    "11": 4,
+    "12": 2,
+    "2": 8,
+    "3": 11,
+    "4": 3,
+    "5": 6,
+    "6": 12,
+    "7": 10,
+    "8": 1,
+    "9": 5
+  },
+  "sport": "nfl",
+  "start_time": 1819494000000,
+  "status": "drafting",
+  "type": "snake"
+}

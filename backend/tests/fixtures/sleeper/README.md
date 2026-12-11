@@ -1,0 +1,28 @@
+# Sleeper fixtures
+
+Raw Sleeper API responses, one folder per scenario. Tests serve these through a mocked
+HTTP layer, so the whole adapter (HTTP client, parsing, mapping, polling) runs for real.
+
+| Scenario | What it covers |
+|---|---|
+| `league_snake_3rr` | 12-team PPR superflex **keeper** league, snake with **third-round reversal**, 30 picks in. Traded picks (incl. one from a future season and one traded back), a keeper pick, an orphan team with no owner, picks with an empty `picked_by`. |
+| `mock_linear` | 8-team **linear mock draft** with no league (no users/rosters, `slot_to_roster_id: null`, `roster_id: null` on picks), complete. A DEF pick and a free agent. |
+| `league_auction` | 10-team **auction** league, 12 players won, `metadata.amount` as strings. |
+
+## These are synthetic (for now)
+
+This project's cloud build environment cannot reach `api.sleeper.app`, so these files
+were written by hand from Sleeper's public docs and well-known response shapes. Player
+ids are made up; names and teams are only for readability. Fields the docs don't cover
+(auction `budget` and `amount`, exact `reversal_round` semantics) are our best guess.
+
+To replace them with real recordings, run a Sleeper mock draft (or use a real league
+draft) and record it from a machine that can reach Sleeper:
+
+```bash
+cd backend
+uv run ontheclock sleeper record <draft_id> tests/fixtures/sleeper/<scenario_name>
+```
+
+Then point a test at the new folder. Recorded data contains Sleeper usernames; only
+commit drafts you are comfortable publishing.

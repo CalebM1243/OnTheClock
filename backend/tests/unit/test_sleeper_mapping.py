@@ -1,0 +1,317 @@
+"""Mapping raw Sleeper fixtures into the shared domain model (no HTTP involved)."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from pydantic import TypeAdapter
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.mapping import build_context, map_picks
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperLeague,
+    SleeperPick,
+    SleeperRoster,
+    SleeperTradedPick,
+    SleeperUser,
+)
+from ontheclock.domain import (
+    DraftContext,
+    DraftStatus,
+    DraftType,
+    LeagueKind,
+    Position,
+    RosterSlot,
+)
+from tests.conftest import FIXED_NOW, load_sleeper
+
+PICKS = TypeAdapter(list[SleeperPick])
+
+
+def context_for(scenario: str, **draft_overrides: Any) -> DraftContext:
+    draft_json = load_sleeper(scenario, "draft") | draft_overrides
+    draft = SleeperDraft.model_validate(draft_json)
+    if draft.league_id is None:
+        return build_context(draft)
+    return build_context(
+        draft,
+        league=SleeperLeague.model_validate(load_sleeper(scenario, "league")),
+        users=TypeAdapter(list[SleeperUser]).validate_python(load_sleeper(scenario, "users")),
+        rosters=TypeAdapter(list[SleeperRoster]).validate_python(load_sleeper(scenario, "rosters")),
+        traded_picks=TypeAdapter(list[SleeperTradedPick]).validate_python(
+            load_sleeper(scenario, "traded_picks")
+        ),
+    )
+
+
+def picks_for(scenario: str, context: DraftContext) -> Any:
+    return map_picks(PICKS.validate_python(load_sleeper(scenario, "picks")), context, FIXED_NOW)
+
+
+# ------------------------------------------------------------ snake keeper league
+
+
+class TestSnakeKeeperLeague:
+    scenario = "league_snake_3rr"
+
+    @pytest.fixture
+    def ctx(self) -> DraftContext:
+        return context_for(self.scenario)
+
+    def test_settings(self, ctx: DraftContext) -> None:
+        assert ctx.league_kind is LeagueKind.KEEPER
+        assert ctx.status is DraftStatus.DRAFTING
+        assert ctx.league_name == "Synthetic Keeper League"
+        s = ctx.settings
+        assert (s.draft_type, s.teams, s.rounds) == (DraftType.SNAKE, 12, 16)
+        assert s.reversal_round == 3
+        assert s.pick_timer_seconds == 90
+        assert s.auction_budget is None
+        assert ctx.start_time == datetime(2027, 8, 28, 23, 0, tzinfo=UTC)  # from epoch millis
+
+    def test_roster_and_scoring(self, ctx: DraftContext) -> None:
+        assert ctx.roster.count(RosterSlot.RB) == 2
+        assert ctx.roster.count(RosterSlot.BENCH) == 6
+        assert ctx.roster.is_superflex
+        assert ctx.roster.reserve_slots == 1
+        assert ctx.scoring.points_per_reception == 1.0
+        assert ctx.scoring.te_reception_bonus == 0.5
+        assert ctx.scoring.raw["rush_yd"] == 0.1
+
+    def test_managers(self, ctx: DraftContext) -> None:
+        assert len(ctx.managers) == 12
+        first = ctx.manager("1")
+        assert first.user_id == "800000000000000001"
+        assert first.display_name == "Gridirongus"
+        assert first.team_name is None  # no team name set -> falls back to display name
+        assert first.name == "Gridirongus"
+        assert ctx.manager("2").team_name == "Team Waiverwire"
+        orphan = ctx.manager("12")
+        assert orphan.user_id is None
+        assert orphan.name == "Team 12"
+
+    def test_slot_map_comes_from_slot_to_roster_id(self, ctx: DraftContext) -> None:
+        draft = load_sleeper(self.scenario, "draft")
+        expected = {int(slot): str(roster) for slot, roster in draft["slot_to_roster_id"].items()}
+        assert ctx.slot_to_manager_id == expected
+        for manager in ctx.managers:
+            assert manager.draft_slot is not None
+            assert ctx.slot_to_manager_id[manager.draft_slot] == manager.platform_id
+
+    def test_traded_picks(self, ctx: DraftContext) -> None:
+        # The 2028 pick and the pick traded back to its original owner are dropped.
+        assert [(t.round, t.original_manager_id, t.owner_manager_id) for t in ctx.traded_picks] == [
+            (2, "5", "9"),
+            (3, "1", "2"),
+        ]
+
+    def test_keepers(self, ctx: DraftContext) -> None:
+        assert [(k.manager_id, k.player_platform_id) for k in ctx.keepers] == [("4", "4984")]
+
+    def test_picks(self, ctx: DraftContext) -> None:
+        picks = picks_for(self.scenario, ctx)
+        assert [p.pick_no for p in picks] == list(range(1, 31))
+        first = picks[0]
+        assert first.player.name == "Ja'Marr Chase"
+        assert first.player.position is Position.WR
+        assert first.player.player_key == "sleeper:5000"
+        assert first.observed_at == FIXED_NOW
+
+    def test_pick_owner_matches_context_after_trades(self, ctx: DraftContext) -> None:
+        for pick in picks_for(self.scenario, ctx):
+            assert pick.manager.platform_id == ctx.owner_of_pick(pick.pick_no)
+            assert ctx.position_of(pick.pick_no).round_pick == pick.round_pick
+
+    def test_traded_pick_goes_to_new_owner(self, ctx: DraftContext) -> None:
+        pick16 = picks_for(self.scenario, ctx)[15]
+        assert (pick16.round, pick16.draft_slot) == (2, 9)
+        assert pick16.manager.platform_id == "9"  # roster 5 traded its 2nd to roster 9
+
+    def test_keeper_pick(self, ctx: DraftContext) -> None:
+        keepers = [p for p in picks_for(self.scenario, ctx) if p.is_keeper]
+        assert len(keepers) == 1
+        assert keepers[0].player.name == "Josh Allen"
+        assert keepers[0].manager.platform_id == "4"
+
+    def test_empty_picked_by_still_maps_owner(self, ctx: DraftContext) -> None:
+        pick7 = picks_for(self.scenario, ctx)[6]
+        assert pick7.picked_by_user_id is None
+        assert pick7.manager.platform_id == "10"
+
+    def test_consistent_board_logs_nothing(
+        self, ctx: DraftContext, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING):
+            picks_for(self.scenario, ctx)
+        assert caplog.records == []
+
+    def test_board_mismatch_is_logged(
+        self, ctx: DraftContext, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        raw = load_sleeper(self.scenario, "picks")
+        raw[24]["draft_slot"] = 1  # pick 25 really sits in slot 12 under 3RR
+        with caplog.at_level(logging.WARNING):
+            picks = map_picks(PICKS.validate_python(raw), ctx, FIXED_NOW)
+        assert picks[24].draft_slot == 1  # Sleeper's board position wins
+        assert "pick 25" in caplog.text
+
+    def test_pre_draft_without_order(self) -> None:
+        ctx = context_for(
+            self.scenario, status="pre_draft", draft_order=None, slot_to_roster_id=None
+        )
+        assert ctx.status is DraftStatus.PRE_DRAFT
+        assert not ctx.has_pick_order
+        assert all(m.draft_slot is None for m in ctx.managers)
+
+
+# --------------------------------------------------------------------- mock draft
+
+
+class TestMockLinear:
+    scenario = "mock_linear"
+
+    @pytest.fixture
+    def ctx(self) -> DraftContext:
+        return context_for(self.scenario)
+
+    def test_context(self, ctx: DraftContext) -> None:
+        assert ctx.league_id is None
+        assert ctx.league_kind is LeagueKind.MOCK
+        assert ctx.league_name == "Mock Draft"
+        assert ctx.status is DraftStatus.COMPLETE
+        assert ctx.settings.draft_type is DraftType.LINEAR
+        assert ctx.scoring.points_per_reception == 0.5
+        assert ctx.roster.count(RosterSlot.BENCH) == 5
+        assert ctx.roster.count(RosterSlot.FLEX) == 1
+        assert not ctx.roster.is_superflex
+
+    def test_managers_are_slots(self, ctx: DraftContext) -> None:
+        assert [m.platform_id for m in ctx.managers] == [str(i) for i in range(1, 9)]
+        assert ctx.manager("3").user_id == "800000000000009999"
+        assert ctx.manager("1").user_id is None
+        assert ctx.picks_owned_by("3") == [3, 11, 19]
+
+    def test_picks(self, ctx: DraftContext) -> None:
+        picks = picks_for(self.scenario, ctx)
+        assert len(picks) == 24
+        assert all(p.manager.platform_id == str(p.draft_slot) for p in picks)
+        assert picks[2].picked_by_user_id == "800000000000009999"
+        defense = picks[21]
+        assert defense.player.position is Position.DEF
+        assert defense.player.name == "Philadelphia Eagles"
+        assert defense.player.platform_id == "PHI"
+        assert picks[4].player.nfl_team is None  # free agent
+
+    def test_unknown_scoring_type_defaults_to_ppr(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.WARNING):
+            ctx = context_for(self.scenario, metadata={"scoring_type": "bespoke"})
+        assert ctx.scoring.points_per_reception == 1.0
+        assert "bespoke" in caplog.text
+
+
+# ------------------------------------------------------------------------ auction
+
+
+class TestAuction:
+    scenario = "league_auction"
+
+    @pytest.fixture
+    def ctx(self) -> DraftContext:
+        return context_for(self.scenario)
+
+    def test_context(self, ctx: DraftContext) -> None:
+        assert ctx.league_kind is LeagueKind.REDRAFT
+        assert ctx.settings.draft_type is DraftType.AUCTION
+        assert ctx.settings.auction_budget == 200
+        assert ctx.settings.nomination_timer_seconds == 30
+        assert ctx.slot_to_manager_id == {}
+        assert not ctx.has_pick_order
+        assert ctx.scoring.passing_td_points == 6.0
+
+    def test_prices(self, ctx: DraftContext) -> None:
+        picks = picks_for(self.scenario, ctx)
+        assert [p.auction_amount for p in picks[:3]] == [62, 58, 55]
+        assert picks[0].manager.platform_id == "3"
+        assert picks[0].manager.team_name == "Auction Team 3"
+        assert sum(p.auction_amount or 0 for p in picks if p.manager.platform_id == "3") == 71
+
+    def test_missing_budget_defaults(self, caplog: pytest.LogCaptureFixture) -> None:
+        draft = load_sleeper(self.scenario, "draft")
+        settings = {k: v for k, v in draft["settings"].items() if k != "budget"}
+        with caplog.at_level(logging.WARNING):
+            ctx = context_for(self.scenario, settings=settings)
+        assert ctx.settings.auction_budget == 200
+        assert "no budget" in caplog.text
+
+
+# ------------------------------------------------------------------------- errors
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"type": "slow_auction"}, "draft type"),
+        ({"status": "exploded"}, "draft status"),
+        ({"sport": "nba"}, "not NFL"),
+    ],
+)
+def test_unexpected_values_raise(overrides: dict[str, str], message: str) -> None:
+    with pytest.raises(UnexpectedPayloadError, match=message):
+        context_for("mock_linear", **overrides)
+
+
+def test_dynasty_is_mapped() -> None:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["settings"]["type"] = 2
+    ctx = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(league),
+    )
+    assert ctx.league_kind is LeagueKind.DYNASTY
+
+
+@pytest.mark.parametrize(
+    ("league_type", "kind"), [(None, LeagueKind.REDRAFT), (7, LeagueKind.REDRAFT)]
+)
+def test_missing_or_unknown_league_type_is_redraft(
+    league_type: int | None, kind: LeagueKind
+) -> None:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["settings"]["type"] = league_type
+    ctx = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(league),
+    )
+    assert ctx.league_kind is kind
+
+
+def test_pick_without_roster_id_uses_draft_order() -> None:
+    ctx = context_for("league_snake_3rr")
+    raw = load_sleeper("league_snake_3rr", "picks")
+    for pick in raw:
+        pick["roster_id"] = None
+    picks = map_picks(PICKS.validate_python(raw), ctx, FIXED_NOW)
+    assert [p.manager.platform_id for p in picks] == [ctx.owner_of_pick(p.pick_no) for p in picks]
+
+
+def test_pick_owner_unknowable_raises() -> None:
+    ctx = context_for("league_snake_3rr", slot_to_roster_id=None)
+    raw = load_sleeper("league_snake_3rr", "picks")[:1]
+    raw[0]["roster_id"] = None
+    with pytest.raises(UnexpectedPayloadError, match="which team"):
+        map_picks(PICKS.validate_python(raw), ctx, FIXED_NOW)
+
+
+def test_ids_and_numbers_are_coerced() -> None:
+    pick = load_sleeper("league_auction", "picks")[0] | {
+        "draft_id": 1180000000000000303,
+        "roster_id": "3",
+    }
+    parsed = SleeperPick.model_validate(pick)
+    assert parsed.draft_id == "1180000000000000303"
+    assert parsed.roster_id == 3
+    assert parsed.metadata.amount == 62

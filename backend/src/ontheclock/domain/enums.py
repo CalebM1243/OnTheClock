@@ -1,0 +1,102 @@
+"""Enumerations shared by every platform adapter."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class Platform(StrEnum):
+    SLEEPER = "sleeper"
+    ESPN = "espn"
+
+
+class DraftType(StrEnum):
+    SNAKE = "snake"
+    """Slot order flips every round (optionally with a reversal round, e.g. 3RR)."""
+    LINEAR = "linear"
+    """Same slot order every round."""
+    AUCTION = "auction"
+    """No pick order: managers nominate and bid with a budget."""
+
+
+class DraftStatus(StrEnum):
+    PRE_DRAFT = "pre_draft"
+    DRAFTING = "drafting"
+    PAUSED = "paused"
+    COMPLETE = "complete"
+
+
+class LeagueKind(StrEnum):
+    REDRAFT = "redraft"
+    KEEPER = "keeper"
+    DYNASTY = "dynasty"
+    """Read and mapped, but not a supported product target in v1."""
+    MOCK = "mock"
+    """A draft with no league behind it (e.g. a Sleeper mock draft)."""
+
+
+class Position(StrEnum):
+    """A player's fantasy position. IDP positions are grouped the way Sleeper groups them."""
+
+    QB = "QB"
+    RB = "RB"
+    WR = "WR"
+    TE = "TE"
+    K = "K"
+    DEF = "DEF"
+    DL = "DL"
+    LB = "LB"
+    DB = "DB"
+
+
+_O = Position  # brevity for the table below
+
+
+class RosterSlot(StrEnum):
+    """A starting-lineup or bench slot, and which positions may fill it."""
+
+    QB = "QB"
+    RB = "RB"
+    WR = "WR"
+    TE = "TE"
+    K = "K"
+    DEF = "DEF"
+    FLEX = "FLEX"
+    """RB / WR / TE."""
+    WRRB_FLEX = "WRRB_FLEX"
+    REC_FLEX = "REC_FLEX"
+    """WR / TE."""
+    SUPER_FLEX = "SUPER_FLEX"
+    """QB / RB / WR / TE."""
+    DL = "DL"
+    LB = "LB"
+    DB = "DB"
+    IDP_FLEX = "IDP_FLEX"
+    BENCH = "BN"
+
+    @property
+    def eligible(self) -> frozenset[Position]:
+        return _ELIGIBLE[self]
+
+    @property
+    def is_starter(self) -> bool:
+        return self is not RosterSlot.BENCH
+
+
+_ELIGIBLE: dict[RosterSlot, frozenset[Position]] = {
+    RosterSlot.QB: frozenset({_O.QB}),
+    RosterSlot.RB: frozenset({_O.RB}),
+    RosterSlot.WR: frozenset({_O.WR}),
+    RosterSlot.TE: frozenset({_O.TE}),
+    RosterSlot.K: frozenset({_O.K}),
+    RosterSlot.DEF: frozenset({_O.DEF}),
+    RosterSlot.FLEX: frozenset({_O.RB, _O.WR, _O.TE}),
+    RosterSlot.WRRB_FLEX: frozenset({_O.RB, _O.WR}),
+    RosterSlot.REC_FLEX: frozenset({_O.WR, _O.TE}),
+    RosterSlot.SUPER_FLEX: frozenset({_O.QB, _O.RB, _O.WR, _O.TE}),
+    RosterSlot.DL: frozenset({_O.DL}),
+    RosterSlot.LB: frozenset({_O.LB}),
+    RosterSlot.DB: frozenset({_O.DB}),
+    RosterSlot.IDP_FLEX: frozenset({_O.DL, _O.LB, _O.DB}),
+    RosterSlot.BENCH: frozenset(Position),
+}

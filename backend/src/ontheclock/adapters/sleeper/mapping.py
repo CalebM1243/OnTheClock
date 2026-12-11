@@ -1,0 +1,370 @@
+"""Pure functions that turn raw Sleeper payloads into the shared domain model.
+
+No I/O happens here, so every rule is unit-testable against recorded fixtures.
+
+Manager identity: in a league draft a manager is keyed by Sleeper ``roster_id`` (stable
+for the season, survives ownership changes, and present on picks even when
+``picked_by`` is empty). A mock draft has no rosters, so managers are keyed by draft slot.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperDraftSettings,
+    SleeperLeague,
+    SleeperPick,
+    SleeperRoster,
+    SleeperTradedPick,
+    SleeperUser,
+)
+from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
+from ontheclock.domain.models import (
+    DraftContext,
+    DraftPick,
+    DraftSettings,
+    Keeper,
+    Manager,
+    PlayerRef,
+    RosterRequirements,
+    ScoringSettings,
+    TradedPick,
+)
+from ontheclock.domain.nfl import normalize_position, normalize_team
+
+log = logging.getLogger(__name__)
+
+DEFAULT_AUCTION_BUDGET = 200
+
+_DRAFT_TYPES = {"snake": DraftType.SNAKE, "linear": DraftType.LINEAR, "auction": DraftType.AUCTION}
+_STATUSES = {
+    "pre_draft": DraftStatus.PRE_DRAFT,
+    "drafting": DraftStatus.DRAFTING,
+    "paused": DraftStatus.PAUSED,
+    "complete": DraftStatus.COMPLETE,
+}
+_LEAGUE_KINDS = {0: LeagueKind.REDRAFT, 1: LeagueKind.KEEPER, 2: LeagueKind.DYNASTY}
+
+# Sleeper roster_positions entries that are not draft slots (filled outside the draft).
+_NON_DRAFT_SLOTS = frozenset({"IR", "TAXI"})
+
+# Draft-settings key -> slot, used when there is no league (mock drafts).
+_SETTINGS_SLOTS: tuple[tuple[str, RosterSlot], ...] = (
+    ("slots_qb", RosterSlot.QB),
+    ("slots_rb", RosterSlot.RB),
+    ("slots_wr", RosterSlot.WR),
+    ("slots_te", RosterSlot.TE),
+    ("slots_flex", RosterSlot.FLEX),
+    ("slots_wrrb_flex", RosterSlot.WRRB_FLEX),
+    ("slots_rec_flex", RosterSlot.REC_FLEX),
+    ("slots_super_flex", RosterSlot.SUPER_FLEX),
+    ("slots_k", RosterSlot.K),
+    ("slots_def", RosterSlot.DEF),
+    ("slots_dl", RosterSlot.DL),
+    ("slots_lb", RosterSlot.LB),
+    ("slots_db", RosterSlot.DB),
+    ("slots_idp_flex", RosterSlot.IDP_FLEX),
+    ("slots_bn", RosterSlot.BENCH),
+)
+
+# Mock drafts only carry a scoring "type" label, not the full table.
+_MOCK_PPR = {"std": 0.0, "half_ppr": 0.5, "ppr": 1.0, "2qb": 1.0, "dynasty_ppr": 1.0}
+
+
+# ------------------------------------------------------------------- scalar fields
+
+
+def map_draft_type(raw: str) -> DraftType:
+    try:
+        return _DRAFT_TYPES[raw]
+    except KeyError:
+        raise UnexpectedPayloadError(f"unknown Sleeper draft type {raw!r}") from None
+
+
+def map_status(raw: str) -> DraftStatus:
+    try:
+        return _STATUSES[raw]
+    except KeyError:
+        raise UnexpectedPayloadError(f"unknown Sleeper draft status {raw!r}") from None
+
+
+def map_league_kind(league: SleeperLeague | None) -> LeagueKind:
+    if league is None:
+        return LeagueKind.MOCK
+    kind = league.settings.type
+    if kind is None:
+        return LeagueKind.REDRAFT
+    if kind not in _LEAGUE_KINDS:
+        log.warning("unknown Sleeper league type %s; treating as redraft", kind)
+        return LeagueKind.REDRAFT
+    return _LEAGUE_KINDS[kind]
+
+
+def map_settings(draft: SleeperDraft) -> DraftSettings:
+    draft_type = map_draft_type(draft.type)
+    raw = draft.settings
+    budget = raw.budget
+    if draft_type is DraftType.AUCTION and budget is None:
+        log.warning(
+            "auction draft %s has no budget; assuming %d", draft.draft_id, DEFAULT_AUCTION_BUDGET
+        )
+        budget = DEFAULT_AUCTION_BUDGET
+    return DraftSettings(
+        draft_type=draft_type,
+        teams=raw.teams,
+        rounds=raw.rounds,
+        pick_timer_seconds=raw.pick_timer,
+        reversal_round=(raw.reversal_round or 0) if draft_type is DraftType.SNAKE else 0,
+        auction_budget=budget if draft_type is DraftType.AUCTION else None,
+        nomination_timer_seconds=raw.nomination_timer if draft_type is DraftType.AUCTION else None,
+    )
+
+
+def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> RosterRequirements:
+    slots: list[RosterSlot] = []
+    reserve = 0
+    if league is not None and league.roster_positions:
+        for entry in league.roster_positions:
+            if entry in _NON_DRAFT_SLOTS:
+                reserve += 1
+                continue
+            try:
+                slots.append(RosterSlot(entry))
+            except ValueError:
+                log.warning("unknown Sleeper roster position %r; ignoring", entry)
+        reserve += (league.settings.reserve_slots or 0) + (league.settings.taxi_slots or 0)
+    else:
+        for key, slot in _SETTINGS_SLOTS:
+            slots.extend([slot] * (getattr(settings, key) or 0))
+    if not slots:
+        raise UnexpectedPayloadError("draft has no roster positions")
+    return RosterRequirements.from_slot_list(slots, reserve_slots=reserve)
+
+
+def map_scoring(league: SleeperLeague | None, draft: SleeperDraft) -> ScoringSettings:
+    if league is not None and league.scoring_settings:
+        raw = league.scoring_settings
+        return ScoringSettings(
+            raw=dict(raw),
+            points_per_reception=raw.get("rec", 0.0),
+            passing_td_points=raw.get("pass_td", 4.0),
+            te_reception_bonus=raw.get("bonus_rec_te", 0.0),
+        )
+    scoring_type = (draft.metadata.scoring_type if draft.metadata else None) or "ppr"
+    ppr = _MOCK_PPR.get(scoring_type)
+    if ppr is None:
+        log.warning("unknown Sleeper scoring_type %r; assuming PPR", scoring_type)
+        ppr = 1.0
+    return ScoringSettings(points_per_reception=ppr)
+
+
+def _from_epoch_ms(value: int | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromtimestamp(value / 1000, tz=UTC)
+
+
+# ------------------------------------------------------------------------ managers
+
+
+def map_managers(
+    draft: SleeperDraft,
+    users: Sequence[SleeperUser],
+    rosters: Sequence[SleeperRoster],
+) -> tuple[tuple[Manager, ...], dict[int, str]]:
+    """Build managers and the slot -> manager map."""
+    users_by_id = {u.user_id: u for u in users}
+    order = draft.draft_order or {}
+
+    if rosters:
+        roster_slot = {
+            roster_id: slot
+            for slot, roster_id in (draft.slot_to_roster_id or {}).items()
+            if roster_id is not None
+        }
+        managers: list[Manager] = []
+        for roster in sorted(rosters, key=lambda r: r.roster_id):
+            user = users_by_id.get(roster.owner_id) if roster.owner_id else None
+            managers.append(
+                Manager(
+                    platform_id=str(roster.roster_id),
+                    user_id=roster.owner_id,
+                    display_name=user.display_name if user else None,
+                    team_name=user.metadata.team_name if user and user.metadata else None,
+                    draft_slot=roster_slot.get(roster.roster_id),
+                )
+            )
+        known = {m.platform_id for m in managers}
+        slot_map: dict[int, str] = {}
+        for slot, roster_id in roster_slot_items(draft):
+            if str(roster_id) in known:
+                slot_map[slot] = str(roster_id)
+            else:
+                log.warning("slot %d points at unknown roster %s", slot, roster_id)
+        return tuple(managers), slot_map
+
+    # Mock draft: no rosters, so the draft slot is the manager.
+    teams = draft.settings.teams
+    user_by_slot = {slot: user_id for user_id, slot in order.items()}
+    managers = [
+        Manager(
+            platform_id=str(slot),
+            user_id=user_by_slot.get(slot),
+            display_name=(
+                users_by_id[user_by_slot[slot]].display_name
+                if user_by_slot.get(slot) in users_by_id
+                else None
+            ),
+            draft_slot=slot,
+        )
+        for slot in range(1, teams + 1)
+    ]
+    # Mock order is "set" once Sleeper has assigned at least one user a slot.
+    slot_map = {slot: str(slot) for slot in range(1, teams + 1)} if order else {}
+    if draft.type == "auction":
+        slot_map = {}
+    return tuple(managers), slot_map
+
+
+def roster_slot_items(draft: SleeperDraft) -> Iterable[tuple[int, int]]:
+    if draft.type == "auction":
+        return ()
+    return (
+        (slot, roster_id)
+        for slot, roster_id in sorted((draft.slot_to_roster_id or {}).items())
+        if roster_id is not None
+    )
+
+
+def map_traded_picks(
+    draft: SleeperDraft, traded: Sequence[SleeperTradedPick], manager_ids: set[str]
+) -> tuple[TradedPick, ...]:
+    result: list[TradedPick] = []
+    for tp in traded:
+        if tp.season != draft.season:
+            continue
+        original, owner = str(tp.roster_id), str(tp.owner_id)
+        if original == owner:
+            continue  # traded away and back
+        if original not in manager_ids or owner not in manager_ids:
+            log.warning("ignoring traded pick with unknown roster: %s", tp)
+            continue
+        result.append(
+            TradedPick(round=tp.round, original_manager_id=original, owner_manager_id=owner)
+        )
+    return tuple(sorted(result, key=lambda t: (t.round, int(t.original_manager_id))))
+
+
+def map_keepers(rosters: Sequence[SleeperRoster]) -> tuple[Keeper, ...]:
+    return tuple(
+        Keeper(manager_id=str(r.roster_id), player_platform_id=player_id)
+        for r in rosters
+        for player_id in (r.keepers or [])
+    )
+
+
+# ------------------------------------------------------------------------- context
+
+
+def build_context(
+    draft: SleeperDraft,
+    *,
+    league: SleeperLeague | None = None,
+    users: Sequence[SleeperUser] = (),
+    rosters: Sequence[SleeperRoster] = (),
+    traded_picks: Sequence[SleeperTradedPick] = (),
+) -> DraftContext:
+    """Assemble a :class:`DraftContext` from everything Sleeper tells us at draft start."""
+    if draft.sport not in (None, "nfl"):
+        raise UnexpectedPayloadError(f"draft {draft.draft_id} is for {draft.sport}, not NFL")
+    managers, slot_map = map_managers(draft, users, rosters)
+    manager_ids = {m.platform_id for m in managers}
+    return DraftContext(
+        platform=Platform.SLEEPER,
+        draft_id=draft.draft_id,
+        league_id=draft.league_id,
+        league_name=league.name if league else (draft.metadata.name if draft.metadata else None),
+        season=draft.season,
+        league_kind=map_league_kind(league),
+        status=map_status(draft.status),
+        settings=map_settings(draft),
+        managers=managers,
+        slot_to_manager_id=slot_map,
+        traded_picks=map_traded_picks(draft, traded_picks, manager_ids),
+        roster=map_roster(league, draft.settings),
+        scoring=map_scoring(league, draft),
+        keepers=map_keepers(rosters),
+        start_time=_from_epoch_ms(draft.start_time),
+    )
+
+
+# --------------------------------------------------------------------------- picks
+
+
+def map_player(pick: SleeperPick) -> PlayerRef:
+    meta = pick.metadata
+    name = " ".join(part for part in (meta.first_name, meta.last_name) if part).strip()
+    return PlayerRef(
+        platform_id=pick.player_id,
+        player_key=f"sleeper:{pick.player_id}",
+        name=name or pick.player_id,
+        position=normalize_position(meta.position),
+        nfl_team=normalize_team(meta.team),
+    )
+
+
+def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
+    if pick.roster_id is not None:
+        candidate = str(pick.roster_id)
+        if candidate in {m.platform_id for m in context.managers}:
+            return candidate
+    if context.league_kind is LeagueKind.MOCK:
+        return str(pick.draft_slot)
+    if context.has_pick_order:
+        return context.owner_of_pick(pick.pick_no)
+    raise UnexpectedPayloadError(
+        f"cannot tell which team made pick {pick.pick_no} (roster_id={pick.roster_id})"
+    )
+
+
+def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+    teams = context.settings.teams
+    round_pick = (pick.pick_no - 1) % teams + 1
+    if context.settings.draft_type is not DraftType.AUCTION:
+        pos = context.position_of(pick.pick_no)
+        round_pick = pos.round_pick
+        if (pos.round, pos.slot) != (pick.round, pick.draft_slot):
+            # Means our pick-order math (e.g. reversal_round semantics) disagrees with
+            # Sleeper. We trust Sleeper's board position, but want to hear about it.
+            log.warning(
+                "pick %d: Sleeper says round %d slot %d, we computed round %d slot %d",
+                pick.pick_no, pick.round, pick.draft_slot, pos.round, pos.slot,
+            )  # fmt: skip
+    manager = context.manager(_manager_for_pick(pick, context))
+    return DraftPick(
+        platform=Platform.SLEEPER,
+        draft_id=pick.draft_id,
+        pick_no=pick.pick_no,
+        round=pick.round,
+        round_pick=round_pick,
+        draft_slot=pick.draft_slot,
+        manager=manager,
+        player=map_player(pick),
+        is_keeper=bool(pick.is_keeper),
+        auction_amount=(
+            pick.metadata.amount if context.settings.draft_type is DraftType.AUCTION else None
+        ),
+        picked_by_user_id=pick.picked_by,
+        observed_at=observed_at,
+    )
+
+
+def map_picks(
+    picks: Iterable[SleeperPick], context: DraftContext, observed_at: datetime
+) -> list[DraftPick]:
+    return [map_pick(p, context, observed_at) for p in sorted(picks, key=lambda p: p.pick_no)]

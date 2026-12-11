@@ -1,0 +1,112 @@
+[
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000001",
+    "players": [],
+    "reserve": null,
+    "roster_id": 1,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000002",
+    "players": [],
+    "reserve": null,
+    "roster_id": 2,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000003",
+    "players": [],
+    "reserve": null,
+    "roster_id": 3,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000004",
+    "players": [],
+    "reserve": null,
+    "roster_id": 4,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000005",
+    "players": [],
+    "reserve": null,
+    "roster_id": 5,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000006",
+    "players": [],
+    "reserve": null,
+    "roster_id": 6,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000007",
+    "players": [],
+    "reserve": null,
+    "roster_id": 7,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000008",
+    "players": [],
+    "reserve": null,
+    "roster_id": 8,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000009",
+    "players": [],
+    "reserve": null,
+    "roster_id": 9,
+    "settings": {},
+    "starters": []
+  },
+  {
+    "co_owners": null,
+    "keepers": null,
+    "league_id": "1180000000000000003",
+    "owner_id": "810000000000000010",
+    "players": [],
+    "reserve": null,
+    "roster_id": 10,
+    "settings": {},
+    "starters": []
+  }
+]
