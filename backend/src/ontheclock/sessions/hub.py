@@ -35,9 +35,10 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from typing import Any, Literal
 
 from ontheclock.adapters.base import DraftSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
@@ -162,10 +163,12 @@ class DraftSession:
         pulse, self._pulse = self._pulse, asyncio.Event()
         pulse.set()
 
-    async def wait_changed(self) -> None:
-        """Return at the next :meth:`notify`. Look at the state first and then wait,
-        with no ``await`` in between, and no change can be missed."""
-        await self._pulse.wait()
+    def wait_changed(self) -> Coroutine[Any, Any, Literal[True]]:
+        """A wait for the next :meth:`notify` after this call. Look at the state, then
+        call this with no ``await`` in between, and no change can be missed: the wait
+        is tied to this moment by the call itself, so it may be awaited later, or
+        handed to a task that starts later, and still sees a change made in between."""
+        return self._pulse.wait()
 
     # ------------------------------------------------------------------- state
 

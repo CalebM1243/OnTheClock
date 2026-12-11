@@ -10,7 +10,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -236,6 +239,40 @@ async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -
     assert room.service.simulations == 4  # two teams, two states
     assert len({json.dumps(socket.of("live")) for socket in sockets}) == 1
     assert room.world.made == 1  # and one feed
+
+
+async def test_a_change_right_after_the_look_does_not_wait_for_the_tick() -> None:
+    # The connection looks at the draft, then waits for a change. A change that lands
+    # just after the look (here: as the wait is asked for) must bring it round again at
+    # once, not at the next tick, which is an hour away in this test.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0))
+    try:
+        session, _engine = await room.world.hub.engine("d1")
+        asked = 0
+        waits = session.wait_changed
+
+        def wait_and_change() -> Any:
+            nonlocal asked
+            asked += 1
+            wait = waits()
+            if asked == 1:
+                session.notify()
+            return wait
+
+        session.wait_changed = wait_and_change  # type: ignore[method-assign]
+        socket = room.connect({})
+        await socket.until(lambda: asked >= 2, "the connection slept through a change")
+        assert [message["type"] for message in socket.sent] == ["live"]
+    finally:
+        await room.close()
+
+
+def test_the_image_caps_what_a_client_can_make_the_server_read() -> None:
+    # The hello's size is checked by the app only after the web server has read the
+    # whole message, so the web server's own cap has to be set where it is started.
+    dockerfile = Path(__file__).parents[2] / "Dockerfile"
+    (cap,) = re.findall(r"--ws-max-size (\d+)", dockerfile.read_text())
+    assert ChannelLimits().max_hello_bytes <= int(cap) <= 16_384
 
 
 async def test_without_a_team_only_the_board_is_sent(room: Room) -> None:

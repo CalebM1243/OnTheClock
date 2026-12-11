@@ -33,6 +33,14 @@ down; 1008 the client spoke after its hello; 4000 the connection reached its age
 (connect again); 4400 bad hello; 4401 wrong token; 4404 no such draft or team; 4408 no
 hello in time; 4429 too many connections or requests; 4503 the draft can't be read (or
 the API is closed).
+
+Two things belong to the web server and not to this module. It reads a whole message
+into memory before the application sees it, so the size check on the hello here only
+decides what is parsed: what a client can make the server hold is set by uvicorn's
+``--ws-max-size``, which the Dockerfile lowers from 16 MB to 4 KB (a larger message is
+closed with 1009). And when uvicorn is told to stop, it closes open websockets itself
+with 1012 before the application's shutdown runs, so that is the code clients usually
+see on a restart; 1001 is sent when the application is closed any other way.
 """
 
 from __future__ import annotations
@@ -347,7 +355,7 @@ class _Connection:
         deadline = now() + limits.max_seconds
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
-        changed: asyncio.Task[None] | None = None
+        changed: asyncio.Task[bool] | None = None
         try:
             while True:
                 if now() >= deadline:
@@ -356,6 +364,8 @@ class _Connection:
                 if not await self._show():
                     return
                 # Looked, then wait, with no await in between: no change is missed.
+                # (The wait is bound to this moment by the call, not by when the task
+                # first runs.)
                 changed = asyncio.create_task(self.session.wait_changed())
                 waits: set[asyncio.Task[Any]] = {listening, closing, changed}
                 if self.asking is not None:

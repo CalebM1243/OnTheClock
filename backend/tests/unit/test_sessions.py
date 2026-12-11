@@ -567,6 +567,22 @@ async def test_watchers_are_woken_by_every_change_and_by_the_end(world: World) -
     await asyncio.wait_for(asyncio.gather(*watchers), 1.0)
 
 
+async def test_a_change_between_asking_to_wait_and_starting_to_wait_is_not_missed(
+    world: World,
+) -> None:
+    # A watcher looks at the state and hands the wait to a task. The task first runs a
+    # moment later; a change in that moment must still wake it.
+    session, _engine = await world.hub.engine("d1")
+    watcher = asyncio.create_task(session.wait_changed())
+    session.notify()  # before the task has run at all
+    await asyncio.wait_for(watcher, 1.0)
+    later = asyncio.create_task(session.wait_changed())
+    await settle()
+    assert not later.done()  # and a wait asked for after the change waits for the next
+    session.notify()
+    await asyncio.wait_for(later, 1.0)
+
+
 async def test_stopping_a_session_wakes_its_watchers(world: World) -> None:
     session, _engine = await world.hub.engine("d1")
     watcher = asyncio.create_task(session.wait_changed())

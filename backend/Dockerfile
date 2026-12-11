@@ -40,4 +40,8 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
 # headers. FORWARDED_ALLOW_IPS="*" trusts any proxy, which is right behind Railway's
 # edge; if the port is ever exposed directly, set it to the proxy's address, or clients
 # could fake their address and dodge the per-client request limit.
-CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers"]
+# --ws-max-size: the only message a client may send on the live channel is its hello
+# (at most 2 KB). The web server reads a whole message into memory before the app can
+# look at its size, and its default limit is 16 MB, so without this anyone could make
+# the server hold 16 MB per connection before being told no.
+CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --ws-max-size 4096"]

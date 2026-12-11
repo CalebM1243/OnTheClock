@@ -374,8 +374,9 @@ The server closes the connection with a code that says why:
 | Code | Meaning | What the client does |
 | --- | --- | --- |
 | `1000` | The draft is over (the final board was sent) | Nothing |
-| `1001` | The server is going down | Connect again in a few seconds |
+| `1001`, `1012` | The server is going down or restarting (`1012` comes from the web server itself) | Connect again in a few seconds |
 | `1008` | The client sent a second message | Fix the client |
+| `1009` | The message was larger than the web server allows (4 KB in the Docker image) | Fix the client |
 | `4000` | The connection reached its age limit (six hours) | Connect again |
 | `4400` | The first message was not a hello | Fix the client |
 | `4401` | Missing or wrong API token | Fix the token |
@@ -389,6 +390,11 @@ data and connects again when it wakes. Connecting counts as one request against 
 per-client request limit. Everyone connected to a draft shares its one feed, one copy of
 each board message, and one simulation per pick and team, the same as with `/live` and
 `/availability`, which stay available.
+
+When the server faces the internet, start uvicorn with `--ws-max-size 4096`, as the
+Docker image does. The hello is the only message a client sends and it is at most 2 KB,
+but uvicorn reads a whole message into memory before the application can look at it,
+and its own limit is 16 MB per message.
 
 ## Layout
 
