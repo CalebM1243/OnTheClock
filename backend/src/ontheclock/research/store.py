@@ -29,7 +29,7 @@ import logging
 import os
 import re
 import tempfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -217,10 +217,41 @@ class ResearchStore:
     def findings(self, season: str) -> list[Finding]:
         """Every stored finding about a player for the season, in a fixed order. Team
         subjects are left out: each team finding was also filed under its players."""
+        return [stored.finding for stored in self._filed(season)]
+
+    def current_findings(
+        self, season: str, judge_version: str, team_criteria: Collection[str] = ()
+    ) -> tuple[list[Finding], int]:
+        """The stored findings a run with ``judge_version`` would not judge again, and
+        how many others were left out as stale.
+
+        A finding is stale when it was judged with another version of the judge's
+        prompt, or from notes that have since been gathered again (its player has no
+        pack, or a different one). The second test cannot be made for the criteria in
+        ``team_criteria``: those are judged from several players' packs at once and
+        only the run's plan knows which, so for them the version alone decides.
+        """
+        current: list[Finding] = []
+        stale = 0
+        digests: dict[str, str | None] = {}
+        for stored in self._filed(season):
+            finding = stored.finding
+            fresh = stored.prompt_version == judge_version
+            if fresh and finding.criterion not in team_criteria:
+                if finding.player_id not in digests:
+                    pack = self.pack(season, finding.player_id)
+                    digests[finding.player_id] = pack.digest if pack is not None else None
+                fresh = stored.pack_digest == digests[finding.player_id]
+            if fresh:
+                current.append(finding)
+            else:
+                stale += 1
+        return current, stale
+
+    def _filed(self, season: str) -> Iterator[StoredFinding]:
         folder = self._season(season) / "findings"
-        found: list[Finding] = []
         if not folder.is_dir():
-            return found
+            return
         for subject_dir in sorted(folder.iterdir()):
             if not subject_dir.is_dir() or subject_dir.name.startswith("team_"):
                 continue
@@ -238,8 +269,7 @@ class ResearchStore:
                     and stored.finding.criterion == path.stem
                 )
                 if filed:
-                    found.append(stored.finding)
-        return found
+                    yield stored
 
     # ------------------------------------------------------------------- runs
 

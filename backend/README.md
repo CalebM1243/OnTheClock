@@ -418,9 +418,30 @@ findings and prints:
   findings' own summaries as the reason;
 - every player more than 24 spots from the market, and how far he was before the
   findings;
-- `PASSED` or `FAILED`. The findings fail when they move more than 15% of the players
-  that far, when they lower the agreement with the market by more than 0.05, or when
-  the board fails the market check with them and passed without them.
+- `PASSED` or `FAILED`. The findings fail when:
+  - they move more than 15% of the players that far on our own board;
+  - they lower the agreement with the market by more than 0.05;
+  - they add more than 10% of the board to the players more than 24 spots from the
+    market;
+  - they treat a position as a whole, which is a prompt leaning one way and not
+    research about players: its points changed by more than 10% on average; more than
+    a third of it raised by more than 10%, or lowered; more than 2 games missed on
+    average, or more than a third of it missing more than 2; more than 35% of points
+    as spread or 75% as upside on average;
+  - more than 10% of the players have a finding near the edge of what a finding may
+    say (after its confidence: a change to points of half or more, three quarters of
+    the points as spread, one and a half times the points as upside, four games or
+    fewer), which catches a
+    pass that hands out extreme numbers without changing the order of the board;
+  - there are findings and fewer than 10 players to compare with the market.
+
+Every limit is on what the findings change. Where the board ends up against the
+market is printed, and is not by itself a reason to fail: projections alone can sit
+right at the market check's cap.
+
+Stale findings are left out and counted in the output: those judged with an older
+prompt, or from notes about the player that have been gathered again since. Run the
+research again to replace them.
 
 With an empty cache it checks the projections alone, which is worth a look by itself:
 projections ranked by value never match draft position exactly. A board that is
@@ -543,9 +564,31 @@ slots.
   running or waiting.
 * `409` means there is no advice for this draft, and the message says why (an auction,
   or no projections for the season yet).
-* There is no research behind the numbers yet: every player is his projection, with
-  no risk or upside. Kicker and defense points run low in Sleeper's projections (see
-  "Projected points in a league's scoring").
+* **Research is optional.** Set `ONTHECLOCK_RESEARCH_DIR` to the folder a research run
+  filled (`research run --dir`, `data/research` unless told) and the server applies
+  the findings in it to the projections. It runs the check above by itself each time
+  it reads the folder (every ten minutes, and when the projections are read again),
+  in every scoring format the projections have draft positions for, and uses the
+  findings only if they pass in all of them. A request waits 3 seconds for the folder
+  at most; after that it is answered from the findings read before, or without any
+  (`reason`: "the research is still being read"). It only reads the folder: it never runs
+  research and never calls a model. `research` in the answer says what happened:
+
+  ```json
+  "research": {"used": true, "findings": 412, "players": 148, "newest": "2027-08-20",
+               "leftOutAsOld": 0, "leftOutAsMisdated": 0, "leftOutAsStale": 3,
+               "reason": null}
+  ```
+
+  With `"used": false` every player is his projection, and `reason` says why: there
+  is no research for the season, it is older than
+  `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` (21), it is stale, or it did not pass its check
+  (with the format, the check's first failure and how many more there are). Findings
+  about players outside the top 150 by draft position are not used, because the check
+  does not cover them; nor are findings dated after tomorrow. Without the
+  setting `research` is `null`. (The numbers in the example are made up.)
+* Kicker and defense points run low in Sleeper's projections (see "Projected points in
+  a league's scoring").
 
 ### The live channel (websocket)
 
@@ -571,7 +614,8 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
      and once more when the managers' past drafts have been read.
    * `unavailable`: `detail` says why there are no predictions (what `/availability`
      answers `409` or `503` with). Sent once per reason; the board keeps coming.
-   * `advice`: the body `/advice` gives (`advice`, `projections`, `noOddsBecause`),
+   * `advice`: the body `/advice` gives (`advice`, `projections`, `noOddsBecause`,
+     `research`),
      after every change, and again when the predictions behind it change. Only for a
      hello with `"advice": true`.
    * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
@@ -679,6 +723,8 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
+| `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
+| `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` | `21` | Findings dated longer ago than this are not used (1 to 366) |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 

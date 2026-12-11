@@ -284,3 +284,48 @@ def test_a_file_nested_too_deep_to_parse_counts_as_missing(
     caplog.set_level(logging.WARNING)
     assert store.pack(SEASON, "sleeper:1") is None
     assert "cannot be read" in caplog.text
+
+
+# ------------------------------------------------------------- current findings
+
+
+def test_current_findings_are_those_judged_from_todays_notes_with_todays_prompt(
+    tmp_path: Path,
+) -> None:
+    store = ResearchStore(tmp_path)
+    for number in (1, 2, 3):
+        store.save_pack(pack_for(player(number)))
+    digest = {n: pack_for(player(n)).digest for n in (1, 2, 3)}
+    store.save_finding(SEASON, stored("sleeper:1", pack_digest=digest[1], prompt_version="2"))
+    store.save_finding(
+        SEASON, stored("sleeper:1", "age_arc", pack_digest=digest[1], prompt_version="1")
+    )  # an older prompt
+    store.save_finding(SEASON, stored("sleeper:2", pack_digest=digest[3], prompt_version="2"))
+    store.save_finding(SEASON, stored("sleeper:4", pack_digest=digest[1], prompt_version="2"))
+    current, stale = store.current_findings(SEASON, "2")
+    assert [(one.player_id, one.criterion) for one in current] == [("sleeper:1", "usage_role")]
+    assert stale == 3  # the older prompt, another pack's digest, no pack at all
+    # Every one of them is still in the plain list.
+    assert len(store.findings(SEASON)) == 4
+    assert store.current_findings("2026", "2") == ([], 0)
+
+
+def test_a_finding_goes_stale_when_its_players_notes_are_gathered_again(tmp_path: Path) -> None:
+    store = ResearchStore(tmp_path)
+    pack = pack_for(player(1))
+    store.save_pack(pack)
+    store.save_finding(SEASON, stored("sleeper:1", pack_digest=pack.digest))
+    assert store.current_findings(SEASON, "1")[1] == 0
+    store.save_pack(pack_for(player(1), text="Other made-up notes. " * 30))
+    assert store.current_findings(SEASON, "1") == ([], 1)
+
+
+def test_a_teams_finding_is_judged_by_its_prompt_alone(tmp_path: Path) -> None:
+    # It was made from several players' notes at once; only a run's plan knows which.
+    store = ResearchStore(tmp_path)
+    store.save_finding(SEASON, stored("sleeper:1", "scheme_team", pack_digest="b" * 64))
+    store.save_finding(SEASON, stored("sleeper:2", "scheme_team", prompt_version="0"))
+    current, stale = store.current_findings(SEASON, "1", {"scheme_team"})
+    assert ([one.player_id for one in current], stale) == (["sleeper:1"], 1)
+    # Unless it is named as a team's, it is held to its player's notes like any other.
+    assert store.current_findings(SEASON, "1") == ([], 2)
