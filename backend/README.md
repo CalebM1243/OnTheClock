@@ -380,7 +380,9 @@ What the command does to keep the bill under `--cap`:
   the price list in `research/costs.py` is more than 45 days old.
 - Before the first paid call it checks for free that the account can use every model
   in the plan. A wrong key, a missing key or a model the account cannot reach ends the
-  command with "nothing was spent".
+  command with "nothing was spent", followed by what the API itself said was wrong
+  (its error type and message; never the key). A 400 there is usually the account,
+  not the request: look at its credit balance and spend limits.
 - It stops after `--max-minutes` (180 unless told), on Ctrl-C, at the cap, or after
   five failed steps. What was finished is kept in `--dir`, the run's report is written
   to `<dir>/runs/<run id>.json`, the command prints what was spent, and the same

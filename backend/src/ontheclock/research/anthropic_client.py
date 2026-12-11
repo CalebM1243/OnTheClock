@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -322,12 +323,37 @@ class AnthropicResearchClient:
         return min(seconds, self.settings.max_busy_wait_seconds)
 
 
+MAX_PROVIDER_WORDS = 300
+_SECRET = re.compile(r"sk-[A-Za-z0-9_\-]{8,}")
+
+
+def provider_words(error: BaseException) -> str:
+    """What the API itself said was wrong: its error type and message, as one short
+    printable line, or ``""`` when the reply carried none. Without it a refusal cannot
+    be told from another (a 400 is what the API answers for a bad request and for an
+    account with no credit alike). The words are the API's own description of the
+    request; anything in them shaped like a key is blanked all the same."""
+    body = getattr(error, "body", None)
+    inner = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(inner, dict):
+        return ""
+    kind, message = inner.get("type"), inner.get("message")
+    parts = [part for part in (kind, message) if isinstance(part, str) and part.strip()]
+    said = ": ".join(parts)
+    said = "".join(ch if ch.isprintable() else " " for ch in said)
+    said = _SECRET.sub("[key removed]", " ".join(said.split()))
+    return said[:MAX_PROVIDER_WORDS]
+
+
 def _describe(error: anthropic.APIError) -> str:
-    """Short and safe for a log or a report: the kind of error and its status, never
-    the request (which holds the prompt) or its headers (which hold the key)."""
+    """Short and safe for a log or a report: the kind of error, its status and what
+    the API said was wrong (:func:`provider_words`); never the request (which holds
+    the prompt) or its headers (which hold the key)."""
     status = getattr(error, "status_code", None)
     name = type(error).__name__
-    return f"{name} {status}" if status is not None else name
+    short = f"{name} {status}" if status is not None else name
+    said = provider_words(error)
+    return f"{short}, the API said: {said}" if said else short
 
 
 def _read(message: Message, text: list[str], cited: list[str], listed: list[str]) -> int:
@@ -362,7 +388,9 @@ def _add_link(link: object, sources: list[str]) -> None:
 
 __all__ = [
     "DEFAULT_EFFORT",
+    "MAX_PROVIDER_WORDS",
     "AnthropicResearchClient",
     "ClientSettings",
+    "provider_words",
     "usage_of",
 ]

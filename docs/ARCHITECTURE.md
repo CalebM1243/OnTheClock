@@ -840,7 +840,11 @@ accident and the reason for every refusal is said:
 * **A free check comes before the first paid call.** For every model in the plan it
   counts the tokens of a one-word message, which costs nothing and fails the way a
   paid call would for a wrong key, a model the account may not use or a misspelt model
-  name. Any failure ends the command with "nothing was spent".
+  name. Any failure ends the command with "nothing was spent" and what the API said
+  was wrong (the error type and message of its reply, made one short line; a failed
+  paid call's line in the run's report carries the same). The API answers 400 both
+  for a request it cannot read and for an account without credit, so the status alone
+  does not say which.
 * The key is never read here. The SDK finds it (`ANTHROPIC_API_KEY`, or an
   `ant auth login` profile); this program does not read, print or store it, and the
   libraries under the SDK are held to warnings whatever `-v` says, because their debug

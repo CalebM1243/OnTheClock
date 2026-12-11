@@ -563,8 +563,14 @@ def test_an_old_price_list_does_not_stop_a_dry_run(
         (failure(401, "authentication_error"), "AuthenticationError 401: the key was not accepted"),
         (failure(403, "permission_error"), "403: the account may not use this model"),
         (failure(404, "not_found_error"), "404: the provider does not know this model"),
-        (failure(400, "invalid_request_error"), "400: the provider refused the check"),
-        (failure(500), "500: the provider refused the check"),
+        (
+            failure(400, "invalid_request_error"),
+            "BadRequestError 400: the provider refused the check; if its words below do not "
+            "say why, look at the account's credit balance and spend limits): nothing was "
+            "spent\n  the API said: invalid_request_error: made up",
+        ),
+        (failure(500), "500: the provider refused the check): nothing was spent"),
+        (httpx2.Response(400, text="<html>not an error</html>"), "limits): nothing was spent"),
         (httpx2.ConnectError("no route"), "cannot reach the provider to check claude-haiku-5-5"),
     ],
 )
@@ -584,8 +590,15 @@ def test_the_free_check_stops_a_run_the_account_cannot_make(
         cli.main(command)
     message = str(stopped.value)
     assert says in message
-    assert message.endswith("nothing was spent")
-    assert "made up" not in message  # the API's own words stay out
+    assert "nothing was spent" in message
+    if isinstance(counted, httpx2.Response) and "made up" in counted.text:
+        # What the API said was wrong is printed: a 400 for a bad request and a 400
+        # for an account with no credit read the same without it.
+        assert message.endswith(
+            "\n  the API said: " + counted.json()["error"]["type"] + ": made up"
+        )
+    else:
+        assert message.endswith("nothing was spent")
     assert KEY not in message
     assert not api.sent
     assert not (tmp_path / "c" / "runs").exists()

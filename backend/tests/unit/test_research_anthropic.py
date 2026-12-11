@@ -14,9 +14,11 @@ import pytest
 
 from ontheclock.research.anthropic_client import (
     DEFAULT_EFFORT,
+    MAX_PROVIDER_WORDS,
     MIN_OUTPUT_TOKENS,
     AnthropicResearchClient,
     ClientSettings,
+    provider_words,
 )
 from ontheclock.research.client import ModelCallError, ModelReply, ModelRequest, Prompt
 from ontheclock.research.costs import Usage
@@ -245,7 +247,9 @@ async def test_a_request_the_api_refuses_costs_nothing_and_is_not_repeated(
     error = await failed(api, JUDGE)
     assert (error.usage, error.retry) == (Usage(0, 0), False)
     assert f"{status}" in str(error)
-    assert "made up" not in str(error)  # the API's own words stay out of the report
+    # What the API said was wrong is kept: one refusal cannot be told from another
+    # without it.
+    assert f"{status}, the API said: {kind}: made up" in str(error)
     assert len(api.sent) == 1
 
 
@@ -548,3 +552,47 @@ async def test_blocks_this_code_does_not_know_are_passed_over() -> None:
     reply = await api.client().complete(GATHER)
     assert reply.text == "The answer. After the search."
     assert (reply.sources, reply.usage) == ((), Usage(10, 5, 1))
+
+
+# ------------------------------------------------------- what the API said was wrong
+
+
+def refusal(body: Any) -> anthropic.APIStatusError:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    return anthropic.BadRequestError(
+        "refused", response=httpx2.Response(400, request=request), body=body
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        (
+            {"type": "error", "error": {"type": "invalid_request_error", "message": "Too low."}},
+            "invalid_request_error: Too low.",
+        ),
+        ({"error": {"type": "billing_error"}}, "billing_error"),
+        ({"error": {"message": "  only words  "}}, "only words"),
+        ({"error": {"type": 7, "message": ["not", "text"]}}, ""),
+        ({"error": "not an object"}, ""),
+        ({}, ""),
+        (None, ""),
+        ("<html>a page, not an error</html>", ""),
+    ],
+)
+def test_what_the_api_said_is_read_from_its_error_and_nothing_else(body: Any, said: str) -> None:
+    assert provider_words(refusal(body)) == said
+    assert provider_words(ValueError("not from the API")) == ""
+
+
+def test_what_the_api_said_is_made_one_short_safe_line() -> None:
+    shaped_like_a_key = "sk-" + "made-up-" * 3  # nobody's key
+    message = f"first line\nsecond\x1b[31m line with {shaped_like_a_key} in it " + "x" * 500
+    body = {"error": {"type": "invalid_request_error", "message": message}}
+    said = provider_words(refusal(body))
+    assert said.startswith(
+        "invalid_request_error: first line second [31m line with [key removed] in it xxx"
+    )
+    assert "made-up" not in said
+    assert len(said) == MAX_PROVIDER_WORDS == 300
+    assert said.isprintable()
