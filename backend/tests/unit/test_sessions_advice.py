@@ -849,7 +849,49 @@ async def test_next_seasons_own_projections_are_used_once_they_are_out() -> None
     try:
         used = (await service.advice(Followed(season="2028").session, "m1")).projections
         assert (used.season, used.stands_in_for) == ("2028", None)
-        assert sleeper.calls == ["2028"]
+        assert sorted(sleeper.calls) == ["2027", "2028"]  # compared with the stand-in
+    finally:
+        await service.close()
+
+
+def partly_projected(season: str, projected: int) -> list[SleeperStatRow]:
+    """Projections that came out for the first ``projected`` players only."""
+    return made_up_rows(season=season)[:projected] + unprojected(season)[projected:]
+
+
+@pytest.mark.parametrize(
+    ("projected", "used"),
+    [
+        (12, ("2027", "2028")),  # a first batch: the whole stand-in board is better
+        (PLAYERS // 2 - 1, ("2027", "2028")),
+        (PLAYERS // 2, ("2028", None)),  # about as full as the season being played
+    ],
+)
+async def test_a_partly_projected_next_season_does_not_displace_the_stand_in(
+    projected: int, used: tuple[str, str | None]
+) -> None:
+    sleeper = TwoSeasons()
+    sleeper.next_rows = partly_projected("2028", projected)
+    service = service_with(sleeper)
+    try:
+        served = await service.advice(Followed(season="2028").session, "m1")
+        assert (served.projections.season, served.projections.stands_in_for) == used
+        if used[1] is not None:
+            assert served.projections.players == PLAYERS
+    finally:
+        await service.close()
+
+
+async def test_next_seasons_projections_are_used_when_there_is_no_stand_in() -> None:
+    """Once the season being played is gone or unprojected, next season's own
+    projections are all there are, however few."""
+    sleeper = TwoSeasons()
+    sleeper.rows = unprojected("2027")
+    sleeper.next_rows = partly_projected("2028", 12)
+    service = service_with(sleeper)
+    try:
+        used = (await service.advice(Followed(season="2028").session, "m1")).projections
+        assert (used.season, used.stands_in_for) == ("2028", None)
     finally:
         await service.close()
 

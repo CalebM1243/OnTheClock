@@ -347,6 +347,9 @@ def seasons_with_projections(today: date) -> tuple[str, str]:
 
 MIN_PROJECTED = 10
 """A season's payload with fewer projected players than this is not projected yet."""
+MIN_SHARE = 0.5
+"""Next season's own projections are used once they cover at least this share of the
+players projected for the season being played; until then that season stands in."""
 
 
 def _today() -> date:
@@ -562,21 +565,28 @@ class AdviceService:
         are. The advice says so (``stands_in_for``). Only that one step back: a
         draft of the season being played with nothing to go on is refused."""
         playing, upcoming = seasons
+        if season != upcoming:
+            return await store.payload(season)
         try:
-            payload = await store.payload(season)
+            payload: Payload | None = await store.payload(season)
         except ProjectionsUnavailableError:
-            if season != upcoming:
-                raise
             payload = None
-        if payload is not None and (payload.projected >= MIN_PROJECTED or season != upcoming):
-            return payload
+        own = payload is not None and payload.projected >= MIN_PROJECTED
         try:
             stand_in = await store.payload(playing)
         except ProjectionsUnavailableError as exc:
+            if payload is not None and own:
+                return payload
             raise ProjectionsUnavailableError(
                 f"there are no projections for the {season} season yet, and {exc}"
             ) from None
+        # Projections can come out in batches (rookies first, say). A board of the
+        # few players projected so far is worse advice than last season's whole one.
+        if payload is not None and own and payload.projected >= stand_in.projected * MIN_SHARE:
+            return payload
         if stand_in.projected < MIN_PROJECTED:
+            if payload is not None and own:
+                return payload
             raise AdviceUnavailableError(
                 f"there are no projections for the {season} season yet, "
                 f"nor for {playing} to stand in"

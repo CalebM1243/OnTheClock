@@ -751,7 +751,9 @@ games and no points. Both halves fall back, and both say so:
   scoring format (`live.adp_for`), at most two seasons old and never a later season's.
   Every report's `adp_key` names the table used ("2026/ppr").
 * **Advice** uses the projections of the season being played when next season's
-  payload has fewer than ten projected players or cannot be read
+  payload cannot be read, has fewer than ten projected players, or has fewer than
+  half as many as the season being played (projections can come out in batches, and
+  a board of the first batch is worse than last season's whole one)
   (`AdviceService._payload_for`). `projections.stands_in_for` holds the draft's own
   season, and the panel prints "Using 2026 projections: 2027 projections are not out
   yet." Research findings are read for the season whose projections are used. Only
