@@ -30,6 +30,7 @@ export interface AvailabilityReport {
   readonly positionLimits: Readonly<Partial<Record<Position, number>>>;
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
+  readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
 export interface DraftAdvice {
@@ -83,6 +84,7 @@ export interface DraftPick {
   readonly manager: Manager;
   readonly observedAt: string;
   readonly pickNo: number;
+  readonly pickedAt: string | null;
   readonly pickedByUserId: string | null;
   readonly platform: Platform;
   readonly player: PlayerRef;
@@ -164,6 +166,7 @@ export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
 export interface LikelyPick {
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly playerId: string;
   readonly position: Position | null;
   readonly probability: number;
@@ -219,8 +222,10 @@ export interface OpponentOutlook {
 export interface Option {
   readonly behindBest: number | null;
   readonly depth: number | null;
+  readonly findings: readonly OptionFinding[];
   readonly name: string;
   readonly nextBest: number | null;
+  readonly nflTeam: string | null;
   readonly pHere: number;
   readonly pTop: number | null;
   readonly playerId: string;
@@ -235,12 +240,26 @@ export interface Option {
   readonly value: number | null;
 }
 
+/**
+ * One research finding behind an option's numbers, for showing why. Plain text:
+ * a client shows it as text, never as markup.
+ */
+export interface OptionFinding {
+  readonly confidence: number;
+  readonly criterion: string;
+  readonly games: number | null;
+  readonly links: readonly string[];
+  readonly pointsChange: number;
+  readonly summary: string;
+}
+
 export const Platform_VALUES = ["sleeper", "espn"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
 export interface PlayerOdds {
   readonly adp: number;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly pFollowing: number | null;
   readonly pNext: number;
   readonly playerId: string;
@@ -382,4 +401,15 @@ export interface UpcomingPick {
   readonly round: number;
   readonly roundPick: number;
   readonly slot: number;
+}
+
+/**
+ * One of the other teams' picks before the manager's next turn, and who it is
+ * likely to take.
+ */
+export interface UpcomingPickOutlook {
+  readonly likely: readonly LikelyPick[];
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly teamSlot: number;
 }

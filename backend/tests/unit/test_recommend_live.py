@@ -347,3 +347,110 @@ def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
     }  # fmt: skip
     assert sent["replacement"] == {"QB": 250.0, "RB": 150.0, "WR": 140.0}
     assert sent["advice"]["options"][0]["playerId"] == "sleeper:q2"
+
+
+# ------------------------------------------------- what the clients show per option
+
+
+def finding(player: str, criterion: str, **effects: Any) -> Finding:
+    return Finding(
+        player_id=f"sleeper:{player}",
+        criterion=criterion,
+        confidence=effects.pop("confidence", 1.0),
+        summary=effects.pop("summary", f"{criterion} says so"),
+        evidence=effects.pop("evidence", ()),
+        as_of=date(2027, 8, 20),
+        **effects,
+    )
+
+
+def option(result: Any, player: str) -> Any:
+    return next(o for o in result.advice.options if o.player_id == f"sleeper:{player}")
+
+
+def test_each_option_shows_the_findings_that_move_it_most_at_most_three() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    findings = [
+        finding("q2", "usage_role", points_pct=0.02, confidence=0.5),
+        finding("q2", "injury_risk", games_expected=12.0, summary="  Hamstring, twice.  "),
+        finding("q2", "scheme_team", points_pct=-0.10),
+        finding("q2", "upside_contingency", upside_pct=0.05),
+        finding("q2", "off_field", points_pct=0.0, summary="Nothing of note"),  # moves nothing
+        finding("q2", "age_arc", points_pct=0.2, summary="   "),  # says nothing
+    ]
+    result = advise_draft(engine, "m1", BASELINES, findings)
+    shown = option(result, "q2").findings
+    # Five weeks out is 29% of a season; -10% of points; then +5% upside; the 1% (half
+    # of 2%, at half confidence) is the fourth and is left out.
+    assert [one.criterion for one in shown] == ["injury_risk", "scheme_team", "upside_contingency"]
+    injury = shown[0]
+    assert (injury.summary, injury.confidence, injury.games, injury.points_change) == (
+        "Hamstring, twice.", 1.0, 12.0, 0.0
+    )  # fmt: skip
+    assert shown[1].points_change < 0
+    # Players without findings show none.
+    assert option(result, "w2").findings == ()
+
+
+def test_only_plain_web_links_reach_the_clients() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    evidence = (
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "https://example.com/a",
+        "https://example.com/a",  # the same twice: once
+        "ftp://example.com/b",
+        "https:///no-host",
+        "https://example.com/has space",
+        "https://example.com/\u0007bell",
+        "https://example.com/" + "x" * 600,
+        "http://[::1",  # not an address at all
+        "HTTP://example.com/c",
+        "https://example.com/d",
+        "https://example.com/e",  # past the third
+    )
+    result = advise_draft(
+        engine, "m1", BASELINES, [finding("q2", "scheme_team", points_pct=0.1, evidence=evidence)]
+    )
+    (shown,) = option(result, "q2").findings
+    assert shown.links == (
+        "https://example.com/a",
+        "HTTP://example.com/c",
+        "https://example.com/d",
+    )
+
+
+def test_each_option_carries_its_nfl_team_from_the_projections() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    baselines = [
+        one.model_copy(update={"nfl_team": "KC"}) if one.player_id == "sleeper:q2" else one
+        for one in BASELINES
+    ]
+    result = advise_draft(engine, "m1", baselines)
+    assert option(result, "q2").nfl_team == "KC"
+    assert option(result, "w2").nfl_team is None
+    sent = result.model_dump(mode="json")["advice"]["options"]
+    first = next(one for one in sent if one["playerId"] == "sleeper:q2")
+    assert (first["nflTeam"], first["findings"]) == ("KC", [])
+
+
+def test_option_findings_read_in_camel_case_for_the_clients() -> None:
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    result = advise_draft(
+        engine,
+        "m1",
+        BASELINES,
+        [finding("q2", "injury_risk", games_expected=10.0, evidence=("https://example.com",))],
+    )
+    sent = result.model_dump(mode="json")["advice"]["options"]
+    first = next(one for one in sent if one["playerId"] == "sleeper:q2")
+    assert first["findings"] == [
+        {
+            "criterion": "injury_risk",
+            "summary": "injury_risk says so",
+            "confidence": 1.0,
+            "pointsChange": 0.0,
+            "games": 10.0,
+            "links": ["https://example.com"],
+        }
+    ]

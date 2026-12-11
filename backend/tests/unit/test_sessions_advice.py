@@ -52,6 +52,7 @@ from tests.research_helpers import keep_findings, made_up_finding
 LINEUP = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH]
 POSITIONS = [Position.RB, Position.WR, Position.QB]
 PLAYERS = 40
+TEAMS = ("KC", "BUF", "DET", "SF", "PHI")
 
 
 def position_of(n: int) -> Position:
@@ -68,6 +69,7 @@ def made_up_rows(players: int = PLAYERS, **extra: Any) -> list[SleeperStatRow]:
                     "first_name": "Player",
                     "last_name": str(n),
                     "position": position_of(n).value,
+                    "team": TEAMS[n % len(TEAMS)],
                 },
                 "stats": {"pts_std": 300.0 - 5 * n, "rec": 40.0},
                 "company": "madeup",

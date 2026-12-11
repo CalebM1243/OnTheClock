@@ -38,6 +38,10 @@ class Availability:
     at_checkpoints: Array | None = None
     """(checkpoints, players) share of runs in which the player was still available
     after each requested number of simulated picks."""
+    picked: Array | None = None
+    """(counted picks, players) share of runs in which each of the first
+    ``count_picks`` simulated picks took the player (rows sum to at most 1: a run with
+    nobody left takes nobody)."""
 
     def standard_error(self) -> Array:
         p = self.p_available
@@ -55,12 +59,14 @@ def simulate_availability(
     log_posteriors: Mapping[int, Array] | None = None,
     chunk: int = DEFAULT_CHUNK,
     checkpoints: Sequence[int] = (),
+    count_picks: int = 0,
 ) -> Availability:
     """Simulate ``upcoming`` picks (``(team, pick_no)`` pairs, in order) ``runs`` times.
 
     ``state`` is the current single-run state; it is not modified. ``checkpoints`` asks
     for availability part-way through as well: ``[5]`` records who is left after the
-    first 5 of the simulated picks, from the same runs.
+    first 5 of the simulated picks, from the same runs. ``count_picks`` asks who each
+    of the first that many simulated picks took, as a share of runs.
     """
     if state.runs != 1:
         raise ValueError("start from a single-run state")
@@ -74,20 +80,28 @@ def simulate_availability(
         raise ValueError("state and universe have different sizes")
     if any(not 0 <= c <= len(upcoming) for c in checkpoints):
         raise ValueError("checkpoints must be between 0 and the number of upcoming picks")
+    if not 0 <= count_picks <= len(upcoming):
+        raise ValueError("count_picks must be between 0 and the number of upcoming picks")
     rng = rng or np.random.default_rng()
     survived = np.zeros(universe.size)
     at_checkpoints = np.zeros((len(checkpoints), universe.size))
+    picked = np.zeros((count_picks, universe.size))
     done = 0
     while done < runs:
         n = min(chunk, runs - done)
         batch = state.copy(runs=n)
 
-        def record(picks_done: int, batch: BatchState = batch) -> None:
+        def record(
+            picks_done: int, choice: NDArray[np.int64] | None, batch: BatchState = batch
+        ) -> None:
             for i, checkpoint in enumerate(checkpoints):
                 if checkpoint == picks_done:
                     at_checkpoints[i] += batch.available.sum(axis=0)
+            if choice is not None and picks_done <= count_picks:
+                taken = choice[choice >= 0]
+                picked[picks_done - 1] += np.bincount(taken, minlength=universe.size)
 
-        record(0)
+        record(0, None)
         if isinstance(model, AdpNoiseModel):
             _run_adp_noise(model, universe, batch, upcoming, rng, record)
         else:
@@ -99,6 +113,7 @@ def simulate_availability(
         runs=runs,
         picks_simulated=len(upcoming),
         at_checkpoints=at_checkpoints / runs if checkpoints else None,
+        picked=picked / runs if count_picks else None,
     )
 
 
@@ -108,13 +123,12 @@ def _run_adp_noise(
     batch: BatchState,
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
-    record: Callable[[int], None],
+    record: Callable[[int, NDArray[np.int64]], None],
 ) -> None:
     draws = model.draw(universe, batch.spec, batch.runs, rng)  # once per run
     for done, (team, _pick_no) in enumerate(upcoming, start=1):
         masked = np.where(batch.open_to(team, universe.group), draws, np.inf)
-        _apply_choice(batch, universe, team, np.argmin(masked, axis=1))
-        record(done)
+        record(done, _apply_choice(batch, universe, team, np.argmin(masked, axis=1)))
 
 
 def _run_mixture(
@@ -124,7 +138,7 @@ def _run_mixture(
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
     log_posteriors: Mapping[int, Array],
-    record: Callable[[int], None],
+    record: Callable[[int, NDArray[np.int64]], None],
 ) -> None:
     comps = model.all_components
     k = len(comps)
@@ -156,15 +170,16 @@ def _run_mixture(
         noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
         u -= np.log(np.maximum(noise, _TINY))
         u[~allowed] = -np.inf
-        _apply_choice(batch, universe, team, np.argmax(u, axis=1))
-        record(done)
+        record(done, _apply_choice(batch, universe, team, np.argmax(u, axis=1)))
 
 
 def _apply_choice(
     batch: BatchState, universe: Universe, team: int, choice: NDArray[np.int64]
-) -> None:
-    """Record ``choice`` per run; a run with nobody left takes "nobody" (-1)."""
+) -> NDArray[np.int64]:
+    """Record ``choice`` per run; a run with nobody left takes "nobody" (-1). Returns
+    the choices as recorded."""
     exhausted = ~batch.available.any(axis=1)
     choice = np.where(exhausted, -1, choice)
     group = np.where(choice >= 0, universe.group[np.maximum(choice, 0)], OTHER)
     batch.apply(team, choice, group)
+    return choice

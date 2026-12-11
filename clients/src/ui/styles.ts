@@ -134,6 +134,20 @@ export const PANEL_CSS = `
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: 12.5px; padding: 4px 8px; border-radius: 7px; background: #232b36; color: #d5dbe4; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-divider { display: flex; align-items: center; gap: 10px; }
+.otc-findings { margin: 2px 0 0; padding: 10px 0 0; list-style: none; display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line-soft); font-size: 12.5px; line-height: 1.4; }
+.otc-findings li { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.otc-finding-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; color: var(--muted); }
+.otc-finding-head b { color: #d5dbe4; font-weight: 600; }
+.otc-finding-sure { color: var(--faint); font-size: 11.5px; }
+.otc-finding-text { color: #c3cad5; overflow-wrap: anywhere; }
+.otc-finding-links { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; }
+.otc-finding-links a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.otc-why { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.otc-why summary { cursor: pointer; width: fit-content; }
+.otc-why .otc-findings { border-top: none; padding-top: 6px; }
+.otc-upcoming { display: flex; flex-direction: column; gap: 6px; }
+.otc-up { border-radius: 10px; background: var(--raised); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.otc-up[data-clock="true"] { border-color: var(--accent-line); }
 .otc-divider::before, .otc-divider::after { content: ""; flex: 1 1 0; height: 1px; background: var(--line-soft); }
 
 .otc-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); flex-shrink: 0; }

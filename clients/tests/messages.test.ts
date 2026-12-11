@@ -89,6 +89,24 @@ describe("parseMessage", () => {
       "a likely pick without a name",
       (m: any) => (m.report.currentPickLikely = [{ playerId: "p", probability: 0.2 }]),
     ],
+    ["upcoming picks that are not a list", (m: any) => (m.report.upcomingPicks = {})],
+    [
+      "an upcoming pick without a team slot",
+      (m: any) => (m.report.upcomingPicks = [{ pickNo: 1, managerId: "m1", likely: [] }]),
+    ],
+    [
+      "an upcoming pick whose likeliest has a chance over 1",
+      (m: any) =>
+        (m.report.upcomingPicks = [
+          {
+            pickNo: 1,
+            managerId: "m1",
+            teamSlot: 1,
+            likely: [{ playerId: "p", name: "P", position: null, nflTeam: null, probability: 2 }],
+          },
+        ]),
+    ],
+    ["a player whose NFL team is a number", (m: any) => (m.report.players[0].nflTeam = 7)],
   ])("refuses predictions with %s", (_name, change) => {
     expect(parseMessage(broken(availability, change)).ok).toBe(false);
   });
@@ -102,6 +120,20 @@ describe("parseMessage", () => {
     ["research that is a string", (m: any) => (m.research = "yes")],
     ["no projections", (m: any) => (m.projections = null)],
     ["open slots that are not text", (m: any) => (m.advice.advice.openSlots = [1])],
+    ["findings that are not a list", (m: any) => (m.advice.advice.options[0].findings = "x")],
+    [
+      "a finding without a summary",
+      (m: any) => delete m.advice.advice.options[0].findings[0].summary,
+    ],
+    [
+      "a finding whose links are not text",
+      (m: any) => (m.advice.advice.options[0].findings[0].links = [{ href: "x" }]),
+    ],
+    [
+      "a finding sure beyond certain",
+      (m: any) => (m.advice.advice.options[0].findings[0].confidence = 3),
+    ],
+    ["an NFL team that is a number", (m: any) => (m.advice.advice.options[0].nflTeam = 1)],
   ])("refuses advice with %s", (_name, change) => {
     expect(parseMessage(broken(advice, change)).ok).toBe(false);
   });
@@ -112,6 +144,28 @@ describe("parseMessage", () => {
     );
     expect(!result.ok && result.unknownType === undefined && result.problem).toMatch(
       /\(\+\d+ more\)$/,
+    );
+  });
+
+  it("reads a server from before findings, upcoming picks, teams and pick times", () => {
+    const older = (message: unknown, change: (copy: any) => void) =>
+      parseMessage(broken(message, change)).ok;
+    expect(
+      older(advice, (m) => {
+        for (const option of m.advice.advice.options) {
+          delete option.findings;
+          delete option.nflTeam;
+        }
+      }),
+    ).toBe(true);
+    expect(
+      older(availability, (m) => {
+        delete m.report.upcomingPicks;
+        for (const player of m.report.players) delete player.nflTeam;
+      }),
+    ).toBe(true);
+    expect(older(live, (m) => m.snapshot.picks.forEach((pick: any) => delete pick.pickedAt))).toBe(
+      true,
     );
   });
 

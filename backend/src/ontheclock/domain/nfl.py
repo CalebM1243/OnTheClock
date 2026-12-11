@@ -64,6 +64,14 @@ def normalize_team(raw: str | None) -> str | None:
     return _TEAM_ALIASES.get(value, value)
 
 
+def team_code(raw: str | None) -> str | None:
+    """A team abbreviation fit to show a user: one of :data:`NFL_TEAMS` after
+    :func:`normalize_team`, else ``None``. Unlike :func:`normalize_team` an unknown
+    value is dropped, since it would be shown as it came."""
+    team = normalize_team(raw)
+    return team if team in NFL_TEAMS else None
+
+
 def normalize_position(raw: str | None) -> Position | None:
     """Return the fantasy position for a platform position string, or ``None`` if unknown."""
     if raw is None:

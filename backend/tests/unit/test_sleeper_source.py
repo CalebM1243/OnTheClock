@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import copy
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -800,3 +801,98 @@ async def test_events_from_a_poll_that_then_fails_are_not_lost(
     assert picks_made(events) == list(range(1, 12))
     assert events.index(changes[0]) < len(events) - 1  # sent before the last pick arrived
     assert not [e for e in events if isinstance(e, SourceDegraded)]
+
+
+# ------------------------------------------------ when the latest pick was made
+
+
+def epoch_ms(seconds_after_fixed_now: float) -> int:
+    return int((FIXED_NOW.timestamp() + seconds_after_fixed_now) * 1000)
+
+
+def set_last_picked(value: int | None) -> Change:
+    def apply(fake: FakeSleeperAPI) -> None:
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"last_picked": value}
+
+    return apply
+
+
+def walking_source(driver: Driver, client: SleeperClient) -> SleeperDraftSource:
+    """A source whose wall clock moves with the driver's fake time."""
+    return SleeperDraftSource(
+        client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15),
+        clock=lambda: FIXED_NOW + timedelta(seconds=driver.now),
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+    )
+
+
+def picked_at(events: list[DraftEvent]) -> dict[int, datetime | None]:
+    return {e.pick.pick_no: e.pick.picked_at for e in events if isinstance(e, PickMade)}
+
+
+async def test_the_latest_pick_carries_sleepers_time_for_it(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    # Joining mid-draft: pick 10 was made 40 s before the server first looked.
+    driver.fake.responses[PICKS] = all_picks[:10]
+    set_last_picked(epoch_ms(-40))(driver.fake)
+    # Pick 11 shows up between draft reads: the draft's time is about pick 10 still.
+    driver.at(4, set_picks(all_picks[:11]), set_last_picked(epoch_ms(4)))
+    # Pick 12 is made at 28 s and the draft is read again at 30 s, just before the picks.
+    driver.at(28, set_picks(all_picks[:12]), set_last_picked(epoch_ms(28)))
+    # Pick 13 at 59 s, but the draft read at 60 s still says 28 s (Sleeper lagging):
+    # older than the poll that did not see pick 13 yet, so it is not this pick's time.
+    driver.at(59, set_picks(all_picks[:13]))
+    driver.at(70, set_picks(all_picks), set_status("complete"))
+    events = await collect(walking_source(driver, sleeper_client))
+
+    times = picked_at(events)
+    assert times[10] == FIXED_NOW - timedelta(seconds=40)
+    assert times[11] is None
+    assert times[12] == FIXED_NOW + timedelta(seconds=28)
+    assert times[13] is None
+    assert all(times[n] is None for n in range(1, 10))
+    # Every pick still says when the server saw it.
+    seen = {e.pick.pick_no: e.pick.observed_at for e in events if isinstance(e, PickMade)}
+    assert seen[10] == FIXED_NOW
+    assert seen[12] == FIXED_NOW + timedelta(seconds=30)
+
+
+async def test_sleepers_time_is_never_later_than_when_the_pick_was_seen(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:5]
+    set_last_picked(epoch_ms(3600))(driver.fake)  # its clock is ahead of ours
+    driver.at(1, set_picks(all_picks), set_status("complete"))
+    events = await collect(walking_source(driver, sleeper_client))
+    assert picked_at(events)[5] == FIXED_NOW
+
+
+@pytest.mark.parametrize("value", [None, 0, -5, 10**20])
+async def test_no_time_or_a_time_that_is_not_one_is_left_out(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    value: int | None,
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:5]
+    set_last_picked(value)(driver.fake)
+    driver.at(1, set_picks(all_picks), set_status("complete"))
+    events = await collect(walking_source(driver, sleeper_client))
+    assert picked_at(events)[5] is None
+
+
+async def test_a_new_stream_does_not_measure_against_the_last_streams_polls(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks
+    set_status("complete")(driver.fake)
+    set_last_picked(epoch_ms(-600))(driver.fake)
+    source = walking_source(driver, sleeper_client)
+    assert picked_at(await collect(source))[30] == FIXED_NOW - timedelta(seconds=600)
+    driver.now += 1200  # twenty minutes on, the same source streams the draft again
+    # The last pick was made long before the first stream's poll; that must not matter.
+    assert picked_at(await collect(source))[30] == FIXED_NOW - timedelta(seconds=600)

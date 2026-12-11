@@ -4,7 +4,10 @@
  * `core/view.ts`.
  *
  * Names in it come from other people. Everything is rendered as text nodes (JSX
- * children), never as HTML, and no value from the server is used as a URL.
+ * children), never as HTML. The one value from the server used as a URL is a
+ * research finding's source link, and only after `safeLink` (core/format.ts) has
+ * passed it as a plain http(s) address; the person sees its host name, and it opens
+ * in a new tab with no referrer and no access back to this page.
  */
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
@@ -13,11 +16,14 @@ import { clockText, percent, points } from "../core/format";
 import type {
   AdviceView,
   ClockView,
+  FindingView,
+  LikelyView,
   OddsView,
   OpponentRow,
   OpponentsView,
   OptionRow,
   PanelView,
+  UpcomingView,
 } from "../core/view";
 
 export type TabId = "advice" | "odds" | "opponents";
@@ -164,6 +170,50 @@ function Clock({ clock }: { readonly clock: ClockView }) {
   );
 }
 
+function Findings({ findings }: { readonly findings: readonly FindingView[] }) {
+  if (findings.length === 0) return null;
+  return (
+    <ul class="otc-findings" aria-label="Research">
+      {findings.map((finding, index) => (
+        <li key={`${finding.criterion}-${index}`}>
+          <span class="otc-finding-head">
+            <b>{finding.criterion}</b>
+            {finding.effect ? <span class="num">{finding.effect}</span> : null}
+            <span class="otc-finding-sure">{finding.confidence}</span>
+          </span>
+          <span class="otc-finding-text">{finding.summary}</span>
+          {finding.links.length > 0 ? (
+            <span class="otc-finding-links">
+              {finding.links.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  referrerpolicy="no-referrer"
+                >
+                  {link.host}
+                </a>
+              ))}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** An option's findings, folded away until asked for. */
+function RowFindings({ findings }: { readonly findings: readonly FindingView[] }) {
+  if (findings.length === 0) return null;
+  return (
+    <details class="otc-why">
+      <summary>Research ({findings.length})</summary>
+      <Findings findings={findings} />
+    </details>
+  );
+}
+
 function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label: string | null }) {
   const [shown, more] = useShown(props.rows.length);
   if (props.rows.length === 0) return null;
@@ -195,6 +245,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
                 position={row.position}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
               />
+              <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
               {row.behind === null ? "–" : row.behind === 0 ? "0" : `-${points(row.behind)}`}
@@ -251,6 +302,7 @@ function AdviceTab({ advice }: { readonly advice: AdviceView }) {
             </li>
           ))}
         </ul>
+        <Findings findings={best.findings} />
       </section>
       <OptionRows rows={advice.others} label={advice.oddsLabel} />
       <Notes notes={advice.notes} />
@@ -335,16 +387,49 @@ function Opponent({ row }: { readonly row: OpponentRow }) {
           </span>
         ) : null}
       </div>
-      {row.likely.length > 0 ? (
-        <div class="otc-chips" aria-label="Likeliest picks">
-          {row.likely.map((likely) => (
-            <span class="otc-chip num" key={likely.playerId}>
-              {likely.name} {percent(likely.chance)}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <LikelyChips likely={row.likely} />
     </article>
+  );
+}
+
+function LikelyChips({ likely }: { readonly likely: readonly LikelyView[] }) {
+  if (likely.length === 0) return null;
+  return (
+    <div class="otc-chips" aria-label="Likeliest picks">
+      {likely.map((one) => (
+        <span
+          class="otc-chip num"
+          key={one.playerId}
+          title={[one.position, one.nflTeam].filter(Boolean).join(" · ")}
+        >
+          {one.name} {percent(one.chance)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function UpcomingPicks({ upcoming }: { readonly upcoming: readonly UpcomingView[] }) {
+  if (upcoming.length === 0) return null;
+  return (
+    <section class="otc-upcoming" aria-label="Picks before yours">
+      <span class="otc-label">
+        {upcoming.length === 1
+          ? "The pick before yours"
+          : `The ${upcoming.length} picks before yours`}
+      </span>
+      {upcoming.map((pick) => (
+        <div class="otc-up" data-clock={pick.onTheClock ? "true" : "false"} key={pick.pickNo}>
+          <div class="otc-opp-top">
+            <span class="otc-opp-name" title={pick.team}>
+              {pick.team}
+            </span>
+            <span class="otc-opp-pick num">{pick.pick}</span>
+          </div>
+          <LikelyChips likely={pick.likely} />
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -360,6 +445,7 @@ function OpponentsTab({
   const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
   return (
     <div class="otc-fade">
+      <UpcomingPicks upcoming={opponents.upcoming} />
       {hasMe && before.length > 0 ? (
         <span class="otc-label">
           {before.length === 1

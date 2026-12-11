@@ -56,7 +56,7 @@ describe("Panel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getByText("4 teams pick before your next turn")).toBeTruthy();
     expect(screen.getByText("On the clock")).toBeTruthy();
-    expect(screen.getByText("Garrett Wilson 31%")).toBeTruthy();
+    expect(screen.getByText("Garrett Wilson 34%")).toBeTruthy();
     expect(screen.getByText("Likely autopick")).toBeTruthy();
     expect(screen.getByText("After your next turn")).toBeTruthy();
   });
@@ -297,5 +297,81 @@ describe("LivePanel", () => {
     expect(screen.queryByTestId("otc-panel")).toBeNull();
     fireEvent.click(screen.getByRole("button"));
     expect(onCollapse).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("Panel: research and the picks before yours", () => {
+  function withFindings(summary: string, links: string[]): DraftState {
+    const state = demoState();
+    const advice = structuredClone(state.advice)!;
+    const options = advice.advice.advice.options as any[];
+    options[0].findings = [
+      {
+        criterion: "injury_risk",
+        summary,
+        confidence: 0.8,
+        pointsChange: 0,
+        games: 14,
+        links,
+      },
+    ];
+    return { ...state, advice };
+  }
+
+  it("shows the best pick's findings as text, with only web links, opening safely", () => {
+    show(
+      withFindings("<img src=x onerror=alert(1)><b>Hamstring</b>", [
+        "javascript:alert(1)",
+        "https://www.example.com/report",
+      ]),
+    );
+    const card = screen.getByLabelText("Best pick now");
+    const research = within(card).getByRole("list", { name: "Research" });
+    expect(within(research).getByText("Injury risk")).toBeTruthy();
+    expect(within(research).getByText("about 14 of 17 games")).toBeTruthy();
+    expect(within(research).getByText("well supported")).toBeTruthy();
+    // The summary is shown as the characters it is made of, never as markup.
+    expect(within(research).getByText("<img src=x onerror=alert(1)><b>Hamstring</b>")).toBeTruthy();
+    expect(card.querySelector("img")).toBeNull();
+    expect([...card.querySelectorAll("b")].map((b) => b.textContent)).not.toContain("Hamstring");
+    const links = within(research).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("https://www.example.com/report");
+    expect(links[0]?.textContent).toBe("example.com");
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    expect(links[0]?.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+  });
+
+  it("folds the other options' findings away until asked for", () => {
+    show(demoState());
+    const table = screen.getByRole("table", { name: "Other options" });
+    const folded = within(table).getByText("Research (2)");
+    expect(folded.closest("details")?.open).toBe(false);
+    expect(within(table).getAllByText("Research (2)")).toHaveLength(1);
+  });
+
+  it("shows no research section when there are no findings", () => {
+    const state = demoState();
+    const advice = structuredClone(state.advice)!;
+    for (const option of advice.advice.advice.options as any[]) option.findings = [];
+    show({ ...state, advice });
+    expect(screen.queryByRole("list", { name: "Research" })).toBeNull();
+    expect(screen.queryByText(/^Research \(/)).toBeNull();
+  });
+
+  it("lists the picks before yours with who each will likely take", () => {
+    show(demoState({ picksMade: 26 }), 7, { initialTab: "opponents" });
+    const section = screen.getByRole("region", { name: "Picks before yours" });
+    expect(within(section).getByText("The 4 picks before yours")).toBeTruthy();
+    expect(within(section).getByText("3.03")).toBeTruthy();
+    expect(within(section).getByText("The Audibles")).toBeTruthy();
+    expect(within(section).getByText("Garrett Wilson 34%")).toBeTruthy();
+    const chip = within(section).getByText("Garrett Wilson 34%");
+    expect(chip.getAttribute("title")).toBe("WR · NYJ");
+  });
+
+  it("has no such list on your own turn", () => {
+    show(demoState(), 7, { initialTab: "opponents" });
+    expect(screen.queryByRole("region", { name: "Picks before yours" })).toBeNull();
   });
 });

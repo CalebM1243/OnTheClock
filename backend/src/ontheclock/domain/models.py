@@ -124,7 +124,11 @@ class DraftPick(DomainModel):
     """Account that actually made the selection, if known. Differs from the owner on
     commissioner picks; empty on Sleeper for some offline and auto picks."""
     observed_at: datetime
-    """When *our* adapter first saw the pick (platforms don't timestamp picks)."""
+    """When *our* adapter first saw the pick."""
+    picked_at: datetime | None = None
+    """When the platform says the pick was made, if it says. Platforms don't timestamp
+    every pick: Sleeper gives the time of the latest one only, so this is set on the
+    pick that was the latest when the adapter read it (see the Sleeper source)."""
 
 
 # ------------------------------------------------------------------------- settings

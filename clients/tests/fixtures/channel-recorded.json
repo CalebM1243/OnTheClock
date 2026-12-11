@@ -125,48 +125,56 @@
    "currentPickLikely": [
     {
      "name": "Player 0",
+     "nflTeam": null,
      "playerId": "p000",
      "position": "RB",
      "probability": 0.49796960056316897
     },
     {
      "name": "Player 39",
+     "nflTeam": null,
      "playerId": "p039",
      "position": "TE",
      "probability": 0.10078402266487389
     },
     {
      "name": "Player 38",
+     "nflTeam": null,
      "playerId": "p038",
      "position": "QB",
      "probability": 0.08230545388963849
     },
     {
      "name": "Player 37",
+     "nflTeam": null,
      "playerId": "p037",
      "position": "WR",
      "probability": 0.06686217978344139
     },
     {
      "name": "Player 36",
+     "nflTeam": null,
      "playerId": "p036",
      "position": "RB",
      "probability": 0.054016389296652235
     },
     {
      "name": "Player 35",
+     "nflTeam": null,
      "playerId": "p035",
      "position": "DEF",
      "probability": 0.04338421704926884
     },
     {
      "name": "Player 34",
+     "nflTeam": null,
      "playerId": "p034",
      "position": "K",
      "probability": 0.034630288758621175
     },
     {
      "name": "Player 33",
+     "nflTeam": null,
      "playerId": "p033",
      "position": "TE",
      "probability": 0.02746269125175846
@@ -198,6 +206,7 @@
     {
      "adp": 1.0,
      "name": "Player 0",
+     "nflTeam": null,
      "pFollowing": 0.56,
      "pNext": 0.56,
      "playerId": "p000",
@@ -206,6 +215,7 @@
     {
      "adp": 1.0,
      "name": "Player 1",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p001",
@@ -214,6 +224,7 @@
     {
      "adp": 1.0,
      "name": "Player 2",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p002",
@@ -222,6 +233,7 @@
     {
      "adp": 1.0,
      "name": "Player 3",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p003",
@@ -230,6 +242,7 @@
     {
      "adp": 1.0,
      "name": "Player 4",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p004",
@@ -238,6 +251,7 @@
     {
      "adp": 1.0,
      "name": "Player 5",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p005",
@@ -246,6 +260,7 @@
     {
      "adp": 1.2,
      "name": "Player 6",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p006",
@@ -254,6 +269,7 @@
     {
      "adp": 1.3,
      "name": "Player 7",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p007",
@@ -262,6 +278,7 @@
     {
      "adp": 1.5,
      "name": "Player 8",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p008",
@@ -270,6 +287,7 @@
     {
      "adp": 1.7,
      "name": "Player 9",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p009",
@@ -278,6 +296,7 @@
     {
      "adp": 1.8,
      "name": "Player 10",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p010",
@@ -286,6 +305,7 @@
     {
      "adp": 2.0,
      "name": "Player 11",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p011",
@@ -294,6 +314,7 @@
     {
      "adp": 2.2,
      "name": "Player 12",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p012",
@@ -302,6 +323,7 @@
     {
      "adp": 2.3,
      "name": "Player 13",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p013",
@@ -310,6 +332,7 @@
     {
      "adp": 2.5,
      "name": "Player 14",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p014",
@@ -318,6 +341,7 @@
     {
      "adp": 2.7,
      "name": "Player 15",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p015",
@@ -326,6 +350,7 @@
     {
      "adp": 2.8,
      "name": "Player 16",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p016",
@@ -334,6 +359,7 @@
     {
      "adp": 3.0,
      "name": "Player 17",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p017",
@@ -342,6 +368,7 @@
     {
      "adp": 3.2,
      "name": "Player 18",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p018",
@@ -350,6 +377,7 @@
     {
      "adp": 3.3,
      "name": "Player 19",
+     "nflTeam": null,
      "pFollowing": 0.995,
      "pNext": 0.995,
      "playerId": "p019",
@@ -358,6 +386,7 @@
     {
      "adp": 3.5,
      "name": "Player 20",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p020",
@@ -366,6 +395,7 @@
     {
      "adp": 3.7,
      "name": "Player 21",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p021",
@@ -374,6 +404,7 @@
     {
      "adp": 3.8,
      "name": "Player 22",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p022",
@@ -382,6 +413,7 @@
     {
      "adp": 4.0,
      "name": "Player 23",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p023",
@@ -390,6 +422,7 @@
     {
      "adp": 4.2,
      "name": "Player 24",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p024",
@@ -398,6 +431,7 @@
     {
      "adp": 4.3,
      "name": "Player 25",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p025",
@@ -406,6 +440,7 @@
     {
      "adp": 4.5,
      "name": "Player 26",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p026",
@@ -414,6 +449,7 @@
     {
      "adp": 4.7,
      "name": "Player 27",
+     "nflTeam": null,
      "pFollowing": 0.985,
      "pNext": 0.985,
      "playerId": "p027",
@@ -422,6 +458,7 @@
     {
      "adp": 4.8,
      "name": "Player 28",
+     "nflTeam": null,
      "pFollowing": 0.995,
      "pNext": 0.995,
      "playerId": "p028",
@@ -430,6 +467,7 @@
     {
      "adp": 5.0,
      "name": "Player 29",
+     "nflTeam": null,
      "pFollowing": 0.985,
      "pNext": 0.985,
      "playerId": "p029",
@@ -438,6 +476,7 @@
     {
      "adp": 5.2,
      "name": "Player 30",
+     "nflTeam": null,
      "pFollowing": 0.985,
      "pNext": 0.985,
      "playerId": "p030",
@@ -446,6 +485,7 @@
     {
      "adp": 5.3,
      "name": "Player 31",
+     "nflTeam": null,
      "pFollowing": 0.985,
      "pNext": 0.985,
      "playerId": "p031",
@@ -454,6 +494,7 @@
     {
      "adp": 5.5,
      "name": "Player 32",
+     "nflTeam": null,
      "pFollowing": 0.975,
      "pNext": 0.975,
      "playerId": "p032",
@@ -462,6 +503,7 @@
     {
      "adp": 5.7,
      "name": "Player 33",
+     "nflTeam": null,
      "pFollowing": 0.985,
      "pNext": 0.985,
      "playerId": "p033",
@@ -470,6 +512,7 @@
     {
      "adp": 5.8,
      "name": "Player 34",
+     "nflTeam": null,
      "pFollowing": 0.955,
      "pNext": 0.955,
      "playerId": "p034",
@@ -478,6 +521,7 @@
     {
      "adp": 6.0,
      "name": "Player 35",
+     "nflTeam": null,
      "pFollowing": 0.95,
      "pNext": 0.95,
      "playerId": "p035",
@@ -486,6 +530,7 @@
     {
      "adp": 6.2,
      "name": "Player 36",
+     "nflTeam": null,
      "pFollowing": 0.935,
      "pNext": 0.935,
      "playerId": "p036",
@@ -494,6 +539,7 @@
     {
      "adp": 6.3,
      "name": "Player 37",
+     "nflTeam": null,
      "pFollowing": 0.91,
      "pNext": 0.91,
      "playerId": "p037",
@@ -502,6 +548,7 @@
     {
      "adp": 6.5,
      "name": "Player 38",
+     "nflTeam": null,
      "pFollowing": 0.925,
      "pNext": 0.925,
      "playerId": "p038",
@@ -510,6 +557,7 @@
     {
      "adp": 6.7,
      "name": "Player 39",
+     "nflTeam": null,
      "pFollowing": 0.875,
      "pNext": 0.875,
      "playerId": "p039",
@@ -518,7 +566,37 @@
    ],
    "positionLimits": {},
    "runs": 200,
-   "unknownPlayersDrafted": 0
+   "unknownPlayersDrafted": 0,
+   "upcomingPicks": [
+    {
+     "likely": [
+      {
+       "name": "Player 0",
+       "nflTeam": null,
+       "playerId": "p000",
+       "position": "RB",
+       "probability": 0.44
+      },
+      {
+       "name": "Player 39",
+       "nflTeam": null,
+       "playerId": "p039",
+       "position": "TE",
+       "probability": 0.125
+      },
+      {
+       "name": "Player 37",
+       "nflTeam": null,
+       "playerId": "p037",
+       "position": "WR",
+       "probability": 0.09
+      }
+     ],
+     "managerId": "m1",
+     "pickNo": 1,
+     "teamSlot": 1
+    }
+   ]
   },
   "type": "availability"
  },
@@ -534,44 +612,30 @@
      {
       "behindBest": 0.0,
       "depth": null,
-      "name": "Player 2",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": 1.0,
-      "playerId": "sleeper:2",
-      "points": 290.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 30.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 30.0,
-      "value": 30.0
-     },
-     {
-      "behindBest": 15.0,
-      "depth": null,
+      "findings": [],
       "name": "Player 5",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
-      "pTop": 0.0,
+      "pTop": 1.0,
       "playerId": "sleeper:5",
       "points": 275.0,
       "position": "QB",
       "replaces": null,
       "role": "starter",
-      "score": 15.0,
+      "score": 15.480705882352936,
       "slot": "QB",
       "stays": null,
-      "teamValue": 15.0,
-      "value": 15.0
+      "teamValue": 15.480705882352936,
+      "value": 15.480705882352936
      },
      {
-      "behindBest": 23.73185893912762,
+      "behindBest": 9.212564821480555,
       "depth": 1,
+      "findings": [],
       "name": "Player 11",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:11",
@@ -583,13 +647,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 6.268141060872381,
-      "value": -15.0
+      "value": -14.519294117647064
      },
      {
-      "behindBest": 25.821239292751727,
+      "behindBest": 11.301945175104663,
       "depth": 1,
+      "findings": [],
       "name": "Player 14",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:14",
@@ -601,13 +667,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 4.178760707248273,
-      "value": -30.0
+      "value": -29.519294117647064
      },
      {
-      "behindBest": 27.910619646375892,
+      "behindBest": 13.391325528728828,
       "depth": 1,
+      "findings": [],
       "name": "Player 17",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:17",
@@ -619,13 +687,35 @@
       "slot": null,
       "stays": null,
       "teamValue": 2.089380353624108,
-      "value": -45.0
+      "value": -44.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.0,
+      "depth": null,
+      "findings": [],
+      "name": "Player 8",
+      "nextBest": null,
+      "nflTeam": "SF",
+      "pHere": 1.0,
+      "pTop": 0.0,
+      "playerId": "sleeper:8",
+      "points": 260.0,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.480705882352936,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.480705882352936,
+      "value": 0.480705882352936
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 0",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:0",
@@ -640,10 +730,12 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 1",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:1",
@@ -658,14 +750,66 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
+      "depth": null,
+      "findings": [
+       {
+        "confidence": 0.8,
+        "criterion": "injury_risk",
+        "games": 14.6,
+        "links": [
+         "https://example.com/report/2"
+        ],
+        "pointsChange": 0.0,
+        "summary": "Missed three games last season with a hamstring strain."
+       },
+       {
+        "confidence": 0.7,
+        "criterion": "usage_role",
+        "games": null,
+        "links": [],
+        "pointsChange": 0.042,
+        "summary": "Took over the goal-line work late last year."
+       }
+      ],
+      "name": "Player 2",
+      "nextBest": null,
+      "nflTeam": "DET",
+      "pHere": 1.0,
+      "pTop": 0.0,
+      "playerId": "sleeper:2",
+      "points": 259.51929411764706,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.0,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.0,
+      "value": 0.0
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [
+       {
+        "confidence": 0.6,
+        "criterion": "scheme_team",
+        "games": null,
+        "links": [
+         "https://example.com/report/3"
+        ],
+        "pointsChange": -0.0144,
+        "summary": "A new coordinator who runs <b>more</b> two-tight-end sets."
+       }
+      ],
       "name": "Player 3",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:3",
-      "points": 285.0,
+      "points": 280.896,
       "position": "RB",
       "replaces": null,
       "role": "bench",
@@ -673,13 +817,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -15.0
+      "value": -19.103999999999985
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 4",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:4",
@@ -694,10 +840,12 @@
       "value": -15.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 6",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:6",
@@ -712,10 +860,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 7",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:7",
@@ -730,28 +880,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
-      "depth": null,
-      "name": "Player 8",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": 0.0,
-      "playerId": "sleeper:8",
-      "points": 260.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 0.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 0.0,
-      "value": 0.0
-     },
-     {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 9",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:9",
@@ -766,10 +900,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 10",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:10",
@@ -784,10 +920,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 12",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:12",
@@ -802,10 +940,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 13",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:13",
@@ -820,10 +960,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 15",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:15",
@@ -838,10 +980,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 16",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:16",
@@ -856,10 +1000,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 18",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:18",
@@ -874,10 +1020,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 19",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:19",
@@ -892,10 +1040,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 20",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:20",
@@ -907,13 +1057,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -60.0
+      "value": -59.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 21",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:21",
@@ -928,10 +1080,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 22",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:22",
@@ -946,10 +1100,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 23",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:23",
@@ -961,13 +1117,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -75.0
+      "value": -74.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 24",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:24",
@@ -982,10 +1140,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 25",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:25",
@@ -1000,10 +1160,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 26",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:26",
@@ -1015,13 +1177,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -90.0
+      "value": -89.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 27",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:27",
@@ -1036,10 +1200,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 28",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:28",
@@ -1054,10 +1220,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 29",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": 0.0,
       "playerId": "sleeper:29",
@@ -1069,7 +1237,7 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -105.0
+      "value": -104.51929411764706
      }
     ],
     "ruledOut": {},
@@ -1085,7 +1253,7 @@
    "onTheClock": false,
    "pickNo": 2,
    "replacement": {
-    "QB": 260.0,
+    "QB": 259.51929411764706,
     "RB": 300.0,
     "WR": 295.0
    },
@@ -1105,7 +1273,17 @@
    "source": "madeup",
    "standardStatsUnpaid": []
   },
-  "research": null,
+  "research": {
+   "findings": 3,
+   "leftOutAsDisputed": 0,
+   "leftOutAsMisdated": 0,
+   "leftOutAsOld": 0,
+   "leftOutAsStale": 0,
+   "newest": "2027-08-20",
+   "players": 2,
+   "reason": null,
+   "used": true
+  },
   "type": "advice"
  },
  {
@@ -1192,6 +1370,7 @@
      },
      "observedAt": "2027-08-28T19:00:00Z",
      "pickNo": 1,
+     "pickedAt": null,
      "pickedByUserId": null,
      "platform": "sleeper",
      "player": {
@@ -1300,6 +1479,7 @@
     {
      "adp": 1.0,
      "name": "Player 0",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p000",
@@ -1308,6 +1488,7 @@
     {
      "adp": 1.0,
      "name": "Player 1",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p001",
@@ -1316,6 +1497,7 @@
     {
      "adp": 1.0,
      "name": "Player 2",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p002",
@@ -1324,6 +1506,7 @@
     {
      "adp": 1.0,
      "name": "Player 3",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p003",
@@ -1332,6 +1515,7 @@
     {
      "adp": 1.0,
      "name": "Player 4",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p004",
@@ -1340,6 +1524,7 @@
     {
      "adp": 1.0,
      "name": "Player 5",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p005",
@@ -1348,6 +1533,7 @@
     {
      "adp": 1.2,
      "name": "Player 6",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p006",
@@ -1356,6 +1542,7 @@
     {
      "adp": 1.3,
      "name": "Player 7",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p007",
@@ -1364,6 +1551,7 @@
     {
      "adp": 1.5,
      "name": "Player 8",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p008",
@@ -1372,6 +1560,7 @@
     {
      "adp": 1.7,
      "name": "Player 9",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p009",
@@ -1380,6 +1569,7 @@
     {
      "adp": 1.8,
      "name": "Player 10",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p010",
@@ -1388,6 +1578,7 @@
     {
      "adp": 2.0,
      "name": "Player 11",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p011",
@@ -1396,6 +1587,7 @@
     {
      "adp": 2.2,
      "name": "Player 12",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p012",
@@ -1404,6 +1596,7 @@
     {
      "adp": 2.3,
      "name": "Player 13",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p013",
@@ -1412,6 +1605,7 @@
     {
      "adp": 2.5,
      "name": "Player 14",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p014",
@@ -1420,6 +1614,7 @@
     {
      "adp": 2.7,
      "name": "Player 15",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p015",
@@ -1428,6 +1623,7 @@
     {
      "adp": 2.8,
      "name": "Player 16",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p016",
@@ -1436,6 +1632,7 @@
     {
      "adp": 3.0,
      "name": "Player 17",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p017",
@@ -1444,6 +1641,7 @@
     {
      "adp": 3.2,
      "name": "Player 18",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p018",
@@ -1452,6 +1650,7 @@
     {
      "adp": 3.3,
      "name": "Player 19",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p019",
@@ -1460,6 +1659,7 @@
     {
      "adp": 3.5,
      "name": "Player 20",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p020",
@@ -1468,6 +1668,7 @@
     {
      "adp": 3.7,
      "name": "Player 21",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p021",
@@ -1476,6 +1677,7 @@
     {
      "adp": 3.8,
      "name": "Player 22",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p022",
@@ -1484,6 +1686,7 @@
     {
      "adp": 4.0,
      "name": "Player 23",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p023",
@@ -1492,6 +1695,7 @@
     {
      "adp": 4.2,
      "name": "Player 24",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p024",
@@ -1500,6 +1704,7 @@
     {
      "adp": 4.3,
      "name": "Player 25",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p025",
@@ -1508,6 +1713,7 @@
     {
      "adp": 4.5,
      "name": "Player 26",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p026",
@@ -1516,6 +1722,7 @@
     {
      "adp": 4.7,
      "name": "Player 27",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p027",
@@ -1524,6 +1731,7 @@
     {
      "adp": 4.8,
      "name": "Player 28",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p028",
@@ -1532,6 +1740,7 @@
     {
      "adp": 5.0,
      "name": "Player 29",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p029",
@@ -1540,6 +1749,7 @@
     {
      "adp": 5.2,
      "name": "Player 30",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p030",
@@ -1548,6 +1758,7 @@
     {
      "adp": 5.3,
      "name": "Player 31",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p031",
@@ -1556,6 +1767,7 @@
     {
      "adp": 5.5,
      "name": "Player 32",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p032",
@@ -1564,6 +1776,7 @@
     {
      "adp": 5.7,
      "name": "Player 33",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p033",
@@ -1572,6 +1785,7 @@
     {
      "adp": 5.8,
      "name": "Player 34",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p034",
@@ -1580,6 +1794,7 @@
     {
      "adp": 6.0,
      "name": "Player 35",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p035",
@@ -1588,6 +1803,7 @@
     {
      "adp": 6.2,
      "name": "Player 36",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p036",
@@ -1596,6 +1812,7 @@
     {
      "adp": 6.3,
      "name": "Player 37",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p037",
@@ -1604,6 +1821,7 @@
     {
      "adp": 6.5,
      "name": "Player 38",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p038",
@@ -1612,6 +1830,7 @@
     {
      "adp": 6.7,
      "name": "Player 39",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p039",
@@ -1620,7 +1839,8 @@
    ],
    "positionLimits": {},
    "runs": 200,
-   "unknownPlayersDrafted": 1
+   "unknownPlayersDrafted": 1,
+   "upcomingPicks": []
   },
   "type": "availability"
  },
@@ -1636,26 +1856,10 @@
      {
       "behindBest": 0.0,
       "depth": null,
-      "name": "Player 2",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": null,
-      "playerId": "sleeper:2",
-      "points": 290.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 30.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 30.0,
-      "value": 30.0
-     },
-     {
-      "behindBest": 15.0,
-      "depth": null,
+      "findings": [],
       "name": "Player 5",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:5",
@@ -1663,17 +1867,19 @@
       "position": "QB",
       "replaces": null,
       "role": "starter",
-      "score": 15.0,
+      "score": 15.480705882352936,
       "slot": "QB",
       "stays": null,
-      "teamValue": 15.0,
-      "value": 15.0
+      "teamValue": 15.480705882352936,
+      "value": 15.480705882352936
      },
      {
-      "behindBest": 25.821239292751727,
+      "behindBest": 11.301945175104663,
       "depth": 1,
+      "findings": [],
       "name": "Player 11",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:11",
@@ -1685,13 +1891,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 4.178760707248273,
-      "value": -15.0
+      "value": -14.519294117647064
      },
      {
-      "behindBest": 27.910619646375892,
+      "behindBest": 13.391325528728828,
       "depth": 1,
+      "findings": [],
       "name": "Player 14",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:14",
@@ -1703,13 +1911,35 @@
       "slot": null,
       "stays": null,
       "teamValue": 2.089380353624108,
-      "value": -30.0
+      "value": -29.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.0,
+      "depth": null,
+      "findings": [],
+      "name": "Player 8",
+      "nextBest": null,
+      "nflTeam": "SF",
+      "pHere": 1.0,
+      "pTop": null,
+      "playerId": "sleeper:8",
+      "points": 260.0,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.480705882352936,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.480705882352936,
+      "value": 0.480705882352936
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 0",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:0",
@@ -1724,10 +1954,12 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 1",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:1",
@@ -1742,14 +1974,66 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
+      "depth": null,
+      "findings": [
+       {
+        "confidence": 0.8,
+        "criterion": "injury_risk",
+        "games": 14.6,
+        "links": [
+         "https://example.com/report/2"
+        ],
+        "pointsChange": 0.0,
+        "summary": "Missed three games last season with a hamstring strain."
+       },
+       {
+        "confidence": 0.7,
+        "criterion": "usage_role",
+        "games": null,
+        "links": [],
+        "pointsChange": 0.042,
+        "summary": "Took over the goal-line work late last year."
+       }
+      ],
+      "name": "Player 2",
+      "nextBest": null,
+      "nflTeam": "DET",
+      "pHere": 1.0,
+      "pTop": null,
+      "playerId": "sleeper:2",
+      "points": 259.51929411764706,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.0,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.0,
+      "value": 0.0
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [
+       {
+        "confidence": 0.6,
+        "criterion": "scheme_team",
+        "games": null,
+        "links": [
+         "https://example.com/report/3"
+        ],
+        "pointsChange": -0.0144,
+        "summary": "A new coordinator who runs <b>more</b> two-tight-end sets."
+       }
+      ],
       "name": "Player 3",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:3",
-      "points": 285.0,
+      "points": 280.896,
       "position": "RB",
       "replaces": null,
       "role": "bench",
@@ -1757,13 +2041,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -15.0
+      "value": -19.103999999999985
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 4",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:4",
@@ -1778,10 +2064,12 @@
       "value": -15.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 6",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:6",
@@ -1796,10 +2084,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 7",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:7",
@@ -1814,28 +2104,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
-      "depth": null,
-      "name": "Player 8",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": null,
-      "playerId": "sleeper:8",
-      "points": 260.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 0.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 0.0,
-      "value": 0.0
-     },
-     {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 9",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:9",
@@ -1850,10 +2124,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 10",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:10",
@@ -1868,10 +2144,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 12",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:12",
@@ -1886,10 +2164,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 13",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:13",
@@ -1904,10 +2184,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 15",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:15",
@@ -1922,10 +2204,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 16",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:16",
@@ -1940,10 +2224,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 17",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:17",
@@ -1955,13 +2241,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -45.0
+      "value": -44.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 18",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:18",
@@ -1976,10 +2264,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 19",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:19",
@@ -1994,10 +2284,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 20",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:20",
@@ -2009,13 +2301,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -60.0
+      "value": -59.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 21",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:21",
@@ -2030,10 +2324,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 22",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:22",
@@ -2048,10 +2344,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 23",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:23",
@@ -2063,13 +2361,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -75.0
+      "value": -74.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 24",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:24",
@@ -2084,10 +2384,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 25",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:25",
@@ -2102,10 +2404,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 26",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:26",
@@ -2117,13 +2421,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -90.0
+      "value": -89.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 27",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:27",
@@ -2138,10 +2444,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 28",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:28",
@@ -2156,10 +2464,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 29",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:29",
@@ -2171,7 +2481,7 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -105.0
+      "value": -104.51929411764706
      }
     ],
     "ruledOut": {},
@@ -2187,7 +2497,7 @@
    "onTheClock": true,
    "pickNo": 2,
    "replacement": {
-    "QB": 260.0,
+    "QB": 259.51929411764706,
     "RB": 300.0,
     "WR": 295.0
    },
@@ -2207,7 +2517,17 @@
    "source": "madeup",
    "standardStatsUnpaid": []
   },
-  "research": null,
+  "research": {
+   "findings": 3,
+   "leftOutAsDisputed": 0,
+   "leftOutAsMisdated": 0,
+   "leftOutAsOld": 0,
+   "leftOutAsStale": 0,
+   "newest": "2027-08-20",
+   "players": 2,
+   "reason": null,
+   "used": true
+  },
   "type": "advice"
  },
  {
@@ -2294,6 +2614,7 @@
      },
      "observedAt": "2027-08-28T19:00:00Z",
      "pickNo": 1,
+     "pickedAt": null,
      "pickedByUserId": null,
      "platform": "sleeper",
      "player": {
@@ -2320,6 +2641,7 @@
      },
      "observedAt": "2027-08-28T19:00:00Z",
      "pickNo": 2,
+     "pickedAt": null,
      "pickedByUserId": null,
      "platform": "sleeper",
      "player": {
@@ -2443,6 +2765,7 @@
     {
      "adp": 1.0,
      "name": "Player 0",
+     "nflTeam": null,
      "pFollowing": 0.52,
      "pNext": 1.0,
      "playerId": "p000",
@@ -2451,6 +2774,7 @@
     {
      "adp": 1.0,
      "name": "Player 1",
+     "nflTeam": null,
      "pFollowing": 0.52,
      "pNext": 1.0,
      "playerId": "p001",
@@ -2459,6 +2783,7 @@
     {
      "adp": 1.0,
      "name": "Player 2",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p002",
@@ -2467,6 +2792,7 @@
     {
      "adp": 1.0,
      "name": "Player 3",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p003",
@@ -2475,6 +2801,7 @@
     {
      "adp": 1.0,
      "name": "Player 4",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p004",
@@ -2483,6 +2810,7 @@
     {
      "adp": 1.0,
      "name": "Player 5",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p005",
@@ -2491,6 +2819,7 @@
     {
      "adp": 1.2,
      "name": "Player 6",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p006",
@@ -2499,6 +2828,7 @@
     {
      "adp": 1.3,
      "name": "Player 7",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p007",
@@ -2507,6 +2837,7 @@
     {
      "adp": 1.5,
      "name": "Player 8",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p008",
@@ -2515,6 +2846,7 @@
     {
      "adp": 1.7,
      "name": "Player 9",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p009",
@@ -2523,6 +2855,7 @@
     {
      "adp": 1.8,
      "name": "Player 10",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p010",
@@ -2531,6 +2864,7 @@
     {
      "adp": 2.0,
      "name": "Player 11",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p011",
@@ -2539,6 +2873,7 @@
     {
      "adp": 2.2,
      "name": "Player 12",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p012",
@@ -2547,6 +2882,7 @@
     {
      "adp": 2.3,
      "name": "Player 13",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p013",
@@ -2555,6 +2891,7 @@
     {
      "adp": 2.5,
      "name": "Player 14",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p014",
@@ -2563,6 +2900,7 @@
     {
      "adp": 2.7,
      "name": "Player 15",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p015",
@@ -2571,6 +2909,7 @@
     {
      "adp": 2.8,
      "name": "Player 16",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p016",
@@ -2579,6 +2918,7 @@
     {
      "adp": 3.0,
      "name": "Player 17",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p017",
@@ -2587,6 +2927,7 @@
     {
      "adp": 3.2,
      "name": "Player 18",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p018",
@@ -2595,6 +2936,7 @@
     {
      "adp": 3.3,
      "name": "Player 19",
+     "nflTeam": null,
      "pFollowing": 0.995,
      "pNext": 1.0,
      "playerId": "p019",
@@ -2603,6 +2945,7 @@
     {
      "adp": 3.5,
      "name": "Player 20",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p020",
@@ -2611,6 +2954,7 @@
     {
      "adp": 3.7,
      "name": "Player 21",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p021",
@@ -2619,6 +2963,7 @@
     {
      "adp": 3.8,
      "name": "Player 22",
+     "nflTeam": null,
      "pFollowing": 0.99,
      "pNext": 1.0,
      "playerId": "p022",
@@ -2627,6 +2972,7 @@
     {
      "adp": 4.0,
      "name": "Player 23",
+     "nflTeam": null,
      "pFollowing": 1.0,
      "pNext": 1.0,
      "playerId": "p023",
@@ -2635,6 +2981,7 @@
     {
      "adp": 4.2,
      "name": "Player 24",
+     "nflTeam": null,
      "pFollowing": 0.99,
      "pNext": 1.0,
      "playerId": "p024",
@@ -2643,6 +2990,7 @@
     {
      "adp": 4.3,
      "name": "Player 25",
+     "nflTeam": null,
      "pFollowing": 0.99,
      "pNext": 1.0,
      "playerId": "p025",
@@ -2651,6 +2999,7 @@
     {
      "adp": 4.5,
      "name": "Player 26",
+     "nflTeam": null,
      "pFollowing": 0.99,
      "pNext": 1.0,
      "playerId": "p026",
@@ -2659,6 +3008,7 @@
     {
      "adp": 4.7,
      "name": "Player 27",
+     "nflTeam": null,
      "pFollowing": 0.98,
      "pNext": 1.0,
      "playerId": "p027",
@@ -2667,6 +3017,7 @@
     {
      "adp": 4.8,
      "name": "Player 28",
+     "nflTeam": null,
      "pFollowing": 0.98,
      "pNext": 1.0,
      "playerId": "p028",
@@ -2675,6 +3026,7 @@
     {
      "adp": 5.0,
      "name": "Player 29",
+     "nflTeam": null,
      "pFollowing": 0.995,
      "pNext": 1.0,
      "playerId": "p029",
@@ -2683,6 +3035,7 @@
     {
      "adp": 5.2,
      "name": "Player 30",
+     "nflTeam": null,
      "pFollowing": 0.955,
      "pNext": 1.0,
      "playerId": "p030",
@@ -2691,6 +3044,7 @@
     {
      "adp": 5.3,
      "name": "Player 31",
+     "nflTeam": null,
      "pFollowing": 0.975,
      "pNext": 1.0,
      "playerId": "p031",
@@ -2699,6 +3053,7 @@
     {
      "adp": 5.5,
      "name": "Player 32",
+     "nflTeam": null,
      "pFollowing": 0.97,
      "pNext": 1.0,
      "playerId": "p032",
@@ -2707,6 +3062,7 @@
     {
      "adp": 5.7,
      "name": "Player 33",
+     "nflTeam": null,
      "pFollowing": 0.93,
      "pNext": 1.0,
      "playerId": "p033",
@@ -2715,6 +3071,7 @@
     {
      "adp": 5.8,
      "name": "Player 34",
+     "nflTeam": null,
      "pFollowing": 0.955,
      "pNext": 1.0,
      "playerId": "p034",
@@ -2723,6 +3080,7 @@
     {
      "adp": 6.0,
      "name": "Player 35",
+     "nflTeam": null,
      "pFollowing": 0.905,
      "pNext": 1.0,
      "playerId": "p035",
@@ -2731,6 +3089,7 @@
     {
      "adp": 6.2,
      "name": "Player 36",
+     "nflTeam": null,
      "pFollowing": 0.855,
      "pNext": 1.0,
      "playerId": "p036",
@@ -2739,6 +3098,7 @@
     {
      "adp": 6.3,
      "name": "Player 37",
+     "nflTeam": null,
      "pFollowing": 0.83,
      "pNext": 1.0,
      "playerId": "p037",
@@ -2747,6 +3107,7 @@
     {
      "adp": 6.5,
      "name": "Player 38",
+     "nflTeam": null,
      "pFollowing": 0.835,
      "pNext": 1.0,
      "playerId": "p038",
@@ -2755,6 +3116,7 @@
     {
      "adp": 6.7,
      "name": "Player 39",
+     "nflTeam": null,
      "pFollowing": 0.84,
      "pNext": 1.0,
      "playerId": "p039",
@@ -2763,7 +3125,8 @@
    ],
    "positionLimits": {},
    "runs": 200,
-   "unknownPlayersDrafted": 2
+   "unknownPlayersDrafted": 2,
+   "upcomingPicks": []
   },
   "type": "availability"
  },
@@ -2779,26 +3142,10 @@
      {
       "behindBest": 0.0,
       "depth": null,
-      "name": "Player 2",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": null,
-      "playerId": "sleeper:2",
-      "points": 290.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 30.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 30.0,
-      "value": 30.0
-     },
-     {
-      "behindBest": 15.0,
-      "depth": null,
+      "findings": [],
       "name": "Player 5",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:5",
@@ -2806,17 +3153,19 @@
       "position": "QB",
       "replaces": null,
       "role": "starter",
-      "score": 15.0,
+      "score": 15.480705882352936,
       "slot": "QB",
       "stays": null,
-      "teamValue": 15.0,
-      "value": 15.0
+      "teamValue": 15.480705882352936,
+      "value": 15.480705882352936
      },
      {
-      "behindBest": 27.910619646375892,
+      "behindBest": 13.391325528728828,
       "depth": 1,
+      "findings": [],
       "name": "Player 11",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:11",
@@ -2828,13 +3177,35 @@
       "slot": null,
       "stays": null,
       "teamValue": 2.089380353624108,
-      "value": -15.0
+      "value": -14.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.0,
+      "depth": null,
+      "findings": [],
+      "name": "Player 8",
+      "nextBest": null,
+      "nflTeam": "SF",
+      "pHere": 1.0,
+      "pTop": null,
+      "playerId": "sleeper:8",
+      "points": 260.0,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.480705882352936,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.480705882352936,
+      "value": 0.480705882352936
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 0",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:0",
@@ -2849,10 +3220,12 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 1",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:1",
@@ -2867,14 +3240,66 @@
       "value": 0.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
+      "depth": null,
+      "findings": [
+       {
+        "confidence": 0.8,
+        "criterion": "injury_risk",
+        "games": 14.6,
+        "links": [
+         "https://example.com/report/2"
+        ],
+        "pointsChange": 0.0,
+        "summary": "Missed three games last season with a hamstring strain."
+       },
+       {
+        "confidence": 0.7,
+        "criterion": "usage_role",
+        "games": null,
+        "links": [],
+        "pointsChange": 0.042,
+        "summary": "Took over the goal-line work late last year."
+       }
+      ],
+      "name": "Player 2",
+      "nextBest": null,
+      "nflTeam": "DET",
+      "pHere": 1.0,
+      "pTop": null,
+      "playerId": "sleeper:2",
+      "points": 259.51929411764706,
+      "position": "QB",
+      "replaces": null,
+      "role": "starter",
+      "score": 0.0,
+      "slot": "QB",
+      "stays": null,
+      "teamValue": 0.0,
+      "value": 0.0
+     },
+     {
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [
+       {
+        "confidence": 0.6,
+        "criterion": "scheme_team",
+        "games": null,
+        "links": [
+         "https://example.com/report/3"
+        ],
+        "pointsChange": -0.0144,
+        "summary": "A new coordinator who runs <b>more</b> two-tight-end sets."
+       }
+      ],
       "name": "Player 3",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:3",
-      "points": 285.0,
+      "points": 280.896,
       "position": "RB",
       "replaces": null,
       "role": "bench",
@@ -2882,13 +3307,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -15.0
+      "value": -19.103999999999985
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 4",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:4",
@@ -2903,10 +3330,12 @@
       "value": -15.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 6",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:6",
@@ -2921,10 +3350,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 7",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:7",
@@ -2939,28 +3370,12 @@
       "value": -30.0
      },
      {
-      "behindBest": 30.0,
-      "depth": null,
-      "name": "Player 8",
-      "nextBest": null,
-      "pHere": 1.0,
-      "pTop": null,
-      "playerId": "sleeper:8",
-      "points": 260.0,
-      "position": "QB",
-      "replaces": null,
-      "role": "starter",
-      "score": 0.0,
-      "slot": "QB",
-      "stays": null,
-      "teamValue": 0.0,
-      "value": 0.0
-     },
-     {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 9",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:9",
@@ -2975,10 +3390,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 10",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:10",
@@ -2993,10 +3410,12 @@
       "value": -45.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 12",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:12",
@@ -3011,10 +3430,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 13",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:13",
@@ -3029,10 +3450,12 @@
       "value": -60.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 14",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:14",
@@ -3044,13 +3467,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -30.0
+      "value": -29.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 15",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:15",
@@ -3065,10 +3490,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 16",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:16",
@@ -3083,10 +3510,12 @@
       "value": -75.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 17",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:17",
@@ -3098,13 +3527,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -45.0
+      "value": -44.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 18",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:18",
@@ -3119,10 +3550,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 19",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:19",
@@ -3137,10 +3570,12 @@
       "value": -90.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 20",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:20",
@@ -3152,13 +3587,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -60.0
+      "value": -59.519294117647064
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 21",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:21",
@@ -3173,10 +3610,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 22",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:22",
@@ -3191,10 +3630,12 @@
       "value": -105.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 23",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:23",
@@ -3206,13 +3647,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -75.0
+      "value": -74.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 24",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:24",
@@ -3227,10 +3670,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 25",
       "nextBest": null,
+      "nflTeam": "KC",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:25",
@@ -3245,10 +3690,12 @@
       "value": -120.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 26",
       "nextBest": null,
+      "nflTeam": "BUF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:26",
@@ -3260,13 +3707,15 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -90.0
+      "value": -89.51929411764706
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 2,
+      "findings": [],
       "name": "Player 27",
       "nextBest": null,
+      "nflTeam": "DET",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:27",
@@ -3281,10 +3730,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 28",
       "nextBest": null,
+      "nflTeam": "SF",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:28",
@@ -3299,10 +3750,12 @@
       "value": -135.0
      },
      {
-      "behindBest": 30.0,
+      "behindBest": 15.480705882352936,
       "depth": 1,
+      "findings": [],
       "name": "Player 29",
       "nextBest": null,
+      "nflTeam": "PHI",
       "pHere": 1.0,
       "pTop": null,
       "playerId": "sleeper:29",
@@ -3314,7 +3767,7 @@
       "slot": null,
       "stays": null,
       "teamValue": 0.0,
-      "value": -105.0
+      "value": -104.51929411764706
      }
     ],
     "ruledOut": {},
@@ -3330,7 +3783,7 @@
    "onTheClock": true,
    "pickNo": 3,
    "replacement": {
-    "QB": 260.0,
+    "QB": 259.51929411764706,
     "RB": 300.0,
     "WR": 295.0
    },
@@ -3352,7 +3805,17 @@
    "source": "madeup",
    "standardStatsUnpaid": []
   },
-  "research": null,
+  "research": {
+   "findings": 3,
+   "leftOutAsDisputed": 0,
+   "leftOutAsMisdated": 0,
+   "leftOutAsOld": 0,
+   "leftOutAsStale": 0,
+   "newest": "2027-08-20",
+   "players": 2,
+   "reason": null,
+   "used": true
+  },
   "type": "advice"
  }
 ]

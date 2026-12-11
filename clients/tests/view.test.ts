@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { Option } from "../src/core/api.gen";
 import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
-import { buildView, connectionView, estimateSecondsLeft, reasonsFor } from "../src/core/view";
+import {
+  buildView,
+  connectionView,
+  estimateSecondsLeft,
+  findingViews,
+  reasonsFor,
+} from "../src/core/view";
 import { demoMessages, demoSnapshot } from "../src/demo/scenario";
 import { AT, NOW, demo, demoState } from "./helpers";
 
@@ -133,10 +139,22 @@ describe("buildView: waiting for a turn", () => {
       nextPick: "3.03",
       roster: "WR 2",
     });
-    expect(first?.likely.map((likely) => likely.name)).toEqual([
+    // Shown once, in the list of picks before the person's turn.
+    expect(first?.likely).toEqual([]);
+    expect(view.opponents.upcoming[0]?.likely.map((likely) => likely.name)).toEqual([
       "Garrett Wilson",
       "Jaxon Smith-Njigba",
       "Kenneth Walker III",
+    ]);
+    // Without that list (another team's view, an older server) the card has them.
+    const older = demoState({ picksMade: 26 });
+    const report = structuredClone(older.report) as any;
+    delete report.upcomingPicks;
+    const card = buildView({ ...older, report }, 7, NOW).opponents.rows[0];
+    expect(card?.likely.map((likely) => [likely.name, likely.chance])).toEqual([
+      ["Garrett Wilson", 0.31],
+      ["Jaxon Smith-Njigba", 0.22],
+      ["Kenneth Walker III", 0.14],
     ]);
     expect(view.opponents.rows.filter((row) => row.beforeMe)).toHaveLength(4);
   });
@@ -349,7 +367,10 @@ describe("estimateSecondsLeft", () => {
     };
     expect(estimateSecondsLeft(noTimer, start)).toBeNull();
     expect(estimateSecondsLeft({ ...snapshot, picks: [] }, start)).toBeNull(); // no start time either
-    const badDate = { ...snapshot, picks: [{ ...snapshot.picks[0]!, observedAt: "yesterday" }] };
+    const badDate = {
+      ...snapshot,
+      picks: [{ ...snapshot.picks[0]!, observedAt: "yesterday", pickedAt: null }],
+    };
     expect(estimateSecondsLeft(badDate, start)).toBeNull();
   });
 
@@ -364,6 +385,8 @@ describe("reasonsFor", () => {
     playerId: "p1",
     name: "A Player",
     position: "RB",
+    nflTeam: null,
+    findings: [],
     points: 200,
     value: 20,
     teamValue: 20,
@@ -461,5 +484,129 @@ describe("connectionView", () => {
     expect(
       connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,
     ).toBe("No server has been set up yet. Open the settings to connect.");
+  });
+});
+
+describe("buildView: the research, teams and picks the server adds", () => {
+  it("shows the findings behind the best pick and each option, in words", () => {
+    const view = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    expect(view.advice.best?.findings).toEqual([
+      {
+        criterion: "Role and usage",
+        effect: "+4% points",
+        summary: "Demo finding: research would say here how his role is expected to change.",
+        confidence: "fairly sure",
+        links: [{ href: "https://example.com/demo-source", host: "example.com" }],
+      },
+      {
+        criterion: "Injury risk",
+        effect: "about 15.5 of 17 games",
+        summary: "Demo finding: research would say here what injuries could cost him.",
+        confidence: "fairly sure",
+        links: [],
+      },
+    ]);
+    expect(view.advice.others[0]?.findings).toHaveLength(2);
+    expect(view.advice.others[1]?.findings).toEqual([]);
+  });
+
+  it("words each finding's effect and confidence, and drops links that are not web addresses", () => {
+    const option = {
+      findings: [
+        {
+          criterion: "scheme_team",
+          summary: "  <b>Bold</b> claim  ",
+          confidence: 0.9,
+          pointsChange: -0.061,
+          games: null,
+          links: ["javascript:alert(1)", "https://a.example/x", "data:,x"],
+        },
+        {
+          criterion: "upside_contingency",
+          summary: "s",
+          confidence: 0.2,
+          pointsChange: 0.001,
+          games: 17,
+          links: [],
+        },
+        {
+          criterion: "age_arc",
+          summary: "s",
+          confidence: 0.5,
+          pointsChange: 0.1,
+          games: 12,
+          links: [],
+        },
+        {
+          criterion: "off_field",
+          summary: "a fourth",
+          confidence: 1,
+          pointsChange: 0,
+          games: null,
+          links: [],
+        },
+      ],
+    } as unknown as Option;
+    const views = findingViews(option);
+    expect(views.map((one) => [one.criterion, one.effect, one.confidence])).toEqual([
+      ["Team and scheme", "-6% points", "well supported"],
+      ["Upside", null, "thin evidence"],
+      ["Age", "+10% points, about 12 of 17 games", "fairly sure"],
+    ]);
+    // Text stays text: the panel renders it as such.
+    expect(views[0]?.summary).toBe("<b>Bold</b> claim");
+    expect(views[0]?.links).toEqual([{ href: "https://a.example/x", host: "a.example" }]);
+    expect(findingViews({} as Option)).toEqual([]); // a server from before findings
+  });
+
+  it("takes the NFL team from the advice and the predictions", () => {
+    const view = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    expect(view.advice.best?.nflTeam).toBe("ARI");
+    expect(view.odds.rows[0]).toMatchObject({ name: "Trey McBride", nflTeam: "ARI" });
+  });
+
+  it("lists every pick before the person's turn with who it will likely take", () => {
+    const view = buildView(demoState({ picksMade: 26 }), 7, NOW);
+    const upcoming = view.opponents.upcoming;
+    expect(upcoming.map((pick) => [pick.pick, pick.team, pick.onTheClock])).toEqual([
+      ["3.03", "Sunday Scaries", true],
+      ["3.04", "Fourth and Long", false],
+      ["3.05", "Red Zone Regulars", false],
+      ["3.06", "The Audibles", false],
+    ]);
+    expect(upcoming[0]?.likely.map((one) => [one.name, one.nflTeam, one.chance])).toEqual([
+      ["Garrett Wilson", "NYJ", 0.34],
+      ["Jaxon Smith-Njigba", "SEA", 0.21],
+      ["Kenneth Walker III", "SEA", 0.12],
+    ]);
+  });
+
+  it("lists no picks before the person's turn on their turn, or from a stale report", () => {
+    expect(buildView(demoState({ picksMade: 30 }), 7, NOW).opponents.upcoming).toEqual([]);
+    const [live] = demoMessages(demo({ picksMade: 27 }));
+    const stale = reduce(demoState({ picksMade: 26 }), { kind: "message", message: live });
+    expect(buildView(stale, 7, NOW).opponents.upcoming).toEqual([]);
+    const older = demoState({ picksMade: 26 });
+    const report = structuredClone(older.report) as any;
+    delete report.upcomingPicks; // a server from before the list
+    expect(buildView({ ...older, report }, 7, NOW).opponents.upcoming).toEqual([]);
+  });
+
+  it("times the clock from the platform's time for the last pick when it has one", () => {
+    const snapshot = demoSnapshot({ picksMade: 5, slot: 7, lastPickAt: AT });
+    const start = Date.parse(AT);
+    const seenLater = {
+      ...snapshot,
+      picks: snapshot.picks.map((pick, i, all) =>
+        i === all.length - 1 ? { ...pick, observedAt: "2027-08-28T18:00:30Z" } : pick,
+      ),
+    };
+    // Made at 18:00:00, seen 30 s later when the server joined: 90 s timer, 10 s on.
+    expect(estimateSecondsLeft(seenLater, start + 10_000)).toBe(80);
+    const untimed = {
+      ...seenLater,
+      picks: seenLater.picks.map((pick) => ({ ...pick, pickedAt: null })),
+    };
+    expect(estimateSecondsLeft(untimed, start + 40_000)).toBe(80);
   });
 });

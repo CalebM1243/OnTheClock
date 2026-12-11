@@ -85,10 +85,33 @@ class AdviceSettings:
             raise ValueError("consider and look_at must be <= 200 (they multiply)")
 
 
+MAX_OPTION_FINDINGS = 3
+MAX_FINDING_LINKS = 3
+MAX_LINK_LENGTH = 500
+
+
+class OptionFinding(DomainModel):
+    """One research finding behind an option's numbers, for showing why. Plain text:
+    a client shows it as text, never as markup."""
+
+    criterion: str
+    summary: str = Field(max_length=600)
+    confidence: float = Field(ge=0, le=1)
+    points_change: float
+    """Its share of the change to the player's points (0.05 is 5% more), after weight
+    and confidence."""
+    games: float | None = None
+    """The games it expects him to play, out of 17, if it said."""
+    links: tuple[str, ...] = Field(default=(), max_length=MAX_FINDING_LINKS)
+    """What it rests on: ``http`` and ``https`` addresses only."""
+
+
 class Option(DomainModel):
     player_id: str
     name: str
     position: Position | None
+    nfl_team: str | None = None
+    """His NFL team as the projections list it (``None``: a free agent or not known)."""
     points: float
     """Projected season points after the research findings."""
     value: float | None
@@ -121,6 +144,9 @@ class Option(DomainModel):
     p_top: float | None = Field(default=None, ge=0, le=1)
     """Chance he is the best option still on the board when the pick comes. ``None``
     when the pick is on the clock (then the first option is simply the best)."""
+    findings: tuple[OptionFinding, ...] = Field(default=(), max_length=MAX_OPTION_FINDINGS)
+    """The research findings that move his numbers most, biggest first (empty without
+    research)."""
 
 
 class Advice(DomainModel):

@@ -167,6 +167,9 @@ class SleeperDraft(SleeperModel):
     sport: str | None = None
     start_time: LooseInt = None
     """Unix epoch milliseconds."""
+    last_picked: LooseInt = None
+    """When the latest pick was made, Unix epoch milliseconds (Sleeper's docs show it;
+    absent before the first pick)."""
     settings: SleeperDraftSettings
     metadata: SleeperDraftMetadata | None = None
     draft_order: dict[SleeperId, int] | None = None

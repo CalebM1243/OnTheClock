@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   clockText,
+  criterionName,
+  safeLink,
   managerName,
   ordinal,
   percent,
@@ -85,5 +87,39 @@ describe("format", () => {
     expect(managerName(undefined, 9)).toBe("Team 9");
     expect(managerName(undefined, null)).toBe("A team");
     expect(managerName({ ...manager, teamName: "x".repeat(200) }, 1)).toHaveLength(40);
+  });
+});
+
+describe("research wording", () => {
+  it("names the criteria it knows, and any other in plain words", () => {
+    expect(criterionName("injury_risk")).toBe("Injury risk");
+    expect(criterionName("upside_contingency")).toBe("Upside");
+    expect(criterionName("weather_luck")).toBe("Weather luck");
+    expect(criterionName("___")).toBe("Research");
+    expect(criterionName("x".repeat(90))).toHaveLength(40);
+  });
+
+  it("links only plain web addresses, and says where they go", () => {
+    expect(safeLink("https://www.example.com/a?b=1")).toEqual({
+      href: "https://www.example.com/a?b=1",
+      host: "example.com",
+    });
+    expect(safeLink("http://news.example.org")).toEqual({
+      href: "http://news.example.org/",
+      host: "news.example.org",
+    });
+    for (const bad of [
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:x",
+      "ftp://example.com/",
+      "https://user:secret@example.com/",
+      "not a link",
+      "",
+      `https://example.com/${"x".repeat(600)}`,
+    ]) {
+      expect(safeLink(bad)).toBeNull();
+    }
   });
 });

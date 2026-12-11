@@ -86,3 +86,38 @@ export function slotsByManager(context: DraftContext): Map<string, number> {
   }
   return out;
 }
+
+const CRITERIA: Readonly<Record<string, string>> = {
+  injury_risk: "Injury risk",
+  usage_role: "Role and usage",
+  scheme_team: "Team and scheme",
+  efficiency_talent: "Talent",
+  age_arc: "Age",
+  off_field: "Off the field",
+  upside_contingency: "Upside",
+};
+
+/** What to call a research criterion: its name, or for one this version does not
+ * know (the list can grow on the server), its key in plain words. */
+export function criterionName(criterion: string): string {
+  const known = CRITERIA[criterion];
+  if (known !== undefined) return known;
+  const words = criterion.replace(/_/g, " ").trim().slice(0, 40);
+  return words === "" ? "Research" : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A link the panel may show: a plain http or https address, as `href` and the host
+ * name the person sees. Anything else (``javascript:``, ``data:``, a broken
+ * address) is no link at all. */
+export function safeLink(text: string): { readonly href: string; readonly host: string } | null {
+  if (typeof text !== "string" || text.length > 500) return null;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.hostname === "") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  return { href: url.href, host: url.hostname.replace(/^www\./, "") };
+}
