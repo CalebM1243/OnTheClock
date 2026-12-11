@@ -673,14 +673,16 @@ Choices made where the design did not say (all are settings or one-line changes)
 The research jobs that write findings are the next section. The **baseline
 projection** has a first source, further below.
 
-### Research runs (plan, cost cap, cache, runner, model client and prompts Built; no paid call made yet): `backend/src/ontheclock/research`
+### Research runs (plan, cost cap, cache, runner, model client, prompts and run command Built; no paid call made yet): `backend/src/ontheclock/research`
 
 A research run fills the cache of findings that player value reads. It costs real
 money, so the part that decides what is called, what it may cost and what is kept is
 built and tested with **no model behind it**. A run is handed a `ModelClient`; the
 tests hand it a scripted one. The client that talks to a real model and the prompts
-are built too (below) and tested against a fake API. **No paid call has been made,
-there is no command that makes one yet, and nothing is spent until the owner says so.**
+are built too (below) and tested against a fake API, and so is the command that
+starts a run. **No paid call has been made, and nothing is spent until the owner says
+so:** the command spends only when it is given `--spend` and a cap, on the machine and
+the account of whoever runs it.
 
 * **Three tiers** (the design's): one *gathering* call per player (the cheapest model,
   with web search) writes a source pack; *judges* read the pack and return one finding
@@ -786,8 +788,15 @@ Anthropic's SDK. What it does for the cap:
   called directly. (The tool's default lets the model search from code it writes, and
   those searches stop counting against `max_uses` once a paused call is resumed.)
 * A long search the API pauses is resumed at most three times, each time with what is
-  left of the call's limits, and not at all if sending the conversation back would
-  pass the input limit.
+  left of the call's limits. Going on means sending the conversation back, which is
+  read as input again, and then more is read on top. A call is resumed only if its
+  input limit has room for twice what the last round read. That is a guess at the next
+  round, not a bound on it (see "How firm the limits are").
+* Searches are charged as the larger of the number the reply's usage reports and the
+  number of searches that came back with results in the reply. (A missing count would
+  otherwise read as none, at $10 per thousand.) Failed searches are not billed.
+* All the text of a gathering reply is kept, including what the model wrote between
+  searches. A stray "let me look that up" in the notes costs less than notes lost.
 * The SDK's own retries are off: a retry the run cannot see could be billed twice.
   A request turned away for rate (not billed) is the one thing waited out and resent.
 * A timeout, a dropped connection, a server error, or a reply that is not a message
@@ -808,16 +817,49 @@ prompt with a question per criterion and the meaning of each effect it may repor
 team version over several players' notes, and a second-opinion version that shows the
 first finding without asking for agreement. Notes are fenced in tags they cannot
 close and judges are told to treat them as information only; the real defence is the
-schema, the reply checks and the bounds on every number. **The wording is a first
+schema, the reply checks and the bounds on every number. The schema cannot carry
+ranges (the API refuses minimum and maximum), so the prompt says each number's range
+in words, and a test holds those words to the ranges a finding is checked against. A
+player's name comes from Sleeper's data: it is cut to one printable line when it is
+read (`players.py`) and escaped where it sits inside a tag. **The wording is a first
 draft that no real model has read.** Changing it means bumping `GATHER_VERSION` or
-`JUDGE_VERSION`, or cached work is taken for current.
+`JUDGE_VERSION`, or cached work is taken for current. (The ranges were added without a
+bump: nothing has been cached yet, because no paid call has been made.)
+
+**The run command** (`cli.py`): `ontheclock research run --projections <file> --season
+2027 --top 10 --cap 5 [--spend]`. It is built so that money is hard to spend by
+accident and the reason for every refusal is said:
+
+* `--top` and `--cap` have no defaults. Without `--spend` it prints the plan and its
+  price and calls nothing (a dry run), like `research plan`.
+* With `--spend` it still calls nothing when: the cap is 0; the expected cost is over
+  the cap (unless `--allow-partial`, which starts anyway and stops at the cap); or the
+  price list is older than 45 days (the cap is kept in dollars worked out from that
+  list, so old prices make it wrong: re-read the pricing page and update
+  `LIST_PRICES`).
+* **A free check comes before the first paid call.** For every model in the plan it
+  counts the tokens of a one-word message, which costs nothing and fails the way a
+  paid call would for a wrong key, a model the account may not use or a misspelt model
+  name. Any failure ends the command with "nothing was spent".
+* The key is never read here. The SDK finds it (`ANTHROPIC_API_KEY`, or an
+  `ant auth login` profile); this program does not read, print or store it, and the
+  libraries under the SDK are held to warnings whatever `-v` says, because their debug
+  lines hold requests.
+* It ends: after `--max-minutes` (180 unless told, a day at most), on Ctrl-C, when the
+  cap is reached, after five failed steps, or when the plan is done. Whatever ended it,
+  what was finished is in the cache, the report is in `<dir>/runs/`, the command
+  prints what was spent (read back from that report when the run was stopped from
+  outside; a call that was still out then is counted at the most it could have cost),
+  and the same command picks up from there without paying for finished work again.
+* Exit code 0 means the plan was completed (or there was nothing to do, or it was a
+  dry run); 2 means it stopped early; 130 means it was stopped by hand.
 
 Not verified, because it needs a paid call: that the API accepts these requests as
 built (the tool and schema shapes follow its documentation of 2026-12-11); real token
 counts per call; how often a low-effort judge is cut off at its output limit; what a
 gathering call's input really comes to.
 
-Not built yet: a command that runs research; the consensus checks on a researched
+Not built yet: the consensus checks on a researched
 board; feeding findings to the advice service (it passes none today); deeper research
 between picks during a draft.
 

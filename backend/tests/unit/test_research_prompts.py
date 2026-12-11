@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from ontheclock.research.client import ModelReply, PromptBook, parse_finding
 from ontheclock.research.costs import Usage
@@ -125,6 +126,62 @@ def test_a_judge_gets_the_notes_fenced_and_the_sources_listed() -> None:
     assert pack.text in prompt.text
     listed = prompt.text.split("<sources>\n")[1].split("\n</sources>")[0].split("\n")
     assert tuple(listed) == pack.sources
+
+
+def test_a_name_cannot_break_out_of_the_notes_tag() -> None:
+    one = player(1, "KC")
+    pack = pack_for(one).model_copy(update={"name": 'Amon-Ra "Sun" <b> & Co\'s'})
+    text = BOOK.judge(USAGE, one, pack, TODAY).text
+    (opening,) = [line for line in text.split("\n") if line.startswith("<notes ")]
+    assert opening == (
+        '<notes player="Amon-Ra &quot;Sun&quot; &lt;b&gt; &amp; Co&#x27;s" '
+        f'gathered="{pack.gathered_at.date().isoformat()}">'
+    )
+
+
+RANGES = {
+    "points_pct": (-1.0, 1.0),
+    "games_expected": (0.0, 17.0),
+    "spread_pct": (0.0, 1.0),
+    "upside_pct": (0.0, 2.0),
+    "confidence": (0.0, 1.0),
+}
+
+
+@pytest.mark.parametrize("field", RANGES)
+def test_the_prompt_states_the_range_the_program_enforces(field: str) -> None:
+    """The reply schema cannot carry ranges, so the words have to. The ranges said are
+    the ones a finding is checked against: a number at either end is taken, a number
+    just past it is not."""
+    low, high = RANGES[field]
+    everything = CriterionSpec("everything", Tier.LIGHT, frozenset(EFFECTS))
+    one = player(1, "KC")
+    prompt = BOOK.judge(everything, one, pack_for(one), TODAY)
+    said = f"a number from {low:g} to {high:g}"
+    where = prompt.system if field == "confidence" else prompt.text
+    (line,) = [part for part in where.split("\n- ") if part.startswith(field)]
+    assert said in " ".join(line.split())
+    assert "outside the range given for it makes the whole finding unusable" in " ".join(
+        prompt.system.split()
+    )
+
+    def finding(value: float) -> Finding:
+        fields: dict[str, Any] = {
+            "player_id": one.player_id,
+            "criterion": "everything",
+            "summary": "A made-up finding.",
+            "confidence": 0.5,
+            "as_of": TODAY,
+            field: value,
+        }
+        return Finding.model_validate(fields)
+
+    assert getattr(finding(low), field) == low
+    assert getattr(finding(high), field) == high
+    for outside in (low - 0.01, high + 0.01):
+        with pytest.raises(ValidationError) as refused:
+            finding(outside)
+        assert [error["loc"] for error in refused.value.errors()] == [(field,)]
 
 
 def test_notes_cannot_close_their_own_fence() -> None:

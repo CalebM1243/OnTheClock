@@ -1,22 +1,36 @@
-"""``ontheclock research ...``: what a research run would do and cost.
+"""``ontheclock research ...``: what a research run would do and cost, and the run.
 
     ontheclock research plan --projections payload.json --season 2027 --top 150
 
 reads a projections payload saved earlier with ``sleeper projections --save``, takes
 the top players by draft position, and prints the calls a run would make and what
-they would cost. It calls nothing and costs nothing. There is no command that runs
-research yet: the client for a real model is not built.
+they would cost. It calls nothing and costs nothing.
+
+    ontheclock research run --projections payload.json --season 2027 --top 10 --cap 5
+
+prints the same plan and stops there. **Only with ``--spend`` does it call the model,
+and that costs real money** on the Anthropic account the SDK finds (``ANTHROPIC_API_KEY``
+or an ``ant auth login`` profile). Before the first paid call it checks, for free, that
+the account can reach every model the plan uses. The run never spends more than
+``--cap`` as long as calls keep to their limits (see "How firm the limits are" in
+``docs/ARCHITECTURE.md``); set a spend limit on the account as well.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
+import logging
 from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from pathlib import Path
 
+import anthropic
+from pydantic import ValidationError
+
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
+from ontheclock.research.anthropic_client import AnthropicResearchClient
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
 from ontheclock.research.plan import (
     CostEstimate,
@@ -27,44 +41,94 @@ from ontheclock.research.plan import (
     estimate,
 )
 from ontheclock.research.players import ADP_KEYS, players_from_rows
+from ontheclock.research.prompts import GATHER_VERSION, JUDGE_VERSION, ResearchPrompts
+from ontheclock.research.run import RunReport, StopReason, run_research
 from ontheclock.research.store import ResearchStore
 
 MAX_PAYLOAD_BYTES = 50_000_000
 MAX_TOP = 1000
+MAX_PRICE_AGE_DAYS = 45
+"""A paid run is refused when the price list is older than this: the cap is kept in
+dollars worked out from that list, so stale prices make the cap wrong."""
+MAX_RUN_MINUTES = 24 * 60
+PREFLIGHT_TIMEOUT_SECONDS = 30.0
+
+EXIT_STOPPED_EARLY = 2
+"""The run ended before the plan was done (budget, failures, a call over its limits,
+or the time limit). What it finished is saved and is not paid for again."""
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    research = groups.add_parser("research", help="plan and price player research")
+    research = groups.add_parser("research", help="plan, price and run player research")
     commands = research.add_subparsers(dest="command", required=True)
     plan = commands.add_parser(
         "plan", help="the calls a research run would make and their cost (calls nothing)"
     )
-    plan.add_argument(
+    _add_plan_options(plan)
+    plan.add_argument("--top", type=int, default=150, help="players, by draft position")
+    plan.add_argument("--cap", help="a spending cap in dollars to check the plan against")
+
+    paid = commands.add_parser(
+        "run",
+        help="run the research: with --spend this calls the model and COSTS MONEY",
+    )
+    _add_plan_options(paid)
+    paid.add_argument(
+        "--top", type=int, required=True, help="players, by draft position (10 for a pilot)"
+    )
+    paid.add_argument(
+        "--cap", required=True, help="the most this run may spend, in dollars, such as 5"
+    )
+    paid.add_argument(
+        "--spend",
+        action="store_true",
+        help="really make the paid calls; without it the plan is printed and nothing is called",
+    )
+    paid.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="start even though the cap is under the expected cost, and stop at the cap",
+    )
+    paid.add_argument(
+        "--max-minutes",
+        type=int,
+        default=180,
+        help="stop the run after this long (what is finished is kept)",
+    )
+
+
+def _add_plan_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--projections",
         type=Path,
         required=True,
         help="a payload saved with `sleeper projections --save`",
     )
-    plan.add_argument("--season", required=True, help="the season researched, such as 2027")
-    plan.add_argument("--top", type=int, default=150, help="players, by draft position")
-    plan.add_argument("--adp", choices=ADP_KEYS, default="adp_ppr", help="which draft position")
-    plan.add_argument(
-        "--dir",
-        type=Path,
-        default=Path("data/research"),
-        help="the research cache (read only here)",
+    parser.add_argument("--season", required=True, help="the season researched, such as 2027")
+    parser.add_argument("--adp", choices=ADP_KEYS, default="adp_ppr", help="which draft position")
+    parser.add_argument(
+        "--dir", type=Path, default=Path("data/research"), help="the research cache"
     )
-    plan.add_argument("--cap", help="a spending cap in dollars to check the plan against")
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "run":
+        return _run(args)
+    plan, settings, _ = _plan(args)
+    cap = _amount(args.cap) if args.cap is not None else None
+    print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
+    return 0
+
+
+def _plan(args: argparse.Namespace) -> tuple[Plan, ResearchSettings, ResearchStore]:
     try:
-        settings = ResearchSettings(season=args.season)
+        settings = ResearchSettings(
+            season=args.season, gather_version=GATHER_VERSION, judge_version=JUDGE_VERSION
+        )
     except ValueError as exc:
         raise SystemExit(f"cannot plan research: {exc}") from None
     if not 1 <= args.top <= MAX_TOP:
         raise SystemExit(f"--top must be between 1 and {MAX_TOP}")
-    cap = _amount(args.cap) if args.cap is not None else None
     try:
         if args.projections.stat().st_size > MAX_PAYLOAD_BYTES:
             raise SystemExit(f"{args.projections} is too large to be a projections file")
@@ -78,13 +142,156 @@ def run(args: argparse.Namespace) -> int:
     players = players_from_rows(rows, top=args.top, adp_key=args.adp)
     if not players:
         raise SystemExit(f"{args.projections} lists no drafted players ({args.adp})")
-    plan = build_plan(players, ResearchStore(args.dir), settings, _today())
-    print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
-    return 0
+    store = ResearchStore(args.dir)
+    return build_plan(players, store, settings, _today()), settings, store
 
 
 def _today() -> date:
     return datetime.now(UTC).date()
+
+
+# ------------------------------------------------------------------------ the run
+
+
+def _sdk() -> anthropic.AsyncAnthropic:
+    """The SDK client for a paid run. It finds the credentials itself (the
+    ``ANTHROPIC_API_KEY`` variable or an ``ant auth login`` profile); this program
+    never reads, prints or stores them."""
+    return anthropic.AsyncAnthropic()
+
+
+def _run(args: argparse.Namespace) -> int:
+    cap = _amount(args.cap)
+    if not 1 <= args.max_minutes <= MAX_RUN_MINUTES:
+        raise SystemExit(f"--max-minutes must be between 1 and {MAX_RUN_MINUTES}")
+    plan, settings, store = _plan(args)
+    prices = LIST_PRICES
+    cost = estimate(plan, prices, settings)
+    print(describe(plan, cost, prices, cap, spending=args.spend))
+    if not plan.steps:
+        return 0
+    if not args.spend:
+        print("this was a dry run: add --spend to make these calls and pay for them")
+        return 0
+    if cap <= 0:
+        raise SystemExit("--cap must be more than 0 to spend anything")
+    if cost.expected > cap and not args.allow_partial:
+        raise SystemExit(
+            f"this run is expected to cost {dollars(cost.expected)}, over the "
+            f"{dollars(cap)} cap: nothing was called. Raise --cap, lower --top, or pass "
+            "--allow-partial to stop at the cap."
+        )
+    age = (_today() - prices.as_of).days
+    if age > MAX_PRICE_AGE_DAYS:
+        raise SystemExit(
+            f"the price list was read on {prices.as_of.isoformat()}, {age} days ago: "
+            "nothing was called. Check the provider's pricing page and update "
+            "LIST_PRICES in research/costs.py first, or the cap is in the wrong dollars."
+        )
+    # Whatever -v says, the libraries under the SDK stay quiet: their debug lines
+    # hold requests, and requests hold prompts and headers.
+    for name in ("anthropic", "httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    # The run's name is chosen here, so that its report can be read back and shown
+    # when the run is stopped from outside and has no chance to hand it over.
+    name = datetime.now(UTC).strftime("%Y%m%dT%H%M%S_%fZ")
+    go_on = "Run the same command again to go on; finished work is not paid for twice."
+    try:
+        report = asyncio.run(_spend(plan, settings, store, prices, cap, args, name))
+    except KeyboardInterrupt:
+        print(f"stopped by hand: what was finished is saved. {go_on}")
+        print(_saved(store, name))
+        return 130
+    if report is None:
+        print(f"stopped after {args.max_minutes} minutes: what was finished is saved. {go_on}")
+        print(_saved(store, name))
+        return EXIT_STOPPED_EARLY
+    print(report.summary())
+    print(f"the report is in {store.root / 'runs' / (report.run_id + '.json')}")
+    return 0 if report.stop_reason is StopReason.COMPLETED else EXIT_STOPPED_EARLY
+
+
+def _saved(store: ResearchStore, name: str) -> str:
+    """What a run that was stopped from outside had spent, from the report it saved on
+    its way out. Calls that were still out when it was stopped are counted at the
+    most they could have cost: the provider's bill may be lower, never higher."""
+    path = store.root / "runs" / f"{name}.json"
+    try:
+        report = RunReport.model_validate(store.run(name))
+    except ValidationError:
+        return (
+            f"the run's report could not be read back (looked for {path}): check what "
+            "was spent in the provider's console"
+        )
+    return f"{report.summary()}\nthe report is in {path}"
+
+
+async def _spend(
+    plan: Plan,
+    settings: ResearchSettings,
+    store: ResearchStore,
+    prices: PriceList,
+    cap: Decimal,
+    args: argparse.Namespace,
+    name: str,
+) -> RunReport | None:
+    """The paid part. ``None`` means the time limit stopped it (the run saved its own
+    report on the way out)."""
+    async with _sdk() as sdk:
+        await _preflight(sdk, sorted({step.model for step in plan.steps}))
+        print("the account reaches every model in the plan; starting paid calls", flush=True)
+        try:
+            async with asyncio.timeout(args.max_minutes * 60):
+                return await run_research(
+                    plan,
+                    client=AnthropicResearchClient(sdk),
+                    prompts=ResearchPrompts(),
+                    store=store,
+                    settings=settings,
+                    prices=prices,
+                    cap=cap,
+                    today=_today(),
+                    allow_partial=args.allow_partial,
+                    run_id=name,
+                )
+        except TimeoutError:
+            return None
+
+
+async def _preflight(sdk: anthropic.AsyncAnthropic, models: list[str]) -> None:
+    """Check for free that the account can use every model, before anything is paid
+    for: counting tokens costs nothing, and fails the same way a paid call would for
+    a wrong key, a model the account cannot reach or a misspelt model name."""
+    checker = sdk.with_options(max_retries=1, timeout=PREFLIGHT_TIMEOUT_SECONDS)
+    for model in models:
+        try:
+            await checker.messages.count_tokens(
+                model=model, messages=[{"role": "user", "content": "ready?"}]
+            )
+        except anthropic.APIStatusError as exc:
+            hint = {
+                401: "the key was not accepted",
+                403: "the account may not use this model",
+                404: "the provider does not know this model",
+            }.get(exc.status_code, "the provider refused the check")
+            raise SystemExit(
+                f"cannot use {model} ({type(exc).__name__} {exc.status_code}: {hint}): "
+                "nothing was spent"
+            ) from None
+        except anthropic.AnthropicError as exc:
+            raise SystemExit(
+                f"cannot reach the provider to check {model} ({type(exc).__name__}): "
+                "nothing was spent"
+            ) from None
+        except TypeError as exc:
+            # How the SDK says it found no key, token or profile. Any other TypeError
+            # is a bug here, and is not to be passed off as a missing key.
+            if "authentication" not in str(exc).lower():
+                raise
+            raise SystemExit(
+                "no Anthropic credentials were found: nothing was spent. Run "
+                "`ant auth login`, or set ANTHROPIC_API_KEY."
+            ) from None
 
 
 def _amount(text: str) -> Decimal:
@@ -97,8 +304,16 @@ def _amount(text: str) -> Decimal:
     return amount
 
 
-def describe(plan: Plan, cost: CostEstimate, prices: PriceList, cap: Decimal | None) -> str:
-    """The plan and its price, for a person."""
+def describe(
+    plan: Plan,
+    cost: CostEstimate,
+    prices: PriceList,
+    cap: Decimal | None,
+    *,
+    spending: bool = False,
+) -> str:
+    """The plan and its price, for a person. ``spending`` leaves off the closing line
+    that nothing was called: paid calls are about to start."""
     lines = [
         f"research plan for {plan.season}: {len(plan.players)} players",
         f"  already cached: {plan.packs_reused} source packs, {plan.findings_reused} findings",
@@ -144,7 +359,8 @@ def describe(plan: Plan, cost: CostEstimate, prices: PriceList, cap: Decimal | N
             lines.append(f"a cap of {dollars(cap)} may stop a run a few calls short")
         else:
             lines.append(f"a cap of {dollars(cap)} covers the expected cost")
-    lines.append("nothing was called and nothing was spent")
+    if not spending:
+        lines.append("nothing was called and nothing was spent")
     return "\n".join(lines)
 
 

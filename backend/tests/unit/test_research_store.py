@@ -226,6 +226,18 @@ def test_a_run_report_is_saved_under_its_id(tmp_path: Path) -> None:
     assert json.loads(path.read_text()) == {"spent": "1.25"}
 
 
+def test_a_run_report_is_read_back_by_its_id(tmp_path: Path) -> None:
+    store = ResearchStore(tmp_path)
+    assert store.run("20270820T150000Z") is None  # there is none yet
+    path = store.save_run("20270820T150000Z", {"spent": "1.25"})
+    assert store.run("20270820T150000Z") == {"spent": "1.25"}
+    for not_a_report in ("[1, 2]", "not json", '"words"'):
+        path.write_text(not_a_report)
+        assert store.run("20270820T150000Z") is None
+    with pytest.raises(ValueError, match="run id"):
+        store.run("../20270820T150000Z")
+
+
 def test_links_are_plain_web_addresses() -> None:
     assert is_link("https://example.com/a?b=1")
     assert is_link("http://example.com")

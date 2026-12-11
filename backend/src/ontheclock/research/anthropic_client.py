@@ -162,15 +162,21 @@ class AnthropicResearchClient:
                 raise ModelCallError(
                     "the API's reply is not a message with usage; the call may have been billed"
                 )
+            # Searches are billed whether or not the usage block lists them: go by
+            # whichever is larger, the count reported or the results in the reply.
+            found = _read(message, text, sources)
+            if found > round_used.searches:
+                round_used = Usage(round_used.input_tokens, round_used.output_tokens, found)
             total = total + round_used
-            _read(message, text, sources)
             stopped = getattr(message, "stop_reason", None)
             # The API can pause a long searching turn. Going on means sending everything
-            # back, which is read (and billed) as input again: only if it still fits.
+            # back, which is read (and billed) as input again, and then more is added
+            # to it: a resumed round is assumed to read twice what this one did. That
+            # is a guess, not a bound (see "How firm the limits are").
             go_on = (
                 stopped == "pause_turn"
                 and resumes < self.settings.max_resumes
-                and total.input_tokens + round_used.input_tokens <= limits.input_tokens
+                and total.input_tokens + 2 * round_used.input_tokens <= limits.input_tokens
                 and limits.output_tokens - total.output_tokens >= MIN_OUTPUT_TOKENS
                 and total.searches < limits.searches
             )
@@ -318,10 +324,13 @@ def _describe(error: anthropic.APIError) -> str:
     return f"{name} {status}" if status is not None else name
 
 
-def _read(message: Message, text: list[str], sources: list[str]) -> None:
-    """Add a message's answer text and the pages it read. Text written before a
-    search ("I'll look that up") is not part of the answer: only what follows the
-    last search counts. Blocks of a kind this code does not know are passed over."""
+def _read(message: Message, text: list[str], sources: list[str]) -> int:
+    """Add a message's text and the pages it read, and return how many searches came
+    back with results (failed searches are not billed). All the text is kept, also
+    what was written between searches: a gatherer may write its notes as it goes, and
+    a stray "let me look that up" in a pack costs less than lost notes. Blocks of a
+    kind this code does not know are passed over."""
+    searches = 0
     for block in message.content:
         kind = getattr(block, "type", None)
         if kind == "text":
@@ -330,13 +339,13 @@ def _read(message: Message, text: list[str], sources: list[str]) -> None:
                 text.append(words)
             for cited in getattr(block, "citations", None) or ():
                 _add_link(getattr(cited, "url", None), sources)
-        elif kind == "server_tool_use":
-            text.clear()
         elif kind == "web_search_tool_result":
-            text.clear()
             found = getattr(block, "content", None)
-            for result in found if isinstance(found, list) else ():
-                _add_link(getattr(result, "url", None), sources)
+            if isinstance(found, list):
+                searches += 1
+                for result in found:
+                    _add_link(getattr(result, "url", None), sources)
+    return searches
 
 
 def _add_link(link: object, sources: list[str]) -> None:

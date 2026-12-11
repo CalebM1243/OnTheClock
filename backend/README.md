@@ -325,9 +325,8 @@ The server uses the same projections for its pick advice when it is told to (see
 ## What player research would cost
 
 Research (models reading about each player and writing findings) costs money per call.
-No command here calls a model yet, and the tests never do (they use a fake API). What
-exists is the plan, the prices, the cap, the client and the prompts, so the cost is
-known before the first paid call:
+The tests never call a model (they use a fake API), and no paid call has been made yet.
+The cost is worked out before the first one:
 
 ```bash
 uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
@@ -345,9 +344,52 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.
-- When runs exist, each will stop at a hard cap in dollars: a call is made only if the
-  most it could cost still fits under the cap. See "Research runs" in
+
+## Running player research (this one costs money)
+
+```bash
+# A dry run: prints the plan and its price, calls nothing.
+uv run ontheclock research run --projections data/projections-2027.json --season 2027 --top 10 --cap 5
+# The real thing: the same line with --spend.
+uv run ontheclock research run --projections data/projections-2027.json --season 2027 --top 10 --cap 5 --spend
+```
+
+**`--spend` makes paid calls to Anthropic's API on the account the SDK finds on this
+machine** (`ANTHROPIC_API_KEY`, or a profile from `ant auth login`). Nothing else in
+this repository spends money, and nothing runs this command for you.
+
+Before you use it:
+
+1. Set a spend limit on the account in the Anthropic Console (a workspace can have
+   its own). The cap below is this program's own; the provider's limit is the stop that
+   holds even if this program is wrong.
+2. Start with `--top 10`. Token counts per call are guesses until a small run has
+   measured them, and the run's report shows what each call really used.
+3. Read the dry run. It names the models, the number of calls and searches, the
+   expected cost and the most the run could cost.
+
+What the command does to keep the bill under `--cap`:
+
+- A call is made only if the most it could cost under its limits still fits under the
+  cap with everything spent and reserved so far. One kind of call can go over its
+  limits (a gathering call reads what its web searches return, and no request setting
+  caps that); it is paid, and the run stops there. See "How firm the limits are" in
   `docs/ARCHITECTURE.md`.
+- It refuses to start, having called nothing, when the cap is 0, when the expected
+  cost is over the cap (`--allow-partial` starts anyway and stops at the cap), or when
+  the price list in `research/costs.py` is more than 45 days old.
+- Before the first paid call it checks for free that the account can use every model
+  in the plan. A wrong key, a missing key or a model the account cannot reach ends the
+  command with "nothing was spent".
+- It stops after `--max-minutes` (180 unless told), on Ctrl-C, at the cap, or after
+  five failed steps. What was finished is kept in `--dir`, the run's report is written
+  to `<dir>/runs/<run id>.json`, the command prints what was spent, and the same
+  command goes on from there without paying for finished work twice. A call that was
+  still out when you stopped the run is counted at the most it could have cost, so the
+  provider's bill can be lower than the figure printed, not higher.
+
+Exit codes: 0 the plan was completed (or it was a dry run, or everything was cached
+already); 2 the run stopped early (the summary says why); 130 it was stopped by hand.
 
 ## Following a live draft through the server
 
@@ -550,8 +592,8 @@ src/ontheclock/
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   valuation/         what a player is worth: research findings + baseline -> value over replacement
   research/          the run that writes findings: plan, prices, hard cost cap, cache, runner,
-                     the Claude client and the prompts (no paid call is made yet;
-                     `research plan` prints what a run would cost)
+                     the Claude client and the prompts (`research plan` prints what a
+                     run would cost; `research run --spend` is the only paid command)
   recommend/         who to take: what each player adds to one team, now or at its next pick
                      (served by `/advice`; see sessions/advice.py)
   api/               FastAPI routes; security.py: API token and per-client request limit;

@@ -248,6 +248,11 @@ class ResearchStore:
         _write(path, report)
         return path
 
+    def run(self, run_id: str) -> dict[str, Any] | None:
+        """A run's saved report, or ``None`` if there is none that can be read."""
+        saved = _read(self.root / "runs" / f"{_checked(RUN_ID, run_id, 'run id')}.json")
+        return saved if isinstance(saved, dict) else None
+
 
 def _subject_dir_or_none(subject: str) -> str | None:
     try:

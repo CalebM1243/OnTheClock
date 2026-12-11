@@ -4,8 +4,6 @@ real and the replies are made up."""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -26,9 +24,17 @@ from ontheclock.research.plan import DEFAULT_CRITERIA, StepKind, build_plan
 from ontheclock.research.prompts import ResearchPrompts, finding_schema
 from ontheclock.research.run import Outcome, StopReason, run_research
 from ontheclock.research.store import ResearchStore
+from tests.anthropic_fake import (
+    KEY,
+    Answer,
+    FakeApi,
+    answer_like_a_model,
+    failure,
+    message,
+    searched,
+)
 from tests.research_helpers import NOW, PRICES, SEASON, TODAY, player, settings
 
-KEY = "test-key-that-is-not-real"
 SCHEMA = finding_schema(DEFAULT_CRITERIA[0])
 JUDGE = ModelRequest(
     StepKind.JUDGE,
@@ -39,97 +45,6 @@ JUDGE = ModelRequest(
 GATHER = ModelRequest(
     StepKind.GATHER, "claude-test-gather", Prompt("find out", "gather this"), Usage(50_000, 4000, 5)
 )
-Answer = dict[str, Any] | httpx2.Response | Exception | Callable[[dict[str, Any]], dict[str, Any]]
-
-
-def message(
-    text: str = "{}",
-    *,
-    stop: str = "end_turn",
-    used: tuple[int, int, int] = (100, 50, 0),
-    content: list[dict[str, Any]] | None = None,
-    **more: Any,
-) -> dict[str, Any]:
-    usage: dict[str, Any] = {"input_tokens": used[0], "output_tokens": used[1]}
-    if used[2]:
-        usage["server_tool_use"] = {"web_search_requests": used[2], "web_fetch_requests": 0}
-    return {
-        "id": "msg_made_up",
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-test",
-        "content": content if content is not None else [{"type": "text", "text": text}],
-        "stop_reason": stop,
-        "stop_sequence": None,
-        "usage": usage,
-        **more,
-    }
-
-
-def failure(status: int, kind: str = "api_error", **headers: str) -> httpx2.Response:
-    body = {"type": "error", "error": {"type": kind, "message": "made up"}}
-    return httpx2.Response(status, json=body, headers=headers)
-
-
-def searched(number: int, *links: str) -> list[dict[str, Any]]:
-    """The blocks of one web search: the query and what it found."""
-    found = [
-        {"type": "web_search_result", "url": link, "title": "A page", "encrypted_content": "x"}
-        for link in links
-    ]
-    return [
-        {
-            "type": "server_tool_use",
-            "id": f"srvtoolu_{number}",
-            "name": "web_search",
-            "input": {"query": "made up"},
-        },
-        {"type": "web_search_tool_result", "tool_use_id": f"srvtoolu_{number}", "content": found},
-    ]
-
-
-class FakeApi:
-    """Answers ``/v1/messages`` from ``answers`` in order and counts tokens as
-    ``counted`` says. Records every request it gets."""
-
-    def __init__(self, *answers: Answer, counted: int | httpx2.Response | Exception = 100) -> None:
-        self.answers = list(answers)
-        self.counted = counted
-        self.sent: list[dict[str, Any]] = []
-        self.counts: list[dict[str, Any]] = []
-        self.keys: set[str | None] = set()
-        self.slept: list[float] = []
-
-    def handle(self, request: httpx2.Request) -> httpx2.Response:
-        body = json.loads(request.content)
-        self.keys.add(request.headers.get("x-api-key"))
-        if request.url.path == "/v1/messages/count_tokens":
-            self.counts.append(body)
-            if isinstance(self.counted, Exception):
-                raise self.counted
-            if isinstance(self.counted, httpx2.Response):
-                return self.counted
-            return httpx2.Response(200, json={"input_tokens": self.counted})
-        assert request.url.path == "/v1/messages"
-        self.sent.append(body)
-        answer = self.answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        if isinstance(answer, httpx2.Response):
-            return answer
-        return httpx2.Response(200, json=answer(body) if callable(answer) else answer)
-
-    async def sleep(self, seconds: float) -> None:
-        self.slept.append(seconds)
-
-    def client(self, **changes: Any) -> AnthropicResearchClient:
-        sdk = anthropic.AsyncAnthropic(
-            api_key=KEY,
-            http_client=anthropic.DefaultAsyncHttpxClient(
-                transport=httpx2.MockTransport(self.handle)
-            ),
-        )
-        return AnthropicResearchClient(sdk, ClientSettings(**changes), sleep=self.sleep)
 
 
 async def failed(api: FakeApi, request: ModelRequest, **changes: Any) -> ModelCallError:
@@ -394,8 +309,11 @@ async def test_a_searching_call_caps_its_searches_and_reports_what_it_read() -> 
         GATHER.kind, GATHER.model, Prompt("find out", "gather this", SCHEMA), GATHER.limits
     )
     reply = await api.client().complete(schema_too)
-    # The answer is what follows the last search; the chatter before it is not notes.
-    assert reply.text == "ROLE AND WORKLOAD\nHe starts. That is all."
+    # Everything written is kept, also between searches: notes may be written as the
+    # search goes, and a stray remark in a pack costs less than lost notes.
+    assert reply.text == (
+        "I will look that up.One more search.ROLE AND WORKLOAD\nHe starts. That is all."
+    )
     assert reply.sources == (first, second, third)
     assert (reply.usage, reply.complete) == (Usage(30_000, 900, 2), True)
     (sent,) = api.sent
@@ -444,7 +362,7 @@ async def test_a_paused_search_is_sent_back_with_what_is_left_of_its_limits() ->
     [
         ((10_000, 300, 5), {}, "no searches left"),
         ((10_000, 4000 - MIN_OUTPUT_TOKENS + 1, 1), {}, "too little output left"),
-        ((25_001, 300, 1), {}, "reading it all again would pass the input limit"),
+        ((16_667, 300, 1), {}, "reading it all again, twice over, would pass the input limit"),
         ((10_000, 300, 1), {"max_resumes": 0}, "resuming is switched off"),
     ],
 )
@@ -469,7 +387,46 @@ async def test_a_search_that_keeps_pausing_stops_at_the_setting() -> None:
     api = FakeApi(*[paused] * 5)
     reply = await api.client(max_resumes=2).complete(GATHER)
     assert len(api.sent) == 3
-    assert (reply.complete, reply.usage) == (False, Usage(300, 30, 0))
+    # The usage listed no searches, but each reply holds one that came back.
+    assert (reply.complete, reply.usage) == (False, Usage(300, 30, 3))
+    assert [sent["tools"][0]["max_uses"] for sent in api.sent] == [5, 4, 3]
+
+
+async def test_a_paused_search_that_just_fits_is_resumed() -> None:
+    paused = message(
+        content=searched(1, "https://a.example/1"), stop="pause_turn", used=(16_666, 300, 1)
+    )
+    done = message("The notes.", used=(33_000, 500, 0))
+    api = FakeApi(paused, done)
+    reply = await api.client().complete(GATHER)
+    assert len(api.sent) == 2
+    assert (reply.complete, reply.usage) == (True, Usage(49_666, 800, 1))
+
+
+@pytest.mark.parametrize(
+    ("reported", "charged"),
+    [
+        (0, 2),  # the usage block left the searches out: go by the results in the reply
+        (2, 2),
+        (3, 3),  # more reported than seen (a failed search still listed): what is reported
+    ],
+)
+async def test_searches_are_charged_whether_or_not_the_usage_lists_them(
+    reported: int, charged: int
+) -> None:
+    content = [
+        *searched(1, "https://a.example/1"),
+        *searched(2, "https://b.example/2"),
+        {
+            "type": "web_search_tool_result",
+            "tool_use_id": "srvtoolu_3",
+            "content": {"type": "web_search_tool_result_error", "error_code": "unavailable"},
+        },
+        {"type": "text", "text": "The notes."},
+    ]
+    api = FakeApi(message(content=content, used=(20_000, 500, reported)))
+    reply = await api.client().complete(GATHER)
+    assert reply.usage == Usage(20_000, 500, charged)
 
 
 async def test_a_failure_after_a_pause_still_reports_what_was_billed_before_it() -> None:
@@ -516,24 +473,6 @@ def test_the_sdk_is_told_not_to_retry_and_how_long_to_wait() -> None:
 
 
 # ------------------------------------------------- a whole run through the client
-
-
-def answer_like_a_model(body: dict[str, Any]) -> dict[str, Any]:
-    """A made-up model: notes with two pages for a search, and for a judge a finding
-    that fills every field its schema has and cites the first source in its prompt."""
-    text = body["messages"][0]["content"]
-    if "tools" in body:
-        who = text.split("\n")[0].removeprefix("Player: ").split(",")[0].replace(" ", "-")
-        pages = (f"https://news.example/{who}/1", f"https://team.example/{who}/2")
-        notes = "ROLE AND WORKLOAD\n" + "Made-up reporting about the player. " * 20
-        content = [*searched(1, *pages), {"type": "text", "text": notes}]
-        return message(content=content, used=(20_000, 900, 2))
-    schema = body["output_config"]["format"]["schema"]
-    source = text.split("<sources>\n")[1].split("\n")[0]
-    finding: dict[str, Any] = {"summary": "Made up.", "evidence": [source], "confidence": 0.9}
-    for name in schema["properties"]:
-        finding.setdefault(name, {"games_expected": 16.0}.get(name, 0.05))
-    return message(json.dumps(finding), used=(3000, 200, 0))
 
 
 async def test_a_run_through_the_client_and_the_real_prompts(tmp_path: Path) -> None:
@@ -592,4 +531,5 @@ async def test_blocks_this_code_does_not_know_are_passed_over() -> None:
     ]
     api = FakeApi(message(content=content, used=(10, 5, 1)))
     reply = await api.client().complete(GATHER)
-    assert (reply.text, reply.sources, reply.usage) == ("After the search.", (), Usage(10, 5, 1))
+    assert reply.text == "The answer. After the search."
+    assert (reply.sources, reply.usage) == ((), Usage(10, 5, 1))

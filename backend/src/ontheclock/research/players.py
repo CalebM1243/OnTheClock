@@ -45,8 +45,7 @@ def players_from_rows(
             continue
         if described is None or position is None or row.player_id in seen:
             continue
-        names = (described.first_name, described.last_name)
-        name = " ".join(part.strip() for part in names if part).strip()[:120]
+        name = _one_line(described.first_name, described.last_name)
         team = described.team
         if not name:
             continue
@@ -63,6 +62,15 @@ def players_from_rows(
         ranked.append((adp, row.player_id, player))
     ranked.sort(key=lambda item: (item[0], item[1]))
     return [player for _, _, player in ranked[:top]]
+
+
+def _one_line(*parts: str | None) -> str:
+    """A name as one line of printable text. It goes into prompts, and it comes from
+    someone else's data: a line break or a control character in it must not be able
+    to start a line of its own there."""
+    joined = " ".join(part for part in parts if part)
+    printable = "".join(ch if ch.isprintable() else " " for ch in joined)
+    return " ".join(printable.split())[:120].strip()
 
 
 __all__ = ["ADP_KEYS", "NO_ADP", "players_from_rows"]
