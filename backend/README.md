@@ -331,8 +331,18 @@ likeliest picks of the team on the clock, and how each opponent has been draftin
   season, the draft order not set yet). `503` without `Retry-After` means the server has
   no models folder, or one it can't read.
 * It uses the feed `/live` uses, so asking for predictions also keeps the draft followed.
-* Not in the API yet: starting styles from managers' past drafts (league history and
-  other leagues). `sleeper predict` on the command line has them.
+* **Past drafts.** If the server has an exclusion list
+  (`ONTHECLOCK_PROFILE_EXCLUSIONS_FILE`: the list `sleeper exclude` writes, described
+  under "Trying it on a live draft"), the
+  managers' starting styles come from the league's earlier drafts and their drafts in
+  other leagues, as with `sleeper predict`. They are read once per followed draft, in
+  the background, after the draft's first report; nothing is stored. Until they are in,
+  `history.notes` says "past drafts are still being read" and everyone starts from the
+  population; the next report after that uses them. A client that sees that note
+  should ask again without `since` a little later (a `since` request answers `204`
+  until the next pick, even though a better report is ready). Without an exclusion
+  list the server reads no past drafts at all, because it can't know who asked to be
+  left out, and `history` is `null`.
 
 These are the request/response form of the live channel. Websockets will push the same
 snapshots and reports from the same feed.
@@ -351,7 +361,8 @@ src/ontheclock/
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
   sessions/          the drafts the server follows: one feed and one engine per draft id;
-                     predictions.py: availability reports for them, simulated off the main loop
+                     predictions.py: availability reports for them, simulated off the main loop;
+                     history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   api/               FastAPI routes; security.py: API token and per-client request limit
   privacy.py         the exclusion list: accounts that asked not to be profiled
@@ -387,6 +398,10 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
 | `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
 | `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
+| `ONTHECLOCK_PROFILE_EXCLUSIONS_FILE` | (none) | The list of accounts that asked not to be profiled (`sleeper exclude --exclusions` writes it). Served predictions use past drafts only if this is set; the file may not exist yet |
+| `ONTHECLOCK_PROFILE_SALT_FILE` | (none) | The secret the exclusion list is hashed with, if it is not in `ONTHECLOCK_PROFILE_SALT`. Must be the one the list was written with |
+| `ONTHECLOCK_HISTORY_SEASONS` | `3` | Earlier seasons of a league read for starting styles (0 to 5; 0 turns past drafts off) |
+| `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` | `180` | Reading one draft's past drafts is given up after this long |
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |

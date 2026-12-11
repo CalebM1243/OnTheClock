@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 from typing import cast
 
+import numpy as np
 import pytest
 
 from ontheclock.domain.enums import DraftType
@@ -20,10 +21,16 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook
-from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError
-from ontheclock.prediction.models import save_model
+from ontheclock.prediction.live import (
+    AvailabilityReport,
+    LivePredictor,
+    PredictionUnavailableError,
+)
+from ontheclock.prediction.models import LogitMixture, save_model
+from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.synthetic import LINEUP
 from ontheclock.sessions import DraftSession
+from ontheclock.sessions.history import Starts
 from ontheclock.sessions.predictions import (
     RELOAD_AFTER_SECONDS,
     ModelStore,
@@ -33,7 +40,7 @@ from ontheclock.sessions.predictions import (
     PredictionsNotSetUpError,
 )
 from tests.factories import make_context, make_pick, make_player
-from tests.prediction_helpers import follower, make_table, position_of
+from tests.prediction_helpers import best_or_worst, follower, make_table, position_of
 
 LINEUP_LIST = [slot for slot, count in LINEUP.items() for _ in range(count)]
 QUICK = PredictionLimits(runs=200, workers=2, timeout_seconds=5.0)
@@ -72,6 +79,7 @@ class Workshop:
         self.gate.set()
         self.started = threading.Event()
         self.error: Exception | None = None
+        self.model: LogitMixture = follower(8.0)
         self.threads: set[str] = set()
         self.at_once = self.most_at_once = 0
         self._lock = threading.Lock()
@@ -88,7 +96,7 @@ class Workshop:
                 raise RuntimeError("the test never let the worker go")
             if self.error is not None:
                 raise self.error
-            return LivePredictor(follower(8.0), make_table(), runs=200)
+            return LivePredictor(self.model, make_table(), runs=200)
         finally:
             with self._lock:
                 self.at_once -= 1
@@ -413,6 +421,7 @@ async def test_closing_drops_what_is_running_and_refuses_what_comes_after() -> N
         {"timeout_seconds": 0},
         {"max_drafts": 0},
         {"max_queued": -1},
+        {"history_timeout_seconds": 0},
         {"per_client": 0},
     ],
 )
@@ -601,6 +610,29 @@ async def test_asking_again_right_after_a_simulation_was_dropped_starts_a_new_on
         await service.close()
 
 
+async def test_a_request_does_not_join_a_simulation_that_is_being_dropped() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, PredictionLimits(runs=200, workers=1))
+    try:
+        workshop.hold()
+        working = asyncio.create_task(service.availability(draft.session, "m1"))
+        await workshop.wait_started()
+        queued = asyncio.create_task(service.availability(draft.session, "m2"))
+        await settle()
+        doomed = service._drafts["d1"].running["m2"]
+        doomed.task.cancel()  # asked to stop, not stopped yet
+        assert not doomed.task.done()
+        workshop.gate.set()
+        report = await service.availability(draft.session, "m2")
+        assert report.manager_id == "m2"
+        with pytest.raises(PredictionBusyError):
+            await queued
+        assert (await working).manager_id == "m1"
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
 async def test_a_worker_is_busy_until_its_thread_has_finished() -> None:
     workshop = Workshop()
     service = PredictionService(workshop.predictor_for, PredictionLimits(runs=200, workers=1))
@@ -761,3 +793,282 @@ async def test_a_server_whose_models_are_missing_is_not_held_against_the_draft(
         assert (await service.availability(draft.session, "m1")).manager_id == "m1"
     finally:
         await service.close()
+
+
+# ----------------------------------------------------------------- past drafts
+
+READING = ("past drafts are still being read",)
+
+
+class Past:
+    """A history source the test can watch and hold up: when it answers, the manager
+    ``m1`` starts nine parts the first style to one part the second."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.contexts: list[DraftContext] = []
+        self.gate = asyncio.Event()
+        self.gate.set()
+        self.error = error
+        self.cancelled = 0
+        self.at_once = self.most_at_once = 0
+
+    @property
+    def calls(self) -> int:
+        return len(self.contexts)
+
+    async def __call__(self, context: DraftContext) -> Starts:
+        self.contexts.append(context)
+        self.at_once += 1
+        self.most_at_once = max(self.most_at_once, self.at_once)
+        try:
+            await self.gate.wait()
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.at_once -= 1
+        if self.error is not None:
+            raise self.error
+        report = HistoryReport(
+            managers_total=4, managers_matched=1, drafts_used=1, seasons=("2026",)
+        )
+        return {"m1": np.log(np.array([0.9, 0.1]))}, report
+
+
+def with_past(past: Past, limits: PredictionLimits = QUICK) -> tuple[Workshop, PredictionService]:
+    workshop = Workshop()
+    workshop.model = best_or_worst()  # two styles, so a starting point shows
+    return workshop, PredictionService(workshop.predictor_for, limits, history=past)
+
+
+def style_of(report: AvailabilityReport, manager_id: str) -> tuple[float, ...]:
+    (outlook,) = [o for o in report.opponents if o.manager_id == manager_id]
+    return tuple(round(p, 3) for p in outlook.style_probabilities)
+
+
+async def history_read(service: PredictionService, draft_id: str = "d1") -> None:
+    for _ in range(400):
+        if service._drafts[draft_id].generation:
+            return
+        await asyncio.sleep(0.005)
+    raise AssertionError("the past drafts were never read")
+
+
+async def test_past_drafts_are_read_once_and_reports_use_them_when_they_are_in() -> None:
+    past, draft = Past(), Followed()
+    past.gate.clear()
+    _workshop, service = with_past(past)
+    try:
+        first = await service.availability(draft.session, "m2")
+        # Not waited for: the first report starts everyone from the population.
+        assert first.history is not None
+        assert (first.history.drafts_used, first.history.notes) == (0, READING)
+        assert style_of(first, "m1") == (0.5, 0.5)
+        await settle()
+        assert past.calls == 1
+        assert past.contexts[0] is draft.context
+        assert await service.availability(draft.session, "m2") is first  # kept meanwhile
+
+        past.gate.set()
+        await history_read(service)
+        # What was worked out without them is not served any more.
+        second = await service.availability(draft.session, "m2")
+        assert second is not first
+        assert second.engine_version == first.engine_version
+        assert second.history is not None
+        assert (second.history.drafts_used, second.history.notes) == (1, ())
+        assert style_of(second, "m1") == (0.9, 0.1)
+        assert style_of(second, "m3") == (0.5, 0.5)  # nothing known: the population
+        assert await service.availability(draft.session, "m2") is second
+        assert service.simulations == 2
+
+        # Every other team's report and every later pick use the same read.
+        assert style_of(await service.availability(draft.session, "m4"), "m1") == (0.9, 0.1)
+        draft.pick()
+        later = await service.availability(draft.session, "m2")
+        assert later.history == second.history
+        assert past.calls == 1
+    finally:
+        await service.close()
+
+
+async def test_a_new_feed_for_the_draft_reads_its_past_drafts_again() -> None:
+    past = Past()
+    _workshop, service = with_past(past)
+    try:
+        await service.availability(Followed().session, "m2")
+        await history_read(service)
+        again = Followed()  # it may be next season by now, for all the service knows
+        await service.availability(again.session, "m2")
+        await history_read(service)
+        assert past.calls == 2
+        assert past.contexts[1] is again.context
+    finally:
+        await service.close()
+
+
+async def test_a_draft_that_cannot_be_predicted_has_no_past_drafts_read() -> None:
+    past, draft = Past(), Followed()
+    workshop, service = with_past(past)
+    workshop.error = PredictionUnavailableError("dynasty drafts are not predicted yet")
+    try:
+        for _ in range(3):
+            with pytest.raises(PredictionUnavailableError):
+                await service.availability(draft.session, "m2")
+        await settle()
+        assert past.calls == 0  # no platform calls for a draft we won't predict
+        workshop.error = None
+        draft.pick()
+        await service.availability(draft.session, "m2")
+        await history_read(service)
+        assert past.calls == 1
+    finally:
+        await service.close()
+
+
+async def test_past_drafts_that_cannot_be_read_are_a_note_not_a_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    past, draft = Past(RuntimeError("account 800000000000000001 broke it")), Followed()
+    _workshop, service = with_past(past)
+    try:
+        with caplog.at_level(logging.WARNING):
+            await service.availability(draft.session, "m2")
+            await history_read(service)
+        report = await service.availability(draft.session, "m2")
+        assert report.history is not None
+        assert report.history.notes == ("past drafts could not be used (RuntimeError)",)
+        assert style_of(report, "m1") == (0.5, 0.5)
+        assert "draft d1: past drafts could not be used (RuntimeError)" in caplog.text
+        assert "800000000000000001" not in caplog.text + report.model_dump_json()
+        draft.pick()  # not tried again for this feed
+        assert (await service.availability(draft.session, "m2")).history == report.history
+        assert past.calls == 1
+    finally:
+        await service.close()
+
+
+async def test_reading_past_drafts_is_given_up_after_a_while(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    past, draft = Past(), Followed()
+    past.gate.clear()
+    limits = PredictionLimits(runs=200, timeout_seconds=5.0, history_timeout_seconds=0.05)
+    _workshop, service = with_past(past, limits)
+    try:
+        with caplog.at_level(logging.WARNING):
+            await service.availability(draft.session, "m2")
+            await history_read(service)
+        report = await service.availability(draft.session, "m2")
+        assert report.history is not None
+        assert report.history.notes == ("reading past drafts took too long",)
+        assert "draft d1: reading past drafts took too long" in caplog.text
+        assert (past.calls, past.cancelled) == (1, 1)
+    finally:
+        await service.close()
+
+
+async def test_drafts_take_turns_reading_and_the_time_limit_starts_with_the_turn() -> None:
+    past = Past()
+    past.gate.clear()
+    limits = PredictionLimits(runs=200, timeout_seconds=5.0, history_timeout_seconds=0.3)
+    _workshop, service = with_past(past, limits)
+    drafts = [Followed(f"d{n}") for n in range(3)]
+    try:
+        for draft in drafts:
+            await service.availability(draft.session, "m2")
+        await settle()
+        assert past.calls == 1  # the others wait their turn
+        await asyncio.sleep(0.2)  # most of the first one's time
+        past.gate.set()
+        for draft in drafts:
+            await history_read(service, draft.draft_id)
+            report = await service.availability(draft.session, "m2")
+            # Waiting for a turn did not count against the ones behind.
+            assert report.history is not None
+            assert report.history.drafts_used == 1
+        assert (past.calls, past.most_at_once) == (3, 1)
+    finally:
+        await service.close()
+
+
+async def test_a_report_begun_before_the_past_drafts_were_in_is_given_but_not_kept() -> None:
+    past, draft = Past(), Followed()
+    past.gate.clear()
+    workshop, service = with_past(past)
+    try:
+        await service.availability(draft.session, "m2")  # starts the read
+        await settle()
+        workshop.hold()
+        early = asyncio.create_task(service.availability(draft.session, "m3"))
+        await workshop.wait_started()
+        past.gate.set()
+        await history_read(service)
+        workshop.gate.set()
+        report = await early
+        assert report.history is not None
+        assert report.history.notes == READING  # true of what it was worked out from
+        assert "m3" not in service._drafts["d1"].reports
+        fresh = await service.availability(draft.session, "m3")
+        assert fresh is not report
+        assert style_of(fresh, "m1") == (0.9, 0.1)
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
+async def test_closing_or_dropping_a_draft_stops_its_read() -> None:
+    past = Past()
+    past.gate.clear()
+    limits = PredictionLimits(runs=200, timeout_seconds=5.0, max_drafts=1)
+    _workshop, service = with_past(past, limits)
+    await service.availability(Followed("d1").session, "m2")
+    await settle()
+    assert past.calls == 1
+    await service.availability(Followed("d2").session, "m2")  # d1 is dropped to make room
+    await settle()
+    assert (past.calls, past.cancelled) == (2, 1)
+    await service.close()
+    assert past.cancelled == 2
+    tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    assert not [t for t in tasks if t.get_name().startswith("prediction")]
+
+
+async def test_a_new_feed_stops_the_old_feeds_read() -> None:
+    past = Past()
+    past.gate.clear()
+    _workshop, service = with_past(past)
+    try:
+        await service.availability(Followed().session, "m2")
+        await settle()
+        await service.availability(Followed().session, "m2")
+        await settle()
+        assert (past.calls, past.cancelled) == (2, 1)
+    finally:
+        await service.close()
+
+
+async def test_without_models_no_past_drafts_are_read() -> None:
+    past = Past()
+    service = PredictionService(None, QUICK, history=past)
+    try:
+        with pytest.raises(PredictionsNotSetUpError):
+            await service.availability(Followed().session, "m1")
+        await settle()
+        assert past.calls == 0
+    finally:
+        await service.close()
+
+
+async def test_a_report_that_lands_after_shutdown_starts_no_read() -> None:
+    past, draft = Past(), Followed()
+    workshop, service = with_past(past)
+    workshop.hold()
+    waiting = asyncio.create_task(service.availability(draft.session, "m2"))
+    await workshop.wait_started()
+    await service.close()
+    workshop.gate.set()
+    with pytest.raises(PredictionBusyError):
+        await waiting
+    await settle()
+    assert past.calls == 0

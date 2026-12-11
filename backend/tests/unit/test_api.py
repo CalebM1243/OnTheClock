@@ -20,9 +20,16 @@ from ontheclock.main import create_app
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.models import save_model
+from ontheclock.privacy import ExclusionList
 from ontheclock.sessions import DraftSession
+from ontheclock.sessions.history import SleeperHistory
 from tests.conftest import FakeSleeperAPI, load_sleeper
-from tests.prediction_helpers import follower, make_table
+from tests.prediction_helpers import (
+    add_adp_season,
+    follower,
+    make_table,
+    write_sleeper_models,
+)
 
 
 @pytest.fixture
@@ -905,3 +912,123 @@ def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
         assert (limits.runs, limits.workers, limits.timeout_seconds) == (500, 3, 7)
         assert limits.max_drafts == 8
         assert (limits.per_client, limits.capacity) == (5, 9)  # 3 working, 6 waiting
+
+
+# ------------------------------------------------- predictions from past drafts
+
+LAST_YEAR = "1050000000000000001"  # the fixture league's previous_league_id
+ANNA, BEN = "800000000000000001", "800000000000000002"
+OTHER_DRAFT = "740000000000000001"
+
+
+@pytest.fixture
+def sleeper_models(tmp_path: Path) -> Path:
+    """Models that know the Sleeper fixtures' players, this season and last."""
+    folder = write_sleeper_models(tmp_path / "sleeper-models")
+    add_adp_season(folder, "2026/ppr-sf")
+    return folder
+
+
+def a_league_with_a_past(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
+    fake_sleeper.add_other_draft({ANNA: 3, BEN: 7}, draft_id=OTHER_DRAFT, league_type=1)
+
+
+def test_served_predictions_start_from_the_managers_past_drafts(
+    fake_sleeper: FakeSleeperAPI, sleeper_models: Path, tmp_path: Path
+) -> None:
+    a_league_with_a_past(fake_sleeper)
+    list_file, salt_file = tmp_path / "exclusions", tmp_path / "salt"
+    # Everyone but Anna and Ben asked to be left out (which also keeps this test to a
+    # dozen paced calls).
+    exclusions = ExclusionList.load(list_file, salt_file=salt_file)
+    accounts = sorted(load_sleeper("league_snake_3rr", "draft")["draft_order"])
+    for account in accounts:
+        if account not in (ANNA, BEN):
+            exclusions.add(account)
+    exclusions.save(list_file)
+    with live_api(
+        models_dir=sleeper_models,
+        prediction_runs=200,
+        profile_exclusions_file=list_file,
+        profile_salt_file=salt_file,
+    ) as api:
+        first = api.get(AVAILABILITY, params={"slot": 1})
+        assert first.status_code == 200
+        assert first.json()["history"] is not None  # at least "still being read"
+        for _ in range(1500):  # the reads are paced; bounded all the same
+            ready = api.get(AVAILABILITY, params={"slot": 1})
+            assert ready.status_code == 200
+            if ready.json()["history"]["draftsUsed"]:
+                break
+            time.sleep(0.01)
+        history = ready.json()["history"]
+        assert (history["draftsUsed"], history["otherLeagueDrafts"]) == (2, 1)
+        assert (history["managersMatched"], history["managersTotal"]) == (2, 12)
+        assert {m["weight"] for m in history["managers"] if m["matched"]} == {0.27}
+        assert ready.json()["engineVersion"] == first.json()["engineVersion"]
+        looked_up = [call for call in fake_sleeper.calls if call.startswith("/user/")]
+        assert len(looked_up) == 4  # Anna and Ben, two seasons each
+        assert all(ANNA in call or BEN in call for call in looked_up)
+        # Read once: more requests and another team cost Sleeper nothing more.
+        assert api.get(AVAILABILITY, params={"slot": 5}).json()["history"] == history
+        assert len([c for c in fake_sleeper.calls if c.startswith("/user/")]) == 4
+        assert "8000000000000000" not in ready.text
+
+
+@pytest.mark.parametrize("seasons_off", [False, True])
+def test_without_an_exclusion_list_or_seasons_no_past_drafts_are_read(
+    fake_sleeper: FakeSleeperAPI, sleeper_models: Path, tmp_path: Path, seasons_off: bool
+) -> None:
+    """A server that can't know who asked to be left out leaves everyone out."""
+    a_league_with_a_past(fake_sleeper)
+    with live_api(
+        models_dir=sleeper_models,
+        prediction_runs=200,
+        history_seasons=0 if seasons_off else 3,
+        profile_exclusions_file=tmp_path / "exclusions" if seasons_off else None,
+    ) as api:
+        answer = api.get(AVAILABILITY, params={"slot": 1})
+        assert answer.status_code == 200
+        assert answer.json()["history"] is None
+        assert api.app.state.predictions._history is None  # type: ignore[attr-defined]
+    assert not [call for call in fake_sleeper.calls if call.startswith("/user/")]
+    assert f"/league/{LAST_YEAR}" not in fake_sleeper.calls
+
+
+def test_history_settings_have_limits_and_blank_files_are_no_files(
+    monkeypatch: pytest.MonkeyPatch, sleeper_models: Path, tmp_path: Path
+) -> None:
+    defaults = Settings()
+    assert (defaults.profile_exclusions_file, defaults.profile_salt_file) == (None, None)
+    assert (defaults.history_seasons, defaults.history_timeout_seconds) == (3, 180)
+    monkeypatch.setenv("ONTHECLOCK_PROFILE_EXCLUSIONS_FILE", " ")
+    monkeypatch.setenv("ONTHECLOCK_PROFILE_SALT_FILE", "")
+    assert (Settings().profile_exclusions_file, Settings().profile_salt_file) == (None, None)
+    monkeypatch.setenv("ONTHECLOCK_PROFILE_EXCLUSIONS_FILE", "/srv/exclusions")
+    assert Settings().profile_exclusions_file == Path("/srv/exclusions")
+    for bad in (
+        {"history_seasons": -1},
+        {"history_seasons": 6},
+        {"history_timeout_seconds": 0},
+        {"history_timeout_seconds": 601},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**bad)  # type: ignore[arg-type]
+    with live_api(
+        models_dir=sleeper_models,
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+        history_seasons=2,
+        history_timeout_seconds=45,
+    ) as api:
+        service = api.app.state.predictions  # type: ignore[attr-defined]
+        assert service.limits.history_timeout_seconds == 45
+        reader = service._history
+        assert isinstance(reader, SleeperHistory)
+        assert reader.settings.seasons == 2
+        assert reader.settings.salt_file == tmp_path / "salt"
+    # Without models there is nothing for past drafts to start.
+    with live_api(profile_exclusions_file=tmp_path / "exclusions") as api:
+        assert api.app.state.predictions._history is None  # type: ignore[attr-defined]

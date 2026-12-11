@@ -53,6 +53,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
+from ontheclock.prediction.dataset import DatasetConfig
 from ontheclock.prediction.live import (
     AvailabilityReport,
     PredictionUnavailableError,
@@ -307,6 +308,7 @@ async def _load_profiles(
     own_account: str | None,
     exclude: frozenset[str],
     history: LeagueHistory,
+    dataset: DatasetConfig | None = None,
 ) -> OtherDrafts:
     async with SleeperClient(redact_logs=True, limiter=_profile_limiter()) as client:
         return await load_other_drafts(
@@ -317,11 +319,16 @@ async def _load_profiles(
             # What the league's own history already covers.
             skip_draft_ids={draft.draft_hash for draft in history.drafts},
             skip_league_ids={d.league_hash for d in history.drafts if d.league_hash},
+            dataset=dataset,
         )
 
 
 def _history_for(
-    context: DraftContext, args: argparse.Namespace, model: PickModel, manager_id: str
+    context: DraftContext,
+    args: argparse.Namespace,
+    model: PickModel,
+    manager_id: str,
+    dataset: DatasetConfig | None = None,
 ) -> tuple[dict[str, NDArray[np.float64]], HistoryReport | None]:
     """Starting styles from past drafts: the league's earlier seasons, and the managers'
     drafts in their other leagues. Whatever can't be read is left out and the report
@@ -355,14 +362,14 @@ def _history_for(
             (m.user_id for m in context.managers if m.platform_id == manager_id), None
         )
         try:
-            other = asyncio.run(_load_profiles(context, own_account, excluded, history))
+            other = asyncio.run(_load_profiles(context, own_account, excluded, history, dataset))
         except AdapterError as exc:  # pragma: no cover - the reader reports, never raises
             other = OtherDrafts(notes=(f"other leagues could not be read ({type(exc).__name__})",))
         notes.extend(other.notes)
         past.extend(other.drafts)
     try:
         priors, report = starting_points(
-            model, context, past, load_book(args.models), exclude=excluded
+            model, context, past, load_book(args.models), dataset=dataset, exclude=excluded
         )
     except (ValueError, KeyError, IndexError, ArithmeticError) as exc:
         # starting_points already skips a past draft it can't replay; this is the last
@@ -381,7 +388,9 @@ def _predict(args: argparse.Namespace) -> None:
     try:
         predictor = load_predictor(args.models, context, model=args.model, runs=args.runs)
         manager_id = _find_manager(context, args.slot, args.manager)
-        priors, history = _history_for(context, args, predictor.model, manager_id)
+        # Past drafts are judged by the rules the models were fitted with.
+        trained_on = DatasetConfig(max_rounds=predictor.max_rounds)
+        priors, history = _history_for(context, args, predictor.model, manager_id, trained_on)
         report = predictor.predict(
             engine,
             manager_id,

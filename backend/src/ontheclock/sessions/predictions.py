@@ -26,6 +26,16 @@ people asking about the same pick must not start a room full of simulations. So:
 * reports are kept for at most ``max_drafts`` drafts, the least recently asked about
   dropped first.
 
+**Past drafts.** With a :data:`~ontheclock.sessions.history.HistorySource`, the first
+report for a draft also starts reading its managers' past drafts, once, in the
+background, one draft at a time, for at most ``history_timeout_seconds`` (a draft that
+can't be predicted never gets that far, so it costs the platform no calls). Reports
+don't wait for it:
+until it is done they start every manager from the population and say that past drafts
+are still being read. When it is done the kept reports are dropped, so the next request
+gets one that uses it. If it fails, the report says so and nothing is tried again for
+that session.
+
 The models are read once, by the first prediction, from the folder
 ``ontheclock predict train --out`` wrote. A server without that folder, or with one it
 can't read, answers that predictions are not set up; nothing else on it depends on them.
@@ -40,7 +50,7 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,7 +70,9 @@ from ontheclock.prediction.live import (
 )
 from ontheclock.prediction.models import PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds
+from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS
+from ontheclock.sessions.history import Array, HistorySource, no_history
 from ontheclock.sessions.hub import DraftSession
 
 log = logging.getLogger(__name__)
@@ -97,13 +109,17 @@ class PredictionLimits:
         queued = 2 * self.workers if self.max_queued is None else self.max_queued
         return self.workers + queued
 
+    history_timeout_seconds: float = 180.0
+    """How long reading a draft's past drafts may take, once its turn has come,
+    before it is given up."""
+
     def __post_init__(self) -> None:
         if not 1 <= self.runs <= MAX_RUNS:
             raise ValueError(f"runs must be in 1..{MAX_RUNS}")
         if not 1 <= self.workers <= 16:
             raise ValueError("workers must be in 1..16")
-        if self.timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be > 0")
+        if self.timeout_seconds <= 0 or self.history_timeout_seconds <= 0:
+            raise ValueError("timeout_seconds and history_timeout_seconds must be > 0")
         if self.max_drafts < 1:
             raise ValueError("max_drafts must be >= 1")
         if self.max_queued is not None and self.max_queued < 0:
@@ -175,6 +191,11 @@ class ModelStore:
                 log.info("prediction models loaded (%s)", self.model_name)
             return self._loaded
 
+    def loaded(self) -> tuple[PickModel, AdpBook, int | None]:
+        """The model, its ADP tables and the deepest board it was fitted on. Reads the
+        folder the first time: call it off the event loop."""
+        return self._load()
+
     def predictor_for(self, context: DraftContext) -> LivePredictor:
         model, book, max_rounds = self._load()
         check_predictable(context, max_rounds=max_rounds)
@@ -206,23 +227,36 @@ class _Draft:
     running: dict[str, _Job] = field(default_factory=dict)
     refused: tuple[int, str] | None = None
     """The engine version at which the draft could not be predicted, and why."""
+    priors: Mapping[str, Array] = field(default_factory=dict)
+    history: HistoryReport | None = None
+    reading: asyncio.Task[None] | None = None
+    """The read of this draft's past drafts, once it has been started."""
+    generation: int = 0
+    """Goes up when ``priors`` change; a report worked out before that is not kept."""
 
 
 class PredictionService:
     """Availability reports for followed drafts (see the module docstring)."""
 
     def __init__(
-        self, predictor_for: PredictorFactory | None, limits: PredictionLimits | None = None
+        self,
+        predictor_for: PredictorFactory | None,
+        limits: PredictionLimits | None = None,
+        *,
+        history: HistorySource | None = None,
     ) -> None:
-        """``predictor_for=None``: predictions are not set up; every request says so."""
+        """``predictor_for=None``: predictions are not set up; every request says so.
+        ``history=None``: past drafts are not used."""
         self.limits = limits or PredictionLimits()
         self._predictor_for = predictor_for
+        self._history = history if predictor_for is not None else None
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="prediction"
         )
         self._free = asyncio.Semaphore(self.limits.workers)
         self._drafts: OrderedDict[str, _Draft] = OrderedDict()
         self._jobs: set[_Job] = set()
+        self._reading_turn = asyncio.Semaphore(1)
         self._by_client: Counter[str] = Counter()
         self._closed = False
         self.simulations = 0
@@ -245,6 +279,7 @@ class PredictionService:
                 break
             old = self._drafts[draft_id]
             if old is not draft and not old.running:
+                self._forget(old)  # a read of its past drafts may still be going
                 del self._drafts[draft_id]
         return draft
 
@@ -252,6 +287,42 @@ class PredictionService:
     def _forget(draft: _Draft) -> None:
         for job in draft.running.values():
             job.task.cancel()
+        if draft.reading is not None:
+            draft.reading.cancel()
+
+    # ------------------------------------------------------------- past drafts
+
+    def _read_history(self, draft: _Draft) -> None:
+        """Start reading the draft's past drafts, once, when its first report is out:
+        a draft that can't be predicted costs the platform no calls."""
+        if self._history is None or draft.reading is not None or self._closed:
+            return
+        context = draft.session.engine.context
+        draft.reading = asyncio.create_task(
+            self._reading(draft, self._history, context),
+            name=f"prediction-history-{context.draft_id}",
+        )
+
+    async def _reading(self, draft: _Draft, source: HistorySource, context: DraftContext) -> None:
+        try:
+            # One draft at a time: the reads share one slow allowance of platform
+            # calls, and drafts opened together would otherwise all run out of time.
+            # The time limit starts when the draft's turn does.
+            async with self._reading_turn, asyncio.timeout(self.limits.history_timeout_seconds):
+                priors, report = await source(context)
+        except TimeoutError:
+            log.warning("draft %s: reading past drafts took too long", context.draft_id)
+            priors, report = {}, no_history(context, "reading past drafts took too long")
+        except Exception as exc:  # past drafts must never be why a prediction fails
+            log.warning(
+                "draft %s: past drafts could not be used (%s)", context.draft_id, type(exc).__name__
+            )
+            priors = {}
+            report = no_history(context, f"past drafts could not be used ({type(exc).__name__})")
+        draft.priors, draft.history = priors, report
+        # What was worked out without them is not served any more.
+        draft.generation += 1
+        draft.reports.clear()
 
     def __len__(self) -> int:
         return len(self._drafts)
@@ -284,15 +355,17 @@ class PredictionService:
         if manager_id not in engine.context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
         draft = self._draft(session)
+        if self._history is not None and draft.history is None:
+            draft.history = no_history(engine.context, "past drafts are still being read")
         kept = draft.reports.get(manager_id)
         if kept is not None and kept.engine_version == engine.version:
             return kept
         if draft.refused is not None and draft.refused[0] == engine.version:
             raise PredictionUnavailableError(draft.refused[1])
         job = draft.running.get(manager_id)
-        if job is None or job.task.done():
-            # (Done but still listed: it ended a moment ago and has not been cleared
-            # away yet. Its result, if it had one, would have been found above.)
+        if job is None or job.task.done() or job.task.cancelling():
+            # (Listed but over, or being dropped: it has not been cleared away yet. Its
+            # result, if it had one, would have been found above.)
             job = self._start(draft, manager_id, client, predictor_for)
         job.waiting += 1
         try:
@@ -375,7 +448,8 @@ class PredictionService:
             # Taken now, not when the request came in: this is the board as it stands
             # when a worker is free. The copy is the worker's alone.
             engine = draft.session.engine.copy()
-            work = self._pool.submit(self._work, predictor_for, engine, manager_id)
+            generation, priors, history = draft.generation, draft.priors, draft.history
+            work = self._pool.submit(self._work, predictor_for, engine, manager_id, priors, history)
         except BaseException:
             self._free.release()
             raise
@@ -389,23 +463,35 @@ class PredictionService:
         except PredictionUnavailableError as exc:
             draft.refused = (engine.version, str(exc))
             raise
-        draft.reports[manager_id] = report
+        if draft.generation == generation:
+            draft.reports[manager_id] = report
+        self._read_history(draft)
         return report
 
     @staticmethod
     def _work(
-        predictor_for: PredictorFactory, engine: DraftEngine, manager_id: str
+        predictor_for: PredictorFactory,
+        engine: DraftEngine,
+        manager_id: str,
+        priors: Mapping[str, Array],
+        history: HistoryReport | None,
     ) -> AvailabilityReport:
-        """On a worker thread. Touches nothing but its own copy of the engine."""
+        """On a worker thread. Touches nothing but its own copy of the engine (the
+        starting styles are never changed once they exist, only replaced)."""
         predictor = predictor_for(engine.context)
         seed = _seed(engine.context.draft_id, manager_id, engine.version)
-        return predictor.predict(engine, manager_id, rng=np.random.default_rng(seed))
+        return predictor.predict(
+            engine, manager_id, rng=np.random.default_rng(seed), priors=priors, history=history
+        )
 
     async def close(self) -> None:
         """Stop taking requests and wait for nothing: running simulations finish on
         their threads (each is bounded) and their results are dropped."""
         self._closed = True
-        tasks = [job.task for draft in self._drafts.values() for job in draft.running.values()]
+        tasks: list[asyncio.Task[AvailabilityReport] | asyncio.Task[None]] = [
+            job.task for draft in self._drafts.values() for job in draft.running.values()
+        ]
+        tasks += [draft.reading for draft in self._drafts.values() if draft.reading is not None]
         for task in tasks:
             task.cancel()
         for task in tasks:

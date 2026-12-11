@@ -17,6 +17,7 @@ from ontheclock.api import sleeper
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
+from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
 
 BACKGROUND_BURST = 20
@@ -64,9 +65,18 @@ def create_app(
                 limiter=limit,
             )
 
+        # Reading a draft's past drafts is up to about 130 calls in no hurry. It waits
+        # its turn at a limiter of its own, at half the background share and with no
+        # time limit on the wait, so it neither fails for queueing nor crowds out
+        # lookups. (A league's own history is a dozen calls: those go together.)
+        patient = RateLimiter(
+            settings.sleeper_background_calls_per_minute / 2, burst=BACKGROUND_BURST
+        )
+
         async with (
             client_with(limiter) as live,
             client_with(LimiterChain(background, limiter)) as client,
+            client_with(LimiterChain(patient, background, limiter)) as reader,
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -83,6 +93,18 @@ def create_app(
                 if settings.models_dir is not None
                 else None
             )
+            history = None
+            exclusions = settings.profile_exclusions_file
+            if store is not None and exclusions is not None and settings.history_seasons > 0:
+                history = SleeperHistory(
+                    reader,
+                    store.loaded,
+                    HistorySettings(
+                        exclusions_file=exclusions,
+                        salt_file=settings.profile_salt_file,
+                        seasons=settings.history_seasons,
+                    ),
+                )
             predictions = PredictionService(
                 store.predictor_for if store is not None else None,
                 PredictionLimits(
@@ -91,7 +113,9 @@ def create_app(
                     timeout_seconds=settings.prediction_timeout_seconds,
                     max_drafts=2 * settings.live_drafts_limit,
                     per_client=settings.prediction_per_client,
+                    history_timeout_seconds=settings.history_timeout_seconds,
                 ),
+                history=history,
             )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter

@@ -14,6 +14,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
+from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.prediction.simulate import MAX_RUNS
 
@@ -63,6 +64,19 @@ class Settings(BaseSettings):
     """Simulations one client address may have running or waiting at once, so one
     client can't fill the short queue. Asking for a report someone else's request is
     already working out is free."""
+    profile_exclusions_file: Path | None = None
+    """The list of accounts that asked not to be profiled (``sleeper exclude`` writes
+    it). Served predictions use managers' past drafts **only if this is set**: a server
+    that can't know who asked to be left out leaves everyone out. The file may not
+    exist yet; that is an empty list."""
+    profile_salt_file: Path | None = None
+    """The secret the exclusion list is hashed with, if not ``ONTHECLOCK_PROFILE_SALT``."""
+    history_seasons: int = Field(default=3, ge=0, le=MAX_SEASONS)
+    """Earlier seasons of a league read for its managers' starting styles; 0 turns
+    past drafts off."""
+    history_timeout_seconds: float = Field(default=180.0, gt=0, le=600)
+    """Reading a draft's past drafts is given up after this long (counted from when
+    the read starts; drafts are read one at a time)."""
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""
@@ -81,7 +95,7 @@ class Settings(BaseSettings):
             return text.strip() or None
         return value
 
-    @field_validator("models_dir", mode="before")
+    @field_validator("models_dir", "profile_exclusions_file", "profile_salt_file", mode="before")
     @classmethod
     def _blank_folder_is_no_folder(cls, value: object) -> object:
         """An empty variable must not mean "the folder the server was started in"."""

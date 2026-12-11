@@ -275,9 +275,35 @@ The models (`ModelStore`) are read once, by the first prediction, from
 503 without `Retry-After` (the server's fault, not the draft's; a file that failed to
 parse is tried again after 30 seconds, not on every poll). A draft the models can't
 answer for: 409 with the reason (`check_predictable`, the same rules as training).
-Starting styles from past drafts are not wired into the service yet; they need the
-league history and profiles read once per draft, which is the next piece. Then
-websockets push the same snapshots and reports.
+
+**Past drafts for followed drafts** (`sessions/history.py`). On the command line every
+`sleeper predict` reads the league's earlier drafts and the managers' other leagues
+again. The server reads them **once per followed draft**:
+
+* after the draft's first report (so a draft that can't be predicted costs Sleeper
+  nothing), in a background task, one draft at a time, for at most
+  `ONTHECLOCK_HISTORY_TIMEOUT_SECONDS` (180) counted from when its turn starts;
+* through a third Sleeper client whose limiter is half the background share (with the
+  same small burst), chained before the background and shared limiters, with no limit
+  on the wait: it can't crowd out lookups or live polling, and it doesn't fail for
+  queueing. The server asks for less than the command line (two usable drafts per
+  manager, at most 120 calls per draft), because its pace is slower;
+* reports never wait for it. Until it is done they start everyone from the population
+  and `history.notes` says so; when it is done the kept reports are dropped and the next
+  request is worked out with the starting styles. A report that was being simulated
+  when they arrived is returned but not kept. If the read fails or times out, the note
+  says why and it is not tried again for that session. (The engine version does not
+  change when history arrives, so a `since` request still gets 204 until the next
+  pick; the websocket channel will push the new report.)
+* **the exclusion list is required** (`ONTHECLOCK_PROFILE_EXCLUSIONS_FILE`). A server
+  that can't know who asked not to be profiled reads nobody's past drafts, and one whose
+  list can't be read (a damaged file, the wrong salt) reads nobody's either;
+* every manager of the draft is looked up, the team a report is for included: until
+  there are accounts the server doesn't know which team is its user's. A report never
+  uses the style of the team it is for. Nothing is stored: the starting styles live in
+  memory with the session and go when it does. The reads run under `redacting_logs()`.
+
+Then websockets push the same snapshots and reports.
 
 ### Pick prediction (models, live report, league history and cross-league profiles Built): `backend/src/ontheclock/prediction`
 

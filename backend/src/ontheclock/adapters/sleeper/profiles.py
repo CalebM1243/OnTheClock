@@ -145,6 +145,9 @@ class _Run:
     dataset: DatasetConfig
     known: frozenset[str]
     """Accounts of this draft's managers that may be profiled. Only these ids survive."""
+    everyone: frozenset[str]
+    """Every account in this draft, those who asked to be left out included. Only
+    counted, to tell "the same league" from "two leaguemates met elsewhere"."""
     skip_draft_ids: frozenset[str]
     skip_league_ids: frozenset[str]
     calls: int = 0
@@ -227,6 +230,10 @@ class _Run:
         teams = draft.settings.teams
         if not self.dataset.min_teams <= teams <= self.dataset.max_teams:
             return "with an unusual number of teams"
+        deepest = self.dataset.max_rounds
+        if deepest is not None and draft.settings.rounds > deepest:
+            # Said here, before its picks are read: it would be dropped afterwards.
+            return "with a deeper board than the model was trained on"
         order = draft.draft_order or {}
         if len(set(order.values())) < self.limits.min_claimed_share * teams:
             return "with mostly unclaimed teams"
@@ -294,7 +301,10 @@ class _Run:
                 and corpus.league_kind is self.context.league_kind
                 and not best_ball
             )
-            kind = closeness(self.known, corpus.team_managers.values(), same_format=same_format)
+            # Against the whole league, not only those who may be profiled: with most
+            # of a league left out, two leaguemates sharing another league would
+            # otherwise count as "half of the league was there".
+            kind = closeness(self.everyone, corpus.team_managers.values(), same_format=same_format)
             self.results[draft_id] = PastDraft(corpus, kind)
 
     def _has(self, draft_id: str, account: str) -> bool:
@@ -435,6 +445,7 @@ async def load_other_drafts(
         limits,
         dataset or DatasetConfig(),
         known,
+        frozenset(accounts),
         frozenset(skip_draft_ids),
         frozenset(skip_league_ids),
     )

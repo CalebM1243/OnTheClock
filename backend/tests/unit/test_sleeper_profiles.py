@@ -211,6 +211,19 @@ async def test_a_draft_with_most_of_this_league_in_it_is_league_history(
     assert sorted(kinds.values()) == [EvidenceKind.LEAGUE, EvidenceKind.OTHER_FORMAT]
 
 
+async def test_a_league_is_judged_against_everyone_in_it_not_only_those_we_may_read(
+    fake: FakeSleeperAPI, sleeper_client: SleeperClient, context: DraftContext
+) -> None:
+    """With most of a league left out, two leaguemates who met in another league are
+    still only that: not "half of this league was there"."""
+    fake.add_other_draft({ANNA: 3, BEN: 7}, draft_id=other(1), league_type=1)
+    everyone_else = {user(n) for n in range(3, 12)}
+    result = await read(sleeper_client, context, exclude=everyone_else, own_account=None)
+    (past,) = result.drafts
+    assert {who for who in past.draft.team_managers.values() if who} == {ANNA, BEN}
+    assert past.kind is EvidenceKind.SAME_FORMAT
+
+
 # ------------------------------------------------------------------ what is left out
 
 

@@ -6,8 +6,10 @@ fitting and simulating in tests takes well under the per-test timeout.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 
@@ -18,7 +20,7 @@ from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, spec_for, universe_for
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.features import N_FEATURES, Weights
-from ontheclock.prediction.models import LogitMixture
+from ontheclock.prediction.models import LogitMixture, save_model
 from ontheclock.prediction.pipeline import PipelineConfig, PipelineResult, run_pipeline
 from ontheclock.prediction.state import DraftSpec
 from ontheclock.prediction.synthetic import LINEUP, SyntheticWorld, generate_drafts, make_world
@@ -188,3 +190,47 @@ def follower(strength: float) -> LogitMixture:
 def best_or_worst() -> LogitMixture:
     best, worst = follower(8.0).components[0], follower(-8.0).components[0]
     return LogitMixture(components=[best, worst], log_prior=np.log([0.5, 0.5]), name="two")
+
+
+# ------------------------------------------ a models folder for the Sleeper fixtures
+
+
+def write_sleeper_models(folder: Path) -> Path:
+    """What ``predict train --out`` writes, small: a model with one style and an
+    autopick style, and a 2027 ADP table that knows the Sleeper fixtures' players (ids
+    4984, 5000, 5001, ...)."""
+    ids = ["4984", *[str(5000 + i) for i in range(300)]]
+    table = AdpTable(
+        key="2027/ppr-sf",
+        drafts=40,
+        entries=tuple(
+            AdpEntry(
+                player_id=pid,
+                name=f"Player {pid}",
+                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
+                adp=float(i + 1),
+                sd=4.0,
+                drafted_share=1.0,
+            )
+            for i, pid in enumerate(ids)
+        ),
+    )
+    folder.mkdir(parents=True)
+    (folder / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
+    theta = np.zeros(N_FEATURES)
+    theta[-5] = -2.0  # prefers the best player left
+    style = Weights.from_vector(theta)
+    sharp = Weights.from_vector(theta * 4)
+    model = LogitMixture(
+        components=[style], log_prior=np.log([0.6, 0.4]), autopick=sharp, name="archetypes"
+    )
+    save_model(model, folder / "archetypes.json")
+    return folder
+
+
+def add_adp_season(models_dir: Path, key: str) -> None:
+    """Give the saved ADP book a table for another season (same players)."""
+    book = AdpBook.from_dict(json.loads((models_dir / "adp.json").read_text()))
+    (table,) = [t for k, t in book.tables.items() if k == "2027/ppr-sf"]
+    book.tables[key] = table.model_copy(update={"key": key})
+    (models_dir / "adp.json").write_text(json.dumps(book.to_dict()))

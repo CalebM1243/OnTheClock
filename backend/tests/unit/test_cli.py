@@ -5,17 +5,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pytest
 
 from ontheclock import cli, privacy
-from ontheclock.prediction.adp import AdpEntry, AdpTable
-from ontheclock.prediction.dataset import AdpBook
-from ontheclock.prediction.features import N_FEATURES, Weights
-from ontheclock.prediction.models import LogitMixture, save_model
 from ontheclock.privacy import ExclusionList
 from tests.conftest import FakeSleeperAPI, load_sleeper
-from tests.prediction_helpers import POSITION_CYCLE
+from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
 REAL_PROFILE_LIMITER = cli._profile_limiter
 
@@ -129,48 +124,14 @@ SNAKE_DRAFT = "1180000000000000101"  # 12 teams, superflex PPR, 30 picks made, o
 
 @pytest.fixture
 def models_dir(tmp_path: Path) -> Path:
-    """What `predict train --out` writes, small: a model with an autopick style and a
-    2027 ADP table that knows the fixture's players (ids 4984, 5000, 5001, ...)."""
-    ids = ["4984", *[str(5000 + i) for i in range(300)]]
-    table = AdpTable(
-        key="2027/ppr-sf",
-        drafts=40,
-        entries=tuple(
-            AdpEntry(
-                player_id=pid,
-                name=f"Player {pid}",
-                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
-                adp=float(i + 1),
-                sd=4.0,
-                drafted_share=1.0,
-            )
-            for i, pid in enumerate(ids)
-        ),
-    )
-    out = tmp_path / "models"
-    out.mkdir()
-    (out / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
-    theta = np.zeros(N_FEATURES)
-    theta[-5] = -2.0  # prefers the best player left
-    style = Weights.from_vector(theta)
-    sharp = Weights.from_vector(theta * 4)
-    model = LogitMixture(
-        components=[style], log_prior=np.log([0.6, 0.4]), autopick=sharp, name="archetypes"
-    )
-    save_model(model, out / "archetypes.json")
-    return out
+    return write_sleeper_models(tmp_path / "models")
 
 
 LEAGUE = "1180000000000000001"
 LAST_YEAR = "1050000000000000001"  # the fixture league's previous_league_id
 
 
-def _add_adp(models_dir: Path, key: str) -> None:
-    """Give the saved ADP book a table for another season (same players)."""
-    book = AdpBook.from_dict(json.loads((models_dir / "adp.json").read_text()))
-    (table,) = [t for k, t in book.tables.items() if k == "2027/ppr-sf"]
-    book.tables[key] = table.model_copy(update={"key": key})
-    (models_dir / "adp.json").write_text(json.dumps(book.to_dict()))
+_add_adp = add_adp_season
 
 
 def _predict_args(models_dir: Path, *extra: str) -> list[str]:
@@ -481,6 +442,30 @@ def test_predict_also_reads_the_managers_other_leagues(
     # Nothing that identifies a person or the other league is printed.
     for secret in ("8000000000000000", OTHER_DRAFT, "730000000000000001", "Some Other League"):
         assert secret not in printed
+
+
+def test_predict_reads_past_drafts_by_the_limit_the_models_were_trained_with(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026", rounds=23)
+    fake_sleeper.add_other_draft({ANNA: 3}, draft_id=OTHER_DRAFT, league_type=1, rounds=23)
+    _add_adp(models_dir, "2026/ppr-sf")
+    # No limit recorded in the folder: the limit every folder had before one was.
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json")) == 0
+    history = json.loads(capsys.readouterr().out)["history"]
+    assert history["draftsUsed"] == 0
+    notes = " | ".join(history["notes"])
+    assert "it had 23 rounds (the model was trained on boards of up to 22)" in notes
+    assert "with a deeper board than the model was trained on" in notes
+    # The deep draft in the other league is dropped before its picks are fetched.
+    assert f"/draft/{OTHER_DRAFT}/picks" not in fake_sleeper.calls
+
+    # Models trained with no limit use both.
+    (models_dir / "report.json").write_text(json.dumps({"info": {"max_rounds": None}}))
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json")) == 0
+    history = json.loads(capsys.readouterr().out)["history"]
+    assert (history["draftsUsed"], history["otherLeagueDrafts"]) == (2, 1)
 
 
 def test_predict_can_leave_other_leagues_alone(
