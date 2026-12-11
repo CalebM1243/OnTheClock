@@ -1735,7 +1735,7 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   entrypoint points the settings at what the bundle holds unless a variable says
   otherwise. Railway settings as Infrastructure as Code:
   `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
-  draining, one replica), applied with `railway config apply`; the deploy script
+  draining, one replica, the volume at `/data`), applied with `railway config apply`; the deploy script
   refuses to upload while the service differs from it. It replaced `railway.json`,
   which Railway stops reading on 2027-01-01.
 * **Accounts are invite only** (`ontheclock/accounts.py`). The operator creates them

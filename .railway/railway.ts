@@ -8,19 +8,29 @@
 // service, and every later `railway up` (deploy/railway-deploy.ps1) builds and runs
 // with them. The deploy script refuses to deploy while the service differs from this
 // file. Step by step: docs/DEPLOY.md.
-import { defineRailway, project, service } from "railway/iac";
+import { defineRailway, project, service, volume } from "railway/iac";
 
-// A named partial owns only what it declares. Anything else in the Railway project,
-// above all the volume at /data that holds the accounts file, is left alone: without
-// this line, every resource missing from the file would be planned for deletion.
+// A named partial owns only what it declares: anything else in the Railway project is
+// left alone. Without this line, every resource missing from the file would be
+// planned for deletion.
 export const partial = "OnTheClock";
 
 /** The service's name as Railway shows it. */
 export const SERVICE_NAME = "OnTheClock";
+/** The volume holding the accounts file, as `railway volume list` shows it. */
+export const VOLUME_NAME = "ontheclock-volume";
+/** Where it is mounted (ONTHECLOCK_ACCOUNTS_DB=/data/accounts.sqlite3). */
+export const DATA_MOUNT_PATH = "/data";
 /** Served by the API without a key; deploy/smoke-test.sh checks it in CI. */
 export const HEALTHCHECK_PATH = "/healthz";
 
 export default defineRailway(() => {
+  // The attachment is a setting of the service: leaving it out would plan detaching
+  // the volume from /data, and the server would lose every account. A previewed plan
+  // against the live service showed exactly that, so it is declared here. Its size
+  // stays as Railway has it (no sizeMB: shrinking a volume is destructive).
+  const data = volume(VOLUME_NAME);
+
   // No source: the service is deployed from the operator's PC with `railway up`
   // (deploy/railway-deploy.ps1), because the trained models are never committed.
   const server = service(SERVICE_NAME, {
@@ -45,10 +55,11 @@ export default defineRailway(() => {
     // one volume (docs/ARCHITECTURE.md, Deployment). The region is where it runs now.
     replicas: { "us-east4-eqdc4a": 1 },
     networking: { privateNetworkEndpoint: "ontheclock" },
+    volumeMounts: { [DATA_MOUNT_PATH]: data },
   });
 
   return project("ontheclock", {
-    resources: [server],
+    resources: [server, data],
     // Variables (the admin token, the accounts file path, ...) stay as they are set in
     // the Railway dashboard: this file never reads or writes them, and secrets stay
     // out of the public repository.

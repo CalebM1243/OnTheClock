@@ -10,7 +10,13 @@ import { fileURLToPath } from "node:url";
 
 import { createRailwayContext, type ServiceNode } from "railway/iac";
 
-import program, { HEALTHCHECK_PATH, SERVICE_NAME, partial } from "./railway.ts";
+import program, {
+  DATA_MOUNT_PATH,
+  HEALTHCHECK_PATH,
+  SERVICE_NAME,
+  VOLUME_NAME,
+  partial,
+} from "./railway.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -22,8 +28,9 @@ const definition = await program(
 const services = (definition.resources ?? []).flat();
 
 function theService(): ServiceNode {
-  assert.equal(services.length, 1, "exactly one resource: the server");
-  const [only] = services;
+  const found = services.filter((resource) => resource.type === "service");
+  assert.equal(found.length, 1, "exactly one service: the server");
+  const [only] = found;
   assert.ok(only !== undefined && only.type === "service");
   return only;
 }
@@ -34,14 +41,28 @@ test("one service, named as Railway shows it", () => {
   assert.equal(server.name, "OnTheClock");
 });
 
-test("a named partial, so nothing undeclared (the /data volume) is planned for deletion", () => {
+test("a named partial, so nothing undeclared is planned for deletion", () => {
   assert.equal(partial, "OnTheClock");
-  assert.ok(
-    services.every((resource) => resource.type !== "volume"),
-    "declaring the volume would hand it to this file; a wrong name would delete it",
+  assert.deepEqual(
+    services.map((resource) => `${resource.type}.${resource.name}`).sort(),
+    ["service.OnTheClock", "volume.ontheclock-volume"],
   );
-  assert.equal(theService().volumeAttachments, undefined);
-  assert.equal(theService().volumeMounts, undefined);
+});
+
+test("the accounts volume stays attached at /data, under its live name", () => {
+  // Without the attachment the plan detaches the volume (seen on the live service).
+  assert.equal(VOLUME_NAME, "ontheclock-volume");
+  assert.equal(DATA_MOUNT_PATH, "/data");
+  const attachment = theService().volumeAttachments?.[VOLUME_NAME];
+  assert.ok(attachment, "the volume must be attached to the service");
+  assert.equal(attachment.mountPath, "/data");
+  assert.equal(attachment.volume, `volume.${VOLUME_NAME}`);
+  const declared = services.find((resource) => resource.type === "volume");
+  assert.ok(declared && declared.type === "volume");
+  assert.equal(declared.config?.sizeMB, undefined, "size stays as Railway has it");
+  assert.equal(declared.config?.isDeleted, undefined);
+  const env = read("docs/DEPLOY.md");
+  assert.match(env, /ONTHECLOCK_ACCOUNTS_DB=\/data\//, "the accounts file lives on the volume");
 });
 
 test("no source: deploys come from the PC with the models, never from GitHub", () => {

@@ -15,7 +15,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 function New-Sandbox {
     # A throwaway repository holding the deploy script and .railway/package.json, and a
     # bin folder of stand-ins that log each call and answer from a script of exit codes.
-    param([string]$CliVersion = "railway 5.80.5", [int[]]$PlanExits = @(0), [string]$InstalledSdk = "3.22.0", [int]$ApplyExit = 0)
+    param([string]$CliVersion = "railway 5.80.5", [int[]]$PlanExits = @(0), [string]$InstalledSdk = "3.22.0", [int]$ApplyExit = 0, [string]$PlanText = "Plan: 0 to add, 1 to change, 0 to destroy")
     $root = Join-Path ([IO.Path]::GetTempPath()) ("otc-deploy-test-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     $repo = Join-Path $root "repo"
     $bin = Join-Path $root "bin"
@@ -34,12 +34,14 @@ function New-Sandbox {
 
     $log = Join-Path $root "calls.log"
     Set-Content (Join-Path $root "plan-exits") ($PlanExits -join "`n")
+    Set-Content (Join-Path $root "plan-text") $PlanText
     $railway = @"
 #!/usr/bin/env bash
 echo "railway `$*" >> '$log'
 case "`$1 `$2" in
   "--version "*) echo '$CliVersion' ;;
   "config plan")
+    cat '$root/plan-text'
     code=`$(head -n1 '$root/plan-exits'); sed -i 1d '$root/plan-exits'; exit `${code:-1} ;;
   "config apply") exit $ApplyExit ;;
 esac
@@ -130,6 +132,22 @@ Check "plan errors (not linked, file broken): nothing is uploaded" { New-Sandbox
     if (Called $r "railway config apply*") { "applied after a failed plan" }
 }
 
+# What the live service's first plan showed before the volume was declared.
+$detachPlan = @"
+Plan: 0 to add, 3 to change, 0 to destroy
+  ~ Update OnTheClock volumeAttachments.ontheclock-volume.mountPath, volumeAttachments.ontheclock-volume.volume
+    └ volumeAttachments.ontheclock-volume.mountPath ("/data" → null)
+! 1 destructive change(s) will remove Railway resources or variables.
+"@
+
+Check "a plan that detaches the volume: never applied, nothing uploaded" { New-Sandbox -PlanExits 2, 0 -PlanText $detachPlan } @("-ApplyConfig") {
+    param($r)
+    if ($r.Exit -eq 0) { "exit 0, expected a failure" }
+    if (Called $r "railway config apply*") { "applied a destructive plan" }
+    if (Uploaded $r) { "uploaded after a destructive plan" }
+    if ($r.Output -notmatch "remove or detach") { "the message does not say what is wrong" }
+}
+
 Check "CLI too old for the config: stops" { New-Sandbox -CliVersion "railway 5.40.0" } @() {
     param($r)
     if ($r.Exit -eq 0) { "exit 0, expected a failure" }
@@ -150,6 +168,11 @@ Check "-SkipConfigCheck: no plan, uploads" { New-Sandbox -PlanExits 2 } @("-Skip
     if (Called $r "railway config *") { "checked the config although told to skip" }
     if (-not (Uploaded $r)) { "expected railway up" }
 }
+
+# Windows PowerShell 5.1 reads a file without a byte-order mark as the ANSI code page,
+# so any non-ASCII character in the script would be misread there.
+$nonAscii = @([IO.File]::ReadAllBytes($source) | Where-Object { $_ -gt 127 }).Count
+if ($nonAscii -gt 0) { $failures.Add("railway-deploy.ps1 has $nonAscii non-ASCII bytes") } else { Write-Host "ok   the script is plain ASCII" }
 
 if ($failures.Count -gt 0) {
     Write-Host ""

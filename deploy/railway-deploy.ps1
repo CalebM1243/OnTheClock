@@ -55,6 +55,21 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 # Oldest Railway CLI with `railway config plan/apply` for .railway\railway.ts.
 $minimumCli = [version]"5.63.0"
 
+function Invoke-ConfigPlan {
+    # Prints the plan and returns its exit code. A plan that would remove or detach
+    # anything (the volume holds every account) stops the script before -ApplyConfig
+    # can apply it: such a change is made by hand, never by a deploy.
+    $output = railway config plan --detailed-exit-code 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+    $output | Write-Host
+    if (($output -join "`n") -match '(?i)\b[1-9]\d*\s+(destructive|to destroy)|\bdetach|(\u2192|->)\s*null') {
+        if ($code -ne 0) {
+            throw "The plan above would remove or detach something on Railway (the /data volume holds every account). Nothing was applied or deployed. Fix .railway\railway.ts until ``railway config plan`` shows no such change (docs\DEPLOY.md, 'Railway settings')."
+        }
+    }
+    return $code
+}
+
 function Assert-ServiceMatchesConfig {
     # Makes sure .railway\railway.ts can be evaluated: its SDK, pinned in
     # .railway\package.json, installed from the lock file into .railway\node_modules.
@@ -72,15 +87,13 @@ function Assert-ServiceMatchesConfig {
     }
 
     # Exit 0: the service matches the file. 2: it differs (the plan is printed). Other: error.
-    railway config plan --detailed-exit-code
-    $planExit = $LASTEXITCODE
+    $planExit = Invoke-ConfigPlan
     if ($planExit -eq 2 -and $ApplyConfig) {
         # Interactive on purpose: it shows the changes and asks, and it never makes a
         # destructive change without that confirmation.
         railway config apply
         if ($LASTEXITCODE -ne 0) { throw "railway config apply failed or was cancelled (exit $LASTEXITCODE). Nothing was deployed." }
-        railway config plan --detailed-exit-code
-        $planExit = $LASTEXITCODE
+        $planExit = Invoke-ConfigPlan
     }
     switch ($planExit) {
         0 { Write-Host "Service settings match .railway\railway.ts." }

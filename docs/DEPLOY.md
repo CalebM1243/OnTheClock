@@ -163,9 +163,14 @@ How it differs from `railway.json`:
   script checks that the service matches the file before each upload, and with
   `-ApplyConfig` applies it (it shows the changes and asks first).
 * **It owns only what it declares** (`export const partial = "OnTheClock"`): the
-  service's build and deploy settings. The `/data` volume, the domain and the
-  variables are left as they are in the dashboard; variables are never read or written
-  (`variables: { managed: false }`), so no secret goes into the repository.
+  service's build and deploy settings and the `ontheclock-volume` volume attached at
+  `/data`. The attachment has to be declared: it is a setting of the service, and a
+  file without it plans detaching the volume (and every account with it). The volume's
+  size, the domain and the variables stay as they are in the dashboard; variables are
+  never read or written (`variables: { managed: false }`), so no secret goes into the
+  repository. If you rename the volume in Railway, rename it in the file too.
+* **The deploy script never applies a plan that removes or detaches anything**, even
+  with `-ApplyConfig`: it stops and asks you to fix the file.
 
 To see what the file would change without deploying, from the repository folder:
 
@@ -174,8 +179,8 @@ npm ci --prefix .railway     # once, and after .railway/package.json changes
 railway config plan
 ```
 
-The plan must not delete or detach anything. If it ever shows the volume, stop: that
-volume holds every account.
+The plan must not delete or detach anything, and must not show `→ null` on the volume
+attachment: that volume holds every account.
 
 ## Accounts
 
@@ -260,10 +265,12 @@ never needed, so it is untested.)
 `.railway/config.test.ts` evaluates `.railway/railway.ts` against the pinned SDK and
 checks it against the repository: the Dockerfile path exists, the health check is the
 route the server serves and the smoke test calls, no source (so GitHub can't deploy a
-server without models), no variables, no volume, one replica.
+server without models), no variables, the volume attached at `/data` under its live
+name, one replica.
 `deploy/tests/railway-deploy.tests.ps1` runs the deploy script against stand-ins for
 the Railway CLI and checks that it uploads only when the settings match, applies only
-with `-ApplyConfig`, and stops on every failure before uploading.
+with `-ApplyConfig`, never applies a plan that removes or detaches anything, and stops
+on every failure before uploading.
 
 `deploy/smoke-test.sh` runs on every pull request against the built image, the way
 Railway runs it: production mode, a root-owned volume at `/data`, the server running as
