@@ -121,7 +121,7 @@ may move."""
 
 RESEARCHED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
 
-GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=16_000, searches=8)
+GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=24_000, searches=8)
 JUDGE_LIMITS = Usage(input_tokens=40_000, output_tokens=6_000)
 TEAM_LIMITS = Usage(input_tokens=150_000, output_tokens=6_000)
 ESCALATE_LIMITS = Usage(input_tokens=45_000, output_tokens=12_000)
@@ -182,7 +182,7 @@ class ResearchSettings:
     those shown to it and minor faults set aside, the share has not been measured.
     A reading of those runs found a real misread in about one finding in ten."""
     pack_max_age_days: int = 7
-    gather_version: str = "3"
+    gather_version: str = "4"
     """Changes when the gathering prompt does; older packs are then gathered again."""
     judge_version: str = "4"
     """Changes when a judging prompt does; findings are then judged again, from the

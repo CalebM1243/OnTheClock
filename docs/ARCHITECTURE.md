@@ -758,7 +758,7 @@ the account of whoever runs it.
 prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
 full pass of 150 players on 32 teams is counted at **about $44** (gathering $21.38,
 team outlooks $1.18, judges $11.07, escalations $3.73, checks $0.77, findings given
-again $5.54), with a ceiling of about $893 if every call ran to its limits
+again $5.54), with a ceiling of about $899 if every call ran to its limits
 twice, and **the provider is likely to bill about $34 of it**. The token counts are
 no longer the design's guesses: they are the means of the paid runs of 2026-12-11
 (the largest: ten players, 200 calls), which recorded tokens per step. Judges turned
@@ -788,7 +788,7 @@ used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
 
-* Per-call limits: gathering 400K input / 16K output / 8 searches; a judge 40K / 6K;
+* Per-call limits: gathering 400K input / 24K output / 8 searches; a judge 40K / 6K;
   a team judge 150K / 6K; an escalation 45K / 12K. Expected use: 100K / 8K / 8, 10K /
   1.5K, 40K / 1.5K, 11K / 3K, and 15% of usage and injury judges escalated.
 * A usage total over the long-prompt threshold pays the higher rate on all of it (the
@@ -1077,8 +1077,8 @@ wrongly. So every finding about a player is also **checked against its notes**
   it compares words with words.
 
 **What the first checked runs showed (2026-12-11, ten players, the same notes judged
-twice), and what changed for it** (judge prompts version 4; the gatherer's are
-unchanged, so those notes can be judged again):
+twice), and what changed for it** (judge prompts version 4; the gatherer's were
+left alone in that step, so those notes could be judged again):
 
 * *The checker objected to four findings in five* (87% and 77%), and to every one
   about age. It had been shown the notes and nothing else, and told that anything
@@ -1129,6 +1129,40 @@ judges' own noise. The least stable question was age for older running backs, wh
 the Age line is meant to settle. Not fixed here, because they are the gatherer's:
 notes that order sources by date wrongly, a passage from an earlier season used as
 current, and three of ten sets of notes with no birth date at all.
+
+**The gatherer's share of those faults (gather prompt version 4).** No real model has
+read this version yet. Notes gathered under version 3 are stale once it is in: the
+next run gathers them again, which is the dear part of a run (about 14 cents a player
+counted).
+
+* *Every fact carries its outlet and its date, with the year*, and the date is the
+  page's own. A page with no date is marked "(undated)". The checker and the judges
+  had read an undated line as current.
+* *A page about an earlier season is background*: last season's totals and his
+  history only, with the season named in the same sentence.
+* *Where reports disagree, both are given, the earlier first and the later last.* The
+  gatherer does not settle it. A number given in two places must be the same in both
+  (one set of notes gave two game counts).
+* *The birth date has a line of its own*: `BORN: 1999-10-24 (Pro-Football-Reference)`
+  opens AGE AND CONTRACT, or `BORN: not found`. `research/age.py` reads that line
+  alone when the notes have one, so a teammate's date elsewhere in the notes can no
+  longer be taken for his. The gatherer gives no age of its own and does not count
+  games played or left.
+
+* *Longer notes, so a higher output limit, and cut notes are marked.* Dated facts
+  make notes longer, and the ten gathers already wrote up to 14K of the 16K tokens
+  a reply was allowed (thinking counts). The limit is now 24K: that moves what a
+  gathering call reserves under the cap by 2 cents and the ceiling of a full pass
+  by $6, not the expected cost. A reply that still runs into its limit is kept (the
+  searching is paid for) but filed as `cut`: judges and the checker are told after
+  the notes that they stop early and that a missing section says nothing about the
+  player, and the run's summary counts such players. Before, cut notes passed for
+  whole ones for a week, with the birth date line among what they lose.
+
+Not changed: gathering is not stopped short of 100K tokens of input. Four of the ten
+calls passed that mark, but the provider's bill (checked against the Console twice)
+does not charge a summed search loop at the long-prompt rate, so stopping early would
+cost notes and save nothing. The cap still counts those calls at the dear rate.
 
 Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
 targets". The checker returns that sentence with what the notes say; the judge is
