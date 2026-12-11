@@ -120,6 +120,9 @@ def answer_like_a_model(body: dict[str, Any]) -> dict[str, Any]:
         content = [*searched(1, *pages), {"type": "text", "text": notes}]
         return message(content=content, used=(20_000, 900, 2))
     schema = body["output_config"]["format"]["schema"]
+    if "unsupported" in schema["properties"]:
+        # A checker with nothing to object to.
+        return message(json.dumps({"unsupported": []}), used=(3200, 40, 0))
     source = text.split("<sources>\n")[1].split("\n")[0]
     finding: dict[str, Any] = {"summary": "Made up.", "evidence": [source], "confidence": 0.9}
     for name in schema["properties"]:

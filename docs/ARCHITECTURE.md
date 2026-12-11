@@ -756,25 +756,32 @@ the account of whoever runs it.
 
 `ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
 prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
-full pass of 150 players on 32 teams is **about $36 expected** (gathering $22.31, team
-outlooks $1.18, judges $11.07, escalations $1.71), with a ceiling of $543 if every
-call ran to its limits twice. The token counts behind that are no longer the design's
-guesses: they were measured on the second paid run (2026-12-11, three players, 25
-calls, $0.66), which recorded tokens per step. Judges turned out far cheaper than
-guessed (about 6K tokens in and 350 out, against 10K and 1,500) and gathering dearer.
-**Three players are a thin measure, and the figure is an estimate still.**
+full pass of 150 players on 32 teams is counted at **about $40** (gathering $22.31,
+team outlooks $1.18, judges $11.07, escalations $1.71, checks $0.77, findings given
+again $3.32), with a ceiling of about $893 if every call ran to its limits
+twice, and **the provider is likely to bill about $31 of it**. The token counts are
+no longer the design's guesses: they were measured on the second paid run
+(2026-12-11, three players, 25 calls), which recorded tokens per step. Judges turned
+out far cheaper than guessed (about 6K tokens in and 350 out, against 10K and 1,500)
+and gathering dearer. **Three players are a thin measure, and both figures are
+estimates still.**
 
-Gathering is now most of the cost, and one fact about it is not settled. A gathering
-call reads what each of its searches returns, and the usage it reports is the sum
-over those rounds: 80K to 155K tokens over 5 to 7 searches. The cheapest model's
-price goes up five times for a prompt over 100K tokens, and this program's ledger
-charges that rate whenever the reported sum is over 100K, which was two calls of
-three. Whether the provider bills a call that way, when no single round's prompt
-is near 100K, is not known from here; the ledger's reading is the dear one, so the
-cap holds either way. If the provider's own figure for a run comes out below the
-report's, the true price of a pass is nearer $24. Fewer searches would also keep a
-call under the step, at the price of thinner notes, and thin notes were a fault of
-both paid runs, so the search limit stays at 8 until that is known. The batch discount (50%) is not
+**Two figures, and why.** A gathering call reads what each of its searches returns,
+and the usage it reports is the sum over those reads: 80K to 155K tokens over 5 to 7
+searches. The cheapest model's price goes up five times for a prompt over 100K
+tokens. The ledger cannot tell from a sum whether any single read was over the line,
+so it charges the higher rate whenever the sum is (`ModelPrice.tokens`): that can
+overstate the cost and never understates it, and the cap is held against it. The
+provider does not bill that way. On the day both paid runs were made, its usage page
+showed $0.99 where the two reports came to $1.13, and the $0.14 between them is
+exactly the higher rate on the two calls that passed 100K. So beside what the ledger
+counts, the plan and the run's report say what the provider is likely to bill
+(`PriceList.likely_cost`, `CostEstimate.likely`, `RunReport.likely_spent`): a
+searching call pays the higher rate there only if its largest read was probably over
+the line, taking the last read as twice the average. That is an estimate checked
+against one day's bill, so nothing is capped by it. The practical effect: a run
+stops when the dear count reaches the cap, so a cap has to be set against the first
+figure, and the bill comes in under it. The batch discount (50%) is not
 used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
@@ -1034,8 +1041,40 @@ are at version 3:
   single games to the last two.
 
 Prompts cannot make a model read correctly; they can only take away reasons to read
-wrongly. A second, cheap model that checks each finding's statements against the
-notes is the next step and is not built.
+wrongly. So every finding about a player is also **checked against its notes**
+(`ResearchSettings.review`, on unless turned off):
+
+* After a finding is settled (judged, and given a second opinion if the judge was
+  unsure), the cheapest model is shown the finding's summary and the notes, and asked
+  one thing: which statements of fact in the summary do the notes not support? It is
+  told what counts (a number without what it counts, two numbers compared that count
+  different things, a count the judge worked out, a disputed report stated as fact,
+  anything not in the notes) and what does not (the judge's opinion and numbers, a
+  true statement that is not in the notes is still unsupported). Its reply is a list,
+  empty when the summary stands (`parse_review`: at most five objections, each one
+  printable line).
+* With objections, whoever gave the finding gives it again, once, with the
+  objections listed as pointers into the notes and nothing more (`prompts.revise`).
+  The second answer replaces the first and is not checked again: a finding gets one
+  round, so the cost is bounded and nothing loops.
+* The stored finding says what happened: `reviewed`, `objections` (how many) and
+  `revised`. If the second try fails, the finding objected to stands and is marked
+  (objections above zero, not revised). If the check itself fails, the finding is
+  left unchecked and the next run makes only the check.
+* A team's outlook is not checked (it is judged from several players' notes; the
+  check would read them all again). The check does not see the consensus line, the
+  player's projection or the finding's numbers: it compares words with words.
+
+Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
+targets". The checker returns that sentence with what the notes say; the judge is
+asked again, corrects it to "11 catches on 14 targets", and lowers the points it had
+given if they rested on the wrong reading.
+
+It costs about one cent a player to check (six short calls to the cheapest model)
+and, at a guessed three findings in ten objected to, about two cents a player to give
+them again. Whether a cheap model catches the misreadings a careful reader does is
+not known until a paid run uses it; the report counts findings checked, objected to
+and given again.
 
 **Noise is not measured yet.** Between the two runs one player's role finding went
 from 3% fewer points to 6% more, with new notes and new prompts at once, so nobody
@@ -1052,7 +1091,8 @@ Both paid runs were made in December for a season being played, which research i
 not for: the notes were mostly about the last game and the next one. A fair trial is
 a season that has not begun.
 
-Still not verified: how the provider bills a gathering call past 100K (above); how
+Still not verified: what share of findings the checker objects to, and whether its
+objections are right; how
 often a low-effort judge is cut off at its output limit on a larger board; a team's
 call with several players' notes.
 

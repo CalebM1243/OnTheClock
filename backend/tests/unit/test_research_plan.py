@@ -279,8 +279,14 @@ def test_a_full_pass_at_list_prices_costs_what_the_arithmetic_says(tmp_path: Pat
         "team": 32 * (D("0.032") + D("0.005")),
         "judge": 150 * (4 * sonnet_judge + 2 * haiku_judge),
         "escalate": 300 * D("0.15") * (D("0.03") + D("0.008")),
+        # Every player finding is read by a checker (the cheapest model), and three
+        # in ten are expected to be given again by their judge.
+        "review": 900 * (D("0.0007") + D("0.00015")),
+        "revise": 150 * D("0.3") * (4 * sonnet_judge + 2 * haiku_judge),
     }
-    assert got.expected == D("36.2765")
+    assert got.reviews == 900
+    assert got.revisions == pytest.approx(270.0)
+    assert got.expected == D("40.3625")
     assert got.ceiling > 5 * got.expected
 
 

@@ -125,12 +125,15 @@ GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=16_000, searches=8)
 JUDGE_LIMITS = Usage(input_tokens=40_000, output_tokens=6_000)
 TEAM_LIMITS = Usage(input_tokens=150_000, output_tokens=6_000)
 ESCALATE_LIMITS = Usage(input_tokens=45_000, output_tokens=12_000)
+REVIEW_LIMITS = Usage(input_tokens=40_000, output_tokens=3_000)
 """The most one call of each kind may use. Output includes the model's own reasoning."""
 
 GATHER_EXPECTED = Usage(input_tokens=115_000, output_tokens=8_500, searches=7)
 JUDGE_EXPECTED = Usage(input_tokens=7_000, output_tokens=400)
 TEAM_EXPECTED = Usage(input_tokens=16_000, output_tokens=500)
 ESCALATE_EXPECTED = Usage(input_tokens=7_500, output_tokens=400)
+REVIEW_EXPECTED = Usage(input_tokens=7_000, output_tokens=300)
+"""A checker reads what a judge read plus the finding. Not measured yet."""
 """Typical use, for the estimate. From the second paid pilot (three players, December
 2026): gathering read 80K to 155K tokens over 5 to 7 searches and wrote 7K to 10K;
 judges read 5.3K to 6.6K and wrote 116 to 425; a second opinion read 7K and wrote
@@ -153,15 +156,23 @@ class ResearchSettings:
     judge_limits: Usage = JUDGE_LIMITS
     team_limits: Usage = TEAM_LIMITS
     escalate_limits: Usage = ESCALATE_LIMITS
+    review_limits: Usage = REVIEW_LIMITS
 
     gather_expected: Usage = GATHER_EXPECTED
     judge_expected: Usage = JUDGE_EXPECTED
     team_expected: Usage = TEAM_EXPECTED
     escalate_expected: Usage = ESCALATE_EXPECTED
+    review_expected: Usage = REVIEW_EXPECTED
 
     escalate_below: float = 0.5
     """A judge of an escalating criterion less confident than this is escalated."""
     expected_escalations: float = 0.15
+    review: bool = True
+    """Have the light model check every player finding's summary against the notes,
+    and have the judge give the finding again when the checker objects."""
+    expected_revisions: float = 0.3
+    """The share of checked findings expected to be objected to. A guess: the second
+    paid pilot had a misread fact in about 6 of 18."""
     pack_max_age_days: int = 7
     gather_version: str = "3"
     """Changes when the gathering prompt does; older packs are then gathered again."""
@@ -183,8 +194,11 @@ class ResearchSettings:
         names = [spec.criterion for spec in self.criteria]
         if not names or len(set(names)) != len(names):
             raise ValueError("criteria must be listed once each")
-        if not 0 <= self.escalate_below <= 1 or not 0 <= self.expected_escalations <= 1:
-            raise ValueError("escalate_below and expected_escalations are shares, 0 to 1")
+        shares = (self.escalate_below, self.expected_escalations, self.expected_revisions)
+        if not all(0 <= share <= 1 for share in shares):
+            raise ValueError(
+                "escalate_below, expected_escalations and expected_revisions are shares, 0 to 1"
+            )
         if self.pack_max_age_days < 0:
             raise ValueError("pack_max_age_days must be >= 0")
         if self.max_attempts < 1 or self.max_failed_steps < 1 or self.concurrency < 1:
@@ -200,7 +214,7 @@ class ResearchSettings:
         for name in ("gather_model", "strong_model", "light_model", "escalate_model"):
             if not 1 <= len(getattr(self, name)) <= MAX_MODEL_NAME:
                 raise ValueError(f"{name} must be 1 to {MAX_MODEL_NAME} characters")
-        for kind in ("gather", "judge", "team", "escalate"):
+        for kind in ("gather", "judge", "team", "escalate", "review"):
             limits: Usage = getattr(self, f"{kind}_limits")
             expected: Usage = getattr(self, f"{kind}_expected")
             if limits.input_tokens < 1 or limits.output_tokens < 1:
@@ -228,6 +242,11 @@ class ResearchSettings:
             and stored.finding.confidence < self.escalate_below
         )
 
+    def wants_review(self, stored: StoredFinding) -> bool:
+        """Whether a stored finding still has to be read by the checker (the run that
+        judged it stopped first, or was made with checking off)."""
+        return self.review and not stored.reviewed
+
     def pack_is_fresh(self, pack: SourcePack | None, today: date) -> bool:
         if pack is None or pack.prompt_version != self.gather_version:
             return False
@@ -242,6 +261,8 @@ class StepKind(StrEnum):
     TEAM = "team"
     JUDGE = "judge"
     ESCALATE = "escalate"
+    REVIEW = "review"
+    REVISE = "revise"
 
 
 @dataclass(frozen=True)
@@ -299,6 +320,34 @@ def escalate_step(player: ResearchPlayer, spec: CriterionSpec, settings: Researc
         settings.escalate_model,
         settings.escalate_limits,
         settings.escalate_expected,
+        player=player,
+        criterion=spec.criterion,
+    )
+
+
+def review_step(player: ResearchPlayer, spec: CriterionSpec, settings: ResearchSettings) -> Step:
+    return Step(
+        StepKind.REVIEW,
+        f"review/{player.player_id}/{spec.criterion}",
+        settings.light_model,
+        settings.review_limits,
+        settings.review_expected,
+        player=player,
+        criterion=spec.criterion,
+    )
+
+
+def revise_step(
+    player: ResearchPlayer, spec: CriterionSpec, settings: ResearchSettings, *, escalated: bool
+) -> Step:
+    """The finding given again by whoever gave it: the judge, or the stronger model
+    if it was escalated (a second opinion is not handed back down)."""
+    return Step(
+        StepKind.REVISE,
+        f"revise/{player.player_id}/{spec.criterion}",
+        settings.escalate_model if escalated else settings.judge_model(spec),
+        settings.escalate_limits if escalated else settings.judge_limits,
+        settings.escalate_expected if escalated else settings.judge_expected,
         player=player,
         criterion=spec.criterion,
     )
@@ -391,6 +440,7 @@ def build_plan(
                 and player_pack is not None
                 and stored.fresh_for(player_pack.digest, settings.judge_version)
                 and not settings.wants_escalation(spec, stored)
+                and not settings.wants_review(stored)
             ):
                 reused += 1
             else:
@@ -416,6 +466,14 @@ class CostEstimate:
     """Escalations expected, and the most there can be."""
     searches: tuple[int, int]
     """Web searches expected, and the most there can be."""
+    reviews: int = 0
+    """Findings a checker will read: one per planned player judge, when checking is on."""
+    revisions: float = 0.0
+    """Findings expected to be given again after objections (at most ``reviews``)."""
+    likely: Decimal = ZERO
+    """What the provider is likely to bill for the expected use. At most
+    ``expected``, which reads a searching call's summed input the dearest way (see
+    :meth:`~ontheclock.research.costs.PriceList.likely_cost`)."""
     largest_call: Decimal = ZERO
     """The ceiling of the dearest single call the run can make. A run needs this much
     room under its cap to make its last call."""
@@ -429,18 +487,39 @@ def estimate(plan: Plan, prices: PriceList, settings: ResearchSettings) -> CostE
     expected = ceiling = largest = ZERO
     searches = most_searches = 0
     can_escalate = 0
+    saved = ZERO
+    reviews = 0
+    revision_share = Decimal(str(settings.expected_revisions))
     for step in plan.steps:
         calls[step.kind.value] += 1
         cost = prices.cost(step.model, step.expected)
         by_kind[step.kind.value] = by_kind.get(step.kind.value, ZERO) + cost
         expected += cost
+        saved += cost - prices.likely_cost(step.model, step.expected)
         most = prices.ceiling(step.model, step.limits)
         largest = max(largest, most)
         ceiling += most * settings.max_attempts
         searches += step.expected.searches
         most_searches += step.limits.searches * settings.max_attempts
-        if step.kind is StepKind.JUDGE and step.criterion is not None:
-            can_escalate += settings.spec(step.criterion).escalates
+        if step.kind is StepKind.JUDGE and step.criterion is not None and step.player:
+            spec = settings.spec(step.criterion)
+            can_escalate += spec.escalates
+            if settings.review:
+                # Neither is a planned call: whether a finding is objected to, and by
+                # which model it is then given again, is known only when it happens.
+                reviews += 1
+                check = review_step(step.player, spec, settings)
+                again = revise_step(step.player, spec, settings, escalated=False)
+                dearest = revise_step(step.player, spec, settings, escalated=spec.escalates)
+                checked = prices.cost(check.model, check.expected)
+                revised = prices.cost(again.model, again.expected) * revision_share
+                for kind, amount in ((StepKind.REVIEW, checked), (StepKind.REVISE, revised)):
+                    by_kind[kind.value] = by_kind.get(kind.value, ZERO) + amount
+                expected += checked + revised
+                for extra in (check, dearest):
+                    most = prices.ceiling(extra.model, extra.limits)
+                    largest = max(largest, most)
+                    ceiling += most * settings.max_attempts
     share = Decimal(str(settings.expected_escalations))
     one = prices.cost(settings.escalate_model, settings.escalate_expected)
     escalated = one * can_escalate * share
@@ -459,6 +538,9 @@ def estimate(plan: Plan, prices: PriceList, settings: ResearchSettings) -> CostE
         escalations=(can_escalate * settings.expected_escalations, can_escalate),
         searches=(searches, most_searches),
         largest_call=largest,
+        reviews=reviews,
+        revisions=reviews * settings.expected_revisions,
+        likely=expected - saved,
     )
 
 
@@ -478,5 +560,7 @@ __all__ = [
     "estimate",
     "gather_step",
     "judge_step",
+    "review_step",
+    "revise_step",
     "team_step",
 ]
