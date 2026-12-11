@@ -13,11 +13,14 @@ import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
+from ontheclock.accounts import Account
 from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
 from ontheclock.api.channel import (
     BAD_HELLO,
@@ -33,6 +36,7 @@ from ontheclock.api.channel import (
     ChannelLimits,
     LiveChannels,
 )
+from ontheclock.api.security import Caller, DraftAllowance, Verdict
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.events import StatusChanged
 from ontheclock.prediction.live import PredictionUnavailableError
@@ -127,6 +131,11 @@ class FakeSocket:
         self._news.set()
 
 
+ACCOUNT = Account(
+    id=1, name="someone", key_hint="otc_test", created_at=datetime(2027, 8, 1, tzinfo=UTC)
+)
+
+
 class Room:
     """A hub with one draft ("d1": two teams, three rounds), predictions, channels."""
 
@@ -138,6 +147,7 @@ class Room:
         models: bool = True,
         past: Past | None = None,
         predict: PredictionLimits = PREDICT,
+        drafts: DraftAllowance | None = None,
         **hub_limits: float,
     ) -> None:
         self.world = World(**hub_limits)
@@ -148,10 +158,14 @@ class Room:
             self.workshop.predictor_for if models else None, predict, history=past
         )
 
-        def check(sent: str | None) -> tuple[int, str] | None:
-            return None if token is None or sent == token else (401, "Missing or wrong API token.")
+        def check(sent: str | None, address: str) -> Verdict:
+            if sent is not None and sent.startswith("acct-"):  # an account's key
+                return Caller(f"account:{sent}", ACCOUNT)
+            if token is None or sent == token:
+                return Caller(address)
+            return 401, "Missing or wrong API token."
 
-        self.channels = LiveChannels(self.world.hub, self.service, check, limits)
+        self.channels = LiveChannels(self.world.hub, self.service, check, limits, drafts=drafts)
         self.running: list[asyncio.Task[None]] = []
 
     def connect(
@@ -409,7 +423,7 @@ async def test_the_token_is_checked_before_anything_is_followed() -> None:
 
 async def test_a_closed_api_closes_the_channel_too(room: Room) -> None:
     channels = LiveChannels(
-        room.world.hub, room.service, lambda _token: (503, "The API is closed."), QUICK
+        room.world.hub, room.service, lambda _token, _address: (503, "The API is closed."), QUICK
     )
     socket = FakeSocket({"slot": 1})
     await channels.serve(socket, "d1", "c1")
@@ -639,7 +653,10 @@ async def test_a_team_that_has_gone_from_the_draft_ends_the_predictions(room: Ro
 
     gone = NoSuchTeam()
     channels = LiveChannels(
-        room.world.hub, cast(PredictionService, gone), lambda _token: None, QUICK
+        room.world.hub,
+        cast(PredictionService, gone),
+        lambda _token, address: Caller(address),
+        QUICK,
     )
     socket = FakeSocket({"slot": 1})
     task = asyncio.create_task(channels.serve(socket, "d1", "c1"))
@@ -824,3 +841,59 @@ async def test_a_long_reason_still_fits_a_close_frame(room: Room) -> None:
 def test_limits_cannot_be_switched_off(limits: dict[str, float]) -> None:
     with pytest.raises(ValueError, match="must be"):
         ChannelLimits(**limits)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ accounts
+
+
+async def test_an_account_may_hold_only_so_many_channels() -> None:
+    room = Room(limits=replace(QUICK, per_account=2))
+    try:
+        held = [room.connect({"slot": 1, "token": "acct-1"}, client=f"c{n}") for n in range(2)]
+        for socket in held:
+            await socket.until(partial(socket.of, "availability"))
+        assert room.channels.connections_of_account("account:acct-1") == 2
+        extra = room.connect({"slot": 1, "token": "acct-1"}, client="c9")
+        assert await room.over(extra) == (TOO_MANY, "too many connections for this account")
+        other = room.connect({"slot": 1, "token": "acct-2"}, client="c9")
+        await other.until(lambda: other.of("availability"))
+        for socket in (*held, other):
+            socket.leave()
+        await room.quiet()
+        assert room.channels.connections_of_account("account:acct-1") == 0
+    finally:
+        await room.close()
+
+
+async def test_an_account_may_follow_only_so_many_drafts_on_channels() -> None:
+    room = Room(drafts=DraftAllowance(1, 300))
+    room.world.auto_catch_up = None
+    try:
+        # A draft that can't be read gives its place back at once.
+        missing = room.connect({"token": "acct-1"}, draft_id="404")
+        await settle()
+        room.world.source("404").send(NotFoundError("draft 404 not found"))
+        assert await room.over(missing) == (NOT_FOUND, "draft 404 not found")
+        room.world.auto_catch_up = 0
+        first = room.connect({"slot": 1, "token": "acct-1"})
+        await first.until(lambda: first.of("availability"))
+        second = room.connect({"slot": 1, "token": "acct-1"}, draft_id="d2")
+        code, reason = await room.over(second)
+        assert code == TOO_MANY
+        assert "limit" in reason
+        same = room.connect({"slot": 1, "token": "acct-1"}, client="c2")
+        await same.until(lambda: same.of("availability"))  # the same draft is fine
+        for socket in (first, same):
+            socket.leave()
+        await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_a_flood_of_wrong_keys_is_told_to_wait(room: Room) -> None:
+    channels = LiveChannels(
+        room.world.hub, room.service, lambda _t, _a: (429, "Too many wrong keys"), QUICK
+    )
+    socket = FakeSocket({"slot": 1, "token": "x"})
+    await channels.serve(socket, "d1", "c1")
+    assert socket.closed == (TOO_MANY, "Too many wrong keys")

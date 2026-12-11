@@ -1,0 +1,149 @@
+"""Managing accounts on a running server: ``/api/v1/admin/accounts``.
+
+Only the operator uses these, through ``ontheclock admin accounts ...``, with
+``ONTHECLOCK_ADMIN_TOKEN``. The routes exist only when that token is set, are left out
+of the API's published schema, and answer every wrong token the same way as the API's
+keys (401, then 429 past a few a minute per address). The admin token is not an
+account: it can't read drafts, and an account key can't manage accounts.
+
+A new or rotated key is in the response body once and nowhere else: not in a log, not
+in the database (which keeps its hash).
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+
+from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
+from ontheclock.api.security import Gate, bearer, limit_client
+from ontheclock.domain.models import DomainModel
+
+NamePath = Annotated[
+    str, Path(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]*$")
+]
+
+
+def require_admin(request: Request) -> None:
+    settings = request.app.state.settings
+    expected = settings.admin_token.get_secret_value() if settings.admin_token else ""
+    sent = (bearer(request) or "").strip()
+    if expected and sent and secrets.compare_digest(sent.encode(), expected.encode()):
+        return
+    gate: Gate = request.app.state.gate
+    address = request.client.host if request.client else "unknown"
+    if gate.count_wrong(address):
+        raise HTTPException(
+            status_code=429, detail="Too many wrong keys; wait a minute.",
+            headers={"Retry-After": "60"},
+        )  # fmt: skip
+    raise HTTPException(
+        status_code=401, detail="Missing or wrong admin token.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )  # fmt: skip
+
+
+router = APIRouter(
+    prefix="/api/v1/admin",
+    tags=["admin"],
+    include_in_schema=False,
+    dependencies=[Depends(require_admin), Depends(limit_client)],
+)
+
+
+class AccountOut(DomainModel):
+    name: str
+    key_hint: str
+    created_at: datetime
+    disabled: bool
+    last_seen_at: datetime | None
+
+    @classmethod
+    def of(cls, account: Account) -> AccountOut:
+        return cls(
+            name=account.name,
+            key_hint=account.key_hint,
+            created_at=account.created_at,
+            disabled=account.disabled,
+            last_seen_at=account.last_seen_at,
+        )
+
+
+class NewKey(DomainModel):
+    account: AccountOut
+    key: str
+    """Shown this once. Give it to the account's owner; the server can't show it again."""
+
+
+class NewAccount(DomainModel):
+    name: str
+
+
+def _store(request: Request) -> AccountStore:
+    store: AccountStore | None = request.app.state.accounts
+    if store is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Accounts are not set up on this server: set ONTHECLOCK_ACCOUNTS_DB.",
+        )
+    return store
+
+
+Store = Annotated[AccountStore, Depends(_store)]
+
+
+def _http(exc: AccountError) -> HTTPException:
+    return HTTPException(
+        status_code=404 if isinstance(exc, AccountNotFoundError) else 409, detail=str(exc)
+    )
+
+
+@router.get("/accounts", response_model=list[AccountOut])
+def list_accounts(store: Store) -> list[AccountOut]:
+    return [AccountOut.of(account) for account in store.accounts()]
+
+
+@router.post("/accounts", response_model=NewKey, status_code=201)
+def create_account(body: NewAccount, store: Store) -> NewKey:
+    try:
+        account, key = store.create(body.name)
+    except AccountError as exc:
+        raise _http(exc) from exc
+    return NewKey(account=AccountOut.of(account), key=key)
+
+
+@router.post("/accounts/{name}/rotate", response_model=NewKey)
+def rotate_key(name: NamePath, store: Store) -> NewKey:
+    try:
+        account, key = store.rotate(name)
+    except AccountError as exc:
+        raise _http(exc) from exc
+    return NewKey(account=AccountOut.of(account), key=key)
+
+
+@router.post("/accounts/{name}/disable", response_model=AccountOut)
+def disable_account(name: NamePath, store: Store) -> AccountOut:
+    try:
+        return AccountOut.of(store.set_disabled(name, True))
+    except AccountError as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/accounts/{name}/enable", response_model=AccountOut)
+def enable_account(name: NamePath, store: Store) -> AccountOut:
+    try:
+        return AccountOut.of(store.set_disabled(name, False))
+    except AccountError as exc:
+        raise _http(exc) from exc
+
+
+@router.delete("/accounts/{name}", status_code=204)
+def delete_account(name: NamePath, store: Store) -> Response:
+    try:
+        store.delete(name)
+    except AccountError as exc:
+        raise _http(exc) from exc
+    return Response(status_code=204)
