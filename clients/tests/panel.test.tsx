@@ -1,0 +1,301 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { EMPTY_STATE, reduce, DraftStore, type DraftState } from "../src/core/state";
+import { buildView } from "../src/core/view";
+import { demoMessages } from "../src/demo/scenario";
+import { LivePanel } from "../src/ui/LivePanel";
+import { Panel, Pill, chanceLevel, type PanelProps } from "../src/ui/Panel";
+import { NOW, demo, demoState } from "./helpers";
+
+afterEach(cleanup);
+
+function show(state: DraftState, slot: number | null = 7, extra: Partial<PanelProps> = {}) {
+  const handlers = {
+    onChooseSlot: vi.fn(),
+    onRetry: vi.fn(),
+    onCollapse: vi.fn(),
+    onOpenSettings: vi.fn(),
+  };
+  const result = render(<Panel view={buildView(state, slot, NOW)} {...handlers} {...extra} />);
+  return { ...result, ...handlers };
+}
+
+describe("Panel", () => {
+  it("shows the best pick, its reasons and the other options when on the clock", () => {
+    show(demoState());
+    expect(screen.getByText("You're on the clock")).toBeTruthy();
+    expect(screen.getByLabelText("About 52 seconds left").textContent).toBe("0:52");
+    const card = screen.getByLabelText("Best pick now");
+    expect(within(card).getByText("Trey McBride")).toBeTruthy();
+    expect(within(card).getByText("Fills your TE slot.")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Other options" });
+    expect(within(table).getAllByRole("row")).toHaveLength(13); // a heading and twelve options
+    expect(within(table).getByText("Kyren Williams")).toBeTruthy();
+    expect(within(table).getByText("There at 4.06")).toBeTruthy();
+    expect(screen.getByText("Need QB, 2 RB, TE, 2 FLEX, K, DEF")).toBeTruthy();
+    expect(screen.getByText("Live")).toBeTruthy();
+  });
+
+  it("shows more options when asked, until there are no more", () => {
+    show(demoState());
+    const rows = () =>
+      within(screen.getByRole("table", { name: "Other options" })).getAllByRole("row").length;
+    fireEvent.click(screen.getByText("Show more"));
+    expect(rows()).toBe(30);
+    expect(screen.queryByText("Show more")).toBeNull();
+  });
+
+  it("switches between its three views", () => {
+    show(demoState({ picksMade: 26 }));
+    expect(screen.getByRole("tab", { name: "Advice" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Who lasts" }));
+    const odds = screen.getByRole("table", { name: "Chance each player is still available" });
+    expect(within(odds).getByText("At 3.07")).toBeTruthy();
+    expect(within(odds).getByText("At 4.06")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
+    expect(screen.getByText("4 teams pick before your next turn")).toBeTruthy();
+    expect(screen.getByText("On the clock")).toBeTruthy();
+    expect(screen.getByText("Garrett Wilson 31%")).toBeTruthy();
+    expect(screen.getByText("Likely autopick")).toBeTruthy();
+    expect(screen.getByText("After your next turn")).toBeTruthy();
+  });
+
+  it("can start on a given view, and hides the column that says nothing", () => {
+    show(demoState(), 7, { initialTab: "odds" });
+    const odds = screen.getByRole("table", { name: "Chance each player is still available" });
+    expect(within(odds).queryByText("At 3.07")).toBeNull();
+    expect(within(odds).getAllByRole("columnheader")).toHaveLength(3);
+  });
+
+  it("asks which team is the person's, and passes the answer on", () => {
+    const { onChooseSlot } = show(demoState(), null);
+    expect(screen.getByText("Which team is yours?")).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    fireEvent.click(screen.getByText("Blitz Brigade"));
+    expect(onChooseSlot).toHaveBeenCalledWith(8);
+  });
+
+  it("says so when the remembered team is not in this draft", () => {
+    show(demoState(), 40);
+    expect(screen.getByText("There is no team 40 in this draft.")).toBeTruthy();
+  });
+
+  it("lets the person change team from the footer", () => {
+    const { onChooseSlot } = show(demoState());
+    const select = screen.getByLabelText<HTMLSelectElement>("Your team");
+    expect(select.value).toBe("7");
+    select.value = "3";
+    fireEvent.change(select);
+    expect(onChooseSlot).toHaveBeenCalledWith(3);
+  });
+
+  it("renders names as text, whatever they contain", () => {
+    const state = demoState();
+    const live = structuredClone(state.live!) as any;
+    const evil = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
+    live.snapshot.context.managers[7].teamName = evil;
+    live.snapshot.context.leagueName = evil;
+    const advice = structuredClone(state.advice!) as any;
+    advice.advice.advice.options[0].name = evil;
+    advice.advice.advice.options[1].name = evil;
+    const { container } = show({ ...state, live, advice }, 7, { initialTab: "opponents" });
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.textContent).toContain("<img src=x");
+    fireEvent.click(screen.getByRole("tab", { name: "Advice" }));
+    expect(container.querySelector("img")).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it("waits visibly before the first board, and offers help when the server can't be reached", () => {
+    const connecting = show(
+      reduce(EMPTY_STATE, { kind: "status", status: { phase: "connecting", attempt: 1 } }),
+    );
+    expect(screen.getByText("Connecting to the draft…")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+    connecting.unmount();
+    const offline = show(
+      reduce(EMPTY_STATE, {
+        kind: "status",
+        status: { phase: "stopped", reason: "gaveUp", detail: "" },
+      }),
+    );
+    expect(screen.getByText("The server did not answer after several tries.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Try again"));
+    expect(offline.onRetry).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Open settings"));
+    expect(offline.onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the last board on screen when the connection drops, and says it may be behind", () => {
+    const state = reduce(demoState(), {
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+    });
+    const { onRetry } = show(state);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Lost the connection. Trying again in 2 s",
+    );
+    expect(screen.getByText("Trey McBride")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("alert")).getByText("Try again"));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("dims advice that is for an earlier board", () => {
+    const [live] = demoMessages(demo({ picksMade: 31 }));
+    const { container } = show(reduce(demoState(), { kind: "message", message: live }));
+    expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
+  });
+
+  it("shows the server's reason when there is no advice or no prediction", () => {
+    let state = demoState();
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "adviceUnavailable", detail: "advice is not set up on this server" },
+    });
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "unavailable", detail: "this draft is an auction" },
+    });
+    show(state);
+    expect(screen.getByText("advice is not set up on this server")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Who lasts" }));
+    expect(screen.getByText("this draft is an auction")).toBeTruthy();
+  });
+
+  it("shows advice without odds as a plain list", () => {
+    const state = demoState();
+    const advice = structuredClone(state.advice!) as any;
+    advice.noOddsBecause = "the server has no models";
+    for (const option of advice.advice.advice.options) option.stays = null;
+    advice.advice.advice.options[1].behindBest = null;
+    show({ ...state, advice });
+    const table = screen.getByRole("table", { name: "Other options" });
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(3);
+    expect(
+      screen.getByText("Ranked by today's value only: the server has no models."),
+    ).toBeTruthy();
+  });
+
+  it("works without the optional buttons", () => {
+    render(
+      <Panel
+        view={buildView(demoState(), 7, NOW)}
+        onChooseSlot={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(screen.queryByLabelText("Collapse panel")).toBeNull();
+    expect(screen.queryByLabelText("Settings")).toBeNull();
+  });
+
+  it("has buttons to fold it away and to open the settings", () => {
+    const { onCollapse, onOpenSettings } = show(demoState());
+    fireEvent.click(screen.getByLabelText("Collapse panel"));
+    fireEvent.click(screen.getByLabelText("Settings"));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("colours a chance by how likely it is", () => {
+    expect([0, 0.24, 0.25, 0.59, 0.6, 1].map(chanceLevel)).toEqual([
+      "low",
+      "low",
+      "mid",
+      "mid",
+      "high",
+      "high",
+    ]);
+  });
+});
+
+describe("Pill", () => {
+  it("says whose turn it is and opens the panel", () => {
+    const onExpand = vi.fn();
+    render(<Pill view={buildView(demoState(), 7, NOW)} onExpand={onExpand} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "OnTheClock: You're on the clock. Open panel" }),
+    );
+    expect(onExpand).toHaveBeenCalled();
+    cleanup();
+    render(<Pill view={buildView(EMPTY_STATE, 7, NOW)} onExpand={onExpand} />);
+    expect(screen.getByRole("button").textContent).toBe("Not connected");
+  });
+});
+
+describe("LivePanel", () => {
+  it("follows the store, counts the clock down, and stops when it is removed", () => {
+    vi.useFakeTimers();
+    try {
+      let now = NOW;
+      const store = new DraftStore();
+      const onCollapse = vi.fn();
+      const view = render(
+        <LivePanel
+          store={store}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onCollapse={onCollapse}
+          onOpenSettings={() => undefined}
+          initialTab="advice"
+        />,
+      );
+      expect(screen.getByText("Connecting to the draft…")).toBeTruthy();
+      for (const message of demoMessages(demo())) store.dispatch({ kind: "message", message });
+      vi.advanceTimersByTime(0);
+      view.rerender(
+        <LivePanel
+          store={store}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onCollapse={onCollapse}
+        />,
+      );
+      expect(screen.getByText("0:52")).toBeTruthy();
+      now += 2000;
+      vi.advanceTimersByTime(1000);
+      view.rerender(
+        <LivePanel
+          store={store}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onCollapse={onCollapse}
+        />,
+      );
+      expect(screen.getByText("0:50")).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Collapse panel"));
+      expect(onCollapse).toHaveBeenCalledWith(true);
+      view.unmount();
+      // (The renderer's own one-off timers run out; an interval left behind would not.)
+      vi.advanceTimersByTime(5_000);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("folded away, it is a pill that opens again", () => {
+    const store = new DraftStore();
+    const onCollapse = vi.fn();
+    render(
+      <LivePanel
+        store={store}
+        slot={7}
+        collapsed
+        onChooseSlot={() => undefined}
+        onRetry={() => undefined}
+        onCollapse={onCollapse}
+      />,
+    );
+    expect(screen.queryByTestId("otc-panel")).toBeNull();
+    fireEvent.click(screen.getByRole("button"));
+    expect(onCollapse).toHaveBeenCalledWith(false);
+  });
+});

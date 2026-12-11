@@ -1,0 +1,128 @@
+/**
+ * The demo page: the real panel and store, fed by the made-up draft in scenario.ts
+ * instead of a server. `?state=` picks what it shows first (see the links on the
+ * page), `?tab=` the tab, `?frozen=1` stops the clock for still pictures.
+ */
+import { render } from "preact";
+
+import { DraftStore } from "../core/state";
+import { LivePanel } from "../ui/LivePanel";
+import type { TabId } from "../ui/Panel";
+import { PANEL_CSS } from "../ui/styles";
+import { DEMO_PLAYERS, DEMO_TEAMS, demoMessages } from "./scenario";
+
+const params = new URLSearchParams(location.search);
+const state = params.get("state") ?? "mine";
+const tabParam = params.get("tab");
+const tab: TabId = tabParam === "odds" || tabParam === "opponents" ? tabParam : "advice";
+const frozen = params.get("frozen") === "1";
+const FROZEN_NOW = Date.parse("2027-08-28T18:00:38Z");
+const now = frozen ? () => FROZEN_NOW : Date.now;
+
+const store = new DraftStore();
+let slot: number | null = state === "picker" ? null : 7;
+let picksMade = state === "waiting" ? 26 : 30;
+let collapsed = false;
+
+function feed(): void {
+  const lastPickAt = new Date(now() - 38_000).toISOString();
+  const options = { picksMade, slot: slot ?? 7, lastPickAt };
+  const [live, availability, advice] = demoMessages(options);
+  store.dispatch({ kind: "message", message: live });
+  if (slot === null) return;
+  store.dispatch({ kind: "message", message: availability });
+  store.dispatch(
+    state === "noadvice"
+      ? {
+          kind: "message",
+          message: {
+            type: "adviceUnavailable",
+            detail: "advice is not set up on this server",
+          },
+        }
+      : { kind: "message", message: advice },
+  );
+}
+
+function drawBoard(): void {
+  const board = document.getElementById("board");
+  const round = document.getElementById("round");
+  if (board === null || round === null) return;
+  board.replaceChildren();
+  const cells = Math.max(48, Math.ceil((picksMade + 1) / DEMO_TEAMS) * DEMO_TEAMS);
+  for (let i = 0; i < cells; i += 1) {
+    const row = Math.floor(i / DEMO_TEAMS);
+    const column = i % DEMO_TEAMS;
+    // A snake board: even rows run right to left.
+    const pick = row % 2 === 0 ? i : row * DEMO_TEAMS + (DEMO_TEAMS - 1 - column);
+    const player = pick < picksMade ? DEMO_PLAYERS[pick] : undefined;
+    const cell = document.createElement("div");
+    if (player !== undefined) {
+      cell.dataset.pos = player.position;
+      cell.textContent = `${player.name} · ${player.position}`;
+    }
+    board.append(cell);
+  }
+  round.textContent = `Round ${Math.ceil((picksMade + 1) / DEMO_TEAMS)} of 15`;
+}
+
+function show(): void {
+  const host = document.getElementById("overlay");
+  if (host === null) return;
+  host.style.cssText = collapsed
+    ? "inset: auto 16px 16px auto; width: auto; border: 0; box-shadow: none; overflow: visible; border-radius: 20px;"
+    : "";
+  render(
+    <>
+      <style>{PANEL_CSS}</style>
+      <LivePanel
+        store={store}
+        slot={slot}
+        collapsed={collapsed}
+        initialTab={tab}
+        now={now}
+        onChooseSlot={(chosen) => {
+          slot = chosen;
+          feed();
+          show();
+        }}
+        onRetry={() => {
+          store.dispatch({ kind: "status", status: { phase: "open" } });
+          feed();
+        }}
+        onCollapse={(value) => {
+          collapsed = value;
+          show();
+        }}
+        onOpenSettings={() => undefined}
+      />
+    </>,
+    host,
+  );
+}
+
+if (state === "connecting") {
+  store.dispatch({ kind: "status", status: { phase: "connecting", attempt: 1 } });
+} else if (state === "offline") {
+  store.dispatch({
+    kind: "status",
+    status: { phase: "stopped", reason: "gaveUp", detail: "" },
+  });
+} else {
+  store.dispatch({ kind: "status", status: { phase: "open" } });
+  feed();
+}
+drawBoard();
+show();
+
+document.getElementById("next")?.addEventListener("click", () => {
+  if (picksMade >= DEMO_PLAYERS.length - 12) return;
+  picksMade += 1;
+  feed();
+  drawBoard();
+});
+document.getElementById("reset")?.addEventListener("click", () => {
+  picksMade = 24;
+  feed();
+  drawBoard();
+});

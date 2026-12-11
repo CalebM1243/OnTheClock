@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>OnTheClock demo</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: #0a0d11;
+                color: #8793a3;
+                font:
+                    13px/1.4 system-ui,
+                    sans-serif;
+            }
+            #page {
+                position: fixed;
+                inset: 20px 452px 20px 24px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                opacity: 0.6;
+            }
+            #page header {
+                display: flex;
+                justify-content: space-between;
+            }
+            #board {
+                display: grid;
+                grid-template-columns: repeat(12, minmax(0, 1fr));
+                gap: 6px;
+            }
+            #board div {
+                height: 54px;
+                border-radius: 6px;
+                background: #161b22;
+                padding: 6px 7px;
+                box-sizing: border-box;
+                font-size: 10.5px;
+                color: #c9d1dc;
+                overflow: hidden;
+            }
+            #board div[data-pos="QB"] {
+                background: #2b1a2a;
+            }
+            #board div[data-pos="RB"] {
+                background: #173328;
+            }
+            #board div[data-pos="WR"] {
+                background: #182a47;
+            }
+            #board div[data-pos="TE"] {
+                background: #3a2716;
+            }
+            #controls {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            #controls button {
+                font: inherit;
+                padding: 6px 12px;
+                border-radius: 8px;
+                border: 1px solid #2a323d;
+                background: #171c23;
+                color: #eef1f5;
+                cursor: pointer;
+            }
+            #overlay {
+                position: fixed;
+                top: 16px;
+                right: 16px;
+                bottom: 16px;
+                width: 412px;
+                border-radius: 16px;
+                overflow: hidden;
+                border: 1px solid #2a323d;
+                box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+            }
+            @media (max-width: 900px) {
+                #page {
+                    display: none;
+                }
+                #overlay {
+                    inset: 0;
+                    width: auto;
+                    border-radius: 0;
+                    border: 0;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div id="page">
+            <header>
+                <span>A stand-in for the draft page · sample data, invented numbers</span
+                ><span id="round"></span>
+            </header>
+            <div id="board"></div>
+            <div id="controls">
+                <button id="next" type="button">Make the next pick</button>
+                <button id="reset" type="button">Start over</button>
+                <span
+                    >States: <a href="?state=waiting">waiting</a> ·
+                    <a href="?state=mine">on the clock</a> ·
+                    <a href="?state=picker">choose team</a> ·
+                    <a href="?state=connecting">connecting</a> ·
+                    <a href="?state=offline">offline</a> ·
+                    <a href="?state=noadvice">no advice</a></span
+                >
+            </div>
+        </div>
+        <div id="overlay"></div>
+        <script type="module" src="./main.tsx"></script>
+    </body>
+</html>

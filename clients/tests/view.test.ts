@@ -1,0 +1,465 @@
+import { describe, expect, it } from "vitest";
+
+import type { Option } from "../src/core/api.gen";
+import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
+import { buildView, connectionView, estimateSecondsLeft, reasonsFor } from "../src/core/view";
+import { demoMessages, demoSnapshot } from "../src/demo/scenario";
+import { AT, NOW, demo, demoState } from "./helpers";
+
+function withLive(state: DraftState, change: (live: any) => void): DraftState {
+  const live = structuredClone(state.live);
+  change(live);
+  return { ...state, live };
+}
+
+describe("buildView: before there is a board", () => {
+  it("waits, and asks for a team only once it can list them", () => {
+    const view = buildView(EMPTY_STATE, null, NOW);
+    expect(view).toMatchObject({ hasBoard: false, teams: [], me: null, clock: null });
+    expect(view.advice.status).toBe("noTeam");
+    expect(buildView(EMPTY_STATE, 3, NOW).advice).toMatchObject({
+      status: "pending",
+      reason: "Waiting for the board…",
+    });
+  });
+});
+
+describe("buildView: on the clock", () => {
+  const view = buildView(demoState({ picksMade: 30 }), 7, NOW);
+
+  it("says so, with the pick and the time left", () => {
+    expect(view.clock).toEqual({
+      mode: "mine",
+      headline: "You're on the clock",
+      sub: "Round 3, pick 7 · 31st overall",
+      secondsLeft: 52,
+    });
+  });
+
+  it("puts the best option first, with reasons from its numbers", () => {
+    expect(view.advice.status).toBe("ready");
+    expect(view.advice.title).toBe("Best pick now");
+    expect(view.advice.best).toMatchObject({
+      name: "Trey McBride",
+      position: "TE",
+      role: "Starts at TE",
+      projectedPoints: 214,
+    });
+    expect(view.advice.best?.reasons).toEqual([
+      "Only 7% to still be there at your next pick (4.06).",
+      "Fills your TE slot.",
+      "11 points of team value ahead of the next option, Kyren Williams.",
+    ]);
+  });
+
+  it("lists the other options with how far behind they are and their chance to last", () => {
+    expect(view.advice.oddsLabel).toBe("There at 4.06");
+    expect(view.advice.others[0]).toMatchObject({
+      rank: 2,
+      name: "Kyren Williams",
+      role: "Starts at RB",
+    });
+    expect(view.advice.others).toHaveLength(29);
+    const chances = view.advice.others.map((row) => row.chance);
+    expect(chances.every((chance) => chance !== null && chance >= 0 && chance <= 1)).toBe(true);
+    const behind = view.advice.others.map((row) => row.behind ?? -1);
+    expect([...behind].sort((a, b) => a - b)).toEqual(behind);
+  });
+
+  it("shows who lasts to the following pick only: everyone is here now", () => {
+    expect(view.odds).toMatchObject({
+      status: "ready",
+      showNext: false,
+      nextLabel: "3.07",
+      followingLabel: "4.06",
+      fresh: true,
+    });
+    expect(view.odds.rows[0]).toMatchObject({ name: "Trey McBride", next: 1 });
+  });
+
+  it("knows the person's team and what it still needs", () => {
+    expect(view.me).toMatchObject({ slot: 7, name: "Your Team" });
+    expect(view.me?.roster.map((line) => `${line.pick} ${line.name}`)).toEqual([
+      "1.07 Puka Nacua",
+      "2.06 A.J. Brown",
+    ]);
+    expect(view.me?.needs).toEqual(["QB", "2 RB", "TE", "2 FLEX", "K", "DEF"]);
+    expect(view.teams).toHaveLength(12);
+    expect(view.teams[0]).toEqual({ slot: 1, name: "Hail Marys" });
+    expect(view.league).toBe("Demo League");
+  });
+
+  it("lists every opponent by when they pick next, none of them on the clock", () => {
+    expect(view.opponents.rows).toHaveLength(11);
+    expect(view.opponents.rows[0]).toMatchObject({
+      name: "Blitz Brigade",
+      nextPick: "3.08",
+      beforeMe: true,
+      onTheClock: false,
+      likely: [],
+    });
+    expect(view.opponents.rows.filter((row) => row.beforeMe)).toHaveLength(5);
+    expect(view.opponents.rows.find((row) => row.name === "Screen Pass Society")?.autopick).toBe(
+      0.86,
+    );
+  });
+});
+
+describe("buildView: waiting for a turn", () => {
+  const view = buildView(demoState({ picksMade: 26 }), 7, NOW);
+
+  it("counts the picks until it", () => {
+    expect(view.clock).toMatchObject({
+      mode: "waiting",
+      headline: "You're up in 4 picks",
+      sub: "Pick 3.03 · Sunday Scaries is picking · yours is 3.07",
+    });
+    expect(buildView(demoState({ picksMade: 29 }), 7, NOW).clock?.headline).toBe("You're up next");
+  });
+
+  it("plans for the pick with the chance each option gets there", () => {
+    expect(view.advice.title).toBe("Plan for 3.07");
+    expect(view.advice.oddsLabel).toBe("There at 3.07");
+    expect(view.advice.best?.reasons[0]).toMatch(/^\d+% to be there at your pick \(3\.07\)\.$/);
+    expect(view.advice.best?.reasons[1]).toMatch(/to be your best option when it comes\.$/);
+    expect(view.odds.showNext).toBe(true);
+  });
+
+  it("shows the likeliest picks of the team on the clock", () => {
+    const first = view.opponents.rows[0];
+    expect(first).toMatchObject({
+      name: "Sunday Scaries",
+      onTheClock: true,
+      nextPick: "3.03",
+      roster: "WR 2",
+    });
+    expect(first?.likely.map((likely) => likely.name)).toEqual([
+      "Garrett Wilson",
+      "Jaxon Smith-Njigba",
+      "Kenneth Walker III",
+    ]);
+    expect(view.opponents.rows.filter((row) => row.beforeMe)).toHaveLength(4);
+  });
+});
+
+describe("buildView: what can be missing or wrong", () => {
+  it("asks for a team when none is chosen, and says when the chosen one is not there", () => {
+    const none = buildView(demoState(), null, NOW);
+    expect(none.me).toBeNull();
+    expect(none.advice.status).toBe("noTeam");
+    expect(none.odds.status).toBe("noTeam");
+    expect(none.clock).toMatchObject({ mode: "waiting", headline: "Your Team is picking" });
+    const wrong = buildView(demoState(), 40, NOW);
+    expect(wrong.slotProblem).toBe("There is no team 40 in this draft.");
+    expect(wrong.me).toBeNull();
+  });
+
+  it("marks advice and predictions for an earlier board as not fresh", () => {
+    const [live] = demoMessages(demo({ picksMade: 31 }));
+    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: live });
+    const view = buildView(state, 7, NOW);
+    expect(view.advice.fresh).toBe(false);
+    expect(view.odds.fresh).toBe(false);
+    expect(view.opponents.rows[0]?.likely).toEqual([]);
+  });
+
+  it("does not show another team's advice or predictions", () => {
+    const view = buildView(demoState({ slot: 7 }), 3, NOW);
+    expect(view.advice).toMatchObject({ status: "pending", best: null });
+    expect(view.odds.status).toBe("pending");
+  });
+
+  it("passes on the server's reasons for having none", () => {
+    let state = demoState();
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "unavailable", detail: "this draft is an auction" },
+    });
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "adviceUnavailable", detail: "advice is not set up on this server" },
+    });
+    const view = buildView(state, 7, NOW);
+    expect(view.odds).toMatchObject({ status: "none", reason: "this draft is an auction" });
+    expect(view.advice).toMatchObject({
+      status: "none",
+      reason: "advice is not set up on this server",
+    });
+    expect(view.opponents.note).toBe("Likely picks appear once the predictions are in.");
+  });
+
+  it("explains advice without odds, and names the research behind it", () => {
+    const state = demoState();
+    const advice = structuredClone(state.advice!) as any;
+    advice.noOddsBecause = "the server has no models";
+    advice.research = {
+      used: true,
+      findings: 412,
+      players: 148,
+      newest: "2027-08-20",
+      leftOutAsOld: 0,
+      leftOutAsMisdated: 0,
+      leftOutAsStale: 3,
+      reason: null,
+    };
+    advice.advice.rosterWithoutProjection = ["Some Rookie"];
+    for (const option of advice.advice.advice.options) option.stays = null;
+    const view = buildView({ ...state, advice }, 7, NOW);
+    expect(view.advice.oddsLabel).toBeNull();
+    expect(view.advice.others[0]?.chance).toBeNull();
+    expect(view.advice.notes).toEqual([
+      "Ranked by today's value only: the server has no models.",
+      "Adjusted by research on 148 players, newest from 2027-08-20.",
+      "No projection for 1 of your players; they count as replacement level.",
+    ]);
+    expect(view.advice.best?.reasons[0]).toBe("Fills your TE slot.");
+    advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
+    advice.advice.rosterWithoutProjection = [];
+    advice.noOddsBecause = null;
+    advice.advice.advice.lookedAhead = false;
+    advice.advice.advice.whyNotAhead = "this is the team's last pick";
+    expect(buildView({ ...state, advice }, 7, NOW).advice.notes).toEqual([
+      "Not compared with your following pick: this is the team's last pick.",
+      "Research is not being used: it did not pass its check.",
+    ]);
+    advice.research.reason = null;
+    expect(buildView({ ...state, advice }, 7, NOW).advice.notes[1]).toBe(
+      "Research is not being used; these come from projections alone.",
+    );
+  });
+
+  it("has words for a team with no options or no picks left", () => {
+    const state = demoState();
+    const advice = structuredClone(state.advice!) as any;
+    advice.advice.advice.options = [];
+    expect(buildView({ ...state, advice }, 7, NOW).advice).toMatchObject({
+      status: "none",
+      reason: "No players left to choose from.",
+    });
+    advice.advice.pickNo = null;
+    expect(buildView({ ...state, advice }, 7, NOW).advice.reason).toBe("You have no picks left.");
+  });
+
+  it("says when the board may be behind, or is the last one seen", () => {
+    const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    expect(buildView(stale, 7, NOW).notices).toEqual([
+      "Sleeper can't be reached right now. This board may be a few picks behind.",
+    ]);
+    const stopped = withLive(demoState(), (live) => {
+      live.feed = "stopped";
+      live.feedError = "Sleeper is unavailable";
+    });
+    expect(buildView(stopped, 7, NOW).notices[0]).toBe(
+      "The server lost track of this draft: Sleeper is unavailable. This is the last board it saw.",
+    );
+  });
+
+  it("has a clock for every state of a draft", () => {
+    const base = demoState();
+    const clock = (change: (live: any) => void, slot: number | null = 7) =>
+      buildView(withLive(base, change), slot, NOW).clock;
+    expect(clock((live) => (live.snapshot.status = "complete"))).toMatchObject({
+      mode: "complete",
+      headline: "Draft complete",
+    });
+    expect(clock((live) => (live.snapshot.status = "paused"))).toMatchObject({
+      mode: "paused",
+      secondsLeft: null,
+    });
+    expect(clock((live) => (live.snapshot.status = "pre_draft"))).toMatchObject({
+      mode: "preDraft",
+      sub: "Your first pick is 3.07",
+    });
+    expect(clock((live) => (live.snapshot.status = "pre_draft"), null)).toMatchObject({
+      mode: "preDraft",
+      sub: "",
+    });
+    expect(clock((live) => (live.snapshot.onTheClock = null))).toMatchObject({
+      mode: "noOrder",
+      headline: "Draft in progress",
+      sub: "30 picks made",
+    });
+    const auction = buildView(
+      withLive(base, (live) => (live.snapshot.context.settings.draftType = "auction")),
+      7,
+      NOW,
+    );
+    expect(auction.clock?.mode).toBe("noOrder");
+    expect(auction.notices[0]).toMatch(/^Auction drafts are followed/);
+    expect(
+      clock((live) => {
+        live.snapshot.onTheClock.managerId = "m8";
+        for (const turn of live.snapshot.turns)
+          if (turn.managerId === "m7") Object.assign(turn, { nextPickNo: null, picksBefore: null });
+      }),
+    ).toMatchObject({ mode: "noPicksLeft", headline: "You have no picks left" });
+  });
+
+  it("after the draft there is nothing to wait for", () => {
+    const state = withLive(
+      { ...demoState(), advice: null, report: null },
+      (live) => (live.snapshot.status = "complete"),
+    );
+    const view = buildView(state, 7, NOW);
+    expect(view.advice).toMatchObject({ status: "none", reason: "The draft is over." });
+    expect(view.odds).toMatchObject({ status: "none", reason: "The draft is over." });
+  });
+
+  it("carries the history notes and unknown players into the odds notes", () => {
+    const state = demoState();
+    const report = {
+      ...state.report!,
+      unknownPlayersDrafted: 2,
+      history: {
+        managersTotal: 12,
+        managersMatched: 0,
+        draftsUsed: 0,
+        otherLeagueDrafts: 0,
+        seasons: [],
+        notes: ["past drafts are still being read"],
+        managers: [],
+      },
+    };
+    expect(buildView({ ...state, report }, 7, NOW).odds.notes).toEqual([
+      "past drafts are still being read",
+      "2 drafted players are unknown to the model.",
+    ]);
+  });
+});
+
+describe("estimateSecondsLeft", () => {
+  const snapshot = demoSnapshot(demo());
+  const start = Date.parse(AT);
+
+  it("counts down from when the last pick was seen", () => {
+    expect(estimateSecondsLeft(snapshot, start)).toBe(90);
+    expect(estimateSecondsLeft(snapshot, start + 89_500)).toBe(0);
+  });
+
+  it("says nothing instead of something false", () => {
+    expect(estimateSecondsLeft(snapshot, start + 91_000)).toBeNull(); // past zero
+    expect(estimateSecondsLeft(snapshot, start - 60_000)).toBeNull(); // a clock is wrong
+    expect(estimateSecondsLeft({ ...snapshot, status: "paused" }, start)).toBeNull();
+    const noTimer = {
+      ...snapshot,
+      context: {
+        ...snapshot.context,
+        settings: { ...snapshot.context.settings, pickTimerSeconds: null },
+      },
+    };
+    expect(estimateSecondsLeft(noTimer, start)).toBeNull();
+    expect(estimateSecondsLeft({ ...snapshot, picks: [] }, start)).toBeNull(); // no start time either
+    const badDate = { ...snapshot, picks: [{ ...snapshot.picks[0]!, observedAt: "yesterday" }] };
+    expect(estimateSecondsLeft(badDate, start)).toBeNull();
+  });
+
+  it("uses the draft's start time before the first pick", () => {
+    const fresh = { ...snapshot, picks: [], context: { ...snapshot.context, startTime: AT } };
+    expect(estimateSecondsLeft(fresh, start + 30_000)).toBe(60);
+  });
+});
+
+describe("reasonsFor", () => {
+  const option: Option = {
+    playerId: "p1",
+    name: "A Player",
+    position: "RB",
+    points: 200,
+    value: 20,
+    teamValue: 20,
+    role: "bench",
+    slot: null,
+    depth: 2,
+    replaces: null,
+    pHere: 1,
+    stays: 0.5,
+    nextBest: 12.4,
+    score: 30,
+    behindBest: 0,
+    pTop: null,
+  };
+
+  it("words the chance to last by how likely it is", () => {
+    expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
+      "80% to still be there at your next pick (5.02), but he is the best value now.",
+    );
+    expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
+      "50% to still be there at your next pick: about a coin flip.",
+    );
+  });
+
+  it("explains bench picks, lineup changes and what the following pick is worth", () => {
+    expect(reasonsFor(option, undefined, true, null, null).slice(1)).toEqual([
+      "Bench depth: your 2nd backup RB.",
+      "Your following pick should still add about 12.",
+    ]);
+    expect(
+      reasonsFor(
+        { ...option, depth: null, position: null, stays: null, nextBest: null },
+        undefined,
+        true,
+        null,
+        null,
+      ),
+    ).toEqual(["Bench depth at player."]);
+    const starter: Option = { ...option, role: "starter", slot: "FLEX", replaces: "Old Starter" };
+    expect(reasonsFor(starter, undefined, false, null, null)).toEqual([
+      "100% to be there at your pick.",
+      "Starts in your FLEX slot, moving Old Starter to the bench.",
+    ]);
+    expect(
+      reasonsFor({ ...starter, slot: null, replaces: null }, undefined, false, null, "2.01")[1],
+    ).toBe("Fills your lineup.");
+  });
+});
+
+describe("connectionView", () => {
+  it("has a label for every state of the connection", () => {
+    expect(connectionView({ phase: "idle" }, false)).toMatchObject({
+      tone: "busy",
+      label: "Not connected",
+    });
+    expect(connectionView({ phase: "connecting", attempt: 1 }, false).label).toBe("Connecting");
+    expect(connectionView({ phase: "connecting", attempt: 3 }, true).label).toBe("Reconnecting");
+    expect(connectionView({ phase: "open" }, true)).toMatchObject({
+      tone: "live",
+      label: "Live",
+      detail: null,
+    });
+    expect(
+      connectionView({ phase: "waiting", attempt: 2, retryInMs: 4200, why: "" }, true),
+    ).toMatchObject({
+      tone: "problem",
+      detail: "Lost the connection. Trying again in 4 s; the board below may be behind.",
+      canRetry: true,
+    });
+    expect(
+      connectionView({ phase: "waiting", attempt: 2, retryInMs: 200, why: "" }, false).detail,
+    ).toBe("Can't reach the server yet. Trying again in 1 s.");
+  });
+
+  it.each([
+    ["finished", "ended", "Draft over", false, false],
+    ["unauthorized", "problem", "Not signed in", true, true],
+    ["notFound", "problem", "Not found", true, false],
+    ["refused", "problem", "Refused", true, false],
+    ["gaveUp", "problem", "Offline", true, true],
+    ["unconfigured", "problem", "Not set up", false, true],
+    ["reload", "problem", "Reload needed", false, false],
+    ["stopped", "busy", "Not connected", false, false],
+  ] as const)("when it stopped because %s", (reason, tone, label, canRetry, needsSettings) => {
+    const view = connectionView({ phase: "stopped", reason, detail: "" }, false);
+    expect(view).toMatchObject({ tone, label, canRetry, needsSettings });
+    // The server's own words are never shown in place of ours: they are not ours to vouch for.
+    expect(
+      connectionView({ phase: "stopped", reason, detail: "<b>server text</b>" }, false).detail ??
+        "",
+    ).not.toMatch(reason === "unconfigured" ? /never/ : /server text/);
+  });
+
+  it("says why the extension is not set up", () => {
+    expect(
+      connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,
+    ).toBe("No server has been set up yet. Open the settings to connect.");
+  });
+});

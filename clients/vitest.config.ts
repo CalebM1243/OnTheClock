@@ -1,0 +1,29 @@
+import preact from "@preact/preset-vite";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [preact()],
+  test: {
+    environment: "happy-dom",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    // Nothing in these tests waits on real time; a test that takes seconds is stuck.
+    testTimeout: 10_000,
+    hookTimeout: 10_000,
+    teardownTimeout: 5_000,
+    restoreMocks: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      // Glue that only runs inside a browser extension or the demo page; their
+      // logic lives in the files next to them, which are covered.
+      exclude: [
+        "src/core/api.gen.ts",
+        "src/extension/background.ts",
+        "src/extension/content.ts",
+        "src/extension/options.ts",
+        "src/demo/main.tsx",
+      ],
+      thresholds: { lines: 90, functions: 90, statements: 90, branches: 80 },
+    },
+  },
+});

@@ -1,0 +1,2265 @@
+{
+ "components": {
+  "schemas": {
+   "Advice": {
+    "additionalProperties": false,
+    "properties": {
+     "candidates": {
+      "default": 0,
+      "title": "Candidates",
+      "type": "integer"
+     },
+     "lookedAhead": {
+      "title": "Lookedahead",
+      "type": "boolean"
+     },
+     "openSlots": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Openslots",
+      "type": "array"
+     },
+     "options": {
+      "items": {
+       "$ref": "#/components/schemas/Option"
+      },
+      "title": "Options",
+      "type": "array"
+     },
+     "ruledOut": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Ruledout",
+      "type": "object"
+     },
+     "unfilledSlots": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Unfilledslots",
+      "type": "array"
+     },
+     "whyNotAhead": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Whynotahead"
+     }
+    },
+    "required": [
+     "options",
+     "lookedAhead"
+    ],
+    "title": "Advice",
+    "type": "object"
+   },
+   "AvailabilityReport": {
+    "additionalProperties": false,
+    "properties": {
+     "adpKey": {
+      "title": "Adpkey",
+      "type": "string"
+     },
+     "currentPickLikely": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LikelyPick"
+      },
+      "title": "Currentpicklikely",
+      "type": "array"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "engineVersion": {
+      "title": "Engineversion",
+      "type": "integer"
+     },
+     "followingPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Followingpickno"
+     },
+     "history": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HistoryReport"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "modelName": {
+      "title": "Modelname",
+      "type": "string"
+     },
+     "nextPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nextpickno"
+     },
+     "oddsCorrected": {
+      "default": false,
+      "title": "Oddscorrected",
+      "type": "boolean"
+     },
+     "onTheClock": {
+      "title": "Ontheclock",
+      "type": "boolean"
+     },
+     "opponents": {
+      "items": {
+       "$ref": "#/components/schemas/OpponentOutlook"
+      },
+      "title": "Opponents",
+      "type": "array"
+     },
+     "picksBeforeFollowing": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picksbeforefollowing"
+     },
+     "picksBeforeNext": {
+      "title": "Picksbeforenext",
+      "type": "integer"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerOdds"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "positionLimits": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Positionlimits",
+      "type": "object"
+     },
+     "runs": {
+      "title": "Runs",
+      "type": "integer"
+     },
+     "unknownPlayersDrafted": {
+      "default": 0,
+      "title": "Unknownplayersdrafted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "draftId",
+     "engineVersion",
+     "managerId",
+     "modelName",
+     "adpKey",
+     "runs",
+     "onTheClock",
+     "nextPickNo",
+     "followingPickNo",
+     "picksBeforeNext",
+     "picksBeforeFollowing",
+     "players",
+     "opponents"
+    ],
+    "title": "AvailabilityReport",
+    "type": "object"
+   },
+   "DraftAdvice": {
+    "additionalProperties": false,
+    "properties": {
+     "advice": {
+      "$ref": "#/components/schemas/Advice"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "engineVersion": {
+      "title": "Engineversion",
+      "type": "integer"
+     },
+     "findingsWithoutAPlayer": {
+      "default": 0,
+      "title": "Findingswithoutaplayer",
+      "type": "integer"
+     },
+     "followingPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Followingpickno"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "oddsEngineVersion": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddsengineversion"
+     },
+     "onTheClock": {
+      "title": "Ontheclock",
+      "type": "boolean"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "replacement": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Replacement",
+      "type": "object"
+     },
+     "rosterWithoutProjection": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Rosterwithoutprojection",
+      "type": "array"
+     },
+     "waiver": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Waiver",
+      "type": "object"
+     }
+    },
+    "required": [
+     "draftId",
+     "engineVersion",
+     "managerId",
+     "onTheClock",
+     "pickNo",
+     "followingPickNo",
+     "oddsEngineVersion",
+     "replacement",
+     "waiver"
+    ],
+    "title": "DraftAdvice",
+    "type": "object"
+   },
+   "DraftContext": {
+    "additionalProperties": false,
+    "description": "Everything about a draft that isn't a pick.",
+    "properties": {
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "keepers": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Keeper"
+      },
+      "title": "Keepers",
+      "type": "array"
+     },
+     "leagueId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leagueid"
+     },
+     "leagueKind": {
+      "$ref": "#/components/schemas/LeagueKind"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "managers": {
+      "items": {
+       "$ref": "#/components/schemas/Manager"
+      },
+      "title": "Managers",
+      "type": "array"
+     },
+     "platform": {
+      "$ref": "#/components/schemas/Platform"
+     },
+     "roster": {
+      "$ref": "#/components/schemas/RosterRequirements"
+     },
+     "scoring": {
+      "$ref": "#/components/schemas/ScoringSettings"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/DraftSettings"
+     },
+     "slotToManagerId": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Slottomanagerid",
+      "type": "object"
+     },
+     "startTime": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Starttime"
+     },
+     "status": {
+      "$ref": "#/components/schemas/DraftStatus"
+     },
+     "tradedPicks": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TradedPick"
+      },
+      "title": "Tradedpicks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "platform",
+     "draftId",
+     "leagueId",
+     "season",
+     "leagueKind",
+     "status",
+     "settings",
+     "managers",
+     "roster",
+     "scoring"
+    ],
+    "title": "DraftContext",
+    "type": "object"
+   },
+   "DraftPick": {
+    "additionalProperties": false,
+    "description": "One pick, in the format every adapter emits.\n\nFor auctions ``pick_no`` is the order players were won, and ``round`` /\n``round_pick`` / ``draft_slot`` are whatever the platform reports (they carry no\nmeaning for pick order).",
+    "properties": {
+     "auctionAmount": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auctionamount"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "draftSlot": {
+      "minimum": 1.0,
+      "title": "Draftslot",
+      "type": "integer"
+     },
+     "isKeeper": {
+      "default": false,
+      "title": "Iskeeper",
+      "type": "boolean"
+     },
+     "manager": {
+      "$ref": "#/components/schemas/Manager"
+     },
+     "observedAt": {
+      "format": "date-time",
+      "title": "Observedat",
+      "type": "string"
+     },
+     "pickNo": {
+      "minimum": 1.0,
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "pickedByUserId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickedbyuserid"
+     },
+     "platform": {
+      "$ref": "#/components/schemas/Platform"
+     },
+     "player": {
+      "$ref": "#/components/schemas/PlayerRef"
+     },
+     "round": {
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     },
+     "roundPick": {
+      "minimum": 1.0,
+      "title": "Roundpick",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "platform",
+     "draftId",
+     "pickNo",
+     "round",
+     "roundPick",
+     "draftSlot",
+     "manager",
+     "player",
+     "observedAt"
+    ],
+    "title": "DraftPick",
+    "type": "object"
+   },
+   "DraftSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "auctionBudget": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auctionbudget"
+     },
+     "draftType": {
+      "$ref": "#/components/schemas/DraftType"
+     },
+     "nominationTimerSeconds": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominationtimerseconds"
+     },
+     "pickTimerSeconds": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picktimerseconds"
+     },
+     "reversalRound": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Reversalround",
+      "type": "integer"
+     },
+     "rounds": {
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "teams": {
+      "maximum": 64.0,
+      "minimum": 1.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "draftType",
+     "teams",
+     "rounds"
+    ],
+    "title": "DraftSettings",
+    "type": "object"
+   },
+   "DraftSnapshot": {
+    "additionalProperties": false,
+    "description": "Immutable view of a draft at one moment.",
+    "properties": {
+     "anomalies": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Anomalies",
+      "type": "array"
+     },
+     "context": {
+      "$ref": "#/components/schemas/DraftContext"
+     },
+     "onTheClock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UpcomingPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/DraftPick"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "picksLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picksleft"
+     },
+     "picksMade": {
+      "title": "Picksmade",
+      "type": "integer"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "status": {
+      "$ref": "#/components/schemas/DraftStatus"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamState"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "turns": {
+      "items": {
+       "$ref": "#/components/schemas/ManagerTurn"
+      },
+      "title": "Turns",
+      "type": "array"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "context",
+     "status",
+     "stale",
+     "picks",
+     "teams",
+     "onTheClock",
+     "turns",
+     "picksMade",
+     "picksLeft"
+    ],
+    "title": "DraftSnapshot",
+    "type": "object"
+   },
+   "DraftStatus": {
+    "enum": [
+     "pre_draft",
+     "drafting",
+     "paused",
+     "complete"
+    ],
+    "title": "DraftStatus",
+    "type": "string"
+   },
+   "DraftType": {
+    "enum": [
+     "snake",
+     "linear",
+     "auction"
+    ],
+    "title": "DraftType",
+    "type": "string"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "HistoryReport": {
+    "additionalProperties": false,
+    "description": "What history was found and used, so a wrong join is visible before the draft.",
+    "properties": {
+     "draftsUsed": {
+      "title": "Draftsused",
+      "type": "integer"
+     },
+     "managers": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ManagerStart"
+      },
+      "title": "Managers",
+      "type": "array"
+     },
+     "managersMatched": {
+      "title": "Managersmatched",
+      "type": "integer"
+     },
+     "managersTotal": {
+      "title": "Managerstotal",
+      "type": "integer"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "otherLeagueDrafts": {
+      "default": 0,
+      "title": "Otherleaguedrafts",
+      "type": "integer"
+     },
+     "seasons": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "managersTotal",
+     "managersMatched",
+     "draftsUsed"
+    ],
+    "title": "HistoryReport",
+    "type": "object"
+   },
+   "Keeper": {
+    "additionalProperties": false,
+    "description": "A player a team kept before the draft (removed from the available pool).",
+    "properties": {
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "playerPlatformId": {
+      "title": "Playerplatformid",
+      "type": "string"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     }
+    },
+    "required": [
+     "managerId",
+     "playerPlatformId"
+    ],
+    "title": "Keeper",
+    "type": "object"
+   },
+   "LeagueKind": {
+    "enum": [
+     "redraft",
+     "keeper",
+     "dynasty",
+     "mock"
+    ],
+    "title": "LeagueKind",
+    "type": "string"
+   },
+   "LikelyPick": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "probability": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Probability",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "probability"
+    ],
+    "title": "LikelyPick",
+    "type": "object"
+   },
+   "LiveDraft": {
+    "additionalProperties": false,
+    "description": "A draft the server is following, as of its last look at the platform.",
+    "properties": {
+     "feed": {
+      "enum": [
+       "following",
+       "finished",
+       "stopped"
+      ],
+      "title": "Feed",
+      "type": "string"
+     },
+     "feedError": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feederror"
+     },
+     "snapshot": {
+      "$ref": "#/components/schemas/DraftSnapshot"
+     }
+    },
+    "required": [
+     "feed",
+     "snapshot"
+    ],
+    "title": "LiveDraft",
+    "type": "object"
+   },
+   "Manager": {
+    "additionalProperties": false,
+    "description": "A team in the draft.\n\n``platform_id`` is the stable key for the team *within this draft*: the Sleeper\n``roster_id`` (or the draft slot for a mock draft with no rosters), or the ESPN team\nid. ``user_id`` is the person's platform account id, used to match the same manager\nacross seasons and leagues; it can be missing (empty team, mock CPU drafter).",
+    "properties": {
+     "displayName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Displayname"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
+     "platformId": {
+      "title": "Platformid",
+      "type": "string"
+     },
+     "teamName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teamname"
+     },
+     "userId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Userid"
+     }
+    },
+    "required": [
+     "platformId"
+    ],
+    "title": "Manager",
+    "type": "object"
+   },
+   "ManagerStart": {
+    "additionalProperties": false,
+    "properties": {
+     "draftsUsed": {
+      "default": 0,
+      "title": "Draftsused",
+      "type": "integer"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "matched": {
+      "title": "Matched",
+      "type": "boolean"
+     },
+     "picksUsed": {
+      "default": 0,
+      "title": "Picksused",
+      "type": "integer"
+     },
+     "styleProbabilities": {
+      "default": [],
+      "items": {
+       "type": "number"
+      },
+      "title": "Styleprobabilities",
+      "type": "array"
+     },
+     "weight": {
+      "default": 0.0,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "managerId",
+     "matched"
+    ],
+    "title": "ManagerStart",
+    "type": "object"
+   },
+   "ManagerTurn": {
+    "additionalProperties": false,
+    "properties": {
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "nextPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nextpickno"
+     },
+     "picksBefore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picksbefore"
+     }
+    },
+    "required": [
+     "managerId",
+     "nextPickNo",
+     "picksBefore"
+    ],
+    "title": "ManagerTurn",
+    "type": "object"
+   },
+   "OpponentOutlook": {
+    "additionalProperties": false,
+    "properties": {
+     "autopickProbability": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Autopickprobability"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "picksBeforeNext": {
+      "title": "Picksbeforenext",
+      "type": "integer"
+     },
+     "styleProbabilities": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Styleprobabilities",
+      "type": "array"
+     }
+    },
+    "required": [
+     "managerId",
+     "picksBeforeNext",
+     "styleProbabilities"
+    ],
+    "title": "OpponentOutlook",
+    "type": "object"
+   },
+   "Option": {
+    "additionalProperties": false,
+    "properties": {
+     "behindBest": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Behindbest"
+     },
+     "depth": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Depth"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nextBest": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nextbest"
+     },
+     "pHere": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Phere",
+      "type": "number"
+     },
+     "pTop": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ptop"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "replaces": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replaces"
+     },
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RosterSlot"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "stays": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stays"
+     },
+     "teamValue": {
+      "title": "Teamvalue",
+      "type": "number"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "points",
+     "value",
+     "teamValue",
+     "role",
+     "pHere",
+     "score",
+     "behindBest"
+    ],
+    "title": "Option",
+    "type": "object"
+   },
+   "Platform": {
+    "enum": [
+     "sleeper",
+     "espn"
+    ],
+    "title": "Platform",
+    "type": "string"
+   },
+   "PlayerOdds": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pFollowing": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pfollowing"
+     },
+     "pNext": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Pnext",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "adp",
+     "pNext"
+    ],
+    "title": "PlayerOdds",
+    "type": "object"
+   },
+   "PlayerRef": {
+    "additionalProperties": false,
+    "description": "Just enough about a player to identify them in a pick.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "platformId": {
+      "title": "Platformid",
+      "type": "string"
+     },
+     "playerKey": {
+      "title": "Playerkey",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "platformId",
+     "playerKey",
+     "name",
+     "position",
+     "nflTeam"
+    ],
+    "title": "PlayerRef",
+    "type": "object"
+   },
+   "Position": {
+    "description": "A player's fantasy position. IDP positions are grouped the way Sleeper groups them.",
+    "enum": [
+     "QB",
+     "RB",
+     "WR",
+     "TE",
+     "K",
+     "DEF",
+     "DL",
+     "LB",
+     "DB"
+    ],
+    "title": "Position",
+    "type": "string"
+   },
+   "ProjectionsUsed": {
+    "additionalProperties": false,
+    "description": "Where the baselines behind an advice came from.",
+    "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "players": {
+      "title": "Players",
+      "type": "integer"
+     },
+     "rulesNotApplied": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Rulesnotapplied",
+      "type": "object"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "standardStatsUnpaid": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Standardstatsunpaid",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "source",
+     "asOf",
+     "players",
+     "rulesNotApplied",
+     "standardStatsUnpaid"
+    ],
+    "title": "ProjectionsUsed",
+    "type": "object"
+   },
+   "ResearchUsed": {
+    "additionalProperties": false,
+    "description": "What research is behind an advice, or why none is.",
+    "properties": {
+     "findings": {
+      "title": "Findings",
+      "type": "integer"
+     },
+     "leftOutAsMisdated": {
+      "default": 0,
+      "title": "Leftoutasmisdated",
+      "type": "integer"
+     },
+     "leftOutAsOld": {
+      "default": 0,
+      "title": "Leftoutasold",
+      "type": "integer"
+     },
+     "leftOutAsStale": {
+      "default": 0,
+      "title": "Leftoutasstale",
+      "type": "integer"
+     },
+     "newest": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newest"
+     },
+     "players": {
+      "title": "Players",
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "used": {
+      "title": "Used",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "used",
+     "findings",
+     "players",
+     "newest"
+    ],
+    "title": "ResearchUsed",
+    "type": "object"
+   },
+   "Role": {
+    "enum": [
+     "starter",
+     "bench"
+    ],
+    "title": "Role",
+    "type": "string"
+   },
+   "RosterEntry": {
+    "additionalProperties": false,
+    "description": "One player on a team: a live pick, or a keeper placed before the draft.",
+    "properties": {
+     "auctionAmount": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auctionamount"
+     },
+     "isKeeper": {
+      "default": false,
+      "title": "Iskeeper",
+      "type": "boolean"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "player": {
+      "$ref": "#/components/schemas/PlayerRef"
+     }
+    },
+    "required": [
+     "player"
+    ],
+    "title": "RosterEntry",
+    "type": "object"
+   },
+   "RosterRequirements": {
+    "additionalProperties": false,
+    "description": "How many of each slot a team must fill, e.g. ``{QB: 1, RB: 2, ..., BN: 6}``.",
+    "properties": {
+     "positionLimits": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Positionlimits",
+      "type": "object"
+     },
+     "reserveSlots": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Reserveslots",
+      "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     }
+    },
+    "required": [
+     "slots"
+    ],
+    "title": "RosterRequirements",
+    "type": "object"
+   },
+   "RosterSlot": {
+    "description": "A starting-lineup or bench slot, and which positions may fill it.",
+    "enum": [
+     "QB",
+     "RB",
+     "WR",
+     "TE",
+     "K",
+     "DEF",
+     "FLEX",
+     "WRRB_FLEX",
+     "REC_FLEX",
+     "SUPER_FLEX",
+     "DL",
+     "LB",
+     "DB",
+     "IDP_FLEX",
+     "BN"
+    ],
+    "title": "RosterSlot",
+    "type": "string"
+   },
+   "ScoringSettings": {
+    "additionalProperties": false,
+    "description": "League scoring. ``raw`` keeps every platform key; the named fields are the ones\nthat move player value the most and that every platform can provide.",
+    "properties": {
+     "passingTdPoints": {
+      "default": 4.0,
+      "title": "Passingtdpoints",
+      "type": "number"
+     },
+     "platformLabel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Platformlabel"
+     },
+     "pointsPerReception": {
+      "default": 0.0,
+      "title": "Pointsperreception",
+      "type": "number"
+     },
+     "raw": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Raw",
+      "type": "object"
+     },
+     "teReceptionBonus": {
+      "default": 0.0,
+      "title": "Tereceptionbonus",
+      "type": "number"
+     }
+    },
+    "title": "ScoringSettings",
+    "type": "object"
+   },
+   "ServedAdvice": {
+    "additionalProperties": false,
+    "properties": {
+     "advice": {
+      "$ref": "#/components/schemas/DraftAdvice"
+     },
+     "noOddsBecause": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nooddsbecause"
+     },
+     "projections": {
+      "$ref": "#/components/schemas/ProjectionsUsed"
+     },
+     "research": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ResearchUsed"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "advice",
+     "projections"
+    ],
+    "title": "ServedAdvice",
+    "type": "object"
+   },
+   "TeamState": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
+     "budgetSpent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetspent"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/RosterEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "maxBid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maxbid"
+     },
+     "openSlots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Openslots",
+      "type": "object"
+     },
+     "openStarters": {
+      "title": "Openstarters",
+      "type": "integer"
+     },
+     "positionCounts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Positioncounts",
+      "type": "object"
+     },
+     "rosterSpotsLeft": {
+      "title": "Rosterspotsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "managerId",
+     "entries",
+     "positionCounts",
+     "openSlots",
+     "openStarters",
+     "rosterSpotsLeft"
+    ],
+    "title": "TeamState",
+    "type": "object"
+   },
+   "TradedPick": {
+    "additionalProperties": false,
+    "description": "A pick that now belongs to a different team than its draft slot's original team.",
+    "properties": {
+     "originalManagerId": {
+      "title": "Originalmanagerid",
+      "type": "string"
+     },
+     "ownerManagerId": {
+      "title": "Ownermanagerid",
+      "type": "string"
+     },
+     "round": {
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "round",
+     "originalManagerId",
+     "ownerManagerId"
+    ],
+    "title": "TradedPick",
+    "type": "object"
+   },
+   "UpcomingPick": {
+    "additionalProperties": false,
+    "properties": {
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "originalManagerId": {
+      "title": "Originalmanagerid",
+      "type": "string"
+     },
+     "pickNo": {
+      "minimum": 1.0,
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "round": {
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     },
+     "roundPick": {
+      "minimum": 1.0,
+      "title": "Roundpick",
+      "type": "integer"
+     },
+     "slot": {
+      "minimum": 1.0,
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "roundPick",
+     "slot",
+     "managerId",
+     "originalManagerId"
+    ],
+    "title": "UpcomingPick",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "OnTheClock",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/v1/sleeper/drafts/{draft_id}/advice": {
+   "get": {
+    "description": "Who the team in ``slot`` should take at its next pick: every player left, by\nwhat he adds to this team now plus what the team can expect from its following\npick if he is taken. It uses projected season points in the league's own scoring\nand, when the draft can be predicted, the chances from ``/availability``. Without\nthem players are ranked by what they add today and ``noOddsBecause`` says why.",
+    "operationId": "draft_advice_api_v1_sleeper_drafts__draft_id__advice_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The `advice.engineVersion` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `advice.engineVersion` the client already has.",
+       "title": "Since"
+      }
+     },
+     {
+      "description": "Options to return, best first.",
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "description": "Options to return, best first.",
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Top",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServedAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "The draft has not changed since version `since`."
+     },
+     "409": {
+      "description": "There is no advice for this draft; the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Advice is not set up on this server, or (with `Retry-After`) it is not ready yet, the queue is full, or the projections can't be read."
+     }
+    },
+    "summary": "Draft Advice",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/availability": {
+   "get": {
+    "description": "For the team in ``slot``: the chance each player on the board is still there at\nits next pick and at the one after, the likeliest pick of the team on the clock, and\nhow each opponent has been drafting. Worked out from the shared feed of the draft\n(see ``/live``), once per pick however many people ask.",
+    "operationId": "draft_availability_api_v1_sleeper_drafts__draft_id__availability_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The `engineVersion` of the report the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `engineVersion` of the report the client already has.",
+       "title": "Since"
+      }
+     },
+     {
+      "description": "Players to return, best ADP first.",
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 150,
+       "description": "Players to return, best ADP first.",
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Top",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AvailabilityReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "The draft has not changed since version `since`."
+     },
+     "409": {
+      "description": "This draft can't be predicted; the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Predictions are not set up on this server, or (with `Retry-After`) the report is not ready yet or the queue is full."
+     }
+    },
+    "summary": "Draft Availability",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/context": {
+   "get": {
+    "operationId": "draft_context_api_v1_sleeper_drafts__draft_id__context_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftContext"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Context",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/live": {
+   "get": {
+    "description": "The draft's board, teams and turn order, from the feed everyone watching this\ndraft shares. The first request for a draft starts the feed and waits for its first\nfull read; asking keeps it running, and it is dropped after a few minutes without\nrequests. Pass ``since`` to get an empty 204 while nothing has changed.",
+    "operationId": "live_draft_api_v1_sleeper_drafts__draft_id__live_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The `snapshot.version` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `snapshot.version` the client already has.",
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveDraft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "Nothing has changed since version `since`."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Live Draft",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/picks": {
+   "get": {
+    "operationId": "draft_picks_api_v1_sleeper_drafts__draft_id__picks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DraftPick"
+         },
+         "title": "Response Draft Picks Api V1 Sleeper Drafts  Draft Id  Picks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Picks",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/draft": {
+   "get": {
+    "operationId": "league_draft_context_api_v1_sleeper_leagues__league_id__draft_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftContext"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Draft Context",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/healthz": {
+   "get": {
+    "description": "Liveness probe for Railway / Docker.",
+    "operationId": "healthz_healthz_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Healthz Healthz Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Healthz",
+    "tags": [
+     "ops"
+    ]
+   }
+  }
+ }
+}

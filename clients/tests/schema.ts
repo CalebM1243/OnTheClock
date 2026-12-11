@@ -1,0 +1,120 @@
+/**
+ * A small checker of a JSON value against the backend's OpenAPI schemas
+ * (api/openapi.json), for the contract tests. Strict on purpose: every property of a
+ * schema must be present and nothing else may be, because the generated types say
+ * exactly that about what the server sends.
+ */
+import openapi from "../api/openapi.json";
+
+type Schema = Record<string, unknown>;
+const schemas = (openapi as { components: { schemas: Record<string, Schema> } }).components.schemas;
+
+export function problemsWith(value: unknown, schemaName: string): string[] {
+  const problems: string[] = [];
+  check(value, { $ref: `#/components/schemas/${schemaName}` }, schemaName, problems);
+  return problems;
+}
+
+function check(value: unknown, schema: Schema, where: string, problems: string[]): void {
+  if (problems.length > 20) return;
+  if (typeof schema.$ref === "string") {
+    const name = schema.$ref.replace("#/components/schemas/", "");
+    const target = schemas[name];
+    if (target === undefined) problems.push(`${where}: unknown schema ${name}`);
+    else check(value, target, where, problems);
+    return;
+  }
+  if (Array.isArray(schema.anyOf)) {
+    const fits = (schema.anyOf as Schema[]).some((part) => {
+      const found: string[] = [];
+      check(value, part, where, found);
+      return found.length === 0;
+    });
+    if (!fits)
+      problems.push(
+        `${where}: fits none of its alternatives (${JSON.stringify(value)?.slice(0, 60)})`,
+      );
+    return;
+  }
+  if (Array.isArray(schema.enum)) {
+    if (!schema.enum.includes(value))
+      problems.push(`${where}: ${JSON.stringify(value)} is not one of ${schema.enum.join(", ")}`);
+    return;
+  }
+  switch (schema.type) {
+    case "null":
+      if (value !== null) problems.push(`${where}: expected null`);
+      return;
+    case "string":
+      if (typeof value !== "string") problems.push(`${where}: expected a string`);
+      return;
+    case "boolean":
+      if (typeof value !== "boolean") problems.push(`${where}: expected a boolean`);
+      return;
+    case "integer":
+      if (!Number.isInteger(value)) problems.push(`${where}: expected a whole number`);
+      return;
+    case "number":
+      if (typeof value !== "number" || !Number.isFinite(value))
+        problems.push(`${where}: expected a number`);
+      return;
+    case "array": {
+      if (!Array.isArray(value)) {
+        problems.push(`${where}: expected a list`);
+        return;
+      }
+      value.forEach((item, i) => check(item, schema.items as Schema, `${where}[${i}]`, problems));
+      return;
+    }
+    case "object": {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        problems.push(`${where}: expected an object`);
+        return;
+      }
+      const object = value as Record<string, unknown>;
+      if (schema.properties !== undefined) {
+        const properties = schema.properties as Record<string, Schema>;
+        for (const [key, property] of Object.entries(properties)) {
+          if (!(key in object)) problems.push(`${where}.${key}: missing`);
+          else check(object[key], property, `${where}.${key}`, problems);
+        }
+        for (const key of Object.keys(object)) {
+          if (!(key in properties)) problems.push(`${where}.${key}: not in the schema`);
+        }
+        return;
+      }
+      const values = schema.additionalProperties as Schema;
+      const keys = schema.propertyNames as Schema | undefined;
+      for (const [key, item] of Object.entries(object)) {
+        if (keys !== undefined) check(key, keys, `${where} key ${key}`, problems);
+        check(item, values, `${where}.${key}`, problems);
+      }
+      return;
+    }
+    default:
+      problems.push(`${where}: schema not understood: ${JSON.stringify(schema).slice(0, 80)}`);
+  }
+}
+
+/** The schema a channel message's body is held to. */
+export function channelProblems(message: Record<string, unknown>): string[] {
+  const { type, ...body } = message;
+  switch (type) {
+    case "live":
+      return problemsWith(body, "LiveDraft");
+    case "availability":
+      return [
+        ...problemsWith(body.report, "AvailabilityReport"),
+        ...Object.keys(body)
+          .filter((key) => key !== "report")
+          .map((key) => `${key}: not expected`),
+      ];
+    case "advice":
+      return problemsWith(body, "ServedAdvice");
+    case "unavailable":
+    case "adviceUnavailable":
+      return typeof body.detail === "string" && Object.keys(body).length === 1 ? [] : ["detail"];
+    default:
+      return [`unknown type ${String(type)}`];
+  }
+}

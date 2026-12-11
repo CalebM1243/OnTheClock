@@ -1,0 +1,368 @@
+import { waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { demoMessages } from "../src/demo/scenario";
+import {
+  HOST_ID,
+  MAX_PORT_FAILURES,
+  Overlay,
+  draftIdFromUrl,
+  type WorkerPort,
+} from "../src/extension/overlay";
+import type { ToPage, ToWorker } from "../src/extension/protocol";
+import { FakeStorage, FakeTimers, demo, settle } from "./helpers";
+
+describe("draftIdFromUrl", () => {
+  it("finds the draft on a Sleeper draft page", () => {
+    expect(draftIdFromUrl("https://sleeper.com/draft/nfl/1234567890")).toBe("1234567890");
+    expect(draftIdFromUrl("https://sleeper.com/draft/nfl/1234567890/?ftue=1#x")).toBe("1234567890");
+    expect(draftIdFromUrl("https://sleeper.app/draft/nfl/42")).toBe("42");
+  });
+
+  it.each([
+    "https://sleeper.com/",
+    "https://sleeper.com/leagues/123/draft",
+    "https://sleeper.com/draft/nba/123",
+    "https://sleeper.com/draft/nfl/abc",
+    "https://sleeper.com/draft/nfl/123abc",
+    "https://evil.test/draft/nfl/123",
+    "https://sleeper.com.evil.test/draft/nfl/123",
+    "not a url",
+    `https://sleeper.com/draft/nfl/${"1".repeat(26)}`,
+  ])("finds none in %s", (href) => {
+    expect(draftIdFromUrl(href)).toBeNull();
+  });
+});
+
+class Port implements WorkerPort {
+  readonly said: ToWorker[] = [];
+  closed = false;
+  breaks = false;
+  private messageListener: ((message: unknown) => void) | null = null;
+  private disconnectListener: (() => void) | null = null;
+  postMessage(message: ToWorker): void {
+    if (this.breaks) throw new Error("disconnected port");
+    this.said.push(message);
+  }
+  disconnect(): void {
+    this.closed = true;
+  }
+  onMessage(listener: (message: unknown) => void): void {
+    this.messageListener = listener;
+  }
+  onDisconnect(listener: () => void): void {
+    this.disconnectListener = listener;
+  }
+  // -- what the worker does
+  send(message: ToPage | null): void {
+    this.messageListener?.(message);
+  }
+  drop(): void {
+    this.disconnectListener?.();
+  }
+}
+
+class Rig {
+  href = "https://sleeper.com/draft/nfl/123";
+  readonly ports: Port[] = [];
+  readonly storage = new FakeStorage();
+  readonly timers = new FakeTimers();
+  private readonly intervals = new Map<
+    number,
+    { callback: () => void; ms: number; handle: unknown }
+  >();
+  private nextInterval = 1;
+  invalidated = false;
+  readonly overlay = new Overlay({
+    document,
+    href: () => this.href,
+    connect: () => {
+      if (this.invalidated) throw new Error("Extension context invalidated.");
+      const port = new Port();
+      this.ports.push(port);
+      return port;
+    },
+    storage: this.storage,
+    setInterval: (callback, ms) => {
+      const id = this.nextInterval++;
+      const tick = (): void => {
+        const entry = this.intervals.get(id);
+        if (entry === undefined) return;
+        entry.handle = this.timers.set(tick, ms);
+        callback();
+      };
+      this.intervals.set(id, { callback, ms, handle: this.timers.set(tick, ms) });
+      return id;
+    },
+    clearInterval: (id) => {
+      const entry = this.intervals.get(id as number);
+      if (entry !== undefined) this.timers.clear(entry.handle);
+      this.intervals.delete(id as number);
+    },
+    setTimeout: (callback, ms) => this.timers.set(callback, ms),
+    clearTimeout: (handle) => this.timers.clear(handle),
+  });
+
+  get port(): Port {
+    const port = this.ports.at(-1);
+    if (port === undefined) throw new Error("no port yet");
+    return port;
+  }
+
+  get host(): HTMLElement | null {
+    return document.getElementById(HOST_ID);
+  }
+
+  get text(): string {
+    return this.host?.shadowRoot?.textContent ?? "";
+  }
+
+  /** Wait until the panel shows `text` (it draws after the browser's next frame). */
+  async see(text: string): Promise<void> {
+    await waitFor(() =>
+      expect(this.text.replace(/^[^]*\.otc-pill:focus-visible \{[^}]*\}\s*/, "")).toContain(text),
+    );
+  }
+
+  /** The panel's button whose label holds `text` (or whose aria-label is `text`), once it is there. */
+  async button(text: string): Promise<HTMLButtonElement> {
+    return waitFor(() => {
+      const all = [...(this.host?.shadowRoot?.querySelectorAll("button") ?? [])];
+      const found = all.find(
+        (b) => b.getAttribute("aria-label") === text || (b.textContent ?? "").includes(text),
+      );
+      if (found === undefined) throw new Error(`no button "${text}" yet`);
+      return found;
+    });
+  }
+
+  feed(options = {}): void {
+    this.port.send({ kind: "status", status: { phase: "open" } });
+    for (const message of demoMessages(demo(options))) this.port.send({ kind: "message", message });
+  }
+
+  async start(): Promise<void> {
+    this.overlay.start();
+    await settle();
+  }
+}
+
+let current: Rig | null = null;
+function rig(): Rig {
+  current = new Rig();
+  return current;
+}
+
+afterEach(() => {
+  current?.overlay.stop();
+  current = null;
+  document.getElementById(HOST_ID)?.remove();
+});
+
+describe("Overlay", () => {
+  it("does nothing on a page that is not a draft", async () => {
+    const r = rig();
+    r.href = "https://sleeper.com/leagues/1";
+    await r.start();
+    expect(r.host).toBeNull();
+    expect(r.ports).toHaveLength(0);
+  });
+
+  it("puts the panel on a draft page, in a shadow root, and asks the worker for the draft", async () => {
+    const r = rig();
+    await r.start();
+    expect(r.overlay.mounted).toBe(true);
+    expect(r.host?.parentElement).toBe(document.documentElement);
+    expect(r.host?.shadowRoot?.querySelector("style")?.textContent).toContain(".otc");
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: "123", slot: null }]);
+    r.feed();
+    await settle();
+    await r.see("Which team is yours?");
+  });
+
+  it("remembers the person's team for the draft", async () => {
+    const r = rig();
+    await r.start();
+    r.feed();
+    await settle();
+    (await r.button("Your Team")).click();
+    await settle();
+    expect(r.port.said.at(-1)).toEqual({ kind: "watch", draftId: "123", slot: 7 });
+    expect(r.storage.data.slots).toEqual({ "123": 7 });
+    r.feed();
+    await settle();
+    await r.see("You're on the clock");
+    await r.see("Trey McBride");
+    r.overlay.stop();
+    const again = rig();
+    again.storage.data = r.storage.data;
+    await again.start();
+    expect(again.port.said).toEqual([{ kind: "watch", draftId: "123", slot: 7 }]);
+  });
+
+  it("folds away to a pill, opens again, and remembers which", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await settle();
+    (await r.button("Collapse panel")).click();
+    await settle();
+    expect(r.storage.data.collapsed).toBe(true);
+    expect(r.host?.shadowRoot?.querySelector('[data-testid="otc-panel"]')).toBeNull();
+    expect(r.host?.style.cssText).not.toContain("top");
+    (r.host?.shadowRoot?.querySelector(".otc-pill") as HTMLButtonElement).click();
+    await settle();
+    expect(r.storage.data.collapsed).toBe(false);
+    await r.see("Trey McBride");
+  });
+
+  it("follows the page to another draft and away from drafts", async () => {
+    const r = rig();
+    await r.start();
+    const first = r.port;
+    r.href = "https://sleeper.com/draft/nfl/456";
+    r.timers.advance(1000);
+    await settle();
+    expect(first.closed).toBe(true);
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: "456", slot: null }]);
+    expect(document.querySelectorAll(`#${HOST_ID}`)).toHaveLength(1);
+    r.href = "https://sleeper.com/leagues/1";
+    r.timers.advance(1000);
+    await settle();
+    expect(r.host).toBeNull();
+    expect(r.port.closed).toBe(true);
+    expect(r.timers.waiting).toBe(1); // only the look at the address goes on
+  });
+
+  it("puts the panel back if the page drops it", async () => {
+    const r = rig();
+    await r.start();
+    r.host?.remove();
+    r.timers.advance(1000);
+    expect(r.host?.isConnected).toBe(true);
+    expect(r.ports).toHaveLength(1);
+  });
+
+  it("keeps the worker awake while it is shown", async () => {
+    const r = rig();
+    await r.start();
+    r.timers.advance(60_000);
+    expect(r.port.said.filter((message) => message.kind === "ping")).toHaveLength(3);
+  });
+
+  it("passes the buttons on to the worker", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+    });
+    r.port.send(null);
+    await settle();
+    (await r.button("Settings")).click();
+    (await r.button("Try again")).click();
+    expect(r.port.said.slice(1)).toEqual([{ kind: "openSettings" }, { kind: "retry" }]);
+  });
+
+  it("reconnects to a worker that went away, a little later each time", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    r.port.drop();
+    await settle();
+    await r.see("Lost the connection. Trying again in 1 s");
+    r.timers.advance(1000);
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: "123", slot: 7 }]);
+    r.port.drop();
+    r.timers.advance(1999);
+    expect(r.ports).toHaveLength(2);
+    r.timers.advance(1);
+    expect(r.ports).toHaveLength(3);
+    r.feed(); // the worker answers: the count starts again
+    r.port.drop();
+    r.timers.advance(1000);
+    expect(r.ports).toHaveLength(4);
+  });
+
+  it("stops trying after too many failures, until the person asks", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    for (let i = 0; i < MAX_PORT_FAILURES + 1; i += 1) {
+      r.port.drop();
+      r.timers.advance(30_000);
+    }
+    await settle();
+    const ports = r.ports.length;
+    expect(ports).toBe(MAX_PORT_FAILURES + 1);
+    r.timers.advance(600_000);
+    expect(r.ports).toHaveLength(ports);
+    await r.see("The server did not answer after several tries.");
+    (await r.button("Try again")).click();
+    expect(r.ports).toHaveLength(ports + 1);
+  });
+
+  it("treats a port that throws as a lost worker", async () => {
+    const r = rig();
+    await r.start();
+    r.port.breaks = true;
+    r.timers.advance(20_000); // the ping fails
+    expect(r.port.closed).toBe(true);
+    r.timers.advance(1000);
+    expect(r.ports).toHaveLength(2);
+  });
+
+  it("asks for a reload when the extension was updated under the page", async () => {
+    const r = rig();
+    await r.start();
+    r.invalidated = true;
+    r.port.drop();
+    r.timers.advance(1000);
+    await settle();
+    await r.see("OnTheClock was updated. Reload this page to reconnect.");
+    r.timers.advance(600_000);
+    expect(r.ports).toHaveLength(1);
+  });
+
+  it("still shows the panel when nothing can be remembered", async () => {
+    const r = rig();
+    r.storage.fail = true;
+    await r.start();
+    r.feed();
+    await settle();
+    (await r.button("Your Team")).click();
+    await settle();
+    expect(r.port.said.at(-1)).toEqual({ kind: "watch", draftId: "123", slot: 7 });
+  });
+
+  it("stop() removes everything and start() after it does nothing", async () => {
+    const r = rig();
+    await r.start();
+    r.overlay.start(); // twice is once
+    r.overlay.stop();
+    expect(r.host).toBeNull();
+    expect(r.port.closed).toBe(true);
+    expect(r.timers.waiting).toBe(0);
+    r.overlay.start();
+    r.overlay.sync();
+    await settle();
+    expect(r.host).toBeNull();
+  });
+
+  it("drops a slow start for a page the person has already left", async () => {
+    const r = rig();
+    r.overlay.start();
+    r.href = "https://sleeper.com/leagues/1";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).toBeNull();
+    expect(r.ports).toHaveLength(0);
+  });
+});

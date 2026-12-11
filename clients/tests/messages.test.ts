@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+
+import { MAX_MESSAGE_CHARS, encodeHello, parseMessage } from "../src/core/messages";
+import { demoMessages } from "../src/demo/scenario";
+import { demo } from "./helpers";
+
+const [live, availability, advice] = demoMessages(demo());
+
+function broken(message: unknown, change: (copy: any) => void): string {
+  const copy = structuredClone(message);
+  change(copy);
+  return JSON.stringify(copy);
+}
+
+describe("parseMessage", () => {
+  it("never throws, whatever arrives", () => {
+    for (const junk of [
+      undefined,
+      null,
+      5,
+      new ArrayBuffer(4),
+      "",
+      "{",
+      "[]",
+      "null",
+      '"live"',
+      "{}",
+      '{"type":5}',
+    ]) {
+      const result = parseMessage(junk);
+      expect(result.ok).toBe(false);
+    }
+  });
+
+  it("names a type it does not know, so a newer server's message can be passed over", () => {
+    expect(parseMessage('{"type":"somethingNew","x":1}')).toEqual({
+      ok: false,
+      unknownType: "somethingNew",
+    });
+    const long = parseMessage(JSON.stringify({ type: "x".repeat(500) }));
+    expect(!long.ok && long.unknownType?.length).toBe(40);
+  });
+
+  it("refuses a message too large to be ours", () => {
+    const result = parseMessage(" ".repeat(MAX_MESSAGE_CHARS + 1));
+    expect(result).toEqual({ ok: false, problem: "message too large" });
+  });
+
+  it("reads the refusals", () => {
+    expect(parseMessage('{"type":"unavailable","detail":"an auction"}').ok).toBe(true);
+    expect(parseMessage('{"type":"adviceUnavailable","detail":"no projections"}').ok).toBe(true);
+    expect(parseMessage('{"type":"unavailable"}').ok).toBe(false);
+  });
+
+  it.each([
+    ["no snapshot", (m: any) => delete m.snapshot],
+    ["a feed it does not know", (m: any) => (m.feed = "paused")],
+    ["picks that are not a list", (m: any) => (m.snapshot.picks = {})],
+    ["a pick without a player", (m: any) => (m.snapshot.picks[0].player = null)],
+    ["a pick whose player has no name", (m: any) => delete m.snapshot.picks[3].player.name],
+    ["teams that are not objects", (m: any) => (m.snapshot.teams = [1, 2])],
+    ["no settings", (m: any) => (m.snapshot.context.settings = null)],
+    ["zero teams", (m: any) => (m.snapshot.context.settings.teams = 0)],
+    ["a slot map with a number in it", (m: any) => (m.snapshot.context.slotToManagerId["3"] = 7)],
+    ["a version that is not a count", (m: any) => (m.snapshot.version = -1)],
+    ["a turn without a manager", (m: any) => delete m.snapshot.turns[0].managerId],
+    ["a pick on the clock that is a string", (m: any) => (m.snapshot.onTheClock = "m1")],
+    ["a manager whose name is a number", (m: any) => (m.snapshot.context.managers[0].teamName = 5)],
+    [
+      "a roster entry without a player",
+      (m: any) => (m.snapshot.teams[0].entries[0].player = undefined),
+    ],
+  ])("refuses a board with %s", (_name, change) => {
+    const result = parseMessage(broken(live, change));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.unknownType === undefined && result.problem).toMatch(
+      /^bad live message: /,
+    );
+  });
+
+  it.each([
+    ["no report", (m: any) => delete m.report],
+    ["players that are not a list", (m: any) => (m.report.players = null)],
+    ["a chance over 1", (m: any) => (m.report.players[0].pNext = 1.5)],
+    ["a chance that is not a number", (m: any) => (m.report.players[2].pFollowing = "high")],
+    ["an opponent without an id", (m: any) => delete m.report.opponents[0].managerId],
+    ["history notes that are not text", (m: any) => (m.report.history = { notes: [1] })],
+    [
+      "a likely pick without a name",
+      (m: any) => (m.report.currentPickLikely = [{ playerId: "p", probability: 0.2 }]),
+    ],
+  ])("refuses predictions with %s", (_name, change) => {
+    expect(parseMessage(broken(availability, change)).ok).toBe(false);
+  });
+
+  it.each([
+    ["no advice", (m: any) => delete m.advice],
+    ["no inner advice", (m: any) => (m.advice.advice = [])],
+    ["options that are not a list", (m: any) => (m.advice.advice.options = "none")],
+    ["an option without a score", (m: any) => delete m.advice.advice.options[0].score],
+    ["a score that is not finite", (m: any) => (m.advice.advice.options[0].teamValue = null)],
+    ["research that is a string", (m: any) => (m.research = "yes")],
+    ["no projections", (m: any) => (m.projections = null)],
+    ["open slots that are not text", (m: any) => (m.advice.advice.openSlots = [1])],
+  ])("refuses advice with %s", (_name, change) => {
+    expect(parseMessage(broken(advice, change)).ok).toBe(false);
+  });
+
+  it("says how many more problems there were", () => {
+    const result = parseMessage(
+      broken(live, (m) => (m.snapshot.picks = m.snapshot.picks.map(() => ({})))),
+    );
+    expect(!result.ok && result.unknownType === undefined && result.problem).toMatch(
+      /\(\+\d+ more\)$/,
+    );
+  });
+
+  it("accepts research that is used", () => {
+    const text = broken(
+      advice,
+      (m) =>
+        (m.research = { used: true, findings: 4, players: 2, newest: "2027-08-20", reason: null }),
+    );
+    expect(parseMessage(text).ok).toBe(true);
+  });
+});
+
+describe("encodeHello", () => {
+  it("writes what the server reads", () => {
+    expect(
+      JSON.parse(encodeHello({ token: "t", slot: 3, top: 150, advice: true, adviceTop: 30 })),
+    ).toEqual({
+      token: "t",
+      slot: 3,
+      top: 150,
+      advice: true,
+      adviceTop: 30,
+    });
+    expect(encodeHello({})).toBe("{}");
+    expect(encodeHello({ token: "", slot: 1, adviceTop: 9 })).toBe('{"slot":1}');
+  });
+
+  it.each([
+    [{ slot: 0 }],
+    [{ slot: 65 }],
+    [{ slot: 1.5 }],
+    [{ top: 0 }],
+    [{ top: 1001 }],
+    [{ advice: true }],
+    [{ slot: 1, advice: true, adviceTop: 201 }],
+    [{ slot: 1, advice: true, adviceTop: 0 }],
+    [{ token: "x".repeat(2100) }],
+  ])("refuses %j before the server has to", (hello) => {
+    expect(() => encodeHello(hello)).toThrow(RangeError);
+  });
+});

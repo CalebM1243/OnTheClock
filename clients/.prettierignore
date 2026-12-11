@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+api/openapi.json
+tests/fixtures/
