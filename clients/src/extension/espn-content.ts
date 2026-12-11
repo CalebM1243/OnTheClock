@@ -1,0 +1,68 @@
+/** The ESPN draft page's content script: glue between the page, `chrome`, the
+ * capture (`EspnCapture`) and the panel (`Overlay`). */
+import { EspnCapture, type CapturePortLike } from "./espn-capture";
+import { ESPN_PORT_NAME } from "./espn-relay";
+import { Overlay, type WorkerPort } from "./overlay";
+import { PORT_NAME } from "./protocol";
+
+function port(name: string): WorkerPort & CapturePortLike {
+  const opened = chrome.runtime.connect({ name });
+  return {
+    postMessage: (message: unknown) => opened.postMessage(message),
+    disconnect: () => opened.disconnect(),
+    onMessage: (listener) => opened.onMessage.addListener(listener),
+    onDisconnect: (listener) => opened.onDisconnect.addListener(listener),
+  };
+}
+
+const NOTICE_ID = "ontheclock-espn-notice";
+const NOTICE_CSS =
+  "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: #161b22; color: #e6edf3; border: 1px solid #2a323d; font: 13px/1.4 system-ui, sans-serif; display: block;";
+
+/** A small notice for a problem before the panel exists (no league, no server). */
+function showNotice(text: string | null): void {
+  let host = document.getElementById(NOTICE_ID);
+  if (text === null) {
+    host?.remove();
+    return;
+  }
+  if (host === null) {
+    host = document.createElement("div");
+    host.id = NOTICE_ID;
+    host.style.cssText = NOTICE_CSS;
+    document.documentElement.append(host);
+  }
+  host.textContent = `OnTheClock: ${text}`;
+}
+
+if (window.top === window) {
+  const timers = {
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+  const capture: EspnCapture = new EspnCapture({
+    window,
+    fetch: (url, init) => fetch(url, init),
+    connect: () => port(ESPN_PORT_NAME),
+    ...timers,
+    onChange: () => {
+      const problem = capture.problem;
+      showNotice(capture.feedId === null && problem !== null ? problem.detail : null);
+      if (problem !== null) console.warn(`OnTheClock: ${problem.detail}`);
+    },
+  });
+  if (capture.room !== null) {
+    capture.begin();
+    new Overlay({
+      document,
+      href: () => location.href,
+      connect: () => port(PORT_NAME),
+      storage: chrome.storage.sync,
+      setInterval: (callback, ms) => setInterval(callback, ms),
+      clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+      ...timers,
+      draftId: () => capture.feedId,
+      defaultSlot: () => capture.slot,
+    }).start();
+  }
+}

@@ -39,6 +39,12 @@ export interface OverlayDeps {
   readonly clearInterval: (handle: unknown) => void;
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: unknown) => void;
+  /** The draft to show, where the address alone doesn't say (ESPN: the feed the
+   * extension started). Without it, the Sleeper draft in the page's address. */
+  readonly draftId?: () => string | null;
+  /** The person's team when nothing is remembered for the draft (ESPN: the team in
+   * the draft room's address). */
+  readonly defaultSlot?: (draftId: string) => number | null;
 }
 
 export const HOST_ID = "ontheclock-overlay";
@@ -99,7 +105,8 @@ export class Overlay {
 
   sync(): void {
     if (this.dead) return;
-    const draftId = draftIdFromUrl(this.deps.href());
+    const draftId =
+      this.deps.draftId !== undefined ? this.deps.draftId() : draftIdFromUrl(this.deps.href());
     if (draftId === this.draftId) {
       // Some pages rebuild their <body>; put the panel back if it was dropped.
       if (this.host !== null && !this.host.isConnected)
@@ -114,14 +121,15 @@ export class Overlay {
     this.draftId = draftId;
     this.generation += 1;
     const generation = this.generation;
-    let slot: number | null = null;
+    let slot: number | null;
     let collapsed = false;
     try {
       const memory = await loadPanelMemory(this.deps.storage);
-      slot = memory.slots[draftId] ?? null;
+      slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
     } catch {
       // Nothing remembered: the person is asked for their team again.
+      slot = this.deps.defaultSlot?.(draftId) ?? null;
     }
     if (this.dead || this.generation !== generation) return;
     this.slot = slot;

@@ -57,7 +57,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ontheclock.domain.models import DraftContext
+from ontheclock.domain.enums import Platform
+from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import (
@@ -211,7 +212,23 @@ class ModelStore:
             runs=self.runs,
             max_rounds=max_rounds,
             team_range=team_range,
+            player_id_of=player_id_for(context.platform),
         )
+
+
+def _sleeper_id(player: PlayerRef) -> str:
+    """The Sleeper id an ESPN pick was matched to (``sleeper:<id>``); an ESPN key
+    (no match) is returned whole, which no ADP table holds, so the player counts as
+    someone the models don't know."""
+    return player.player_key.removeprefix("sleeper:")
+
+
+def player_id_for(platform: Platform) -> Callable[[PlayerRef], str]:
+    """How a pick's player is found in the ADP tables, which are Sleeper's: by the
+    Sleeper id itself, or by the Sleeper id an ESPN player was matched to."""
+    if platform is Platform.SLEEPER:
+        return lambda player: player.platform_id
+    return _sleeper_id
 
 
 def _seed(draft_id: str, manager_id: str, version: int) -> int:

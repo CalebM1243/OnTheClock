@@ -72,7 +72,17 @@ describe("channelUrl", () => {
     );
   });
 
+  it("routes an ESPN feed to its own channel", () => {
+    const feed = `espn-${"ab12".repeat(8)}`;
+    expect(channelUrl("https://example.test/", feed)).toBe(
+      `wss://example.test/api/v1/espn/feeds/${feed}/channel`,
+    );
+  });
+
   it.each([
+    ["http://x", "espn-123"],
+    ["http://x", `espn-${"AB12".repeat(8)}`],
+    ["http://x", `espn-${"ab12".repeat(8)}/../x`],
     ["http://x", "abc"],
     ["http://x", "1/../2"],
     ["http://x", ""],

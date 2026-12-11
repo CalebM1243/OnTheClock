@@ -11,16 +11,18 @@ from fastapi import FastAPI
 
 from ontheclock import __version__
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, channel, sleeper, web
-from ontheclock.api.channel import ChannelLimits, channels_for
-from ontheclock.api.security import ClientRateLimit, DraftAllowance, Gate
+from ontheclock.api import admin, channel, espn, sleeper, web
+from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
+from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
@@ -177,13 +179,31 @@ def create_app(
                 drafts=app.state.draft_allowance,
             )
             app.state.live_channels = channels
+            # ESPN drafts: fed by the extension in the draft room, so they cost no
+            # platform calls; only matching their players reads Sleeper (once a day).
+            espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
+                settings,
+                client,
+                predictions,
+                advice,
+                gate=app.state.gate,
+                drafts=app.state.draft_allowance,
+            )
+            app.state.espn_feeds = espn_feeds
+            app.state.espn_hub = espn_hub
+            app.state.espn_channels = espn_channels
+            app.state.sleeper_players = sleeper_players
             try:
                 yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
+                await espn_channels.close()
                 await advice.close()
                 await predictions.close()
+                espn_feeds.close()
+                await espn_hub.close()
+                await sleeper_players.close()
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
@@ -218,6 +238,8 @@ def create_app(
     web.add_security_headers(app, hsts=production)
     app.include_router(sleeper.router)
     app.include_router(channel.router)
+    app.include_router(espn.router)
+    app.include_router(espn.channel_router)
     if settings.admin_token is not None:
         app.include_router(admin.router)
     if settings.dashboard_dir is not None:
@@ -229,6 +251,59 @@ def create_app(
         return {"status": "ok", "version": __version__, "environment": settings.environment}
 
     return app
+
+
+def espn_parts(
+    settings: Settings,
+    client: SleeperClient,
+    predictions: PredictionService,
+    advice: AdviceService,
+    *,
+    gate: Gate,
+    drafts: DraftAllowance,
+) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
+    """The ESPN side of the server: the feeds the extension writes to, one hub
+    following them (one session per feed, like Sleeper's per draft), the live channel
+    on that hub, and Sleeper's player list for matching ESPN players. The same keys
+    (``gate``) and the same per-account allowance of live drafts (``drafts``) as
+    Sleeper's: an ESPN feed is one of the account's drafts."""
+    limits = FeedLimits(
+        max_feeds=settings.espn_max_feeds,
+        per_client=settings.espn_feeds_per_client,
+        give_up_seconds=settings.espn_give_up_seconds,
+    )
+
+    def given_back(feed: EspnFeed) -> None:
+        # A feed that ended (replaced by a reload, timed out, finished) stops counting
+        # as one of its account's drafts, unless a channel of that account holds it.
+        if isinstance(feed.owner, Caller):
+            drafts.forget(feed.owner, feed.feed_id)
+
+    feeds = EspnFeeds(limits, on_end=given_back)
+    hub = DraftHub(
+        feeds.source_for,
+        SessionLimits(
+            # A replaced or ended feed's session takes a moment to notice; the feeds
+            # themselves are capped by the registry.
+            max_sessions=2 * settings.espn_max_feeds,
+            idle_seconds=max(settings.live_idle_seconds, limits.quiet_seconds * 2),
+            ready_timeout_seconds=settings.live_ready_timeout_seconds,
+        ),
+    )
+    channels = channels_for(
+        hub,
+        predictions,
+        gate,
+        ChannelLimits(
+            max_connections=settings.channel_connections,
+            per_client=settings.channel_connections_per_client,
+            per_account=settings.channel_connections_per_account,
+        ),
+        advice=advice,
+        drafts=drafts,
+    )
+    players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
+    return feeds, hub, channels, players
 
 
 app = create_app()

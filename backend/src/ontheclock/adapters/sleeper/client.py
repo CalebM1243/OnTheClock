@@ -49,6 +49,8 @@ DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
 DEFAULT_PROJECTIONS_URL = "https://api.sleeper.com"
 """Where Sleeper's own apps read projections. Not part of the published API."""
 MAX_PROJECTION_BYTES = 20_000_000
+MAX_PLAYERS_BYTES = 30_000_000
+"""Sleeper's player list is about 5 MB (December 2026)."""
 """The payload is about 3 MB. Much more than that is not it."""
 _SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -248,6 +250,11 @@ class SleeperClient:
             max_bytes=MAX_PROJECTION_BYTES,
             off_loop=True,
         )
+
+    async def get_raw_players(self) -> Any:
+        """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
+        about 5 MB. Sleeper asks that it be read at most once a day."""
+        return await self._get_json("/players/nfl", max_bytes=MAX_PLAYERS_BYTES, off_loop=True)
 
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""

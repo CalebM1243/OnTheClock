@@ -1,0 +1,501 @@
+"""A live ESPN draft, fed by the browser extension.
+
+ESPN publishes no picks until a draft is over, and the server can't open the draft
+room's socket itself (ESPN allows one connection per team, and the user's login stays
+in their browser). So the server does not poll anything for ESPN: the extension in the
+user's draft room forwards the room's lines, and :class:`EspnDraftSource` turns them
+into the same domain events the Sleeper adapter produces. To everything downstream
+(the hub, the engine, predictions, advice, the live channel) an ESPN draft is just
+another :class:`~ontheclock.adapters.base.DraftSource`.
+
+A followed ESPN draft is a **feed**. The extension starts one with the league's
+settings (read from ESPN with the user's login, in their browser) and gets two
+secrets back: the feed id, which anyone with an API token may use to watch the board,
+and a write key, which only the extension holds and which every batch of lines must
+carry. A feed id can't be guessed, so nobody can watch or write to a draft whose id
+they were not given; a write key keeps a viewer from writing.
+
+Nothing waits or grows without an end:
+
+* a batch is at most ``max_lines`` lines, each at most :data:`~.frames.MAX_LINE_CHARS`;
+  decoding an ``INIT`` is bounded work, and only one is read per batch;
+* a feed may send about two batches a second (``batches_per_second``, ``batch_burst``);
+* a feed nobody follows is ended by the registry on the same time limits;
+* the extension says something at least every 30 seconds (an empty batch is a
+  heartbeat). After ``quiet_seconds`` without one the board is marked stale
+  (``SourceDegraded``); after ``give_up_seconds`` the feed ends with an error and the
+  hub drops it;
+* a feed ends when the board is full, and after ``max_watch_seconds`` in any case;
+* the registry holds at most ``max_feeds`` feeds, ``per_client`` per client, and
+  forgets a feed once its draft session is over.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import secrets
+import time
+from collections import Counter
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+    WatchTimeoutError,
+)
+from ontheclock.adapters.espn.board import PickTracker
+from ontheclock.adapters.espn.frames import FORWARDED, MAX_LINE_CHARS, SECRET, parse_line
+from ontheclock.adapters.espn.mapping import build_context, keeper_picks
+from ontheclock.adapters.espn.players import (
+    PlayerResolver,
+    SleeperIndex,
+    catalog_from,
+)
+from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
+from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.events import (
+    ContextLoaded,
+    DraftEvent,
+    SourceDegraded,
+    SourceRecovered,
+)
+from ontheclock.domain.models import DraftContext, DraftPick
+
+log = logging.getLogger(__name__)
+
+FEED_ID_PREFIX = "espn-"
+FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
+MAX_QUEUED_EVENTS = 20_000
+"""Far more than one draft makes (every pick twice over). A source whose consumer stopped
+reading can't make the server hold more."""
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class FeedLimits:
+    max_lines: int = 500
+    """Lines in one batch."""
+    quiet_seconds: float = 90.0
+    """Without a batch for this long, the board is marked stale."""
+    give_up_seconds: float = 1800.0
+    """Without a batch for this long, the feed ends (the draft tab was closed)."""
+    max_watch_seconds: float = 12 * 3600.0
+    max_feeds: int = 200
+    per_client: int = 4
+    """Feeds one client may have open at once (one draft tab or two, and a restart)."""
+    inits_per_batch: int = 1
+    """``INIT`` lines read per batch (a room sends one when it joins); the rest are
+    refused. Decoding one is bounded but not free (tens of milliseconds at worst)."""
+    batches_per_second: float = 2.0
+    """Batches a feed may send per second, on average. A room sends a few lines a
+    second; the extension's backlog of up to 20,000 lines is 40 batches."""
+    batch_burst: int = 20
+    """Batches a feed may send at once before ``batches_per_second`` applies."""
+
+    def __post_init__(self) -> None:
+        for name in ("quiet_seconds", "give_up_seconds", "max_watch_seconds"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be > 0")
+        if self.quiet_seconds >= self.give_up_seconds:
+            raise ValueError("quiet_seconds must be shorter than give_up_seconds")
+        if self.batches_per_second <= 0:
+            raise ValueError("batches_per_second must be > 0")
+        for name in ("max_lines", "max_feeds", "per_client", "inits_per_batch", "batch_burst"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be >= 1")
+
+
+@dataclass(frozen=True, slots=True)
+class PushResult:
+    lines: int
+    picks: int
+    """Picks on the board after the batch."""
+    missing: tuple[int, ...]
+    complete: bool
+
+
+class EspnDraftSource:
+    """One ESPN draft as a :class:`DraftSource`, fed by :meth:`push`."""
+
+    def __init__(
+        self,
+        context: DraftContext,
+        players: PlayerResolver,
+        *,
+        keepers: Sequence[tuple[int, int, int]] = (),
+        limits: FeedLimits | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+        now: Callable[[], datetime] = _utcnow,
+    ) -> None:
+        self.limits = limits or FeedLimits()
+        self.tracker = PickTracker(context, players)
+        self._keepers = list(keepers)
+        self._monotonic = monotonic
+        self._now = now
+        self._queue: asyncio.Queue[DraftEvent] = asyncio.Queue()
+        self._wake = asyncio.Event()
+        self._synced = asyncio.Event()
+        self._closed = False
+        self._streaming = False
+        self._overflowed = False
+        self.started_at = self.last_push = monotonic()
+        self._quiet_reported = False
+        self.lines_read = 0
+        self.lines_refused = 0
+        self._league_id = _int_or_none(context.league_id)
+        if context.status is DraftStatus.PRE_DRAFT:
+            # Nothing to catch up on: the board is right as it is. A draft already
+            # running is synced by the extension's first batch (its backlog).
+            self._synced.set()
+
+    # ---------------------------------------------------------------- protocol
+
+    @property
+    def context(self) -> DraftContext:
+        return self.tracker.context
+
+    @property
+    def synced(self) -> bool:
+        return self._synced.is_set()
+
+    async def wait_synced(self) -> None:
+        await self._synced.wait()
+
+    @property
+    def closed(self) -> bool:
+        """True once :meth:`events` has ended (or been started and abandoned): the
+        source can't be followed again."""
+        return self._closed
+
+    async def load_context(self) -> DraftContext:
+        return self.context
+
+    async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
+        return [self.tracker.picks[n] for n in sorted(self.tracker.picks)]
+
+    async def events(self) -> AsyncIterator[DraftEvent]:
+        if self._streaming or self._closed:
+            raise RuntimeError("an ESPN feed's events can be read once")
+        self._streaming = True
+        try:
+            yield ContextLoaded(context=self.context)
+            for event in self.tracker.keepers(self._keepers, self._now()):
+                yield event
+            while True:
+                while not self._queue.empty():
+                    event = self._queue.get_nowait()
+                    yield event
+                if self._overflowed:
+                    raise PlatformUnavailableError("the ESPN feed fell behind")
+                if self.tracker.status is DraftStatus.COMPLETE:
+                    return
+                if self._monotonic() - self.started_at >= self.limits.max_watch_seconds:
+                    raise WatchTimeoutError("followed this ESPN draft for as long as allowed")
+                quiet = self._monotonic() - self.last_push
+                if quiet >= self.limits.give_up_seconds:
+                    raise PlatformUnavailableError(
+                        "the draft room stopped sending updates (was its tab closed?)"
+                    )
+                if quiet >= self.limits.quiet_seconds and not self._quiet_reported:
+                    self._quiet_reported = True
+                    yield SourceDegraded(
+                        consecutive_failures=1,
+                        message="no word from the draft room's tab for a while; "
+                        "the board may be behind",
+                    )
+                wait = (
+                    self.limits.give_up_seconds - quiet
+                    if self._quiet_reported
+                    else self.limits.quiet_seconds - quiet
+                )
+                self._wake.clear()
+                if self._queue.empty():
+                    try:
+                        async with asyncio.timeout(max(0.05, min(wait, 60.0))):
+                            await self._wake.wait()
+                    except TimeoutError:
+                        pass
+        finally:
+            self._closed = True
+
+    # ------------------------------------------------------------------- input
+
+    def push(self, lines: Iterable[str]) -> PushResult:
+        """Apply one batch of draft-room lines from the extension. An empty batch is a
+        heartbeat. Lines that carry account data are refused and counted, never read.
+        Raises :class:`ValueError` for a batch that is too long."""
+        if self._closed:
+            raise NotFoundError("this ESPN feed has ended")
+        batch = list(lines)
+        if len(batch) > self.limits.max_lines:
+            raise ValueError(f"at most {self.limits.max_lines} lines per batch")
+        observed_at = self._now()
+        events: list[DraftEvent] = []
+        read = 0
+        inits = 0
+        for line in batch:
+            if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
+                self.lines_refused += 1
+                continue
+            command = line.lstrip()[:16].split(" ", 1)[0].upper()
+            if command in SECRET or command not in FORWARDED:
+                # The extension forwards only FORWARDED commands; anything else is
+                # dropped here too, unread.
+                self.lines_refused += 1
+                continue
+            if command == "INIT":
+                inits += 1
+                if inits > self.limits.inits_per_batch:
+                    self.lines_refused += 1
+                    continue
+            read += 1
+            frame = parse_line(line, league_id=self._league_id)
+            events.extend(self.tracker.apply(frame, observed_at))
+        self.lines_read += read
+        self.last_push = self._monotonic()
+        if self._quiet_reported:
+            self._quiet_reported = False
+            if not self.tracker.missing():
+                events.append(SourceRecovered())
+        for event in events:
+            if self._queue.qsize() >= MAX_QUEUED_EVENTS:
+                self._overflowed = True
+                break
+            self._queue.put_nowait(event)
+        self._synced.set()
+        self._wake.set()
+        return PushResult(
+            lines=read,
+            picks=len(self.tracker.picks),
+            missing=self.tracker.missing(),
+            complete=self.tracker.complete,
+        )
+
+    def expired(self) -> bool:
+        """Past the feed's time limits, whether or not anyone follows it: silent for
+        ``give_up_seconds``, or older than ``max_watch_seconds``. (A followed feed ends
+        by these in :meth:`events`; this ends one nobody follows.)"""
+        now = self._monotonic()
+        return (
+            now - self.last_push >= self.limits.give_up_seconds
+            or now - self.started_at >= self.limits.max_watch_seconds
+        )
+
+    def wake(self) -> None:
+        """Make :meth:`events` look at the time now rather than at its next timer (for
+        a clock that is not the real one)."""
+        self._wake.set()
+
+    def close(self) -> None:
+        """Stop: :meth:`events` ends at its next look."""
+        if not self._streaming:
+            self._closed = True
+        self.tracker.status = DraftStatus.COMPLETE if self.tracker.complete else self.tracker.status
+        self.last_push = -float("inf")
+        self._wake.set()
+
+
+def _int_or_none(text: str | None) -> int | None:
+    if text is None or not text.isdigit() or len(text) > 12:
+        return None
+    return int(text)
+
+
+# ------------------------------------------------------------------------ registry
+
+
+@dataclass
+class EspnFeed:
+    feed_id: str
+    write_key: str
+    client: str
+    source: EspnDraftSource
+    players: PlayerResolver
+    unmapped_scoring: tuple[int, ...] = ()
+    created_at: float = field(default=0.0)
+    league_key: tuple[str, str] = ("", "")
+    """(league id, season): a client's new feed for the same league replaces its old
+    one (a reload of the draft room)."""
+    owner: object | None = field(default=None, repr=False, compare=False)
+    """Whoever started it, for ``on_end`` (the API keeps its caller here)."""
+    _tokens: float = field(default=-1.0, repr=False)
+    _tokens_at: float = field(default=0.0, repr=False)
+
+    def take_batch(self, now: float) -> float | None:
+        """Count one batch against the feed's rate (a token bucket). None when it may
+        go ahead, else the seconds to wait."""
+        limits = self.source.limits
+        if self._tokens < 0:
+            self._tokens, self._tokens_at = float(limits.batch_burst), now
+        elapsed = max(0.0, now - self._tokens_at)
+        self._tokens = min(
+            float(limits.batch_burst), self._tokens + elapsed * limits.batches_per_second
+        )
+        self._tokens_at = now
+        if self._tokens >= 1.0:
+            self._tokens -= 1.0
+            return None
+        return (1.0 - self._tokens) / limits.batches_per_second
+
+    def allows(self, write_key: str | None) -> bool:
+        if not write_key:
+            return False
+        return hmac.compare_digest(write_key.encode(), self.write_key.encode())
+
+
+class TooManyFeedsError(PlatformUnavailableError):
+    """The server, or this client, is following as many ESPN drafts as allowed."""
+
+
+class EspnFeeds:
+    """Every ESPN feed of this process."""
+
+    def __init__(
+        self,
+        limits: FeedLimits | None = None,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        now: Callable[[], datetime] = _utcnow,
+        token: Callable[[int], str] = secrets.token_hex,
+        on_end: Callable[[EspnFeed], None] | None = None,
+    ) -> None:
+        """``on_end``: told of every feed that ends, however it ends (finished, timed
+        out, replaced), so what was counted for it can be given back."""
+        self.limits = limits or FeedLimits()
+        self._on_end = on_end
+        self._monotonic = monotonic
+        self._now = now
+        self._token = token
+        self._feeds: dict[str, EspnFeed] = {}
+
+    def __len__(self) -> int:
+        self._prune()
+        return len(self._feeds)
+
+    def _prune(self) -> None:
+        for feed_id in [f for f, feed in self._feeds.items() if self._over(feed)]:
+            self.end(feed_id)
+
+    @staticmethod
+    def _over(feed: EspnFeed) -> bool:
+        # Ended, or past its time limits: a feed nobody follows has no stream to end
+        # it, so the registry does.
+        return feed.source.closed or feed.source.expired()
+
+    def get(self, feed_id: str) -> EspnFeed | None:
+        feed = self._feeds.get(feed_id)
+        if feed is not None and self._over(feed):
+            self.end(feed_id)
+            return None
+        return feed
+
+    def source_for(self, feed_id: str) -> EspnDraftSource:
+        """The hub's source factory: only for a feed that exists and has not ended."""
+        feed = self.get(feed_id)
+        if feed is None:
+            raise NotFoundError("no such ESPN draft feed (it may have ended)")
+        return feed.source
+
+    def create(
+        self,
+        league: EspnLeague,
+        *,
+        league_id: str,
+        season: str,
+        players: Sequence[EspnPlayer],
+        index: SleeperIndex | None,
+        client: str,
+    ) -> EspnFeed:
+        """A new feed for this league. Raises :class:`UnexpectedPayloadError` for a
+        league that can't be followed and :class:`TooManyFeedsError` past the limits."""
+        self._prune()
+        # A reload of the draft room starts a new feed for the same league: it
+        # replaces the client's old one rather than adding to its count.
+        for old in [
+            f.feed_id
+            for f in self._feeds.values()
+            if f.client == client and f.league_key == (league_id, season)
+        ]:
+            self.end(old)
+        mine = Counter(feed.client for feed in self._feeds.values())
+        if mine[client] >= self.limits.per_client:
+            # The client's oldest feed is replaced: a restarted extension makes a new
+            # one, and its old one would otherwise hold the place until it times out.
+            oldest = min(
+                (feed for feed in self._feeds.values() if feed.client == client),
+                key=lambda feed: feed.created_at,
+            )
+            self.end(oldest.feed_id)
+        if len(self._feeds) >= self.limits.max_feeds:
+            raise TooManyFeedsError(
+                f"already following {len(self._feeds)} ESPN drafts, which is this "
+                "server's limit; try again in a few minutes"
+            )
+        feed_id = FEED_ID_PREFIX + self._token(16)
+        context, unmapped = build_context(
+            league, draft_id=feed_id, league_id=league_id, season=season
+        )
+        resolver = PlayerResolver(index, catalog_from(players))
+        source = EspnDraftSource(
+            context,
+            resolver,
+            keepers=keeper_picks(league),
+            limits=self.limits,
+            monotonic=self._monotonic,
+            now=self._now,
+        )
+        feed = EspnFeed(
+            feed_id=feed_id,
+            write_key=self._token(32),
+            client=client,
+            source=source,
+            players=resolver,
+            unmapped_scoring=unmapped,
+            created_at=self._monotonic(),
+            league_key=(league_id, season),
+        )
+        self._feeds[feed_id] = feed
+        log.info(
+            "ESPN feed %s started: %d teams, %s, %d rounds",
+            feed_id, context.settings.teams, context.settings.draft_type.value,
+            context.settings.rounds,
+        )  # fmt: skip
+        return feed
+
+    def take_batch(self, feed: EspnFeed) -> float | None:
+        """Count a batch against the feed's rate: None to go ahead, else seconds to wait."""
+        return feed.take_batch(self._monotonic())
+
+    def end(self, feed_id: str) -> None:
+        feed = self._feeds.pop(feed_id, None)
+        if feed is not None:
+            feed.source.close()
+            if self._on_end is not None:
+                try:
+                    self._on_end(feed)
+                except Exception:
+                    log.exception("ESPN feed %s: on_end failed", feed_id)
+
+    def close(self) -> None:
+        for feed_id in list(self._feeds):
+            self.end(feed_id)
+
+
+__all__ = [
+    "FEED_ID_PATTERN",
+    "EspnDraftSource",
+    "EspnFeed",
+    "EspnFeeds",
+    "FeedLimits",
+    "PushResult",
+    "TooManyFeedsError",
+    "UnexpectedPayloadError",
+]

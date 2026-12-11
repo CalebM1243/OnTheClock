@@ -57,7 +57,7 @@ export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory
   if (typeof raw.slots === "object" && raw.slots !== null) {
     for (const [draftId, slot] of Object.entries(raw.slots as Record<string, unknown>)) {
       if (
-        /^\d{1,25}$/.test(draftId) &&
+        (/^\d{1,25}$/.test(draftId) || /^espn-[0-9a-f]{32}$/.test(draftId)) &&
         Number.isInteger(slot) &&
         (slot as number) >= 1 &&
         (slot as number) <= 64

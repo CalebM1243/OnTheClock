@@ -77,10 +77,22 @@ describe("what is remembered", () => {
     expect(memory.slots["1001"]).toBeUndefined();
     expect(memory.collapsed).toBe(true);
     storage.data = {
-      slots: { "12": 3, abc: 2, "13": 0, "14": "7", "15": 65, "16": 1.5 },
+      slots: {
+        "12": 3,
+        abc: 2,
+        "13": 0,
+        "14": "7",
+        "15": 65,
+        "16": 1.5,
+        [`espn-${"0a".repeat(16)}`]: 4,
+        "espn-123": 4,
+      },
       collapsed: "yes",
     };
-    expect(await loadPanelMemory(storage)).toEqual({ slots: { "12": 3 }, collapsed: false });
+    expect(await loadPanelMemory(storage)).toEqual({
+      slots: { "12": 3, [`espn-${"0a".repeat(16)}`]: 4 },
+      collapsed: false,
+    });
     storage.data = { slots: "nope" };
     expect((await loadPanelMemory(storage)).slots).toEqual({});
   });

@@ -1,0 +1,468 @@
+/**
+ * The background worker's half of ESPN capture, without `chrome`: for each ESPN draft
+ * page, start a feed on the server with the league the page read, then pass the draft
+ * room's lines on to it, in order, one request at a time.
+ *
+ * The worker holds the token and each feed's write key; the page never sees either.
+ * Nothing here waits without an end or retries without a limit:
+ *
+ * - every request is given up after `requestSeconds`;
+ * - a failed request is tried again after 1, 2, 4 ... up to 60 seconds (or what the
+ *   server's `Retry-After` says, within that), and after `maxFailures` failures in a
+ *   row the page is told the server can't be reached;
+ * - a feed the server has ended (404) is started again, with every line so far, at
+ *   most `maxRestarts` times;
+ * - the lines kept per page are capped at `MAX_LINES`.
+ */
+import { MAX_LINE_CHARS } from "../core/espn";
+import type { Timers } from "../core/channel";
+import { checkServerUrl, type ServerSettings } from "./settings";
+
+export const ESPN_PORT_NAME = "ontheclock-espn-capture";
+export const FEED_ID = /^espn-[0-9a-f]{32}$/;
+export const MAX_LINES = 20_000;
+export const BATCH = 500;
+export const HEARTBEAT_MS = 30_000;
+export const FLUSH_DELAY_MS = 400;
+const MAX_START_CHARS = 2_000_000;
+
+export interface Room {
+  readonly leagueId: string;
+  readonly season: string;
+  readonly teamId: number | null;
+}
+
+export type CaptureToWorker =
+  | {
+      readonly kind: "espnStart";
+      readonly room: Room;
+      readonly league: Record<string, unknown>;
+      readonly players: readonly Record<string, unknown>[];
+    }
+  | { readonly kind: "espnLines"; readonly lines: readonly string[] }
+  | { readonly kind: "ping" };
+
+export type WorkerToCapture =
+  | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
+  | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
+
+/** Check a message from an ESPN page before acting on it. */
+export function readCaptureMessage(value: unknown): CaptureToWorker | null {
+  if (typeof value !== "object" || value === null) return null;
+  const message = value as Record<string, unknown>;
+  switch (message.kind) {
+    case "ping":
+      return { kind: "ping" };
+    case "espnLines": {
+      const { lines } = message;
+      if (!Array.isArray(lines) || lines.length > BATCH) return null;
+      if (!lines.every((l) => typeof l === "string" && l.length <= MAX_LINE_CHARS)) return null;
+      return { kind: "espnLines", lines: lines as string[] };
+    }
+    case "espnStart": {
+      const { room, league, players } = message;
+      if (typeof room !== "object" || room === null) return null;
+      const { leagueId, season, teamId } = room as Record<string, unknown>;
+      if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
+      if (typeof season !== "string" || !/^\d{4}$/.test(season)) return null;
+      if (teamId !== null && !(Number.isInteger(teamId) && (teamId as number) >= 1)) return null;
+      if (typeof league !== "object" || league === null || Array.isArray(league)) return null;
+      if (!Array.isArray(players) || players.length > 6000) return null;
+      return {
+        kind: "espnStart",
+        room: { leagueId, season, teamId: teamId as number | null },
+        league: league as Record<string, unknown>,
+        players: players as Record<string, unknown>[],
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export interface CapturePort {
+  postMessage(message: WorkerToCapture): void;
+  disconnect(): void;
+}
+
+export interface Reply {
+  readonly status: number;
+  readonly headers: { get(name: string): string | null };
+  json(): Promise<unknown>;
+}
+
+export interface EspnRelayDeps {
+  readonly loadSettings: () => Promise<ServerSettings>;
+  readonly fetch: (
+    url: string,
+    init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
+  ) => Promise<Reply>;
+  readonly timers: Timers;
+  readonly log?: (text: string) => void;
+  readonly requestSeconds?: number;
+  readonly maxFailures?: number;
+  readonly maxRestarts?: number;
+}
+
+interface Capture {
+  start: Extract<CaptureToWorker, { kind: "espnStart" }> | null;
+  feed: { feedId: string; writeKey: string } | null;
+  /** Every line so far (the oldest dropped past `MAX_LINES`). */
+  lines: string[];
+  /** Lines of `lines` the current feed has been sent. */
+  sent: number;
+  busy: boolean;
+  failures: number;
+  restarts: number;
+  timer: unknown;
+  /** Counts starts, so an answer for an older start is dropped. */
+  generation: number;
+  stopped: boolean;
+}
+
+/** What a server's answer carries that we use, checked. */
+function readStarted(
+  body: unknown,
+  teamId: number | null,
+): { feedId: string; writeKey: string; slot: number | null } | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { feedId, writeKey, context } = body as Record<string, unknown>;
+  if (typeof feedId !== "string" || !FEED_ID.test(feedId)) return null;
+  if (typeof writeKey !== "string" || writeKey.length < 16 || writeKey.length > 128) return null;
+  let slot: number | null = null;
+  if (teamId !== null && typeof context === "object" && context !== null) {
+    const managers = (context as { managers?: unknown }).managers;
+    if (Array.isArray(managers)) {
+      for (const manager of managers) {
+        const m = manager as { platformId?: unknown; draftSlot?: unknown };
+        if (m.platformId === String(teamId) && Number.isInteger(m.draftSlot)) {
+          slot = m.draftSlot as number;
+        }
+      }
+    }
+  }
+  return { feedId, writeKey, slot };
+}
+
+async function detailOf(reply: Reply): Promise<string> {
+  try {
+    const body = (await reply.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail.slice(0, 200);
+  } catch {
+    // No body we can read.
+  }
+  return `the server answered ${reply.status}`;
+}
+
+export class EspnRelay {
+  private readonly pages = new Map<CapturePort, Capture>();
+  private readonly requestMs: number;
+  private readonly maxFailures: number;
+  private readonly maxRestarts: number;
+
+  constructor(private readonly deps: EspnRelayDeps) {
+    this.requestMs = (deps.requestSeconds ?? 15) * 1000;
+    this.maxFailures = deps.maxFailures ?? 30;
+    this.maxRestarts = deps.maxRestarts ?? 5;
+  }
+
+  get size(): number {
+    return this.pages.size;
+  }
+
+  connected(port: CapturePort): void {
+    if (this.pages.size >= 8) {
+      port.disconnect();
+      return;
+    }
+    this.pages.set(port, {
+      start: null,
+      feed: null,
+      lines: [],
+      sent: 0,
+      busy: false,
+      failures: 0,
+      restarts: 0,
+      timer: null,
+      generation: 0,
+      stopped: false,
+    });
+  }
+
+  disconnected(port: CapturePort): void {
+    const capture = this.pages.get(port);
+    this.pages.delete(port);
+    if (capture === undefined) return;
+    capture.stopped = true;
+    this.clearTimer(capture);
+  }
+
+  /** The server settings changed: every page starts its feed again on them. */
+  settingsChanged(): void {
+    for (const [port, capture] of this.pages) {
+      if (capture.start === null) continue;
+      capture.feed = null;
+      capture.failures = 0;
+      capture.restarts = 0;
+      void this.begin(port, capture);
+    }
+  }
+
+  received(port: CapturePort, raw: unknown): void {
+    const capture = this.pages.get(port);
+    if (capture === undefined) return;
+    const message = readCaptureMessage(raw);
+    if (message === null) return;
+    switch (message.kind) {
+      case "ping":
+        return;
+      case "espnStart":
+        if (JSON.stringify(message).length > MAX_START_CHARS) {
+          this.tell(port, {
+            kind: "espnProblem",
+            detail: "The league is too large to send.",
+            fatal: true,
+          });
+          return;
+        }
+        capture.start = message;
+        capture.feed = null;
+        capture.failures = 0;
+        capture.restarts = 0;
+        void this.begin(port, capture);
+        return;
+      case "espnLines":
+        for (const line of message.lines) capture.lines.push(line);
+        if (capture.lines.length > MAX_LINES) {
+          const drop = capture.lines.length - MAX_LINES;
+          capture.lines.splice(0, drop);
+          capture.sent = Math.max(0, capture.sent - drop);
+        }
+        this.schedule(port, capture, FLUSH_DELAY_MS);
+        return;
+    }
+  }
+
+  // ------------------------------------------------------------------ requests
+
+  private async post(
+    settings: { url: string; token: string },
+    path: string,
+    body: unknown,
+  ): Promise<Reply | null> {
+    const controller = new AbortController();
+    const timer = this.deps.timers.set(() => controller.abort(), this.requestMs);
+    try {
+      return await this.deps.fetch(`${settings.url}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(settings.token === "" ? {} : { Authorization: `Bearer ${settings.token}` }),
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch {
+      return null; // network down, or given up on
+    } finally {
+      this.deps.timers.clear(timer);
+    }
+  }
+
+  private async server(port: CapturePort): Promise<{ url: string; token: string } | null> {
+    let settings: ServerSettings;
+    try {
+      settings = await this.deps.loadSettings();
+    } catch {
+      this.tell(port, {
+        kind: "espnProblem",
+        detail: "The saved settings could not be read.",
+        fatal: true,
+      });
+      return null;
+    }
+    const checked = checkServerUrl(settings.serverUrl);
+    if (!checked.ok) {
+      const why = settings.serverUrl === "" ? "No server has been set up yet." : checked.problem;
+      this.tell(port, { kind: "espnProblem", detail: why, fatal: true });
+      return null;
+    }
+    return { url: checked.url, token: settings.token };
+  }
+
+  private async begin(port: CapturePort, capture: Capture): Promise<void> {
+    const start = capture.start;
+    if (start === null || capture.stopped) return;
+    this.clearTimer(capture);
+    capture.generation += 1;
+    const generation = capture.generation;
+    capture.busy = true;
+    const server = await this.server(port);
+    if (this.gone(port, capture, generation)) return;
+    if (server === null) {
+      capture.busy = false;
+      return;
+    }
+    const reply = await this.post(server, "/api/v1/espn/feeds", {
+      leagueId: start.room.leagueId,
+      season: start.room.season,
+      league: start.league,
+      players: start.players,
+    });
+    if (this.gone(port, capture, generation)) return;
+    capture.busy = false;
+    if (reply !== null && reply.status === 201) {
+      let body: unknown;
+      try {
+        body = await reply.json();
+      } catch {
+        body = null;
+      }
+      if (this.gone(port, capture, generation)) return;
+      const started = readStarted(body, start.room.teamId);
+      if (started === null) {
+        this.tell(port, {
+          kind: "espnProblem",
+          detail: "The server's answer could not be read.",
+          fatal: true,
+        });
+        return;
+      }
+      capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
+      capture.sent = 0;
+      capture.failures = 0;
+      this.tell(port, { kind: "espnFeed", feedId: started.feedId, slot: started.slot });
+      this.schedule(port, capture, 0);
+      return;
+    }
+    if (reply !== null && [400, 401, 403, 413, 422].includes(reply.status)) {
+      const detail =
+        reply.status === 401 ? "The server refused the access token." : await detailOf(reply);
+      this.tell(port, { kind: "espnProblem", detail, fatal: true });
+      return;
+    }
+    this.failed(port, capture, reply, () => void this.begin(port, capture));
+  }
+
+  private async flush(port: CapturePort, capture: Capture): Promise<void> {
+    const feed = capture.feed;
+    if (feed === null || capture.busy || capture.stopped) return;
+    this.clearTimer(capture);
+    const generation = capture.generation;
+    capture.busy = true;
+    const server = await this.server(port);
+    if (this.gone(port, capture, generation)) return;
+    if (server === null) {
+      capture.busy = false;
+      return;
+    }
+    const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
+    const reply = await this.post(server, `/api/v1/espn/feeds/${feed.feedId}/frames`, {
+      writeKey: feed.writeKey,
+      lines: batch,
+    });
+    if (this.gone(port, capture, generation)) return;
+    capture.busy = false;
+    if (reply !== null && reply.status === 200) {
+      capture.sent = Math.min(capture.lines.length, capture.sent + batch.length);
+      capture.failures = 0;
+      capture.restarts = 0;
+      const more = capture.sent < capture.lines.length;
+      this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
+      return;
+    }
+    if (reply !== null && (reply.status === 404 || reply.status === 403)) {
+      // The feed was ended (the server restarted, or it was quiet too long): start
+      // a new one and send it everything again.
+      capture.restarts += 1;
+      capture.feed = null;
+      if (capture.restarts > this.maxRestarts) {
+        this.tell(port, {
+          kind: "espnProblem",
+          detail: "The server keeps ending this draft's feed; reload the page to try again.",
+          fatal: true,
+        });
+        return;
+      }
+      void this.begin(port, capture);
+      return;
+    }
+    if (reply !== null && (reply.status === 413 || reply.status === 422)) {
+      // A batch the server can't take would block every line after it.
+      this.deps.log?.(`ESPN lines refused (${reply.status}); skipped`);
+      capture.sent = Math.min(capture.lines.length, capture.sent + batch.length);
+      this.schedule(port, capture, 0);
+      return;
+    }
+    if (reply !== null && reply.status === 401) {
+      this.tell(port, {
+        kind: "espnProblem",
+        detail: "The server refused the access token.",
+        fatal: true,
+      });
+      return;
+    }
+    this.failed(port, capture, reply, () => void this.flush(port, capture));
+  }
+
+  private failed(
+    port: CapturePort,
+    capture: Capture,
+    reply: Reply | null,
+    again: () => void,
+  ): void {
+    capture.failures += 1;
+    if (capture.failures > this.maxFailures) {
+      this.tell(port, {
+        kind: "espnProblem",
+        detail: "The server can't be reached; reload the page to try again.",
+        fatal: true,
+      });
+      return;
+    }
+    let wait = Math.min(60_000, 1000 * 2 ** (capture.failures - 1));
+    const after = reply?.headers.get("Retry-After");
+    if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
+      wait = Math.min(60_000, Number(after) * 1000);
+    this.tell(port, {
+      kind: "espnProblem",
+      detail:
+        reply === null
+          ? "The server can't be reached; trying again."
+          : "The server is busy; trying again.",
+      fatal: false,
+    });
+    this.clearTimer(capture);
+    capture.timer = this.deps.timers.set(() => {
+      capture.timer = null;
+      again();
+    }, wait);
+  }
+
+  private schedule(port: CapturePort, capture: Capture, ms: number): void {
+    if (capture.feed === null || capture.busy || capture.stopped) return;
+    this.clearTimer(capture);
+    capture.timer = this.deps.timers.set(() => {
+      capture.timer = null;
+      void this.flush(port, capture);
+    }, ms);
+  }
+
+  private clearTimer(capture: Capture): void {
+    if (capture.timer !== null) this.deps.timers.clear(capture.timer);
+    capture.timer = null;
+  }
+
+  private gone(port: CapturePort, capture: Capture, generation: number): boolean {
+    return this.pages.get(port) !== capture || capture.generation !== generation || capture.stopped;
+  }
+
+  private tell(port: CapturePort, message: WorkerToCapture): void {
+    if (!this.pages.has(port)) return;
+    try {
+      port.postMessage(message);
+    } catch {
+      this.disconnected(port);
+    }
+  }
+}

@@ -90,11 +90,20 @@ export interface ChannelOptions {
 }
 
 export const DRAFT_ID = /^\d{1,25}$/;
+/** A followed ESPN draft on our server (the extension in the draft room started it). */
+export const ESPN_FEED_ID = /^espn-[0-9a-f]{32}$/;
+
+/** A Sleeper draft id or an ESPN feed id: what a channel can follow. */
+export function isFollowable(id: string): boolean {
+  return DRAFT_ID.test(id) || ESPN_FEED_ID.test(id);
+}
 
 /** The channel's address for a draft. Throws on anything that is not a server URL
  * and a numeric draft id, so nothing a page hands us can change where we connect. */
 export function channelUrl(baseUrl: string, draftId: string): string {
-  if (!DRAFT_ID.test(draftId)) throw new RangeError("a draft id is a number");
+  if (!isFollowable(draftId)) {
+    throw new RangeError("a draft id is a number (Sleeper) or an ESPN feed id");
+  }
   let url: URL;
   try {
     url = new URL(baseUrl);
@@ -109,7 +118,10 @@ export function channelUrl(baseUrl: string, draftId: string): string {
   }
   const scheme = url.protocol === "https:" ? "wss:" : "ws:";
   const path = url.pathname.replace(/\/+$/, "");
-  return `${scheme}//${url.host}${path}/api/v1/sleeper/drafts/${draftId}/channel`;
+  const route = ESPN_FEED_ID.test(draftId)
+    ? `api/v1/espn/feeds/${draftId}`
+    : `api/v1/sleeper/drafts/${draftId}`;
+  return `${scheme}//${url.host}${path}/${route}/channel`;
 }
 
 type Plan =

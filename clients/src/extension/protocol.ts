@@ -7,7 +7,7 @@
  * token.
  */
 import type { ChannelStatus } from "../core/channel";
-import { DRAFT_ID } from "../core/channel";
+import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 
 export const PORT_NAME = "ontheclock-draft";
@@ -33,7 +33,7 @@ export function readToWorker(value: unknown): ToWorker | null {
   switch (message.kind) {
     case "watch": {
       const { draftId, slot } = message;
-      if (typeof draftId !== "string" || !DRAFT_ID.test(draftId)) return null;
+      if (typeof draftId !== "string" || !isFollowable(draftId)) return null;
       if (
         slot !== null &&
         !(Number.isInteger(slot) && (slot as number) >= 1 && (slot as number) <= 64)

@@ -20,6 +20,8 @@ export default defineConfig({
         "src/core/api.gen.ts",
         "src/extension/background.ts",
         "src/extension/content.ts",
+        "src/extension/espn-content.ts",
+        "src/extension/espn-tap-main.ts",
         "src/extension/options.ts",
         "src/demo/main.tsx",
         "src/dashboard/main.tsx",

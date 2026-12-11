@@ -123,6 +123,20 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
 
+export interface FeedStarted {
+  readonly context: DraftContext;
+  readonly feedId: string;
+  readonly scoringNotRead: readonly number[];
+  readonly writeKey: string;
+}
+
+export interface FramesApplied {
+  readonly complete: boolean;
+  readonly lines: number;
+  readonly missing: readonly number[];
+  readonly picks: number;
+}
+
 /**
  * What history was found and used, so a wrong join is visible before the draft.
  */

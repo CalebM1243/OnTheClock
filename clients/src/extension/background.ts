@@ -1,4 +1,5 @@
 /** The background service worker: glue between `chrome` and `DraftRelay`. */
+import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings } from "./settings";
@@ -23,9 +24,39 @@ const relay = new DraftRelay({
   log: (text) => console.warn(`OnTheClock: ${text}`),
 });
 
+// ESPN draft rooms: the league and the room's lines go to the server from here, where
+// the token and each feed's write key stay.
+const espn = new EspnRelay({
+  loadSettings: () => loadServerSettings(chrome.storage.local),
+  fetch: (url, init): Promise<Reply> => fetch(url, init),
+  timers: {
+    set: (callback, ms) => setTimeout(callback, ms),
+    clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    now: () => performance.now(),
+  },
+  log: (text) => console.warn(`OnTheClock: ${text}`),
+});
+
+const ESPN_DRAFT_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/draft/;
+
 chrome.runtime.onConnect.addListener((port) => {
   // Only this extension's own content scripts, running in a tab.
-  if (port.name !== PORT_NAME || port.sender?.id !== chrome.runtime.id || !port.sender.tab) {
+  if (port.sender?.id !== chrome.runtime.id || !port.sender.tab) {
+    port.disconnect();
+    return;
+  }
+  if (port.name === ESPN_PORT_NAME) {
+    // Only from an ESPN draft room.
+    if (!ESPN_DRAFT_PAGE.test(port.sender.url ?? "")) {
+      port.disconnect();
+      return;
+    }
+    espn.connected(port);
+    port.onMessage.addListener((message: unknown) => espn.received(port, message));
+    port.onDisconnect.addListener(() => espn.disconnected(port));
+    return;
+  }
+  if (port.name !== PORT_NAME) {
     port.disconnect();
     return;
   }
@@ -35,7 +66,10 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && SERVER_KEYS.some((key) => key in changes)) relay.settingsChanged();
+  if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
+    relay.settingsChanged();
+    espn.settingsChanged();
+  }
 });
 
 chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
