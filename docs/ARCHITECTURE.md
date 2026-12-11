@@ -63,7 +63,7 @@ adapters imports platform code.
   reports a change. Holds platform, ids, season, league kind (redraft / keeper / dynasty /
   mock), status, `DraftSettings` (type, teams, rounds, timers, reversal round, auction
   budget), managers, the slot-to-manager map, traded picks, keepers, roster requirements
-  and scoring. It answers the questions prediction needs: `owner_of_pick(n)`,
+  (with any position limits the draft room enforces) and scoring. It answers the questions prediction needs: `owner_of_pick(n)`,
   `picks_owned_by(manager)`, `next_pick_for(manager, after)`.
 * **`DraftPick`**: one pick in the shared format. Overall `pick_no`, `round`,
   `round_pick`, `draft_slot`, the owning `Manager`, a `PlayerRef` (platform id, our
@@ -420,6 +420,28 @@ player off the board and on their team's roster, and a keeper's slot is nobody's
 decision (not a training example, not scored, not simulated). Drafts with keepers give no
 ADP, because everyone else goes earlier once the best players are gone.
 
+**Position limits** are hard rules, not features. Where the platform's draft room
+refuses a pick past a limit (`RosterRequirements.position_limits`: on Sleeper the
+draft's `position_limit_<position>` settings, and only when `enforce_position_limits`
+is on), a team that holds that many players of a position has no chance of taking
+another: `BatchState.open_to(team)` is the set a team chooses from, and every model,
+the simulator and the training examples use it in place of "everyone available". Ranks
+are counted inside that set, so the best player a full team may still take is its
+number one, exactly as if the closed position were off the board (a test holds the two
+equal). Kept players count towards a limit.
+
+Two guards keep a wrong limit from doing harm, because calling a possible pick
+impossible is the worse mistake. Limits are taken only from a draft that says it
+enforces them. And a limit the draft itself has broken (some team holds more than it
+allows: a commissioner's pick, a setting changed after the fact, or the platform
+counting differently than assumed) is dropped for every team (`state.limits_kept`),
+live and in corpus drafts alike; the report lists the limits that were applied. The
+corpus records each draft's limits from now on (`CorpusDraft.position_limits`, `None`
+in older crawls), and `predict stats` counts drafts that kept to theirs and drafts
+that broke them. The first real crawl predates the field, so the fitted models have
+not seen limits in training; applying them when predicting needs no retraining.
+Limits on defensive positions are not applied (those drafts are not predicted).
+
 **Evaluation** (`evaluate.py`, `pipeline.py`) replays held-out drafts pick by pick:
 log-loss of the real pick, top-1/top-5, the Brier score and calibration of the
 availability probabilities, and checks after position streaks of 2 to 5+. The build
@@ -529,7 +551,8 @@ ESPN has no lookup of a member's other leagues, so there a profile can only come
 leagues our own users have connected. Sleeper's terms need a check before a public
 release: the public API is meant for personal use.
 
-Still to build: platform position limits as hard constraints; auction prediction.
+Still to build: ESPN's position limits (the model and the predictions are ready for
+them; they arrive with the ESPN adapter); auction prediction.
 
 ### Research and recommendations (Next)
 
@@ -621,6 +644,14 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * How keepers appear in a Sleeper draft's picks (`is_keeper` and the round they occupy).
 * Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
   its own archetype).
+* Position limits: that `enforce_position_limits` and `position_limit_<position>` in a
+  draft's settings mean what we take them to mean, that kept players count towards a
+  limit, and what a limit of 0 means (read as "no limit"). Sleeper's help pages say
+  that a league's positional limits are enforced during the draft unless the
+  commissioner switches that off; the field names come from other projects' recorded
+  Sleeper payloads, not from Sleeper's API documentation. `predict stats` on a new
+  crawl shows how many drafts kept to their limits and how many broke them, which
+  answers most of this.
 * Whether Sleeper's player database carries an ESPN id for cross-platform matching.
 * Whether a manager's past drafts improve predictions at all, and at what weight
   (`ontheclock predict history` on the first real corpus).

@@ -18,14 +18,17 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
 from ontheclock.prediction.adp import AdpAccumulator, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.state import DraftSpec
-from ontheclock.prediction.universe import Universe, universe_size_for
+from ontheclock.prediction.state import DraftSpec, limits_array, limits_kept
+from ontheclock.prediction.universe import G, Universe, group_of, universe_size_for
 
 MAX_ROUNDS = 22
 """Boards deeper than this are left out by default, and not predicted live.
@@ -260,19 +263,46 @@ class AdpBook:
 
 
 def spec_for(draft: CorpusDraft) -> DraftSpec:
-    """Pick order from the draft's own picks (exact, traded picks included)."""
+    """Pick order from the draft's own picks (exact, traded picks included).
+
+    The draft's position limits are applied only if its own picks kept to them: a
+    corpus draft is read after it finished, and a team over a limit shows the limit was
+    not what the draft room enforced (see :func:`~ontheclock.prediction.state.limits_kept`)."""
     order = [0] * draft.total_picks
     for pick in draft.picks:
         if pick.pick_no <= draft.total_picks:
             order[pick.pick_no - 1] = pick.team - 1
-    return DraftSpec.build(
+    spec = DraftSpec.build(
         teams=draft.teams,
         rounds=draft.rounds,
         roster_slots=draft.roster_slots,
         draft_type=draft.draft_type,
         reversal_round=draft.reversal_round,
         order=order,
+        position_limits=draft.position_limits,
     )
+    kept = limits_kept(spec.limits, _held(draft))
+    return spec if kept is spec.limits else replace(spec, limits=kept)
+
+
+def _held(draft: CorpusDraft) -> NDArray[np.int64]:
+    """(teams, G) players of each position group every team ended the draft with."""
+    counts = np.zeros((draft.teams, G), dtype=np.int64)
+    for pick in draft.picks:
+        if pick.pick_no <= draft.total_picks:
+            counts[pick.team - 1, group_of(pick.position)] += 1
+    return counts
+
+
+def position_limit_status(draft: CorpusDraft) -> str:
+    """What is known about the draft's position limits, for ``predict stats``."""
+    if draft.position_limits is None:
+        return "not recorded"
+    limits = limits_array(draft.position_limits)
+    if limits is None:
+        return "none"
+    kept = limits_kept(limits, _held(draft))
+    return "kept to" if kept is limits else "broken by the draft's own picks"
 
 
 def universe_for(draft: CorpusDraft, table: AdpTable) -> Universe:

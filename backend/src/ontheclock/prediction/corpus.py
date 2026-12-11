@@ -101,6 +101,10 @@ class CorpusDraft(CorpusModel):
     superflex: bool = False
     te_premium: float = 0.0
     roster_slots: dict[RosterSlot, int]
+    position_limits: dict[Position, int] | None = None
+    """The most players of a position one team may hold, where the draft room enforced
+    it. Empty if the draft enforced none; ``None`` for corpora written before this
+    field, where it is not known."""
     auction_budget: int | None = None
     team_managers: dict[int, str | None]
     """Draft slot -> hashed account id of the team's manager (``None`` if unknown)."""

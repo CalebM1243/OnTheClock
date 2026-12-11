@@ -29,6 +29,7 @@
   "settings": {
     "alpha_sort": 0,
     "cpu_autopick": 1,
+    "enforce_position_limits": 1,
     "pick_timer": 90,
     "player_type": 0,
     "reversal_round": 3,

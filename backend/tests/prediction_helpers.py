@@ -71,6 +71,7 @@ def make_draft(
     roster_slots: dict[RosterSlot, int] | None = None,
     ppr: float = 1.0,
     start_week: str | None = None,
+    position_limits: dict[Position, int] | None = None,
 ) -> CorpusDraft:
     """A draft whose pick ``n`` takes ``players[n - 1]`` (snake order by default)."""
     picks = []
@@ -101,6 +102,7 @@ def make_draft(
         rounds=rounds,
         ppr=ppr,
         roster_slots=roster_slots or LINEUP,
+        position_limits=position_limits,
         team_managers={slot: f"mgr{slot}" for slot in range(1, teams + 1)},
         picks=tuple(picks),
     )

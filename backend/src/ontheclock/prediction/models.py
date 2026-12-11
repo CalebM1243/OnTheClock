@@ -126,13 +126,15 @@ class LogitMixture:
     def component_log_probs(
         self, universe: Universe, state: BatchState, team: int, pick_no: int
     ) -> Array:
-        """(K, runs, players) log P(player | component); ``-inf`` for taken players."""
+        """(K, runs, players) log P(player | component); ``-inf`` for players the team
+        can't take (already drafted, or of a position the team is full at)."""
         raw = alt_raw(universe, state.spec, pick_no)
         group_f = group_features(state, team, pick_no)
-        ranks = state.ranks()
+        allowed = state.open_to(team, universe.group)
+        ranks = state.ranks(allowed)
         u = np.stack(
             [
-                utilities(w, raw, group_f, ranks, universe.group, state.available)
+                utilities(w, raw, group_f, ranks, universe.group, allowed)
                 for w in self.all_components
             ]
         )
@@ -224,11 +226,11 @@ class AdpNoiseModel:
         return mean, sd
 
     def log_probs(self, universe: Universe, state: BatchState, team: int, pick_no: int) -> Array:
-        """(players,) log P(player is the earliest draw among the available)."""
-        del team, pick_no  # the baseline ignores who picks and when
+        """(players,) log P(player is the earliest draw among those the team may take)."""
+        del pick_no  # the baseline ignores when; who matters only for position limits
         if state.runs != 1:
             raise ValueError("log_probs needs a single-run state")
-        avail = state.available[0]
+        avail = state.open_to(team, universe.group)[0]
         mean, sd = self._params(universe, state.spec, self.scale)
         m, s = mean[avail], sd[avail]
         out = np.full(universe.size, -np.inf)

@@ -26,6 +26,7 @@ from ontheclock.prediction.dataset import (
     DatasetConfig,
     is_adp_draft,
     left_out_reason,
+    position_limit_status,
 )
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_format_check
@@ -191,6 +192,7 @@ def _stats(path: Path) -> None:
         "league type number": Counter(),
         "rounds": Counter(),
         "best ball": Counter(),
+        "position limits": Counter(),
     }
     left_out: Counter[str] = Counter()
     usable_by_season: Counter[str] = Counter()
@@ -209,6 +211,7 @@ def _stats(path: Path) -> None:
         by["rounds"][rounds_bucket(draft.rounds)] += 1
         best_ball = {None: "not recorded", True: "yes", False: "no"}[draft.best_ball]
         by["best ball"][best_ball] += 1
+        by["position limits"][position_limit_status(draft)] += 1
         reason = left_out_reason(draft, config)
         if reason is not None:
             left_out[reason] += 1

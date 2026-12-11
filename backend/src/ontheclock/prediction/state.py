@@ -19,11 +19,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ontheclock.domain.draft_order import position_of_pick
-from ontheclock.domain.enums import DraftType, RosterSlot
-from ontheclock.prediction.universe import G, group_of
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.prediction.universe import OTHER, POSITION_GROUPS, G, group_of
 
 RECENT_WINDOW = 12
 """League-wide picks remembered for position-run features."""
+
+NO_LIMIT = int(np.iinfo(np.int64).max)
+"""A position group without a limit, in :attr:`DraftSpec.limits`."""
 
 _DEDICATED: dict[RosterSlot, int] = {
     RosterSlot.QB: 0,
@@ -57,10 +60,25 @@ class DraftSpec:
     """(count, eligible groups) per flex slot type, narrowest first."""
     bench: int
     superflex: bool
+    limits: NDArray[np.int64] | None = None
+    """(G,) the most players of each position group one team may hold, where the
+    platform's draft room refuses a pick past it (:data:`NO_LIMIT` for a group without
+    one). ``None`` when the draft enforces no limits at all."""
 
     @property
     def total_picks(self) -> int:
         return self.teams * self.rounds
+
+    @property
+    def position_limits(self) -> dict[Position, int]:
+        """:attr:`limits` by position (only the positions that have one)."""
+        if self.limits is None:
+            return {}
+        return {
+            position: int(self.limits[g])
+            for g, position in enumerate(POSITION_GROUPS)
+            if position is not None and self.limits[g] < NO_LIMIT
+        }
 
     @classmethod
     def build(
@@ -72,9 +90,11 @@ class DraftSpec:
         draft_type: DraftType = DraftType.SNAKE,
         reversal_round: int = 0,
         order: Sequence[int] | None = None,
+        position_limits: Mapping[Position, int] | None = None,
     ) -> DraftSpec:
         """``order`` overrides the computed pick order (e.g. after traded picks); it
-        lists the 0-based team for every overall pick."""
+        lists the 0-based team for every overall pick. ``position_limits`` are the
+        limits the draft room enforces (see :func:`limits_array`)."""
         if draft_type is DraftType.AUCTION:
             raise ValueError("auction drafts have no pick order to predict")
         total = teams * rounds
@@ -111,7 +131,45 @@ class DraftSpec:
             flex=tuple(flex),
             bench=bench,
             superflex=bool(superflex),
+            limits=limits_array(position_limits or {}),
         )
+
+
+def limits_array(position_limits: Mapping[Position, int]) -> NDArray[np.int64] | None:
+    """Position limits per position group, or ``None`` if there are none to apply.
+
+    Only positions with a group of their own can be limited here. The defensive
+    positions share one group with every unknown player, and drafts that use them are
+    not predicted, so their limits are left out."""
+    limits = np.full(G, NO_LIMIT, dtype=np.int64)
+    for position, limit in position_limits.items():
+        group = group_of(position)
+        if group == OTHER:
+            continue
+        if limit < 1:
+            raise ValueError(f"position limit for {position} must be at least 1")
+        limits[group] = limit
+    return limits if bool((limits < NO_LIMIT).any()) else None
+
+
+def limits_kept(
+    limits: NDArray[np.int64] | None, counts: NDArray[np.int64]
+) -> NDArray[np.int64] | None:
+    """``limits`` without the ones the draft itself has broken.
+
+    ``counts`` is (teams, G): what each team holds so far, kept players included. A
+    team over a limit shows that the draft room is not holding teams to it (the
+    commissioner made the pick, the setting changed after the draft, or the platform
+    counts differently than we assume). A limit that has been broken once is not a hard
+    rule, so it is dropped for every team instead of calling the next such pick
+    impossible. Returns ``None`` when no limit is left."""
+    if limits is None:
+        return None
+    broken = (np.asarray(counts) > limits).any(axis=0)
+    if not broken.any():
+        return limits
+    kept = np.where(broken, NO_LIMIT, limits)
+    return kept if bool((kept < NO_LIMIT).any()) else None
 
 
 @dataclass(frozen=True)
@@ -210,10 +268,32 @@ class BatchState:
             self.available[:, player] = False
         self.counts[:, team, group] += 1
 
-    def ranks(self) -> NDArray[np.int64]:
-        """(runs, size) rank of each player among the available ones (1 = best ADP).
-        Meaningless for unavailable players."""
-        return np.cumsum(self.available, axis=1, dtype=np.int64)
+    def open_to(self, team: int, groups: NDArray[np.int64]) -> NDArray[np.bool_]:
+        """(runs, size) the players ``team`` may take now: still available, and not of
+        a position the team is full at under the draft's limits. ``groups`` is each
+        player's position group (:attr:`Universe.group`).
+
+        Without limits this is :attr:`available` itself, not a copy. A run in which the
+        limits leave the team nobody to take falls back to everyone available, so there
+        is always a choice to make while players remain."""
+        limits = self.spec.limits
+        if limits is None:
+            return self.available
+        full = self.counts[:, team, :] >= limits  # (runs, G)
+        if not full.any():
+            return self.available
+        allowed = self.available & ~full[:, groups]
+        stuck = ~allowed.any(axis=1)
+        if stuck.any():
+            allowed[stuck] = self.available[stuck]
+        return allowed
+
+    def ranks(self, among: NDArray[np.bool_] | None = None) -> NDArray[np.int64]:
+        """(runs, size) rank of each player among the available ones (1 = best ADP),
+        or among ``among`` (the players a team may take, from :meth:`open_to`).
+        Meaningless for players outside that set."""
+        mask = self.available if among is None else among
+        return np.cumsum(mask, axis=1, dtype=np.int64)
 
 
 _ARRAYS = (

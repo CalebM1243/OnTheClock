@@ -156,6 +156,7 @@ def to_corpus_draft(
         superflex=roster.is_superflex,
         te_premium=scoring.te_reception_bonus,
         roster_slots=dict(roster.slots),
+        position_limits=dict(roster.position_limits),
         auction_budget=draft.settings.budget if draft_type is DraftType.AUCTION else None,
         team_managers={slot: hasher(user_of_slot.get(slot)) for slot in range(1, teams + 1)},
         picks=tuple(corpus_picks),

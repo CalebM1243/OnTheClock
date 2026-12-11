@@ -427,6 +427,105 @@ def test_players_taken_by_a_team_without_a_draft_slot_are_just_gone() -> None:
     assert [p.player_id for p in report.players][:2] == ["p003", "p004"]
 
 
+# --------------------------------------------------------------- position limits
+
+
+def limited(limits: dict[Position, int], keepers: tuple[Keeper, ...] = ()) -> DraftContext:
+    roster = RosterRequirements.from_slot_list(LINEUP_LIST, position_limits=limits)
+    return context_for(roster=roster, keepers=keepers)
+
+
+# m1 took the quarterback p002 first and is on the clock again at picks 8 and 9. The
+# best players left are p007 (a receiver) and p008 (a quarterback).
+SEVEN_PICKS = ["p002", "p000", "p001", "p003", "p004", "p005", "p006"]
+
+
+def test_a_team_at_a_position_limit_is_not_predicted_to_take_that_position() -> None:
+    held = engine_with(limited({Position.QB: 1}), SEVEN_PICKS)
+    free = engine_with(context_for(), SEVEN_PICKS)
+    with_limit = predictor(follower(2.0), likely_picks=5).predict(held, "m2", rng=rng())
+    without = predictor(follower(2.0), likely_picks=5).predict(free, "m2", rng=rng())
+    assert with_limit.position_limits == {Position.QB: 1}
+    assert without.position_limits == {}
+    assert with_limit.model_dump(mode="json")["positionLimits"] == {"QB": 1}
+    assert [p.player_id for p in without.current_pick_likely][:3] == ["p007", "p008", "p009"]
+    likely = with_limit.current_pick_likely
+    assert [p.player_id for p in likely] == ["p007", "p009", "p010", "p011", "p012"]
+    assert all(p.position is not Position.QB for p in likely)
+    # m2 picks at 10, after m1's two picks. A sure follower takes the two best players
+    # it may: without the limit that includes the quarterback, with it never.
+    sure, sure_free = (predictor().predict(e, "m2", rng=rng()) for e in (held, free))
+    odds = {p.player_id: p.p_next for p in sure.players}
+    odds_free = {p.player_id: p.p_next for p in sure_free.players}
+    assert odds["p008"] == 1.0
+    assert odds["p009"] == pytest.approx(0.0, abs=0.02)
+    assert odds_free["p008"] == pytest.approx(0.0, abs=0.02)
+    assert odds_free["p009"] == pytest.approx(1.0, abs=0.02)
+    # He is still on the board for everyone else, and listed for the asker.
+    assert "p008" in odds
+
+
+def test_a_limit_the_draft_has_already_broken_is_not_applied() -> None:
+    """m1 holds two quarterbacks in a draft that says one is the most. Then the draft
+    room is not enforcing that, and calling the next one impossible would be wrong."""
+    picks = [*SEVEN_PICKS, "p008"]
+    broken = engine_with(limited({Position.QB: 1, Position.K: 1}), picks)
+    free = engine_with(context_for(), picks)
+    live = predictor(follower(2.0), likely_picks=5)
+    report, plain = live.predict(broken, "m2", rng=rng()), live.predict(free, "m2", rng=rng())
+    assert report.position_limits == {Position.K: 1}  # the limit that still holds
+    assert report.current_pick_likely == plain.current_pick_likely
+    assert [p.p_next for p in report.players] == [p.p_next for p in plain.players]
+    only = engine_with(limited({Position.QB: 1}), picks)
+    assert live.predict(only, "m2", rng=rng()).position_limits == {}
+    assert live.rebuild(only).spec.limits is None
+
+
+def test_kept_players_count_towards_a_position_limit() -> None:
+    quarterback = group_of(Position.QB)
+    keepers = (Keeper(manager_id="m2", player_platform_id="p002", round=2),)
+    engine = engine_with(limited({Position.QB: 1}, keepers=keepers), [])
+    rebuilt = predictor().rebuild(engine)
+    assert rebuilt.spec.position_limits == {Position.QB: 1}
+    assert rebuilt.state.counts[0, 1, quarterback] == 1
+    mine = rebuilt.state.open_to(1, rebuilt.universe.group)[0]
+    assert not mine[rebuilt.universe.group == quarterback].any()
+    assert rebuilt.state.open_to(0, rebuilt.universe.group)[0, 8]
+    # A second kept quarterback on the same team shows the limit is not enforced.
+    two = (*keepers, Keeper(manager_id="m2", player_platform_id="p008", round=3))
+    assert (
+        predictor().rebuild(engine_with(limited({Position.QB: 1}, keepers=two), [])).spec.limits
+        is None
+    )
+
+
+def test_limits_look_past_teams_without_a_draft_slot_and_unknown_keepers() -> None:
+    """A fifth team with no column holds two quarterbacks: that says nothing about the
+    limit of the teams that draft. A kept player the ADP table doesn't know counts by
+    the position the platform gives."""
+    extra = Manager(platform_id="m5")
+    base = limited({Position.QB: 1, Position.K: 1})
+    context = base.model_copy(
+        update={
+            "managers": (*base.managers, extra),
+            "keepers": (
+                Keeper(manager_id="m5", player_platform_id="p002", round=None),
+                Keeper(manager_id="m3", player_platform_id="rookie-k", round=None),
+            ),
+        }
+    )
+    engine = DraftEngine(context, player_pool=[make_player("rookie-k", Position.K)])
+    stray = make_pick(context, 1, make_player("p008", Position.QB)).model_copy(
+        update={"manager": extra}
+    )
+    engine.apply(PickMade(pick=stray))
+    rebuilt = predictor().rebuild(engine)
+    assert rebuilt.spec.position_limits == {Position.QB: 1, Position.K: 1}
+    kickers = rebuilt.universe.group == group_of(Position.K)
+    assert not rebuilt.state.open_to(2, rebuilt.universe.group)[0, kickers].any()
+    assert rebuilt.state.open_to(1, rebuilt.universe.group)[0, kickers].all()
+
+
 # ------------------------------------------------------------ order and refusals
 
 

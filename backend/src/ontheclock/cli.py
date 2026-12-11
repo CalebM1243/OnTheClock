@@ -259,6 +259,9 @@ def _format_report(report: AvailabilityReport, context: DraftContext, top: int) 
         summary = report.history.summary()
         lines.append(summary)
         lines.extend(f"  {note}" for note in report.history.notes if note not in summary)
+    if report.position_limits:
+        limits = ", ".join(f"{pos.value} {n}" for pos, n in report.position_limits.items())
+        lines.append(f"position limits: {limits} (a team that has that many takes no more)")
     if report.unknown_players_drafted:
         lines.append(
             f"{report.unknown_players_drafted} drafted players are not in the ADP table "

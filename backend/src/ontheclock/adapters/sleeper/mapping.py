@@ -23,7 +23,14 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperTradedPick,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
+from ontheclock.domain.enums import (
+    DraftStatus,
+    DraftType,
+    LeagueKind,
+    Platform,
+    Position,
+    RosterSlot,
+)
 from ontheclock.domain.models import (
     DraftContext,
     DraftPick,
@@ -145,7 +152,27 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
             slots.extend([slot] * (getattr(settings, key) or 0))
     if not slots:
         raise UnexpectedPayloadError("draft has no roster positions")
-    return RosterRequirements.from_slot_list(slots, reserve_slots=reserve)
+    return RosterRequirements.from_slot_list(
+        slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
+    )
+
+
+def map_position_limits(settings: SleeperDraftSettings) -> dict[Position, int]:
+    """The position limits this draft enforces.
+
+    Sleeper sends ``position_limit_<position>`` for the positions a league limits, and
+    ``enforce_position_limits`` for whether its draft room holds teams to them. Only
+    limits the draft is known to enforce are returned: treating a limit as binding when
+    it is not would call a pick impossible that can happen, which is the worse mistake.
+    """
+    if not settings.enforce_position_limits:
+        return {}
+    limits: dict[Position, int] = {}
+    for position in Position:
+        limit = getattr(settings, f"position_limit_{position.value.lower()}")
+        if limit is not None and limit >= 1:
+            limits[position] = limit
+    return limits
 
 
 def _label_ppr(label: str) -> float | None:

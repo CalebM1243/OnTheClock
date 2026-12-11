@@ -139,6 +139,21 @@ def _predict_args(models_dir: Path, *extra: str) -> list[str]:
             "--seed", "1", *extra]  # fmt: skip
 
 
+def test_predict_says_which_position_limits_it_held_teams_to(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    assert cli.main(_predict_args(models_dir, "--slot", "1")) == 0
+    assert "position limits" not in capsys.readouterr().out  # the league sets none
+    draft = fake_sleeper.responses[f"/draft/{SNAKE_DRAFT}"]
+    draft["settings"] = draft["settings"] | {"position_limit_qb": 4, "position_limit_k": 1}
+    assert cli.main(_predict_args(models_dir, "--slot", "1")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert "position limits: QB 4, K 1 (a team that has that many takes no more)" in out
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json")) == 0
+    assert json.loads(capsys.readouterr().out)["positionLimits"] == {"QB": 4, "K": 1}
+
+
 def test_predict_prints_availability_for_a_team(
     fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

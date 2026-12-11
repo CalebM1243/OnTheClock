@@ -97,7 +97,7 @@ def replay(draft: CorpusDraft, universe: Universe, spec: DraftSpec) -> Iterator[
 @dataclass
 class Examples:
     """Training picks. ``C`` is the choice-set size; alternatives are in ADP order, so
-    alternative ``c`` has rank ``c + 1`` among the available players."""
+    alternative ``c`` has rank ``c + 1`` among the players the team may take."""
 
     value: F32
     """(N, C) see :class:`~ontheclock.prediction.features.AltRaw`."""
@@ -195,7 +195,7 @@ def build_examples(
         for step in replay(draft, universe, spec):
             if step.pick.is_keeper:
                 continue
-            alts = np.flatnonzero(step.state.available[0])[:c]
+            alts = np.flatnonzero(step.state.open_to(step.team, universe.group)[0])[:c]
             if step.chosen < 0 or alts.size < 2:
                 skipped += 1
                 continue

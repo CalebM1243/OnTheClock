@@ -136,6 +136,20 @@ class SleeperDraftSettings(SleeperModel):
     slots_db: LooseInt = None
     slots_idp_flex: LooseInt = None
     slots_bn: LooseInt = None
+    enforce_position_limits: LooseInt = None
+    """1 when the draft room refuses a pick past a position limit (Sleeper's default
+    when a league sets limits)."""
+    # The most players of a position one team may hold. Only the positions the league
+    # set a limit for are sent.
+    position_limit_qb: LooseInt = None
+    position_limit_rb: LooseInt = None
+    position_limit_wr: LooseInt = None
+    position_limit_te: LooseInt = None
+    position_limit_k: LooseInt = None
+    position_limit_def: LooseInt = None
+    position_limit_dl: LooseInt = None
+    position_limit_lb: LooseInt = None
+    position_limit_db: LooseInt = None
 
 
 class SleeperDraftMetadata(SleeperModel):

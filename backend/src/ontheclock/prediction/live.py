@@ -28,8 +28,9 @@ Auctions have no pick order and are refused (:class:`PredictionUnavailableError`
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -53,15 +54,18 @@ from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
-from ontheclock.prediction.state import BatchState, DraftSpec
+from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
+    G,
     Universe,
     group_of,
     universe_size_for,
 )
 
 Array = NDArray[np.float64]
+
+log = logging.getLogger(__name__)
 
 
 class PredictionUnavailableError(Exception):
@@ -123,6 +127,11 @@ class AvailabilityReport(DomainModel):
     manager, or the draft is over)."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
+    position_limits: dict[Position, int] = Field(default_factory=dict)
+    """The position limits this prediction held every team to: a team that has this
+    many players of a position is given no chance of taking another. Empty when the
+    draft enforces none. A limit the draft itself has broken is not listed and not
+    applied."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
 
@@ -302,7 +311,36 @@ class LivePredictor:
             draft_type=settings.draft_type,
             reversal_round=settings.reversal_round,
             order=order,
+            position_limits=context.roster.position_limits,
         )
+
+    def _held(
+        self, engine: DraftEngine, universe: Universe, teams: Mapping[str, int]
+    ) -> NDArray[np.int64]:
+        """(teams, G) how many players of each position group every team holds now,
+        kept players included, counted the way :meth:`rebuild` fills the rosters."""
+        counts = np.zeros((len(teams), G), dtype=np.int64)
+        for team_state in engine.snapshot().teams:
+            owner = teams.get(team_state.manager_id)
+            if owner is None:
+                continue
+            for entry in team_state.entries:
+                if entry.is_keeper:
+                    counts[owner, self._group(universe, entry.player, by_table=True)] += 1
+        for pick in engine.picks:
+            owner = teams.get(pick.manager.platform_id)
+            if owner is not None and not pick.is_keeper:
+                counts[owner, self._group(universe, pick.player, by_table=False)] += 1
+        return counts
+
+    def _group(self, universe: Universe, player: PlayerRef, *, by_table: bool) -> int:
+        """A player's position group. The engine may not know a kept player's position,
+        so for keepers the ADP table is asked first (``by_table``)."""
+        if by_table:
+            index = universe.index.get(self._player_id_of(player), -1)
+            if index >= 0:
+                return int(universe.group[index])
+        return group_of(player.position)
 
     def rebuild(self, engine: DraftEngine, priors: Mapping[str, Array] | None = None) -> LiveState:
         """The prediction state after every pick so far, and each team's style
@@ -312,6 +350,16 @@ class LivePredictor:
         teams = self._teams(context)
         universe = self._universe(context)
         spec = self._spec(context, teams)
+        if spec.limits is not None:
+            # A limit some team is already over is not one the draft room enforces.
+            kept = limits_kept(spec.limits, self._held(engine, universe, teams))
+            if kept is not spec.limits:
+                spec = replace(spec, limits=kept)
+                log.debug(
+                    "draft %s has gone past its own position limits; still applying %s",
+                    context.draft_id,
+                    {position.value: n for position, n in spec.position_limits.items()},
+                )
         priors = priors or {}
         model = self.model
         state = BatchState(spec, universe.size)
@@ -334,11 +382,7 @@ class LivePredictor:
                     if index >= 0:
                         state.available[:, index] = False
                     continue
-                # The engine may not know a kept player's position; the ADP table does.
-                group = (
-                    int(universe.group[index]) if index >= 0 else group_of(entry.player.position)
-                )
-                state.seed_roster(owner, index, group)
+                state.seed_roster(owner, index, self._group(universe, entry.player, by_table=True))
         for pick in engine.picks:
             if pick.is_keeper:
                 continue
@@ -450,6 +494,7 @@ class LivePredictor:
             opponents=self._opponents(teams, me, first, posteriors),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             unknown_players_drafted=live.unknown_players_drafted,
+            position_limits=spec.position_limits,
             history=history,
         )
 

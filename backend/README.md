@@ -232,6 +232,15 @@ teams look like they are on autopick. Run it again after more picks for fresh nu
 `--runs` sets the number of simulated drafts (default 5,000), `--model` picks
 `archetypes`, `choice` or `baseline`.
 
+If the league has position limits and its draft room enforces them (Sleeper's
+`position_limit_qb` and so on, with `enforce_position_limits` on), they are hard rules
+here too: a team that holds that many players of a position, kept players included, is
+given no chance of taking another, now or in any simulated draft. The report lists the
+limits it applied (`position limits: QB 3, K 1 ...`, `positionLimits` in the JSON). A
+limit the draft has already gone past (a team holds more than it allows) is not
+applied and not listed: something let that pick through, so it is not a rule to rely
+on.
+
 For a league draft it also reads the league's last three seasons from Sleeper (a few
 calls) and starts each manager from the style their own past drafts showed, lightly: one
 past season moves a manager at most 30% of the way from the population towards it, all
@@ -310,7 +319,9 @@ curl "http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/availability?slot=3
 
 The answer is the same report `sleeper predict --json` prints: for every player on the
 board the chance they are still there at that team's next pick and the one after, the
-likeliest picks of the team on the clock, and how each opponent has been drafting.
+likeliest picks of the team on the clock, how each opponent has been drafting, and the
+position limits every team was held to (`positionLimits`, empty when the draft enforces
+none).
 
 * `slot` is the team's column on the board. `top` limits the players returned (150 by
   default, best ADP first).
