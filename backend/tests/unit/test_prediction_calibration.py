@@ -379,9 +379,10 @@ def test_the_fit_gives_late_players_their_own_map_when_there_are_enough_of_them(
 def test_a_band_of_late_players_needs_fewer_points_than_the_general_map() -> None:
     """Late players are rare: 150 real drafts gave the band from 36 picks late just
     under 2,000 points, and at the general minimum the band with the largest miss
-    got no map. A band is fitted from 600 points, and the report names each band
+    got no map. A band is fitted from 1,200 points, and the report names each band
     with its points and whether it got a map."""
-    assert MIN_LATE_POINTS < MIN_POINTS
+    # Low enough for that band (about 1,990 points), and no lower than a map is worth.
+    assert 1_000 <= MIN_LATE_POINTS <= 1_990 < MIN_POINTS
     everyone = world(lambda p: p, n=200_000, seed=1)
     slid = world(lambda p: np.minimum(p + 0.08, 1.0), n=100_000, seed=2)
     rare = world(lambda p: np.minimum(p + 0.15, 1.0), n=1_990, seed=4)

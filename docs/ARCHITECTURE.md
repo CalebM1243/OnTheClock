@@ -461,7 +461,8 @@ evidence that this room does not want him, and a lookup that sees only the simul
 odds cannot use it. So the correction may carry further maps for players at least
 18 and at least 36 picks late (`calibration.LATE_FROM`), each fitted on such
 players alone, from the same set-aside drafts and by the same rules, except that a
-band needs 600 points of its own (`MIN_LATE_POINTS`), not 2,000. A player gets the map of the latest band he has reached that has one, else the
+band needs 1,200 points of its own (`MIN_LATE_POINTS`), not 2,000. A player gets
+the map of the latest band he has reached that has one, else the
 general map. Within a band the map is monotone; between bands two players with the
 same simulated odds can now get different corrected odds, which is the point. Live,
 a player's delay is (the first pick the window simulates) - (his expected pick), as
@@ -473,7 +474,9 @@ really 69%, 9,605 points). Players 36 or more late did not move: said 69%, reall
 (4,267 points). The reason was not the method. The 150 set-aside drafts held about
 4,500 points in the first band and just under 2,000 in the second, so at 2,000 "or
 none" the second band got no map and its players were given the first band's. The
-report said nothing of it. Now a band is fitted from 600 points, and the report has a
+report said nothing of it. Now a band is fitted from 1,200 points (no fewer: in
+simulation a map fitted on 600 points is about 5 points off by itself, as much as
+the misses it is there to fix), and the report has a
 line per model naming each band, its points and whether it got a map of its own ("NO
 map of its own" is the thing to look for). **Whether the 36+ map closes that gap on
 real drafts is not known yet**: the next retrain's "by how overdue" line will say.

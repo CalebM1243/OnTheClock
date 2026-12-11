@@ -46,13 +46,15 @@ Array = NDArray[np.float64]
 
 MIN_POINTS = 2000
 """Fewer scored (player, window) points than this and no correction is fitted."""
-MIN_LATE_POINTS = 600
+MIN_LATE_POINTS = 1200
 """Fewer points than this in a band of late players and the band gets no map of its
 own. Lower than :data:`MIN_POINTS` because late players are rare: 150 real drafts
 gave the band from 36 picks late just under 2,000 points, so at 2,000 the band
-with the largest miss (8 points) got no map at all. 600 is three knots' worth; the
-monotone fit and :data:`MIN_BIN` behind every knot are what keep a small band from
-fitting noise."""
+with the largest miss (8 points) got no map at all. Not lower still, because a map
+fitted on few points is itself wrong by several points: in simulation a band that
+needs no map of its own gets one about 5.4 points off (root mean square) at 600
+points, 3.7 at 1,200 and 3.0 at 2,000, flat below odds of 0.47, 0.38 and 0.33. A
+band's own map is only worth having where its miss is larger than that."""
 MIN_BIN = 200
 """Points behind each knot. With 200 the observed share in a bin is good to about
 +-0.035 (one standard error), before the monotone fit pools neighbours."""
