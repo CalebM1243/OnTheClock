@@ -290,7 +290,7 @@ def _current_run(state: BatchState, team: int) -> tuple[int, int] | None:
     return last, int(state.run_length[0, team])
 
 
-def _bootstrap_interval(
+def bootstrap_interval(
     delta_sums: Array, counts_a: Array, counts_b: Array, seed: int
 ) -> tuple[float, float]:
     """95% interval of a difference in means (a - b), resampling drafts in pairs.
@@ -325,11 +325,11 @@ def compare(
         return np.asarray([getattr(r, name) for r in rows], dtype=np.float64)
 
     ll_delta = a.log_loss - b.log_loss
-    ll_lo, ll_hi = _bootstrap_interval(
+    ll_lo, ll_hi = bootstrap_interval(
         column(pa, "nll") - column(pb, "nll"), column(pa, "picks"), column(pb, "picks"), seed
     )
     brier_delta = a.brier - b.brier
-    br_lo, br_hi = _bootstrap_interval(
+    br_lo, br_hi = bootstrap_interval(
         column(pa, "brier_sum") - column(pb, "brier_sum"),
         column(pa, "brier_n"),
         column(pb, "brier_n"),

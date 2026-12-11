@@ -4,6 +4,9 @@
         what a crawled corpus holds and how much of it the models can use
     ontheclock predict train --corpus data/sleeper --out models/
         ADP -> baseline -> choice model -> archetypes, scored on held-out drafts
+    ontheclock predict history --corpus data/sleeper --models models/
+        does starting a manager from their earlier drafts beat starting from the
+        population? Scored on held-out drafts
     ontheclock predict demo
         the same pipeline on made-up drafts, to check the machinery works
 
@@ -20,6 +23,8 @@ from pathlib import Path
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import DatasetConfig, is_adp_draft, is_usable
 from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
+from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
     PipelineConfig,
     PipelineResult,
@@ -81,6 +86,20 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         help="drafts an ADP table needs; a draft with no table before its week is left out",
     )
     _add_pipeline_options(train)
+
+    history = commands.add_parser(
+        "history", help="check on held-out drafts whether managers' earlier drafts help"
+    )
+    history.add_argument("--corpus", type=Path, required=True)
+    history.add_argument(
+        "--models", type=Path, required=True, help="folder written by `predict train --out`"
+    )
+    history.add_argument("--test-season", help="season to score (default: the latest)")
+    history.add_argument("--include-mocks", action="store_true")
+    history.add_argument("--min-adp-drafts", type=_positive, default=DatasetConfig().min_adp_drafts)
+    history.add_argument("--max-drafts", type=_positive, default=200, help="held-out drafts")
+    history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
+    history.add_argument("--seed", type=int, default=0)
 
     demo = commands.add_parser("demo", help="run the pipeline on synthetic drafts")
     demo.add_argument("--drafts", type=_positive, default=120)
@@ -156,9 +175,37 @@ def _stats(path: Path) -> None:
     )
 
 
+def _history(args: argparse.Namespace) -> None:
+    _require_corpus(args.corpus)
+    path = args.models / "archetypes.json"
+    if not path.is_file():
+        raise SystemExit(f"missing {path} (run `ontheclock predict train --out` first)")
+    model = load_model(path)
+    config = HistoryCheckConfig(
+        dataset=DatasetConfig(include_mocks=args.include_mocks, min_adp_drafts=args.min_adp_drafts),
+        test_season=args.test_season,
+        max_targets=args.max_drafts,
+        seed=args.seed,
+    )
+    try:
+        if not isinstance(model, LogitMixture):
+            raise ValueError("the saved model has no draft styles")
+        result = run_history_check(corpus_source(args.corpus), model, config)
+    except ValueError as exc:
+        raise SystemExit(f"cannot check history: {exc}") from None
+    print(result.report())
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(result.to_dict(), indent=1))
+        print(f"wrote {args.out}")
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "stats":
         _stats(args.corpus)
+        return 0
+    if args.command == "history":
+        _history(args)
         return 0
     if args.command == "train":
         _require_corpus(args.corpus)
@@ -180,5 +227,17 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit(f"cannot run the demo: {exc} (try more --drafts)") from None
     result.info["data"] = "synthetic"
     _finish(result, args.out)
+    archetypes = result.models["archetypes"]
+    if isinstance(archetypes, LogitMixture) and archetypes.n_components > 1:
+        print()
+        try:
+            check = run_history_check(
+                lambda: drafts,
+                archetypes,
+                HistoryCheckConfig(dataset=DatasetConfig(min_adp_drafts=3), seed=args.seed),
+            )
+            print(check.report())
+        except ValueError as exc:
+            print(f"history check skipped: {exc}")
     print(SYNTHETIC_NOTICE)
     return 0

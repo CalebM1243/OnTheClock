@@ -43,6 +43,7 @@ from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
+from ontheclock.prediction.priors import HistoryReport
 from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.universe import (
@@ -114,6 +115,8 @@ class AvailabilityReport(DomainModel):
     manager, or the draft is over)."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
+    history: HistoryReport | None = None
+    """Which past drafts set the managers' starting styles, if any were looked up."""
 
 
 # ------------------------------------------------------------------------- loading
@@ -164,12 +167,20 @@ def load_predictor(
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
     ``<model>.json`` and ``adp.json``."""
     check_predictable(context)
-    model_path, adp_path = models_dir / f"{model}.json", models_dir / "adp.json"
-    for path in (model_path, adp_path):
-        if not path.is_file():
-            raise PredictionUnavailableError(f"missing {path}")
-    book = AdpBook.from_dict(json.loads(adp_path.read_text()))
+    model_path = models_dir / f"{model}.json"
+    if not model_path.is_file():
+        raise PredictionUnavailableError(f"missing {model_path}")
+    book = load_book(models_dir)
     return LivePredictor(load_model(model_path), adp_for(book, context), runs=runs)
+
+
+def load_book(models_dir: Path) -> AdpBook:
+    """The ADP tables ``ontheclock predict train --out`` wrote (one per season and
+    scoring format)."""
+    adp_path = models_dir / "adp.json"
+    if not adp_path.is_file():
+        raise PredictionUnavailableError(f"missing {adp_path}")
+    return AdpBook.from_dict(json.loads(adp_path.read_text()))
 
 
 # ----------------------------------------------------------------------- predictor
@@ -301,12 +312,14 @@ class LivePredictor:
         *,
         rng: np.random.Generator | None = None,
         priors: Mapping[str, Array] | None = None,
+        history: HistoryReport | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
 
         ``priors`` gives starting log-probabilities over draft styles per manager id
-        (from league history or profiles); managers without one start from the model's
-        population shares.
+        (from :func:`ontheclock.prediction.priors.starting_points`); managers without
+        one start from the model's population shares. ``history`` is that function's
+        report, passed through to the result so the user can see what was matched.
         """
         context = engine.context
         live = self.rebuild(engine, priors)
@@ -382,6 +395,7 @@ class LivePredictor:
             opponents=self._opponents(teams, me, first, posteriors),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             unknown_players_drafted=live.unknown_players_drafted,
+            history=history,
         )
 
     def _opponents(

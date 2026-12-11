@@ -9,10 +9,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import cache
 
+import numpy as np
+
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.prediction.adp import AdpEntry, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, spec_for, universe_for
+from ontheclock.prediction.evaluate import EvalConfig
+from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.models import LogitMixture
+from ontheclock.prediction.pipeline import PipelineConfig, PipelineResult, run_pipeline
 from ontheclock.prediction.state import DraftSpec
 from ontheclock.prediction.synthetic import LINEUP, SyntheticWorld, generate_drafts, make_world
 from ontheclock.prediction.training import Examples, Prepared, build_examples
@@ -21,6 +28,14 @@ from ontheclock.prediction.universe import Universe
 TEAMS = 8
 ROUNDS = 10
 SMALL_DATASET = DatasetConfig(min_adp_drafts=3)
+FAST_PIPELINE = PipelineConfig(
+    dataset=SMALL_DATASET,
+    choice_set=40,
+    archetype_ks=(2,),
+    em_max_iter=3,
+    baseline_picks=80,
+    eval=EvalConfig(sim_runs=60),
+)
 
 POSITION_CYCLE = (Position.RB, Position.WR, Position.QB, Position.TE, Position.K, Position.DEF)
 
@@ -126,3 +141,50 @@ def small_prepared(count: int = 36, seed: int = 5) -> tuple[Prepared, ...]:
 @cache
 def small_examples(count: int = 36, seed: int = 5, choice_set: int = 40) -> Examples:
     return build_examples(small_prepared(count, seed), choice_set=choice_set)
+
+
+@cache
+def fast_pipeline() -> PipelineResult:
+    """The whole training pipeline on :func:`small_drafts`, with settings small enough
+    for tests (a few seconds). Cached: every test module shares the one run."""
+    return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
+
+
+# ---------------------------------------------------- hand-made tables and models
+
+
+def make_table(size: int = 40, key: str = "2027/std") -> AdpTable:
+    """Players ``p000..`` with ADP 1, 2, 3, ... and positions cycling RB WR QB TE K DEF."""
+    return AdpTable(
+        key=key,
+        drafts=50,
+        entries=tuple(
+            AdpEntry(
+                player_id=f"p{i:03d}",
+                name=f"Player {i}",
+                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
+                adp=float(i + 1),
+                sd=3.0,
+                drafted_share=1.0,
+            )
+            for i in range(size)
+        ),
+    )
+
+
+def position_of(player_id: str) -> Position | None:
+    if not player_id.startswith("p"):
+        return Position.WR
+    return POSITION_CYCLE[int(player_id[1:]) % len(POSITION_CYCLE)]
+
+
+def follower(strength: float) -> LogitMixture:
+    """Takes the best player left (by ADP rank), more surely the higher ``strength``."""
+    theta = np.zeros(N_FEATURES)
+    theta[-5] = -strength
+    return LogitMixture.single(Weights.from_vector(theta), name=f"follower{strength}")
+
+
+def best_or_worst() -> LogitMixture:
+    best, worst = follower(8.0).components[0], follower(-8.0).components[0]
+    return LogitMixture(components=[best, worst], log_prior=np.log([0.5, 0.5]), name="two")

@@ -192,7 +192,7 @@ away, sits on the roster before the draft. A keeper that also appears on the boa
 `snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
 prediction. Fanning snapshots out over websockets comes with the wiring step.
 
-### Pick prediction (models and live report Built, priors Next): `backend/src/ontheclock/prediction`
+### Pick prediction (models, live report and league history Built; profiles Next): `backend/src/ontheclock/prediction`
 
 The question it answers: for every player, what is the chance they are still on the
 board at the user's next pick?
@@ -249,14 +249,48 @@ at that manager's next pick and at the pick after it, plus each opponent's curre
 probabilities and the likeliest picks for the team on the clock. It rebuilds the same
 state the models were trained on by replaying the engine's picks (a test holds the two
 equal array by array, keepers included), and it accepts per-manager starting
-probabilities (`priors`), which is where league history and profiles will plug in.
+probabilities (`priors`), which is where league history and profiles plug in.
 `ontheclock sleeper predict <draft_id> --models models/ --slot N` prints the report for
 a real Sleeper draft. It needs an ADP table for the draft's season, so a new season needs
 a fresh crawl (or, later, the platform's own ADP).
 
-Still to build: serving the report over the API and websockets; starting each manager
-from past seasons of the same league, matched by account id; cross-league opponent
-profiles on Sleeper (tendencies only, capped in weight, opt-out, expiring each season);
+**Starting points from history** (`priors.py`). With no history a manager starts from
+the model's population shares. With past drafts by the same account, each one is
+replayed through the same Bayes update to get the style it points to (its *leaning*),
+and the start is a capped mixture: `(1 - W) x population + W x leaning`. One past season
+of the same league pulls 0.3, halved for each season further back, scaled down when the
+manager made fewer than 10 picks in it, and all of it together at most 0.6. Because it
+is a mixture, every style keeps at least 40% of its population share, so the picks in
+the draft being watched can always override the history. Nothing is fitted to a league
+or a person. Managers are matched by platform account (`Manager.user_id`), never by team
+name, team id or draft slot: a new manager starts from the population, a manager who
+left is ignored, and a team that changed hands follows the person. A co-managed team
+counts for its main owner. `starting_points` returns the priors and a `HistoryReport`
+("10 of 12 managers matched in 1 past draft"), which travels in the
+`AvailabilityReport` so a wrong join is visible before the draft.
+
+For Sleeper, `adapters/sleeper/history.py` follows the league's `previous_league_id`
+chain back up to three seasons (four calls a season) and returns each season's finished
+draft in the corpus format, with raw account ids because they must match the live draft.
+Those ids stay in memory for the request; nothing is written or logged. Each past draft
+is replayed with its own season's ADP table, so history only works for seasons the
+crawl covered. ESPN will supply the same thing through its adapter (owner member ids).
+
+The weights are guesses until measured. `history_check.py` (`ontheclock predict
+history`) measures them on the corpus, where the same hashed manager appears in several
+drafts: on held-out drafts it scores each such manager's picks starting from the
+population and starting from the blend built from their strictly earlier drafts, and
+reports the log-loss difference with a paired bootstrap interval, overall and for the
+first three rounds. It tries same-league history alone and all history at 0.5x, 1x and
+2x the weights. An earlier draft counts as the same league when at least half of the
+managers were in it (the corpus keeps no link between a league's seasons). On synthetic
+drafts, where managers keep one style for life, history helps, and shuffling the accounts
+makes the gain vanish; both are tests. Whether it helps on real drafts is an open
+question for the first real corpus, and if it does not, the default should be off.
+
+Still to build: serving the report over the API and websockets; cross-league opponent
+profiles on Sleeper (tendencies only, capped in weight, opt-out, expiring each season),
+which reuse the blend and the check above with the lower weights for other leagues;
 platform position limits as hard constraints; auction prediction.
 
 ### Research and recommendations (Next)
@@ -347,6 +381,10 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
   its own archetype).
 * Whether Sleeper's player database carries an ESPN id for cross-platform matching.
+* Whether a manager's past drafts improve predictions at all, and at what weight
+  (`ontheclock predict history` on the first real corpus).
+* Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of
+  earlier seasons; the history reader falls back to roster owners when it is missing.
 
 To check at the first Railway deploy:
 

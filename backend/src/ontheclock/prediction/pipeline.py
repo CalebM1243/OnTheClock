@@ -144,7 +144,7 @@ def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]
 
 
 @dataclass(frozen=True)
-class _Split:
+class Split:
     test_season: str
     by_hash: bool
     """True when train and test share the season and are split by id hash."""
@@ -152,23 +152,27 @@ class _Split:
 
     def role(self, draft: CorpusDraft) -> str | None:
         """``"train"``, ``"test"`` or ``None`` (a season after the test season)."""
+        return self.role_of(draft.season, hash_uniform(draft, "test"))
+
+    def role_of(self, season: str, test_draw: float) -> str | None:
+        """:meth:`role` from a draft's season and its ``hash_uniform(draft, "test")``."""
         if self.by_hash:
-            if draft.season != self.test_season:
+            if season != self.test_season:
                 return None
-            return "test" if hash_uniform(draft, "test") < self.test_share else "train"
-        if draft.season == self.test_season:
+            return "test" if test_draw < self.test_share else "train"
+        if season == self.test_season:
             return "test"
-        return "train" if draft.season < self.test_season else None
+        return "train" if season < self.test_season else None
 
 
-def _plan_split(seasons: Counter[str], config: PipelineConfig) -> _Split:
+def plan_split(seasons: Counter[str], config: PipelineConfig) -> Split:
     if not seasons:
         raise ValueError("the corpus has no usable drafts outside the ADP half")
     test_season = config.test_season or max(seasons)
     if seasons[test_season] == 0:
         raise ValueError(f"no held-out drafts in season {test_season}")
     has_earlier = any(s < test_season for s in seasons)
-    return _Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
+    return Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
 
 
 def run_pipeline(source: Source, config: PipelineConfig | None = None) -> PipelineResult:
@@ -190,7 +194,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
                 seasons[draft.season] += 1
 
     book = AdpBook.build(adp_half(), ds)
-    split = _plan_split(seasons, config)
+    split = plan_split(seasons, config)
 
     # Pass 2: a hash-chosen sample of the model half for training and for evaluation.
     roles: Counter[str] = Counter()

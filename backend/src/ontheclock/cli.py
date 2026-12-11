@@ -7,7 +7,8 @@
                                                    collect finished public drafts for training
     ontheclock sleeper predict <draft_id> --models models/ --slot 3
                                                    who will still be there at your next picks
-    ontheclock predict stats|train|demo ...        train and check the pick-prediction models
+    ontheclock predict stats|train|history|demo ...
+                                                   train and check the pick-prediction models
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
 """
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock import __version__
 from ontheclock.adapters.errors import AdapterError, NotFoundError
@@ -34,6 +36,7 @@ from ontheclock.adapters.sleeper.crawler import (
     CrawlStats,
     SleeperCrawler,
 )
+from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
@@ -51,8 +54,11 @@ from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_ha
 from ontheclock.prediction.live import (
     AvailabilityReport,
     PredictionUnavailableError,
+    load_book,
     load_predictor,
 )
+from ontheclock.prediction.models import PickModel
+from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
 
 
@@ -181,6 +187,11 @@ async def _load_engine(draft_id: str) -> DraftEngine:
     return engine
 
 
+async def _load_history(league_id: str, seasons: int) -> LeagueHistory:
+    async with SleeperClient(redact_logs=True) as client:
+        return await load_league_history(client, league_id, max_seasons=seasons)
+
+
 def _team_list(context: DraftContext) -> str:
     by_id = {m.platform_id: m for m in context.managers}
     rows = [
@@ -236,6 +247,10 @@ def _format_report(report: AvailabilityReport, context: DraftContext, top: int) 
             turn += f", then #{report.following_pick_no} ({between} by other teams before it)"
         lines.append(turn)
     lines.append(f"model {report.model_name}, ADP {report.adp_key}, {report.runs} simulated drafts")
+    if report.history is not None:
+        summary = report.history.summary()
+        lines.append(summary)
+        lines.extend(f"  {note}" for note in report.history.notes if note not in summary)
     if report.unknown_players_drafted:
         lines.append(
             f"{report.unknown_players_drafted} drafted players are not in the ADP table "
@@ -265,7 +280,35 @@ def _format_report(report: AvailabilityReport, context: DraftContext, top: int) 
     ]
     if autopick:
         lines.append(f"probably on autopick: {', '.join(autopick)}")
+    if report.history is not None:
+        started = [
+            f"{names.get(m.manager_id, m.manager_id)} {round(m.weight * 100)}%"
+            for m in report.history.managers
+            if m.weight > 0 and m.manager_id != report.manager_id
+        ]
+        if started:
+            lines.append(f"starting style drawn from past drafts by: {', '.join(started)}")
     return "\n".join(lines)
+
+
+def _history_for(
+    context: DraftContext, args: argparse.Namespace, model: PickModel
+) -> tuple[dict[str, NDArray[np.float64]], HistoryReport | None]:
+    """Starting styles from the league's earlier drafts. A league whose history can't be
+    read is predicted without it (and the report says so); it never stops the command."""
+    if args.no_history or context.league_id is None:
+        return {}, None
+    try:
+        history = asyncio.run(_load_history(context.league_id, args.history_seasons))
+    except AdapterError as exc:
+        note = f"could not be read ({type(exc).__name__}); predicting without it"
+        return {}, HistoryReport(
+            managers_total=len(context.managers), managers_matched=0, drafts_used=0, notes=(note,)
+        )
+    priors, report = starting_points(
+        model, context, [PastDraft(draft) for draft in history.drafts], load_book(args.models)
+    )
+    return priors, report.model_copy(update={"notes": (*history.notes, *report.notes)})
 
 
 def _predict(args: argparse.Namespace) -> None:
@@ -277,7 +320,14 @@ def _predict(args: argparse.Namespace) -> None:
     try:
         predictor = load_predictor(args.models, context, model=args.model, runs=args.runs)
         manager_id = _find_manager(context, args.slot, args.manager)
-        report = predictor.predict(engine, manager_id, rng=np.random.default_rng(args.seed))
+        priors, history = _history_for(context, args, predictor.model)
+        report = predictor.predict(
+            engine,
+            manager_id,
+            rng=np.random.default_rng(args.seed),
+            priors=priors,
+            history=history,
+        )
     except PredictionUnavailableError as exc:
         raise SystemExit(f"cannot predict this draft: {exc}") from None
     if args.json:
@@ -304,6 +354,17 @@ def _add_predict_parser(commands: argparse._SubParsersAction[argparse.ArgumentPa
     predict.add_argument("--top", type=int, default=30, help="players to list, best ADP first")
     predict.add_argument("--seed", type=int, default=None, help="fix the random numbers")
     predict.add_argument("--json", action="store_true", help="print the full report as JSON")
+    predict.add_argument(
+        "--no-history",
+        action="store_true",
+        help="start every manager from the population, ignoring the league's past drafts",
+    )
+    predict.add_argument(
+        "--history-seasons",
+        type=int,
+        default=3,
+        help=f"how many earlier seasons of the league to read (1 to {MAX_SEASONS})",
+    )
 
 
 def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -370,6 +431,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "predict":
             if not 1 <= args.runs <= MAX_RUNS:
                 raise SystemExit(f"--runs must be between 1 and {MAX_RUNS}")
+            if not 1 <= args.history_seasons <= MAX_SEASONS:
+                raise SystemExit(f"--history-seasons must be between 1 and {MAX_SEASONS}")
             _predict(args)
         else:
             _record(args.draft_id, args.out_dir)

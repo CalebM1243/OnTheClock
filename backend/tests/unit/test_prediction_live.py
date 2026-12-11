@@ -18,10 +18,9 @@ from ontheclock.domain import (
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.engine import DraftEngine
-from ontheclock.prediction.adp import AdpEntry, AdpTable
+from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, spec_for
-from ontheclock.prediction.features import N_FEATURES, Weights
 from ontheclock.prediction.live import (
     LivePredictor,
     PredictionUnavailableError,
@@ -35,7 +34,13 @@ from ontheclock.prediction.synthetic import LINEUP
 from ontheclock.prediction.training import replay
 from ontheclock.prediction.universe import Universe, group_of
 from tests.factories import make_context, make_pick, make_player
-from tests.prediction_helpers import POSITION_CYCLE, make_draft
+from tests.prediction_helpers import (
+    best_or_worst,
+    follower,
+    make_draft,
+    make_table,
+    position_of,
+)
 
 STATE_ARRAYS = (
     "available",
@@ -47,43 +52,6 @@ STATE_ARRAYS = (
     "recent",
 )
 LINEUP_LIST = [slot for slot, count in LINEUP.items() for _ in range(count)]
-
-
-def make_table(size: int = 40, key: str = "2027/std") -> AdpTable:
-    """Players ``p000..`` with ADP 1, 2, 3, ... and positions cycling RB WR QB TE K DEF."""
-    return AdpTable(
-        key=key,
-        drafts=50,
-        entries=tuple(
-            AdpEntry(
-                player_id=f"p{i:03d}",
-                name=f"Player {i}",
-                position=POSITION_CYCLE[i % len(POSITION_CYCLE)],
-                adp=float(i + 1),
-                sd=3.0,
-                drafted_share=1.0,
-            )
-            for i in range(size)
-        ),
-    )
-
-
-def position_of(player_id: str) -> Position | None:
-    if not player_id.startswith("p"):
-        return Position.WR
-    return POSITION_CYCLE[int(player_id[1:]) % len(POSITION_CYCLE)]
-
-
-def follower(strength: float) -> LogitMixture:
-    """Takes the best player left (by ADP rank), more surely the higher ``strength``."""
-    theta = np.zeros(N_FEATURES)
-    theta[-5] = -strength
-    return LogitMixture.single(Weights.from_vector(theta), name=f"follower{strength}")
-
-
-def best_or_worst() -> LogitMixture:
-    best, worst = follower(8.0).components[0], follower(-8.0).components[0]
-    return LogitMixture(components=[best, worst], log_prior=np.log([0.5, 0.5]), name="two")
 
 
 def context_for(teams: int = 4, rounds: int = 6, **overrides: object) -> DraftContext:

@@ -62,6 +62,77 @@ class FakeSleeperAPI:
             self.responses[f"/league/{league_id}/rosters"] = load_sleeper(scenario, "rosters")
             self.responses[f"/league/{league_id}/drafts"] = [draft]
 
+    def add_past_season(
+        self,
+        scenario: str,
+        *,
+        league_id: str,
+        season: str,
+        current_league_id: str | None = None,
+        previous_league_id: str | None = None,
+        rounds: int = 6,
+        status: str = "complete",
+        draft_order: dict[str, int] | None = None,
+        picks: int | None = None,
+    ) -> str:
+        """Add an earlier season of ``scenario``'s league: same teams, a finished snake
+        draft in which every team took the best player left (ids 5000, 5001, ...).
+        Links ``current_league_id`` back to it when given. Returns the past draft's id.
+        ``draft_order`` (user id -> slot) seats the managers differently that year."""
+        league = load_sleeper(scenario, "league")
+        draft = load_sleeper(scenario, "draft")
+        draft_id = f"{league_id}9"
+        teams = draft["settings"]["teams"]
+        draft = draft | {
+            "draft_id": draft_id,
+            "league_id": league_id,
+            "season": season,
+            "status": status,
+            "start_time": int(datetime(int(season), 8, 20, tzinfo=UTC).timestamp() * 1000),
+            "settings": draft["settings"] | {"rounds": rounds, "reversal_round": 0},
+            "draft_order": draft_order if draft_order is not None else draft["draft_order"],
+        }
+        user_of_slot = {slot: user for user, slot in draft["draft_order"].items()}
+        made = []
+        for n in range(1, (teams * rounds if picks is None else picks) + 1):
+            rnd, idx = (n - 1) // teams + 1, (n - 1) % teams
+            slot = idx + 1 if rnd % 2 == 1 else teams - idx
+            made.append(
+                {
+                    "draft_id": draft_id,
+                    "pick_no": n,
+                    "round": rnd,
+                    "draft_slot": slot,
+                    "roster_id": draft["slot_to_roster_id"][str(slot)],
+                    "picked_by": user_of_slot.get(slot),
+                    "player_id": str(4999 + n),
+                    "is_keeper": None,
+                    "metadata": {
+                        "first_name": "Player",
+                        "last_name": str(4999 + n),
+                        "position": "RB",
+                    },
+                }
+            )
+        self.responses[f"/league/{league_id}"] = league | {
+            "league_id": league_id,
+            "season": season,
+            "status": "complete",
+            "draft_id": draft_id,
+            "previous_league_id": previous_league_id,
+        }
+        self.responses[f"/league/{league_id}/drafts"] = [draft]
+        self.responses[f"/league/{league_id}/rosters"] = load_sleeper(scenario, "rosters")
+        self.responses[f"/league/{league_id}/users"] = load_sleeper(scenario, "users")
+        self.responses[f"/draft/{draft_id}"] = draft
+        self.responses[f"/draft/{draft_id}/picks"] = made
+        if current_league_id is not None:
+            current = self.responses[f"/league/{current_league_id}"]
+            self.responses[f"/league/{current_league_id}"] = current | {
+                "previous_league_id": league_id
+            }
+        return draft_id
+
 
 @pytest.fixture
 def fake_sleeper() -> Iterator[FakeSleeperAPI]:

@@ -150,6 +150,18 @@ def models_dir(tmp_path: Path) -> Path:
     return out
 
 
+LEAGUE = "1180000000000000001"
+LAST_YEAR = "1050000000000000001"  # the fixture league's previous_league_id
+
+
+def _add_adp(models_dir: Path, key: str) -> None:
+    """Give the saved ADP book a table for another season (same players)."""
+    book = AdpBook.from_dict(json.loads((models_dir / "adp.json").read_text()))
+    (table,) = [t for k, t in book.tables.items() if k == "2027/ppr-sf"]
+    book.tables[key] = table.model_copy(update={"key": key})
+    (models_dir / "adp.json").write_text(json.dumps(book.to_dict()))
+
+
 def _predict_args(models_dir: Path, *extra: str) -> list[str]:
     return ["sleeper", "predict", SNAKE_DRAFT, "--models", str(models_dir), "--runs", "200",
             "--seed", "1", *extra]  # fmt: skip
@@ -230,6 +242,131 @@ def test_predict_reports_draft_data_that_does_not_fit(
     fake_sleeper.responses[f"/draft/{SNAKE_DRAFT}/picks"] = picks
     with pytest.raises(SystemExit, match=f"cannot load draft {SNAKE_DRAFT}: pick 5000 does not"):
         cli.main(_predict_args(models_dir, "--slot", "1"))
+
+
+# ----------------------------------------------------------------- league history
+
+
+def test_predict_starts_managers_from_last_seasons_draft(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
+    _add_adp(models_dir, "2026/ppr-sf")
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "5")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[2] == "model archetypes, ADP 2027/ppr-sf, 200 simulated drafts"
+    # 12 teams, one of them without an account in either season.
+    assert out[3] == "league history: 11 of 12 managers matched in 1 past draft (2026)"
+    assert out[4] == ""
+    assert any(line.startswith("starting style drawn from past drafts by: ") for line in out)
+
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json")) == 0
+    report = json.loads(capsys.readouterr().out)
+    history = report["history"]
+    assert (history["managersMatched"], history["managersTotal"]) == (11, 12)
+    assert (history["draftsUsed"], history["seasons"]) == (1, ["2026"])
+    matched = [m for m in history["managers"] if m["matched"]]
+    assert len(matched) == 11
+    # 6 picks each last year: 0.3 x 6/10.
+    assert {m["weight"] for m in matched} == {0.18}
+    assert all(m["picksUsed"] == 6 and m["draftsUsed"] == 1 for m in matched)
+    # No account id appears anywhere in what is printed.
+    assert "8000000000000000" not in json.dumps(report["history"])
+    unmatched = [m for m in history["managers"] if not m["matched"]]
+    assert [m["weight"] for m in unmatched] == [0]
+
+
+def test_predict_without_history_is_the_population_start(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
+    _add_adp(models_dir, "2026/ppr-sf")
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json", "--no-history")) == 0
+    plain = json.loads(capsys.readouterr().out)
+    assert plain["history"] is None
+    assert not any(LAST_YEAR in call for call in fake_sleeper.calls)  # nothing was read
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--json")) == 0
+    nudged = json.loads(capsys.readouterr().out)
+    assert nudged["history"]["draftsUsed"] == 1
+    assert [o["styleProbabilities"] for o in nudged["opponents"]] != [
+        o["styleProbabilities"] for o in plain["opponents"]
+    ]
+
+
+def test_predict_says_why_history_was_not_used(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    # The league's earlier season can't be found on Sleeper.
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[3] == (
+        "league history: none used (an earlier season of this league could not be found)"
+    )
+    assert out[4] == ""  # the one reason is not repeated underneath
+    # It exists, but training saw no 2026 drafts, so there is no ADP to replay it with.
+    fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[3] == (
+        "league history: none used (2026 draft left out: no ADP for that season (scoring ppr-sf))"
+    )
+
+
+def test_predict_lists_the_seasons_it_left_out(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Last year is used; the year before has no ADP in the trained tables."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.add_past_season(
+        "league_snake_3rr",
+        league_id=LAST_YEAR,
+        season="2026",
+        previous_league_id="920000000000000001",
+    )
+    fake_sleeper.add_past_season("league_snake_3rr", league_id="920000000000000001", season="2025")
+    _add_adp(models_dir, "2026/ppr-sf")
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[3] == "league history: 11 of 12 managers matched in 1 past draft (2026)"
+    assert out[4] == "  2025 draft left out: no ADP for that season (scoring ppr-sf)"
+
+
+def test_predict_carries_on_when_history_cannot_be_read(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Sleeper answers for the live draft and then fails for last year's league."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    broken = {"league_id": LAST_YEAR}  # not a league: the season is missing
+    fake_sleeper.responses[f"/league/{LAST_YEAR}"] = broken
+    assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[3] == (
+        "league history: none used "
+        "(could not be read (UnexpectedPayloadError); predicting without it)"
+    )
+    assert any("Player 5029" in line for line in out)  # the prediction is still there
+
+
+def test_predict_checks_the_history_flags(fake_sleeper: FakeSleeperAPI, models_dir: Path) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    for seasons in ("0", "6"):
+        with pytest.raises(SystemExit, match="--history-seasons must be between 1 and 5"):
+            cli.main([*_predict_args(models_dir, "--slot", "1"), "--history-seasons", seasons])
+
+
+def test_mock_drafts_have_no_league_history(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    _add_adp(models_dir, "2027/half")
+    args = ["sleeper", "predict", "1180000000000000202", "--models", str(models_dir),
+            "--runs", "50", "--slot", "1", "--json"]  # fmt: skip
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["history"] is None
+    assert not any(call.startswith("/league/") for call in fake_sleeper.calls)
 
 
 def test_predict_refuses_auctions(fake_sleeper: FakeSleeperAPI, models_dir: Path) -> None:

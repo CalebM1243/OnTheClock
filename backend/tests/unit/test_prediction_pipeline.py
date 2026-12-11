@@ -16,7 +16,7 @@ from ontheclock.prediction.corpus import CorpusDraft, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.live import load_predictor
-from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, load_model
+from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, load_model, save_model
 from ontheclock.prediction.pipeline import (
     BASELINE_SIM_SCALES,
     PipelineConfig,
@@ -25,16 +25,17 @@ from ontheclock.prediction.pipeline import (
 )
 from ontheclock.prediction.synthetic import LINEUP, generate_drafts
 from tests.factories import make_context, make_pick, make_player
-from tests.prediction_helpers import ROUNDS, SMALL_DATASET, TEAMS, small_drafts, small_world
-
-FAST = PipelineConfig(
-    dataset=SMALL_DATASET,
-    choice_set=40,
-    archetype_ks=(2,),
-    em_max_iter=3,
-    baseline_picks=80,
-    eval=EvalConfig(sim_runs=60),
+from tests.prediction_helpers import (
+    FAST_PIPELINE,
+    ROUNDS,
+    TEAMS,
+    fast_pipeline,
+    follower,
+    small_drafts,
+    small_world,
 )
+
+FAST = FAST_PIPELINE
 
 
 def _config(**changes: object) -> PipelineConfig:
@@ -43,7 +44,7 @@ def _config(**changes: object) -> PipelineConfig:
 
 @pytest.fixture(scope="module")
 def result() -> PipelineResult:
-    return run_pipeline(lambda: small_drafts(), FAST)
+    return fast_pipeline()
 
 
 def test_pipeline_builds_the_three_models_in_order(result: PipelineResult) -> None:
@@ -239,6 +240,62 @@ def test_bad_flags_are_rejected(corpus: Path, flags: list[str]) -> None:
 
 
 @pytest.mark.timeout(120)
+def test_history_command_checks_a_trained_model_on_the_corpus(
+    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "models"
+    train = ["predict", "train", "--corpus", str(corpus), "--out", str(out),
+             "--min-adp-drafts", "5", *FAST_FLAGS]  # fmt: skip
+    assert cli.main(train) == 0
+    capsys.readouterr()
+    numbers = tmp_path / "checks" / "history.json"
+    check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+             "--min-adp-drafts", "5", "--max-drafts", "6", "--out", str(numbers)]  # fmt: skip
+    assert cli.main(check) == 0
+    text = capsys.readouterr().out
+    assert text.startswith("History check: 6 held-out drafts of season 2026, model archetypes")
+    assert "no history" in text
+    assert "all history x1" in text
+    assert f"wrote {numbers}" in text
+    saved = json.loads(numbers.read_text())
+    assert saved["info"]["drafts_scored"] == 6
+    assert set(saved["variants"]) >= {"no history", "same league only", "all history x1"}
+    assert saved["verdict"] in text
+
+
+def test_history_command_explains_what_is_missing(corpus: Path, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="no corpus shards"):
+        cli.main(["predict", "history", "--corpus", str(tmp_path), "--models", str(tmp_path)])
+    with pytest.raises(
+        SystemExit, match=r"missing .*archetypes\.json \(run `ontheclock predict train"
+    ):
+        cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(tmp_path)])
+    # A saved model without styles (the single choice model under the archetypes name).
+    single = tmp_path / "single"
+    single.mkdir()
+    save_model(follower(4.0), single / "archetypes.json")
+    with pytest.raises(SystemExit, match="cannot check history: this model has one draft style"):
+        cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(single)])
+    baseline = tmp_path / "baseline"
+    baseline.mkdir()
+    save_model(AdpNoiseModel(), baseline / "archetypes.json")
+    with pytest.raises(
+        SystemExit, match="cannot check history: the saved model has no draft styles"
+    ):
+        cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(baseline)])
+
+
+def test_history_command_reports_a_season_it_cannot_score(corpus: Path, tmp_path: Path) -> None:
+    out = tmp_path / "models"
+    out.mkdir()
+    archetypes = fast_pipeline().models["archetypes"]
+    save_model(archetypes, out / "archetypes.json")
+    args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+            "--min-adp-drafts", "5", "--test-season", "1999"]  # fmt: skip
+    with pytest.raises(SystemExit, match="cannot check history: no held-out drafts in season 1999"):
+        cli.main(args)
+
+
 def test_demo_command_is_labelled_synthetic(capsys: pytest.CaptureFixture[str]) -> None:
     args = ["predict", "demo", "--drafts", "24", "--no-autopick", *FAST_FLAGS]
     assert cli.main(args) == 0
@@ -247,6 +304,8 @@ def test_demo_command_is_labelled_synthetic(capsys: pytest.CaptureFixture[str]) 
     assert out.rstrip().endswith(SYNTHETIC_NOTICE)
     assert '"data": "synthetic"' in out
     assert '"autopick_share": null' in out
+    # The history check runs on the same made-up drafts (or says why it can't).
+    assert "History check: " in out or "history check skipped: " in out
 
 
 def test_demo_command_explains_when_it_has_too_few_drafts() -> None:

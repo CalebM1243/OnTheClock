@@ -87,12 +87,13 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
 
 ## Training and checking the pick-prediction models
 
-Once a corpus exists, three commands cover the modelling work. They are plain statistics
+Once a corpus exists, four commands cover the modelling work. They are plain statistics
 on your own machine: no API calls and no cost.
 
 ```bash
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
 uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```
 
@@ -122,6 +123,19 @@ uv run ontheclock predict demo                             # same pipeline, made
 `--max-train-drafts` (default 1,500) and the machine. `demo` runs on synthetic drafts and
 says so in its output: it proves the pipeline works, not that the models are good.
 
+### Checking whether a manager's past drafts help
+
+`predict history` answers one question on held-out drafts: is a manager's pick predicted
+better when the model starts from what their **earlier** drafts showed, instead of from
+the population? It uses the trained `archetypes.json`, the same held-out split as
+`train`, and only drafts strictly before each held-out draft (an earlier season, or an
+earlier week of the same one). It prints the log-loss with no history, with same-league
+history only, and with all history at half, full and double the default weights, each
+with a 95% interval against "no history", overall and for rounds 1 to 3 (where a
+starting point matters most). The last line is the verdict. `--out FILE` saves the
+numbers as JSON. Run it after `train` and send the output back with the training report:
+it decides whether history stays on by default and how strong it should be.
+
 ### Trying it on a live draft
 
 With trained models, point it at any Sleeper snake or linear draft of a season the crawl
@@ -139,6 +153,16 @@ teams look like they are on autopick. Run it again after more picks for fresh nu
 `--runs` sets the number of simulated drafts (default 5,000), `--model` picks
 `archetypes`, `choice` or `baseline`.
 
+For a league draft it also reads the league's last three seasons from Sleeper (a few
+calls) and starts each manager from the style their own past drafts showed, lightly:
+one past season moves a manager at most 30% of the way from the population towards it,
+all seasons together at most 60%, and this draft's picks take over from there. Managers
+are matched by Sleeper account, never by team name or draft slot. The report says what
+it found, for example `league history: 10 of 12 managers matched in 1 past draft (2026)`,
+and why a season was left out (most often: the crawl has no drafts of that season, so
+there is no ADP to replay it with). `--no-history` turns it off; `--history-seasons N`
+reads more or fewer seasons (1 to 5).
+
 ## Layout
 
 ```
@@ -148,6 +172,7 @@ src/ontheclock/
     base.py          DraftSource protocol every platform implements
     sleeper/         client (HTTP) -> schemas (raw JSON) -> mapping (to domain) -> source (live polling)
                      crawler + corpus: collect finished drafts for training
+                     history: a league's earlier drafts, for managers' starting styles
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
