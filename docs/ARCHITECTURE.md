@@ -660,11 +660,20 @@ prompts, are the next piece, and nothing is spent until the owner says so.
   cost under those limits is *reserved*; if that does not fit under the cap with what
   is already spent and reserved, the call is not made. When the reply comes back the
   reservation is swapped for what the call really cost. So spending cannot pass the
-  cap as long as calls keep to their limits, and the limits are the client's to
-  enforce (output and search limits are request parameters; the prompt is counted
-  before it is sent). A call that fails without saying what it used, times out or is
-  cancelled is charged its whole reservation, because it may have been billed. A
-  reply that reports more than its limits is paid and **stops the run**.
+  cap as long as calls keep to their limits. A call that fails without saying what it
+  used, times out or is cancelled is charged its whole reservation, because it may
+  have been billed. A reply that reports more than its limits is paid and **stops the
+  run**.
+* **How firm the limits are** is the client's side of the bargain, and it differs by
+  call. A judge's limits can be enforced before and by the request: the prompt is
+  counted before it is sent, and the output limit is a request parameter. A gathering
+  call's searches and output are request parameters too, but **its input is not**:
+  what the searches return is read by the model as input, and no parameter caps that.
+  Its input limit (400K tokens, four times the expected use) is a planning figure. If
+  a gathering call goes over it, the call is paid in full and the run stops, so the
+  cap can be passed by the overshoot of the calls out at that moment (four at most),
+  and by nothing after. A spend limit set on the API key at the provider is the outer
+  stop for that case, and a pilot will show how much room the figure really has.
 * A call that does not fit while other calls are still out waits for them to come
   back (they hold more than they will cost) and tries again; the run stops for budget
   only when a call does not fit with nothing else out. A run refuses to start when
