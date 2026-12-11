@@ -27,6 +27,7 @@ from ontheclock.research.check import (
     MAX_TEAMS,
     MAX_TYPICAL_SPREAD,
     MAX_TYPICAL_UPSIDE,
+    MIN_JUDGED_PLAYERS,
     BoardCheck,
     PositionChange,
     check_board,
@@ -453,15 +454,36 @@ def test_a_player_others_jumped_over_is_printed_as_such() -> None:
 
 
 def test_a_listed_player_with_no_projection_is_left_out_and_named() -> None:
-    check = checked(board(30, points={7: None}), [finding(7, 0.1)])
-    assert check.players == 30
+    check = checked(board(31, points={7: None}), [finding(7, 0.1)])
+    assert check.players == 31
     assert check.without_projection == ("Player 7",)
-    assert check.researched.players == 29
+    assert check.researched.players == 30
     assert check.passed
     assert "left out, no projected points: 1 (Player 7)" in describe_check(check)
     many = checked(board(40, points=dict.fromkeys(range(1, 13))), [])
     assert "left out, no projected points: 12 (Player 1, " in describe_check(many)
     assert ", ...)" in describe_check(many)
+
+
+def test_findings_are_not_judged_on_a_short_board() -> None:
+    # The first paid pilot: one of three researched players had a sprained ankle. On
+    # the top 10 that failed the agreement limit, on the top 30 it changed nothing.
+    # Here the best player of twenty drops three places.
+    rows, drop = board(60), [finding(1, -0.012)]
+    short = checked(rows, drop, top=20)
+    assert short.failures == (
+        "the board has 20 players, and findings are judged on 30 or more: on a short list "
+        "one player changing places moves every measure. Check them on the board they "
+        "will be used on",
+    )
+    assert checked(rows, drop, top=30).passed
+    # A short board without findings has nothing to refuse, and one too short to
+    # compare with the market at all says that instead.
+    assert checked(rows, [], top=20).passed
+    assert MIN_JUDGED_PLAYERS == 30
+    # Whatever else such findings break is not reported: it would measure the list.
+    wild = checked(rows, [finding(n, 0.25) for n in range(11, 21)], top=20)
+    assert len(wild.failures) == 1
 
 
 def test_findings_on_a_board_too_small_to_compare_are_refused() -> None:

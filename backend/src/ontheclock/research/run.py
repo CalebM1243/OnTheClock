@@ -103,6 +103,9 @@ class StopReason(StrEnum):
     CANCELLED = "cancelled"
 
 
+NO_USAGE = Usage()
+
+
 class StepRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -112,6 +115,11 @@ class StepRecord(BaseModel):
     outcome: Outcome
     calls: int = 0
     cost: Decimal = ZERO
+    input_tokens: int = 0
+    output_tokens: int = 0
+    searches: int = 0
+    """What the step's calls used, as far as they said (a call of unknown cost adds
+    nothing here). These are what the plan's guesses are corrected from."""
     note: str = ""
 
 
@@ -155,6 +163,16 @@ class RunReport(BaseModel):
         ]
         for model, amount in sorted(self.by_model.items()):
             lines.append(f"  {model}: {dollars(amount)}")
+        for kind in StepKind:
+            called = [step for step in self.steps if step.kind is kind and step.calls]
+            if called:
+                most = max(step.input_tokens for step in called)
+                lines.append(
+                    f"  {kind.value}: {len(called)} steps, "
+                    f"{sum(step.input_tokens for step in called):,} tokens in (the largest "
+                    f"step {most:,}), {sum(step.output_tokens for step in called):,} out, "
+                    f"{sum(step.searches for step in called)} searches"
+                )
         if self.calls_of_unknown_cost:
             lines.append(
                 f"{self.calls_of_unknown_cost} calls gave no usage and were charged the most "
@@ -300,7 +318,14 @@ class _Run:
                 raise error
 
     def record(
-        self, step: Step, outcome: Outcome, *, calls: int = 0, cost: Decimal = ZERO, note: str = ""
+        self,
+        step: Step,
+        outcome: Outcome,
+        *,
+        calls: int = 0,
+        cost: Decimal = ZERO,
+        used: Usage = NO_USAGE,
+        note: str = "",
     ) -> None:
         self.records[step.key] = StepRecord(
             key=step.key,
@@ -309,6 +334,9 @@ class _Run:
             outcome=outcome,
             calls=calls,
             cost=cost,
+            input_tokens=used.input_tokens,
+            output_tokens=used.output_tokens,
+            searches=used.searches,
             note=note[:500],
         )
 
@@ -379,6 +407,7 @@ class _Run:
         :class:`ReplyError`. Returns ``None`` when the step produced nothing."""
         notes: list[str] = []
         cost = ZERO
+        used = NO_USAGE
         calls = 0
         request = ModelRequest(step.kind, step.model, prompt, step.limits)
         while calls < self.settings.max_attempts and self.stopped is None:
@@ -403,6 +432,7 @@ class _Run:
                     reply = await self.client.complete(request)
             except ModelCallError as error:
                 cost += self._settle(step, reservation, error.usage)
+                used = used + (error.usage or NO_USAGE)
                 notes.append(f"the call failed: {error}")
                 if not error.retry:
                     break
@@ -416,15 +446,20 @@ class _Run:
                 self._settle(step, reservation, None)
                 raise
             cost += self._settle(step, reservation, reply.usage)
+            used = used + reply.usage
             try:
                 result = accept(reply)
             except ReplyError as error:
                 notes.append(str(error))
                 continue
-            self.record(step, Outcome.DONE, calls=calls, cost=cost, note="; ".join(notes))
+            self.record(
+                step, Outcome.DONE, calls=calls, cost=cost, used=used, note="; ".join(notes)
+            )
             return result
         if calls:
-            self.record(step, Outcome.FAILED, calls=calls, cost=cost, note="; ".join(notes))
+            self.record(
+                step, Outcome.FAILED, calls=calls, cost=cost, used=used, note="; ".join(notes)
+            )
             self.failed += 1
             if self.failed >= self.settings.max_failed_steps:
                 self.stop_for(StopReason.FAILURES)

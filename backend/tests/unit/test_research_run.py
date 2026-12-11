@@ -115,6 +115,19 @@ async def test_a_full_run_gathers_judges_and_files_everything(tmp_path: Path) ->
     assert sum(report.by_model.values()) == report.spent
     assert sum(step.cost for step in report.steps) == report.spent
     assert report.searches == 18
+    # Each step says what its calls used: the plan's guesses are corrected from these.
+    gathers = [step for step in report.steps if step.kind is StepKind.GATHER]
+    assert [step.searches for step in gathers] == [6, 6, 6]
+    assert sum(step.searches for step in report.steps) == report.searches
+    assert all(step.input_tokens > 0 and step.output_tokens > 0 for step in report.steps)
+    tokens_in = sum(step.input_tokens for step in gathers)
+    largest = max(step.input_tokens for step in gathers)
+    assert (
+        f"  gather: 3 steps, {tokens_in:,} tokens in (the largest step {largest:,}), "
+        f"{sum(step.output_tokens for step in gathers):,} out, 18 searches"
+    ) in report.summary().split("\n")
+    assert "  judge: 18 steps, " in report.summary()
+    assert "escalate:" not in report.summary()
     assert (report.calls_of_unknown_cost, report.escalations) == (0, 0)
     assert {step.outcome for step in report.steps} == {Outcome.DONE}
     assert [step.key for step in report.steps] == [
@@ -138,7 +151,7 @@ async def test_a_full_run_gathers_judges_and_files_everything(tmp_path: Path) ->
         links("sleeper:1"),
         NOW,
         "gatherer",
-        "1",
+        "2",
     )
     findings = store.findings(SEASON)
     assert len(findings) == 18 + 2
@@ -191,7 +204,7 @@ async def test_a_new_judge_prompt_reruns_the_judges_on_the_same_packs(tmp_path: 
     store = ResearchStore(tmp_path)
     players = [player(1, "KC")]
     await run(store, players, model_for(settings()), settings())
-    newer = settings(judge_version="2")
+    newer = settings(judge_version="3")
     model = model_for(newer)
     report = await run(store, players, model, newer, run_id="rejudge")
     assert not model.said("gather")
@@ -199,7 +212,7 @@ async def test_a_new_judge_prompt_reruns_the_judges_on_the_same_packs(tmp_path: 
     assert report.spent == TEAM + PLAYER_JUDGES
     stored = store.finding(SEASON, "sleeper:1", "usage_role")
     assert stored is not None
-    assert stored.prompt_version == "2"
+    assert stored.prompt_version == "3"
 
 
 async def test_an_old_pack_is_gathered_and_judged_again(tmp_path: Path) -> None:
@@ -394,6 +407,12 @@ async def test_a_failed_call_is_charged_what_it_used_or_all_it_could_have(tmp_pa
     judged = steps["judge/sleeper:1/usage_role"]
     assert (judged.outcome, judged.calls) == (Outcome.DONE, 2)
     assert judged.cost == PRICES.cost("strong", Usage(500, 0)) + STRONG
+    # What a failed call said it used is counted with the step; a call that said
+    # nothing adds nothing.
+    other = steps["judge/sleeper:1/injury_risk"]
+    assert judged.input_tokens == 500 + other.input_tokens
+    assert judged.output_tokens == other.output_tokens
+    assert (gathered.searches, gathered.input_tokens > 0) == (6, True)
     assert report.calls_of_unknown_cost == 1
     assert "1 calls gave no usage" in report.summary()
     assert report.spent == ceiling + GATHER + PRICES.cost("strong", Usage(500, 0)) + PLAYER_JUDGES

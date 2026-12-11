@@ -196,6 +196,11 @@ class FindingsSource:
         if running is None:
             if len(self._reading) >= limits.max_seasons:
                 # Reads that do not come back: no more threads are given to them.
+                log.warning(
+                    "research for %s was not read: %d reads are still out",
+                    season,
+                    len(self._reading),
+                )
                 return slow
             reading = asyncio.create_task(
                 self._read(season, rows, rows_stamp), name=f"findings-{season}"

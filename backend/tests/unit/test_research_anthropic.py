@@ -253,6 +253,19 @@ async def test_a_request_the_api_refuses_costs_nothing_and_is_not_repeated(
     assert len(api.sent) == 1
 
 
+async def test_notes_that_cite_nothing_keep_every_page_the_searches_listed() -> None:
+    # Without a citation there is no telling which pages the notes were written
+    # from, and notes with no sources at all could not be judged.
+    first, second = "https://a.example/1", "https://b.example/2"
+    content = [
+        *searched(1, first, second),
+        *searched(2, second),
+        {"type": "text", "text": "He starts."},
+    ]
+    reply = await FakeApi(message(content=content, used=(30_000, 900, 2))).client().complete(GATHER)
+    assert reply.sources == (first, second)
+
+
 async def test_a_request_turned_away_for_rate_waits_as_asked_and_goes_again() -> None:
     busy = "rate_limit_error"
     api = FakeApi(
@@ -318,7 +331,9 @@ async def test_a_searching_call_caps_its_searches_and_reports_what_it_read() -> 
     assert reply.text == (
         "I will look that up.One more search.ROLE AND WORKLOAD\nHe starts. That is all."
     )
-    assert reply.sources == (first, second, third)
+    # The sources are the pages the notes cite. The searches listed two more, and a
+    # search lists whatever matches its words, about the player or not.
+    assert reply.sources == (third,)
     assert (reply.usage, reply.complete) == (Usage(30_000, 900, 2), True)
     (sent,) = api.sent
     assert sent["tools"] == [
@@ -581,3 +596,6 @@ def test_what_the_api_said_is_made_one_short_safe_line() -> None:
     assert "made-up" not in said
     assert len(said) == MAX_PROVIDER_WORDS == 300
     assert said.isprintable()
+    # A reply of any length is cut before it is cleaned.
+    huge = {"error": {"type": "invalid_request_error", "message": "word " * 2_000_000}}
+    assert len(provider_words(refusal(huge))) == 300

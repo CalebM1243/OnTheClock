@@ -745,7 +745,11 @@ the account of whoever runs it.
   makes only the calls still missing.
 * **The report** (`RunReport`): why the run stopped, the cap, what was spent in total
   and per model, how many calls had an unknown cost, and every step with its outcome,
-  calls, cost and note. It is the record to check a bill against.
+  calls, cost, note, and the tokens in, tokens out and searches its calls reported
+  (failed calls that said what they used are counted too). The printed summary adds
+  one line per kind of step with the totals and the largest single step, which is the
+  figure to hold against that kind's input limit. It is the record to check a bill
+  against, and the measurement the plan's token guesses are corrected from.
 * **Who is researched** (`players.py`): the top players by average draft position from
   a saved Sleeper projections payload, quarterbacks, running backs, receivers and
   tight ends only (kickers and defenses are not researched).
@@ -756,9 +760,14 @@ design's token guesses, a full pass of 150 players on 32 teams is **about $43
 expected** (gathering $14.10, team outlooks $3.04, judges $21.53, escalations $4.68),
 with a ceiling of $543 if every call ran to its limits twice. The design's own figure
 was about $33; the difference is in the guesses, not in anything measured. **These are
-estimates until a paid pilot measures real token counts.** The gathering figure is the
-least certain: it assumes 100K input tokens per player, which sits right at the point
-where the cheapest model's price goes up five times. The batch discount (50%) is not
+still estimates.** One small paid run has been made (2026-12-11: 3 players, 25 calls,
+all answered): it cost $0.47 where the plan expected $1.09, which would put a full
+pass nearer $20 to $25 if the rest of the board costs the same per player. That is
+three players, and that run's report did not yet record tokens per step, so the
+guesses in the plan have not been changed; the next run's report has the numbers to
+change them from. The gathering figure is the least certain: it assumes 100K input
+tokens per player, which sits right at the point where the cheapest model's price
+goes up five times. The batch discount (50%) is not
 used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
@@ -821,10 +830,11 @@ schema, the reply checks and the bounds on every number. The schema cannot carry
 ranges (the API refuses minimum and maximum), so the prompt says each number's range
 in words, and a test holds those words to the ranges a finding is checked against. A
 player's name comes from Sleeper's data: it is cut to one printable line when it is
-read (`players.py`) and escaped where it sits inside a tag. **The wording is a first
-draft that no real model has read.** Changing it means bumping `GATHER_VERSION` or
-`JUDGE_VERSION`, or cached work is taken for current. (The ranges were added without a
-bump: nothing has been cached yet, because no paid call has been made.)
+read (`players.py`) and escaped where it sits inside a tag. **The wording is at version 2**, rewritten
+after the first paid run (three players) read version 1; what changed and why is under
+"What the first paid run showed" below, and no real model has read version 2 yet.
+Changing the wording means bumping `GATHER_VERSION` or `JUDGE_VERSION`, or cached work
+is taken for current.
 
 **The run command** (`cli.py`): `ontheclock research run --projections <file> --season
 2027 --top 10 --cap 5 [--spend]`. It is built so that money is hard to spend by
@@ -956,10 +966,46 @@ summaries (or says that others were moved past him), and every player far from t
 market with how far he was before the findings. Exit code 0 is a pass, 1 a fail. The
 thresholds are first guesses until a pilot shows real findings.
 
-Not verified, because it needs a paid call: that the API accepts these requests as
-built (the tool and schema shapes follow its documentation of 2026-12-11); real token
-counts per call; how often a low-effort judge is cut off at its output limit; what a
-gathering call's input really comes to.
+A board of fewer than 30 valued players is not judged at all when there are findings
+(`MIN_JUDGED_PLAYERS`): the check says the board is too short and fails. On ten
+players one man changing places moves every measure (the first paid run's three
+honest findings dropped a ten-player board's agreement from 0.96 to 0.89 and failed,
+and passed untouched on 30 and on 150), so a verdict there says nothing. Findings
+are checked on the board they will be used on.
+
+**What the first paid run showed (2026-12-11, 3 players), and what changed for it.**
+The API accepted every request as built, and no call failed or was cut off. The
+findings themselves had faults, and the prompts are at version 2 because of them
+(so everything cached from version 1 is judged again):
+
+* *One injury was counted more than once.* The injury judge lowered games, and
+  another judge lowered points and added spread for the same absence. Each
+  judge is now told what its own subject is, what the other judges answer for, and
+  that time missed is counted once, as games, by the injury judge alone. Points are
+  "in the games he plays".
+* *Findings mixed the weeks left with a whole season.* The run was made in December
+  with the season under way, and notes about "the rest of the season" became
+  findings. Both prompts now say the finding is about the whole 17-game regular
+  season named in the request, and `research run` prints a note when the season it is
+  asked about is being played (September to mid-January): research is for the weeks
+  before a draft.
+* *Numbers were worked out, wrongly.* A gathered note carried a pace the model had
+  computed itself. Gathering and judging now copy numbers from sources and compute
+  none.
+* *A pack listed links nothing was taken from.* A pack's sources are now the links
+  the notes cite; every link the searches returned is the fallback only when the
+  notes cite none. Since a finding's evidence must be links from its pack, this
+  narrows what a judge can point to.
+* *A summary ended mid-word* at the length limit. It now ends at a sentence, or at a
+  word with "..." (`client.shorten`).
+* *Team notes were thin.* Gathering is now told what to look for about the team and
+  its scheme. A weak scheme finding is still not sent to the stronger model; only
+  usage and injury are (unchanged, by the design).
+
+Whether version 2 cures these is not known until a paid run uses it. Still not
+verified: real token counts per call (the next run records them); how often a
+low-effort judge is cut off at its output limit on a larger board; what a gathering
+call's input really comes to.
 
 The server applies findings to its advice only through this check (see "Serving
 advice"). Not built yet: deeper research between picks during a draft.

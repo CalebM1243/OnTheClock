@@ -17,7 +17,7 @@ from ontheclock.research.client import ModelReply, ModelRequest, Prompt
 from ontheclock.research.costs import ModelPrice, PriceList, Usage
 from ontheclock.research.plan import CriterionSpec, ResearchPlayer, ResearchSettings
 from ontheclock.research.players import ADP_KEYS
-from ontheclock.research.prompts import JUDGE_VERSION
+from ontheclock.research.prompts import GATHER_VERSION, JUDGE_VERSION
 from ontheclock.research.store import ResearchStore, SourcePack, StoredFinding
 from ontheclock.valuation.findings import Finding
 
@@ -70,7 +70,11 @@ def links(player_id: str) -> tuple[str, ...]:
 
 
 def pack_for(
-    one: ResearchPlayer, *, gathered_at: datetime = NOW, version: str = "1", text: str | None = None
+    one: ResearchPlayer,
+    *,
+    gathered_at: datetime = NOW,
+    version: str = GATHER_VERSION,
+    text: str | None = None,
 ) -> SourcePack:
     return SourcePack(
         player_id=one.player_id,

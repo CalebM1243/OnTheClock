@@ -5,7 +5,13 @@ from typing import Any
 
 import pytest
 
-from ontheclock.research.client import ModelCallError, ModelReply, ReplyError, parse_finding
+from ontheclock.research.client import (
+    ModelCallError,
+    ModelReply,
+    ReplyError,
+    parse_finding,
+    shorten,
+)
 from ontheclock.research.costs import Usage
 from ontheclock.research.plan import CriterionSpec
 from tests.research_helpers import TODAY, finding_reply, links, settings
@@ -97,6 +103,30 @@ def test_a_dropped_effect_does_not_count_as_moving_the_player() -> None:
     parsed = parse(text, upside)
     assert parsed.effects_dropped == ("points_pct",)
     assert not parsed.finding.moves_anything
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "cut"),
+    [
+        ("Short enough.", 40, "Short enough."),
+        # A sentence ends in the second half of what fits: stop there.
+        ("He starts every game. The rest ran too long to keep", 40, "He starts every game."),
+        ("Is he hurt? Nobody at the team would say so", 20, "Is he hurt?"),
+        # None does: stop at a word, and say that more was said.
+        (
+            "No. A summary whose first full stop comes early",
+            40,
+            "No. A summary whose first full stop...",
+        ),
+        ("one two three four five six seven eight", 20, "one two three..."),
+        ("a clause, cut after its comma, goes on", 13, "a clause..."),
+        ("x" * 50, 20, "x" * 17 + "..."),
+    ],
+)
+def test_a_summary_too_long_ends_at_a_sentence_or_a_word(text: str, limit: int, cut: str) -> None:
+    # The pilot's one cut summary ended "double-counting what con".
+    assert shorten(text, limit) == cut
+    assert len(shorten(text, limit)) <= limit
 
 
 def test_a_long_summary_is_cut_and_many_links_are_capped() -> None:

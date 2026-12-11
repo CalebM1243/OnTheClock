@@ -92,6 +92,12 @@ confidence, as they are when findings are combined (a finding nobody believes ch
 nothing). Single findings like these can be right. A pass full of them is a prompt
 gone wrong, and it can leave the order of the board alone (every late pick given the
 largest upside), which the other tests would not see."""
+MIN_JUDGED_PLAYERS = 30
+"""Findings are not judged on a board shorter than this. Rank agreement among ten
+players moves by 0.07 when one of them changes three places (the first paid pilot:
+three researched players, one with a sprained ankle, failed the 0.05 limit on the top
+10 and changed nothing measurable on the top 30 or the top 150). They are not passed
+either: findings that cannot be judged are not findings that passed."""
 MAX_LISTED = 30
 """Lines of one list in the printed check; the JSON has them all."""
 
@@ -384,6 +390,13 @@ def check_board(
         failures.append(
             "the findings cannot be checked against the market: " + "; ".join(researched.failures)
         )
+    elif mine and len(ours) < MIN_JUDGED_PLAYERS:
+        # In place of the failures above: on a short list they measure the list.
+        failures = [
+            f"the board has {len(ours)} players, and findings are judged on "
+            f"{MIN_JUDGED_PLAYERS} or more: on a short list one player changing places "
+            "moves every measure. Check them on the board they will be used on"
+        ]
     if not alone.passed:
         notes.append(
             "the projections alone do not pass the market check ("
@@ -605,6 +618,7 @@ __all__ = [
     "MAX_TEAMS",
     "MAX_TYPICAL_SPREAD",
     "MAX_TYPICAL_UPSIDE",
+    "MIN_JUDGED_PLAYERS",
     "BoardCheck",
     "Format",
     "Moved",

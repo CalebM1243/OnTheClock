@@ -339,8 +339,9 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   calls a run would make, the expected cost, the most it could cost, and what a `--cap`
   would do. It makes no calls, spends nothing and writes nothing.
 - The expected cost uses list prices read on the date it prints and **guessed token
-  counts per call**. It is an estimate until a small paid run measures them. For 150
-  players it comes to about $43.
+  counts per call**. For 150 players it comes to about $43. The one paid run so far
+  (3 players) cost under half its estimate, so the guesses look high, but they stay
+  as they are until a run's report has measured tokens per step.
 - `--dir` is the research cache (`data/research/` by default, which git ignores).
   Anything already there is not planned again, so the plan after a partial run is the
   cost of finishing it.
@@ -363,9 +364,13 @@ Before you use it:
 1. Set a spend limit on the account in the Anthropic Console (a workspace can have
    its own). The cap below is this program's own; the provider's limit is the stop that
    holds even if this program is wrong.
-2. Start with `--top 10`. Token counts per call are guesses until a small run has
-   measured them, and the run's report shows what each call really used.
-3. Read the dry run. It names the models, the number of calls and searches, the
+2. Start small (`--top 10` or fewer). Token counts per call are guesses, and the
+   run's report shows what each step really used: tokens in, tokens out and searches,
+   with a line per kind of step in the printed summary.
+3. Run it for a season that has not started. With the season under way the command
+   says so and goes on; findings are about a whole season, and the news then is
+   mostly about the weeks left.
+4. Read the dry run. It names the models, the number of calls and searches, the
    expected cost and the most the run could cost.
 
 What the command does to keep the bill under `--cap`:
@@ -419,6 +424,8 @@ findings and prints:
 - every player more than 24 spots from the market, and how far he was before the
   findings;
 - `PASSED` or `FAILED`. The findings fail when:
+  - the board has fewer than 30 valued players (too short to judge: one player
+    changing places moves every measure; check on the board the findings are for);
   - they move more than 15% of the players that far on our own board;
   - they lower the agreement with the market by more than 0.05;
   - they add more than 10% of the board to the players more than 24 spots from the

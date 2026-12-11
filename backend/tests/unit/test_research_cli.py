@@ -7,7 +7,7 @@ import logging
 import signal
 import threading
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -369,6 +369,37 @@ def model_that_answers(**kwargs: Any) -> FakeApi:
     return FakeApi(*[answer_like_a_model] * 400, counted=2000, **kwargs)
 
 
+@pytest.mark.parametrize(
+    ("today", "under_way"),
+    [
+        (date(2027, 8, 31), False),
+        (date(2027, 9, 1), True),
+        (date(2027, 12, 11), True),
+        (date(2028, 1, 15), True),
+        (date(2028, 1, 16), False),
+        (date(2027, 3, 1), False),
+    ],
+)
+def test_a_run_during_the_season_says_what_research_is_for(
+    projections: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    no_sdk: None,
+    today: date,
+    under_way: bool,
+) -> None:
+    # The pilot was run in December: its judges weighed that week's injury report
+    # against a projection of the whole season.
+    monkeypatch.setattr(research_cli, "_today", lambda: today)
+    assert research_cli.season_under_way(SEASON, today) is under_way
+    assert cli.main(run_command(projections, tmp_path / "c", "--top", "3", "--cap", "5")) == 0
+    out = capsys.readouterr().out
+    assert (f"note: the {SEASON} season is under way." in out) is under_way
+    assert not research_cli.season_under_way("next year", today)
+    assert not research_cli.season_under_way("99999", today)
+
+
 def test_without_spend_the_run_command_only_prints_the_plan(
     projections: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], no_sdk: None
 ) -> None:
@@ -571,6 +602,20 @@ def test_the_free_check_stops_a_run_the_account_cannot_make(
     assert KEY not in message
     assert not api.sent
     assert not (tmp_path / "c" / "runs").exists()
+
+
+def test_the_free_check_names_the_request_the_provider_refused(
+    projections: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: None
+) -> None:
+    api = model_that_answers()
+    api.counted = failure(400, "invalid_request_error", **{"request-id": "req_made_up"})
+    wire(monkeypatch, api)
+    command = run_command(projections, tmp_path / "c", "--top", "3", "--cap", "5", "--spend")
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(command)
+    assert str(stopped.value).endswith(
+        "\n  the API said: invalid_request_error: made up (request req_made_up)"
+    )
 
 
 def test_no_credentials_stops_before_anything_is_sent(
