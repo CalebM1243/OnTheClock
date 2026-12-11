@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from statistics import median
+from statistics import fmean
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
 from ontheclock.domain.enums import Position, RosterSlot
@@ -43,7 +43,7 @@ from ontheclock.research.plan import DEFAULT_CRITERIA, ResearchPlayer
 from ontheclock.research.prompts import JUDGE_VERSION
 from ontheclock.research.store import ResearchStore
 from ontheclock.valuation.checks import CheckSettings, ConsensusCheck, consensus_check
-from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand
 from ontheclock.valuation.value import PlayerValue, value_board
 
@@ -54,13 +54,29 @@ MAX_NEWLY_FAR_SHARE = 0.10
 """The most players the findings may add to those far from the market, as a share of
 the board (the count with the findings less the count without them)."""
 MAX_POSITION_LEAN = 0.10
-"""The most the findings may change the points of the typical (median) player of one
-position. Research is about players: when half of a position or more is moved the same
-way by more than this, the prompt leans, and nearly every rank within the position
-stays where it was, so the other tests can miss it. Expected games are not counted: a
-whole position can honestly be expected to miss a game or two."""
+"""The most the findings may change the points of a position's players on average
+(the change to points itself; games are judged apart, below). Research is about
+players. When much of a position is moved the same way the prompt leans, and since
+nearly every rank within the position stays where it was, the other tests can miss
+it."""
+LEAN_MOVE = 0.10
+MAX_ONE_WAY_SHARE = 1 / 3
+"""The most players of one position whose points the findings may raise by more than
+:data:`LEAN_MOVE`, and the most they may lower by more than that. The average alone
+would let a prompt raise just under half of a position by a quarter."""
+GAMES_ALLOWANCE = 2.0
+"""The games a position's players may be expected to miss on average, and the most a
+player may miss without counting towards :data:`MAX_ONE_WAY_SHARE` of the position
+expected to miss more. A whole position can honestly be expected to miss a game or
+two; expected to miss five, it has been marked down by a quarter by another name."""
+MAX_TYPICAL_SPREAD = 0.35
+MAX_TYPICAL_UPSIDE = 0.75
+"""The most extra spread, and the most upside, the players of one position may be
+given on average, as shares of their points: half of where a single finding counts as
+near the edge (:data:`EXTREME`). A pass that gives everyone nearly the largest numbers
+has no finding at the edge and says nothing about any one player."""
 MIN_POSITION_PLAYERS = 5
-"""Positions with fewer listed players than this have no typical player to speak of."""
+"""Positions with fewer listed players than this are not judged as positions."""
 MAX_EXTREME_SHARE = 0.10
 """The most players that may have a finding near the edge of what a finding may say."""
 EXTREME: dict[str, float] = {
@@ -71,9 +87,11 @@ EXTREME: dict[str, float] = {
 }
 """Where "near the edge" begins: a change to points of half or more either way, three
 quarters of the points as extra spread, one and a half times the points as upside, or
-four games or fewer. Single findings like these can be right. A pass full of them is a
-prompt gone wrong, and it can leave the order of the board alone (every late pick given
-the largest upside), which the other tests would not see."""
+four games or fewer. Points, upside and games are taken after the finding's
+confidence, as they are when findings are combined (a finding nobody believes changes
+nothing). Single findings like these can be right. A pass full of them is a prompt
+gone wrong, and it can leave the order of the board alone (every late pick given the
+largest upside), which the other tests would not see."""
 MAX_LISTED = 30
 """Lines of one list in the printed check; the JSON has them all."""
 
@@ -134,6 +152,66 @@ class Moved:
 
 
 @dataclass(frozen=True)
+class PositionChange:
+    """What the findings do to the listed players of one position, taken together."""
+
+    players: int
+    points: float
+    """The average change to points, as a share (games not counted)."""
+    raised: float
+    """The share of the players whose points go up by more than :data:`LEAN_MOVE`."""
+    lowered: float
+    games_missed: float
+    """The average number of games the players are expected to miss."""
+    short: float
+    """The share expected to miss more than :data:`GAMES_ALLOWANCE` games."""
+    spread: float
+    """The average extra spread, as a share of the player's points."""
+    upside: float
+
+    def leans(self, position: str) -> list[str]:
+        """Why this is a prompt that leans, not research about players (empty: it is
+        not)."""
+        found: list[str] = []
+        share = f"{MAX_ONE_WAY_SHARE:.0%}"
+        if abs(self.points) > MAX_POSITION_LEAN:
+            found.append(
+                f"the findings change the points of the average {position} by "
+                f"{self.points:+.0%}; a whole position moved by more than "
+                f"{MAX_POSITION_LEAN:.0%} is a prompt that leans, not research about players"
+            )
+        for moved, way in ((self.raised, "raise"), (self.lowered, "lower")):
+            if moved > MAX_ONE_WAY_SHARE:
+                found.append(
+                    f"the findings {way} the points of {moved:.0%} of the {self.players} "
+                    f"{position}s by more than {LEAN_MOVE:.0%}; at most {share} of a "
+                    "position may be moved the same way"
+                )
+        if self.games_missed > GAMES_ALLOWANCE:
+            found.append(
+                f"the findings expect the average {position} to miss "
+                f"{self.games_missed:.1f} games; more than {GAMES_ALLOWANCE:g} for a whole "
+                "position is a prompt that leans"
+            )
+        if self.short > MAX_ONE_WAY_SHARE:
+            found.append(
+                f"the findings expect {self.short:.0%} of the {self.players} {position}s to "
+                f"miss more than {GAMES_ALLOWANCE:g} games; at most {share} of a position may"
+            )
+        for amount, most, what in (
+            (self.spread, MAX_TYPICAL_SPREAD, "extra spread"),
+            (self.upside, MAX_TYPICAL_UPSIDE, "upside"),
+        ):
+            if amount > most:
+                found.append(
+                    f"the findings give the average {position} {amount:.0%} of his points "
+                    f"as {what}; more than {most:.0%} for a whole position says nothing "
+                    "about any one player"
+                )
+        return found
+
+
+@dataclass(frozen=True)
 class BoardCheck:
     """A researched board against the market, with and without its findings."""
 
@@ -157,9 +235,9 @@ class BoardCheck:
     moved: tuple[Moved, ...]
     """Players whose rank the findings changed by more than the mover distance,
     furthest first."""
-    position_lean: dict[str, float]
-    """The change the findings make to the points of the median player of each
-    position, as a share (positions with enough listed players only)."""
+    positions: dict[str, PositionChange]
+    """What the findings do to each position as a whole (positions with enough listed
+    players only)."""
     extreme: tuple[str, ...]
     """Players (names) with a finding near the edge of its range, best drafted first."""
     stale_left_out: int
@@ -231,10 +309,11 @@ def check_board(
     The findings fail when they move too many players far on our own board, when they
     lower the agreement with the market by more than ``max_agreement_drop``, when
     they add too many players to those far from the market
-    (:data:`MAX_NEWLY_FAR_SHARE`), when they move the typical player of a position too
-    much (:data:`MAX_POSITION_LEAN`), when too many players have a finding near the
-    edge of its range (:data:`EXTREME`), or when there are findings and the board is
-    too small to compare with the market at all. A board that fails the market check
+    (:data:`MAX_NEWLY_FAR_SHARE`), when they treat a position as a whole
+    (:class:`PositionChange`: its average points, the share moved one way, the games
+    missed, the spread and upside handed out), when too many players have a finding
+    near the edge of its range (:data:`EXTREME`), or when there are findings and the
+    board is too small to compare with the market at all. A board that fails the market check
     is noted, not failed: on the projections alone the findings did not do that, and
     with the findings the limits above have already judged what they changed.
     """
@@ -290,14 +369,9 @@ def check_board(
             f"{len(researched.movers)} with them); at most {MAX_NEWLY_FAR_SHARE:.0%} of the "
             f"{len(ours)} players may be added"
         )
-    lean = _position_lean(ours)
-    for position, change in lean.items():
-        if abs(change) > MAX_POSITION_LEAN:
-            failures.append(
-                f"the findings change the points of the typical {position} by {change:+.0%}; "
-                f"a whole position moved by more than {MAX_POSITION_LEAN:.0%} is a prompt "
-                "that leans, not research about players"
-            )
+    positions = _positions(ours)
+    for position, change in positions.items():
+        failures += change.leans(position)
     edge = {finding.player_id for finding in mine if _is_extreme(finding)}
     extreme = tuple(player.name for player in players if player.player_id in edge)
     if len(extreme) > MAX_EXTREME_SHARE * len(consensus):
@@ -338,7 +412,7 @@ def check_board(
         researched=researched,
         projections_alone=alone,
         moved=moved,
-        position_lean=lean,
+        positions=positions,
         extreme=extreme,
         stale_left_out=stale_left_out,
         spots_before={mover.player_id: before[mover.player_id] for mover in researched.movers},
@@ -355,25 +429,46 @@ def current_findings(store: ResearchStore, season: str) -> tuple[list[Finding], 
     return store.current_findings(season, JUDGE_VERSION, team)
 
 
-def _position_lean(ours: Sequence[PlayerValue]) -> dict[str, float]:
-    """The findings' change to the points of each position's median player."""
-    changes: dict[str, list[float]] = {}
+def _positions(ours: Sequence[PlayerValue]) -> dict[str, PositionChange]:
+    """What the findings do to each position's listed players, taken together."""
+    by_position: dict[str, list[PlayerValue]] = {}
     for player in ours:
-        changes.setdefault(_place(player.position), []).append(player.points_change)
+        by_position.setdefault(_place(player.position), []).append(player)
+
+    def share(of_position: Sequence[PlayerValue], counted: Sequence[bool]) -> float:
+        return sum(counted) / len(of_position)
+
+    def of_points(player: PlayerValue, amount: float) -> float:
+        return amount / abs(player.adjusted_points) if player.adjusted_points else 0.0
+
     return {
-        position: float(median(of_position))
-        for position, of_position in sorted(changes.items())
-        if len(of_position) >= MIN_POSITION_PLAYERS
+        position: PositionChange(
+            players=len(players),
+            points=fmean(player.points_change for player in players),
+            raised=share(players, [player.points_change > LEAN_MOVE for player in players]),
+            lowered=share(players, [player.points_change < -LEAN_MOVE for player in players]),
+            games_missed=fmean(SEASON_GAMES - player.games for player in players),
+            short=share(
+                players, [SEASON_GAMES - player.games > GAMES_ALLOWANCE for player in players]
+            ),
+            spread=fmean(of_points(player, player.spread_points) for player in players),
+            upside=fmean(of_points(player, player.upside_points) for player in players),
+        )
+        for position, players in sorted(by_position.items())
+        if len(players) >= MIN_POSITION_PLAYERS
     }
 
 
 def _is_extreme(finding: Finding) -> bool:
-    points, games = finding.points_pct, finding.games_expected
+    """Near the edge of what a finding may say, after its confidence (as
+    :func:`~ontheclock.valuation.combine.combine` applies it: spread is not shrunk)."""
+    sure = finding.confidence
+    missed = SEASON_GAMES - finding.games_expected if finding.games_expected is not None else 0.0
     return (
-        (points is not None and abs(points) >= EXTREME["points_pct"])
+        sure * abs(finding.points_pct or 0.0) >= EXTREME["points_pct"]
         or (finding.spread_pct or 0.0) >= EXTREME["spread_pct"]
-        or (finding.upside_pct or 0.0) >= EXTREME["upside_pct"]
-        or (games is not None and games <= EXTREME["games_expected"])
+        or sure * (finding.upside_pct or 0.0) >= EXTREME["upside_pct"]
+        or SEASON_GAMES - sure * missed <= EXTREME["games_expected"]
     )
 
 
@@ -455,13 +550,23 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
             for mover in far
         ]
     )
-    if check.findings and check.position_lean:
+    if check.findings and check.positions:
         lines.append(
-            "change to the typical player's points, by position: "
-            + ", ".join(
-                f"{position} {change:+.0%}" for position, change in check.position_lean.items()
-            )
-            + f" (at most {MAX_POSITION_LEAN:.0%} either way)"
+            "what the findings do to a position's players on average (points; games "
+            "missed; extra spread; upside):"
+        )
+        lines += [
+            f"  {position:<3} {change.points:+.0%}; {change.games_missed:.1f}; "
+            f"{change.spread:.0%}; {change.upside:.0%}   (points up by more than "
+            f"{LEAN_MOVE:.0%}: {change.raised:.0%} of {change.players}, down: "
+            f"{change.lowered:.0%}, missing more than {GAMES_ALLOWANCE:g} games: "
+            f"{change.short:.0%})"
+            for position, change in check.positions.items()
+        ]
+        lines.append(
+            f"  at most {MAX_POSITION_LEAN:.0%} either way; {GAMES_ALLOWANCE:g} games; "
+            f"{MAX_TYPICAL_SPREAD:.0%}; {MAX_TYPICAL_UPSIDE:.0%}; and "
+            f"{MAX_ONE_WAY_SHARE:.0%} of a position moved one way"
         )
     if check.extreme:
         lines.append(
@@ -490,14 +595,20 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
 __all__ = [
     "EXTREME",
     "FORMATS",
+    "GAMES_ALLOWANCE",
+    "LEAN_MOVE",
     "MAX_AGREEMENT_DROP",
     "MAX_EXTREME_SHARE",
     "MAX_NEWLY_FAR_SHARE",
+    "MAX_ONE_WAY_SHARE",
     "MAX_POSITION_LEAN",
     "MAX_TEAMS",
+    "MAX_TYPICAL_SPREAD",
+    "MAX_TYPICAL_UPSIDE",
     "BoardCheck",
     "Format",
     "Moved",
+    "PositionChange",
     "check_board",
     "current_findings",
     "describe_check",

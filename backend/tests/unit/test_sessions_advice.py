@@ -30,9 +30,11 @@ from ontheclock.prediction.live import (
     PredictionUnavailableError,
 )
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.research.check import current_findings
 from ontheclock.research.store import ResearchStore
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions import advice as advice_module
+from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceLimits,
@@ -355,10 +357,10 @@ def drafted_in_order(rows: list[SleeperStatRow]) -> list[SleeperStatRow]:
 class Research:
     """A research folder, and the server's reader of it."""
 
-    def __init__(self, folder: Path, clock: Clock | None = None) -> None:
+    def __init__(self, folder: Path, clock: Clock | None = None, **limits: Any) -> None:
         self.store = ResearchStore(folder)
         self.source = FindingsSource(
-            folder, FindingsLimits(), clock=clock or Clock(), today=draft_season
+            folder, FindingsLimits(**limits), clock=clock or Clock(), today=draft_season
         )
 
     def found(self, number: int, points_pct: float) -> None:
@@ -397,6 +399,43 @@ async def test_research_findings_change_the_numbers_and_the_answer_says_so(
         await plain.close()
 
 
+async def test_a_research_folder_that_hangs_does_not_hold_the_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    followed, sleeper = Followed(), Sleeper()
+    sleeper.rows = drafted_in_order(made_up_rows())
+    research = Research(tmp_path, wait_seconds=0.05)
+    research.found(0, -0.02)
+    gate = threading.Event()
+
+    def hanging(*args: Any) -> Any:
+        if not gate.wait(10):
+            raise RuntimeError("the test never let the read go")
+        return current_findings(*args)
+
+    monkeypatch.setattr(findings_module, "current_findings", hanging)
+    service = service_with(sleeper, findings=research.source)
+    try:
+        # Well inside the time advice may take, with the read still out.
+        served = await asyncio.wait_for(service.advice(followed.session, "m1"), 5)
+        assert points_of(served, "sleeper:0") == pytest.approx(300.0)  # the projection
+        used = served.research
+        assert used is not None
+        assert (used.used, used.reason) == (False, "the research is still being read")
+        gate.set()
+        # Once the folder has been read the advice is worked out again, with it.
+        for _ in range(500):
+            served = await service.advice(followed.session, "m1")
+            if served.research is not None and served.research.used:
+                break
+            await asyncio.sleep(0.005)
+        assert points_of(served, "sleeper:0") == pytest.approx(300.0 * 0.98)
+        assert research.source.reads == 1
+    finally:
+        gate.set()  # the loop waits for its worker threads when it closes
+        await service.close()
+
+
 async def test_research_that_fails_its_check_is_left_out_of_the_advice(tmp_path: Path) -> None:
     followed, sleeper = Followed(), Sleeper()
     sleeper.rows = drafted_in_order(made_up_rows())
@@ -412,8 +451,8 @@ async def test_research_that_fails_its_check_is_left_out_of_the_advice(tmp_path:
         assert (used.used, used.findings) == (False, 0)
         assert used.reason is not None
         assert used.reason.startswith(
-            "the research did not pass its check: 10 of 40 players (25%) have a finding near "
-            "the edge"
+            "the research did not pass its check (PPR): 10 of 40 players (25%) have a finding "
+            "near the edge"
         )
     finally:
         await service.close()

@@ -1452,6 +1452,7 @@ def test_a_server_with_a_research_folder_applies_findings_that_pass_the_check(
             "players": 1,
             "newest": "2027-08-20",
             "leftOutAsOld": 0,
+            "leftOutAsMisdated": 0,
             "leftOutAsStale": 0,
             "reason": None,
         }
@@ -1486,6 +1487,7 @@ def test_research_the_server_will_not_use_is_explained_in_the_answer(
             "players": 0,
             "newest": None,
             "leftOutAsOld": 1,
+            "leftOutAsMisdated": 0,
             "leftOutAsStale": 0,
             "reason": "the research for 2027 is more than 7 days old",
         }

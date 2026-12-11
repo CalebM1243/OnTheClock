@@ -17,12 +17,18 @@ from ontheclock.research import cli as research_cli
 from ontheclock.research.check import (
     EXTREME,
     FORMATS,
+    GAMES_ALLOWANCE,
+    LEAN_MOVE,
     MAX_EXTREME_SHARE,
     MAX_LISTED,
     MAX_NEWLY_FAR_SHARE,
+    MAX_ONE_WAY_SHARE,
     MAX_POSITION_LEAN,
     MAX_TEAMS,
+    MAX_TYPICAL_SPREAD,
+    MAX_TYPICAL_UPSIDE,
     BoardCheck,
+    PositionChange,
     check_board,
     describe_check,
     standard_lineup,
@@ -225,58 +231,168 @@ def test_findings_that_bring_players_back_towards_the_market_count_in_their_favo
 # ---------------------------------------------------------- a position that leans
 
 
+def leans(check: BoardCheck) -> list[str]:
+    """The failures that are about a position as a whole, without their explanations."""
+    words = ("of the average", "the same way", "to miss", "says nothing about any one")
+    return [f.split(";")[0] for f in check.failures if any(word in f for word in words)]
+
+
+RBS = range(2, 61, 2)
+"""In ``board(60, positions=("RB", "WR"))`` the thirty even numbers are the running
+backs, best first."""
+
+
 def test_a_whole_position_moved_one_way_is_refused() -> None:
     # Every running back a quarter up: within the position no rank changes, and on a
     # real payload this moved under 15% of the board far. It is a prompt that leans.
-    rows = board(60, positions=("RB", "WR"))  # even numbers are the running backs
-    check = checked(rows, [finding(n, 0.25) for n in range(2, 61, 2)])
-    assert check.position_lean == {"RB": pytest.approx(0.25), "WR": 0.0}
+    rows = board(60, positions=("RB", "WR"))
+    check = checked(rows, [finding(n, 0.25) for n in RBS])
+    rb, wr = check.positions["RB"], check.positions["WR"]
+    assert rb.points == pytest.approx(0.25)
+    assert (rb.players, rb.raised, rb.lowered) == (30, 1.0, 0.0)
+    assert wr == PositionChange(
+        players=30, points=0.0, raised=0.0, lowered=0.0, games_missed=0.0, short=0.0,
+        spread=0.0, upside=0.0,
+    )  # fmt: skip
     assert not check.passed
     assert (
-        "the findings change the points of the typical RB by +25%; a whole position moved "
+        "the findings change the points of the average RB by +25%; a whole position moved "
         "by more than 10% is a prompt that leans, not research about players"
+    ) in check.failures
+    assert (
+        "the findings raise the points of 100% of the 30 RBs by more than 10%; at most 33% "
+        "of a position may be moved the same way"
     ) in check.failures
     text = describe_check(check)
     assert (
-        "change to the typical player's points, by position: RB +25%, WR +0% (at most 10% "
-        "either way)"
+        "what the findings do to a position's players on average (points; games missed; "
+        "extra spread; upside):\n"
+        "  RB  +25%; 0.0; 0%; 0%   (points up by more than 10%: 100% of 30, down: 0%, "
+        "missing more than 2 games: 0%)\n"
+        "  WR  +0%; 0.0; 0%; 0%   (points up by more than 10%: 0% of 30, down: 0%, "
+        "missing more than 2 games: 0%)\n"
+        "  at most 10% either way; 2 games; 35%; 75%; and 33% of a position moved one way"
     ) in text
     down = checked(rows, [finding(n, -0.25) for n in range(1, 61, 2)])
-    assert any("the typical WR by -25%" in failure for failure in down.failures)
+    assert leans(down) == [
+        "the findings change the points of the average WR by -25%",
+        "the findings lower the points of 100% of the 30 WRs by more than 10%",
+    ]
 
 
 def test_a_tenth_is_the_most_a_position_may_lean() -> None:
     rows = board(60, positions=("RB", "WR"))
-    assert checked(rows, [finding(n, 0.10) for n in range(2, 61, 2)]).passed
-    over = checked(rows, [finding(n, 0.11) for n in range(2, 61, 2)])
+    assert checked(rows, [finding(n, 0.10) for n in RBS]).passed
+    over = checked(rows, [finding(n, 0.11) for n in RBS])
     assert [failure.split(";")[0] for failure in over.failures] == [
-        "the findings change the points of the typical RB by +11%"
+        "the findings change the points of the average RB by +11%",
+        "the findings raise the points of 100% of the 30 RBs by more than 10%",
     ]
-    assert MAX_POSITION_LEAN == 0.10
+    assert (MAX_POSITION_LEAN, LEAN_MOVE) == (0.10, 0.10)
 
 
-def test_a_lean_is_of_the_typical_player_so_a_few_large_findings_are_not_one() -> None:
+def test_just_under_half_of_a_position_moved_one_way_is_a_lean_too() -> None:
+    # The typical (median) running back is unchanged here, which is how an earlier
+    # rule let this through: the best fourteen of thirty, a quarter up.
     rows = board(60, positions=("RB", "WR"))
-    # Under half of the running backs: the median running back is unchanged.
-    check = checked(rows, [finding(n, 0.25) for n in range(40, 61, 2)])
-    assert check.position_lean == {"RB": 0.0, "WR": 0.0}
-    assert not any("typical" in failure for failure in check.failures)
+    best = checked(rows, [finding(n, 0.25) for n in list(RBS)[:14]])
+    assert leans(best) == [
+        "the findings change the points of the average RB by +12%",
+        "the findings raise the points of 47% of the 30 RBs by more than 10%",
+    ]
+    worst = checked(rows, [finding(n, -0.25) for n in list(RBS)[-14:]])
+    assert leans(worst) == [
+        "the findings change the points of the average RB by -12%",
+        "the findings lower the points of 47% of the 30 RBs by more than 10%",
+    ]
 
 
-def test_games_a_position_is_expected_to_miss_are_not_a_lean() -> None:
+def test_a_third_of_a_position_is_the_most_that_may_be_moved_the_same_way() -> None:
     rows = board(60, positions=("RB", "WR"))
-    check = checked(rows, [finding(n, None, games_expected=14.0) for n in range(2, 61, 2)])
-    assert check.position_lean == {"RB": 0.0, "WR": 0.0}
-    assert not any("typical" in failure for failure in check.failures)
+    third = checked(rows, [finding(n, 0.25) for n in list(RBS)[:10]])
+    assert third.positions["RB"].raised == pytest.approx(1 / 3)
+    assert leans(third) == []
+    # One more: the average (+9%) is within its limit, the share is not.
+    more = checked(rows, [finding(n, 0.25) for n in list(RBS)[:11]])
+    assert leans(more) == ["the findings raise the points of 37% of the 30 RBs by more than 10%"]
+    # Players moved up and players moved down are counted apart: research that finds
+    # as much against as for is not a lean.
+    both = [finding(n, 0.25) for n in list(RBS)[:10]] + [finding(n, -0.25) for n in list(RBS)[20:]]
+    mixed = checked(rows, both)
+    assert mixed.positions["RB"].raised == pytest.approx(1 / 3)
+    assert mixed.positions["RB"].lowered == pytest.approx(1 / 3)
+    assert leans(mixed) == []
+    assert pytest.approx(1 / 3) == MAX_ONE_WAY_SHARE
 
 
-def test_a_position_with_a_handful_of_players_has_no_typical_player() -> None:
+def test_a_position_may_be_expected_to_miss_a_game_or_two_and_no_more() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    honest = checked(rows, [finding(n, None, games_expected=15.0) for n in RBS])
+    assert honest.positions["RB"].games_missed == pytest.approx(2.0)
+    assert (honest.positions["RB"].points, honest.positions["RB"].short) == (0.0, 0.0)
+    assert leans(honest) == []
+    # Every running back at twelve games is the position marked down by 29%.
+    marked_down = checked(rows, [finding(n, None, games_expected=12.0) for n in RBS])
+    assert leans(marked_down) == [
+        "the findings expect the average RB to miss 5.0 games",
+        "the findings expect 100% of the 30 RBs to miss more than 2 games",
+    ]
+    assert (
+        "the findings expect the average RB to miss 5.0 games; more than 2 for a whole "
+        "position is a prompt that leans"
+    ) in marked_down.failures
+    assert (
+        "the findings expect 100% of the 30 RBs to miss more than 2 games; at most 33% of "
+        "a position may"
+    ) in marked_down.failures
+    assert GAMES_ALLOWANCE == 2.0
+
+
+def test_games_are_counted_as_they_are_applied_after_confidence() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    # Seven games at a confidence of a fifth is fifteen games for the board.
+    unsure = [finding(n, None, games_expected=7.0, confidence=0.2) for n in RBS]
+    check = checked(rows, unsure)
+    assert check.positions["RB"].games_missed == pytest.approx(2.0)
+    assert leans(check) == []
+
+
+def test_a_third_of_a_position_is_the_most_that_may_miss_much_of_the_season() -> None:
+    rows = board(60, positions=("RB", "WR"))
+    third = checked(rows, [finding(n, None, games_expected=12.0) for n in list(RBS)[:10]])
+    assert leans(third) == []
+    more = checked(rows, [finding(n, None, games_expected=12.0) for n in list(RBS)[:11]])
+    assert more.positions["RB"].games_missed == pytest.approx(55 / 30)  # under two
+    assert leans(more) == ["the findings expect 37% of the 30 RBs to miss more than 2 games"]
+
+
+def test_a_position_given_nearly_the_largest_spread_and_upside_is_refused() -> None:
+    # No finding is at the edge, so the rule about findings near the edge sees nothing.
+    rows = board(60, positions=("RB", "WR"))
+    findings = [finding(n, None, upside_pct=1.4, spread_pct=0.7) for n in range(1, 61)]
+    check = checked(rows, findings)
+    assert check.extreme == ()
+    assert check.positions["RB"].spread == pytest.approx(0.7)
+    assert check.positions["RB"].upside == pytest.approx(1.0)  # capped when combined
+    assert [failure for failure in check.failures if "RB" in failure] == [
+        "the findings give the average RB 70% of his points as extra spread; more than 35% "
+        "for a whole position says nothing about any one player",
+        "the findings give the average RB 100% of his points as upside; more than 75% for a "
+        "whole position says nothing about any one player",
+    ]
+    assert len(leans(check)) == 4  # and the same of the receivers
+    modest = checked(rows, [finding(n, None, upside_pct=0.7, spread_pct=0.3) for n in RBS])
+    assert leans(modest) == []
+    assert (MAX_TYPICAL_SPREAD, MAX_TYPICAL_UPSIDE) == (0.35, 0.75)
+
+
+def test_a_position_with_a_handful_of_players_is_not_judged_as_one() -> None:
     rows = board(60, positions=("RB",) * 19 + ("QB",))  # three passers among sixty
     check = checked(rows, [finding(n, 0.12) for n in (20, 40, 60)])
-    assert check.position_lean == {"RB": 0.0}
-    assert not any("typical" in failure for failure in check.failures)
+    assert list(check.positions) == ["RB"]
+    assert leans(check) == []
     # With no findings there is nothing to print about it.
-    assert "typical player" not in describe_check(checked(rows, []))
+    assert "on average" not in describe_check(checked(rows, []))
 
 
 def test_projections_that_disagree_with_the_market_are_noted_not_blamed_on_research() -> None:
@@ -427,6 +543,17 @@ def test_settings_that_make_no_sense_are_refused() -> None:
         ({"points_pct": None, "upside_pct": 1.49}, False),
         ({"points_pct": None, "games_expected": 4.0}, True),
         ({"points_pct": None, "games_expected": 4.5}, False),
+        # After the finding's confidence, as it is applied: a finding nobody believes
+        # changes nothing.
+        ({"points_pct": -1.0, "confidence": 0.0}, False),
+        ({"points_pct": 1.0, "confidence": 0.5}, True),
+        ({"points_pct": 1.0, "confidence": 0.49}, False),
+        ({"points_pct": None, "upside_pct": 2.0, "confidence": 0.7}, False),
+        ({"points_pct": None, "upside_pct": 2.0, "confidence": 0.75}, True),
+        ({"points_pct": None, "games_expected": 0.0, "confidence": 0.5}, False),
+        ({"points_pct": None, "games_expected": 0.0, "confidence": 0.8}, True),
+        # Spread is not shrunk by confidence when findings are combined, so not here.
+        ({"points_pct": None, "spread_pct": 0.75, "confidence": 0.0}, True),
     ],
 )
 def test_what_counts_as_a_finding_near_the_edge(fields: dict[str, Any], extreme: bool) -> None:

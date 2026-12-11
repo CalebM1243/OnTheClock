@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.research.check import current_findings
 from ontheclock.research.store import ResearchStore
 from ontheclock.sessions import findings as findings_module
@@ -127,9 +128,25 @@ async def test_findings_that_fail_the_check_are_not_used_and_the_answer_says_why
     assert (summary.used, summary.findings, summary.players, summary.newest) == (False, 0, 0, None)
     assert summary.reason is not None
     assert summary.reason.startswith(
-        "the research did not pass its check: the findings moved 8 of 40 players (20%)"
+        "the research did not pass its check (PPR): the findings moved 8 of 40 players (20%)"
     )
-    assert "research for 2027 failed its check and is not used" in caplog.text
+    # Three rules were broken; the answer names the first and counts the others.
+    assert summary.reason.endswith("at most 15% may be (and 2 more)")
+    assert "research for 2027 failed its check (PPR) and is not used" in caplog.text
+
+
+async def test_the_answer_says_how_many_more_things_are_wrong(tmp_path: Path) -> None:
+    # Every running back a quarter up breaks two rules: nobody should mend the first
+    # and only then hear of the second.
+    rows = board(60, positions=("RB", "WR"))
+    keep_findings(ResearchStore(tmp_path), *(finding(n, 0.25) for n in range(2, 61, 2)))
+    researched = await source(tmp_path).researched(SEASON, rows, 1)
+    assert researched.findings == ()
+    assert researched.summary.reason == (
+        "the research did not pass its check (PPR): the findings change the points of the "
+        "average RB by +25%; a whole position moved by more than 10% is a prompt that "
+        "leans, not research about players (and 1 more)"
+    )
 
 
 async def test_a_pass_full_of_findings_near_the_edge_is_not_used(tmp_path: Path) -> None:
@@ -138,7 +155,7 @@ async def test_a_pass_full_of_findings_near_the_edge_is_not_used(tmp_path: Path)
     researched = await source(tmp_path).researched(SEASON, board(60), 1)
     assert researched.findings == ()
     assert researched.summary.reason == (
-        "the research did not pass its check: 21 of 60 players (35%) have a finding near "
+        "the research did not pass its check (PPR): 21 of 60 players (35%) have a finding near "
         "the edge of what a finding may say; at most 10% may"
     )
 
@@ -179,6 +196,84 @@ async def test_findings_too_old_are_left_out(tmp_path: Path) -> None:
     # How old is too old is a setting.
     patient = await source(tmp_path / "all", max_age_days=30).researched(SEASON, board(60), 1)
     assert patient.summary.used
+
+
+async def test_findings_dated_after_today_are_left_out(tmp_path: Path) -> None:
+    # Such a finding would never grow old. A day is allowed: a run dates its findings
+    # by the clock of where it ran.
+    tomorrow = finding(6, 0.02).model_copy(update={"as_of": TODAY + timedelta(days=1)})
+    later = finding(5, 0.02).model_copy(update={"as_of": TODAY + timedelta(days=2)})
+    far = finding(7, 0.02).model_copy(update={"as_of": TODAY + timedelta(days=3000)})
+    store = ResearchStore(tmp_path / "some")
+    keep_findings(store, tomorrow, later, far)
+    researched = await source(store.root).researched(SEASON, board(60), 1)
+    assert [one.player_id for one in researched.findings] == ["sleeper:6"]
+    assert researched.summary == ResearchUsed(
+        used=True,
+        findings=1,
+        players=1,
+        newest=TODAY + timedelta(days=1),
+        left_out_as_misdated=2,
+    )
+
+    keep_findings(ResearchStore(tmp_path / "all"), later)
+    nothing = await source(tmp_path / "all").researched(SEASON, board(60), 1)
+    assert nothing.summary == unused(
+        "the research for 2027 is dated after today", left_out_as_misdated=1
+    )
+
+
+# ------------------------------------------------------- every scoring format
+
+
+def listed_in(rows: list[SleeperStatRow], key: str, numbers: range) -> list[SleeperStatRow]:
+    """``rows`` with only players ``numbers`` on the list of draft positions ``key``."""
+    return [
+        row
+        if int(row.player_id) in numbers
+        else row.model_copy(update={"stats": {**row.stats, key: 999.0}})
+        for row in rows
+    ]
+
+
+async def test_findings_must_pass_the_check_in_every_format(tmp_path: Path) -> None:
+    # The same findings are applied to leagues of any scoring. Here the standard list
+    # has eight players on it: findings about them cannot be checked there, so they
+    # are not used anywhere, though the PPR check has nothing against them.
+    rows = listed_in(board(60), "adp_std", range(1, 9))
+    keep_findings(ResearchStore(tmp_path), finding(5, 0.02))
+    researched = await source(tmp_path).researched(SEASON, rows, 1)
+    assert researched.findings == ()
+    reason = researched.summary.reason
+    assert reason is not None
+    assert reason.startswith(
+        "the research did not pass its check (standard): the findings cannot be checked "
+        "against the market: "
+    )
+    # Which lists are checked is a setting.
+    without = source(tmp_path, adp_keys=("adp_ppr", "adp_half_ppr", "adp_2qb"))
+    assert (await without.researched(SEASON, rows, 1)).summary.used
+
+
+async def test_a_list_the_payload_does_not_have_is_passed_over(tmp_path: Path) -> None:
+    rows = listed_in(listed_in(board(60), "adp_std", range(0)), "adp_2qb", range(0))
+    keep_findings(ResearchStore(tmp_path), finding(5, 0.02))
+    researched = await source(tmp_path).researched(SEASON, rows, 1)
+    assert researched.summary.used
+    assert FindingsLimits().adp_keys == ("adp_ppr", "adp_half_ppr", "adp_std", "adp_2qb")
+
+
+async def test_a_player_on_any_of_the_lists_was_checked_and_is_used(tmp_path: Path) -> None:
+    # Player 55 is past the forty of the PPR list and among the forty of the standard
+    # one, which here is players 21 to 60.
+    rows = listed_in(board(60), "adp_std", range(21, 61))
+    keep_findings(ResearchStore(tmp_path), finding(5, 0.02), finding(55, 0.02))
+    researched = await source(tmp_path, top=40, adp_keys=("adp_ppr", "adp_std")).researched(
+        SEASON, rows, 1
+    )
+    assert [one.player_id for one in researched.findings] == ["sleeper:5", "sleeper:55"]
+    only_ppr = await source(tmp_path, top=40, adp_keys=("adp_ppr",)).researched(SEASON, rows, 1)
+    assert [one.player_id for one in only_ppr.findings] == ["sleeper:5"]
 
 
 async def test_stale_findings_are_left_out(tmp_path: Path) -> None:
@@ -272,6 +367,135 @@ async def test_new_projections_mean_a_new_check(tmp_path: Path) -> None:
     assert findings.reads == 2
 
 
+async def test_a_read_that_failed_is_tried_again_sooner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock, rows = Clock(), board(60)
+    keep_findings(ResearchStore(tmp_path), finding(10, 0.02))
+    real = current_findings
+
+    def broken(*_args: Any) -> Any:
+        raise OSError("the volume was away")
+
+    monkeypatch.setattr(findings_module, "current_findings", broken)
+    findings = source(tmp_path, clock)
+    failed = await findings.researched(SEASON, rows, 1)
+    assert failed.summary == unused("the research could not be read (OSError)")
+    monkeypatch.setattr(findings_module, "current_findings", real)
+    clock.now += 59
+    assert await findings.researched(SEASON, rows, 1) is failed
+    assert findings.reads == 1
+    clock.now += 1  # a minute, not the ten that findings are good for
+    again = await findings.researched(SEASON, rows, 1)
+    assert findings.reads == 2
+    assert again.summary.used
+    assert (FindingsLimits().retry_seconds, FindingsLimits().ttl_seconds) == (60.0, 600.0)
+
+
+# ----------------------------------------------------------- a read that is slow
+
+
+STILL_READING = Researched((), 0, unused("the research is still being read"))
+
+
+async def test_nobody_waits_long_for_a_slow_read(
+    tmp_path: Path, hold: Hold, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock, rows = Clock(), board(60)
+    keep_findings(ResearchStore(tmp_path), finding(10, 0.02))
+    findings = source(tmp_path, clock, wait_seconds=0.05)
+    with caplog.at_level(logging.WARNING, logger=findings_module.__name__):
+        first = await asyncio.wait_for(findings.researched(SEASON, rows, 1), 10)
+    # No findings, and stamp 0: advice from this is advice from the projections alone.
+    assert first == STILL_READING
+    assert "research for 2027 is slow to read" in caplog.text
+    # The read goes on, and no second one is started beside it.
+    assert await asyncio.wait_for(findings.researched(SEASON, rows, 1), 10) == STILL_READING
+    assert findings.reads == 1
+    hold.gate.set()
+    for _ in range(500):
+        answer = await findings.researched(SEASON, rows, 1)
+        if answer.summary.used:
+            break
+        await asyncio.sleep(0.005)
+    assert answer.summary.used
+    assert findings.reads == 1
+    assert FindingsLimits().wait_seconds == 3.0
+
+
+async def test_the_wait_is_counted_from_when_the_read_began(tmp_path: Path, hold: Hold) -> None:
+    # A read that has been slow for a while costs the requests after the first
+    # nothing: with a minute of patience this would otherwise not come back in time.
+    clock, rows = Clock(), board(60)
+    findings = source(tmp_path, clock, wait_seconds=60)
+    first = asyncio.create_task(findings.researched(SEASON, rows, 1))
+    await hold.wait_started()
+    clock.now += 60
+    assert await asyncio.wait_for(findings.researched(SEASON, rows, 1), 5) == STILL_READING
+    assert not first.done()  # it began to wait when the read began
+    hold.gate.set()
+    assert (await asyncio.wait_for(first, 10)).summary == unused(
+        "there is no research for 2027 yet"
+    )
+
+
+async def test_findings_read_before_stand_in_for_a_slow_read(tmp_path: Path, hold: Hold) -> None:
+    clock, rows = Clock(), board(60)
+    store = ResearchStore(tmp_path)
+    keep_findings(store, finding(10, 0.02))
+    findings = source(tmp_path, clock, wait_seconds=0.05)
+    hold.gate.set()
+    first = await findings.researched(SEASON, rows, 1)
+    assert first.summary.used
+    keep_findings(store, finding(30, -0.02))  # a new run finished
+    hold.gate.clear()
+    clock.now += 601  # time to read again, and this read hangs
+    assert await asyncio.wait_for(findings.researched(SEASON, rows, 1), 10) is first
+    assert findings.reads == 2
+    # Other projections were never checked with them: nothing stands in there.
+    assert await asyncio.wait_for(findings.researched(SEASON, rows, 2), 10) == STILL_READING
+    # And not for ever: a read that never returns must not keep old findings in use.
+    clock.now += 3000
+    assert await asyncio.wait_for(findings.researched(SEASON, rows, 1), 10) == STILL_READING
+    assert FindingsLimits().stale_seconds == 3600.0
+    hold.gate.set()
+    for _ in range(500):
+        answer = await findings.researched(SEASON, rows, 1)
+        if len(answer.findings) == 2:
+            break
+        await asyncio.sleep(0.005)
+    assert len(answer.findings) == 2
+
+
+async def test_reads_that_do_not_come_back_are_not_given_more_threads(
+    tmp_path: Path, hold: Hold
+) -> None:
+    clock, rows = Clock(), board(60)
+    findings = source(tmp_path, clock, wait_seconds=0.05, max_seasons=2)
+    for stamp in (1, 2, 3, 4):
+        answer = await asyncio.wait_for(findings.researched(SEASON, rows, stamp), 10)
+        assert answer == STILL_READING
+    assert findings.reads == 2  # two hang; the third and fourth were not started
+    hold.gate.set()
+    for _ in range(500):
+        if not findings._reading:
+            break
+        await asyncio.sleep(0.005)
+    assert (await findings.researched(SEASON, rows, 3)).summary == unused(
+        "there is no research for 2027 yet"
+    )
+    assert findings.reads == 3
+
+
+async def test_nothing_is_read_after_the_source_was_closed(tmp_path: Path) -> None:
+    keep_findings(ResearchStore(tmp_path), finding(10, 0.02))
+    findings = source(tmp_path)
+    await findings.close()
+    answer = await findings.researched(SEASON, board(60), 1)
+    assert answer == Researched((), 0, unused("the server is shutting down"))
+    assert findings.reads == 0
+
+
 async def test_everyone_asking_at_once_waits_for_one_read(tmp_path: Path, hold: Hold) -> None:
     rows = board(60)
     keep_findings(ResearchStore(tmp_path), finding(10, 0.02))
@@ -320,16 +544,21 @@ async def test_only_a_few_seasons_are_held(tmp_path: Path) -> None:
     "bad",
     [
         {"ttl_seconds": 0},
+        {"retry_seconds": 0},
+        {"wait_seconds": 0},
+        {"stale_seconds": 0},
         {"max_age_days": 0},
         {"top": 0},
         {"max_seasons": 0},
-        {"adp_key": "adp_made_up"},
+        {"adp_keys": ("adp_made_up",)},
+        {"adp_keys": ()},
+        {"adp_keys": ("adp_ppr", "adp_ppr")},
         {"teams": 1},
         {"teams": 33},
     ],
 )
 def test_limits_cannot_be_configured_away(bad: dict[str, Any]) -> None:
-    with pytest.raises(ValueError, match="must be"):
+    with pytest.raises(ValueError, match="must "):
         FindingsLimits(**bad)
 
 
