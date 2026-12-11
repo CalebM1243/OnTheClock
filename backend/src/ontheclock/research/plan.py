@@ -121,25 +121,28 @@ may move."""
 
 RESEARCHED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
 
-GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=16_000, searches=8)
+GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=24_000, searches=8)
 JUDGE_LIMITS = Usage(input_tokens=40_000, output_tokens=6_000)
 TEAM_LIMITS = Usage(input_tokens=150_000, output_tokens=6_000)
 ESCALATE_LIMITS = Usage(input_tokens=45_000, output_tokens=12_000)
 REVIEW_LIMITS = Usage(input_tokens=40_000, output_tokens=3_000)
 """The most one call of each kind may use. Output includes the model's own reasoning."""
 
-GATHER_EXPECTED = Usage(input_tokens=115_000, output_tokens=8_500, searches=7)
+GATHER_EXPECTED = Usage(input_tokens=105_000, output_tokens=12_000, searches=6)
 JUDGE_EXPECTED = Usage(input_tokens=7_000, output_tokens=400)
 TEAM_EXPECTED = Usage(input_tokens=16_000, output_tokens=500)
-ESCALATE_EXPECTED = Usage(input_tokens=7_500, output_tokens=400)
-REVIEW_EXPECTED = Usage(input_tokens=7_000, output_tokens=300)
-"""A checker reads what a judge read plus the finding. Not measured yet."""
-"""Typical use, for the estimate. From the second paid pilot (three players, December
-2026): gathering read 80K to 155K tokens over 5 to 7 searches and wrote 7K to 10K;
-judges read 5.3K to 6.6K and wrote 116 to 425; a second opinion read 7K and wrote
-366. Three players are a thin measure, so these sit a little above what was seen. A
-team's call read 5.5K to 6.5K with one player's notes; the figure here allows for the
-four or five players a team has on a full board, which has not been measured."""
+ESCALATE_EXPECTED = Usage(input_tokens=7_500, output_tokens=800)
+REVIEW_EXPECTED = Usage(input_tokens=6_000, output_tokens=500)
+"""Typical use, for the estimate, from the paid runs of December 2026 (the largest
+ten players, 200 calls). Means measured there, in and out: gathering 94K and 11.4K
+over 5.7 searches; a judge 6.0K and 335; a second opinion 6.5K and 750; a check 5.1K
+and 440; a finding given again 6.65K and 400, which is priced as a judge's call. Ten
+players are a thin measure, so these sit a little above what was seen. Gathering is
+put just past the 100K step in the cheapest model's price on purpose, though its
+mean was under it: four of the ten calls passed the step, and the count the cap is
+held to should not assume that none will. A team's call
+read 6.4K with one or two players' notes; the figure here allows for the four or
+five players a team has on a full board, which has not been measured."""
 
 
 @dataclass(frozen=True)
@@ -166,17 +169,22 @@ class ResearchSettings:
 
     escalate_below: float = 0.5
     """A judge of an escalating criterion less confident than this is escalated."""
-    expected_escalations: float = 0.15
+    expected_escalations: float = 0.27
+    """The share of judges of an escalating criterion expected to be unsure. Measured
+    at 25% and 30% on the two ten-player runs of December 2026."""
     review: bool = True
     """Have the light model check every player finding's summary against the notes,
     and have the judge give the finding again when the checker objects."""
-    expected_revisions: float = 0.3
-    """The share of checked findings expected to be objected to. A guess: the second
-    paid pilot had a misread fact in about 6 of 18."""
+    expected_revisions: float = 0.5
+    """The share of checked findings expected to be given again. A guess, and a
+    cautious one: the first checker objected to 87% and 77% of findings on the
+    ten-player runs, mostly to facts the judge had been given and it had not; with
+    those shown to it and minor faults set aside, the share has not been measured.
+    A reading of those runs found a real misread in about one finding in ten."""
     pack_max_age_days: int = 7
-    gather_version: str = "3"
+    gather_version: str = "4"
     """Changes when the gathering prompt does; older packs are then gathered again."""
-    judge_version: str = "3"
+    judge_version: str = "4"
     """Changes when a judging prompt does; findings are then judged again, from the
     same packs."""
     max_attempts: int = 2

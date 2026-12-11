@@ -29,7 +29,14 @@ from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPa
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import FEED_ID_PATTERN, EspnFeeds, TooManyFeedsError
 from ontheclock.api.channel import LiveChannels
-from ontheclock.api.security import ClientRateLimit, client_address, limit_client, require_token
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    DraftAllowance,
+    client_address,
+    limit_client,
+    require_token,
+)
 from ontheclock.api.sleeper import LiveDraft, feed_state
 from ontheclock.domain.models import DomainModel, DraftContext
 from ontheclock.sessions import DraftHub, SessionNotReadyError, TooManySessionsError
@@ -129,6 +136,12 @@ def _parse[M: DomainModel](model: type[M], raw: bytes) -> M:
         raise HTTPException(status_code=422, detail=f"unreadable request: {shown}") from None
 
 
+def _allowance(request: Request) -> tuple[DraftAllowance | None, Caller | None]:
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
+    caller = getattr(request.state, "caller", None)
+    return allowance, caller if isinstance(caller, Caller) else None
+
+
 def _unavailable(exc: AdapterError) -> HTTPException:
     if isinstance(exc, NotFoundError):
         return HTTPException(status_code=404, detail=str(exc))
@@ -171,15 +184,23 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
         ) from exc
     except TooManyFeedsError as exc:
         raise _unavailable(exc) from exc
+    allowance, caller = _allowance(request)
+    if allowance is not None and caller is not None:
+        # An ESPN feed is one of the account's live drafts, like a Sleeper draft.
+        refused = allowance.use(caller, feed.feed_id)
+        if refused is not None:
+            feeds.end(feed.feed_id)
+            raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
         await hub.open(feed.feed_id)
-    except AdapterError as exc:
+    except BaseException as exc:
+        # Refused, cancelled (the client went away) or anything else: the feed's place
+        # and the account's are given back, not held until they time out.
         feeds.end(feed.feed_id)
-        raise _unavailable(exc) from exc
-    except BaseException:
-        # Cancelled (the client went away) or anything else: the feed's place is
-        # given back, not held until it times out.
-        feeds.end(feed.feed_id)
+        if allowance is not None and caller is not None:
+            allowance.forget(caller, feed.feed_id)
+        if isinstance(exc, AdapterError):
+            raise _unavailable(exc) from exc
         raise
     return FeedStarted(
         feed_id=feed.feed_id,
@@ -223,6 +244,11 @@ async def push_frames(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    allowance, caller = _allowance(request)
+    if allowance is not None and caller is not None:
+        # Keeps the feed counted as one of the account's drafts while its room talks.
+        # Never refused here: the feed was counted when it started.
+        allowance.use(caller, feed_id)
     try:
         # Keeps the session followed while its draft room talks, viewers or not.
         await hub.open(feed_id)
@@ -242,6 +268,7 @@ async def push_frames(
     responses={204: {"description": "Nothing has changed since version `since`."}},
 )
 async def live_feed(
+    request: Request,
     feed_id: FeedIdPath,
     hub: Hub,
     since: Annotated[
@@ -250,9 +277,17 @@ async def live_feed(
     ] = None,
 ) -> LiveDraft | Response:
     """The board of a followed ESPN draft (the same body as Sleeper's ``/live``)."""
+    allowance, caller = _allowance(request)
+    new = allowance is not None and caller is not None and not allowance.has(caller, feed_id)
+    if allowance is not None and caller is not None:
+        refused = allowance.use(caller, feed_id)
+        if refused is not None:
+            raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
         session, engine = await hub.engine(feed_id)
     except AdapterError as exc:
+        if new and allowance is not None and caller is not None:
+            allowance.forget(caller, feed_id)
         raise _unavailable(exc) from exc
     feed: Literal["following", "finished", "stopped"] = feed_state(session)
     if since == engine.version and feed == "following":

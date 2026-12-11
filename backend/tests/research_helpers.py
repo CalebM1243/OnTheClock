@@ -299,7 +299,7 @@ class ScriptedModel:
                 sources=links(subject),
             )
         if kind == "review":
-            return ModelReply(json.dumps({"unsupported": []}), REVIEW_USED)
+            return ModelReply(json.dumps({"unsupported": [], "minor": []}), REVIEW_USED)
         spec = self.spec_of(words[2])
         if kind == "team":
             first_member = words[3].split(",")[0]

@@ -14,6 +14,8 @@
                                                    train and check the pick-prediction models
     ontheclock research plan --projections payload.json --season 2027
                                                    what researching the top players would cost
+    ontheclock admin accounts create <name> --server https://...
+                                                   give someone a key to a deployed server
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
 """
@@ -32,7 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
-from ontheclock import __version__
+from ontheclock import __version__, admin_cli
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
@@ -659,6 +661,7 @@ def main(argv: list[str] | None = None) -> int:
     projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
     predict_cli.add_parser(platforms)
     research_cli.add_parser(platforms)
+    admin_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -671,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
             return predict_cli.run(args)
         if args.platform == "research":
             return research_cli.run(args)
+        if args.platform == "admin":
+            return admin_cli.run(args)
         if args.command == "watch":
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":

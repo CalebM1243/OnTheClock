@@ -2,15 +2,20 @@
 
 Each API request turns into several calls to a platform from this server's one IP
 address, so an open, unlimited API would let anyone get that address blocked and break
-every user's live draft. Three guards, all cheap:
+every user's live draft. The guards, all cheap:
 
-* a **token** (``ONTHECLOCK_API_TOKEN``): when set, requests need
-  ``Authorization: Bearer <token>``. In production the API refuses to work without one
-  being configured, so a fresh deploy is closed, not open. A blank token counts as
-  none, and production refuses to start with one shorter than 32 characters;
-* a **per-client limit** on requests per minute, by client address. The address comes
-  from the proxy's headers, which a client can forge unless the host overwrites them,
-  so treat this one as a courtesy limit; the other two hold regardless;
+* a **key** per caller: an account's own key (:mod:`ontheclock.accounts`, invite only)
+  or the operator's shared ``ONTHECLOCK_API_TOKEN``, sent as
+  ``Authorization: Bearer <key>`` (on the live channel, in its hello). In production
+  the API refuses to work until one of the two is set up, so a fresh deploy is closed,
+  not open. A blank token counts as none, and production refuses to start with one
+  shorter than 32 characters. Wrong keys are counted per address;
+* **per-account limits**: requests per minute, simulations and advice waiting, open
+  channels and live drafts followed are counted per account, so one person can't use
+  up what everyone shares. Callers with the shared token (and everyone on a local
+  server with no keys) are counted by client address instead. The address comes from
+  the proxy's headers, which a client can forge unless the host overwrites them, so
+  for them treat it as a courtesy limit;
 * (in :mod:`ontheclock.adapters.ratelimit`) one budget for every platform call the
   process makes, so even valid clients together can't exceed the platform's limit.
 """
@@ -18,17 +23,25 @@ every user's live draft. Three guards, all cheap:
 from __future__ import annotations
 
 import secrets
+import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 
 from fastapi import HTTPException, Request
 
+from ontheclock.accounts import Account, AccountStore, key_hash
 from ontheclock.config import Settings
 
 MAX_TRACKED_CLIENTS = 10_000
 """Memory bound: beyond this many client addresses, the ones seen longest ago are
 forgotten (which only resets their allowance)."""
+WRONG_KEYS_PER_MINUTE = 20
+"""Wrong keys one address may send a minute before it is told to wait."""
+MAX_KEY_LENGTH = 512
+"""Longer is never a key; it is not even hashed."""
 
 
 class ClientRateLimit:
@@ -67,37 +80,214 @@ class ClientRateLimit:
         return len(self._buckets)
 
 
+@dataclass(frozen=True)
+class Caller:
+    """Who a request or channel is from, once let in."""
+
+    key: str
+    """What the per-client limits count against: ``account:<id>`` for an account, the
+    client's address otherwise (the shared token, or a local server with no keys)."""
+    account: Account | None = None
+    credential: str | None = field(default=None, repr=False, compare=False)
+    """The SHA-256 of the account key it came in with, to check later that the key
+    still works (see :meth:`Gate.still_valid`). Never the key itself."""
+
+
+Verdict = Caller | tuple[int, str]
+"""A :class:`Caller`, or why the request may not go on (HTTP status, message)."""
+
+
+class Gate:
+    """One rule for every way in (requests and the live channel).
+
+    A caller sends a key. It is let in if the key is an enabled account's
+    (:mod:`ontheclock.accounts`) or equals ``ONTHECLOCK_API_TOKEN``, the operator's
+    shared token. With neither set up, a local server is open and a production one is
+    closed (503): a fresh deploy never lets anyone in by accident. Wrong keys are
+    counted per address: past ``wrong_keys_per_minute`` an address's wrong keys are
+    answered 429 instead of 401 (a right key still gets in).
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        accounts: AccountStore | None,
+        *,
+        wrong_keys_per_minute: int = WRONG_KEYS_PER_MINUTE,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.settings = settings
+        self.accounts = accounts
+        self._wrong = ClientRateLimit(wrong_keys_per_minute, monotonic=monotonic)
+        # Requests are checked in worker threads and channels in the event loop's.
+        self._wrong_lock = threading.Lock()
+
+    @property
+    def is_open(self) -> bool:
+        """No keys are set up and this is not production: anyone may call."""
+        return (
+            self.settings.api_token is None
+            and self.accounts is None
+            and self.settings.environment != "production"
+        )
+
+    def check(self, sent: str | None, address: str) -> Verdict:
+        settings = self.settings
+        if settings.api_token is None and self.accounts is None:
+            if settings.environment == "production":
+                return 503, (
+                    "The API is closed: set up accounts (ONTHECLOCK_ACCOUNTS_DB) or "
+                    "ONTHECLOCK_API_TOKEN on the server."
+                )
+            return Caller(address)
+        sent = (sent or "").strip()
+        if sent and len(sent) <= MAX_KEY_LENGTH:
+            if self.accounts is not None:
+                account = self.accounts.authenticate(sent)
+                if account is not None:
+                    return Caller(f"account:{account.id}", account, key_hash(sent))
+            if settings.api_token is not None:
+                expected = settings.api_token.get_secret_value()
+                # An empty token never matches, whatever the settings hold (they turn a
+                # blank token into "no token", so this is a second lock on that door).
+                if expected and secrets.compare_digest(sent.encode(), expected.encode()):
+                    return Caller(address)
+        if self.count_wrong(address):
+            return 429, "Too many wrong keys from this address; wait a minute."
+        return 401, "Missing or wrong API key."
+
+    def count_wrong(self, address: str) -> bool:
+        """Count a wrong key from ``address``; whether it has sent too many."""
+        with self._wrong_lock:
+            return self._wrong.retry_after(address) is not None
+
+    def still_valid(self, caller: Caller) -> bool:
+        """Whether a caller let in earlier may go on: its account's key has not been
+        rotated and the account not disabled or deleted since. Never waits on the
+        accounts file. (The shared token can't change while the server runs.)"""
+        if caller.account is None:
+            return True
+        if self.accounts is None or caller.credential is None:
+            return False
+        return self.accounts.still_valid(caller.credential)
+
+
 def token_problem(settings: Settings, sent: str | None) -> tuple[int, str] | None:
-    """Why a caller who sent this token may not use the API, as an HTTP status and a
-    message, or ``None`` if they may. One rule for requests and for the live channel."""
-    if settings.api_token is None:
-        if settings.environment == "production":
-            return 503, "The API is closed: set ONTHECLOCK_API_TOKEN on the server."
-        return None
-    sent, expected = (sent or "").strip(), settings.api_token.get_secret_value()
-    # An empty token never matches, whatever the settings hold (they turn a blank token
-    # into "no token", so this is a second lock on the same door).
-    matches = (
-        bool(sent) and bool(expected) and secrets.compare_digest(sent.encode(), expected.encode())
-    )
-    return None if matches else (401, "Missing or wrong API token.")
+    """Why a caller who sent this token may not use an app with these settings and no
+    accounts, or ``None`` if they may. (Kept for callers that have no :class:`Gate`.)"""
+    verdict = Gate(settings, None).check(sent, "unknown")
+    return None if isinstance(verdict, Caller) else verdict
+
+
+def bearer(request: Request) -> str | None:
+    scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
+    return sent if scheme.lower() == "bearer" else None
 
 
 def require_token(request: Request) -> None:
-    """FastAPI dependency: enforce the API token."""
-    scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
-    problem = token_problem(
-        request.app.state.settings, sent if scheme.lower() == "bearer" else None
-    )
-    if problem is not None:
-        status, detail = problem
+    """FastAPI dependency: let in only a caller with a right key (see :class:`Gate`).
+    Records who it is for the per-client limits."""
+    gate: Gate = request.app.state.gate
+    verdict = gate.check(bearer(request), _address(request))
+    if not isinstance(verdict, Caller):
+        status, detail = verdict
         headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+        if status == 429:
+            headers = {"Retry-After": "60"}
         raise HTTPException(status_code=status, detail=detail, headers=headers)
+    request.state.caller = verdict
+
+
+def _address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 def client_address(request: Request) -> str:
-    """Who a request counts against, for the per-client limits."""
-    return request.client.host if request.client else "unknown"
+    """Who a request counts against, for the per-client limits: its account once
+    :func:`require_token` has let it in, else its address."""
+    caller = getattr(request.state, "caller", None)
+    return caller.key if isinstance(caller, Caller) else _address(request)
+
+
+class DraftAllowance:
+    """Live drafts one account may have the server follow at once.
+
+    Following a draft costs platform calls for as long as anyone watches it, and the
+    server follows at most ``max_live_drafts`` in all, so without this one account
+    could take every place. A draft counts against an account while one of its
+    channels is open on it, and for ``idle_seconds`` after its last request about it
+    (the time the server keeps following a draft nobody asks about). Drafts that others
+    already follow count too: the place is shared, the allowance is not.
+    """
+
+    def __init__(
+        self,
+        per_account: int,
+        idle_seconds: float,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if per_account < 1 or idle_seconds <= 0:
+            raise ValueError("per_account must be >= 1 and idle_seconds > 0")
+        self.per_account = per_account
+        self.idle_seconds = idle_seconds
+        self._monotonic = monotonic
+        # account key -> draft id -> [open channels, last used]
+        self._drafts: dict[str, dict[str, list[float]]] = {}
+
+    def _prune(self, key: str, now: float) -> dict[str, list[float]]:
+        drafts = self._drafts.setdefault(key, {})
+        for draft_id, (holds, used) in list(drafts.items()):
+            if holds <= 0 and now - used >= self.idle_seconds:
+                del drafts[draft_id]
+        return drafts
+
+    def use(self, caller: Caller, draft_id: str) -> str | None:
+        """Count a request about ``draft_id``; why it is refused, or ``None``."""
+        if caller.account is None:
+            return None  # the operator's shared token, or a local server
+        now = self._monotonic()
+        drafts = self._prune(caller.key, now)
+        if draft_id in drafts:
+            drafts[draft_id][1] = now
+            return None
+        if len(drafts) >= self.per_account:
+            return (
+                f"your account is already following {len(drafts)} drafts, its limit; "
+                "a draft is let go a few minutes after you stop watching it"
+            )
+        drafts[draft_id] = [0.0, now]
+        return None
+
+    @contextmanager
+    def hold(self, caller: Caller, draft_id: str) -> Iterator[str | None]:
+        """Count a channel on ``draft_id`` for as long as it is open. Yields why it is
+        refused, or ``None`` (and then holds the draft until the block ends)."""
+        problem = self.use(caller, draft_id)
+        if problem is not None or caller.account is None:
+            yield problem
+            return
+        entry = self._drafts[caller.key][draft_id]
+        entry[0] += 1
+        try:
+            yield None
+        finally:
+            entry[0] -= 1
+            entry[1] = self._monotonic()
+
+    def has(self, caller: Caller, draft_id: str) -> bool:
+        return draft_id in self._drafts.get(caller.key, {})
+
+    def forget(self, caller: Caller, draft_id: str, *, held: int = 0) -> None:
+        """Give the place back: the draft could not be followed (it doesn't exist, or
+        the platform can't be read), so it must not count for minutes. ``held``: the
+        channels of the one asking that hold it (it is kept if any other does)."""
+        drafts = self._drafts.get(caller.key)
+        if drafts is not None and draft_id in drafts and drafts[draft_id][0] <= held:
+            del drafts[draft_id]
+
+    def following(self, caller: Caller) -> int:
+        return len(self._prune(caller.key, self._monotonic()))
 
 
 def limit_client(request: Request) -> None:

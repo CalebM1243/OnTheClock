@@ -154,9 +154,14 @@ class RunReport(BaseModel):
     reviews: int = 0
     """Findings a checker read against their notes."""
     objected: int = 0
-    """Of those, the findings it objected to."""
+    """Of those, the findings it objected to seriously (and that were to be given
+    again)."""
+    minor_only: int = 0
+    """Findings with minor objections alone: kept as they are."""
     revisions: int = 0
     """Of those, the findings their judge then gave again."""
+    packs_cut: int = 0
+    """Notes gathered in this run that stop early: the reply ran into its limit."""
     evidence_dropped: int
     """Links judges cited that were not in their source pack."""
     effects_dropped: int
@@ -187,6 +192,7 @@ class RunReport(BaseModel):
             lines.append(
                 f"checked against their notes: {self.reviews} findings, {self.objected} "
                 f"objected to, {self.revisions} given again"
+                + (f", {self.minor_only} with minor faults only" if self.minor_only else "")
             )
         for model, amount in sorted(self.by_model.items()):
             lines.append(f"  {model}: {dollars(amount)}")
@@ -204,6 +210,11 @@ class RunReport(BaseModel):
             lines.append(
                 f"{self.calls_of_unknown_cost} calls gave no usage and were charged the most "
                 "they could have cost"
+            )
+        if self.packs_cut:
+            lines.append(
+                f"notes cut short at the output limit: {self.packs_cut} players (kept and "
+                "judged; their last sections may be missing)"
             )
         if self.evidence_dropped or self.effects_dropped:
             lines.append(
@@ -308,7 +319,9 @@ class _Run:
         """How much less the provider likely billed than the ledger counted."""
         self.reviews = 0
         self.objected = 0
+        self.minor_only = 0
         self.revisions = 0
+        self.packs_cut = 0
         self.evidence_dropped = 0
         self.effects_dropped = 0
         self.by_model: dict[str, Decimal] = {}
@@ -406,7 +419,9 @@ class _Run:
             escalations=self.escalations,
             reviews=self.reviews,
             objected=self.objected,
+            minor_only=self.minor_only,
             revisions=self.revisions,
+            packs_cut=self.packs_cut,
             evidence_dropped=self.evidence_dropped,
             effects_dropped=self.effects_dropped,
             steps=tuple(steps),
@@ -544,10 +559,12 @@ class _Run:
                     gathered_at=self.clock(),
                     model=step.model,
                     prompt_version=self.settings.gather_version,
+                    cut=not reply.complete or len(text) > MAX_PACK_CHARS,
                 )
             except ValidationError:
                 raise ReplyError("the reply does not make a source pack") from None
             self.store.save_pack(pack)
+            self.packs_cut += pack.cut
             return pack
 
         await self.call(step, self.prompts.gather(player, self.plan.season, self.today), accept)
@@ -651,15 +668,26 @@ class _Run:
         season = self.plan.season
         check = review_step(player, spec, self.settings)
         prompt = self.prompts.review(player, pack, given.finding, self.today)
-        objections = await self.call(check, prompt, parse_review)
+        said = await self.call(check, prompt, parse_review)
         filed = self.store.finding(season, player.player_id, spec.criterion)
-        if objections is None or filed is None or filed.finding != given.finding:
+        if said is None or filed is None or filed.finding != given.finding:
             return  # the check failed (the next run tries again), or the file changed
         self.reviews += 1
-        checked = filed.model_copy(update={"reviewed": True, "objections": len(objections)})
+        objections = said.serious
+        marks = {
+            "reviewed": True,
+            "objections": len(objections),
+            "minor_objections": len(said.minor),
+            "objection_notes": said.notes,
+        }
+        checked = filed.model_copy(update=marks)
         # Filed before the second try: if that fails, the finding stands as the one
         # objected to, and says so.
         self.store.save_finding(season, checked)
+        if said.minor and not objections:
+            self.minor_only += 1
+        # Only a serious objection has the finding given again: the second answer
+        # costs as much as the first, and a source named loosely is not worth it.
         if not objections or self.stopped is not None:
             return
         self.objected += 1
@@ -671,11 +699,11 @@ class _Run:
             )
             fresh = self._stored(again, parsed, pack.digest)
             kept = {
+                **marks,
                 "escalated": checked.escalated,
                 "first_confidence": checked.first_confidence,
-                "reviewed": True,
-                "objections": len(objections),
                 "revised": True,
+                "before_revision": given.finding,
             }
             self.store.save_finding(season, fresh.model_copy(update=kept))
             return parsed

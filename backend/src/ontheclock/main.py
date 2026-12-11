@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,14 +10,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ontheclock import __version__
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.source import EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import channel, espn, sleeper
+from ontheclock.api import admin, channel, espn, sleeper, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
-from ontheclock.api.security import ClientRateLimit
+from ontheclock.api.security import ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
@@ -49,6 +51,20 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        with (
+            AccountStore(settings.accounts_db)
+            if settings.accounts_db is not None
+            else contextlib.nullcontext()
+        ) as accounts:
+            app.state.accounts = app.state.gate.accounts = accounts
+            try:
+                async with serving(app):
+                    yield
+            finally:
+                app.state.accounts = app.state.gate.accounts = None
+
+    @asynccontextmanager
+    async def serving(app: FastAPI) -> AsyncIterator[None]:
         # One budget for every Sleeper call this process makes, whoever asked for it.
         limiter = RateLimiter(
             settings.sleeper_calls_per_minute,
@@ -153,18 +169,25 @@ def create_app(
             channels = channels_for(
                 hub,
                 predictions,
-                settings,
+                app.state.gate,
                 ChannelLimits(
                     max_connections=settings.channel_connections,
                     per_client=settings.channel_connections_per_client,
+                    per_account=settings.channel_connections_per_account,
                 ),
                 advice=advice,
+                drafts=app.state.draft_allowance,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
             # platform calls; only matching their players reads Sleeper (once a day).
             espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
-                settings, client, predictions, advice
+                settings,
+                client,
+                predictions,
+                advice,
+                gate=app.state.gate,
+                drafts=app.state.draft_allowance,
             )
             app.state.espn_feeds = espn_feeds
             app.state.espn_hub = espn_hub
@@ -187,17 +210,40 @@ def create_app(
     if problem := settings.api_token_problem:
         # Refuse to start with a token that could be guessed; the message has no token.
         raise RuntimeError(problem)
-    app = FastAPI(title="OnTheClock", version=__version__, lifespan=lifespan)
+    production = settings.environment == "production"
+    # The interactive docs and the schema are for development; a deployed server keeps
+    # its surface to what the clients use. (Scripts read app.openapi() directly.)
+    app = FastAPI(
+        title="OnTheClock",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
     app.state.settings = settings
+    # The accounts file is opened when the server starts (the lifespan): until then the
+    # gate has no accounts, which in production means closed.
+    app.state.accounts = None
+    app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
-    if settings.environment == "production" and settings.api_token is None:
+    app.state.draft_allowance = DraftAllowance(
+        settings.live_drafts_per_account, settings.live_idle_seconds
+    )
+    if production and settings.api_token is None and settings.accounts_db is None:
         logging.getLogger(__name__).warning(
-            "ONTHECLOCK_API_TOKEN is not set: the API answers 503 until it is"
+            "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
+            "the API answers 503 until one is"
         )
+    web.add_security_headers(app, hsts=production)
     app.include_router(sleeper.router)
     app.include_router(channel.router)
     app.include_router(espn.router)
     app.include_router(espn.channel_router)
+    if settings.admin_token is not None:
+        app.include_router(admin.router)
+    if settings.dashboard_dir is not None:
+        web.mount_dashboard(app, settings.dashboard_dir)
 
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
@@ -212,10 +258,15 @@ def espn_parts(
     client: SleeperClient,
     predictions: PredictionService,
     advice: AdviceService,
+    *,
+    gate: Gate,
+    drafts: DraftAllowance,
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
     """The ESPN side of the server: the feeds the extension writes to, one hub
     following them (one session per feed, like Sleeper's per draft), the live channel
-    on that hub, and Sleeper's player list for matching ESPN players."""
+    on that hub, and Sleeper's player list for matching ESPN players. The same keys
+    (``gate``) and the same per-account allowance of live drafts (``drafts``) as
+    Sleeper's: an ESPN feed is one of the account's drafts."""
     limits = FeedLimits(
         max_feeds=settings.espn_max_feeds,
         per_client=settings.espn_feeds_per_client,
@@ -235,12 +286,14 @@ def espn_parts(
     channels = channels_for(
         hub,
         predictions,
-        settings,
+        gate,
         ChannelLimits(
             max_connections=settings.channel_connections,
             per_client=settings.channel_connections_per_client,
+            per_account=settings.channel_connections_per_account,
         ),
         advice=advice,
+        drafts=drafts,
     )
     players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
     return feeds, hub, channels, players

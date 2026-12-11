@@ -237,7 +237,8 @@ async def test_an_old_pack_is_gathered_and_judged_again(tmp_path: Path) -> None:
 
 async def test_a_cap_under_the_expected_cost_stops_before_any_call(tmp_path: Path) -> None:
     store = ResearchStore(tmp_path)
-    config = settings()
+    # Limits small enough that the last call's reservation fits under the expected cost.
+    config = settings(gather_limits=Usage(400_000, 16_000, 8))
     players = [player(1, "KC"), player(2, "KC")]
     expected = estimate(build_plan(players, store, config, TODAY), PRICES, config).expected
     model = model_for(config)
@@ -489,6 +490,36 @@ async def test_a_gathering_reply_must_be_a_source_pack(tmp_path: Path) -> None:
     assert pack is not None
     assert len(pack.text) == 80_000
     assert pack.sources == links("sleeper:2")
+
+
+async def test_notes_cut_at_the_output_limit_are_kept_marked_and_counted(tmp_path: Path) -> None:
+    # A reply that ran into its limit stops mid-notes. The searching is paid for, so
+    # the pack is kept, but it must not pass for whole notes: the last sections (the
+    # birth date line among them) may be missing.
+    store = ResearchStore(tmp_path)
+    config = settings()
+    model = model_for(config)
+    notes = "Made-up notes. " * 40
+    model.script["gather sleeper:1"] = [
+        ModelReply(notes, GATHER_USED, sources=links("sleeper:1"), complete=False)
+    ]
+    model.script["gather sleeper:2"] = [
+        ModelReply("x" * 200_000, GATHER_USED, sources=links("sleeper:2"))
+    ]
+    players = [player(1, None), player(2, None), player(3, None)]
+    report = await run(store, players, model, config)
+    cut = {n: store.pack(SEASON, f"sleeper:{n}") for n in (1, 2, 3)}
+    assert [pack is not None and pack.cut for pack in cut.values()] == [True, True, False]
+    assert report.packs_cut == 2
+    assert (
+        "notes cut short at the output limit: 2 players (kept and judged; their last "
+        "sections may be missing)"
+    ) in report.summary().splitlines()
+    # His judges still ran.
+    assert by_key(report)["judge/sleeper:1/usage_role"].outcome is Outcome.DONE
+    # Nothing is gathered the second time, so nothing is counted.
+    again = await run(store, players, model, config)
+    assert again.packs_cut == 0  # nothing gathered this time
 
 
 async def test_a_run_stops_after_too_many_failed_steps(tmp_path: Path) -> None:

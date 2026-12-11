@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
+from ontheclock.research.age import born_in_notes
 from ontheclock.research.client import ModelReply, PromptBook, parse_finding
 from ontheclock.research.costs import Usage
 from ontheclock.research.plan import DEFAULT_CRITERIA, CriterionSpec, ResearchSettings, Tier
 from ontheclock.research.prompts import (
     CRITERIA,
+    CUT_NOTES,
+    GATHER_SYSTEM,
     GATHER_VERSION,
     JUDGE_SYSTEM,
     JUDGE_VERSION,
@@ -379,3 +383,41 @@ def test_the_notes_open_with_season_totals_and_keep_to_the_last_two_games() -> N
     gather = BOOK.gather(player(7, "KC"), SEASON, TODAY).system
     assert "Open ROLE AND WORKLOAD with his totals for the last completed season" in gather
     assert "give the lines of the last two games at most" in gather
+
+
+def test_the_gatherer_dates_every_fact_and_gives_the_birth_date_on_its_own_line() -> None:
+    # From the ten-player run: sources ordered by date wrongly, a passage from an
+    # earlier season read as current, and three sets of notes with no birth date.
+    assert "Every fact carries its outlet and its date, with the year" in GATHER_SYSTEM
+    assert 'marked "(undated)"' in GATHER_SYSTEM
+    assert "A page about an earlier season is background" in GATHER_SYSTEM
+    assert "the earlier first and the later last" in GATHER_SYSTEM
+    assert "A number you give in two places must be the same in both" in GATHER_SYSTEM
+    assert '"BORN: 1999-10-24 (Pro-Football-Reference)"' in GATHER_SYSTEM
+    assert 'write "BORN: not found"' in GATHER_SYSTEM
+    assert "do not count the games played or left" in GATHER_SYSTEM
+    # The example line in the prompt is one the program can read.
+    assert born_in_notes("BORN: 1999-10-24 (Pro-Football-Reference)") == date(1999, 10, 24)
+
+
+def test_judges_and_the_checker_are_told_when_notes_were_cut_short() -> None:
+    # Notes cut at the output limit lose their last sections (age, off the field,
+    # upside). A judge must not read a missing section as "nothing reported".
+    one = player(7, "KC")
+    whole = pack_for(one)
+    cut = whole.model_copy(update={"cut": True})
+    spec = ResearchSettings(season=SEASON).spec("usage_role")
+    made = Finding(
+        player_id=one.player_id, criterion="usage_role", as_of=TODAY, summary="x", confidence=0.5
+    )
+    for pack, told in ((cut, True), (whole, False)):
+        prompts = (
+            BOOK.judge(spec, one, pack, TODAY),
+            BOOK.escalate(spec, one, pack, made, TODAY),
+            BOOK.review(one, pack, made, TODAY),
+            BOOK.revise(spec, one, pack, made, ["A statement."], TODAY),
+        )
+        assert [CUT_NOTES in prompt.text for prompt in prompts] == [told] * 4
+    # The mark is outside the notes, so notes cannot write one of their own.
+    text = BOOK.judge(spec, one, cut, TODAY).text
+    assert text.index("</notes>") < text.index(CUT_NOTES) < text.index("<sources>")

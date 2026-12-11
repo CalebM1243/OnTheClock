@@ -104,6 +104,23 @@ class Settings(BaseSettings):
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""
+    accounts_db: Path | None = None
+    """The SQLite file of user accounts (:mod:`ontheclock.accounts`), created if
+    missing. When set, each account's own key lets it in, and its limits are its own.
+    On Railway it must be on a volume (``/data/accounts.sqlite3``), or every deploy
+    forgets every account."""
+    admin_token: SecretStr | None = None
+    """Lets the operator manage accounts through ``/api/v1/admin`` (the ``ontheclock
+    admin accounts`` commands). Not set: those routes don't exist. It is not an API
+    key; it can't read drafts."""
+    live_drafts_per_account: int = Field(default=3, ge=1, le=20)
+    """Live drafts one account may have followed at once."""
+    channel_connections_per_account: int = Field(default=6, ge=1, le=100)
+    """Live channels one account may hold (a phone and a laptop, with room for
+    reconnects)."""
+    dashboard_dir: Path | None = None
+    """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
+    Not set: not served. The Docker image sets it."""
     api_requests_per_minute: int = Field(default=240, ge=1)
     """Per client address, across the ``/api`` routes. A client following a draft asks
     for the board every second or two and for predictions after every pick, so this
@@ -113,14 +130,16 @@ class Settings(BaseSettings):
     """ESPN drafts followed at once. They cost no platform calls (the extension in the
     draft room sends every update), only memory and the predictions asked for."""
     espn_feeds_per_client: int = Field(default=4, ge=1, le=100)
-    """ESPN feeds one client may have open; a new one past this replaces its oldest."""
+    """ESPN feeds one account (or, with the shared token, one address) may have open;
+    a new one past this replaces its oldest. Each feed also counts as one of the
+    account's live drafts (``live_drafts_per_account``)."""
     espn_give_up_seconds: float = Field(default=1800.0, ge=120, le=86_400)
     """An ESPN feed whose draft room has said nothing for this long is ended."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids. Off: matched by name and position only."""
 
-    @field_validator("api_token", mode="before")
+    @field_validator("api_token", "admin_token", mode="before")
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
         """A variable that exists but is empty (easy to do in a host's settings page)
@@ -130,7 +149,14 @@ class Settings(BaseSettings):
             return text.strip() or None
         return value
 
-    @field_validator("models_dir", "profile_exclusions_file", "profile_salt_file", mode="before")
+    @field_validator(
+        "models_dir",
+        "profile_exclusions_file",
+        "profile_salt_file",
+        "accounts_db",
+        "dashboard_dir",
+        mode="before",
+    )
     @classmethod
     def _blank_folder_is_no_folder(cls, value: object) -> object:
         """An empty variable must not mean "the folder the server was started in"."""
@@ -154,16 +180,28 @@ class Settings(BaseSettings):
 
     @property
     def api_token_problem(self) -> str | None:
-        """In production: why the configured token can't be used, if it can't. Never
-        includes the token."""
-        if self.environment != "production" or self.api_token is None:
+        """In production: why a configured secret (the API token, the admin token)
+        can't be used, if one can't. Never includes the secret."""
+        if self.environment != "production":
             return None
-        length = len(self.api_token.get_secret_value())
-        if length < MIN_PRODUCTION_TOKEN_LENGTH:
-            return (
-                f"ONTHECLOCK_API_TOKEN is too short for production: it has {length} "
-                f"characters and needs at least {MIN_PRODUCTION_TOKEN_LENGTH}"
-            )
+        for name, secret in (
+            ("ONTHECLOCK_API_TOKEN", self.api_token),
+            ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
+        ):
+            if secret is None:
+                continue
+            length = len(secret.get_secret_value())
+            if length < MIN_PRODUCTION_TOKEN_LENGTH:
+                return (
+                    f"{name} is too short for production: it has {length} "
+                    f"characters and needs at least {MIN_PRODUCTION_TOKEN_LENGTH}"
+                )
+        if (
+            self.api_token is not None
+            and self.admin_token is not None
+            and self.api_token.get_secret_value() == self.admin_token.get_secret_value()
+        ):
+            return "ONTHECLOCK_ADMIN_TOKEN must not be the same as ONTHECLOCK_API_TOKEN"
         return None
 
 

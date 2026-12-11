@@ -17,6 +17,7 @@ from pydantic import SecretStr, ValidationError
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
@@ -215,7 +216,7 @@ def test_production_without_a_token_is_closed(
     fake_sleeper.load_scenario("league_snake_3rr")
     with caplog.at_level("WARNING"):
         app = create_app(Settings(environment="production", api_token=None))
-    assert any("ONTHECLOCK_API_TOKEN is not set" in r.message for r in caplog.records)
+    assert any("ONTHECLOCK_API_TOKEN is set" in r.message for r in caplog.records)
     with TestClient(app) as client:
         response = client.get(CONTEXT)
         assert response.status_code == 503
@@ -1115,7 +1116,7 @@ def test_the_channel_takes_the_api_token_in_the_hello(fake_sleeper: FakeSleeperA
                     socket.receive_json()
             assert (refused.value.code, refused.value.reason) == (
                 4401,
-                "Missing or wrong API token.",
+                "Missing or wrong API key.",
             )
         assert fake_sleeper.calls == []  # nothing was followed for them
         with api.websocket_connect(CHANNEL) as socket:
@@ -1588,3 +1589,63 @@ def test_the_channel_says_when_the_server_gives_no_advice(fake_sleeper: FakeSlee
             "advice is for a team: send its slot",
         )
     assert asked == []
+
+
+# ------------------------------------------------------------- per-account drafts
+
+
+def test_an_account_may_follow_only_so_many_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        keys = [store.create(name)[1] for name in ("a", "b")]
+    first, second = ({"Authorization": f"Bearer {key}"} for key in keys)
+    other = "/api/v1/sleeper/drafts/1180000000000000999/live"
+    with live_api(accounts_db=path, live_drafts_per_account=1) as api:
+        # A draft that doesn't exist takes no place.
+        assert api.get(other, headers=first).status_code == 404
+        assert api.get(LIVE, headers=first).status_code == 200
+        assert api.get(LIVE, headers=first).status_code == 200  # the same one again
+        refused = api.get(other, headers=first)
+        assert refused.status_code == 429
+        assert "limit" in refused.json()["detail"]
+        assert refused.headers["Retry-After"] == "60"
+        # Another account has its own allowance, even for the same draft.
+        assert api.get(LIVE, headers=second).status_code == 200
+
+
+def test_disabling_an_account_ends_its_open_channel(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """A key checked at the hello is checked again every tick (5 s here), so taking an
+    account away ends what it already has open, not only what it opens next."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    path = tmp_path / "accounts.sqlite3"
+    admin = "admin-token-for-tests-0123456789-abcdefghij"
+    with AccountStore(path) as store:
+        _, key = store.create("jake")
+    with (
+        live_api(accounts_db=path, admin_token=admin) as api,
+        api.websocket_connect(CHANNEL) as socket,
+    ):
+        socket.send_json({"token": key})
+        assert socket.receive_json()["type"] == "live"
+        disabled = api.post(
+            "/api/v1/admin/accounts/jake/disable",
+            headers={"Authorization": f"Bearer {admin}"},
+        )
+        assert disabled.status_code == 200
+        started = time.monotonic()
+        with pytest.raises(WebSocketDisconnect) as ended:
+            receive_until_closed(socket)
+        assert (ended.value.code, ended.value.reason) == (4401, "this key no longer works")
+        assert time.monotonic() - started < 12
+
+
+def receive_until_closed(socket: WebSocketTestSession) -> None:
+    """Read until the server closes (which raises). Bounded: a board without changes
+    sends little."""
+    for _ in range(100):
+        socket.receive_json()

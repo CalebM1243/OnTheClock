@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
@@ -289,3 +290,48 @@ def test_openapi_lists_the_espn_routes(fake_sleeper: FakeSleeperAPI) -> None:
     assert f"{FEEDS}" in paths
     assert f"{FEEDS}/{{feed_id}}/frames" in paths
     assert f"{FEEDS}/{{feed_id}}/live" in paths
+
+
+def test_an_espn_feed_is_one_of_the_accounts_live_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        keys = [store.create(name)[1] for name in ("a", "b")]
+    first, second = ({"Authorization": f"Bearer {key}"} for key in keys)
+    with espn_api(accounts_db=path, live_drafts_per_account=1) as api:
+        started = api.post(FEEDS, json=start_body(), headers=first)
+        assert started.status_code == 201
+        feed_id = started.json()["feedId"]
+        frames = {"writeKey": started.json()["writeKey"], "lines": []}
+        assert api.post(f"{FEEDS}/{feed_id}/frames", json=frames, headers=first).status_code == 200
+        assert api.get(f"{FEEDS}/{feed_id}/live", headers=first).status_code == 200
+        # A second feed is past this account's allowance, and its place is given back.
+        refused = api.post(FEEDS, json=start_body(), headers=first)
+        assert refused.status_code == 429
+        assert refused.headers["Retry-After"] == "60"
+        assert len(api.app.state.espn_feeds) == 1  # type: ignore[attr-defined]
+        # Feeds count per account, not per address: the other account has its own.
+        assert api.post(FEEDS, json=start_body(), headers=second).status_code == 201
+        # Watching someone else's feed takes a place too.
+        assert api.get(f"{FEEDS}/{feed_id}/live", headers=second).status_code == 429
+        # Wrong or missing keys get nothing.
+        assert api.post(FEEDS, json=start_body()).status_code == 401
+
+
+def test_the_espn_channel_takes_account_keys(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        _, key = store.create("a")
+    headers = {"Authorization": f"Bearer {key}"}
+    with espn_api(accounts_db=path) as api:
+        started = api.post(FEEDS, json=start_body(), headers=headers).json()
+        url = f"{FEEDS}/{started['feedId']}/channel"
+        with api.websocket_connect(url) as socket:
+            socket.send_json({"token": key})
+            assert socket.receive_json()["type"] == "live"
+        with api.websocket_connect(url) as socket:
+            socket.send_json({"token": "wrong"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4401

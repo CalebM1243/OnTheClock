@@ -339,13 +339,19 @@ uv run ontheclock research plan --projections data/projections-2027.json --seaso
   calls a run would make, the expected cost, the most it could cost, and what a `--cap`
   would do. It makes no calls, spends nothing and writes nothing.
 - The expected cost uses list prices read on the date it prints and token counts per
-  call **measured on one small paid run (3 players)**. For 150 players it comes to
-  about $40, and the line under it says what the provider is likely to bill, about
-  $31. The first figure counts a call that searches at the dearest rate it could be
+  call **measured on small paid runs (10 players at most)**. For 150 players it comes
+  to about $44, and the line under it says what the provider is likely to bill, about
+  $34. The first figure counts a call that searches at the dearest rate it could be
   billed, and it is the one the cap is held to, so set `--cap` against it; the bill
   comes in lower ("Two figures, and why" in `docs/ARCHITECTURE.md`).
 - Every finding about a player is checked against its notes by the cheapest model,
-  and a finding the checker objects to is given again once. The plan lists both
+  and a finding the checker objects to seriously is given again once (a minor fault,
+  such as a fact credited to the wrong page, is stored and counted and nothing more).
+  The checker is shown what the judge was given besides the notes, including the
+  player's age, which the program works out from the birth date in the notes. Each
+  stored finding keeps the checker's words and the first answer, and
+  `ontheclock research checks --season 2027 --dir <folder>` prints them (it calls
+  nothing): read the minor ones after a paid run. The plan lists both
   (`review`, `revise`); the run's summary says how many were checked, objected to
   and given again. A finding that was objected to and could not be given again (the
   second call failed) is kept out of advice and out of `research check`, both of
@@ -750,8 +756,13 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ENVIRONMENT` | `local` | `local`, `test` or `production` |
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
-| `ONTHECLOCK_API_TOKEN` | none | If set, `/api` requests must send `Authorization: Bearer <token>`. **Required in production**: without it (or with it left blank) the API answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
-| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per client address; over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
+| `ONTHECLOCK_ACCOUNTS_DB` | none | The SQLite file of user accounts (invite only; created if missing). Each account sends its own key (`Authorization: Bearer otc_...`, or in the channel's hello) and has its own limits. On Railway it must be on the volume: `/data/accounts.sqlite3`. See `docs/DEPLOY.md` |
+| `ONTHECLOCK_ADMIN_TOKEN` | none | Turns on `/api/v1/admin/accounts` for `ontheclock admin accounts ...`. Not set: those routes don't exist. At least 32 characters in production, and not the same as the API token. It can't read drafts |
+| `ONTHECLOCK_API_TOKEN` | none | One shared key for the operator (local use, or beside accounts). **In production the API needs accounts or this token**: with neither (or with the token left blank) it answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
+| `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per account (per client address for the shared token); over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
+| `ONTHECLOCK_LIVE_DRAFTS_PER_ACCOUNT` | `3` | Live drafts one account may have the server follow at once (1 to 20); one more answers 429. A draft counts while the account watches it and for `LIVE_IDLE_SECONDS` after |
+| `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_ACCOUNT` | `6` | Live channels one account may hold |
+| `ONTHECLOCK_DASHBOARD_DIR` | none (`/app/dashboard` in the image) | The built phone dashboard, served at `/app/` with its own Content-Security-Policy; `/` redirects there |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
@@ -778,13 +789,14 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
 | `ONTHECLOCK_RESEARCH_MAX_AGE_DAYS` | `21` | Findings dated longer ago than this are not used (1 to 366) |
 | `ONTHECLOCK_ESPN_MAX_FEEDS` | `200` | ESPN drafts followed at once, all clients together |
-| `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one client may hold; a fifth replaces its oldest |
+| `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one account (or address, with the shared token) may hold; a fifth replaces its oldest. Each feed is also one of the account's live drafts |
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 
-Choose a long random token, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`,
+For deploying and accounts, follow `docs/DEPLOY.md`. For a shared token on your own
+computer, choose a long random one, for example `uv run ontheclock admin new-secret`,
 and set it in the host's settings (Railway: the service's Variables tab). Never commit it.
 With a token set locally:
 

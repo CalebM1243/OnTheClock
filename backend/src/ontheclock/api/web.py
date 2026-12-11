@@ -1,0 +1,87 @@
+"""What every HTTP response carries, and the phone dashboard's static files.
+
+The API answers JSON that only its own clients read, and the dashboard is a page that
+keeps an API key in its origin's storage, so both are locked down as far as they go:
+
+* every response: ``nosniff``, no referrer, never framed, and (in production, which is
+  only ever served over https by the host) HSTS;
+* API responses: ``Cache-Control: no-store`` (advice is per account and changes every
+  pick) and a CSP that allows nothing, since JSON is never a page;
+* the dashboard (``/app/``): the CSP its build was made for (``clients/`` documents it):
+  its own scripts and connections only, inline styles, ``data:`` images. Its ``index.html``
+  is revalidated on every load, so a deploy reaches phones at once, and its hashed
+  assets are cached for a year.
+
+``/`` sends a browser to ``/app/`` when the dashboard is served.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+DASHBOARD_PATH = "/app"
+DASHBOARD_CSP = (
+    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src data:; "
+    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+HSTS = "max-age=31536000"
+"""A year. No ``includeSubDomains``: the server doesn't know what else its domain runs."""
+
+_COMMON = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+}
+
+
+def _is_dashboard(path: str) -> bool:
+    return path == DASHBOARD_PATH or path.startswith(DASHBOARD_PATH + "/")
+
+
+def add_security_headers(app: FastAPI, *, hsts: bool) -> None:
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        headers = response.headers
+        for name, value in _COMMON.items():
+            headers.setdefault(name, value)
+        if hsts:
+            headers.setdefault("Strict-Transport-Security", HSTS)
+        path = request.url.path
+        if _is_dashboard(path):
+            headers["Content-Security-Policy"] = DASHBOARD_CSP
+            if path.startswith(DASHBOARD_PATH + "/assets/") and response.status_code == 200:
+                headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                headers["Cache-Control"] = "no-cache"
+        else:
+            headers.setdefault("Content-Security-Policy", API_CSP)
+            headers.setdefault("Cache-Control", "no-store")
+        return response
+
+
+def mount_dashboard(app: FastAPI, folder: Path) -> None:
+    """Serve the built dashboard at ``/app/``. Refuses to start without its
+    ``index.html``, so a wrong path is found at deploy, not by the first visitor."""
+    if not (folder / "index.html").is_file():
+        raise RuntimeError(
+            f"ONTHECLOCK_DASHBOARD_DIR has no index.html ({folder}): build it with "
+            "`npm run build:dashboard` in clients/"
+        )
+    # follow_symlink stays off: nothing outside the folder is ever served.
+    app.mount(DASHBOARD_PATH, StaticFiles(directory=folder, html=True), name="dashboard")
+
+    @app.get("/", include_in_schema=False)
+    async def home() -> RedirectResponse:
+        return RedirectResponse(DASHBOARD_PATH + "/", status_code=307)

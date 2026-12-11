@@ -24,7 +24,7 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
 | Storage | Postgres (players, research cache, draft history); Redis optional | One relational store is enough at this scale; Redis only if pub/sub or caching needs it. |
 | Background work | Job queue for research agents | Research runs for minutes and must not block the request path. |
 | Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone). One package, Preact | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. Preact because the panel is injected into someone else's page: the whole content script is about 55 KB. |
-| Hosting | Railway, deployed from the backend Dockerfile | Simple managed hosting with Postgres; Docker keeps it portable. |
+| Hosting | Railway, one service from `backend/Dockerfile`, deployed from the operator's PC, accounts in SQLite on a volume (see Deployment) | Simple managed hosting on the free plan; Docker keeps it portable. |
 | Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty is read but out of scope for v1. |
 | Research models | Mixed: Haiku 5.5 gathers, Sonnet 5.5 judges, Opus 5.5 escalates hard cases; results cached per player and shared by all users | Keeps per-pass cost low while using strong judgment where it matters. |
 | Prediction | Choice model with manager archetypes trained on crawled Sleeper drafts, updated live; league history matched by account id | See "Pick prediction" below. |
@@ -787,15 +787,17 @@ the account of whoever runs it.
 
 `ontheclock research plan --projections <file> --season 2027 --top 150 [--cap 40]`
 prints the plan and its price and calls nothing. At the 2026-12-11 list prices, a
-full pass of 150 players on 32 teams is counted at **about $40** (gathering $22.31,
-team outlooks $1.18, judges $11.07, escalations $1.71, checks $0.77, findings given
-again $3.32), with a ceiling of about $893 if every call ran to its limits
-twice, and **the provider is likely to bill about $31 of it**. The token counts are
-no longer the design's guesses: they were measured on the second paid run
-(2026-12-11, three players, 25 calls), which recorded tokens per step. Judges turned
+full pass of 150 players on 32 teams is counted at **about $44** (gathering $21.38,
+team outlooks $1.18, judges $11.07, escalations $3.73, checks $0.77, findings given
+again $5.54), with a ceiling of about $899 if every call ran to its limits
+twice, and **the provider is likely to bill about $34 of it**. The token counts are
+no longer the design's guesses: they are the means of the paid runs of 2026-12-11
+(the largest: ten players, 200 calls), which recorded tokens per step. Judges turned
 out far cheaper than guessed (about 6K tokens in and 350 out, against 10K and 1,500)
-and gathering dearer. **Three players are a thin measure, and both figures are
-estimates still.**
+and gathering dearer. Second opinions were asked for 25% to 30% of the time, not the
+15% first assumed. **Ten players are a thin measure, and both figures are estimates
+still.** The likely figure has been checked against the provider's bill: four runs
+counted at $5.50 came to $5.09 by the likely rule and were billed $5.08.
 
 **Two figures, and why.** A gathering call reads what each of its searches returns,
 and the usage it reports is the sum over those reads: 80K to 155K tokens over 5 to 7
@@ -817,7 +819,7 @@ used: batches answer within a day, and the tiers depend on each other.
 
 Choices made where the design did not say (all are settings):
 
-* Per-call limits: gathering 400K input / 16K output / 8 searches; a judge 40K / 6K;
+* Per-call limits: gathering 400K input / 24K output / 8 searches; a judge 40K / 6K;
   a team judge 150K / 6K; an escalation 45K / 12K. Expected use: 100K / 8K / 8, 10K /
   1.5K, 40K / 1.5K, 11K / 3K, and 15% of usage and injury judges escalated.
 * A usage total over the long-prompt threshold pays the higher rate on all of it (the
@@ -1102,19 +1104,109 @@ wrongly. So every finding about a player is also **checked against its notes**
   `check_only`: the estimate expects no judge call for it, while the ceiling still
   allows one.
 * A team's outlook is not checked (it is judged from several players' notes; the
-  check would read them all again). The check does not see the consensus line, the
-  player's projection or the finding's numbers: it compares words with words.
+  check would read them all again). The check does not see the finding's numbers:
+  it compares words with words.
+
+**What the first checked runs showed (2026-12-11, ten players, the same notes judged
+twice), and what changed for it** (judge prompts version 4; the gatherer's were
+left alone in that step, so those notes could be judged again):
+
+* *The checker objected to four findings in five* (87% and 77%), and to every one
+  about age. It had been shown the notes and nothing else, and told that anything
+  not in the notes is unsupported, so it objected to the age ranges the question
+  itself sets and to the consensus line. The checker is now shown everything the
+  judge was given besides the notes, under `<given>` (the player's line with the
+  consensus and the age, and the whole question), and told that a statement that
+  repeats or applies a given fact is supported.
+* *An age was nobody's to work out.* Judges were told to take the age "as the notes
+  state it" and never to do the sum; the notes mostly give a birth date. On the same
+  notes one judge gave a 30-year-old running back 4% fewer points for age and the
+  other refused to place him at all. The program now does the sum
+  (`research/age.py`): it reads the one birth date the notes state (two different
+  dates, or none, leave the age unknown), works out the age on 1 September of the
+  season, and puts it on an `Age:` line for the judge, the reviser and the checker.
+  A date that would make him an age no player is (his child's, his coach's) is
+  passed over first. A teammate's date could still be taken for his when it is the
+  only one in the notes, so the Age line says which date it used and the checker is
+  told to object when the notes give the player another date or age: the one given
+  fact it does check. With no Age line and no age stated in the notes, a judge is
+  told to make no adjustment and say the age is unknown. Example: "Born June 7, 1996" and season
+  2026 give "Age: 30 when the 2026 season starts".
+* *Nobody could tell whether the checker had been right.* The objections went into
+  the next prompt and were thrown away, and the first answer was overwritten. A
+  stored finding now keeps the checker's words (`objection_notes`, at most ten lines
+  of 300 characters) and the finding as first given (`before_revision`).
+* *Half the cost of judging went on giving findings again* (26% to 35% of a run),
+  mostly for faults that changed nothing. The checker now sorts what it finds:
+  `unsupported` for a statement the finding's numbers or conclusion could rest on,
+  `minor` for a fault the finding would stand without (a fact credited to the wrong
+  page, a year slightly off). Only the first has the finding given again; minor
+  faults are stored and counted (`minor_objections`, and "with minor faults only" in
+  the run's summary). If the checker is unsure which, it is told to call it
+  unsupported. Which it is remains a model's call that no code can check, so
+  `ontheclock research checks --season <year> --dir <folder>` prints, for every
+  finding with an objection of either kind, the checker's words, the first summary
+  and the one that stands: after a paid run, someone reads the minor ones to see
+  whether any should have been serious.
+* *Corrected summaries read as lists of what the sources dispute.* The judge is told
+  to mention a disagreement only when the finding turns on it, to name a source only
+  as the notes name it, and, when giving a finding again, not to mention the checker
+  or the objections.
+
+What those runs also measured, with identical notes judged twice: of 70 findings 25
+were alike in every number; points differed in 10 (by 4 points of a percent at
+most), confidence in 36 (0.05 on average). So a finding of "2% more" is inside the
+judges' own noise. The least stable question was age for older running backs, which
+the Age line is meant to settle. Not fixed here, because they are the gatherer's:
+notes that order sources by date wrongly, a passage from an earlier season used as
+current, and three of ten sets of notes with no birth date at all.
+
+**The gatherer's share of those faults (gather prompt version 4).** No real model has
+read this version yet. Notes gathered under version 3 are stale once it is in: the
+next run gathers them again, which is the dear part of a run (about 14 cents a player
+counted).
+
+* *Every fact carries its outlet and its date, with the year*, and the date is the
+  page's own. A page with no date is marked "(undated)". The checker and the judges
+  had read an undated line as current.
+* *A page about an earlier season is background*: last season's totals and his
+  history only, with the season named in the same sentence.
+* *Where reports disagree, both are given, the earlier first and the later last.* The
+  gatherer does not settle it. A number given in two places must be the same in both
+  (one set of notes gave two game counts).
+* *The birth date has a line of its own*: `BORN: 1999-10-24 (Pro-Football-Reference)`
+  opens AGE AND CONTRACT, or `BORN: not found`. `research/age.py` reads that line
+  alone when the notes have one, so a teammate's date elsewhere in the notes can no
+  longer be taken for his. The gatherer gives no age of its own and does not count
+  games played or left.
+
+* *Longer notes, so a higher output limit, and cut notes are marked.* Dated facts
+  make notes longer, and the ten gathers already wrote up to 14K of the 16K tokens
+  a reply was allowed (thinking counts). The limit is now 24K: that moves what a
+  gathering call reserves under the cap by 2 cents and the ceiling of a full pass
+  by $6, not the expected cost. A reply that still runs into its limit is kept (the
+  searching is paid for) but filed as `cut`: judges and the checker are told after
+  the notes that they stop early and that a missing section says nothing about the
+  player, and the run's summary counts such players. Before, cut notes passed for
+  whole ones for a week, with the birth date line among what they lose.
+
+Not changed: gathering is not stopped short of 100K tokens of input. Four of the ten
+calls passed that mark, but the provider's bill (checked against the Console twice)
+does not charge a summed search loop at the long-prompt rate, so stopping early would
+cost notes and save nothing. The cap still counts those calls at the dear rate.
 
 Example: the summary says "drew 11 targets in Week 10" and the notes say "11-of-14
 targets". The checker returns that sentence with what the notes say; the judge is
 asked again, corrects it to "11 catches on 14 targets", and lowers the points it had
 given if they rested on the wrong reading.
 
-It costs about one cent a player to check (six short calls to the cheapest model)
-and, at a guessed three findings in ten objected to, about two cents a player to give
-them again. Whether a cheap model catches the misreadings a careful reader does is
-not known until a paid run uses it; the report counts findings checked, objected to
-and given again.
+It costs about half a cent a player to check (six short calls to the cheapest model)
+and, at a guessed half of findings given again, about four cents a player for those.
+The share is a guess on the cautious side: the first checker asked for four in five,
+mostly wrongly, and a reading of those runs found a real misread in about one
+finding in ten. Whether the new checker lands near that is not known until a paid
+run uses it; the report counts findings checked, objected to, given again and left
+with minor faults.
 
 **Noise is not measured yet.** Between the two runs one player's role finding went
 from 3% fewer points to 6% more, with new notes and new prompts at once, so nobody
@@ -1124,7 +1216,8 @@ both, how many differ in each number, the mean and the largest difference, and e
 difference by player. An effect left out counts as no change (17 games, 0%). To
 measure the judges alone, copy a finished run's `packs` folder into an empty folder
 and run again with that folder: the notes are reused, only judges are paid for
-(under 10 cents a player in the second run), and what `compare` then shows is noise. A prompt change
+(about 16 cents a player on the ten-player run, checks and second answers
+included), and what `compare` then shows is noise. A prompt change
 has to move findings by more than that to be called an improvement.
 
 Both paid runs were made in December for a season being played, which research is
@@ -1466,14 +1559,44 @@ is never open and unlimited:
 
 ## Deployment
 
-The backend ships as one Docker image (multi-stage, uv-built virtualenv, non-root user,
-`/healthz` health check, listens on `$PORT`). On Railway: create a service from this
-repo with root directory `backend`, so Railway builds `backend/Dockerfile`, then add a
-Postgres plugin when the draft engine needs storage. Configuration is all `ONTHECLOCK_*`
-environment variables. Set `ONTHECLOCK_API_TOKEN` before first use: the image runs in
-production mode, where the API stays closed (503) without one. The image trusts the
-proxy's forwarded client address (`FORWARDED_ALLOW_IPS=*`), which is right behind
-Railway's edge; narrow it if the container port is ever exposed directly.
+Step by step: `docs/DEPLOY.md`. The decisions:
+
+* **One image** (`backend/Dockerfile`, built from the repository root): a Node stage
+  builds the phone dashboard, a uv stage the virtualenv, and the runtime stage holds
+  Python, the virtualenv and the static files, all owned by root. The entrypoint
+  starts as root only to hand the `/data` volume to the `app` user (Railway mounts
+  volumes as root) and then runs the server as that user with `no_new_privs`. The
+  image runs in production mode: no `/docs` or `/openapi.json`, HSTS, and the API
+  closed (503) until accounts or a token are set up.
+* **Deployed from the operator's PC** (`deploy/railway-deploy.ps1`, `railway up`), not
+  from GitHub pushes: the trained models and research findings live on that PC and
+  never go into the public repository. The script uploads one commit (`git archive`)
+  plus a bundle folder (`deploy/bundle/`) that the image copies to `/app/bundle`; the
+  entrypoint points the settings at what the bundle holds unless a variable says
+  otherwise. Railway config-as-code: `railway.json` (Dockerfile path, `/healthz`
+  health check, restart on failure).
+* **Accounts are invite only** (`ontheclock/accounts.py`). The operator creates them
+  through the admin API (`/api/v1/admin/accounts`, on only when
+  `ONTHECLOCK_ADMIN_TOKEN` is set, left out of the OpenAPI document) with
+  `ontheclock admin accounts ...`. A key is `otc_` plus 256 random bits, shown once;
+  the SQLite file on the volume keeps its SHA-256 (a slow hash buys nothing against
+  256 bits). Accounts are held in memory; a change by another process is picked up
+  through SQLite's `data_version` before the next lookup, so disabling takes effect on
+  the next request. Wrong keys are counted per address (429 past 20 a minute).
+* **Limits are per account** once a caller is let in: requests per minute, simulations
+  and advice waiting, channels, and live drafts followed (`DraftAllowance`: a draft
+  counts while one of the account's channels is open on it and for the idle time after
+  its last request; a draft that can't be read gives its place back). The operator's
+  shared token, and a local server without keys, count by client address as before.
+* **One process, one replica.** Sessions, limits and the platform budget live in memory
+  (see "Live sessions"), and the accounts file is SQLite on one volume.
+* **Headers** (`api/web.py`): every response gets `nosniff`, `no-referrer`,
+  `X-Frame-Options: DENY` and a same-origin opener/resource policy; API responses
+  `Cache-Control: no-store` and a CSP that allows nothing; the dashboard the CSP its
+  build was made for (own scripts and connections, inline styles, `data:` images, no
+  framing, no `<base>`), `no-cache` on the page and a year on hashed assets.
+* CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
+  it, on every change to `backend/`, `clients/` or `deploy/`.
 
 ## Open questions
 
