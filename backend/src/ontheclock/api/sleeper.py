@@ -1,23 +1,27 @@
-"""Read-only Sleeper endpoints, mainly for checking the adapter against real drafts.
+"""Read-only Sleeper endpoints.
 
-The live push channel (websockets) arrives with the draft engine; these are plain
-request/response views of the same data.
+``/live`` is the server's shared view of a draft it follows (one feed per draft, see
+:mod:`ontheclock.sessions`); a client polls it until the websocket channel exists. The
+others are one-off lookups, mainly for checking the adapter against real drafts.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.domain.models import DraftContext, DraftPick
+from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
+from ontheclock.engine import DraftSnapshot
+from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -37,11 +41,24 @@ def get_sleeper_client(request: Request) -> SleeperClient:
 Client = Annotated[SleeperClient, Depends(get_sleeper_client)]
 
 
+def get_draft_hub(request: Request) -> DraftHub:
+    hub: DraftHub = request.app.state.draft_hub
+    return hub
+
+
+Hub = Annotated[DraftHub, Depends(get_draft_hub)]
+
+
 def _to_http(exc: Exception) -> HTTPException:
     if isinstance(exc, NotFoundError):
         return HTTPException(status_code=404, detail=str(exc))
     if isinstance(exc, UnexpectedPayloadError):
         return HTTPException(status_code=502, detail=f"Unexpected data from Sleeper: {exc}")
+    # Ours, not Sleeper's: say so, and say when it is worth asking again.
+    if isinstance(exc, TooManySessionsError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
+    if isinstance(exc, SessionNotReadyError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"})
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
@@ -72,3 +89,56 @@ async def league_draft_context(league_id: SleeperIdPath, client: Client) -> Draf
         return await source.load_context()
     except _ADAPTER_ERRORS as exc:
         raise _to_http(exc) from exc
+
+
+# ------------------------------------------------------------------ live drafts
+
+
+class LiveDraft(DomainModel):
+    """A draft the server is following, as of its last look at the platform."""
+
+    feed: Literal["following", "finished", "stopped"]
+    """``following``: the board is kept up to date (``snapshot.stale`` says if the
+    platform can't be reached right now). ``finished``: the draft is over and this is
+    the final board. ``stopped``: the server gave up on the platform; this is the last
+    board it saw, and asking again in a little while starts a new attempt."""
+    feed_error: str | None = None
+    """Why the feed stopped, for ``stopped``."""
+    snapshot: DraftSnapshot
+
+
+def _feed(session: DraftSession) -> Literal["following", "finished", "stopped"]:
+    if not session.ended:
+        return "following"
+    return "finished" if session.error is None else "stopped"
+
+
+@router.get(
+    "/drafts/{draft_id}/live",
+    response_model=LiveDraft,
+    responses={204: {"description": "Nothing has changed since version `since`."}},
+)
+async def live_draft(
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `snapshot.version` the client already has."),
+    ] = None,
+) -> LiveDraft | Response:
+    """The draft's board, teams and turn order, from the feed everyone watching this
+    draft shares. The first request for a draft starts the feed and waits for its first
+    full read; asking keeps it running, and it is dropped after a few minutes without
+    requests. Pass ``since`` to get an empty 204 while nothing has changed."""
+    try:
+        session, engine = await hub.engine(draft_id)
+    except AdapterError as exc:
+        raise _to_http(exc) from exc
+    feed = _feed(session)
+    if since == engine.version and feed == "following":
+        return Response(status_code=204)
+    return LiveDraft(
+        feed=feed,
+        feed_error=None if session.error is None else str(session.error),
+        snapshot=engine.snapshot(),
+    )

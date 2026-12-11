@@ -8,7 +8,12 @@ import pytest
 import respx
 
 from ontheclock.adapters.errors import PlatformUnavailableError, RequestBudgetExceededError
-from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, RateLimiter
+from ontheclock.adapters.ratelimit import (
+    MAX_ALLOWED_PER_MINUTE,
+    Limiter,
+    LimiterChain,
+    RateLimiter,
+)
 
 
 class FakeTime:
@@ -170,3 +175,130 @@ def test_rejects_a_negative_wait() -> None:
 def test_a_used_up_budget_counts_as_the_platform_being_unavailable() -> None:
     """So the live feed backs off and retries, and the API answers 503."""
     assert issubclass(RequestBudgetExceededError, PlatformUnavailableError)
+
+
+# ------------------------------------------------------------------- bursts
+
+
+async def test_a_burst_goes_at_once_then_the_spacing_sets_in() -> None:
+    t = FakeTime()
+    limiter = RateLimiter(60, burst=5, monotonic=t.monotonic, sleep=t.sleep)
+    starts = []
+    for _ in range(9):
+        await limiter.acquire()
+        starts.append(t.now)
+    assert starts == pytest.approx([0, 0, 0, 0, 0, 1, 2, 3, 4])
+
+
+async def test_saved_up_turns_stop_at_the_burst_size() -> None:
+    t = FakeTime()
+    limiter = RateLimiter(60, burst=3, monotonic=t.monotonic, sleep=t.sleep)
+    for _ in range(3):
+        await limiter.acquire()
+    t.now = 1000.0  # a long quiet spell saves three turns, not a thousand
+    starts = []
+    for _ in range(6):
+        await limiter.acquire()
+        starts.append(t.now)
+    assert starts == pytest.approx([1000, 1000, 1000, 1001, 1002, 1003])
+
+
+async def test_with_a_burst_a_minute_still_holds_no_more_than_rate_plus_burst() -> None:
+    t = FakeTime()
+    limiter = RateLimiter(120, burst=20, monotonic=t.monotonic, sleep=t.sleep)
+    starts = []
+    for n in range(1000):
+        if n % 97 == 0:
+            t.now += 7.3  # pauses, so turns are saved up again and again
+        await limiter.acquire()
+        starts.append(t.now)
+    for i, start in enumerate(starts):
+        in_window = sum(1 for other in starts[i:] if other < start + 60)
+        assert in_window <= 120 + 20
+
+
+async def test_a_burst_limiter_refuses_once_the_wait_is_too_long() -> None:
+    t = FakeTime()
+    limiter = RateLimiter(60, burst=4, max_wait_seconds=0, monotonic=t.monotonic, sleep=t.sleep)
+    for _ in range(4):
+        await limiter.acquire()
+    with pytest.raises(RequestBudgetExceededError):
+        await limiter.acquire()
+    t.now += 1
+    await limiter.acquire()
+    assert (limiter.requests, limiter.refused) == (5, 1)
+
+
+def test_a_burst_below_one_is_refused() -> None:
+    with pytest.raises(ValueError, match="burst"):
+        RateLimiter(60, burst=0)
+
+
+# ------------------------------------------------------- keeping part of a budget
+
+
+def _budgets(t: FakeTime, *, total: float, background: float) -> tuple[RateLimiter, Limiter]:
+    shared = RateLimiter(total, monotonic=t.monotonic, sleep=t.sleep)
+    slow = RateLimiter(background, monotonic=t.monotonic, sleep=t.sleep)
+    return shared, LimiterChain(slow, shared)
+
+
+async def test_a_chain_takes_a_turn_at_every_limiter() -> None:
+    t = FakeTime()
+    shared, background = _budgets(t, total=600, background=60)
+    starts = []
+    for _ in range(5):
+        await background.acquire()
+        starts.append(t.now)
+    # Paced by the slower limiter (one a second), and each one used a shared slot.
+    assert starts == pytest.approx([0, 1, 2, 3, 4])
+    assert shared.requests == 5
+
+
+async def test_background_work_cannot_use_more_than_its_share() -> None:
+    """A flood of lookups, and a live draft polling at the same time: over a minute the
+    lookups get their share and no more, and every poll still goes out on time."""
+    t = FakeTime()
+    shared, background = _budgets(t, total=600, background=120)
+    done = {"background": 0, "live": 0}
+    late: list[float] = []
+
+    async def flood() -> None:
+        while t.now < 60:
+            await background.acquire()
+            done["background"] += 1
+
+    async def poll() -> None:
+        for due in range(0, 60, 3):
+            if t.now < due:
+                await t.sleep(due - t.now)
+            before = t.now
+            await shared.acquire()
+            late.append(t.now - before)
+            done["live"] += 1
+
+    await asyncio.wait_for(asyncio.gather(flood(), poll()), timeout=5)
+    assert done["live"] == 20
+    assert done["background"] <= 121
+    assert shared.requests <= 601
+    # The shared limiter hands out a slot every 0.1 s, so a poll waits at most about
+    # one slot behind the lookup in front of it.
+    assert max(late) <= 0.2 + 1e-9
+
+
+async def test_a_refusal_at_the_tighter_limit_does_not_use_the_shared_budget() -> None:
+    t = FakeTime()
+    shared = RateLimiter(600, monotonic=t.monotonic, sleep=t.sleep)
+    slow = RateLimiter(1, max_wait_seconds=0, monotonic=t.monotonic, sleep=t.sleep)
+    chain = LimiterChain(slow, shared)
+    await chain.acquire()
+    for _ in range(3):
+        with pytest.raises(RequestBudgetExceededError):
+            await chain.acquire()
+    assert slow.refused == 3
+    assert shared.requests == 1
+
+
+def test_an_empty_chain_is_refused() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        LimiterChain()

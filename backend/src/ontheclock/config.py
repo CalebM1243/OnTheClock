@@ -13,6 +13,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
+from ontheclock.adapters.sleeper.source import PollingConfig
 
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
@@ -31,8 +32,22 @@ class Settings(BaseSettings):
     blocks an IP above 1,000 a minute. The budget is per process: with several
     processes behind one address (uvicorn ``--workers``, replicas), divide it by their
     number."""
+    sleeper_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=30)
+    """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
+    """The part of the budget that everything except following live drafts may use
+    (one-off lookups, reading past drafts). The rest is kept for live polling, so a
+    burst of lookups can never make a running draft's board fall behind."""
+    max_live_drafts: int = Field(default=15, ge=1, le=100)
+    """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
+    which is lower if the Sleeper budget can't pay for this many."""
+    live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
+    """A followed draft nobody has asked about for this long is dropped."""
+    live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    """How long the first request for a draft waits for the first full read of it
+    before it is told to come back."""
     api_token: SecretStr | None = None
     """If set, every ``/api`` request must send ``Authorization: Bearer <token>``. In
     production the API answers 503 until a token is set: it is never open by default."""
@@ -48,6 +63,20 @@ class Settings(BaseSettings):
         if isinstance(text, str):
             return text.strip() or None
         return value
+
+    @property
+    def sleeper_background_calls_per_minute(self) -> float:
+        return self.sleeper_calls_per_minute * self.sleeper_background_share
+
+    @property
+    def live_drafts_limit(self) -> int:
+        """How many drafts the live part of the Sleeper budget pays for, at what one
+        followed draft costs while it is drafting; never more than ``max_live_drafts``.
+        At least 1: the shared limiter is what keeps the total under the budget, this
+        only stops the server from taking on drafts it couldn't keep up with."""
+        live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
+        affordable = int(live_budget // PollingConfig().calls_per_minute)
+        return max(1, min(self.max_live_drafts, affordable))
 
     @property
     def api_token_problem(self) -> str | None:

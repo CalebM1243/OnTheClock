@@ -350,6 +350,87 @@ def test_implements_draft_source_protocol(sleeper_client: SleeperClient) -> None
     assert source is not None
 
 
+# ------------------------------------------------------------- caught up or not
+
+
+async def test_synced_only_after_the_consumer_has_the_whole_board(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """A consumer that joins mid-draft gets the picks so far one event at a time. Its
+    board is not the draft's board until it has handled the last of them."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(3, set_picks(all_picks[:12]))
+    driver.at(6, set_picks(all_picks), set_status("complete"))
+    source = driver.source(sleeper_client)
+    assert not source.synced
+    seen_when_synced: list[int] = []
+    handled = 0
+    async for event in source.events():
+        if source.synced and not seen_when_synced:
+            seen_when_synced.append(handled)
+        handled += isinstance(event, PickMade)
+    # The first ten picks were all handled before the source called itself synced.
+    assert seen_when_synced == [10]
+    assert source.synced  # and a finished draft stays synced
+    await asyncio.wait_for(source.wait_synced(), timeout=1)
+
+
+async def test_a_draft_with_no_picks_yet_is_synced_after_the_first_look(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
+    driver.fake.responses[PICKS] = []
+    source_events: list[DraftEvent] = []
+
+    async def consume(source: SleeperDraftSource) -> None:
+        async for event in source.events():
+            source_events.append(event)
+
+    source = driver.source(sleeper_client, max_watch_seconds=60)
+    waiter = asyncio.create_task(source.wait_synced())
+    with pytest.raises(WatchTimeoutError):
+        await consume(source)
+    await asyncio.wait_for(waiter, timeout=1)
+    assert source.synced
+    assert [type(e) for e in source_events] == [ContextLoaded]
+
+
+async def test_not_synced_while_the_first_poll_keeps_failing(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    """The context loads, then picks can't be read: the board is empty, not known."""
+    driver.fake.broken[PICKS] = 503
+    source = driver.source(sleeper_client, give_up_after_failures=3)
+    with pytest.raises(PlatformUnavailableError, match="gave up"):
+        await collect(source)
+    assert not source.synced
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(source.wait_synced(), timeout=0.01)
+
+
+async def test_a_new_stream_starts_unsynced_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "complete"}
+    source = driver.source(sleeper_client)
+    await collect(source)
+    assert source.synced
+    again = source.events()
+    assert isinstance(await anext(again), ContextLoaded)
+    assert not source.synced  # the consumer of this stream has only the context so far
+    await again.aclose()
+
+
+def test_what_following_one_draft_costs() -> None:
+    # Defaults: picks every 3 s (20 a minute), draft and traded picks every 30 s (4).
+    assert PollingConfig().calls_per_minute == pytest.approx(24)
+    assert PollingConfig(picks_seconds=1, draft_seconds=60).calls_per_minute == pytest.approx(62)
+    # A slow picks cadence: waiting for the draft to start is then the dearer state.
+    slow = PollingConfig(picks_seconds=60, draft_seconds=600, idle_seconds=10)
+    assert slow.calls_per_minute == pytest.approx(12)
+
+
 # ------------------------------------------------------------- termination
 
 

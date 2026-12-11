@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.adapters.ratelimit import RateLimiter
+from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperDraftSummary,
@@ -115,7 +115,7 @@ class SleeperClient:
         backoff_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         redact_logs: bool = False,
-        limiter: RateLimiter | None = None,
+        limiter: Limiter | None = None,
     ) -> None:
         """``redact_logs`` keeps account ids out of logs and error messages (crawling).
         ``limiter`` is asked before every request, retries included; share one between

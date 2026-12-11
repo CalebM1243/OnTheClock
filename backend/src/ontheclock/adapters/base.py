@@ -27,3 +27,15 @@ class DraftSource(Protocol):
     def events(self) -> AsyncIterator[DraftEvent]:
         """Stream events until the draft completes (or the consumer stops iterating)."""
         ...
+
+    @property
+    def synced(self) -> bool:
+        """True once :meth:`events` has sent everything the platform had when it was
+        last asked: the context and every pick made so far. Until then a consumer's
+        board is still filling up and should not be shown or predicted from."""
+        ...
+
+    async def wait_synced(self) -> None:
+        """Return once :attr:`synced` is true. It may never be (the platform is down):
+        wait with a timeout, alongside whatever is consuming :meth:`events`."""
+        ...

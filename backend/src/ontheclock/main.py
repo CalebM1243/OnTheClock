@@ -9,14 +9,23 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ontheclock import __version__
-from ontheclock.adapters.ratelimit import RateLimiter
-from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
+from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.api import sleeper
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
+from ontheclock.sessions import DraftHub, SessionLimits
+
+BACKGROUND_BURST = 20
+"""Calls outside live polling that may go without waiting on each other."""
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, polling: PollingConfig | None = None
+) -> FastAPI:
+    """``polling`` sets how the server follows live drafts (the defaults suit Sleeper;
+    tests pass faster ones)."""
     settings = settings or get_settings()
     logging.basicConfig(
         level=settings.log_level.upper(),
@@ -35,14 +44,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.sleeper_calls_per_minute,
             max_wait_seconds=settings.sleeper_max_wait_seconds,
         )
-        async with SleeperClient(
-            base_url=settings.sleeper_base_url,
-            timeout_seconds=settings.sleeper_timeout_seconds,
-            limiter=limiter,
-        ) as client:
+        # Following live drafts is what must not fall behind, so everything else takes a
+        # turn at a slower limiter first and can only ever use its share of the budget.
+        # A lookup is a handful of calls: they go together (the shared limiter still
+        # spaces them), and the share is what holds over a minute.
+        background = RateLimiter(
+            settings.sleeper_background_calls_per_minute,
+            burst=BACKGROUND_BURST,
+            max_wait_seconds=settings.sleeper_max_wait_seconds,
+        )
+
+        def client_with(limit: Limiter) -> SleeperClient:
+            return SleeperClient(
+                base_url=settings.sleeper_base_url,
+                timeout_seconds=settings.sleeper_timeout_seconds,
+                backoff_seconds=settings.sleeper_retry_backoff_seconds,
+                limiter=limit,
+            )
+
+        async with (
+            client_with(limiter) as live,
+            client_with(LimiterChain(background, limiter)) as client,
+        ):
+            hub = DraftHub(
+                lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
+                SessionLimits(
+                    max_sessions=settings.live_drafts_limit,
+                    idle_seconds=settings.live_idle_seconds,
+                    ready_timeout_seconds=settings.live_ready_timeout_seconds,
+                ),
+            )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
-            yield
+            app.state.sleeper_background_limiter = background
+            app.state.draft_hub = hub
+            try:
+                yield
+            finally:
+                # Before the clients close: a feed must not poll with a closed client.
+                await hub.close()
 
     if problem := settings.api_token_problem:
         # Refuse to start with a token that could be guessed; the message has no token.

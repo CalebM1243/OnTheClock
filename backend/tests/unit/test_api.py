@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import copy
 import logging
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
+from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -310,7 +313,9 @@ def test_sleeper_budget_is_shared_by_every_request(fake_sleeper: FakeSleeperAPI)
         assert len(fake_sleeper.calls) == 1
         assert client.get(CONTEXT).status_code == 503
         assert len(fake_sleeper.calls) == 1  # nothing more went out
-        assert client.app.state.sleeper_limiter.refused >= 2  # type: ignore[attr-defined]
+        state = client.app.state  # type: ignore[attr-defined]
+        assert state.sleeper_limiter.refused >= 2
+        assert state.sleeper_limiter.requests == 1
 
 
 def test_limits_cannot_be_configured_away() -> None:
@@ -375,3 +380,296 @@ def test_bucket_memory_is_bounded() -> None:
 def test_bucket_rejects_settings_that_disable_it(per_minute: int, max_clients: int) -> None:
     with pytest.raises(ValueError, match="must be >= 1"):
         ClientRateLimit(per_minute, max_clients=max_clients)
+
+
+# ----------------------------------------------------------------- live drafts
+
+LIVE_ID = "1180000000000000101"
+LIVE = f"/api/v1/sleeper/drafts/{LIVE_ID}/live"
+PICKS_PATH = f"/draft/{LIVE_ID}/picks"
+FAST = PollingConfig(picks_seconds=0.01, draft_seconds=0.05, idle_seconds=0.01)
+
+
+def live_api(polling: PollingConfig = FAST, **settings: object) -> TestClient:
+    # These tests ask many times in a row; the per-client limit has its own tests.
+    values = {
+        "environment": "test",
+        "api_requests_per_minute": 100_000,
+        "sleeper_retry_backoff_seconds": 0,
+        **settings,
+    }
+    return TestClient(create_app(Settings(**values), polling=polling))  # type: ignore[arg-type]
+
+
+def wait_for(
+    get: Callable[[], httpx.Response], wanted: Callable[[httpx.Response], bool]
+) -> httpx.Response:
+    """Ask until the answer is the wanted one. Bounded: a feed that never gets there
+    fails the test instead of hanging it."""
+    for _ in range(400):
+        response = get()
+        if wanted(response):
+            return response
+        time.sleep(0.01)
+    raise AssertionError(
+        f"never happened; last answer {response.status_code} {response.text[:200]}"
+    )
+
+
+def test_live_draft_is_the_board_from_the_shared_feed(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        response = api.get(LIVE)
+        assert response.status_code == 200
+        body = response.json()
+        assert body["feed"] == "following"
+        assert body["feedError"] is None
+        snapshot = body["snapshot"]
+        assert snapshot["context"]["draftId"] == LIVE_ID
+        assert snapshot["status"] == "drafting"
+        assert snapshot["picksMade"] == len(snapshot["picks"]) == 30
+        assert snapshot["onTheClock"]["pickNo"] == 31
+        assert not snapshot["stale"]
+
+        # The league is read once, however many people ask.
+        for _ in range(5):
+            assert api.get(LIVE).status_code == 200
+        league_calls = [c for c in fake_sleeper.calls if c.startswith("/league/")]
+        assert len(league_calls) == len(set(league_calls)) == 3
+        hub = api.app.state.draft_hub  # type: ignore[attr-defined]
+        assert len(hub) == hub.following == 1
+
+
+def test_live_draft_answers_204_until_something_changes(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    all_picks = list(fake_sleeper.responses[PICKS_PATH])
+    fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
+    with live_api() as api:
+        first = api.get(LIVE).json()["snapshot"]
+        assert first["picksMade"] == 10
+        version = first["version"]
+        unchanged = api.get(LIVE, params={"since": version})
+        assert unchanged.status_code == 204
+        assert unchanged.content == b""
+        assert api.get(LIVE, params={"since": version - 1}).status_code == 200
+
+        fake_sleeper.responses[PICKS_PATH] = all_picks[:12]
+        changed = wait_for(
+            lambda: api.get(LIVE, params={"since": version}), lambda r: r.status_code == 200
+        )
+        snapshot = changed.json()["snapshot"]
+        assert snapshot["picksMade"] == 12
+        assert snapshot["version"] > version
+        assert api.get(LIVE, params={"since": -1}).status_code == 422
+
+
+def test_a_finished_draft_says_so_even_to_a_client_that_is_up_to_date(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        version = api.get(LIVE).json()["snapshot"]["version"]
+        fake_sleeper.responses[f"/draft/{LIVE_ID}"] = fake_sleeper.responses[
+            f"/draft/{LIVE_ID}"
+        ] | {"status": "complete"}
+        done = wait_for(lambda: api.get(LIVE), lambda r: r.json()["feed"] == "finished")
+        final = done.json()["snapshot"]
+        assert final["status"] == "complete"
+        # Never a 204 now: "finished" is news even if the board is the one they have.
+        assert api.get(LIVE, params={"since": final["version"]}).status_code == 200
+        assert final["version"] >= version
+        # A finished draft costs no more calls.
+        time.sleep(0.05)
+        calls = len(fake_sleeper.calls)
+        assert api.get(LIVE).json()["feed"] == "finished"
+        time.sleep(0.05)
+        assert len(fake_sleeper.calls) == calls
+
+
+def test_a_draft_that_was_already_over_is_served_as_finished(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    with live_api() as api:
+        body = api.get("/api/v1/sleeper/drafts/1180000000000000202/live").json()
+        assert body["feed"] == "finished"
+        assert body["snapshot"]["status"] == "complete"
+        assert body["snapshot"]["picksLeft"] == 0
+
+
+def test_an_unknown_live_draft_is_a_404_and_is_not_asked_about_again_at_once(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    with live_api() as api:
+        missing = api.get("/api/v1/sleeper/drafts/42/live")
+        assert missing.status_code == 404
+        calls = len(fake_sleeper.calls)
+        assert calls == 1
+        for _ in range(5):
+            assert api.get("/api/v1/sleeper/drafts/42/live").status_code == 404
+        assert len(fake_sleeper.calls) == calls
+        assert api.get("/api/v1/sleeper/drafts/abc/live").status_code == 422
+        assert len(fake_sleeper.calls) == calls
+
+
+def test_when_sleeper_goes_away_the_last_board_is_served_and_marked(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    polling = PollingConfig(
+        picks_seconds=0.01,
+        draft_seconds=0.05,
+        idle_seconds=0.01,
+        degrade_after_failures=2,
+        give_up_after_failures=4,
+        max_backoff_seconds=0.02,
+    )
+    with live_api(polling) as api:
+        assert api.get(LIVE).json()["snapshot"]["stale"] is False
+        fake_sleeper.broken[PICKS_PATH] = 503
+        stale = wait_for(lambda: api.get(LIVE), lambda r: r.json()["snapshot"]["stale"])
+        assert stale.json()["snapshot"]["picksMade"] == 30  # the last board it saw
+        stopped = wait_for(lambda: api.get(LIVE), lambda r: r.json()["feed"] == "stopped")
+        body = stopped.json()
+        assert "gave up" in body["feedError"]
+        assert body["snapshot"]["picksMade"] == 30
+        # Nothing polls a feed that gave up.
+        calls = len(fake_sleeper.calls)
+        time.sleep(0.05)
+        assert len(fake_sleeper.calls) == calls
+
+
+def test_only_so_many_drafts_are_followed_and_the_refusal_says_when_to_retry(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    other = "1180000000000000999"
+    draft = copy.deepcopy(fake_sleeper.responses[f"/draft/{LIVE_ID}"])
+    fake_sleeper.responses[f"/draft/{other}"] = draft | {"draft_id": other, "league_id": None}
+    fake_sleeper.responses[f"/draft/{other}/picks"] = []
+    with live_api(max_live_drafts=1) as api:
+        assert api.get(LIVE).status_code == 200
+        calls = [c for c in fake_sleeper.calls if other in c]
+        refused = api.get(f"/api/v1/sleeper/drafts/{other}/live")
+        assert refused.status_code == 503
+        assert refused.headers["Retry-After"] == "60"
+        assert "already following 1 drafts" in refused.json()["detail"]
+        assert "Sleeper is unavailable" not in refused.json()["detail"]
+        assert [c for c in fake_sleeper.calls if other in c] == calls == []
+        assert api.get(LIVE).status_code == 200  # the one it follows is unaffected
+
+
+def test_a_first_read_that_takes_too_long_asks_the_client_to_come_back(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.broken[PICKS_PATH] = 503  # the context loads, the board never does
+    with live_api(live_ready_timeout_seconds=0.05) as api:
+        slow = api.get(LIVE)
+        assert slow.status_code == 503
+        assert slow.headers["Retry-After"] == "2"
+        assert "still being read" in slow.json()["detail"]
+        # It kept trying meanwhile: once Sleeper answers, the same request works.
+        del fake_sleeper.broken[PICKS_PATH]
+        ready = wait_for(lambda: api.get(LIVE), lambda r: r.status_code == 200)
+        assert ready.json()["snapshot"]["picksMade"] == 30
+
+
+def test_live_drafts_need_the_token_too(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(api_token="s3cret-token") as api:
+        assert api.get(LIVE).status_code == 401
+        assert fake_sleeper.calls == []
+        ok = api.get(LIVE, headers={"Authorization": "Bearer s3cret-token"})
+        assert ok.status_code == 200
+
+
+def test_shutting_down_stops_every_feed(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        assert api.get(LIVE).status_code == 200
+        hub = api.app.state.draft_hub  # type: ignore[attr-defined]
+        session = hub.get(LIVE_ID)
+        assert session is not None
+        assert not session.ended
+    assert session.ended
+    assert len(hub) == 0
+    calls = len(fake_sleeper.calls)
+    time.sleep(0.05)
+    assert len(fake_sleeper.calls) == calls
+
+
+# ------------------------------------------------ the budget kept for live drafts
+
+
+def test_lookups_use_their_share_and_live_polling_does_not(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api(sleeper_calls_per_minute=600, sleeper_background_share=0.25) as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        shared, background = state.sleeper_limiter, state.sleeper_background_limiter
+        assert shared.per_minute == 600
+        assert background.per_minute == 150
+
+        assert api.get(CONTEXT).status_code == 200
+        lookups = background.requests
+        assert lookups == shared.requests > 0  # a lookup takes a turn at both
+
+        assert api.get(LIVE).status_code == 200
+        time.sleep(0.05)
+        assert background.requests == lookups  # following a draft uses only the shared one
+        assert shared.requests > lookups
+
+
+def test_a_flood_of_lookups_cannot_starve_a_live_draft(fake_sleeper: FakeSleeperAPI) -> None:
+    """The background share is used up at once (nothing may wait), and the draft that is
+    being followed still gets its polls through."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    all_picks = list(fake_sleeper.responses[PICKS_PATH])
+    fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
+    with live_api(
+        sleeper_calls_per_minute=900,
+        sleeper_background_share=0.01,
+        sleeper_max_wait_seconds=0.5,
+    ) as api:
+        version = api.get(LIVE).json()["snapshot"]["version"]
+        # Lookups may go in a burst (a lookup is five calls), then their share is spent.
+        answers = [api.get(CONTEXT).status_code for _ in range(8)]
+        assert answers[:2] == [200, 200]
+        assert answers.count(503) >= 3
+        assert api.app.state.sleeper_background_limiter.refused >= 3  # type: ignore[attr-defined]
+        fake_sleeper.responses[PICKS_PATH] = all_picks[:11]
+        changed = wait_for(
+            lambda: api.get(LIVE, params={"since": version}), lambda r: r.status_code == 200
+        )
+        assert changed.json()["snapshot"]["picksMade"] == 11
+        assert changed.json()["snapshot"]["stale"] is False
+
+
+def test_the_number_of_live_drafts_follows_from_the_budget() -> None:
+    # Defaults: 600 a minute, 30% for lookups, 24 a minute per followed draft.
+    defaults = Settings()
+    assert defaults.sleeper_background_calls_per_minute == pytest.approx(180)
+    assert defaults.live_drafts_limit == 15  # 420 // 24 = 17, capped by max_live_drafts
+    assert Settings(max_live_drafts=40).live_drafts_limit == 17
+    assert Settings(sleeper_calls_per_minute=100).live_drafts_limit == 2
+    assert Settings(sleeper_calls_per_minute=900, max_live_drafts=100).live_drafts_limit == 26
+    # A budget too small for even one: still one, and the limiter keeps the total honest.
+    assert Settings(sleeper_calls_per_minute=10).live_drafts_limit == 1
+    for bad in (
+        {"sleeper_background_share": 0},
+        {"sleeper_background_share": 1},
+        {"max_live_drafts": 0},
+        {"max_live_drafts": 101},
+        {"live_idle_seconds": 1},
+        {"live_idle_seconds": 100_000},
+        {"live_ready_timeout_seconds": 0},
+        {"sleeper_retry_backoff_seconds": -1},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**bad)  # type: ignore[arg-type]
+
+
+def test_the_app_follows_drafts_within_its_settings(fake_sleeper: FakeSleeperAPI) -> None:
+    with live_api(max_live_drafts=4, live_idle_seconds=77, live_ready_timeout_seconds=3) as api:
+        limits = api.app.state.draft_hub.limits  # type: ignore[attr-defined]
+        assert limits.max_sessions == 4
+        assert limits.idle_seconds == 77
+        assert limits.ready_timeout_seconds == 3

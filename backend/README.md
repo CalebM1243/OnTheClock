@@ -49,7 +49,9 @@ Sleeper's API is public, so the easiest end-to-end check is a mock draft:
    ```
 
 3. Or through the API: `GET /api/v1/sleeper/drafts/<draft_id>/context` and `/picks`, or
-   `GET /api/v1/sleeper/leagues/<league_id>/draft` for a league's current draft.
+   `GET /api/v1/sleeper/leagues/<league_id>/draft` for a league's current draft. To have
+   the server follow the draft, ask for `GET /api/v1/sleeper/drafts/<draft_id>/live`
+   (see "Following a live draft through the server" below).
 4. Run the live test suite against it to check our assumptions about Sleeper's data:
 
    ```bash
@@ -254,6 +256,37 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
 
+## Following a live draft through the server
+
+`GET /api/v1/sleeper/drafts/<draft_id>/live` answers with the draft as the server sees
+it: the settings, every pick, each team's roster, who is on the clock and the picks
+still to come.
+
+```bash
+uv run uvicorn ontheclock.main:app
+curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
+```
+
+```json
+{"feed": "following", "feedError": null, "snapshot": {"version": 41, "stale": false, ...}}
+```
+
+* The first request for a draft starts a feed for it (the server polls Sleeper every 3
+  seconds while the draft runs) and waits for the first full read. Everyone asking about
+  the same draft shares that one feed, so more viewers cost Sleeper nothing extra.
+* Keep asking every second or two with `?since=<snapshot.version>`: the answer is an
+  empty `204` while nothing has changed and the full board when something has.
+* `feed` is `following` while the server keeps the board up to date
+  (`snapshot.stale` is true while Sleeper can't be reached), `finished` once the draft
+  is over, and `stopped` if the server gave up on Sleeper (`feedError` says why; asking
+  again a little later starts a new attempt).
+* A draft nobody has asked about for 5 minutes is dropped, and the server follows at
+  most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
+  first read is not done after 15 seconds; ask again.
+
+This is the request/response form of the live channel. Websockets will push the same
+snapshots from the same feed.
+
 ## Layout
 
 ```
@@ -267,6 +300,7 @@ src/ontheclock/
                      profiles: the managers' drafts in their other leagues, same purpose
     ratelimit.py     one budget for every call to a platform (server and crawl)
   engine/            live draft state from events (rosters, order, picks until next turn)
+  sessions/          the drafts the server follows: one feed and one engine per draft id
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   api/               FastAPI routes; security.py: API token and per-client request limit
   privacy.py         the exclusion list: accounts that asked not to be profiled
@@ -293,6 +327,11 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `60` | Per client address; over it the API answers 429 with `Retry-After` |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
+| `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
+| `ONTHECLOCK_SLEEPER_RETRY_BACKOFF_SECONDS` | `0.5` | Wait before the first retry of a failed Sleeper call; doubles per retry |
+| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a followed draft costs about 24 calls a minute) |
+| `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
+| `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 

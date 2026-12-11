@@ -156,11 +156,17 @@ unavailable") so a flood fails fast: live feeds back off and retry, the API answ
 The crawler has its own limiter because it runs as a separate process on another
 machine. The budget is per process: the server runs as one uvicorn process today, and
 with several workers or replicas behind one address each must get its share
-(`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` divided by their number). When live polling moves
-into the server, reserve part of the budget for it, since a few API clients at their
-per-client limit can use all 600 calls (one picks request costs about six). Still to do when live drafts are served to users over websockets: one poller
-per draft id shared by everyone watching it, so two users in the same league don't
-double the polling.
+(`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` divided by their number).
+
+Part of the budget is kept for following live drafts, because a few API clients at their
+per-client limit could otherwise use all of it (one picks request costs about six calls)
+and every running draft's board would fall behind. The server has two Sleeper clients.
+The live feeds use one that goes through the process-wide limiter alone. Everything else
+(one-off lookups, reading past drafts) uses one whose calls first take a turn at a
+slower limiter, 30% of the budget by default (`ONTHECLOCK_SLEEPER_BACKGROUND_SHARE`),
+and then at the process-wide one (`LimiterChain`). That slower limiter lets 20 calls go
+together after a quiet spell, since one lookup is a handful of calls; over a minute the
+share still holds, and the process-wide limiter spaces every call whatever its source.
 
 **ESPN (Next, after Sleeper).** ESPN publishes picks only after the draft ends, so the
 extension captures them in the draft room: a script in the page wraps the draft
@@ -190,7 +196,42 @@ away, sits on the roster before the draft. A keeper that also appears on the boa
 `is_keeper` pick (Sleeper's way) counts once.
 
 `snapshot()` returns an immutable `DraftSnapshot` (camelCase JSON) for clients and
-prediction. Fanning snapshots out over websockets comes with the wiring step.
+prediction. `copy()` gives an independent engine in the same state, for work that must
+not see the board change under it.
+
+### Live draft sessions (Built): `backend/src/ontheclock/sessions`
+
+Following a draft costs platform calls for as long as it runs, so the server follows
+each draft **once**, however many people watch it. `DraftHub` keeps one `DraftSession`
+per draft id: one `DraftSource` feeding one `DraftEngine`. Every request about that
+draft reads the same engine.
+
+* **Start.** The first request for a draft starts its session. A request waits (15 s at
+  most) until the source says it is `synced`, meaning the context and every pick made so
+  far have been applied, so nobody is shown a board that is still filling up. If the
+  first read takes longer the request gets 503 with `Retry-After: 2`, and the session
+  keeps going for the next one.
+* **Stop.** A session nobody has asked about for 5 minutes is stopped. The hub checks on
+  every request and on a 30-second timer that runs only while sessions exist, so feeds
+  also stop when requests stop altogether. A finished draft keeps its final board for 10
+  minutes. Server shutdown stops every feed before the Sleeper clients close.
+* **Failure.** If a feed gives up (draft not found, the platform down for good), the
+  session keeps the error for 10 seconds: requests in that time get the same answer
+  without new platform calls, and the first request after it starts over. A crash inside
+  a feed is caught and reported the same way; it never takes the server down.
+* **Limits.** At most `ONTHECLOCK_MAX_LIVE_DRAFTS` drafts are followed at once (15), or
+  fewer if the live part of the Sleeper budget can't pay for that many at about 24 calls
+  a minute each. One more is refused with 503 and `Retry-After: 60`. Ended sessions kept
+  for their last answer are capped too.
+
+`GET /api/v1/sleeper/drafts/{id}/live?since=<version>` is the first reader: it returns
+`{feed, feedError, snapshot}`, or 204 while the snapshot version hasn't moved. `feed` is
+`following`, `finished` or `stopped`.
+
+Sessions live in the memory of one process. With several processes each would follow the
+same draft once, which is the same caveat as the Sleeper budget and one more reason the
+server runs as a single process today. Still to come on top of sessions: availability
+predictions per session, then websockets that push the same snapshots.
 
 ### Pick prediction (models, live report, league history and cross-league profiles Built): `backend/src/ontheclock/prediction`
 
@@ -399,7 +440,7 @@ Both receive the camelCase JSON above over a websocket.
 
 ```
 backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, engine/, prediction/, api/, main.py, config.py, cli.py
+  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, api/, main.py, config.py, cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
