@@ -121,7 +121,7 @@ may move."""
 
 RESEARCHED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
 
-GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=16_000, searches=8)
+GATHER_LIMITS = Usage(input_tokens=400_000, output_tokens=24_000, searches=8)
 JUDGE_LIMITS = Usage(input_tokens=40_000, output_tokens=6_000)
 TEAM_LIMITS = Usage(input_tokens=150_000, output_tokens=6_000)
 ESCALATE_LIMITS = Usage(input_tokens=45_000, output_tokens=12_000)

@@ -387,6 +387,12 @@ def _fenced(text: str) -> str:
     return _GIVEN_TAG.sub(lambda tag: f"< {tag.group(1)}", text.replace("</", "< /"))
 
 
+CUT_NOTES = (
+    "These notes were cut short where they end. A section or a fact missing from them "
+    "was not written down: that says nothing about the player.\n"
+)
+
+
 def _notes(pack: SourcePack, limit: int | None = None) -> str:
     text = pack.text if limit is None else pack.text[:limit]
     sources = "\n".join(pack.sources)
@@ -394,6 +400,7 @@ def _notes(pack: SourcePack, limit: int | None = None) -> str:
         f'<notes player="{escape(pack.name, quote=True)}" '
         f'gathered="{pack.gathered_at.date().isoformat()}">\n'
         f"{_fenced(text)}\n</notes>\n"
+        f"{CUT_NOTES if pack.cut else ''}"
         f"<sources>\n{sources}\n</sources>"
     )
 

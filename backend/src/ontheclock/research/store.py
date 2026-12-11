@@ -105,6 +105,10 @@ class SourcePack(BaseModel):
     gathered_at: datetime
     model: str = Field(min_length=1, max_length=MAX_MODEL_NAME)
     prompt_version: str = Field(min_length=1, max_length=40)
+    cut: bool = False
+    """The reply ran into its output limit (or the size a pack may be), so the notes
+    stop early and their last sections may be missing. Kept all the same: the
+    searching was paid for. Judges are told, and the run's report counts them."""
 
     @property
     def digest(self) -> str:

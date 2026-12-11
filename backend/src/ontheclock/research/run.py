@@ -160,6 +160,8 @@ class RunReport(BaseModel):
     """Findings with minor objections alone: kept as they are."""
     revisions: int = 0
     """Of those, the findings their judge then gave again."""
+    packs_cut: int = 0
+    """Notes gathered in this run that stop early: the reply ran into its limit."""
     evidence_dropped: int
     """Links judges cited that were not in their source pack."""
     effects_dropped: int
@@ -208,6 +210,11 @@ class RunReport(BaseModel):
             lines.append(
                 f"{self.calls_of_unknown_cost} calls gave no usage and were charged the most "
                 "they could have cost"
+            )
+        if self.packs_cut:
+            lines.append(
+                f"notes cut short at the output limit: {self.packs_cut} players (kept and "
+                "judged; their last sections may be missing)"
             )
         if self.evidence_dropped or self.effects_dropped:
             lines.append(
@@ -314,6 +321,7 @@ class _Run:
         self.objected = 0
         self.minor_only = 0
         self.revisions = 0
+        self.packs_cut = 0
         self.evidence_dropped = 0
         self.effects_dropped = 0
         self.by_model: dict[str, Decimal] = {}
@@ -413,6 +421,7 @@ class _Run:
             objected=self.objected,
             minor_only=self.minor_only,
             revisions=self.revisions,
+            packs_cut=self.packs_cut,
             evidence_dropped=self.evidence_dropped,
             effects_dropped=self.effects_dropped,
             steps=tuple(steps),
@@ -550,10 +559,12 @@ class _Run:
                     gathered_at=self.clock(),
                     model=step.model,
                     prompt_version=self.settings.gather_version,
+                    cut=not reply.complete or len(text) > MAX_PACK_CHARS,
                 )
             except ValidationError:
                 raise ReplyError("the reply does not make a source pack") from None
             self.store.save_pack(pack)
+            self.packs_cut += pack.cut
             return pack
 
         await self.call(step, self.prompts.gather(player, self.plan.season, self.today), accept)

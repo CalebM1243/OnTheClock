@@ -13,6 +13,7 @@ from ontheclock.research.costs import Usage
 from ontheclock.research.plan import DEFAULT_CRITERIA, CriterionSpec, ResearchSettings, Tier
 from ontheclock.research.prompts import (
     CRITERIA,
+    CUT_NOTES,
     GATHER_SYSTEM,
     GATHER_VERSION,
     JUDGE_SYSTEM,
@@ -397,3 +398,26 @@ def test_the_gatherer_dates_every_fact_and_gives_the_birth_date_on_its_own_line(
     assert "do not count the games played or left" in GATHER_SYSTEM
     # The example line in the prompt is one the program can read.
     assert born_in_notes("BORN: 1999-10-24 (Pro-Football-Reference)") == date(1999, 10, 24)
+
+
+def test_judges_and_the_checker_are_told_when_notes_were_cut_short() -> None:
+    # Notes cut at the output limit lose their last sections (age, off the field,
+    # upside). A judge must not read a missing section as "nothing reported".
+    one = player(7, "KC")
+    whole = pack_for(one)
+    cut = whole.model_copy(update={"cut": True})
+    spec = ResearchSettings(season=SEASON).spec("usage_role")
+    made = Finding(
+        player_id=one.player_id, criterion="usage_role", as_of=TODAY, summary="x", confidence=0.5
+    )
+    for pack, told in ((cut, True), (whole, False)):
+        prompts = (
+            BOOK.judge(spec, one, pack, TODAY),
+            BOOK.escalate(spec, one, pack, made, TODAY),
+            BOOK.review(one, pack, made, TODAY),
+            BOOK.revise(spec, one, pack, made, ["A statement."], TODAY),
+        )
+        assert [CUT_NOTES in prompt.text for prompt in prompts] == [told] * 4
+    # The mark is outside the notes, so notes cannot write one of their own.
+    text = BOOK.judge(spec, one, cut, TODAY).text
+    assert text.index("</notes>") < text.index(CUT_NOTES) < text.index("<sources>")

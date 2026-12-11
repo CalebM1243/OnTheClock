@@ -229,7 +229,7 @@ def test_the_estimate_adds_up_by_hand(tmp_path: Path) -> None:
     assert got.escalations[0] == pytest.approx(1.08)
     assert got.escalations[1] == 4
     assert got.searches == (12, 32)
-    gather_most = D(400_000) / 1_000_000 * 1 + D(16_000) / 1_000_000 * 5 + D("0.08")
+    gather_most = D(400_000) / 1_000_000 * 1 + D(24_000) / 1_000_000 * 5 + D("0.08")
     strong_most = D(40_000) / 1_000_000 * 2 + D(6_000) / 1_000_000 * 10
     light_most = D(40_000) / 1_000_000 * 1 + D(6_000) / 1_000_000 * 5
     team_most = D(150_000) / 1_000_000 * 2 + D(6_000) / 1_000_000 * 10
