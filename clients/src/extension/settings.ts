@@ -1,5 +1,14 @@
-/** What the extension remembers, and the checks on it. Kept in
- * `chrome.storage.local`: on this computer only, never synced. */
+/**
+ * What the extension remembers, and the checks on it, in two places:
+ *
+ * - The server's address and the access token, in `chrome.storage.local`: on this
+ *   computer only, never synced. The background worker closes that area to content
+ *   scripts (`TRUSTED_CONTEXTS`), so only the worker and the settings page can read
+ *   the token; code running in a Sleeper page cannot, even the extension's own.
+ * - What the panel remembers (the person's team per draft, whether it is folded
+ *   away), in `chrome.storage.sync`, which content scripts may use. It holds
+ *   nothing secret. The browser may copy it to the person's other computers.
+ */
 
 export interface ServerSettings {
   /** e.g. `https://example.up.railway.app`; empty until the person saves one. */
@@ -9,7 +18,7 @@ export interface ServerSettings {
 
 export const SERVER_KEYS = ["serverUrl", "token"] as const;
 
-/** The least of `chrome.storage.local` that is used; tests pass a plain object. */
+/** The least of a `chrome.storage` area that is used; tests pass a plain object. */
 export interface KeyValueStore {
   get(keys: string[]): Promise<Record<string, unknown>>;
   set(items: Record<string, unknown>): Promise<void>;
@@ -64,7 +73,8 @@ export async function saveServerSettings(
 }
 
 /** What the panel remembers per draft page: the person's team, and whether the
- * panel is folded away. At most `MAX_DRAFTS` drafts are remembered. */
+ * panel is folded away. At most `MAX_DRAFTS` drafts are remembered. The content
+ * script reads and writes this itself, so it is never kept with the token. */
 export interface PanelMemory {
   readonly slots: Readonly<Record<string, number>>;
   readonly collapsed: boolean;

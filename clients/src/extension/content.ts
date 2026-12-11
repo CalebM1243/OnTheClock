@@ -18,7 +18,8 @@ if (window.top === window) {
     document,
     href: () => location.href,
     connect,
-    storage: chrome.storage.local,
+    // Not `local`: that holds the token and is closed to content scripts.
+    storage: chrome.storage.sync,
     setInterval: (callback, ms) => setInterval(callback, ms),
     clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
     setTimeout: (callback, ms) => setTimeout(callback, ms),

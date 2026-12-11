@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ChannelClient, channelUrl, planFor, type ChannelStatus } from "../src/core/channel";
+import {
+  ChannelClient,
+  RETRY_MIN_MS,
+  channelUrl,
+  planFor,
+  type ChannelStatus,
+} from "../src/core/channel";
 import type { ChannelMessage } from "../src/core/messages";
 import { demoMessages } from "../src/demo/scenario";
 import { FakeSocket, FakeTimers, demo } from "./helpers";
@@ -326,6 +332,35 @@ describe("ChannelClient", () => {
     rig.up();
     rig.timers.advance(120_000);
     expect(rig.sockets).toHaveLength(2); // the cancelled wait does not fire as well
+  });
+
+  it("a retry asked again at once is not acted on, so a loop cannot get round the back-off", () => {
+    const rig = new Rig({ maxFailures: 3 });
+    rig.client.start();
+    rig.socket.drop(1006);
+    rig.client.retry();
+    expect(rig.sockets).toHaveLength(2);
+    for (let i = 0; i < 1000; i += 1) {
+      rig.client.retry();
+      rig.timers.advance(1);
+    }
+    expect(rig.sockets).toHaveLength(2);
+    // The try it did start goes on as usual, to giving up.
+    for (let guard = 0; guard < 10 && rig.status.phase !== "stopped"; guard += 1) {
+      rig.socket.drop(1006);
+      if (rig.status.phase === "waiting") rig.timers.advance(rig.status.retryInMs);
+    }
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "gaveUp" });
+    // Later, the button works again; and once more only after the least interval.
+    const before = rig.sockets.length;
+    rig.client.retry();
+    expect(rig.sockets).toHaveLength(before + 1);
+    rig.timers.advance(RETRY_MIN_MS - 1);
+    rig.client.retry();
+    expect(rig.sockets).toHaveLength(before + 1);
+    rig.timers.advance(1);
+    rig.client.retry();
+    expect(rig.sockets).toHaveLength(before + 2);
   });
 
   it("refuses settings that could never work, where they are given", () => {

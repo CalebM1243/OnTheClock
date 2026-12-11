@@ -102,6 +102,11 @@ export class Overlay {
     return this.host !== null;
   }
 
+  /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
+  get panel(): ShadowRoot | null {
+    return this.root;
+  }
+
   sync(): void {
     if (this.dead) return;
     const draftId = draftIdFromUrl(this.deps.href());
@@ -134,7 +139,10 @@ export class Overlay {
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
     this.host = host;
-    this.root = host.attachShadow({ mode: "open" });
+    // Closed: the page's own script cannot reach into the panel to read it or to
+    // press its buttons (the content script lives in a world of its own, so the
+    // page cannot get at this reference either).
+    this.root = host.attachShadow({ mode: "closed" });
     this.deps.document.documentElement.append(host);
     this.draw();
     this.openPort();

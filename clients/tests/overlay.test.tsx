@@ -114,7 +114,7 @@ class Rig {
   }
 
   get text(): string {
-    return this.host?.shadowRoot?.textContent ?? "";
+    return this.overlay.panel?.textContent ?? "";
   }
 
   /** Wait until the panel shows `text` (it draws after the browser's next frame). */
@@ -127,7 +127,7 @@ class Rig {
   /** The panel's button whose label holds `text` (or whose aria-label is `text`), once it is there. */
   async button(text: string): Promise<HTMLButtonElement> {
     return waitFor(() => {
-      const all = [...(this.host?.shadowRoot?.querySelectorAll("button") ?? [])];
+      const all = [...(this.overlay.panel?.querySelectorAll("button") ?? [])];
       const found = all.find(
         (b) => b.getAttribute("aria-label") === text || (b.textContent ?? "").includes(text),
       );
@@ -173,7 +173,10 @@ describe("Overlay", () => {
     await r.start();
     expect(r.overlay.mounted).toBe(true);
     expect(r.host?.parentElement).toBe(document.documentElement);
-    expect(r.host?.shadowRoot?.querySelector("style")?.textContent).toContain(".otc");
+    expect(r.overlay.panel?.querySelector("style")?.textContent).toContain(".otc");
+    // Closed to the page: its script cannot reach in to read the panel or press its buttons.
+    expect(r.overlay.panel?.mode).toBe("closed");
+    expect(r.host?.shadowRoot).toBeNull();
     expect(r.port.said).toEqual([{ kind: "watch", draftId: "123", slot: null }]);
     r.feed();
     await settle();
@@ -209,9 +212,9 @@ describe("Overlay", () => {
     (await r.button("Collapse panel")).click();
     await settle();
     expect(r.storage.data.collapsed).toBe(true);
-    expect(r.host?.shadowRoot?.querySelector('[data-testid="otc-panel"]')).toBeNull();
+    expect(r.overlay.panel?.querySelector('[data-testid="otc-panel"]')).toBeNull();
     expect(r.host?.style.cssText).not.toContain("top");
-    (r.host?.shadowRoot?.querySelector(".otc-pill") as HTMLButtonElement).click();
+    (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
     await settle();
     expect(r.storage.data.collapsed).toBe(false);
     await r.see("Trey McBride");

@@ -1233,11 +1233,16 @@ How the extension is built, and why:
   every 20 seconds while a draft page is open, and connects again when the worker was
   restarted anyway (1, 2, 4 ... 30 seconds apart, at most 10 tries in a row before the
   panel says it is offline and offers a button).
-* **The overlay is one element in a shadow root**, so the page's styles can't reach
-  the panel and the panel's can't reach the page. It reads the draft's id from the
+* **The overlay is one element in a closed shadow root**, so the page's styles can't
+  reach the panel, the panel's can't reach the page, and the page's script can neither
+  read the panel nor press its buttons. It reads the draft's id from the
   page's address (Sleeper is a single-page app, so the address is looked at once a
   second) and nothing else. It never touches the page's elements, cookies or
   requests.
+* **Even the extension's own content script cannot read the token.** The server's
+  address and token are in `chrome.storage.local`, which the worker closes to content
+  scripts (`setAccessLevel` `TRUSTED_CONTEXTS`); the panel's own memory (team per
+  draft, folded or not) is in `chrome.storage.sync`, apart from it.
 * **The person says which team is theirs** (a picker, remembered per draft). Reading
   it from the page would mean depending on Sleeper's markup or storage.
 * **Other people's words are text.** Team names, player names and the server's reasons
@@ -1249,7 +1254,7 @@ How the extension is built, and why:
   hello stop it; a restart is retried in 2 seconds, a full server after a minute,
   anything else after 1, 2, 4 ... 30 seconds, each with ±25% of randomness so a room
   does not come back in the same instant. After 12 tries in a row that did not hold
-  it stops and the panel offers "Try again". A try holds only if the server answered
+  it stops and the panel offers "Try again" (asked again within 3 seconds, it does nothing). A try holds only if the server answered
   and the connection then lasted 30 seconds, so a server that accepts and hangs up
   at once is backed off from like one that is down.
 * **The clock is an estimate.** The server passes on no clock of the platform's, so

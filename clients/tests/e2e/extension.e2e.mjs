@@ -85,6 +85,111 @@ server.on("upgrade", (request, socket) => {
     socket.on("error", () => undefined);
 });
 
+/** The panel lives in a closed shadow root, which page script (and so Playwright's
+ * own locators) cannot enter. The browser's debugging protocol can, as its developer
+ * tools can; these few helpers look at the panel and press its buttons through it. */
+function panelOf(page, cdp) {
+    async function call(body, argument) {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+        let shadow = null;
+        const walk = (node) => {
+            const attributes = node.attributes ?? [];
+            const id = attributes[attributes.indexOf("id") + 1];
+            if (attributes.includes("id") && id === "ontheclock-overlay") {
+                shadow = node.shadowRoots?.[0] ?? null;
+            }
+            for (const child of node.children ?? []) walk(child);
+        };
+        walk(root);
+        if (shadow === null) return { missing: true };
+        const { object } = await cdp.send("DOM.resolveNode", {
+            backendNodeId: shadow.backendNodeId,
+        });
+        const answer = await cdp.send("Runtime.callFunctionOn", {
+            objectId: object.objectId,
+            functionDeclaration: body.toString(),
+            arguments: [{ value: argument ?? null }],
+            returnByValue: true,
+        });
+        if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.text);
+        return { kind: shadow.shadowRootType, value: answer.result.value };
+    }
+    async function until(what, attempt) {
+        const end = Date.now() + WAIT;
+        for (;;) {
+            const found = await attempt().catch(() => undefined);
+            if (found !== undefined && found !== null && found !== false) return found;
+            if (Date.now() > end) throw new Error(`e2e: waited too long for ${what}`);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    }
+    /** Where the middle of the first element matching `selector` (and holding
+     * `text`, or being the `index`th) is on the screen. */
+    function middle({ selector, text, index }) {
+        let all = [...this.querySelectorAll(selector)];
+        if (text !== null && text !== undefined) {
+            all = all.filter(
+                (e) => e.getAttribute("aria-label") === text || e.textContent.includes(text),
+            );
+        }
+        const element = all[index ?? 0];
+        if (!element) return null;
+        element.scrollIntoView({ block: "center" });
+        const box = element.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) return null;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }
+    return {
+        kind: async () => (await call(() => null)).kind ?? null,
+        text: async () =>
+            (
+                await call(function () {
+                    return [...this.children]
+                        .filter((e) => e.localName !== "style")
+                        .map((e) => e.textContent)
+                        .join(" ");
+                })
+            ).value ?? "",
+        async see(text) {
+            await until(`the panel to show "${text}"`, async () =>
+                (await this.text()).includes(text),
+            );
+        },
+        async has(selector) {
+            await until(`${selector} in the panel`, async () => {
+                const answer = await call(function (s) {
+                    return this.querySelector(s) !== null;
+                }, selector);
+                return answer.value === true;
+            });
+        },
+        /** A real click, by the mouse, on an element of the panel. */
+        async click(selector, pick = {}) {
+            const at = await until(`${selector} to press`, async () => {
+                return (await call(middle, { selector, ...pick })).value;
+            });
+            await page.mouse.click(at.x, at.y);
+        },
+    };
+}
+
+/** Run `expression` as the extension's content script on the page would: in its
+ * isolated world, where `chrome.storage` is. */
+async function asContentScript(cdp, worlds, extensionId, expression) {
+    const world = worlds.findLast(
+        (w) => w.auxData?.isDefault === false && w.origin === `chrome-extension://${extensionId}`,
+    );
+    if (world === undefined) throw new Error("e2e: the content script's world was not found");
+    const answer = await cdp.send("Runtime.evaluate", {
+        expression,
+        contextId: world.id,
+        awaitPromise: true,
+        returnByValue: true,
+    });
+    if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.text);
+    return answer.result.value;
+}
+
 async function main() {
     check(existsSync(join(extension, "manifest.json")), "the extension has been built");
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -117,6 +222,11 @@ async function main() {
         const pageErrors = [];
         page.on("pageerror", (error) => pageErrors.push(String(error)));
         const overlay = page.locator("#ontheclock-overlay");
+        const cdp = await context.newCDPSession(page);
+        const worlds = [];
+        cdp.on("Runtime.executionContextCreated", (event) => worlds.push(event.context));
+        await cdp.send("Runtime.enable");
+        const panel = panelOf(page, cdp);
 
         // Not a draft page: the extension adds nothing.
         await page.goto("https://sleeper.com/leagues/1");
@@ -125,7 +235,7 @@ async function main() {
 
         // A draft page before the extension is set up: the panel says so.
         await page.goto("https://sleeper.com/draft/nfl/123");
-        await overlay.getByText("No server has been set up yet.").waitFor();
+        await panel.see("No server has been set up yet.");
         check(hellos.length === 0, "without settings it connects nowhere");
 
         // Set it up through the settings page, as a person would.
@@ -141,7 +251,7 @@ async function main() {
         await options.close();
 
         // The open draft page picks the new settings up by itself.
-        await overlay.getByText("Which team is yours?").waitFor();
+        await panel.see("Which team is yours?");
         check(
             hellos.length === 1 &&
                 hellos[0].path === "/api/v1/sleeper/drafts/123/channel" &&
@@ -150,10 +260,10 @@ async function main() {
         );
 
         // Choose the second team (the recorded messages are for it).
-        await overlay.locator(".otc-picker button").nth(1).click();
-        await overlay.getByText("You're on the clock").waitFor();
-        await overlay.getByText("Best pick now").waitFor();
-        await overlay.getByText("Player 2").first().waitFor();
+        await panel.click(".otc-picker button", { index: 1 });
+        await panel.see("You're on the clock");
+        await panel.see("Best pick now");
+        await panel.see("Player 2");
         const second = hellos.at(-1)?.hello;
         check(
             hellos.length === 2 &&
@@ -163,26 +273,60 @@ async function main() {
             "choosing a team asks for its predictions and advice",
         );
 
-        await overlay.getByRole("tab", { name: "Who lasts" }).click();
-        await overlay
-            .getByRole("table", { name: "Chance each player is still available" })
-            .waitFor();
-        await overlay.getByRole("tab", { name: "Opponents" }).click();
-        await overlay.getByText("Team 1").first().waitFor();
+        await panel.click('[role="tab"]', { text: "Who lasts" });
+        await panel.has('[role="table"][aria-label="Chance each player is still available"]');
+        await panel.click('[role="tab"]', { text: "Opponents" });
+        await panel.see("Team 1");
         check(true, "the three views show");
 
         // The token is nowhere in the page.
         const html = await page.content();
-        const shadow = await overlay.evaluate((host) => host.shadowRoot?.textContent ?? "");
-        check(!html.includes(TOKEN) && !shadow.includes(TOKEN), "the token is not in the page");
+        const shown = await panel.text();
+        check(
+            shown.includes("Team 1") && !html.includes(TOKEN) && !shown.includes(TOKEN),
+            "the token is not in the page",
+        );
+
+        // The page's own script cannot reach into the panel.
+        const reachable = await overlay.evaluate((host) => host.shadowRoot !== null);
+        check(
+            (await panel.kind()) === "closed" && !reachable,
+            "the panel is closed to the page's script",
+        );
+
+        // Nor can a content script read the saved token: only the worker and the
+        // settings page can. What the panel remembers is kept apart from it.
+        const tokenRead = await asContentScript(
+            cdp,
+            worlds,
+            extensionId,
+            `chrome.storage.local.get(["token", "serverUrl"]).then(
+                (found) => "read " + JSON.stringify(found),
+                (error) => "refused: " + error.message,
+            )`,
+        );
+        check(
+            tokenRead.startsWith("refused") && !tokenRead.includes(TOKEN),
+            `a content script cannot read the token (${tokenRead})`,
+        );
+        const remembered = await asContentScript(
+            cdp,
+            worlds,
+            extensionId,
+            `chrome.storage.sync.get(null).then((found) => JSON.stringify(found))`,
+        );
+        check(
+            remembered === JSON.stringify({ slots: { 123: 2 } }),
+            "what the panel remembers holds the team and nothing else",
+        );
 
         // Folding away, and the choice being remembered across a reload.
-        await overlay.getByRole("button", { name: "Collapse panel" }).click();
-        await overlay.locator(".otc-pill").waitFor();
+        await panel.click("button", { text: "Collapse panel" });
+        await panel.has(".otc-pill");
         await page.reload();
-        await overlay.locator(".otc-pill").waitFor();
-        await overlay.locator(".otc-pill").click();
-        await overlay.getByText("You're on the clock").waitFor();
+        await panel.has(".otc-pill");
+        await panel.click(".otc-pill");
+        await panel.see("You're on the clock");
         check(hellos.at(-1)?.hello.slot === 2, "the team and the folded panel are remembered");
 
         // Leaving the draft takes the panel away.
