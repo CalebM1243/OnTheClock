@@ -49,7 +49,9 @@ class Candidate:
     """Chance he is still there at the team's following pick if the team passes on him
     now. ``None`` when nothing is known about it."""
     value: float | None = None
-    """His value on the league's board, for showing beside the advice."""
+    """His risk-adjusted value over replacement, for showing beside the advice. The
+    caller chooses the settings; the live advice uses this team's, which need not be
+    the ones a league-wide value board was made with."""
 
     def __post_init__(self) -> None:
         for name in ("p_here", "p_later"):
@@ -90,7 +92,8 @@ class Option(DomainModel):
     points: float
     """Projected season points after the research findings."""
     value: float | None
-    """Risk-adjusted value over replacement on the league's board."""
+    """Risk-adjusted value over replacement, as the caller gave it (see
+    :attr:`Candidate.value`)."""
     team_value: float
     """What he adds to this team's strength."""
     role: Role

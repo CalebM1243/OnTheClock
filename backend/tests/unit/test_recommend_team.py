@@ -250,30 +250,108 @@ def test_the_last_picks_go_to_the_slots_where_a_pick_beats_a_pickup_by_most() ->
     assert one_left.strength == 100.0 + 118.0
 
 
+def test_the_last_pick_goes_where_no_player_on_the_team_can_cover() -> None:
+    # The biggest gap between a pick and a pickup is at quarterback (50 against 40),
+    # but the team has a quarterback nearly as good as a pick would bring. The pick is
+    # for the tight end; spending it at quarterback would leave that slot to the wire.
+    lineup = RosterRequirements.from_slot_list([RosterSlot.QB, RosterSlot.TE])
+    levels = ReplacementLevels(
+        points={QB: 100.0, TE: 80.0}, starters={}, waiver={QB: 50.0, TE: 40.0}
+    )
+    model = TeamModel(lineup, levels, TeamSettings(absence_rate=0.0))
+    passer = asset("qb1", QB, 95.0)
+    one_left = model.lineup([passer], spots=2)
+    assert one_left.strength == 95.0 + 80.0
+    assert one_left.places["qb1"].slot is RosterSlot.QB
+    assert (one_left.open_slots, one_left.unfilled_slots) == ((RosterSlot.TE,), ())
+    # With a pick for each slot he waits on the bench: a pick should beat him.
+    plenty = model.lineup([passer], spots=3)
+    assert plenty.strength == 100.0 + 80.0
+    assert plenty.places["qb1"].role is Role.BENCH
+
+
+def test_with_no_pick_left_the_flex_does_not_take_the_back_the_rb_slot_needs() -> None:
+    # Flex first would give it the running back (80 > 75) and leave the RB slot to the
+    # wire: 80 + 30 = 110. The back in the RB slot and the receiver in the flex: 155.
+    lineup = RosterRequirements.from_slot_list([RosterSlot.FLEX, RosterSlot.RB])
+    levels = ReplacementLevels(
+        points={RB: 100.0, WR: 120.0}, starters={}, waiver={RB: 30.0, WR: 40.0}
+    )
+    model = TeamModel(lineup, levels, TeamSettings(absence_rate=0.0))
+    done = model.lineup([asset("rb", RB, 80.0), asset("wr", WR, 75.0)], spots=2)
+    assert done.strength == 80.0 + 75.0
+    assert done.places["rb"].slot is RosterSlot.RB
+    assert done.places["wr"].slot is RosterSlot.FLEX
+    assert (done.open_slots, done.unfilled_slots) == ((), ())
+
+
+def test_with_few_picks_the_best_starter_still_stands_in_the_narrowest_slot(
+    model: TeamModel,
+) -> None:
+    # Two backs who both start and a third (75) who is better than a pickup at the
+    # flex (70) but has no slot left; nothing to spend on the receiver slot.
+    team = [asset("rb2", RB, 110.0), asset("rb1", RB, 150.0), asset("rb3", RB, 75.0)]
+    done = model.lineup(team, spots=3)
+    assert done.places["rb1"].slot is RosterSlot.RB
+    assert done.places["rb2"].slot is RosterSlot.FLEX
+    assert done.places["rb3"].role is Role.BENCH
+    assert (done.open_slots, done.unfilled_slots) == ((), (RosterSlot.WR,))
+    assert done.strength == pytest.approx(150.0 + 110.0 + 60.0 + chance_needed(0.2, 0) * 5.0)
+    # One pick, and a receiver (65) who beats the wire: the pick is worth 30 over him
+    # at receiver and 25 over the third back at the flex... but the flex is taken by
+    # a better back, so it goes to the receiver slot and he sits.
+    catcher = asset("wr1", WR, 65.0)
+    one_left = model.lineup([*team, catcher], spots=5)
+    assert one_left.open_slots == (RosterSlot.WR,)
+    assert one_left.places["wr1"].role is Role.BENCH
+    assert one_left.places["rb1"].slot is RosterSlot.RB
+
+
+def test_a_player_who_only_ties_the_waiver_wire_does_not_start() -> None:
+    lineup = RosterRequirements.from_slot_list([RosterSlot.RB, RosterSlot.WR])
+    levels = ReplacementLevels(
+        points={RB: 100.0, WR: 90.0}, starters={}, waiver={RB: 70.0, WR: 60.0}
+    )
+    model = TeamModel(lineup, levels)
+    done = model.lineup([asset("rb", RB, 70.0)], spots=1)
+    assert done.places["rb"].role is Role.BENCH
+    assert done.unfilled_slots == (RosterSlot.RB, RosterSlot.WR)
+    # And one who ties a pick does, with picks short as with picks to spare.
+    short = model.lineup([asset("rb", RB, 100.0)], spots=1)
+    spare = model.lineup([asset("rb", RB, 100.0)], spots=3)
+    assert short.places["rb"].slot is spare.places["rb"].slot is RosterSlot.RB
+
+
 # ------------------------------------------------------------------ exactness
 
 
 def _best_seating(
-    players: list[tuple[Position, float]], slots: list[tuple[RosterSlot, float]]
+    players: list[tuple[Position, float]],
+    slots: list[tuple[RosterSlot, float, float]],
+    picks: int,
 ) -> float:
-    """The most that starters plus open slots can be worth, by trying everything."""
+    """The most that the starting slots can be worth, by trying everything: each slot
+    takes a player, a pick while one is left (worth its replacement level), or the
+    waiver wire."""
 
-    def best(left: tuple[int, ...], slot_no: int) -> float:
+    def best(left: tuple[int, ...], slot_no: int, picks_left: int) -> float:
         if slot_no == len(slots):
             return 0.0
-        slot, fallback = slots[slot_no]
-        most = fallback + best(left, slot_no + 1)  # keep it open
+        slot, fallback, waiver = slots[slot_no]
+        most = waiver + best(left, slot_no + 1, picks_left)
+        if picks_left > 0:
+            most = max(most, fallback + best(left, slot_no + 1, picks_left - 1))
         for n in left:
             position, points = players[n]
             if position in slot.eligible:
                 rest = tuple(m for m in left if m != n)
-                most = max(most, points + best(rest, slot_no + 1))
+                most = max(most, points + best(rest, slot_no + 1, picks_left))
         return most
 
-    return best(tuple(range(len(players))), 0)
+    return best(tuple(range(len(players))), 0, picks)
 
 
-def test_the_lineup_is_the_best_one_for_any_mix_of_slots() -> None:
+def test_the_lineup_is_the_best_one_for_any_mix_of_slots_and_any_number_of_picks() -> None:
     rng = np.random.default_rng(20272)
     kinds = [
         RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE, RosterSlot.FLEX,
@@ -281,10 +359,15 @@ def test_the_lineup_is_the_best_one_for_any_mix_of_slots() -> None:
     ]  # fmt: skip
     positions = [QB, RB, WR, TE]
     no_bench = TeamSettings(absence_rate=0.0)  # so that only starters and slots count
-    for _ in range(300):
+    short_of_picks = 0
+    for _ in range(400):
         slots = [kinds[k] for k in rng.integers(0, len(kinds), size=rng.integers(1, 6))]
+        # Whole numbers in a narrow range, so that ties are common.
+        points = {p: float(rng.integers(10, 50)) for p in positions}
         levels = ReplacementLevels(
-            points={p: float(rng.integers(10, 50)) for p in positions}, starters={}
+            points=points,
+            starters={},
+            waiver={p: float(rng.integers(0, int(points[p]) + 1)) for p in positions},
         )
         players = [
             (positions[int(rng.integers(0, 4))], float(rng.integers(1, 80)))
@@ -292,12 +375,28 @@ def test_the_lineup_is_the_best_one_for_any_mix_of_slots() -> None:
         ]
         model = TeamModel(RosterRequirements.from_slot_list(slots), levels, no_bench)
         team = [asset(f"p{n}", position, points) for n, (position, points) in enumerate(players)]
-        with_fallbacks = [
-            (slot, max(levels.of(position) for position in slot.eligible if position in positions))
+        with_levels = [
+            (
+                slot,
+                max(levels.of(position) for position in slot.eligible if position in positions),
+                max(
+                    levels.waiver_of(position)
+                    for position in slot.eligible
+                    if position in positions
+                ),
+            )
             for slot in slots
         ]
-        expected = _best_seating(players, with_fallbacks)
-        assert model.strength(team, spots=50) == pytest.approx(expected), (slots, players)
+        for picks in (0, 1, 2, 3, 50):
+            expected = _best_seating(players, with_levels, picks)
+            seated = model.lineup(team, spots=len(team) + picks)
+            assert seated.strength == pytest.approx(expected, abs=1e-6), (slots, players, picks)
+            # What is reported adds up to the same number, within the picks there are.
+            assert len(seated.open_slots) <= picks
+            starters = [place for place in seated.places.values() if place.role is Role.STARTER]
+            assert len(starters) + len(seated.open_slots) + len(seated.unfilled_slots) == len(slots)
+            short_of_picks += bool(seated.unfilled_slots)
+    assert short_of_picks > 300  # the step for too few picks is really exercised
 
 
 def test_overlapping_flex_slots_seat_the_right_players() -> None:

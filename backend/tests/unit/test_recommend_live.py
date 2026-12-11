@@ -263,6 +263,50 @@ def test_a_limit_the_team_is_already_over_is_not_enforced_here() -> None:
     assert any(option.position is RB for option in result.advice.options)
 
 
+def test_a_limit_another_team_has_gone_past_is_dropped_for_everyone() -> None:
+    # m1 is at the "limit" of one back, but m2 drafted two (picks 2 and 3): nobody is
+    # being held to it, which is also how the pick predictions read this draft.
+    engine = drafted(with_limit(1), "r1", "r2", "r3")
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.advice.ruled_out == {}
+    assert any(option.position is RB for option in result.advice.options)
+
+
+def test_the_limits_are_the_ones_the_predictions_were_made_with() -> None:
+    engine = drafted(with_limit(1), "r1", "q1", "w1")
+    odds = {"q2": (1.0, 0.5), "r2": (1.0, 0.5)}
+    # The prediction dropped the limit (it lists none): so does the advice.
+    dropped = report_for(engine, "m1", odds)
+    assert advise_draft(engine, "m1", BASELINES, report=dropped).advice.ruled_out == {}
+    # It kept it: the backs are ruled out for the team that has one.
+    kept = dropped.model_copy(update={"position_limits": {RB: 1}})
+    assert advise_draft(engine, "m1", BASELINES, report=kept).advice.ruled_out == {RB: 3}
+    # A limit of the prediction's that a team has gone past since is dropped all the
+    # same (the report can be a pick or two old).
+    engine.apply(PickMade(pick=make_pick(engine.context, 4, make_player("r2", RB))))
+    late = advise_draft(engine, "m1", BASELINES, report=kept)
+    assert late.advice.ruled_out == {}
+
+
+def test_a_player_is_the_same_position_on_a_team_as_on_the_board() -> None:
+    # The platform lists m1's first pick as a receiver; the projections (and so every
+    # value here) have him as a running back. He fills the RB slot, not the WR slot.
+    context = context_for()
+    engine = DraftEngine(context)
+    engine.apply(PickMade(pick=make_pick(context, 1, make_player("r1", WR))))
+    result = advise_draft(engine, "m1", BASELINES)
+    assert result.advice.open_slots == (RosterSlot.QB, RosterSlot.WR)
+    # A projection without a position leaves it to the platform.
+    blank = [
+        one.model_copy(update={"position": None}) if one.player_id == "sleeper:r1" else one
+        for one in BASELINES
+    ]
+    assert advise_draft(engine, "m1", blank).advice.open_slots == (
+        RosterSlot.QB,
+        RosterSlot.RB,
+    )
+
+
 # -------------------------------------------------------------- no advice to give
 
 

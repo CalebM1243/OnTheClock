@@ -11,8 +11,11 @@ A team's **strength** is the season points its roster stands for:
   pick left for counts the waiver level (or the best player the team has for it, if
   that is more): it will be filled with a pickup, not a draft pick.
 * The lineup is the one that makes starters plus open slots worth most. It is found
-  exactly, for any mix of flex slots: players and "keep this slot open" stand-ins are
-  seated best first, each as long as everyone seated so far still has a slot.
+  exactly, for any mix of flex slots. While the team has a pick for every open slot,
+  players and "keep this slot open" stand-ins are seated best first, each as long as
+  everyone seated so far still has a slot. Once picks are fewer than open slots, who
+  starts, which slots get the picks and which go to the waiver wire is one assignment
+  problem, and it is solved as one.
 * **Bench.** A bench player counts what he adds over the waiver level, times the chance
   he is needed: the chance that enough of the starters he could stand in for are out at
   once (injury or bye), which falls fast with every player ahead of him at his
@@ -34,12 +37,20 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.valuation.replacement import ReplacementLevels
 
 MAX_ROSTER = 100
 """More players than any fantasy roster holds; a longer one is a bug upstream."""
+
+_PICK = -1
+_WAIVER = -2
+_TIE = 1e-9
+"""Far below any difference in points that means something; only breaks exact ties."""
 
 
 @dataclass(frozen=True)
@@ -282,43 +293,43 @@ class TeamModel:
                 break
             seated += seat(-1 - slot_no, (slot_no,), set())
 
+        # Phase two: the picks. With a pick for every slot held open, that seating
+        # stands (nothing with fewer picks can beat it). With fewer, a held slot may
+        # have to make do with a player the team already has or with the waiver wire,
+        # and that changes who should sit where: all of it is settled together.
+        picks_left = max(0, spots - len(assets))
+        picked = {n for n, holder in enumerate(owner) if holder is None or holder < 0}
+        if picks_left < len(picked):
+            plan = self._with_few_picks(assets, scored, picks_left)
+            picked = {n for n, what in enumerate(plan) if what == _PICK}
+            chosen = {what for what in plan if what >= 0}
+            # Seat the chosen starters again, best first, so that each stands in the
+            # narrowest slot he can; the other slots are not theirs to take.
+            for slot_no, what in enumerate(plan):
+                owner[slot_no] = None if what >= 0 else -1 - slot_no
+            for score, n in scored:
+                if n in chosen:
+                    if not seat(
+                        n, self._slots_for[_position(assets[n])], set()
+                    ):  # pragma: no cover - the plan itself is one such seating
+                        raise AssertionError("a starter of the best lineup has no slot")
+                    score_of[n] = score
+
         starting: set[int] = set()
         total = 0.0
-        held: list[_Slot] = []
         for slot_no, holder in enumerate(owner):
+            slot = slots[slot_no]
             if holder is not None and holder >= 0:
                 starting.add(holder)
                 total += score_of[holder]
                 if record is not None:
                     record[0][assets[holder].player_id] = Place(
-                        Role.STARTER, score_of[holder], slot=slots[slot_no].slot
+                        Role.STARTER, score_of[holder], slot=slot.slot
                     )
-            else:
-                held.append(slots[slot_no])  # a later pick should do better than anyone here
-
-        def best_for(slot: _Slot) -> tuple[float, int] | None:
-            for score, n in scored:
-                if n not in starting and assets[n].position in slot.eligible:
-                    return score, n
-            return None
-
-        # Picks left go to the open slots where a draft pick beats a pickup by most.
-        picks_left = max(0, spots - len(assets))
-        held.sort(key=lambda slot: slot.waiver - slot.fallback)  # (stable)
-        for position_in_line, slot in enumerate(held):
-            if position_in_line < picks_left:
-                total += slot.fallback
+            elif slot_no in picked:
+                total += slot.fallback  # a later pick should do better than anyone here
                 if record is not None:
                     record[1].append(slot.slot)
-                continue
-            best = best_for(slot)
-            if best is not None and best[0] > slot.waiver:
-                starting.add(best[1])
-                total += best[0]
-                if record is not None:
-                    record[0][assets[best[1]].player_id] = Place(
-                        Role.STARTER, best[0], slot=slot.slot
-                    )
             else:
                 total += slot.waiver
                 if record is not None:
@@ -347,3 +358,42 @@ class TeamModel:
             if record is not None:
                 record[0][asset.player_id] = Place(Role.BENCH, worth, depth=depth + 1)
         return total
+
+    def _with_few_picks(
+        self, assets: Sequence[Asset], scored: Sequence[tuple[float, int]], picks: int
+    ) -> list[int]:
+        """Per starting slot, what makes the lineup worth most when the team has only
+        ``picks`` picks left: a player (his index in ``assets``), a pick (``_PICK``,
+        worth the slot's replacement level) or the waiver wire (``_WAIVER``).
+
+        It is an assignment problem: slots on one side; on the other the players, one
+        token per pick, and one waiver token per slot. Exact ties go to the waiver
+        wire before a player (he must beat it to start), to a player before a pick,
+        and to the narrower slot for a player or a pick.
+        """
+        slots = self._slots
+        # Only the best few at each position can start: as many as slots take them.
+        room = {position: len(taking) for position, taking in self._slots_for.items()}
+        able: list[tuple[float, int]] = []
+        for score, n in scored:
+            position = _position(assets[n])
+            if room[position] > 0:
+                room[position] -= 1
+                able.append((score, n))
+        picks = min(picks, len(slots))
+        worth = np.full((len(slots), len(able) + picks + len(slots)), -np.inf)
+        for column, (score, n) in enumerate(able):
+            for slot_no in self._slots_for[_position(assets[n])]:
+                worth[slot_no, column] = score + _TIE * (1.0 - slot_no / (2 * len(slots)))
+        for slot_no, slot in enumerate(slots):
+            narrow = 1.0 - slot_no / len(slots)
+            worth[slot_no, len(able) : len(able) + picks] = slot.fallback + 0.4 * _TIE * narrow
+            worth[slot_no, len(able) + picks + slot_no] = slot.waiver + 2 * _TIE
+        rows, columns = linear_sum_assignment(worth, maximize=True)
+        plan = [_WAIVER] * len(slots)
+        for slot_no, column in zip(rows.tolist(), columns.tolist(), strict=True):
+            if column < len(able):
+                plan[slot_no] = able[column][1]
+            elif column < len(able) + picks:
+                plan[slot_no] = _PICK
+        return plan

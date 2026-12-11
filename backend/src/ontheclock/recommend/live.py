@@ -12,13 +12,14 @@ season points per player, in this league's scoring, keyed by our player key such
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from pydantic import Field
 
 from ontheclock.domain.enums import DraftType, Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
+from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.recommend.picks import Advice, AdviceSettings, Candidate, advise
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
@@ -53,15 +54,54 @@ class DraftAdvice(DomainModel):
     advice: Advice = Field(default_factory=lambda: Advice(options=(), looked_ahead=False))
 
 
-def _asset(player_id: str, one: Adjusted, position: Position | None = None) -> Asset:
+def _asset(player_id: str, one: Adjusted, fallback: Position | None = None) -> Asset:
+    """A player at the position his baseline gives him, on a team or on the board, so
+    that he is valued as the same player before and after he is picked. ``fallback``
+    is the platform's position, for a baseline that has none."""
     return Asset(
         player_id=player_id,
         name=one.baseline.name,
-        position=position or one.baseline.position,
+        position=one.baseline.position or fallback,
         points=one.points,
         spread=one.spread_points,
         upside=one.upside_points,
     )
+
+
+def _room(
+    teams: Iterable[TeamState],
+    me: TeamState,
+    limits: Mapping[Position, int],
+    report: AvailabilityReport | None,
+) -> dict[Position, int]:
+    """Per limited position, how many more of it this team may draft.
+
+    The limits are the ones the prediction held every team to, when there is a
+    prediction, so that the advice and the odds it uses describe the same draft. Either
+    way a limit that any team has gone past is dropped for everyone, as the prediction
+    does: the draft room is evidently not holding teams to it. Kept players do not
+    count towards a limit (see ``BatchState.open_to``)."""
+    if report is not None:
+        limits = report.position_limits
+    if not limits:
+        return {}
+    most: Counter[Position] = Counter()
+    mine: Counter[Position] = Counter()
+    for team in teams:
+        drafted = Counter(
+            entry.player.position
+            for entry in team.entries
+            if entry.player.position is not None and not entry.is_keeper
+        )
+        if team.manager_id == me.manager_id:
+            mine = drafted
+        for position, count in drafted.items():
+            most[position] = max(most[position], count)
+    return {
+        position: limit - mine[position]
+        for position, limit in limits.items()
+        if most[position] <= limit
+    }
 
 
 def advise_draft(
@@ -110,14 +150,11 @@ def advise_draft(
 
     mine: list[Asset] = []
     unknown: list[str] = []
-    drafted: Counter[Position] = Counter()
     for entry in me.entries:
         player = entry.player
-        if player.position is not None and not entry.is_keeper:
-            drafted[player.position] += 1
         known = everyone.get(player.player_key)
         if known is not None:
-            mine.append(_asset(player.player_key, known, player.position))
+            mine.append(_asset(player.player_key, known, fallback=player.position))
         else:
             unknown.append(player.name or player.player_key)
             mine.append(
@@ -128,12 +165,7 @@ def advise_draft(
                     points=levels.of(player.position),
                 )
             )
-    # A limit this team is already over is evidently not enforced in this draft.
-    room = {
-        position: limit - drafted[position]
-        for position, limit in context.roster.position_limits.items()
-        if limit - drafted[position] >= 0
-    }
+    room = _room(snapshot.teams, me, context.roster.position_limits, report)
 
     odds = {}
     if report is not None:
@@ -148,6 +180,7 @@ def advise_draft(
                 asset=asset,
                 p_here=1.0 if chance is None or on_the_clock else chance.p_next,
                 p_later=None if chance is None else chance.p_following,
+                # Over replacement, at this team's taste for risk and upside.
                 value=over
                 - team.risk_aversion * asset.spread
                 + team.upside_appetite * asset.upside,

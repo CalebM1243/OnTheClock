@@ -631,7 +631,11 @@ projection source.
   team has a pick left to spend on it, and at the waiver level when it has not; a bench
   player at what he adds over the waiver level times the chance he is needed (the chance
   that enough of the starters he covers are out at once, with 15% of the season missed
-  per starter), plus his upside. The lineup is found exactly for any mix of flex slots.
+  per starter), plus his upside. The lineup is found exactly for any mix of flex slots,
+  and so is the use of the last picks: when the team has fewer picks left than open
+  slots, who starts, which slots get the picks and which are left to the waiver wire
+  is solved as one assignment (a pick goes where nobody on the team can cover, not
+  simply where a pick beats a pickup by most).
 * **What a player adds** is the team's strength with him minus without him. The same
   back is worth his full value over replacement to a team with an open RB slot, the
   difference to the starter he displaces to a team that has one, and a backup's share
@@ -642,7 +646,8 @@ projection source.
   worth on the roster as it would then be, weighted by the chance he is still there and
   every better one is gone. A kicker who adds slightly more than a backup today ranks
   below him if the kicker will almost surely last and the back will not. Position limits
-  rule players out, now and in the look ahead.
+  rule players out, now and in the look ahead. They are the limits the pick prediction
+  held teams to, and like there a limit any team has gone past is dropped for everyone.
 * **Live** (`live.py`). `advise_draft(engine, manager, baselines, findings, report)`
   builds all of it from a followed draft and an availability report. Before the team's
   turn it also gives each option's chance of being the best one left when the turn
@@ -659,6 +664,10 @@ Limits of this first version, on purpose:
   are refused outright.
 * A teammate with no projection is counted at his position's replacement level and
   named in the result.
+* One advice takes about 20 ms with the default settings (about 80 ms late in a draft,
+  when picks are short and every lineup is an assignment), and seconds with the look
+  ahead turned all the way up (200 options against 200). Whatever serves it must run it
+  off the event loop, as the prediction service does, or cap those settings.
 * The bench split, the 15% absence rate and the bench's upside factor are first
   guesses, to be tuned with everything else once past projections and results are in.
 
