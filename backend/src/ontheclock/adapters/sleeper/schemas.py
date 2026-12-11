@@ -152,6 +152,21 @@ class SleeperDraft(SleeperModel):
     """draft slot -> roster_id. ``null`` for mock drafts."""
 
 
+class SleeperDraftSummary(SleeperModel):
+    """A draft as listed under a user (``/user/<id>/drafts/nfl/<season>``).
+
+    Only the fields needed to decide whether to fetch the full draft are required; the
+    list may omit settings, so the crawler always fetches ``/draft/<id>`` afterwards.
+    """
+
+    draft_id: SleeperId
+    league_id: OptionalSleeperId = None
+    type: str | None = None
+    status: str | None = None
+    season: str | None = None
+    sport: str | None = None
+
+
 class SleeperPickMetadata(SleeperModel):
     first_name: str | None = None
     last_name: str | None = None

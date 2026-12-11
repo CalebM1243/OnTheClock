@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from types import TracebackType
 from typing import Any, Self
@@ -25,6 +26,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
+    SleeperDraftSummary,
     SleeperLeague,
     SleeperPick,
     SleeperRoster,
@@ -36,8 +38,17 @@ log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+_LONG_ID = re.compile(r"\d{6,}")
+
+
+def redact_ids(text: str) -> str:
+    """Replace Sleeper ids (long digit runs: user, league, draft ids) with ``<id>``."""
+    return _LONG_ID.sub("<id>", text)
+
 
 _DRAFTS = TypeAdapter(list[SleeperDraft])
+_DRAFT_SUMMARIES = TypeAdapter(list[SleeperDraftSummary])
+_LEAGUES = TypeAdapter(list[SleeperLeague])
 _PICKS = TypeAdapter(list[SleeperPick])
 _TRADED = TypeAdapter(list[SleeperTradedPick])
 _USERS = TypeAdapter(list[SleeperUser])
@@ -60,7 +71,9 @@ class SleeperClient:
         max_attempts: int = 3,
         backoff_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        redact_logs: bool = False,
     ) -> None:
+        """``redact_logs`` keeps account ids out of logs and error messages (crawling)."""
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
         self._owns_http = http is None
@@ -72,6 +85,7 @@ class SleeperClient:
         self._max_attempts = max_attempts
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
+        self._redact = redact_logs
 
     async def __aenter__(self) -> Self:
         return self
@@ -115,6 +129,19 @@ class SleeperClient:
         data = await self._get_json(f"/draft/{draft_id}/traded_picks")
         return _parse_list(_TRADED, data, "traded picks")
 
+    async def get_user(self, username_or_id: str) -> SleeperUser:
+        data = await self._get_json(f"/user/{username_or_id}")
+        return _parse_one(SleeperUser, data, "user")
+
+    async def get_user_drafts(self, user_id: str, season: str) -> list[SleeperDraftSummary]:
+        """Every NFL draft the user was in for a season (league drafts and mocks)."""
+        data = await self._get_json(f"/user/{user_id}/drafts/nfl/{season}")
+        return _parse_list(_DRAFT_SUMMARIES, data, "user drafts")
+
+    async def get_user_leagues(self, user_id: str, season: str) -> list[SleeperLeague]:
+        data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")
+        return _parse_list(_LEAGUES, data, "user leagues")
+
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
         return await self._get_json(path)
@@ -123,41 +150,44 @@ class SleeperClient:
 
     async def _get_json(self, path: str) -> Any:
         url = f"{self._base_url}{path}"
+        shown = redact_ids(path) if self._redact else path
         last_error = "no attempts made"
         for attempt in range(1, self._max_attempts + 1):
             try:
                 response = await self._http.get(url)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
+                if self._redact:
+                    last_error = redact_ids(last_error)
             else:
                 if response.status_code == 404:
-                    raise NotFoundError(f"Sleeper returned 404 for {path}")
+                    raise NotFoundError(f"Sleeper returned 404 for {shown}")
                 if response.status_code in _RETRY_STATUS:
                     last_error = f"HTTP {response.status_code}"
                 elif response.is_error:
                     raise PlatformUnavailableError(
-                        f"Sleeper returned HTTP {response.status_code} for {path}"
+                        f"Sleeper returned HTTP {response.status_code} for {shown}"
                     )
                 else:
                     try:
                         data = response.json()
                     except ValueError as exc:
-                        raise UnexpectedPayloadError(f"non-JSON response for {path}") from exc
+                        raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc
                     # Sleeper answers unknown ids with 200 and a literal ``null`` body.
                     if data is None:
-                        raise NotFoundError(f"Sleeper has nothing at {path}")
+                        raise NotFoundError(f"Sleeper has nothing at {shown}")
                     return data
 
             if attempt < self._max_attempts:
                 delay = self._backoff_seconds * 2 ** (attempt - 1)
                 log.warning(
                     "Sleeper GET %s failed (%s); retry %d/%d in %.1fs",
-                    path, last_error, attempt, self._max_attempts - 1, delay,
+                    shown, last_error, attempt, self._max_attempts - 1, delay,
                 )  # fmt: skip
                 await self._sleep(delay)
 
         raise PlatformUnavailableError(
-            f"Sleeper GET {path} failed after {self._max_attempts} attempts: {last_error}"
+            f"Sleeper GET {shown} failed after {self._max_attempts} attempts: {last_error}"
         )
 
 

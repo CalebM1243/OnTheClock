@@ -25,3 +25,6 @@ node_modules/
 .vscode/
 *.swp
 .DS_Store
+
+# Crawled corpora and model files (large, and kept out of the public repo)
+data/

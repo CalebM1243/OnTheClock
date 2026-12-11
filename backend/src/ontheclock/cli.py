@@ -3,6 +3,8 @@
     ontheclock sleeper watch <draft_id>            print picks live as they happen
     ontheclock sleeper context <draft_id>          print the draft context as JSON
     ontheclock sleeper record <draft_id> <dir>     save raw Sleeper JSON as test fixtures
+    ontheclock sleeper crawl --seed <username> --season 2026 --out data/sleeper
+                                                   collect finished public drafts for training
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
 """
@@ -16,7 +18,19 @@ import logging
 import sys
 from pathlib import Path
 
+import httpx
+
+from ontheclock import __version__
+from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.crawler import (
+    CrawlFilter,
+    CrawlLimits,
+    CrawlStats,
+    SleeperCrawler,
+)
+from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
@@ -26,6 +40,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
 
 
 def _describe(event: DraftEvent) -> str:
@@ -93,6 +108,76 @@ def _record(draft_id: str, out_dir: Path) -> None:
         print(f"wrote {out_dir / name}")
 
 
+DEFAULT_SALT_FILE = Path.home() / ".ontheclock" / "corpus_salt"
+
+
+async def _crawl(args: argparse.Namespace) -> CrawlStats:
+    limiter = RateLimiter(args.per_minute)
+    http = httpx.AsyncClient(
+        timeout=10.0,
+        headers={"User-Agent": f"OnTheClock/{__version__}"},
+        event_hooks={"request": [limiter.on_request]},
+    )
+    async with http, SleeperClient(http=http, redact_logs=True) as client:
+        seed_ids = []
+        for seed in args.seed:
+            try:
+                seed_ids.append((await client.get_user(seed)).user_id)
+            except NotFoundError:
+                raise SystemExit(f"Sleeper has no user {seed!r}") from None
+        hasher = UserHasher.from_file(args.salt_file)
+        done = read_draft_hashes(args.out)
+        if done:
+            print(f"resuming: {len(done)} drafts already in {args.out}", file=sys.stderr)
+        kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
+        if args.include_dynasty:
+            kinds.add(LeagueKind.DYNASTY)
+        crawler = SleeperCrawler(
+            client,
+            hasher,
+            crawl_filter=CrawlFilter(
+                seasons=tuple(args.season),
+                include_mocks=args.include_mocks,
+                league_kinds=frozenset(kinds),
+                min_teams=args.min_teams,
+                max_teams=args.max_teams,
+            ),
+            limits=CrawlLimits(
+                max_drafts=args.max_drafts,
+                max_requests=args.max_requests,
+                max_seconds=args.max_hours * 3600,
+            ),
+            fetch_league=not args.no_league,
+        )
+        with CorpusWriter.new_shard(args.out, prefix="sleeper") as writer:
+            print(f"writing {writer.path}", file=sys.stderr)
+            return await crawler.run(seed_ids, writer.write, skip_draft_hashes=done)
+
+
+def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    crawl = commands.add_parser(
+        "crawl",
+        help="collect finished public drafts for training (rate-limited, ids hashed)",
+    )
+    crawl.add_argument("--seed", action="append", required=True, help="username or user id")
+    crawl.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
+    crawl.add_argument(
+        "--out", type=Path, required=True, help="corpus directory; each run adds a new shard"
+    )
+    crawl.add_argument("--max-drafts", type=int, default=1000)
+    crawl.add_argument("--max-requests", type=int, default=50_000)
+    crawl.add_argument("--max-hours", type=float, default=6.0)
+    crawl.add_argument(
+        "--per-minute", type=float, default=600, help="request rate (max 900; Sleeper allows <1000)"
+    )
+    crawl.add_argument("--min-teams", type=int, default=8)
+    crawl.add_argument("--max-teams", type=int, default=16)
+    crawl.add_argument("--include-mocks", action="store_true")
+    crawl.add_argument("--include-dynasty", action="store_true")
+    crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")
+    crawl.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ontheclock", description=__doc__.splitlines()[0])
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
@@ -107,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     record = commands.add_parser("record", help="save raw API responses as fixtures")
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
+    _add_crawl_parser(commands)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -119,6 +205,12 @@ def main(argv: list[str] | None = None) -> int:
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":
             asyncio.run(_context(args.draft_id))
+        elif args.command == "crawl":
+            # httpx logs full URLs, which contain account ids; keep it quiet while crawling.
+            logging.getLogger("httpx").setLevel(logging.WARNING)
+            logging.getLogger("httpcore").setLevel(logging.WARNING)
+            stats = asyncio.run(_crawl(args))
+            print(stats.summary())
         else:
             _record(args.draft_id, args.out_dir)
     except KeyboardInterrupt:

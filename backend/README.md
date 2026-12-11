@@ -58,6 +58,31 @@ Sleeper's API is public, so the easiest end-to-end check is a mock draft:
 
 5. Save it as a test fixture: `uv run ontheclock sleeper record <draft_id> tests/fixtures/sleeper/<name>`.
 
+## Collecting training drafts from Sleeper
+
+Pick prediction trains on finished public Sleeper drafts. The crawler starts from one or
+more seed users (any Sleeper username works, e.g. your own) and snowballs through the
+other managers in their drafts. Run it on your own computer (Sleeper isn't reachable from
+the cloud build environment):
+
+```bash
+uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
+    --season 2024 --season 2025 --season 2026 \
+    --out data/sleeper --max-drafts 20000 --max-hours 3
+```
+
+* It stays at 600 requests a minute by default (`--per-minute`, at most 900; Sleeper asks
+  for under 1,000). About 190 drafts a minute.
+* It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
+  row, or when it runs out of users. Ctrl-C (or even a crash) is safe: every finished
+  draft is already saved, each run writes its own shard file in `--out`, and running the
+  same command again resumes and skips drafts it has.
+* Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
+  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
+* Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted
+  hashes; the salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is
+  git-ignored.
+
 ## Layout
 
 ```
@@ -66,6 +91,10 @@ src/ontheclock/
   adapters/
     base.py          DraftSource protocol every platform implements
     sleeper/         client (HTTP) -> schemas (raw JSON) -> mapping (to domain) -> source (live polling)
+                     crawler + corpus: collect finished drafts for training
+    ratelimit.py     request spacing for bulk crawling
+  engine/            live draft state from events (rosters, order, picks until next turn)
+  prediction/        training corpus, pick models, availability simulation
   api/               FastAPI routes
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables

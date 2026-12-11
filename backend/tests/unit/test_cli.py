@@ -55,3 +55,40 @@ def test_record_writes_raw_responses(fake_sleeper: FakeSleeperAPI, tmp_path: Pat
     )
     picks = json.loads((tmp_path / "picks.json").read_text())
     assert len(picks) == 30
+
+
+def test_crawl_writes_a_corpus_and_resumes(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.prediction.corpus import read_drafts
+    from tests.sleeper_graph import add_draft, list_drafts, user_id
+
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    users = [user_id(n) for n in range(1, 9)]
+    d1 = add_draft(fake_sleeper, "D1", users)
+    list_drafts(fake_sleeper, users[0], "2026", [d1])
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": users[0], "username": "seeduser"}
+    out = tmp_path / "corpus"
+    args = [
+        "sleeper", "crawl", "--seed", "seeduser", "--season", "2026", "--out", str(out),
+        "--salt-file", str(tmp_path / "salt"), "--per-minute", "900", "--max-hours", "0.01",
+    ]  # fmt: skip
+    assert cli.main(args) == 0
+    assert "1 drafts written" in capsys.readouterr().out
+    assert len(list(read_drafts(out))) == 1
+    assert cli.main(args) == 0
+    captured = capsys.readouterr()
+    assert "resuming: 1 drafts" in captured.err
+    assert "0 drafts written" in captured.out
+    assert len(list(read_drafts(out))) == 1
+    assert len(list(out.iterdir())) == 2  # one shard per run
+
+
+def test_crawl_unknown_seed(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    args = ["sleeper", "crawl", "--seed", "nobody", "--season", "2026",
+            "--out", str(tmp_path / "c"), "--salt-file", str(tmp_path / "salt")]  # fmt: skip
+    with pytest.raises(SystemExit, match="no user 'nobody'"):
+        cli.main(args)

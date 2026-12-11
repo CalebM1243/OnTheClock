@@ -130,3 +130,9 @@ async def test_shared_http_client_is_not_closed() -> None:
 def test_rejects_zero_attempts() -> None:
     with pytest.raises(ValueError, match="max_attempts"):
         SleeperClient(max_attempts=0)
+
+
+def test_redact_ids() -> None:
+    from ontheclock.adapters.sleeper.client import redact_ids
+
+    assert redact_ids("/user/123456789012/drafts/nfl/2026") == "/user/<id>/drafts/nfl/2026"

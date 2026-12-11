@@ -1,0 +1,253 @@
+"""The training corpus: completed drafts in a compact, platform-free format.
+
+One :class:`CorpusDraft` per draft, stored as gzipped JSON Lines (one draft per line).
+A corpus is a directory of shard files; every crawl run writes a new shard, so a run
+that is killed (crash, power loss) can only damage the tail of its own shard, and the
+next run never appends to a damaged file. The models stream the shards, so a corpus of
+50,000 drafts never has to fit in memory at once.
+
+Privacy: no platform id that leads back to a person is stored. Managers, leagues *and
+drafts* appear only as salted hashes (:class:`UserHasher`). Draft ids are hashed too,
+because a public ``/draft/<id>`` lookup returns its managers' account ids. Hashes are
+stable within one corpus (so a manager's drafts can be linked when testing cross-league
+profiles) but can't be reversed or matched against the platform without the salt.
+Start times are kept only to the month.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import hmac
+import json
+import logging
+import os
+import secrets
+import zlib
+from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import IO, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+
+CORPUS_VERSION = 1
+
+log = logging.getLogger(__name__)
+
+
+class CorpusModel(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class CorpusPick(CorpusModel):
+    pick_no: int = Field(ge=1)
+    round: int = Field(ge=1)
+    team: int = Field(ge=1)
+    """The team that made the pick, as its original draft slot (board column). Stable for
+    the whole draft even when picks were traded."""
+    player_id: str
+    name: str = ""
+    position: Position | None = None
+    nfl_team: str | None = None
+    is_keeper: bool = False
+    amount: int | None = None
+    """Auction price, if any."""
+    picked_by_known: bool = True
+    """False when the platform recorded no account for the selection (some autopicks)."""
+
+
+class CorpusDraft(CorpusModel):
+    version: int = CORPUS_VERSION
+    platform: str
+    draft_hash: str
+    """Hashed platform draft id (for de-duplication and resuming a crawl)."""
+    league_hash: str | None = None
+    """Hashed league id; ``None`` for mock drafts."""
+    season: str
+    start_month: str | None = None
+    """``YYYY-MM`` the draft started."""
+    draft_type: DraftType
+    league_kind: LeagueKind
+    teams: int = Field(ge=2)
+    rounds: int = Field(ge=1)
+    reversal_round: int = 0
+    scoring_type: str | None = None
+    """Platform label, e.g. ``ppr``, ``half_ppr``, ``2qb``."""
+    ppr: float = 0.0
+    superflex: bool = False
+    te_premium: float = 0.0
+    roster_slots: dict[RosterSlot, int]
+    auction_budget: int | None = None
+    team_managers: dict[int, str | None]
+    """Draft slot -> hashed account id of the team's manager (``None`` if unknown)."""
+    picks: tuple[CorpusPick, ...]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        numbers = [p.pick_no for p in self.picks]
+        if numbers != sorted(set(numbers)):
+            raise ValueError("picks must be in pick_no order without duplicates")
+        for pick in self.picks:
+            if pick.team > self.teams:
+                raise ValueError(f"pick {pick.pick_no} has team {pick.team} > {self.teams}")
+        return self
+
+    @property
+    def is_mock(self) -> bool:
+        return self.league_kind is LeagueKind.MOCK
+
+    @property
+    def total_picks(self) -> int:
+        return self.teams * self.rounds
+
+    @property
+    def is_complete(self) -> bool:
+        """Every board pick is present (keepers included)."""
+        return len(self.picks) >= self.total_picks
+
+    @property
+    def scoring_bucket(self) -> str:
+        """Coarse format label used to group ADP: ``ppr``/``half``/``std`` plus ``-sf``."""
+        if self.ppr >= 0.75:
+            base = "ppr"
+        elif self.ppr >= 0.25:
+            base = "half"
+        else:
+            base = "std"
+        return f"{base}-sf" if self.superflex else base
+
+
+# --------------------------------------------------------------------------- hashing
+
+
+class UserHasher:
+    """Salted, keyed hash for account and league ids (HMAC-SHA256, 16 hex chars)."""
+
+    SALT_ENV = "ONTHECLOCK_CORPUS_SALT"
+
+    def __init__(self, salt: bytes) -> None:
+        if len(salt) < 16:
+            raise ValueError("salt must be at least 16 bytes")
+        self._salt = salt
+
+    @classmethod
+    def from_file(cls, path: Path) -> UserHasher:
+        """Use the salt in ``path``, creating a random one (mode 600) if it doesn't exist.
+
+        ``ONTHECLOCK_CORPUS_SALT`` (hex) overrides the file.
+        """
+        if env := os.environ.get(cls.SALT_ENV):
+            return cls(bytes.fromhex(env))
+        if path.exists():
+            return cls(bytes.fromhex(path.read_text().strip()))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        salt = secrets.token_bytes(32)
+        # Created 0600 atomically: never readable by others, even briefly.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(salt.hex() + "\n")
+        return cls(salt)
+
+    def __call__(self, raw_id: str | None) -> str | None:
+        if raw_id is None or not raw_id.strip():
+            return None
+        digest = hmac.new(self._salt, raw_id.strip().encode(), hashlib.sha256).hexdigest()
+        return digest[:16]
+
+
+# ------------------------------------------------------------------------- storage
+
+SHARD_SUFFIX = ".jsonl.gz"
+
+
+def shard_files(path: Path) -> list[Path]:
+    """The shard files of a corpus: ``path`` itself if it is a file, else every
+    ``*.jsonl.gz`` in the directory, in name order."""
+    if path.is_file():
+        return [path]
+    if path.is_dir():
+        return sorted(p for p in path.iterdir() if p.name.endswith(SHARD_SUFFIX))
+    return []
+
+
+def new_shard_path(directory: Path, prefix: str = "shard") -> Path:
+    """A fresh shard file name in ``directory`` (UTC timestamp + random suffix)."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    return directory / f"{prefix}-{stamp}-{secrets.token_hex(3)}{SHARD_SUFFIX}"
+
+
+class CorpusWriter:
+    """Writes drafts to a new shard file, flushing after each one so a run that is
+    interrupted keeps everything it finished. Never appends to an existing file."""
+
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self._fh: IO[str] = gzip.open(path, "xt", encoding="utf-8")  # noqa: SIM115
+        self.written = 0
+
+    @classmethod
+    def new_shard(cls, directory: Path, prefix: str = "shard") -> CorpusWriter:
+        return cls(new_shard_path(directory, prefix))
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def write(self, draft: CorpusDraft) -> None:
+        self._fh.write(draft.model_dump_json() + "\n")
+        self._fh.flush()
+        self.written += 1
+
+    def close(self) -> None:
+        self._fh.close()
+
+
+def write_drafts(directory: Path, drafts: Iterable[CorpusDraft]) -> Path:
+    """Write drafts to a new shard in ``directory``; returns the shard's path."""
+    with CorpusWriter.new_shard(directory) as writer:
+        for draft in drafts:
+            writer.write(draft)
+        return writer.path
+
+
+def read_drafts(path: Path, *, skip_invalid: bool = True) -> Iterator[CorpusDraft]:
+    """Stream drafts from a corpus (directory or single shard). Bad lines are skipped
+    (or raise)."""
+    for shard in shard_files(path):
+        for line_no, line in _lines(shard):
+            try:
+                yield CorpusDraft.model_validate_json(line)
+            except ValueError as exc:
+                if not skip_invalid:
+                    raise ValueError(f"{shard}:{line_no}: {exc}") from exc
+
+
+def read_draft_hashes(path: Path) -> set[str]:
+    """Hashed draft ids already in a corpus, for resuming a crawl."""
+    hashes: set[str] = set()
+    for shard in shard_files(path):
+        for _, line in _lines(shard):
+            try:
+                hashes.add(str(json.loads(line)["draft_hash"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+    return hashes
+
+
+def _lines(path: Path) -> Iterator[tuple[int, str]]:
+    """Non-empty lines of a gzipped shard. A run killed mid-write leaves a damaged tail;
+    reading that shard stops there with a warning instead of failing."""
+    line_no = 0
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            for line_no, line in enumerate(fh, start=1):
+                if line.strip():
+                    yield line_no, line
+    except (EOFError, OSError, zlib.error, UnicodeDecodeError) as exc:
+        log.warning("%s: stopped reading after line %d (%s)", path, line_no, exc)
