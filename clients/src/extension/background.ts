@@ -11,6 +11,11 @@ void chrome.storage.local
   .catch((error: unknown) => {
     console.warn("OnTheClock: could not close the settings to pages", error);
   });
+// Listening for these makes the browser start the worker (and so run the lines
+// above) when the browser starts and when the extension is installed or updated,
+// not only when a draft page first asks for it.
+chrome.runtime.onStartup.addListener(() => undefined);
+chrome.runtime.onInstalled.addListener(() => undefined);
 
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),

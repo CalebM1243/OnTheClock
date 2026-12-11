@@ -1,0 +1,190 @@
+// The built dashboard page on a phone-sized screen in a real Chromium, end to end:
+// served from the same (stand-in) server it then follows a draft on, as the backend
+// will serve it.
+//
+//   npm run build:dashboard && node tests/e2e/dashboard.e2e.mjs
+//
+// Nothing here reaches the internet. Every wait has a limit, and the whole run is
+// stopped after two minutes whatever happens.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { standInServer } from "./server.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const dashboard = join(root, "dist/dashboard");
+const recorded = JSON.parse(
+    readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
+);
+const TOKEN = "e2e-token-0123456789";
+const WAIT = 20_000;
+/** The least height, in CSS pixels, of anything a thumb has to hit. */
+const TOUCH = 40;
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after two minutes, giving up");
+    process.exit(2);
+}, 120_000);
+
+function check(ok, what) {
+    if (!ok) throw new Error(`e2e: ${what}`);
+    console.log(`ok: ${what}`);
+}
+
+/** The page is no wider than the screen: nothing to scroll sideways to. */
+async function fits(page) {
+    return page.evaluate(
+        () => document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+}
+
+/** The shortest of the elements matching `selector` that are shown. */
+async function shortest(page, selector) {
+    return page.evaluate((s) => {
+        const heights = [...document.querySelectorAll(s)]
+            .map((e) => e.getBoundingClientRect())
+            .filter((box) => box.width > 0)
+            .map((box) => box.height);
+        return heights.length === 0 ? 0 : Math.min(...heights);
+    }, selector);
+}
+
+async function main() {
+    check(existsSync(join(dashboard, "index.html")), "the dashboard has been built");
+    const { server, hellos } = standInServer(recorded, { staticDir: dashboard });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const serverUrl = `http://127.0.0.1:${server.address().port}`;
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({
+        headless: true,
+        ...(executablePath ? { executablePath } : {}),
+    });
+    try {
+        const context = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 1,
+            isMobile: true,
+            hasTouch: true,
+        });
+        context.setDefaultTimeout(WAIT);
+        const page = await context.newPage();
+        const problems = [];
+        page.on("pageerror", (error) => problems.push(String(error)));
+        page.on("console", (message) => {
+            if (message.type() === "error") problems.push(message.text());
+        });
+        const outside = [];
+        page.on("request", (request) => {
+            if (!request.url().startsWith(serverUrl)) outside.push(request.url());
+        });
+
+        // The form, and what it says about a draft that is not one.
+        await page.goto(`${serverUrl}/`);
+        const go = page.getByRole("button", { name: "Follow the draft" });
+        await go.waitFor();
+        check(hellos.length === 0, "it connects to nothing before it is asked");
+        await page.getByLabel("Draft link or number").fill("https://example.com/draft/nfl/1");
+        await go.tap();
+        await page.getByRole("alert").getByText("That is not a Sleeper draft.").waitFor();
+        check(
+            (await fits(page)) && (await shortest(page, "input, button")) >= TOUCH,
+            "the form fits a phone and its fields are thumb-sized",
+        );
+
+        // A pasted link and the token: the board, then the team picker.
+        await page
+            .getByLabel("Draft link or number")
+            .fill("https://sleeper.com/draft/nfl/123?ftue=1");
+        await page.getByLabel("Access token").fill(TOKEN);
+        await go.tap();
+        await page.getByText("Which team is yours?").waitFor();
+        check(
+            hellos.length === 1 &&
+                hellos[0].path === "/api/v1/sleeper/drafts/123/channel" &&
+                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN }),
+            "it asks its own server for the draft's board, with the token in the hello",
+        );
+        check(
+            (await fits(page)) && (await shortest(page, ".otc-picker button")) >= TOUCH,
+            "the team picker fits and is thumb-sized",
+        );
+
+        // Choose the second team (the recorded messages are for it).
+        await page.locator(".otc-picker button").nth(1).tap();
+        for (let waited = 0; hellos.length < 2 && waited < WAIT; waited += 50) {
+            await page.waitForTimeout(50);
+        }
+        await page.getByText("You're on the clock").waitFor();
+        await page.getByLabel("Best pick now").waitFor();
+        const second = hellos.at(-1)?.hello;
+        check(
+            hellos.length === 2 &&
+                second.slot === 2 &&
+                second.advice === true &&
+                second.token === TOKEN,
+            "choosing a team asks for its predictions and advice",
+        );
+        check(
+            (await fits(page)) &&
+                (await shortest(page, '[role="tab"], .otc-icon-btn, select')) >= TOUCH,
+            "the advice fits and the tabs and buttons are thumb-sized",
+        );
+
+        await page.getByRole("tab", { name: "Who lasts" }).tap();
+        await page.getByRole("table", { name: "Chance each player is still available" }).waitFor();
+        check(await fits(page), "the odds table fits");
+        await page.getByRole("tab", { name: "Opponents" }).tap();
+        await page.getByText("Team 1").first().waitFor();
+        check(await fits(page), "the opponents fit");
+
+        // The token is not in the page, nor in its address.
+        const html = await page.content();
+        check(!html.includes(TOKEN) && !page.url().includes(TOKEN), "the token is not shown");
+
+        // Opened again, it has remembered, but waits to be asked.
+        await page.reload();
+        await go.waitFor();
+        check(
+            (await page.getByLabel("Draft link or number").inputValue()) === "123" &&
+                (await page.getByLabel("Access token").inputValue()) === TOKEN &&
+                (await page.getByLabel("Access token").getAttribute("type")) === "password" &&
+                hellos.length === 2,
+            "opened again, the form is filled in and nothing connects by itself",
+        );
+
+        // A link that names the draft goes straight to it, for the remembered team.
+        await page.goto(`${serverUrl}/?draft=123`);
+        await page.getByText("You're on the clock").waitFor();
+        check(
+            hellos.length === 3 && hellos[2].hello.slot === 2 && hellos[2].hello.token === TOKEN,
+            "a link that names the draft follows it at once, as the remembered team",
+        );
+
+        // The settings button goes back to the form.
+        await page.getByRole("button", { name: "Settings" }).tap();
+        await go.waitFor();
+        check(true, "the settings button goes back to the form");
+
+        check(
+            outside.length === 0,
+            `it asked nothing of any other site (${outside.join(", ") || "none"})`,
+        );
+        check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

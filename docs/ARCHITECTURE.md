@@ -1202,7 +1202,7 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
-### Clients (Sleeper overlay Built; dashboard and ESPN Later): `clients/`
+### Clients (Sleeper overlay and dashboard page Built; ESPN Later): `clients/`
 
 One TypeScript package (Preact, Vite) holds everything a client needs, so the overlay
 and the dashboard share all of it. `clients/README.md` has the commands and the layout.
@@ -1216,8 +1216,12 @@ and the dashboard share all of it. `clients/README.md` has the commands and the 
   be built in a test without a server.
 * **Extension** (`src/extension`, Manifest V3): the overlay on the Sleeper draft page.
   ESPN's page and ESPN pick capture come later.
-* **Dashboard** (Later): the same panel as a web page for phones and other devices,
-  served by the backend from its own origin, so it needs no CORS.
+* **Dashboard** (`src/dashboard`; the page is Built, serving it is Later): the same
+  panel as a web page for phones and other devices. A form takes the draft's link and
+  the access token; the page then holds the live channel itself, to the origin it was
+  loaded from, so it needs no CORS and no configuration. It remembers the token and
+  the team per draft in that browser's local storage. The backend is to serve the
+  built files (`dist/dashboard`) from its own origin.
 
 How the extension is built, and why:
 
@@ -1277,7 +1281,7 @@ backend/            Python service (this is where everything lives today)
   tests/            unit/ (no network), live/ (opt-in), fixtures/
   Dockerfile
 docs/               architecture and design notes
-clients/            TypeScript: the browser extension (overlay) and, later, the dashboard
+clients/            TypeScript: the browser extension (overlay) and the dashboard page
   src/              core/ (types, channel, state, view), ui/ (the panel), extension/, demo/
   tests/            Vitest; fixtures/ holds messages recorded from the backend's channel
   api/              the backend's OpenAPI document the types are generated from
@@ -1297,8 +1301,9 @@ clients/            TypeScript: the browser extension (overlay) and, later, the 
 * **Clients** (`clients/tests`): unit tests with fake sockets, timers, ports and
   storage, so reconnects, back-off and giving up run in milliseconds; panel tests
   that render every state; contract tests on messages recorded from the backend's
-  channel; and one browser test that loads the built extension in Chromium against
-  a stand-in draft page and server. CI holds them to 90% line coverage.
+  channel; and two browser tests in Chromium against a stand-in server: the built
+  extension on a stand-in draft page, and the built dashboard on a phone-sized
+  screen (nothing wider than the screen, nothing to tap under 40 px). CI holds them to 90% line coverage.
 * CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
   on every core (`pytest -n auto --dist loadfile`: a test file stays on one worker, so
   what a file's tests share is built once). Tests must therefore pass in any order and
