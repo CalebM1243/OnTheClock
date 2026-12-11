@@ -258,6 +258,11 @@ def _checks(args: argparse.Namespace) -> int:
     checked = [one for one in stored if one.reviewed]
     serious = [one for one in checked if one.objections]
     minor_only = [one for one in checked if one.minor_objections and not one.objections]
+    dropped_only = [
+        one
+        for one in checked
+        if one.conceded_notes and not one.objections and not one.minor_objections
+    ]
     counts = {
         "findings": len(stored),
         "checked": len(checked),
@@ -265,6 +270,7 @@ def _checks(args: argparse.Namespace) -> int:
         "given_again": sum(one.revised for one in serious),
         "in_dispute": sum(one.disputed for one in serious),
         "minor_only": len(minor_only),
+        "not_counted": sum(len(one.conceded_notes) for one in checked),
         "unreadable": unreadable,
     }
     listed = [
@@ -273,11 +279,12 @@ def _checks(args: argparse.Namespace) -> int:
             "criterion": one.finding.criterion,
             "serious": list(one.objection_notes[: one.objections]),
             "minor": list(one.objection_notes[one.objections :]),
+            "not_counted": list(one.conceded_notes),
             "given_again": one.revised,
             "first_summary": one.before_revision.summary if one.before_revision else None,
             "summary": one.finding.summary,
         }
-        for one in (*serious, *minor_only)
+        for one in (*serious, *minor_only, *dropped_only)
     ]
     if args.json:
         print(json.dumps({**counts, "listed": listed}, indent=1))
@@ -287,19 +294,30 @@ def _checks(args: argparse.Namespace) -> int:
         f"{counts['objected_to']} ({counts['given_again']} given again, "
         f"{counts['in_dispute']} in dispute); minor faults only: {counts['minor_only']}"
     )
+    if counts["not_counted"]:
+        print(
+            f"entries not counted as objections (the checker called the statement "
+            f'supported): {counts["not_counted"]}; each is listed below as "not counted"'
+        )
     names: dict[str, str] = {}
     for entry in listed:
         player_id = str(entry["player_id"])
         if player_id not in names:
             pack = store.pack(season, player_id)
             names[player_id] = pack.name if pack is not None else player_id
-        kind = "objected to" if entry["serious"] else "minor only"
+        kind = (
+            "objected to"
+            if entry["serious"]
+            else "minor only"
+            if entry["minor"]
+            else "nothing counted"
+        )
         again = ", given again" if entry["given_again"] else ""
         print(f"{_one_line(names[player_id])}, {entry['criterion']} ({kind}{again})")
-        for label in ("serious", "minor"):
+        for label in ("serious", "minor", "not_counted"):
             said = entry[label]
             for line in said if isinstance(said, list) else ():
-                print(f"  {label}: {_one_line(str(line))}")
+                print(f"  {label.replace('_', ' ')}: {_one_line(str(line))}")
         if entry["first_summary"] is not None:
             print(f"  first:  {_one_line(str(entry['first_summary']))}")
         print(f"  now:    {_one_line(str(entry['summary']))}")

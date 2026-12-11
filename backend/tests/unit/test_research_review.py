@@ -849,6 +849,19 @@ def test_an_entry_that_ends_by_saying_the_statement_is_fine_concedes(entry: str)
         "The two sources are not consistent with each other and the summary picks one.",
         "The date given isn't correct",
         "",
+        # A fault, and then another part conceded: the fault is what the entry is for.
+        "Scores: the summary says 11, the notes say 7; the yardage figure is correct.",
+        "Says he sat out 2 games; the notes say 4. Everything else is consistent with the notes.",
+        "The 68% route share is not in the notes, though the role as described is supported.",
+        "Gives 1,150 yards for 2026; the notes give it for 2025, but the rest matches.",
+        "The notes do support this only for 2024, not for the season named",
+        "Says a new play caller was hired; no page says so, while the QB change is accurate.",
+        "Credits one outlet with the news; the notes name another. The date is correct.",
+        "Calls the ban confirmed; the notes call it likely, so only the length is consistent.",
+        "Says 11 scores, the notes say 7, and the yardage figure is correct.",
+        "Says 11; the notes say 7; the summary's yardage, which I checked, is correct.",
+        "The notes give 900 yards. The 1,100 here is another season's, which is consistent.",
+        "The notes support this without naming any outlet",
     ],
 )
 def test_an_entry_that_names_a_fault_does_not_concede(entry: str) -> None:
@@ -863,12 +876,12 @@ def test_conceding_entries_are_not_objections() -> None:
     reply = ModelReply(
         json.dumps({"unsupported": [fine, fault], "minor": [aside, slip]}), REVIEW_USED
     )
-    assert parse_review(reply) == Review((fault,), (slip,), conceded=2)
+    assert parse_review(reply) == Review((fault,), (slip,), conceded=(fine, aside))
     only_fine = ModelReply(json.dumps({"unsupported": [fine], "minor": [aside]}), REVIEW_USED)
-    assert parse_review(only_fine) == Review((), (), conceded=2)
+    assert parse_review(only_fine) == Review((), (), conceded=(fine, aside))
     # A conceding entry repeated under minor is still one entry.
     twice = ModelReply(json.dumps({"unsupported": [fine], "minor": [fine]}), REVIEW_USED)
-    assert parse_review(twice).conceded == 1
+    assert parse_review(twice).conceded == (fine,)
 
 
 async def test_a_finding_whose_objections_all_concede_is_not_given_again(tmp_path: Path) -> None:
@@ -902,3 +915,47 @@ async def test_a_finding_whose_objections_all_concede_is_not_given_again(tmp_pat
     assert (
         "  the checker listed 2 statements it found supported; they were not counted as objections"
     ) in report.summary().splitlines()
+    # What was left out is on file, word for word, and the checks command prints it.
+    assert filed.conceded_notes == (
+        "Says 12 games through Week 13; notes show 12 games, so supported.",
+        "Says no holdout is reported, which matches the notes.",
+    )
+
+
+async def test_the_checks_command_prints_the_entries_that_were_not_counted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, config = ResearchStore(tmp_path), checking()
+    model = model_for(config)
+    fine = "Says 12 games through Week 13; notes show 12 games, so supported."
+    aside = "Says no holdout is reported, which matches the notes."
+    model.script["review sleeper:1 usage_role"] = [
+        ModelReply(json.dumps({"unsupported": [fine], "minor": []}), REVIEW_USED)
+    ]
+    model.script["review sleeper:1 age_arc"] = [
+        ModelReply(json.dumps({"unsupported": [aside], "minor": ["Wrong page."]}), REVIEW_USED)
+    ]
+    await run(store, model, config)
+    command = ["research", "checks", "--season", SEASON, "--dir", str(tmp_path)]
+    assert cli.main(command) == 0
+    out = capsys.readouterr().out.splitlines()
+    name = pack_for(ONE[0]).name
+    assert out[1] == (
+        "entries not counted as objections (the checker called the statement supported): 2; "
+        'each is listed below as "not counted"'
+    )
+    assert out[2:5] == [
+        f"{name}, age_arc (minor only)",
+        "  minor: Wrong page.",
+        f"  not counted: {aside}",
+    ]
+    assert out[6:8] == [f"{name}, usage_role (nothing counted)", f"  not counted: {fine}"]
+    assert cli.main([*command, "--json"]) == 0
+    whole = json.loads(capsys.readouterr().out)
+    assert whole["not_counted"] == 2
+    assert [entry["not_counted"] for entry in whole["listed"]] == [[aside], [fine]]
+    # A finding filed before these were kept reads as having none.
+    filed = store.finding(SEASON, "sleeper:1", "usage_role")
+    assert filed is not None
+    old = filed.model_dump(mode="json", exclude={"conceded_notes"})
+    assert type(filed).model_validate(old).conceded_notes == ()

@@ -156,6 +156,12 @@ class StoredFinding(BaseModel):
     ] = Field(default=(), max_length=2 * MAX_OBJECTIONS)
     """What the checker said, the serious objections first: without the words, nobody
     can tell afterwards whether the checker was right."""
+    conceded_notes: tuple[
+        Annotated[str, Field(min_length=1, max_length=MAX_OBJECTION_NOTE)], ...
+    ] = Field(default=(), max_length=2 * MAX_OBJECTIONS)
+    """Entries of the checker's that were not counted as objections, because they
+    say the statement is supported. Nothing acts on them: they are here so that a
+    fault dropped by mistake can be found by reading."""
     before_revision: Finding | None = None
     """The finding as first given, when it was given again: what the checker read."""
 

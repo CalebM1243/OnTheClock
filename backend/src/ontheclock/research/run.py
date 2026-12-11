@@ -682,13 +682,14 @@ class _Run:
         if said is None or filed is None or filed.finding != given.finding:
             return  # the check failed (the next run tries again), or the file changed
         self.reviews += 1
-        self.conceded += said.conceded
+        self.conceded += len(said.conceded)
         objections = said.serious
         marks = {
             "reviewed": True,
             "objections": len(objections),
             "minor_objections": len(said.minor),
             "objection_notes": said.notes,
+            "conceded_notes": said.conceded,
         }
         checked = filed.model_copy(update=marks)
         # Filed before the second try: if that fails, the finding stands as the one

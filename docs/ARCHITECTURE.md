@@ -1227,11 +1227,17 @@ model has read version 5 yet):
   every entry counts as an objection, so findings were given again for nothing. The
   prompt now says to list faults only. Behind it, `client.concedes` drops an entry
   that *ends* by saying the statement is fine ("which matches the notes", "this is
-  judgment, not a fact claim"); a denial just before the ending ("do not match",
-  "is not supported") keeps it. On that run's 99 stored entries it drops 13 and keeps
-  every one that names a fault. The run's summary counts what was dropped. It errs
+  judgment, not a fact claim") and names no fault on the way. Four things keep an
+  entry: a denial just before the ending ("do not match", "is not supported"); a
+  word that marks a fault or a turn earlier in it ("but", "only", "the rest", "no
+  page says so"); the notes set against the summary with the concession in a later
+  clause ("says 12, the notes say 8; the yards figure is correct"); and a denial
+  inside "the notes support this ...". On that run's 99 stored entries it drops 11,
+  all of them true concessions, and keeps every one that names a fault. It errs
   towards keeping: a kept non-objection costs one more answer, a dropped fault
-  leaves a mistake standing.
+  leaves a mistake standing. What is dropped is not thrown away: the run's summary
+  counts it, the finding keeps the words in `conceded_notes`, and `research checks`
+  prints each one as "not counted", so a wrong drop can be found by reading.
 * *Judges wrote what the consensus "assumes", and the checker rightly found no source
   for it.* The Consensus line is a rank and a number of points. The usage question
   now compares this season's role with last season's as the notes give it, judges
