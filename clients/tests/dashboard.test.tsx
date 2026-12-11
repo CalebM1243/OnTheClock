@@ -64,7 +64,14 @@ class Client implements ClientLike {
   }
 }
 
-function show(extra: { draftFromAddress?: string | null; store?: Store; refuse?: string } = {}) {
+function show(
+  extra: {
+    draftFromAddress?: string | null;
+    store?: Store;
+    refuse?: string;
+    serverUrl?: string;
+  } = {},
+) {
   const store = extra.store ?? new Store();
   const clients: Client[] = [];
   const createClient = (options: ChannelOptions): ClientLike => {
@@ -75,7 +82,7 @@ function show(extra: { draftFromAddress?: string | null; store?: Store; refuse?:
   };
   const result = render(
     <App
-      serverUrl="https://draft.example"
+      serverUrl={extra.serverUrl ?? "https://draft.example"}
       storage={store}
       createClient={createClient}
       {...(extra.draftFromAddress === undefined
@@ -252,5 +259,19 @@ describe("the dashboard", () => {
     expect(
       await screen.findByText("The server address is not usable.", { exact: false }),
     ).toBeTruthy();
+  });
+
+  it("sends the token nowhere from a page opened over plain http, except on this computer", async () => {
+    const plain = show({ serverUrl: "http://draft.example" });
+    fill("Draft link or number", "123");
+    fill("Access token", TOKEN);
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect(await screen.findByText("must be opened over https://", { exact: false })).toBeTruthy();
+    expect(plain.clients).toHaveLength(0);
+    cleanup();
+
+    const local = show({ serverUrl: "http://127.0.0.1:8000" });
+    await follow("123");
+    expect(local.clients).toHaveLength(1);
   });
 });

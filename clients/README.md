@@ -137,6 +137,8 @@ nothing to configure in it and no cross-origin request.
   local storage, for that origin only. Unlike the extension there is no worker to
   hold the token away from the page, so the page that shows the panel holds it; the
   page loads no script from anywhere else and renders everything it receives as text.
+- Like the extension, it sends the token only over https (or to this computer): opened
+  over plain http on a network, it says so and connects nowhere.
 - On touch screens the panel's tabs, buttons and rows are larger (44 px and up).
 
 ## Not built yet
