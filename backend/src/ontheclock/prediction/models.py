@@ -1,8 +1,8 @@
 """Pick models: who will a team take next?
 
-* :class:`AdpNoiseModel` (the baseline): at each pick, every available player's draft
-  slot is drawn around their ADP with their spread (times a fitted scale), and the team
-  takes the player with the earliest drawn slot. It ignores rosters entirely.
+* :class:`AdpNoiseModel` (the baseline): every player's draft slot is drawn around their
+  ADP with their spread (times a fitted scale), and a team takes the available player
+  with the earliest drawn slot. It ignores rosters entirely.
 * :class:`LogitMixture`: a softmax over the available players with learned weights on
   the features in :mod:`ontheclock.prediction.features`. With one component it is the
   single choice model; with several it is the archetype model, where each component is a
@@ -196,20 +196,31 @@ class LogitMixture:
 
 @dataclass
 class AdpNoiseModel:
-    """Baseline: slots drawn around ADP at each pick; the earliest draw is taken."""
+    """Baseline: slots drawn around ADP; the earliest available draw is taken.
+
+    A simulation draws every player's slot once per run and keeps it, so a player who
+    slides in a run keeps sliding. The pick probabilities (:meth:`log_probs`) can't
+    condition on that history and treat each pick's draws as fresh, which is why the two
+    uses get their own spread multipliers: each is fitted on the score it is judged by,
+    so the baseline is as strong as this simple idea allows.
+    """
 
     scale: float = 1.0
-    """Multiplier on each player's ADP spread (fitted)."""
+    """Multiplier on each player's ADP spread for pick probabilities (fitted on
+    log-loss)."""
+    sim_scale: float | None = None
+    """Multiplier for simulations (fitted on the availability Brier score); ``None``
+    means use ``scale``."""
     grid_points: int = 400
     name: str = "adp_noise"
 
     def __post_init__(self) -> None:
-        if not self.scale > 0:
+        if not self.scale > 0 or (self.sim_scale is not None and not self.sim_scale > 0):
             raise ValueError("scale must be > 0")
 
-    def _params(self, universe: Universe, spec: DraftSpec) -> tuple[Array, Array]:
+    def _params(self, universe: Universe, spec: DraftSpec, scale: float) -> tuple[Array, Array]:
         mean = universe.expected_pick(spec.teams)
-        sd = np.maximum(universe.spread(spec.teams) * self.scale, 0.25)
+        sd = np.maximum(universe.spread(spec.teams) * scale, 0.25)
         return mean, sd
 
     def log_probs(self, universe: Universe, state: BatchState, team: int, pick_no: int) -> Array:
@@ -218,7 +229,7 @@ class AdpNoiseModel:
         if state.runs != 1:
             raise ValueError("log_probs needs a single-run state")
         avail = state.available[0]
-        mean, sd = self._params(universe, state.spec)
+        mean, sd = self._params(universe, state.spec, self.scale)
         m, s = mean[avail], sd[avail]
         out = np.full(universe.size, -np.inf)
         if m.size == 0:
@@ -241,18 +252,27 @@ class AdpNoiseModel:
     def draw(
         self, universe: Universe, spec: DraftSpec, runs: int, rng: np.random.Generator
     ) -> Array:
-        """(runs, players) drawn slots for one simulated pick."""
-        mean, sd = self._params(universe, spec)
+        """(runs, players) drawn slots for a simulation."""
+        mean, sd = self._params(universe, spec, self.sim_scale or self.scale)
         return np.asarray(mean[None, :] + sd[None, :] * rng.standard_normal((runs, universe.size)))
 
     def to_dict(self) -> dict[str, Any]:
-        return {"format": MODEL_FORMAT, "kind": "adp_noise", "scale": self.scale}
+        return {
+            "format": MODEL_FORMAT,
+            "kind": "adp_noise",
+            "scale": self.scale,
+            "sim_scale": self.sim_scale,
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AdpNoiseModel:
         if data.get("kind") != "adp_noise":
             raise ValueError("not an ADP-noise model file")
-        return cls(scale=float(data["scale"]))
+        sim_scale = data.get("sim_scale")
+        return cls(
+            scale=float(data["scale"]),
+            sim_scale=None if sim_scale is None else float(sim_scale),
+        )
 
 
 PickModel = AdpNoiseModel | LogitMixture

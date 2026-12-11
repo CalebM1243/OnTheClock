@@ -127,6 +127,8 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 seed_ids.append((await client.get_user(seed)).user_id)
             except NotFoundError:
                 raise SystemExit(f"Sleeper has no user {seed!r}") from None
+        if args.out.exists() and not args.out.is_dir():
+            raise SystemExit(f"--out must be a directory (each run adds a shard): {args.out}")
         hasher = UserHasher.from_file(args.salt_file)
         done = read_draft_hashes(args.out)
         if done:

@@ -49,7 +49,7 @@ from ontheclock.prediction.evaluate import (
     evaluate,
     format_report,
 )
-from ontheclock.prediction.models import LogitMixture, PickModel, save_model
+from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
 from ontheclock.prediction.training import (
     Prepared,
     build_examples,
@@ -81,6 +81,8 @@ class PipelineConfig:
     """EM rounds when comparing values of K (the chosen K is then refitted in full)."""
     autopick: bool = True
     baseline_picks: int = 600
+    baseline_sim_drafts: int = 20
+    """Training drafts used to fit the baseline's simulation spread."""
     eval: EvalConfig = field(default_factory=EvalConfig)
     seed: int = 0
 
@@ -211,6 +213,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         max_picks=config.baseline_picks,
         every=max(total_train_picks // config.baseline_picks, 1),
     )
+    baseline = _fit_baseline_sim_scale(baseline, train_prep, config)
     # 2. Single choice model.
     examples = build_examples(
         train_prep, choice_set=config.choice_set, max_examples=config.max_train_examples
@@ -270,6 +273,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "train_examples": examples.n,
         "choice_set": examples.choice_set,
         "baseline_scale": baseline.scale,
+        "baseline_sim_scale": baseline.sim_scale,
         "archetype_k_validation": {str(k): v for k, v in k_scores.items()},
         "archetype_k": best_k,
         "em_iterations": trace.iterations,
@@ -279,6 +283,29 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info)
+
+
+BASELINE_SIM_SCALES = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+
+
+def _fit_baseline_sim_scale(
+    baseline: AdpNoiseModel, train_prep: list[Prepared], config: PipelineConfig
+) -> AdpNoiseModel:
+    """Choose the baseline's simulation spread by availability Brier score on training
+    drafts, so the model the others must beat is not handicapped by a spread that was
+    tuned for a different score."""
+    sample = train_prep[: config.baseline_sim_drafts]
+    settings = EvalConfig(
+        sim_runs=200, max_windows_per_draft=4, score_picks=False, seed=config.seed
+    )
+    candidates = {
+        f"{s}": AdpNoiseModel(scale=baseline.scale, sim_scale=s) for s in BASELINE_SIM_SCALES
+    }
+    scores = evaluate(candidates, sample, settings)
+    usable = {name: score.brier for name, score in scores.items() if score.availability_points}
+    if not usable:
+        return baseline
+    return candidates[min(usable, key=lambda name: usable[name])]
 
 
 def corpus_source(path: Path) -> Source:

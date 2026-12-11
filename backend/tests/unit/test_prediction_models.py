@@ -197,6 +197,22 @@ def test_baseline_probabilities_match_its_own_simulation() -> None:
     assert np.exp(model.log_probs(universe, state, 0, 1)) == pytest.approx(simulated, abs=0.01)
 
 
+def test_baseline_simulation_spread_is_separate() -> None:
+    universe = make_universe(12, spacing=2.0, sd=5.0)
+    spec = make_spec(teams=12, rounds=1)
+    same = AdpNoiseModel(scale=2.0).draw(universe, spec, 20_000, np.random.default_rng(1))
+    wide = AdpNoiseModel(scale=2.0, sim_scale=4.0)
+    draws = wide.draw(universe, spec, 20_000, np.random.default_rng(1))
+    assert draws.std(axis=0) == pytest.approx(2 * same.std(axis=0), rel=1e-6)
+    state = BatchState(spec, universe_size=12)
+    assert np.array_equal(  # pick probabilities ignore the simulation spread
+        wide.log_probs(universe, state, 0, 1),
+        AdpNoiseModel(scale=2.0).log_probs(universe, state, 0, 1),
+    )
+    with pytest.raises(ValueError, match="scale"):
+        AdpNoiseModel(sim_scale=0.0)
+
+
 def test_baseline_spread_scale_changes_confidence() -> None:
     universe = make_universe(20, sd=3.0)
     state = _state(20)
@@ -222,9 +238,11 @@ def test_baseline_edge_cases() -> None:
 
 def test_baseline_round_trips_through_a_file(tmp_path: Path) -> None:
     path = tmp_path / "baseline.json"
-    save_model(AdpNoiseModel(scale=1.25), path)
+    save_model(AdpNoiseModel(scale=1.25, sim_scale=0.75), path)
     loaded = load_model(path)
     assert isinstance(loaded, AdpNoiseModel)
     assert loaded.scale == 1.25
+    assert loaded.sim_scale == 0.75
+    assert AdpNoiseModel.from_dict({"kind": "adp_noise", "scale": 2}).sim_scale is None
     with pytest.raises(ValueError, match="not an ADP-noise"):
         AdpNoiseModel.from_dict({"kind": "other"})

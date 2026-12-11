@@ -175,3 +175,17 @@ def test_bad_arguments_are_rejected() -> None:
         simulate_availability(MODELS[0], universe, state, upcoming, chunk=0)
     with pytest.raises(ValueError, match="team"):
         simulate_availability(MODELS[0], universe, state, [(9, 2)], runs=10)
+
+
+def test_baseline_keeps_each_players_draw_for_the_whole_run() -> None:
+    """Draws are made once per run, so a player whose draw came out late stays late.
+    With fresh draws at every pick, the favorite would almost never survive 8 picks."""
+    universe = make_universe(10, spacing=1.0, sd=30.0)  # very noisy: order is near random
+    spec = make_spec(teams=12, rounds=1)
+    state = BatchState(spec, universe_size=10)
+    upcoming = [(team, team + 1) for team in range(8)]
+    result = simulate_availability(
+        AdpNoiseModel(), universe, state, upcoming, runs=4000, rng=np.random.default_rng(2)
+    )
+    # 8 of 10 near-exchangeable players go: each survives about 20% of the time.
+    assert result.p_available == pytest.approx(np.full(10, 0.2), abs=0.05)

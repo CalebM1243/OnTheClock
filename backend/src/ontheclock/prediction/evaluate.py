@@ -106,6 +106,9 @@ class EvalConfig:
     availability_top: int = 40
     seed: int = 0
     max_windows_per_draft: int | None = None
+    score_picks: bool = True
+    """False skips the per-pick scores (log-loss, top-k, run tests) and only scores
+    availability. Models that adapt per manager still follow every pick."""
 
 
 def _finalize(name: str, a: _Acc) -> ModelScore:
@@ -199,8 +202,10 @@ def _evaluate_draft(
                     prior = posteriors[name][step.team]
                     lp = np.logaddexp.reduce(comp + prior[:, None], axis=0)
                     posteriors[name][step.team] = model.update(prior, comp[:, step.chosen])
-                else:
+                elif config.score_picks:
                     lp = model.log_probs(universe, step.state, step.team, pick_no)
+                if not config.score_picks:
+                    continue
                 acc.picks += 1
                 acc.nll -= float(max(lp[step.chosen], -MAX_SURPRISE))
                 order = np.argsort(-lp)

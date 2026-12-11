@@ -14,6 +14,7 @@ from ontheclock.prediction.dataset import AdpBook, is_adp_draft
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
+    BASELINE_SIM_SCALES,
     PipelineConfig,
     PipelineResult,
     run_pipeline,
@@ -63,6 +64,10 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     assert info["train_drafts"] + info["test_drafts"] == len(model_half) < len(drafts)
     assert sum(info["adp_tables"][s] for s in ("2025", "2026")) == len(drafts) - len(model_half)
     assert info["archetype_k"] == 2
+    baseline = result.models["baseline"]
+    assert isinstance(baseline, AdpNoiseModel)
+    assert info["baseline_sim_scale"] == baseline.sim_scale
+    assert baseline.sim_scale in BASELINE_SIM_SCALES
     assert info["choice_set"] == 40
     assert 0 <= info["autopick_share"] <= 1
     assert sum(info["archetype_shares"]) == pytest.approx(1.0, abs=1e-3)

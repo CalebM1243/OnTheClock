@@ -88,9 +88,8 @@ def _run_adp_noise(
     upcoming: Sequence[tuple[int, int]],
     rng: np.random.Generator,
 ) -> None:
+    draws = model.draw(universe, batch.spec, batch.runs, rng)  # once per run
     for team, _pick_no in upcoming:
-        # Fresh draws at every pick: exactly the process AdpNoiseModel.log_probs scores.
-        draws = model.draw(universe, batch.spec, batch.runs, rng)
         masked = np.where(batch.available, draws, np.inf)
         _apply_choice(batch, universe, team, np.argmin(masked, axis=1))
 

@@ -262,3 +262,22 @@ def test_keepers_and_unknown_players_are_not_scored() -> None:
     empty = evaluate({"m": _follower(1.0)}, [])
     assert math.isnan(empty["m"].log_loss)
     assert math.isnan(empty["m"].brier)
+
+
+def test_availability_only_scoring_skips_pick_scores_but_still_adapts() -> None:
+    best, worst = _follower(8.0).components[0], _follower(-8.0).components[0]
+    models: dict[str, PickModel] = {
+        "baseline": AdpNoiseModel(),
+        "mixture": LogitMixture(components=[best, worst], log_prior=np.log([0.5, 0.5])),
+    }
+    drafts = small_prepared()[:2]
+    full = evaluate(models, drafts, EvalConfig(sim_runs=80, seed=2))
+    quick = evaluate(models, drafts, EvalConfig(sim_runs=80, seed=2, score_picks=False))
+    for name in models:
+        assert quick[name].picks == 0
+        assert math.isnan(quick[name].log_loss)
+        assert quick[name].run_tests == {}
+        assert quick[name].availability_points == full[name].availability_points
+    # Same random numbers, same per-manager updates: identical availability scores.
+    assert quick["mixture"].brier == full["mixture"].brier
+    assert quick["baseline"].brier == full["baseline"].brier
