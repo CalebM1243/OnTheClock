@@ -68,18 +68,20 @@ the cloud build environment):
 ```bash
 uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
     --season 2024 --season 2025 --season 2026 \
-    --out data/sleeper.jsonl.gz --max-drafts 20000 --max-hours 3
+    --out data/sleeper --max-drafts 20000 --max-hours 3
 ```
 
 * It stays at 600 requests a minute by default (`--per-minute`, at most 900; Sleeper asks
   for under 1,000). About 190 drafts a minute.
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
-  row, or when it runs out of users. Ctrl-C is safe: every finished draft is already
-  saved, and running the same command again resumes and skips drafts it has.
-* Mock drafts are skipped unless `--include-mocks`; leagues outside 8-16 teams are
-  skipped (`--min-teams`, `--max-teams`).
-* Privacy: the file stores no account ids. Managers and leagues are salted hashes; the
-  salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is git-ignored.
+  row, or when it runs out of users. Ctrl-C (or even a crash) is safe: every finished
+  draft is already saved, each run writes its own shard file in `--out`, and running the
+  same command again resumes and skips drafts it has.
+* Mock and dynasty drafts are skipped unless `--include-mocks` / `--include-dynasty`;
+  leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`).
+* Privacy: the corpus stores no platform ids. Managers, leagues and drafts are salted
+  hashes; the salt lives in `~/.ontheclock/corpus_salt` (keep it private). `data/` is
+  git-ignored.
 
 ## Layout
 

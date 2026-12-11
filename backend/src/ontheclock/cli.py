@@ -3,7 +3,7 @@
     ontheclock sleeper watch <draft_id>            print picks live as they happen
     ontheclock sleeper context <draft_id>          print the draft context as JSON
     ontheclock sleeper record <draft_id> <dir>     save raw Sleeper JSON as test fixtures
-    ontheclock sleeper crawl --seed <username> --season 2026 --out data/sleeper.jsonl.gz
+    ontheclock sleeper crawl --seed <username> --season 2026 --out data/sleeper
                                                    collect finished public drafts for training
 
 Tip: start a Sleeper mock draft, copy the draft id from its URL, and ``watch`` it.
@@ -21,6 +21,7 @@ from pathlib import Path
 import httpx
 
 from ontheclock import __version__
+from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.crawler import (
@@ -29,6 +30,7 @@ from ontheclock.adapters.sleeper.crawler import (
     CrawlStats,
     SleeperCrawler,
 )
+from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
@@ -38,7 +40,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
-from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_ids
+from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
 
 
 def _describe(event: DraftEvent) -> str:
@@ -117,17 +119,26 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
         event_hooks={"request": [limiter.on_request]},
     )
     async with http, SleeperClient(http=http, redact_logs=True) as client:
-        seed_ids = [(await client.get_user(seed)).user_id for seed in args.seed]
+        seed_ids = []
+        for seed in args.seed:
+            try:
+                seed_ids.append((await client.get_user(seed)).user_id)
+            except NotFoundError:
+                raise SystemExit(f"Sleeper has no user {seed!r}") from None
         hasher = UserHasher.from_file(args.salt_file)
-        done = read_draft_ids(args.out)
+        done = read_draft_hashes(args.out)
         if done:
             print(f"resuming: {len(done)} drafts already in {args.out}", file=sys.stderr)
+        kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
+        if args.include_dynasty:
+            kinds.add(LeagueKind.DYNASTY)
         crawler = SleeperCrawler(
             client,
             hasher,
             crawl_filter=CrawlFilter(
                 seasons=tuple(args.season),
                 include_mocks=args.include_mocks,
+                league_kinds=frozenset(kinds),
                 min_teams=args.min_teams,
                 max_teams=args.max_teams,
             ),
@@ -138,8 +149,9 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
             ),
             fetch_league=not args.no_league,
         )
-        with CorpusWriter(args.out) as writer:
-            return await crawler.run(seed_ids, writer.write, skip_draft_ids=done)
+        with CorpusWriter.new_shard(args.out, prefix="sleeper") as writer:
+            print(f"writing {writer.path}", file=sys.stderr)
+            return await crawler.run(seed_ids, writer.write, skip_draft_hashes=done)
 
 
 def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -149,7 +161,9 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     )
     crawl.add_argument("--seed", action="append", required=True, help="username or user id")
     crawl.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
-    crawl.add_argument("--out", type=Path, required=True, help="corpus file (.jsonl.gz), appended")
+    crawl.add_argument(
+        "--out", type=Path, required=True, help="corpus directory; each run adds a new shard"
+    )
     crawl.add_argument("--max-drafts", type=int, default=1000)
     crawl.add_argument("--max-requests", type=int, default=50_000)
     crawl.add_argument("--max-hours", type=float, default=6.0)
@@ -159,6 +173,7 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     crawl.add_argument("--min-teams", type=int, default=8)
     crawl.add_argument("--max-teams", type=int, default=16)
     crawl.add_argument("--include-mocks", action="store_true")
+    crawl.add_argument("--include-dynasty", action="store_true")
     crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")
     crawl.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
 

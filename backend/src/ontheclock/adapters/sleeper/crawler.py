@@ -49,8 +49,10 @@ class CrawlFilter:
     draft_types: frozenset[str] = frozenset({"snake", "linear", "auction"})
     include_mocks: bool = False
     league_kinds: frozenset[LeagueKind] = frozenset(
-        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.DYNASTY, LeagueKind.MOCK}
+        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
     )
+    """Dynasty is excluded by default: its yearly drafts are rookie-only and behave
+    nothing like redraft. Mocks still need ``include_mocks``."""
     min_teams: int = 4
     max_teams: int = 32
 
@@ -132,13 +134,18 @@ class SleeperCrawler:
         seed_user_ids: Iterable[str],
         sink: Callable[[CorpusDraft], None],
         *,
-        skip_draft_ids: Iterable[str] = (),
+        skip_draft_hashes: Iterable[str] = (),
     ) -> CrawlStats:
-        """Crawl until a stop condition; ``sink`` receives each accepted draft."""
+        """Crawl until a stop condition; ``sink`` receives each accepted draft.
+
+        ``skip_draft_hashes`` are hashed draft ids already collected (from
+        :func:`~ontheclock.prediction.corpus.read_draft_hashes`), for resuming.
+        """
         self._deadline = self._monotonic() + self._limits.max_seconds
         frontier: deque[str] = deque()
         queued: set[str] = set()
-        seen_drafts: set[str] = set(skip_draft_ids)
+        seen_drafts: set[str] = set()
+        done_hashes = set(skip_draft_hashes)
 
         def enqueue(user_ids: Iterable[str | None]) -> None:
             for user_id in user_ids:
@@ -167,6 +174,9 @@ class SleeperCrawler:
                         if summary.draft_id in seen_drafts:
                             continue
                         seen_drafts.add(summary.draft_id)
+                        if self._hasher(summary.draft_id) in done_hashes:
+                            self.stats.skipped["already collected"] += 1
+                            continue
                         if reason := self._prefilter(summary):
                             self.stats.skipped[reason] += 1
                             continue

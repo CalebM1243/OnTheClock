@@ -57,7 +57,7 @@ async def test_full_crawl(fake_sleeper: FakeSleeperAPI, client: SleeperClient) -
     build_graph(fake_sleeper)
     out: list[CorpusDraft] = []
     stats = await crawler(client).run([U[0]], out.append)
-    assert sorted(d.draft_id for d in out) == ["D1", "D2", "D3"]
+    assert sorted(d.draft_hash for d in out) == sorted(str(HASH(x)) for x in ["D1", "D2", "D3"])
     assert stats.stop_reason == "no more users to visit"
     assert stats.skipped["mock"] == 1
     assert stats.skipped["not complete"] == 1
@@ -71,7 +71,7 @@ async def test_output_holds_no_raw_ids(fake_sleeper: FakeSleeperAPI, client: Sle
     out: list[CorpusDraft] = []
     await crawler(client).run([U[0]], out.append)
     blob = "".join(d.model_dump_json() for d in out)
-    for raw in [*U, "L-secret-1", "L-secret-2", "L-secret-3"]:
+    for raw in [*U, "L-secret-1", "L-secret-2", "L-secret-3", '"D1"', '"D2"', '"D3"']:
         assert raw not in blob
 
 
@@ -80,11 +80,11 @@ async def test_same_manager_hashes_the_same_across_drafts(
 ) -> None:
     build_graph(fake_sleeper)
     out: dict[str, CorpusDraft] = {}
-    await crawler(client).run([U[0]], lambda d: out.__setitem__(d.draft_id, d))
+    await crawler(client).run([U[0]], lambda d: out.__setitem__(d.draft_hash, d))
     u4 = HASH(U[3])
-    assert out["D1"].team_managers[4] == u4
-    assert out["D2"].team_managers[1] == u4
-    assert out["D1"].league_hash != out["D2"].league_hash
+    assert out[str(HASH("D1"))].team_managers[4] == u4
+    assert out[str(HASH("D2"))].team_managers[1] == u4
+    assert out[str(HASH("D1"))].league_hash != out[str(HASH("D2"))].league_hash
 
 
 async def test_stops_at_max_drafts(fake_sleeper: FakeSleeperAPI, client: SleeperClient) -> None:
@@ -151,9 +151,10 @@ async def test_resume_skips_known_drafts(
 ) -> None:
     build_graph(fake_sleeper)
     out: list[CorpusDraft] = []
-    await crawler(client).run([U[0]], out.append, skip_draft_ids={"D1"})
+    stats = await crawler(client).run([U[0]], out.append, skip_draft_hashes={str(HASH("D1"))})
     assert "/draft/D1" not in fake_sleeper.calls
     assert out == []  # D1 was the only way into the rest of the graph
+    assert stats.skipped["already collected"] == 1
 
 
 async def test_unknown_seed_and_bad_payload(
@@ -191,7 +192,7 @@ async def test_filters(fake_sleeper: FakeSleeperAPI, client: SleeperClient) -> N
     )
     out: list[CorpusDraft] = []
     stats = await crawler(client, crawl_filter=flt).run([U[0]], out.append)
-    assert [d.draft_id for d in out] == ["auc"]
+    assert [d.draft_hash for d in out] == [HASH("auc")]
     assert stats.skipped["team count"] == 1
     assert stats.skipped["incomplete board"] == 1
     assert stats.skipped["kind dynasty"] == 1
@@ -219,6 +220,15 @@ async def test_prefilter_skips_without_fetching(
     assert stats.skipped == {"not complete": 1, "not nfl": 1, "type weird": 1}
 
 
+async def test_dynasty_excluded_by_default(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    dyn = add_draft(fake_sleeper, "dyn", U[0:4], league_id="L-c", league_kind=2)
+    list_drafts(fake_sleeper, U[0], "2026", [dyn])
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["kind dynasty"] == 1
+
+
 async def test_without_league_calls(fake_sleeper: FakeSleeperAPI, client: SleeperClient) -> None:
     build_graph(fake_sleeper)
     out: list[CorpusDraft] = []
@@ -234,7 +244,7 @@ async def test_mocks_included_when_asked(
     out: list[CorpusDraft] = []
     flt = CrawlFilter(seasons=("2026",), include_mocks=True)
     await crawler(client, crawl_filter=flt).run([U[0]], out.append)
-    mock = next(d for d in out if d.draft_id == "M1")
+    mock = next(d for d in out if d.draft_hash == HASH("M1"))
     assert mock.is_mock
     assert mock.league_hash is None
 

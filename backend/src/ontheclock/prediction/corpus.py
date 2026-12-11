@@ -1,14 +1,17 @@
 """The training corpus: completed drafts in a compact, platform-free format.
 
 One :class:`CorpusDraft` per draft, stored as gzipped JSON Lines (one draft per line).
-The crawler appends to the file and the models stream it, so a corpus of 50,000 drafts
-never has to fit in memory at once.
+A corpus is a directory of shard files; every crawl run writes a new shard, so a run
+that is killed (crash, power loss) can only damage the tail of its own shard, and the
+next run never appends to a damaged file. The models stream the shards, so a corpus of
+50,000 drafts never has to fit in memory at once.
 
-Privacy: no person's account id is stored. Managers appear only as salted hashes
-(:class:`UserHasher`), which are stable within one corpus (so a manager's drafts can be
-linked for testing cross-league profiles) but can't be reversed or matched against
-Sleeper without the salt. League ids are hashed the same way. Draft ids are kept because
-they identify a draft, not a person, and let a crawl resume without refetching.
+Privacy: no platform id that leads back to a person is stored. Managers, leagues *and
+drafts* appear only as salted hashes (:class:`UserHasher`). Draft ids are hashed too,
+because a public ``/draft/<id>`` lookup returns its managers' account ids. Hashes are
+stable within one corpus (so a manager's drafts can be linked when testing cross-league
+profiles) but can't be reversed or matched against the platform without the salt.
+Start times are kept only to the month.
 """
 
 from __future__ import annotations
@@ -20,7 +23,9 @@ import json
 import logging
 import os
 import secrets
+import zlib
 from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Self
 
@@ -57,11 +62,13 @@ class CorpusPick(CorpusModel):
 class CorpusDraft(CorpusModel):
     version: int = CORPUS_VERSION
     platform: str
-    draft_id: str
+    draft_hash: str
+    """Hashed platform draft id (for de-duplication and resuming a crawl)."""
     league_hash: str | None = None
     """Hashed league id; ``None`` for mock drafts."""
     season: str
-    start_time_ms: int | None = None
+    start_month: str | None = None
+    """``YYYY-MM`` the draft started."""
     draft_type: DraftType
     league_kind: LeagueKind
     teams: int = Field(ge=2)
@@ -138,8 +145,10 @@ class UserHasher:
             return cls(bytes.fromhex(path.read_text().strip()))
         path.parent.mkdir(parents=True, exist_ok=True)
         salt = secrets.token_bytes(32)
-        path.write_text(salt.hex() + "\n")
-        path.chmod(0o600)
+        # Created 0600 atomically: never readable by others, even briefly.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(salt.hex() + "\n")
         return cls(salt)
 
     def __call__(self, raw_id: str | None) -> str | None:
@@ -151,15 +160,38 @@ class UserHasher:
 
 # ------------------------------------------------------------------------- storage
 
+SHARD_SUFFIX = ".jsonl.gz"
+
+
+def shard_files(path: Path) -> list[Path]:
+    """The shard files of a corpus: ``path`` itself if it is a file, else every
+    ``*.jsonl.gz`` in the directory, in name order."""
+    if path.is_file():
+        return [path]
+    if path.is_dir():
+        return sorted(p for p in path.iterdir() if p.name.endswith(SHARD_SUFFIX))
+    return []
+
+
+def new_shard_path(directory: Path, prefix: str = "shard") -> Path:
+    """A fresh shard file name in ``directory`` (UTC timestamp + random suffix)."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    return directory / f"{prefix}-{stamp}-{secrets.token_hex(3)}{SHARD_SUFFIX}"
+
 
 class CorpusWriter:
-    """Appends drafts to a gzipped JSON Lines file, flushing after each one so a crawl
-    that is interrupted keeps everything it finished."""
+    """Writes drafts to a new shard file, flushing after each one so a run that is
+    interrupted keeps everything it finished. Never appends to an existing file."""
 
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._fh: IO[str] = gzip.open(path, "at", encoding="utf-8")  # noqa: SIM115
+        self.path = path
+        self._fh: IO[str] = gzip.open(path, "xt", encoding="utf-8")  # noqa: SIM115
         self.written = 0
+
+    @classmethod
+    def new_shard(cls, directory: Path, prefix: str = "shard") -> CorpusWriter:
+        return cls(new_shard_path(directory, prefix))
 
     def __enter__(self) -> Self:
         return self
@@ -176,45 +208,46 @@ class CorpusWriter:
         self._fh.close()
 
 
-def write_drafts(path: Path, drafts: Iterable[CorpusDraft]) -> int:
-    """Append drafts to a gzipped JSON Lines file. Returns how many were written."""
-    with CorpusWriter(path) as writer:
+def write_drafts(directory: Path, drafts: Iterable[CorpusDraft]) -> Path:
+    """Write drafts to a new shard in ``directory``; returns the shard's path."""
+    with CorpusWriter.new_shard(directory) as writer:
         for draft in drafts:
             writer.write(draft)
-        return writer.written
+        return writer.path
 
 
 def read_drafts(path: Path, *, skip_invalid: bool = True) -> Iterator[CorpusDraft]:
-    """Stream drafts from a corpus file. Bad lines are skipped (or raise)."""
-    for line_no, line in _lines(path):
-        try:
-            yield CorpusDraft.model_validate_json(line)
-        except ValueError as exc:
-            if not skip_invalid:
-                raise ValueError(f"{path}:{line_no}: {exc}") from exc
+    """Stream drafts from a corpus (directory or single shard). Bad lines are skipped
+    (or raise)."""
+    for shard in shard_files(path):
+        for line_no, line in _lines(shard):
+            try:
+                yield CorpusDraft.model_validate_json(line)
+            except ValueError as exc:
+                if not skip_invalid:
+                    raise ValueError(f"{shard}:{line_no}: {exc}") from exc
 
 
-def read_draft_ids(path: Path) -> set[str]:
-    """Draft ids already in a corpus file, for resuming a crawl."""
-    ids: set[str] = set()
-    for _, line in _lines(path):
-        try:
-            ids.add(str(json.loads(line)["draft_id"]))
-        except (ValueError, KeyError, TypeError):
-            continue
-    return ids
+def read_draft_hashes(path: Path) -> set[str]:
+    """Hashed draft ids already in a corpus, for resuming a crawl."""
+    hashes: set[str] = set()
+    for shard in shard_files(path):
+        for _, line in _lines(shard):
+            try:
+                hashes.add(str(json.loads(line)["draft_hash"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+    return hashes
 
 
 def _lines(path: Path) -> Iterator[tuple[int, str]]:
-    """Non-empty lines of a gzipped file. A crawl killed mid-write leaves a truncated
-    gzip member at the end; reading stops there with a warning instead of failing."""
-    if not path.exists():
-        return
+    """Non-empty lines of a gzipped shard. A run killed mid-write leaves a damaged tail;
+    reading that shard stops there with a warning instead of failing."""
     line_no = 0
     try:
         with gzip.open(path, "rt", encoding="utf-8") as fh:
             for line_no, line in enumerate(fh, start=1):
                 if line.strip():
                     yield line_no, line
-    except (EOFError, gzip.BadGzipFile, UnicodeDecodeError) as exc:
+    except (EOFError, OSError, zlib.error, UnicodeDecodeError) as exc:
         log.warning("%s: stopped reading after line %d (%s)", path, line_no, exc)

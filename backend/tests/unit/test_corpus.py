@@ -3,6 +3,8 @@ from __future__ import annotations
 import gzip
 import json
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,8 +17,9 @@ from ontheclock.prediction.corpus import (
     CorpusPick,
     CorpusWriter,
     UserHasher,
-    read_draft_ids,
+    read_draft_hashes,
     read_drafts,
+    shard_files,
     write_drafts,
 )
 from tests.conftest import load_sleeper
@@ -25,10 +28,10 @@ from tests.sleeper_graph import draft_json, league_json, picks_json, user_id
 HASH = UserHasher(b"0123456789abcdef-test-salt")
 
 
-def make_draft(draft_id: str = "d1", **overrides: object) -> CorpusDraft:
+def make_draft(draft_hash: str = "d1", **overrides: object) -> CorpusDraft:
     fields: dict[str, object] = {
         "platform": "sleeper",
-        "draft_id": draft_id,
+        "draft_hash": draft_hash,
         "season": "2026",
         "draft_type": DraftType.SNAKE,
         "league_kind": LeagueKind.REDRAFT,
@@ -46,37 +49,64 @@ def make_draft(draft_id: str = "d1", **overrides: object) -> CorpusDraft:
 
 
 class TestCorpusDraft:
-    def test_round_trip(self, tmp_path: Path) -> None:
-        path = tmp_path / "c.jsonl.gz"
-        assert write_drafts(path, [make_draft("a"), make_draft("b")]) == 2
-        assert write_drafts(path, [make_draft("c")]) == 1  # appends
-        drafts = list(read_drafts(path))
-        assert [d.draft_id for d in drafts] == ["a", "b", "c"]
-        assert drafts[0] == make_draft("a")
-        assert read_draft_ids(path) == {"a", "b", "c"}
+    def test_round_trip_across_shards(self, tmp_path: Path) -> None:
+        corpus = tmp_path / "corpus"
+        first = write_drafts(corpus, [make_draft("a"), make_draft("b")])
+        second = write_drafts(corpus, [make_draft("c")])
+        assert first != second
+        assert shard_files(corpus) == sorted([first, second])
+        drafts = list(read_drafts(corpus))
+        assert sorted(d.draft_hash for d in drafts) == ["a", "b", "c"]
+        assert make_draft("a") in drafts
+        assert read_draft_hashes(corpus) == {"a", "b", "c"}
+        assert [d.draft_hash for d in read_drafts(first)] == ["a", "b"]  # a single shard
 
-    def test_missing_file(self, tmp_path: Path) -> None:
-        assert list(read_drafts(tmp_path / "none.gz")) == []
-        assert read_draft_ids(tmp_path / "none.gz") == set()
+    def test_writer_never_appends_to_an_existing_file(self, tmp_path: Path) -> None:
+        path = write_drafts(tmp_path, [make_draft("a")])
+        with pytest.raises(FileExistsError):
+            CorpusWriter(path)
+
+    def test_missing_corpus(self, tmp_path: Path) -> None:
+        assert list(read_drafts(tmp_path / "none")) == []
+        assert read_draft_hashes(tmp_path / "none") == set()
+        (tmp_path / "notes.txt").write_text("ignored")
+        assert shard_files(tmp_path) == []
 
     def test_invalid_lines_are_skipped_or_raise(self, tmp_path: Path) -> None:
-        path = tmp_path / "c.jsonl.gz"
+        path = tmp_path / "x.jsonl.gz"
         with gzip.open(path, "wt") as fh:
             fh.write(make_draft("a").model_dump_json() + "\n\n{not json}\n[1]\n")
-        assert [d.draft_id for d in read_drafts(path)] == ["a"]
-        assert read_draft_ids(path) == {"a"}
-        with pytest.raises(ValueError, match=r"c.jsonl.gz:3"):
-            list(read_drafts(path, skip_invalid=False))
+        assert [d.draft_hash for d in read_drafts(tmp_path)] == ["a"]
+        assert read_draft_hashes(tmp_path) == {"a"}
+        with pytest.raises(ValueError, match=r"x.jsonl.gz:3"):
+            list(read_drafts(tmp_path, skip_invalid=False))
 
-    def test_truncated_file_from_a_killed_crawl(self, tmp_path: Path) -> None:
-        path = tmp_path / "c.jsonl.gz"
-        write_drafts(path, [make_draft("a")])
-        with CorpusWriter(path) as writer:
-            writer.write(make_draft("b"))
-        data = path.read_bytes()
-        path.write_bytes(data[:-6])  # cut the last member's trailer
-        ids = [d.draft_id for d in read_drafts(path)]
-        assert ids[0] == "a"
+    def test_resume_after_a_hard_kill(self, tmp_path: Path) -> None:
+        """A run killed without closing its shard (os._exit) leaves an unterminated gzip
+        stream. The next run writes its own shard, and everything flushed stays readable."""
+        corpus = tmp_path / "corpus"
+        line = make_draft("killed").model_dump_json()
+        script = (
+            "import gzip, os, sys\n"
+            "fh = gzip.open(sys.argv[1], 'xt', encoding='utf-8')\n"
+            "fh.write(sys.argv[2] + '\\n'); fh.flush()\n"
+            "fh.write('{\"partial'); os._exit(9)\n"
+        )
+        corpus.mkdir()
+        result = subprocess.run(  # noqa: S603 - fixed interpreter and script
+            [sys.executable, "-c", script, str(corpus / "a.jsonl.gz"), line],
+            check=False,
+            timeout=20,
+        )
+        assert result.returncode == 9
+        write_drafts(corpus, [make_draft("next")])
+        assert sorted(d.draft_hash for d in read_drafts(corpus)) == ["killed", "next"]
+        assert read_draft_hashes(corpus) == {"killed", "next"}
+
+    def test_garbage_shard_is_skipped(self, tmp_path: Path) -> None:
+        (tmp_path / "bad.jsonl.gz").write_bytes(b"\x1f\x8b\x08\x00garbage-bytes")
+        write_drafts(tmp_path, [make_draft("ok")])
+        assert [d.draft_hash for d in read_drafts(tmp_path)] == ["ok"]
 
     def test_pick_order_is_validated(self) -> None:
         picks = (
@@ -147,6 +177,8 @@ class TestSleeperConversion:
         assert corpus.ppr == 0.5
         assert corpus.scoring_bucket == "half"
         assert corpus.league_hash == HASH("L9")
+        assert corpus.draft_hash == HASH("D")
+        assert corpus.start_month == "2026-08"
         assert corpus.team_managers == {i + 1: HASH(u) for i, u in enumerate(users)}
         assert [p.team for p in corpus.picks] == [1, 2, 3, 4, 4, 3, 2, 1]
         assert corpus.picks[2].position is Position.QB
@@ -197,7 +229,7 @@ class TestSleeperConversion:
         league = SleeperLeague.model_validate(load_sleeper("league_snake_3rr", "league"))
         blob = to_corpus_draft(draft, picks, league=league, hasher=HASH).model_dump_json()
         raw_ids = set((data.get("draft_order") or {}).keys()) | {p.picked_by for p in picks}
-        raw_ids |= {data["league_id"]}
+        raw_ids |= {data["league_id"], data["draft_id"]}
         for raw in raw_ids - {None}:
             assert raw is not None
             assert raw not in blob

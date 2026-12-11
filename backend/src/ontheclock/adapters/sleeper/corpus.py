@@ -7,6 +7,7 @@ hasher first (see :mod:`ontheclock.prediction.corpus`).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 
 from ontheclock.adapters.sleeper.mapping import (
     map_draft_type,
@@ -23,6 +24,12 @@ Hasher = Callable[[str | None], str | None]
 
 NO_LEAGUE_IDS = frozenset({"0", ""})
 """Sleeper marks mock drafts with no league id (or ``"0"``)."""
+
+
+def _month(epoch_ms: int | None) -> str | None:
+    if not epoch_ms:
+        return None
+    return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).strftime("%Y-%m")
 
 
 def is_mock(draft: SleeperDraft) -> bool:
@@ -87,12 +94,15 @@ def to_corpus_draft(
             )
         )
 
+    draft_hash = hasher(draft.draft_id)
+    if draft_hash is None:
+        raise ValueError("draft has no id")
     return CorpusDraft(
         platform="sleeper",
-        draft_id=draft.draft_id,
+        draft_hash=draft_hash,
         league_hash=None if is_mock(draft) else hasher(draft.league_id),
         season=draft.season,
-        start_time_ms=draft.start_time,
+        start_month=_month(draft.start_time),
         draft_type=draft_type,
         league_kind=_league_kind(draft, league),
         teams=teams,
