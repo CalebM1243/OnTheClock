@@ -610,14 +610,14 @@ Choices made where the design did not say (all are settings or one-line changes)
 Still to build: the research jobs that write findings, with a hard cost cap per run.
 The **baseline projection** has a first source, below.
 
-### Pick advice (arithmetic Built, not served yet): `backend/src/ontheclock/recommend`
+### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 
 Who to take, for one team at its next pick. It joins the three things built above: the
 engine (who is on which team, which slots are open, which picks are left), player value
 (points, risk, upside, replacement levels) and the availability odds from pick
 prediction. Like player value it is arithmetic only: the caller brings the baselines
-and findings, and **no API route or command serves it yet**. That is the next piece,
-now that baselines have a source (see "Projection source" below).
+and findings. The server brings them from the projection source and serves the result
+(see "Projection source" and "Serving advice" below).
 
 * **Two levels** (`valuation/replacement.py`). The replacement level is the best player
   nobody would start; the **waiver level** is the best player nobody would roster at
@@ -671,7 +671,7 @@ Limits of this first version, on purpose:
   guesses, to be tuned with everything else once past projections and results are in.
 
 
-### Projection source (Built for Sleeper, not served yet): `adapters/sleeper/projections.py`
+### Projection source (Built for Sleeper): `adapters/sleeper/projections.py`
 
 Player value and pick advice start from a **baseline**: a player's projected season
 points in the league's own scoring. The first source is Sleeper's own season
@@ -719,9 +719,35 @@ payload names it).
 * `ontheclock sleeper projections <season> [--league <id> | --scoring std|half|ppr]`
   prints the board; `--save` keeps Sleeper's raw payload and `--from-file` reads one.
 
-Not built yet: caching the payload on the server (it changes at most daily); a second
-source for when Sleeper has no projection (points implied by draft position, from past
-seasons' results by positional finish); ESPN's projections for ESPN leagues.
+Not built yet: a second source for when Sleeper has no projection (points implied by
+draft position, from past seasons' results by positional finish); ESPN's projections
+for ESPN leagues.
+
+### Serving advice (Built, off by default): `sessions/advice.py`, `GET .../advice`
+
+`GET /api/v1/sleeper/drafts/<id>/advice?slot=N` answers for one team of a followed
+draft. It is the same shape of service as the predictions:
+
+* **Off unless asked for.** `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper` turns it on. The
+  projection endpoint is outside Sleeper's published API, so a server never calls it
+  on its own, and the owner has not yet confirmed the source.
+* **Projections are read rarely** (`ProjectionStore`): once per season, kept for six
+  hours, one read at a time however many requests wait for it. A failed refresh keeps
+  the payload already held and is not retried for a minute; with nothing held the
+  request is told to come back in a minute. Each league's scoring of a payload is
+  worked out once and kept (a small table, safe to use from worker threads).
+* **Odds are optional.** The service asks the prediction service for the team's
+  report (so one simulation serves `/availability` and `/advice`). A draft that
+  can't be predicted, or a server without models, still gets advice, ranked by what
+  each player adds today, and the answer says why there are no odds. Only "not ready
+  yet" is passed on as *ask again*.
+* **Off the event loop, bounded.** A calculation is 20 to 100 ms on a worker thread
+  with its own copy of the engine. One per draft and team at a time; the last result
+  is kept until the draft, the report or the projections change; at most
+  `workers + 8` are running or waiting, 4 per client address; a request waits at most
+  10 seconds and a calculation under way finishes for the retry.
+* No research findings exist yet, so every player is his projection: no risk, no
+  upside. The websocket channel does not push advice yet; clients poll with `since`.
 
 
 ### Clients (Later)

@@ -1,0 +1,483 @@
+"""Pick advice for the drafts the server follows.
+
+Advice joins three things the server already has or can get: the followed draft (the
+engine), the availability report for the team (see :mod:`.predictions`) and projected
+season points for every player in the league's scoring (the **baselines**). This
+module gets the third and serves the result.
+
+**Projections** are read from the platform once per season and kept
+(:class:`ProjectionStore`): the payload is a few megabytes and changes at most daily.
+It is read again after ``projections_ttl_seconds``. If that read fails, the payload
+already held keeps being used, and nothing is asked of the platform again for
+``projections_retry_seconds``, so an outage there costs one call a minute, not one per
+request. Each league's own scoring of the payload is worked out once and kept.
+
+**Odds are optional.** A draft that can't be predicted, or a server with no models,
+still gets advice: players are then ranked by what they add today, and the answer says
+why there are no odds. Only "the prediction is not ready yet" is passed on as *ask
+again*, because a moment later the better answer exists.
+
+**Working it out** takes 20 to 100 ms of processor time, so like the simulations it
+happens on a worker thread, on a copy of the draft's engine:
+
+* one calculation per draft and team at a time; requests that arrive while it runs
+  for the same state get its result;
+* the last advice per draft and team is kept and served until the draft, the odds or
+  the projections change;
+* at most ``workers + max_queued`` calculations are running or waiting, and one client
+  may have ``per_client`` of its own; past that a request is told to come back;
+* a request waits at most ``timeout_seconds``; a calculation that is under way
+  finishes and its result is there for the retry.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import time
+from collections import Counter, OrderedDict
+from collections.abc import Awaitable, Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.sleeper.projections import (
+    MAX_ROWS,
+    ProjectionBoard,
+    SleeperStatRow,
+    season_baselines,
+)
+from ontheclock.domain.enums import DraftType, Platform
+from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
+from ontheclock.engine import DraftEngine
+from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
+from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.predictions import PredictionService
+from ontheclock.sessions.tasks import stop_tasks
+
+log = logging.getLogger(__name__)
+
+ProjectionFetch = Callable[[str], Awaitable[list[SleeperStatRow]]]
+"""Reads one season's projection rows from the platform."""
+
+
+class AdviceNotSetUpError(AdviceUnavailableError):
+    """This server has no projection source, so it gives no advice."""
+
+
+class ProjectionsUnavailableError(Exception):
+    """The projections could not be read and none are held. Ask again later."""
+
+
+class AdviceBusyError(Exception):
+    """The advice is not ready in time, or too much is waiting. Ask again."""
+
+
+@dataclass(frozen=True)
+class AdviceLimits:
+    workers: int = 1
+    max_queued: int = 8
+    """Calculations that may wait for a worker."""
+    per_client: int = 4
+    timeout_seconds: float = 10.0
+    max_kept: int = 200
+    """Advice kept, one per draft and team, the least recently asked for dropped first."""
+    projections_ttl_seconds: float = 6 * 3600.0
+    projections_retry_seconds: float = 60.0
+    max_seasons: int = 2
+    max_boards: int = 16
+    """League scorings of a payload kept at once."""
+
+    def __post_init__(self) -> None:
+        for name in ("workers", "per_client", "max_kept", "max_seasons", "max_boards"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be at least 1")
+        if self.max_queued < 0:
+            raise ValueError("max_queued must not be negative")
+        for name in ("timeout_seconds", "projections_ttl_seconds", "projections_retry_seconds"):
+            if not getattr(self, name) > 0:
+                raise ValueError(f"{name} must be more than 0")
+
+    @property
+    def capacity(self) -> int:
+        return self.workers + self.max_queued
+
+
+# ---------------------------------------------------------------------- projections
+
+
+@dataclass(frozen=True)
+class Payload:
+    """One season's rows as read at one moment."""
+
+    season: str
+    rows: tuple[SleeperStatRow, ...]
+    stamp: int
+    """Goes up with every read: two payloads with the same stamp are the same rows."""
+    read_at: float
+
+
+def _scoring_key(scoring: ScoringSettings) -> tuple[object, ...]:
+    return (
+        tuple(sorted(scoring.raw.items())),
+        scoring.points_per_reception,
+        scoring.passing_td_points,
+        scoring.te_reception_bonus,
+    )
+
+
+class ProjectionStore:
+    """Season projections, read rarely and shared by every draft (see the module
+    docstring)."""
+
+    def __init__(
+        self,
+        fetch: ProjectionFetch,
+        limits: AdviceLimits | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.limits = limits or AdviceLimits()
+        self._fetch = fetch
+        self._clock = clock
+        self._payloads: OrderedDict[str, Payload] = OrderedDict()
+        self._failed: dict[str, tuple[float, str]] = {}
+        """Per season: when the last read failed, and how."""
+        self._reading: dict[str, asyncio.Task[Payload]] = {}
+        self._stamp = 0
+        self._boards: OrderedDict[tuple[object, ...], ProjectionBoard] = OrderedDict()
+        self._boards_lock = threading.Lock()
+        self.reads = 0
+        """How many times the platform was asked (for tests and logs)."""
+
+    async def payload(self, season: str) -> Payload:
+        """The season's rows: the ones held if they are fresh enough, else read now.
+
+        Raises :class:`ProjectionsUnavailableError` if they can't be read and none
+        are held.
+        """
+        held = self._payloads.get(season)
+        now = self._clock()
+        if held is not None and now - held.read_at < self.limits.projections_ttl_seconds:
+            self._payloads.move_to_end(season)
+            return held
+        failed = self._failed.get(season)
+        if failed is not None and now - failed[0] < self.limits.projections_retry_seconds:
+            if held is not None:
+                return held
+            raise ProjectionsUnavailableError(failed[1])
+        reading = self._reading.get(season)
+        if reading is None:
+            reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
+            self._reading[season] = reading
+            reading.add_done_callback(_looked_at)
+        try:
+            # Shielded: the read is for everyone, whoever asked first.
+            return await asyncio.shield(reading)
+        except ProjectionsUnavailableError:
+            held = self._payloads.get(season)
+            if held is None:
+                raise
+            return held
+
+    async def _read(self, season: str) -> Payload:
+        self.reads += 1
+        try:
+            rows = await self._fetch(season)
+            if len(rows) > MAX_ROWS or any(row.week is not None for row in rows):
+                raise ValueError("not a season's projections")
+        except (AdapterError, ValueError) as exc:
+            # The text may quote the platform; keep the kind, which is enough to act on.
+            problem = f"projections for {season} could not be read ({type(exc).__name__})"
+            self._failed[season] = (self._clock(), problem)
+            log.warning("%s", problem)
+            raise ProjectionsUnavailableError(problem) from None
+        finally:
+            # Over, however it ended: the next request that needs a read starts one.
+            del self._reading[season]
+        self._failed.pop(season, None)
+        self._stamp += 1
+        payload = Payload(season, tuple(rows), self._stamp, self._clock())
+        self._payloads[season] = payload
+        self._payloads.move_to_end(season)
+        while len(self._payloads) > self.limits.max_seasons:
+            self._payloads.popitem(last=False)
+        return payload
+
+    def board(self, payload: Payload, scoring: ScoringSettings) -> ProjectionBoard:
+        """The payload in one league's scoring. Safe to call from worker threads; two
+        that ask for the same new board at once may both work it out, which is only
+        wasted effort."""
+        key = (payload.stamp, *_scoring_key(scoring))
+        with self._boards_lock:
+            board = self._boards.get(key)
+            if board is not None:
+                self._boards.move_to_end(key)
+                return board
+        board = season_baselines(payload.rows, scoring)
+        with self._boards_lock:
+            self._boards[key] = board
+            self._boards.move_to_end(key)
+            while len(self._boards) > self.limits.max_boards:
+                self._boards.popitem(last=False)
+        return board
+
+    async def close(self) -> None:
+        await stop_tasks(*self._reading.values())
+
+
+# --------------------------------------------------------------------------- advice
+
+
+class ProjectionsUsed(DomainModel):
+    """Where the baselines behind an advice came from."""
+
+    season: str | None
+    source: str | None
+    as_of: datetime | None
+    players: int
+    rules_not_applied: dict[str, float]
+    """League scoring rules no projection has a stat for; nobody's points include
+    them."""
+    standard_stats_unpaid: tuple[str, ...]
+
+
+class ServedAdvice(DomainModel):
+    advice: DraftAdvice
+    projections: ProjectionsUsed
+    no_odds_because: str | None = None
+    """Why the advice has no pick predictions behind it, when it has none."""
+
+
+@dataclass(eq=False)
+class _Job:
+    version: int
+    report: AvailabilityReport | None
+    stamp: int
+    client: str | None
+    task: asyncio.Task[ServedAdvice]
+
+
+@dataclass(eq=False)
+class _Kept:
+    session: DraftSession
+    version: int
+    report: AvailabilityReport | None
+    stamp: int
+    served: ServedAdvice
+
+
+def _looked_at(done: asyncio.Task[Payload]) -> None:
+    """A read nobody waited for must not be reported as a forgotten error."""
+    if not done.cancelled():
+        done.exception()
+
+
+async def _result_of(work: Future[ServedAdvice]) -> ServedAdvice:
+    return await asyncio.wrap_future(work)
+
+
+def check_advisable(context: DraftContext) -> None:
+    """Raise :class:`AdviceUnavailableError` for a draft there is no advice for, before
+    anything is read for it."""
+    if context.platform is not Platform.SLEEPER:
+        raise AdviceUnavailableError("there are projections for Sleeper drafts only so far")
+    if context.settings.draft_type is DraftType.AUCTION:
+        raise AdviceUnavailableError("auction drafts are not advised on yet")
+
+
+class AdviceService:
+    """Advice for followed drafts (see the module docstring)."""
+
+    def __init__(
+        self,
+        projections: ProjectionStore | None,
+        predictions: PredictionService,
+        limits: AdviceLimits | None = None,
+        *,
+        settings: AdviceSettings | None = None,
+    ) -> None:
+        """``projections=None``: advice is not set up; every request says so."""
+        self.limits = limits or (projections.limits if projections else AdviceLimits())
+        self._projections = projections
+        self._predictions = predictions
+        self._settings = settings
+        self._pool = ThreadPoolExecutor(
+            max_workers=self.limits.workers, thread_name_prefix="advice"
+        )
+        self._kept: OrderedDict[tuple[str, str], _Kept] = OrderedDict()
+        self._running: dict[tuple[str, str], _Job] = {}
+        self._jobs: set[_Job] = set()
+        self._by_client: Counter[str] = Counter()
+        self._closed = False
+        self.calculations = 0
+        """How many were started (for tests and logs)."""
+
+    def pending(self) -> int:
+        return len(self._jobs)
+
+    async def advice(
+        self, session: DraftSession, manager_id: str, *, client: str | None = None
+    ) -> ServedAdvice:
+        """Advice for ``manager_id`` in the session's draft as it stands now.
+
+        Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
+        reason; :class:`AdviceNotSetUpError` when it is the server that has none),
+        :class:`ProjectionsUnavailableError`, :class:`AdviceBusyError` or
+        ``PredictionBusyError`` (ask again), or ``KeyError`` (no such manager).
+        """
+        if self._closed:
+            raise AdviceBusyError("the server is shutting down")
+        store = self._projections
+        if store is None:
+            raise AdviceNotSetUpError("pick advice is not set up on this server")
+        context = session.engine.context
+        check_advisable(context)
+        if manager_id not in context.slot_to_manager_id.values():
+            raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
+        payload = await store.payload(context.season)
+        report, no_odds_because = await self._odds(session, manager_id, client)
+        if self._closed:
+            raise AdviceBusyError("the server is shutting down")
+        # The board as it is now, after the waits above.
+        version = session.engine.version
+        key = (session.draft_id, manager_id)
+        kept = self._kept.get(key)
+        if (
+            kept is not None
+            and kept.session is session
+            and (kept.version, kept.stamp) == (version, payload.stamp)
+            and kept.report is report
+        ):
+            self._kept.move_to_end(key)
+            return kept.served
+        job = self._running.get(key)
+        if (
+            job is None
+            or job.task.done()
+            or (job.version, job.stamp) != (version, payload.stamp)
+            or job.report is not report
+        ):
+            job = self._start(session, manager_id, payload, report, no_odds_because, client)
+        try:
+            # Shielded: one impatient request must not cancel what others wait for.
+            return await asyncio.wait_for(asyncio.shield(job.task), self.limits.timeout_seconds)
+        except TimeoutError:
+            raise AdviceBusyError(
+                "the advice is still being worked out; try again in a moment"
+            ) from None
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if job.task.cancelled() and not (current is not None and current.cancelling()):
+                raise AdviceBusyError("the server is shutting down") from None
+            raise
+
+    async def _odds(
+        self, session: DraftSession, manager_id: str, client: str | None
+    ) -> tuple[AvailabilityReport | None, str | None]:
+        try:
+            return await self._predictions.availability(session, manager_id, client=client), None
+        except PredictionUnavailableError as exc:
+            # Not set up, or not a draft the models can predict: advice without odds.
+            return None, str(exc)
+
+    def _start(
+        self,
+        session: DraftSession,
+        manager_id: str,
+        payload: Payload,
+        report: AvailabilityReport | None,
+        no_odds_because: str | None,
+        client: str | None,
+    ) -> _Job:
+        if len(self._jobs) >= self.limits.capacity:
+            raise AdviceBusyError("the server is busy with other advice; try again in a moment")
+        if client is not None and self._by_client[client] >= self.limits.per_client:
+            raise AdviceBusyError(
+                "your earlier requests are still being worked out; try again in a moment"
+            )
+        store = self._projections
+        assert store is not None  # noqa: S101 - advice() checked
+        # The copy is the worker's alone; the feed keeps updating the original.
+        engine = session.engine.copy()
+        key = (session.draft_id, manager_id)
+        work = self._pool.submit(
+            self._work, store, engine, manager_id, payload, report, no_odds_because, self._settings
+        )
+        self.calculations += 1
+        task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
+        job = _Job(engine.version, report, payload.stamp, client, task)
+        self._running[key] = job
+        self._jobs.add(job)
+        if client is not None:
+            self._by_client[client] += 1
+        task.add_done_callback(lambda _done: self._finished(session, key, job))
+        return job
+
+    def _finished(self, session: DraftSession, key: tuple[str, str], job: _Job) -> None:
+        if self._running.get(key) is job:
+            del self._running[key]
+        self._jobs.discard(job)
+        if job.client is not None:
+            self._by_client[job.client] -= 1
+            if self._by_client[job.client] <= 0:
+                del self._by_client[job.client]
+        if job.task.cancelled():
+            return
+        error = job.task.exception()  # looked at, so a result nobody waited for is quiet
+        if error is not None:
+            if not isinstance(error, (AdviceUnavailableError, KeyError)):
+                log.error("advice for draft %s failed (%s)", key[0], type(error).__name__)
+            return
+        kept = self._kept.get(key)
+        if kept is not None and kept.session is session and kept.version > job.version:
+            return  # a newer one finished first
+        self._kept[key] = _Kept(session, job.version, job.report, job.stamp, job.task.result())
+        self._kept.move_to_end(key)
+        while len(self._kept) > self.limits.max_kept:
+            self._kept.popitem(last=False)
+
+    @staticmethod
+    def _work(
+        store: ProjectionStore,
+        engine: DraftEngine,
+        manager_id: str,
+        payload: Payload,
+        report: AvailabilityReport | None,
+        no_odds_because: str | None,
+        settings: AdviceSettings | None,
+    ) -> ServedAdvice:
+        """On a worker thread. Touches nothing but its own copy of the engine, rows
+        that are never changed, and the store's locked table of boards."""
+        board = store.board(payload, engine.context.scoring)
+        if not board.baselines:
+            raise AdviceUnavailableError(
+                f"there are no projections for the {payload.season} season yet"
+            )
+        advice = advise_draft(engine, manager_id, board.baselines, (), report, settings=settings)
+        return ServedAdvice(
+            advice=advice,
+            projections=ProjectionsUsed(
+                season=board.season,
+                source=board.source,
+                as_of=board.as_of,
+                players=len(board.baselines),
+                rules_not_applied=board.rules_not_applied,
+                standard_stats_unpaid=board.standard_stats_unpaid,
+            ),
+            no_odds_because=no_odds_because,
+        )
+
+    async def close(self) -> None:
+        """Stop taking requests. Calculations under way finish on their threads (each
+        is short) and their results are dropped."""
+        self._closed = True
+        await stop_tasks(*(job.task for job in self._jobs))
+        if self._projections is not None:
+            await self._projections.close()
+        self._kept.clear()
+        self._pool.shutdown(wait=False, cancel_futures=True)

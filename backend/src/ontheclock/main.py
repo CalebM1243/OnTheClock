@@ -18,6 +18,7 @@ from ontheclock.api.channel import ChannelLimits, channels_for
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings, get_settings
 from ontheclock.sessions import DraftHub, SessionLimits
+from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
 
@@ -61,6 +62,7 @@ def create_app(
         def client_with(limit: Limiter) -> SleeperClient:
             return SleeperClient(
                 base_url=settings.sleeper_base_url,
+                projections_url=settings.sleeper_projections_url,
                 timeout_seconds=settings.sleeper_timeout_seconds,
                 backoff_seconds=settings.sleeper_retry_backoff_seconds,
                 limiter=limit,
@@ -118,6 +120,20 @@ def create_app(
                 ),
                 history=history,
             )
+            advice_limits = AdviceLimits(
+                timeout_seconds=settings.advice_timeout_seconds,
+                per_client=settings.advice_per_client,
+                projections_ttl_seconds=settings.advice_projections_hours * 3600,
+            )
+            advice = AdviceService(
+                # One call every few hours, from the share that is not live polling.
+                ProjectionStore(client.get_season_projections, advice_limits)
+                if settings.advice_projections == "sleeper"
+                else None,
+                predictions,
+                advice_limits,
+            )
+            app.state.advice = advice
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
@@ -138,6 +154,7 @@ def create_app(
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
+                await advice.close()
                 await predictions.close()
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()

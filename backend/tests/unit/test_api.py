@@ -25,6 +25,7 @@ from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.models import save_model
 from ontheclock.privacy import ExclusionList
 from ontheclock.sessions import DraftSession
+from ontheclock.sessions.advice import AdviceBusyError
 from ontheclock.sessions.history import SleeperHistory
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import (
@@ -1177,3 +1178,229 @@ def test_channel_connections_count_as_requests_and_have_their_own_limits(
     ):
         with pytest.raises(ValidationError):
             Settings(**bad)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------------ advice
+
+ADVICE = f"/api/v1/sleeper/drafts/{LIVE_ID}/advice"
+PROJECTIONS_URL = "https://api.sleeper.com/projections/"
+
+
+def projection_rows() -> list[dict[str, Any]]:
+    """Made-up season projections: the fixture draft's own players (drafted, so only
+    needed as teammates) and the made-up ADP table's ``p000..`` as the board."""
+    rows = []
+    for pick in load_sleeper("league_snake_3rr", "picks"):
+        rows.append(
+            {
+                "player_id": pick["player_id"],
+                "player": {"position": pick["metadata"]["position"], "last_name": "Drafted"},
+                "stats": {"pts_std": 250.0, "rec": 40.0},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )
+    cycle = ["RB", "WR", "QB", "TE", "K", "DEF"]  # as the ADP table's positions cycle
+    for n in range(120):
+        rows.append(
+            {
+                "player_id": f"p{n:03d}",
+                "player": {"position": cycle[n % 6], "first_name": "Player", "last_name": str(n)},
+                "stats": {"pts_std": 240.0 - n, "rec": 30.0},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )
+    return rows
+
+
+def serve_projections(
+    fake: FakeSleeperAPI, payload: Any = None, status: int = 200
+) -> list[httpx.Request]:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status, json=projection_rows() if payload is None else payload)
+
+    fake.router.get(url__startswith=PROJECTIONS_URL).mock(side_effect=answer)
+    return seen
+
+
+def test_a_server_gives_no_advice_unless_it_is_told_where_projections_come_from(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    asked = serve_projections(fake_sleeper)
+    with live_api() as api:
+        answer = api.get(ADVICE, params={"slot": 3})
+        assert answer.status_code == 503
+        assert answer.json()["detail"] == "pick advice is not set up on this server"
+        assert "Retry-After" not in answer.headers
+        assert api.get(LIVE).status_code == 200
+    assert asked == []  # the unpublished endpoint is never called unasked
+    assert Settings().advice_projections == "off"
+
+
+def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    asked = serve_projections(fake_sleeper)
+    with live_api(advice_projections="sleeper") as api:
+        response = api.get(ADVICE, params={"slot": 3})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        board = api.get(LIVE).json()["snapshot"]
+        advice = body["advice"]
+        assert advice["draftId"] == LIVE_ID
+        assert advice["managerId"] == board["context"]["slotToManagerId"]["3"]
+        assert advice["engineVersion"] == board["version"]
+        assert advice["rosterWithoutProjection"] == []
+        # No models on this server: advice all the same, and it says what is missing.
+        assert body["noOddsBecause"] == "predictions are not set up on this server"
+        assert advice["oddsEngineVersion"] is None
+        assert advice["advice"]["lookedAhead"] is False
+        options = advice["advice"]["options"]
+        assert len(options) == 30  # the default `top`
+        assert advice["advice"]["candidates"] == 120
+        assert {"playerId", "name", "position", "points", "teamValue", "score"} <= set(options[0])
+        assert all(option["playerId"].startswith("sleeper:p") for option in options)
+        assert body["projections"] == {
+            "season": "2027",
+            "source": "madeup",
+            "asOf": None,
+            "players": 150,
+            # The league's own rules that these made-up rows have no stats for.
+            "rulesNotApplied": {"bonus_rec_te": 0.5, "pass_int": -2.0},
+            "standardStatsUnpaid": body["projections"]["standardStatsUnpaid"],
+        }
+        assert "sack" in body["projections"]["standardStatsUnpaid"]
+        # The made-up league pays a point per catch.
+        best = max(options, key=lambda option: option["points"])
+        assert best["points"] == pytest.approx(240.0 + 30.0)
+
+        few = api.get(ADVICE, params={"slot": 3, "top": 3}).json()
+        assert [o["playerId"] for o in few["advice"]["advice"]["options"]] == [
+            o["playerId"] for o in options[:3]
+        ]
+        assert few["advice"]["advice"]["candidates"] == 120
+
+        # Asking again costs nothing until the draft changes, and one read of the
+        # projections serves every team.
+        service = api.app.state.advice  # type: ignore[attr-defined]
+        assert service.calculations == 1
+        version = advice["engineVersion"]
+        unchanged = api.get(ADVICE, params={"slot": 3, "since": version})
+        assert (unchanged.status_code, unchanged.content) == (204, b"")
+        other = api.get(ADVICE, params={"slot": 7}).json()
+        assert other["advice"]["managerId"] != advice["managerId"]
+        assert service.calculations == 2
+        assert len(asked) == 1
+        assert asked[0].url.host == "api.sleeper.com"
+
+        missing = api.get(ADVICE, params={"slot": 40})
+        assert (missing.status_code, missing.json()["detail"]) == (
+            404,
+            "no team in slot 40 of this draft",
+        )
+        everyone = api.get(ADVICE, params={"slot": 3, "top": 200}).json()
+        assert len(everyone["advice"]["advice"]["options"]) == 60  # all the advice lists
+        unknown = "/api/v1/sleeper/drafts/999/advice"
+        assert api.get(unknown, params={"slot": 3}).status_code == 404
+        assert api.get(ADVICE).status_code == 422  # which team?
+        assert api.get(ADVICE, params={"slot": 3, "top": 0}).status_code == 422
+
+
+def test_advice_uses_the_pick_predictions_when_the_server_has_models(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.responses[PICKS_PATH] = list(fake_sleeper.responses[PICKS_PATH])[:10]
+    serve_projections(fake_sleeper)
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=200) as api:
+        body = api.get(ADVICE, params={"slot": 3}).json()
+        advice = body["advice"]
+        assert body["noOddsBecause"] is None
+        assert advice["oddsEngineVersion"] == advice["engineVersion"]
+        assert advice["advice"]["lookedAhead"] is True
+        assert advice["advice"]["options"][0]["nextBest"] is not None
+        # The same simulation serves /availability: nothing is worked out twice.
+        report = api.get(AVAILABILITY, params={"slot": 3}).json()
+        assert report["engineVersion"] == advice["oddsEngineVersion"]
+        assert api.app.state.predictions.simulations == 1  # type: ignore[attr-defined]
+
+
+def test_advice_says_when_it_has_no_projections_to_go_on(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    nobody = [{"player_id": "1", "stats": {"adp_ppr": 999.0}, "season": "2027"}]
+    serve_projections(fake_sleeper, nobody)
+    with live_api(advice_projections="sleeper") as api:
+        answer = api.get(ADVICE, params={"slot": 3})
+        assert answer.status_code == 409
+        assert answer.json()["detail"] == "there are no projections for the 2027 season yet"
+        assert "Retry-After" not in answer.headers
+
+
+def test_when_the_projections_cannot_be_read_the_client_is_told_to_come_back_later(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    asked = serve_projections(fake_sleeper, {"error": "moved"})
+    with live_api(advice_projections="sleeper") as api:
+        for _ in range(3):
+            answer = api.get(ADVICE, params={"slot": 3})
+            assert answer.status_code == 503
+            assert answer.headers["Retry-After"] == "60"
+            assert answer.json()["detail"] == (
+                "projections for 2027 could not be read (UnexpectedPayloadError)"
+            )
+        assert len(asked) == 1  # not asked again for every request
+        assert api.get(LIVE).status_code == 200  # the board is still served
+
+
+def test_advice_that_is_not_ready_in_time_says_when_to_ask_again(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper)
+
+    async def busy(*args: object, **kwargs: object) -> None:
+        raise AdviceBusyError("the advice is still being worked out; try again in a moment")
+
+    with live_api(advice_projections="sleeper") as api:
+        monkeypatch.setattr(api.app.state.advice, "advice", busy)  # type: ignore[attr-defined]
+        answer = api.get(ADVICE, params={"slot": 3})
+        assert (answer.status_code, answer.headers["Retry-After"]) == (503, "2")
+
+
+def test_advice_needs_the_token_too(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper)
+    with live_api(advice_projections="sleeper", api_token="s3cret-token") as api:
+        assert api.get(ADVICE, params={"slot": 3}).status_code == 401
+        headers = {"Authorization": "Bearer s3cret-token"}
+        assert api.get(ADVICE, params={"slot": 3}, headers=headers).status_code == 200
+
+
+def test_advice_settings_have_limits() -> None:
+    with live_api(
+        advice_projections="sleeper",
+        advice_projections_hours=2,
+        advice_timeout_seconds=3,
+        advice_per_client=7,
+        sleeper_projections_url="https://example.test/",
+    ) as api:
+        limits = api.app.state.advice.limits  # type: ignore[attr-defined]
+        assert (limits.projections_ttl_seconds, limits.timeout_seconds, limits.per_client) == (
+            7200.0,
+            3.0,
+            7,
+        )
+    for bad in (
+        {"advice_projections": "espn"},
+        {"advice_projections_hours": 0},
+        {"advice_projections_hours": 1000},
+        {"advice_timeout_seconds": 0},
+        {"advice_per_client": 0},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**bad)

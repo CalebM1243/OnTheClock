@@ -60,6 +60,18 @@ class Settings(BaseSettings):
     """Simulations running at once; each uses one processor core while it runs."""
     prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its report before it is told to ask again."""
+    advice_projections: Literal["off", "sleeper"] = "off"
+    """Where pick advice gets projected season points from. ``off``: the server gives
+    no advice. ``sleeper``: Sleeper's own season projections, read from the endpoint
+    its apps use (``sleeper_projections_url``), which is not part of Sleeper's
+    published API and can change without notice."""
+    sleeper_projections_url: str = "https://api.sleeper.com"
+    advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
+    """How long a season's projections are used before they are read again."""
+    advice_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    """How long a request waits for its advice before it is told to ask again."""
+    advice_per_client: int = Field(default=4, ge=1, le=64)
+    """Advice calculations one client address may have running or waiting at once."""
     channel_connections: int = Field(default=300, ge=1, le=10_000)
     """Live channels (websockets) open at once, all clients together."""
     channel_connections_per_client: int = Field(default=20, ge=1, le=1000)

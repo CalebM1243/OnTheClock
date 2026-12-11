@@ -309,7 +309,8 @@ uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.jso
 - Do not commit a saved payload: the numbers belong to the company that supplies them
   to Sleeper. `data/` is ignored by git.
 
-Nothing serves these to the pick advice yet; that is the next piece.
+The server uses the same projections for its pick advice when it is told to (see
+"Advice for a team" below).
 
 ## Following a live draft through the server
 
@@ -387,6 +388,45 @@ none).
   list the server reads no past drafts at all, because it can't know who asked to be
   left out, and `history` is `null`.
 
+### Advice for a team
+
+With a projection source the server also answers "who should this team take?":
+
+```bash
+ONTHECLOCK_ADVICE_PROJECTIONS=sleeper uv run uvicorn ontheclock.main:app
+curl "http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/advice?slot=3"
+```
+
+The answer lists the players left, best first, by what each adds to this team now plus
+what the team can expect from its following pick if he is taken (`score`), with the
+parts shown (`teamValue`, `nextBest`), the slot he would fill, and the team's open
+slots.
+
+* **It is off by default.** `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper` makes the server
+  read Sleeper's season projections from `https://api.sleeper.com`, the endpoint
+  Sleeper's own apps use. It is not in Sleeper's published API and can change without
+  notice; the host's network rules must allow it. Without the setting the route
+  answers `503` and the endpoint is never called.
+* The projections are read once per season and kept for
+  `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` (6). If a later read fails, the ones held keep
+  being used and Sleeper is asked again at most once a minute. If none are held, the
+  answer is `503` with `Retry-After: 60`.
+* **Odds are optional.** With a models folder the advice uses the same report as
+  `/availability` (one simulation serves both) and looks one pick ahead. Without one,
+  or for a draft the models can't predict, players are ranked by what they add today
+  and `noOddsBecause` says why.
+* `projections` says what the numbers are: season, source, how many players, and the
+  league's scoring rules that no projection has a stat for (`rulesNotApplied`).
+* `slot`, `since` and `503` with `Retry-After` work as for `/availability`. `top`
+  limits the options returned (30 by default; the advice itself lists at most 60).
+  One client address may have `ONTHECLOCK_ADVICE_PER_CLIENT` calculations of its own
+  running or waiting.
+* `409` means there is no advice for this draft, and the message says why (an auction,
+  or no projections for the season yet).
+* There is no research behind the numbers yet: every player is his projection, with
+  no risk or upside. Kicker and defense points run low in Sleeper's projections (see
+  "Projected points in a league's scoring").
+
 ### The live channel (websocket)
 
 A client that follows a draft doesn't have to poll. It can open one websocket and be
@@ -455,12 +495,13 @@ src/ontheclock/
   engine/            live draft state from events (rosters, order, picks until next turn)
   sessions/          the drafts the server follows: one feed and one engine per draft id;
                      predictions.py: availability reports for them, simulated off the main loop;
+                     advice.py: pick advice for them, and the projections it needs, read rarely;
                      history.py: their managers' past drafts, read once per draft
   prediction/        training corpus, ADP, pick models, availability simulation, evaluation
   valuation/         what a player is worth: research findings + baseline -> value over replacement
                      (arithmetic only; no research runs yet)
   recommend/         who to take: what each player adds to one team, now or at its next pick
-                     (arithmetic only; not served yet)
+                     (served by `/advice`; see sessions/advice.py)
   api/               FastAPI routes; security.py: API token and per-client request limit;
                      channel.py: the websocket that pushes a draft's board and predictions
   privacy.py         the exclusion list: accounts that asked not to be profiled
@@ -503,6 +544,11 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_CHANNEL_CONNECTIONS` | `300` | Live channels (websockets) open at once, all clients together |
 | `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_CLIENT` | `20` | Live channels one client address may hold |
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
+| `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
+| `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
+| `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
+| `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
+| `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 

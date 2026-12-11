@@ -1,9 +1,10 @@
 """Read-only Sleeper endpoints.
 
 ``/live`` is the server's shared view of a draft it follows (one feed per draft, see
-:mod:`ontheclock.sessions`) and ``/availability`` the predictions for one team in it; a
-client polls them until the websocket channel exists. The others are one-off lookups,
-mainly for checking the adapter against real drafts.
+:mod:`ontheclock.sessions`), ``/availability`` the predictions for one team in it and
+``/advice`` who that team should take; a client polls them, or uses the websocket
+channel for the first two. The others are one-off lookups, mainly for checking the
+adapter against real drafts.
 """
 
 from __future__ import annotations
@@ -23,7 +24,15 @@ from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
 from ontheclock.engine import DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    ProjectionsUnavailableError,
+    ServedAdvice,
+)
 from ontheclock.sessions.predictions import (
     PredictionBusyError,
     PredictionService,
@@ -62,6 +71,14 @@ def get_predictions(request: Request) -> PredictionService:
 
 
 Predictions = Annotated[PredictionService, Depends(get_predictions)]
+
+
+def get_advice(request: Request) -> AdviceService:
+    service: AdviceService = request.app.state.advice
+    return service
+
+
+Advice = Annotated[AdviceService, Depends(get_advice)]
 
 
 def _to_http(exc: Exception) -> HTTPException:
@@ -212,3 +229,65 @@ async def draft_availability(
     if len(report.players) > top:
         report = report.model_copy(update={"players": report.players[:top]})
     return report
+
+
+# ----------------------------------------------------------------------- advice
+
+
+@router.get(
+    "/drafts/{draft_id}/advice",
+    response_model=ServedAdvice,
+    responses={
+        204: {"description": "The draft has not changed since version `since`."},
+        409: {"description": "There is no advice for this draft; the detail says why."},
+        503: {
+            "description": "Advice is not set up on this server, or (with `Retry-After`) "
+            "it is not ready yet, the queue is full, or the projections can't be read."
+        },
+    },
+)
+async def draft_advice(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    advice: Advice,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    since: Annotated[
+        int | None,
+        Query(ge=0, description="The `advice.engineVersion` the client already has."),
+    ] = None,
+    top: Annotated[int, Query(ge=1, le=200, description="Options to return, best first.")] = 30,
+) -> ServedAdvice | Response:
+    """Who the team in ``slot`` should take at its next pick: every player left, by
+    what he adds to this team now plus what the team can expect from its following
+    pick if he is taken. It uses projected season points in the league's own scoring
+    and, when the draft can be predicted, the chances from ``/availability``. Without
+    them players are ranked by what they add today and ``noOddsBecause`` says why."""
+    try:
+        session, engine = await hub.engine(draft_id)
+    except AdapterError as exc:
+        raise _to_http(exc) from exc
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    if since == engine.version:
+        return Response(status_code=204)
+    try:
+        served = await advice.advice(session, manager_id, client=client_address(request))
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except (AdviceBusyError, PredictionBusyError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    options = served.advice.advice.options
+    if len(options) > top:
+        trimmed = served.advice.advice.model_copy(update={"options": options[:top]})
+        served = served.model_copy(
+            update={"advice": served.advice.model_copy(update={"advice": trimmed})}
+        )
+    return served
