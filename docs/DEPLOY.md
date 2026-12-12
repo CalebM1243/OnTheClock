@@ -7,7 +7,8 @@ from anywhere. It is written for Windows PowerShell, run from the repository fol
 What you end up with:
 
 * one Railway service built from `backend/Dockerfile` (it also builds the dashboard),
-  served at `https://<name>.up.railway.app`;
+  served at `https://<name>.up.railway.app`, with its settings kept in
+  `.railway/railway.ts` (see [Railway settings](#railway-settings));
 * a small volume at `/data` that holds the accounts file;
 * **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
   At first that is only you.
@@ -35,15 +36,16 @@ a time and memory stays under 0.5 GB.
 
 ## One-time setup
 
-### 1. Install the Railway CLI
+### 1. Install Node.js and the Railway CLI
+
+The deploy script needs [Node.js](https://nodejs.org) 22.6 or newer (Railway's CLI uses
+it to read `.railway/railway.ts`) and the Railway CLI 5.80.5 or newer:
 
 ```powershell
+node --version
 npm install -g @railway/cli
 railway --version
 ```
-
-(Without Node: `scoop install railway`, or see
-[the CLI docs](https://docs.railway.com/cli).)
 
 ### 2. Create a Railway account and sign in
 
@@ -122,10 +124,17 @@ From the repository folder, with the models folder you want to serve:
 .\deploy\railway-deploy.ps1 -Models data\models-<the newest one>
 ```
 
+The first time, and whenever `.railway/railway.ts` changes, add `-ApplyConfig`: the
+script then shows what it would change on the service and asks before applying it (see
+[Railway settings](#railway-settings)). Without it, the script stops before uploading
+if the service's settings differ from the file.
+
 Add `-Research <a research run folder>` once you have findings worth serving, and
 `-Exclusions $HOME\.ontheclock\profile_exclusions` for past drafts (see step 5).
 
-The script deploys the **committed** code at your current commit (it warns about
+Before uploading, the script checks the service's settings against
+`.railway/railway.ts` (`railway config plan`); the first run also installs that file's
+pinned SDK into `.railway\node_modules`. Then it deploys the **committed** code at your current commit (it warns about
 uncommitted edits and leaves them out), copies the models in next to it, uploads it,
 and streams Railway's build log. A build takes a few minutes. It ends with "Deployed
 commit ...".
@@ -138,6 +147,41 @@ If PowerShell refuses to run scripts, allow your own for this window only:
 Open `https://<your domain>/healthz`. It should say `"status":"ok"` and
 `"environment":"production"`. Until step 9, every API call answers 401: the server is
 up, and closed.
+
+## Railway settings
+
+The service's settings live in `.railway/railway.ts` (Railway's
+[Infrastructure as Code](https://docs.railway.com/infrastructure-as-code)): the
+Dockerfile build from the repository root, the `/healthz` health check (120 seconds),
+restart on failure (5 tries), 15 seconds of draining, one replica. It replaced
+`railway.json` (Config as Code), which Railway stops reading on 2027-01-01.
+
+How it differs from `railway.json`:
+
+* **Railway does not read the file when it deploys.** `railway config apply` writes
+  its settings onto the service, and every deploy after that uses them. The deploy
+  script checks that the service matches the file before each upload, and with
+  `-ApplyConfig` applies it (it shows the changes and asks first).
+* **It owns only what it declares** (`export const partial = "OnTheClock"`): the
+  service's build and deploy settings and the `ontheclock-volume` volume attached at
+  `/data`. The attachment has to be declared: it is a setting of the service, and a
+  file without it plans detaching the volume (and every account with it). So are the
+  volume's size (500 MB) and region, which a file without them plans to clear. The
+  domain and the variables stay as they are in the dashboard; variables are
+  never read or written (`variables: { managed: false }`), so no secret goes into the
+  repository. If you rename, resize or move the volume in Railway, change the file too.
+* **The deploy script never applies a plan that removes or detaches anything**, even
+  with `-ApplyConfig`: it stops and asks you to fix the file.
+
+To see what the file would change without deploying, from the repository folder:
+
+```powershell
+npm ci --prefix .railway     # once, and after .railway/package.json changes
+railway config plan
+```
+
+The plan must not delete or detach anything, and must not show `→ null` on the volume
+attachment: that volume holds every account.
 
 ## Accounts
 
@@ -187,6 +231,14 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 * **"Service not found"**: the folder's link doesn't match a service. `railway status`
   shows the link; run `railway link` again and pick the project, environment and
   service. (`-Service <name>` deploys to another service of the linked project.)
+* **"The service's settings differ from .railway\railway.ts"**: someone changed a
+  setting in the dashboard, or the file changed. Read the plan it printed; to make the
+  service match the file, run the script again with `-ApplyConfig`. To keep a
+  dashboard change instead, put it in `.railway/railway.ts` first.
+* **"railway config plan failed"**: run `railway config plan` yourself to see why.
+  "Config File path" in the message: run `railway config migrate cutover` once
+  (it only stops the service reading `railway.json`, and `railway config migrate undo`
+  reverts it). A Node or `railway/iac` error: run `npm ci --prefix .railway`.
 * **Build fails**: the script prints Railway's build log. The same image is built and
   smoke-tested by CI on every pull request, so a failure that CI didn't see is usually
   the bundle (a wrong `-Models` folder).
@@ -210,6 +262,16 @@ files. (Whether Railway's GitHub builds handle this repository's SHA-256 git for
 never needed, so it is untested.)
 
 ## Checked by CI
+
+`.railway/config.test.ts` evaluates `.railway/railway.ts` against the pinned SDK and
+checks it against the repository: the Dockerfile path exists, the health check is the
+route the server serves and the smoke test calls, no source (so GitHub can't deploy a
+server without models), no variables, the volume attached at `/data` under its live
+name, one replica.
+`deploy/tests/railway-deploy.tests.ps1` runs the deploy script against stand-ins for
+the Railway CLI and checks that it uploads only when the settings match, applies only
+with `-ApplyConfig`, never applies a plan that removes or detaches anything, and stops
+on every failure before uploading.
 
 `deploy/smoke-test.sh` runs on every pull request against the built image, the way
 Railway runs it: production mode, a root-owned volume at `/data`, the server running as

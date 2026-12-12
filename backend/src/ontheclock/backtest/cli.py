@@ -24,6 +24,7 @@ from pathlib import Path
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.run import (
+    LINEUPS,
     MAX_WORKERS,
     STRATEGIES,
     BacktestConfig,
@@ -98,6 +99,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "week, the fair way; without it teams are scored on season totals)",
     )
     run.add_argument(
+        "--lineups",
+        choices=LINEUPS,
+        default="best",
+        help="with weekly stats: start each week's best lineup (best ball, hindsight), "
+        "the lineup the projections favour among those who played (projected, no "
+        "hindsight), or that plus free agents for slots nobody can fill (wire)",
+    )
+    run.add_argument(
         "--last-week", type=_positive, default=17, help="the last week scored (default 17)"
     )
     run.add_argument(
@@ -121,6 +130,12 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "--time-budget-min", type=float, help="start no new draft after this many minutes"
     )
     run.add_argument("--seed", type=int, default=2025)
+    run.add_argument(
+        "--part",
+        choices=("tune", "test"),
+        help="only the tune (30%%) or test (70%%) part of the drafts: tune settings on one, "
+        "report on the other",
+    )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
@@ -162,7 +177,7 @@ def format_report(report: BacktestReport) -> str:
         f"Backtest {report.season}, {weeks}: {report.drafts_used} drafts replayed"
         f" of {report.drafts_seen} ({report.seconds:.0f} s)"
         + (", STOPPED EARLY (time budget)" if report.stopped_early else ""),
-        f"Points: actual points of the best lineup, {report.scoring}."
+        f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
     if report.model_held_out is not None:
@@ -199,6 +214,8 @@ def _run(args: argparse.Namespace) -> int:
             runs=args.runs,
             seed=args.seed,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
+            part=args.part,
+            lineups=args.lineups,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

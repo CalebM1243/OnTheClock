@@ -39,7 +39,13 @@ from ontheclock.backtest.replay import (
     ranking_from,
     replay,
 )
-from ontheclock.backtest.scoring import points_by_player, ranks, team_points, week_points
+from ontheclock.backtest.scoring import (
+    WireWeeks,
+    points_by_player,
+    ranks,
+    team_points,
+    week_points,
+)
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef, ScoringSettings
@@ -50,15 +56,19 @@ from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.recommend.team import TeamSettings
 from ontheclock.valuation.value import Baseline
 
 ADVICE = "advice"
 ADVICE_NO_ODDS = "advice-no-odds"
 ADP = "adp"
+LINEUPS = ("best", "projected", "wire")
+"""How a week's lineup is set; see :attr:`BacktestConfig.lineups`."""
 ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
 
 MAX_SEATS = 20
+TUNE_SHARE = 0.3
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
 DRAFT_TIMEOUT_S = 1_800.0
@@ -88,11 +98,26 @@ class BacktestConfig:
     time_budget_s: float | None = None
     """Stop starting new drafts after this long (the report says so)."""
     bootstrap: int = 2_000
+    lineups: str = "best"
+    """How a week's lineup is set when scoring with weekly stats: ``best`` (best ball,
+    with hindsight), ``projected`` (by preseason projections among the players who
+    played, without hindsight) or ``wire`` (``projected``, and a starting slot nobody
+    on the roster can fill goes to the best free agent by projection who played)."""
+    part: str | None = None
+    """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
+    the draft id (:data:`TUNE_SHARE` tune). Choose the advice's settings on the tune
+    part and report on the test part, so the result isn't fitted to its own drafts."""
+    team: TeamSettings | None = None
+    """The advice's team settings (``None``: what the live advice uses)."""
     advice: AdviceSettings | None = None
-    """The advice's settings (the live ones when ``None``). Tests pass a narrow look
-    ahead here: the live one makes a replayed draft several times the work."""
+    """The advice's settings (``None``: the live ones). Tests pass a narrow look ahead
+    here: the live one makes a replayed draft several times the work."""
 
     def __post_init__(self) -> None:
+        if self.lineups not in LINEUPS:
+            raise ValueError(f"lineups must be one of {', '.join(LINEUPS)}")
+        if self.part not in (None, "tune", "test"):
+            raise ValueError("part must be tune or test")
         unknown = set(self.strategies) - set(STRATEGIES)
         if unknown or not self.strategies:
             raise ValueError(f"unknown strategies: {sorted(unknown)} (have {STRATEGIES})")
@@ -203,6 +228,7 @@ class SeasonData:
     _baselines: dict[tuple[float, float], tuple[Baseline, ...]] = field(default_factory=dict)
     _actual: dict[tuple[float, float], tuple[dict[str, float], ...]] = field(default_factory=dict)
     _players: dict[str, PlayerRef] | None = None
+    _wire: dict[tuple[float, float], WireWeeks] = field(default_factory=dict)
 
     def baselines(self, ppr: float, te: float) -> tuple[Baseline, ...]:
         key = (ppr, te)
@@ -213,9 +239,20 @@ class SeasonData:
 
     @property
     def scoring(self) -> str:
-        if self.weekly:
-            return f"weekly best ball, {len(self.weekly)} weeks"
-        return "season totals"
+        return self.scoring_for("best")
+
+    def scoring_for(self, lineups: str) -> str:
+        """How teams are scored, in words, for ``lineups`` (see :class:`BacktestConfig`)."""
+        if not self.weekly:
+            return "season totals"
+        if lineups == "projected":
+            return f"weekly, {len(self.weekly)} weeks, lineups set by preseason projections"
+        if lineups == "wire":
+            return (
+                f"weekly, {len(self.weekly)} weeks, lineups set by preseason projections,"
+                " empty slots from free agents"
+            )
+        return f"weekly best ball, {len(self.weekly)} weeks"
 
     def actual(self, ppr: float, te: float) -> tuple[dict[str, float], ...]:
         """Actual points per player id: one table per week, or one for the season."""
@@ -228,6 +265,18 @@ class SeasonData:
             else:
                 self._actual[key] = (points_by_player(self.stats, ppr=ppr, te_premium=te),)
         return self._actual[key]
+
+    def wire(self, ppr: float, te: float) -> WireWeeks:
+        """Every week's players by position, best projection first (no one taken)."""
+        key = (ppr, te)
+        if key not in self._wire:
+            projected = {
+                one.player_id.removeprefix("sleeper:"): one.points
+                for one in self.baselines(ppr, te)
+            }
+            positions = {p: one.position for p, one in self.players().items()}
+            self._wire[key] = WireWeeks.build(self.actual(ppr, te), positions, projected)
+        return self._wire[key]
 
     def players(self) -> dict[str, PlayerRef]:
         """Every projected player with a position, by Sleeper id."""
@@ -354,6 +403,7 @@ def _drafter(
         predictor=predictor,
         rng=np.random.default_rng(_seed(config.seed, f"{draft.draft_hash}:{seat}")),
         settings=config.advice,
+        team=config.team,
     )
     return advice, advice
 
@@ -384,6 +434,10 @@ def _usable(
                     )
                 except PredictionUnavailableError:
                     reason = "outside what the pick model was fitted on"
+        if reason is None and config.part is not None:
+            tune = _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
+            if tune != (config.part == "tune"):
+                reason = f"in the {'tune' if tune else 'test'} part"
         if reason is None:
             usable.append(draft)
         else:
@@ -414,8 +468,17 @@ def replay_draft(
     positions = {pick.player_id: pick.position for pick in draft.picks}
     positions.update({pid: player.position for pid, player in players.items()})
 
+    projected = None
+    wire = None
+    if config.lineups in ("projected", "wire") and data.weekly:
+        projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
+        if config.lineups == "wire":
+            wire = data.wire(draft.ppr, draft.te_premium).with_taken(
+                frozenset(pick.player_id for pick in draft.picks)
+            )
+
     def score(roster: Sequence[str]) -> float:
-        return team_points(draft.roster_slots, roster, positions, weeks)
+        return team_points(draft.roster_slots, roster, positions, weeks, projected, wire)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
@@ -613,7 +676,7 @@ def run_backtest(
     return BacktestReport(
         season=data.season,
         weeks=config.weeks,
-        scoring=data.scoring,
+        scoring=data.scoring_for(config.lineups),
         model_held_out=held_out,
         strategies=strategies,
         drafts_seen=seen,

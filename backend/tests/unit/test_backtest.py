@@ -3,9 +3,9 @@ run and its report, the projections ADP check and the command line."""
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +35,7 @@ from ontheclock.backtest.run import (
     run_backtest,
 )
 from ontheclock.backtest.scoring import (
+    WireWeeks,
     lineup_points,
     points_by_player,
     ranks,
@@ -48,10 +49,11 @@ from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.live import LIVE_ADVICE
+from ontheclock.recommend.picks import AdviceSettings
 from tests import backtest_helpers as h
 from tests.prediction_helpers import follower
 
-LIGHT = dataclasses.replace(LIVE_ADVICE, consider=6, look_at=10)
+LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
 """The live advice with a narrow look ahead: a replayed draft asks for advice at every
 pick of the seat, and the live width would bring these tests near their time limit."""
 
@@ -795,6 +797,30 @@ def test_weekly_scoring_sums_each_weeks_best_lineup() -> None:
     assert week_points(rows, ppr=0.5) == {"a": 12.0}
 
 
+def test_a_player_who_played_and_scored_nothing_still_played() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    # Sleeper leaves pts_std out of a 0-point game. The star played (gp 1) and scored 0;
+    # one catch for no yards pays half a point in half PPR. A player with gp 0 sat.
+    rows = STAT_ROWS.validate_python(
+        [
+            {"player_id": "star", "week": 3, "stats": {"gp": 1.0}},
+            {"player_id": "catch", "week": 3, "stats": {"gp": 1.0, "rec": 1.0}},
+            {"player_id": "backup", "week": 3, "stats": {"gp": 1.0, "pts_std": 12.0}},
+            {"player_id": "sat", "week": 3, "stats": {"gp": 0.0}},
+        ]
+    )
+    week = week_points(rows, ppr=0.5)
+    assert week == {"star": 0.0, "catch": 0.5, "backup": 12.0}
+    slots = {RosterSlot.WR: 1, RosterSlot.BENCH: 1}
+    positions = {"star": WR, "backup": WR}
+    projected = {"star": 250.0, "backup": 80.0}
+    # Without hindsight the star starts on his projection and his 0 counts.
+    assert team_points(slots, ["star", "backup"], positions, (week,), projected) == 0.0
+    # Best ball starts the backup, as before.
+    assert team_points(slots, ["star", "backup"], positions, (week,)) == 12.0
+
+
 def test_weekly_season_data_scores_week_by_week() -> None:
     from ontheclock.adapters.sleeper.projections import STAT_ROWS
 
@@ -880,3 +906,94 @@ def test_the_leak_check_spots_projections_that_know_the_season(
             ]
         )  # fmt: skip
         assert verdict in capsys.readouterr().out
+
+
+def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() -> None:
+    drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"t{i}") for i in range(12))]
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
+    tune = run_backtest(drafts, season(), replace(config, part="tune"))
+    test = run_backtest(drafts, season(), replace(config, part="test"))
+    tuned = {row.draft for row in tune.seats}
+    tested = {row.draft for row in test.seats}
+    assert tuned
+    assert tested
+    assert not tuned & tested
+    assert len(tuned | tested) == 12
+    assert tune.left_out["in the test part"] == len(tested)
+    with pytest.raises(ValueError, match="part"):
+        BacktestConfig(part="train")
+    # A setting that leaves nothing to look at still drafts (the advice ranks by value).
+    one = run_backtest(
+        drafts, season(), replace(config, advice=AdviceSettings(consider=1, look_at=1, show=1))
+    )
+    assert one.drafts_used == 12
+    assert one.advice_fell_back == 0
+
+
+def test_projected_lineups_start_by_projection_and_count_what_happened() -> None:
+    slots = {RosterSlot.QB: 1, RosterSlot.BENCH: 2}
+    positions = {"a": QB, "b": QB, "c": QB}
+    projected = {"a": 300.0, "b": 200.0, "c": 100.0}
+    weeks = (
+        {"a": 5.0, "b": 30.0, "c": 40.0},  # a starts (best projected), scores 5
+        {"b": 12.0, "c": 50.0},  # a did not play: b starts
+        {"c": -2.0},  # only c played: he starts, and his minus counts
+    )
+    assert team_points(slots, ["a", "b", "c"], positions, weeks, projected) == 15.0
+    # Best ball would start the best each week instead.
+    assert team_points(slots, ["a", "b", "c"], positions, weeks) == 90.0
+    # A player with no projection still fills an open slot.
+    assert team_points(slots, ["z"], {"z": QB}, ({"z": 7.0},), {}) == 7.0
+    with pytest.raises(ValueError, match="lineups"):
+        BacktestConfig(lineups="psychic")
+
+
+def test_free_agents_fill_only_the_slots_nobody_on_the_roster_can() -> None:
+    slots = {RosterSlot.K: 1, RosterSlot.DEF: 1, RosterSlot.BENCH: 1}
+    positions = {"k1": K, "k2": K, "d1": DEF, "d2": DEF, "d3": DEF, "d4": DEF, "x": None}
+    projected = {"k1": 100.0, "k2": 200.0, "d1": 150.0, "d2": 100.0, "d3": 120.0, "d4": 90.0}
+    # d1 is on his bye. k2 is a better kicker on the wire, but k1 played, so k1 kicks.
+    # d3 is held by another team; d2 is the best free defence by projection (d4 scored
+    # more, which nobody knew).
+    week = {"k1": 8.0, "k2": 20.0, "d2": 5.0, "d3": 2.0, "d4": 15.0, "x": 50.0}
+    wire = WireWeeks.build((week,), positions, projected).with_taken(frozenset({"d3"}))
+    assert wire.candidates(0, [RosterSlot.K, RosterSlot.DEF], {"k1", "d1"}) == ["k2", "d2"]
+    roster = ["k1", "d1"]
+    breakdown: dict[str, float] = {}
+    assert team_points(slots, roster, positions, (week,), projected, wire, breakdown) == 13.0
+    assert breakdown == {"K": 8.0, "DEF": 5.0, "wire:DEF": 1.0}
+    breakdown = {}
+    assert team_points(slots, roster, positions, (week,), projected, None, breakdown) == 8.0
+    assert breakdown == {"K": 8.0, "empty:DEF": 1.0}
+    # Best ball keeps its own lineup.
+    breakdown = {}
+    assert team_points(slots, roster, positions, (week,), None, None, breakdown) == 8.0
+    assert breakdown == {"K": 8.0, "empty:DEF": 1.0}
+
+
+def test_a_run_can_score_without_hindsight() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    data = season()
+    data.weekly = [
+        STAT_ROWS.validate_python(
+            [
+                {"player_id": f"p{n}", "week": w, "stats": {"pts_std": h.actual(n) / 2}}
+                for n in range(1, h.PLAYERS + 1)
+            ]
+        )
+        for w in (1, 2)
+    ]
+    config = BacktestConfig(strategies=(ADP, ACTUAL), bootstrap=0)
+    best = run_backtest([*h.adp_drafts(), h.draft()], data, config)
+    plain = run_backtest([*h.adp_drafts(), h.draft()], data, replace(config, lineups="projected"))
+    assert plain.scoring == "weekly, 2 weeks, lineups set by preseason projections"
+    assert best.scoring == "weekly best ball, 2 weeks"
+    for a, b in zip(best.seats, plain.seats, strict=True):
+        assert b.points[ACTUAL] <= a.points[ACTUAL]
+    # Free agents only fill what nobody on the roster could: never fewer points here,
+    # where every player scores above 0.
+    wire = run_backtest([*h.adp_drafts(), h.draft()], data, replace(config, lineups="wire"))
+    assert wire.scoring.endswith("empty slots from free agents")
+    for a, b in zip(plain.seats, wire.seats, strict=True):
+        assert b.points[ACTUAL] >= a.points[ACTUAL]
