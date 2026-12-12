@@ -1618,18 +1618,29 @@ and findings. The server brings them from the projection source and serves the r
   turn later) go for him. Played that way, "the receiver now, the kicker next turn"
   lost the kicker and scored 13 points below "the kicker now" in a simulated 23-round
   draft, and the kicker went a turn (at the corners, a round or two) sooner than he
-  had to. So the later turns are played three ways (`URGENT_TURNS`): best first
-  throughout, or with the first one or two of them given to the player the team can
-  least afford to pass on, which is a player's worth less what his position can be
+  had to. So the later turns are played two ways (`URGENT_TURNS`): best first
+  throughout, or with the first of them given to the player the team can least
+  afford to pass on, which is a player's worth less what his position can be
   expected to offer at the turn after (`_urgency`). Each is something the team could
-  do, so each total is at most what it can expect, and the highest counts. (Urgency
-  at every later turn does worse than best first: it spends a turn on a player
-  worth a point who will be gone, and every 20-point receiver after him comes a turn
-  later.) A team's strength with a given set of players is worked out once per
-  advice (`_Strengths`), which keeps the three plays near the cost of one. A
-  player the team may already have taken at an earlier turn is only there at a later
-  one as far as it did not (before, a defense that was the fallback of one turn was
-  counted again in full at the next). Played
+  do, and the higher total counts. (Urgency at every later turn does worse than best
+  first: it spends a turn on a player worth a point who will be gone, and every
+  20-point receiver after him comes a turn later.)
+  Who a turn played by urgency ends up taking is open: a back for the open starting
+  spot who is there one time in three, else the kicker. The turns after it are played
+  out for each such case, by the position taken, and counted by its chance
+  (`_cases`: at most `MAX_CASES`, each with at least `MIN_CASE` of the chance; in a
+  case, everyone the team would have taken before that player was not there). The
+  first version followed the likeliest case alone, and that counted the open starting
+  spot twice: at 38% at the urgent turn, then again in full at the next one. In a
+  replay of a real 12-team mock that put a defense that was 97% to last on top in
+  round 7, two points above the back the team needed. A turn played best first
+  follows one roster: there the choice is among players for the same spot, and a
+  player the team may have taken is only there later as far as it did not (before,
+  a defense that was the fallback of one turn was counted again in full at the
+  next). A team's strength with a given set of players is worked out once per advice
+  (`_Strengths`). In the replay of that mock the advice for a whole draft took 1.6
+  times as long as before (two urgent turns with their cases: 3.4 times, with the
+  same picks on top but for near ties). Played
   out this far, players who are sure to last wait however many
   of them there are: a defense and a kicker that add more today than a backup back
   rank below him as long as both will be there later and he will not. (One pick deep,
@@ -1640,7 +1651,7 @@ and findings. The server brings them from the projection source and serves the r
   adds less today first cannot come out ahead when he is also at least as likely to
   last: the same two can be had in the other order, with the better one safe and the
   second one likelier. The look ahead is an approximation that can say otherwise (the
-  later turns follow the likeliest roster only), so an option that scores above such
+  later turns played best first follow the likeliest roster only), so an option that scores above such
   a better player is given that player's score, and of equal scores the one who adds
   more today goes first.
 * **Near ties** (`TOO_CLOSE`, one season point). In the last rounds everything left

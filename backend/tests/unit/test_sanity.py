@@ -539,10 +539,12 @@ def test_a_kicker_the_room_was_about_to_take_is_not_early() -> None:
     early = replace_round(replace_round(GOOD, 16, Position.RB), 8, Position.K)
     absurd = replace_round(replace_round(GOOD, 16, Position.RB), 5, Position.K)
 
-    def judged(lasting: float | None, team: tuple[tuple[int, Position], ...]) -> Verdict:
+    def judged(
+        lasting: float | None, team: tuple[tuple[int, Position], ...], ahead: float = 20.0
+    ) -> Verdict:
         result = seat(*team)
         (kicker,) = [p for _, p in result.picks if p.position is Position.K]
-        result.ahead_of_market[kicker.platform_id] = 40.0
+        result.ahead_of_market[kicker.platform_id] = ahead
         if lasting is not None:
             result.would_last[kicker.platform_id] = lasting
         return judge(TWELVE, result)
@@ -554,6 +556,10 @@ def test_a_kicker_the_room_was_about_to_take_is_not_early() -> None:
     assert judged(0.9, absurd).absurd == ["a K in round 5 of 16"]
     assert judged(0.2, absurd).absurd == []
     assert judged(0.2, absurd).odd == []
+    # The odds are the advice's own: they excuse two rounds of picks, no more.
+    assert judged(0.2, early, ahead=24.0).odd == []
+    assert judged(0.2, early, ahead=24.5).odd == ["early K"]
+    assert judged(0.0, absurd, ahead=40.0).absurd == ["a K in round 5 of 16"]
 
 
 def test_a_kicker_taken_where_the_market_takes_him_is_not_early() -> None:

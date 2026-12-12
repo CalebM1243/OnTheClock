@@ -80,6 +80,11 @@ class Limits:
     fourteen-team room the top kicker is gone a round before his ADP says. An advice
     without odds knows nothing of the room: its pick counts as one that would have
     lasted."""
+    excused_within_rounds: float = 2.0
+    """... and those odds excuse him only up to this many rounds of picks before his
+    ADP. Past that the pick is early whatever the odds said: the odds are the advice's
+    own, and a check that takes its word for everything would pass an advice that
+    talked itself into a kicker three rounds before anyone wants one."""
     dear_spare: float = 0.05
     """In an auction: a kicker or defense bought for more than :attr:`dear_share` of
     the budget."""
@@ -212,9 +217,9 @@ def _judge_spare(
         # enough to be worth that) and the rounds after it odd.
         ahead = seat.ahead_of_market.get(player.platform_id)
         lasting = seat.would_last.get(player.platform_id)
-        pressed = (ahead is not None and ahead <= limits.early_by_rounds * league.teams) or (
-            lasting is not None and lasting < limits.would_last
-        )
+        at_market = ahead is not None and ahead <= limits.early_by_rounds * league.teams
+        near_market = ahead is not None and ahead <= limits.excused_within_rounds * league.teams
+        pressed = at_market or (near_market and lasting is not None and lasting < limits.would_last)
         if not pressed and first <= math.ceil(rounds / 3):
             verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
         elif not pressed and first <= min(rounds // 2, limits.early_round):

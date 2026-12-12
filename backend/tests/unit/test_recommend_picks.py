@@ -17,13 +17,16 @@ import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
+from ontheclock.recommend import picks as picks_module
 from ontheclock.recommend.picks import (
     MAX_AHEAD,
+    MAX_CASES,
     MAX_LOOK_AHEAD_WORK,
     MAX_TOO_CLOSE,
     Advice,
     AdviceSettings,
     Candidate,
+    _cases,
     _expected_best,
     _hold_to_the_better,
     _Strengths,
@@ -334,13 +337,14 @@ def test_players_sure_to_last_wait_however_many_of_them_there_are() -> None:
     # After the back: the defense, the kicker, then the other back as second backup.
     assert far.options[0].next_best == pytest.approx(15.0 + 12.0 + THEN_SECOND)
     assert far.options[0].score == pytest.approx(FIRST_BACKUP + 15.0 + 12.0 + THEN_SECOND)
-    # After the defense: the kicker for sure; then the good back if he lasted two
-    # turns (0.3 x 0.3), else the other one. (The other back as a second backup, in
-    # the one case in eleven where both were there, is left out: the turn after is
-    # played from the likeliest roster, which has him already.)
+    # After the defense the team takes the good back at its next turn if he is there
+    # (3 times in 10), then the kicker, then the other back as second backup. If he
+    # is not, the kicker, then the other back as its first backup. Both cases are
+    # played out, each with its chance.
     defense = next(option for option in far.options if option.player_id == "d1")
-    second_turn = 0.09 * FIRST_BACKUP + 0.91 * BACKUP * 40.0
-    assert defense.next_best == pytest.approx(12.0 + second_turn)
+    with_him = FIRST_BACKUP + 12.0 + THEN_SECOND
+    without = 12.0 + BACKUP * 40.0
+    assert defense.next_best == pytest.approx(0.3 * with_him + 0.7 * without)
     assert defense.behind_best is not None
     assert defense.behind_best == pytest.approx(far.options[0].score - defense.score)
     assert defense.behind_best > 1.0
@@ -400,6 +404,93 @@ def test_urgency_is_worth_less_what_the_position_offers_a_turn_later() -> None:
     # So the kicker goes before either quarterback, who add more today.
     assert _taken(pairs, urgency)[1] == 2
     assert _urgency([], [], []) == []
+
+
+def test_the_ways_a_turn_can_go_are_the_positions_it_may_take() -> None:
+    pairs = [(9.0, 0.2), (8.0, 0.5), (3.0, 1.0), (7.0, 0.9), (1.0, 1.0)]
+    positions = [RB, RB, K, DEF, None]
+    # Taken in this order: each with his chance if all before him are gone.
+    _, _, chosen = _taken(pairs)
+    assert chosen == pytest.approx([1.0, 0.8, 0.04, 0.4, 0.0])
+    # A back 0.2 + 0.4 (the second one is the likelier), the defense 0.36, the kicker
+    # 0.04: too rare to follow on its own, so the other two share the whole.
+    cases = _cases(pairs, positions, chosen)
+    assert [at for at, _ in cases] == [1, 3]
+    assert [share for _, share in cases] == pytest.approx([0.6 / 0.96, 0.36 / 0.96])
+    # The likeliest way is always followed, however unlikely, and nothing is none.
+    assert _cases([(5.0, 0.05)], [K], [1.0]) == [(0, 1.0)]
+    assert _cases([(-1.0, 1.0)], [K], [0.0]) == []
+    many = _cases(
+        [(6.0 - n, 0.3) for n in range(5)],
+        [RB, K, DEF, QB, None],
+        _taken([(6.0 - n, 0.3) for n in range(5)])[2],
+    )
+    assert len(many) == MAX_CASES
+    assert sum(share for _, share in many) == pytest.approx(1.0)
+
+
+def test_an_open_spot_is_not_counted_again_when_the_urgent_turn_may_have_filled_it() -> None:
+    """The team needs a starting back. After the defense, its next turn takes the top
+    back if he is there (one time in ten; he will not be after), else the good kicker,
+    who may be gone a turn later; the other starting back is sure to last. Following
+    only the likelier case (the kicker) to the turn after counted that back as the
+    starter in full, on top of the one time in ten the spot was already filled."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    top, other = asset("rba", RB, 190.0), asset("rbb", RB, 185.0)  # 90 and 85 as starters
+    good, plain = asset("k1", K, 120.0), asset("k2", K, 102.0)  # 20 and 2
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(top, 1.0, 0.1, p_after=0.0),
+        Candidate(other, 1.0, 1.0),
+        Candidate(good, 1.0, 1.0, p_after=0.8),
+        Candidate(plain, 1.0, 1.0),
+    ]
+    advice = advise(model, [], candidates, spots=6)
+    defense = next(option for option in advice.options if option.player_id == "d1")
+    next_turn = 0.1 * 90.0 + 0.9 * 20.0
+    behind_the_top = BACKUP * 115.0  # the other back as his backup
+    spare_kicker = model.strength([DEFENSE, other, good, plain], 6) - model.strength(
+        [DEFENSE, other, good], 6
+    )
+    # Every case at its best: with the top back, the good kicker and the other back
+    # behind him; without, the other back as the starter. Each with a spare kicker.
+    at_most = next_turn + 0.1 * (20.0 + behind_the_top) + 0.9 * 85.0 + spare_kicker
+    assert defense.next_best is not None
+    assert next_turn + 0.9 * 85.0 < defense.next_best <= at_most + 1e-9
+    # (Counted twice, it came to the next turn plus the other back in full: 112.3.)
+    assert defense.next_best < next_turn + 85.0
+    assert advice.options[0].player_id == "rba"
+
+
+def test_the_look_ahead_holds_every_option_to_the_better_player_of_his_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(KICKER_12, 1.0, 1.0),
+        Candidate(BACK_130, 1.0, 0.3),
+    ]
+    plain = advise(model, MINE, candidates, spots=6)
+    seen: list[tuple[dict[int, float], dict[int, float]]] = []
+
+    def held(next_best: dict[int, float], team_value: Any, allowed: Any) -> None:
+        seen.append((dict(next_best), dict(team_value)))
+        assert [candidate.asset.player_id for candidate in allowed] == ["d1", "k9", "rbx"]
+        next_best[0] -= 1000.0  # the defense, held far down
+
+    monkeypatch.setattr(picks_module, "_hold_to_the_better", held)
+    advice = advise(model, MINE, candidates, spots=6)
+    ((next_best, team_value),) = seen
+    before = {option.player_id: option for option in plain.options}
+    assert next_best[0] == pytest.approx(before["d1"].next_best)
+    assert team_value[0] == pytest.approx(before["d1"].team_value)
+    assert advice.options[-1].player_id == "d1"
+    assert advice.options[-1].next_best == pytest.approx(next_best[0] - 1000.0)
+    # Without a look ahead there is nothing to hold.
+    seen.clear()
+    advise(model, MINE, [Candidate(DEFENSE), Candidate(KICKER_12)], spots=6)
+    assert seen == []
 
 
 def test_a_roster_is_valued_once_whatever_order_it_comes_in() -> None:

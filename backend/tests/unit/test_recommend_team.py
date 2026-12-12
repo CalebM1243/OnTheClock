@@ -564,3 +564,31 @@ def test_a_bench_holds_only_so_many_and_the_rest_are_let_go(model: TeamModel) ->
     # A team that is to end with more players than the league's roster keeps them all.
     roomy = model.lineup([*starters, asset("wr1", WR, 120.0), *backs], spots=6)
     assert roomy.places["rb5"].worth > 0
+
+
+def test_a_team_is_worth_the_same_in_whatever_order_its_players_are_given() -> None:
+    """Players who tie are seated by player id, not by where they stand in the list:
+    the look ahead values a set of players once and reuses it for every order."""
+    rng = np.random.default_rng(7)
+    slots = RosterRequirements.from_slot_list(
+        [RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE,
+         RosterSlot.FLEX, RosterSlot.SUPER_FLEX, *[RosterSlot.BENCH] * 5]
+    )  # fmt: skip
+    positions = [QB, RB, WR, TE]
+    levels = ReplacementLevels(
+        points={QB: 30.0, RB: 20.0, WR: 20.0, TE: 10.0},
+        starters={},
+        waiver={QB: 20.0, RB: 12.0, WR: 12.0, TE: 6.0},
+    )
+    model = TeamModel(slots, levels)
+    for _ in range(300):
+        # Whole numbers in a narrow range, so that ties are common.
+        team = [
+            asset(f"p{n}", positions[int(rng.integers(0, 4))], float(rng.integers(18, 24)))
+            for n in range(int(rng.integers(2, 12)))
+        ]
+        spots = len(team) + int(rng.integers(0, 3))
+        given = model.strength(team, spots)
+        for _ in range(3):
+            shuffled = [team[n] for n in rng.permutation(len(team))]
+            assert model.strength(shuffled, spots) == pytest.approx(given, abs=1e-9)

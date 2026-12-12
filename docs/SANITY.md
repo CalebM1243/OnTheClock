@@ -67,10 +67,10 @@ Per advised team (`sanity/checks.py`):
 | quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB) | absurd |
 | tight ends three over the starters | absurd |
 | a starting slot left empty | absurd |
-| a kicker or defense in the first third of the draft, more than a round before his ADP, who would probably have lasted to the team's next turn | absurd |
+| a kicker or defense in the first third of the draft, more than a round before his ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | absurd |
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
-| a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn | odd, limit 5% |
+| a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | odd, limit 5% |
 | quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 | auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
@@ -156,6 +156,11 @@ grid:
 
 An advice without odds knows nothing of the room, and its pick counts as one that
 would have lasted.
+
+Those odds are the advice's own, so they only excuse a pick up to two rounds of picks
+before the player's ADP (`Limits.excused_within_rounds`). A kicker or defense taken
+earlier than that is early whatever the odds said. The 14-team cases above were 15 to
+27 picks ahead of the ADP, inside two rounds of 14.
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 
