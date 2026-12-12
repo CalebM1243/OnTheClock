@@ -7,6 +7,8 @@
  * They pass through here as plain strings and are only ever rendered as text.
  */
 import type {
+  AuctionAdvice,
+  AuctionOption,
   AvailabilityReport,
   DraftSnapshot,
   Manager,
@@ -99,6 +101,35 @@ export interface BestPick {
   readonly findings: readonly FindingView[];
 }
 
+/** One player in an auction: in dollars. */
+export interface AuctionRow {
+  readonly playerId: string;
+  readonly name: string;
+  readonly position: Position | null;
+  readonly nflTeam: string | null;
+  /** What he is worth to the person's team. */
+  readonly worth: number;
+  /** What the other teams are likely to pay for him. */
+  readonly price: number;
+  /** The most to bid: his worth, no more than the team can bid. */
+  readonly bidUpTo: number;
+  /** He is worth more to the team than he is likely to go for. */
+  readonly bargain: boolean;
+}
+
+export interface AuctionView {
+  /** "$112 left · 13 spots to fill". */
+  readonly budget: string;
+  /** The most the team can bid on one player and still fill every spot at $1. */
+  readonly maxBid: number;
+  /** The most any other team can bid. */
+  readonly othersMaxBid: number;
+  /** Most worth to the team first. */
+  readonly rows: readonly AuctionRow[];
+  /** Players to put up: the room will pay more for them than they are worth here. */
+  readonly nominate: readonly AuctionRow[];
+}
+
 export interface AdviceView {
   /** `ready`: there is advice. `pending`: expected, not here yet. `none`: there is
    * none for this draft, and `reason` says why. `noTeam`: no team chosen. */
@@ -112,6 +143,8 @@ export interface AdviceView {
   /** Heading of the odds column, e.g. "There at 4.06"; null when there are no odds. */
   readonly oddsLabel: string | null;
   readonly notes: readonly string[];
+  /** In an auction, the value sheet that stands in for the best pick and options. */
+  readonly auction: AuctionView | null;
 }
 
 export interface OddsRow {
@@ -166,6 +199,8 @@ export interface OpponentRow {
   readonly roster: string;
   /** Chance the team is on autopick; null when unknown. */
   readonly autopick: number | null;
+  /** In an auction, "$54 left · bids up to $40"; null otherwise. */
+  readonly budget: string | null;
   /** The likeliest picks of the team on the clock, when the server gave them and they
    * are not in `OpponentsView.upcoming` already. */
   readonly likely: readonly LikelyView[];
@@ -362,6 +397,17 @@ export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): num
   return Math.floor(left);
 }
 
+/** The clock when no one is on it in order: an auction, or a board without an order. */
+function noOrderClock(snapshot: DraftSnapshot): ClockView {
+  const auction = snapshot.context.settings.draftType === "auction";
+  return {
+    mode: "noOrder",
+    headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
+    sub: `${snapshot.picksMade} ${auction ? "players bought" : "picks made"}`,
+    secondsLeft: null,
+  };
+}
+
 function clockView(
   snapshot: DraftSnapshot,
   managerId: string | null,
@@ -385,12 +431,7 @@ function clockView(
     return { mode: "preDraft", headline: "Draft hasn't started", sub: first, secondsLeft: null };
   }
   if (snapshot.context.settings.draftType === "auction" || up === null) {
-    return {
-      mode: "noOrder",
-      headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-      sub: `${snapshot.picksMade} picks made`,
-      secondsLeft: null,
-    };
+    return noOrderClock(snapshot);
   }
   const secondsLeft = estimateSecondsLeft(snapshot, nowMs);
   if (snapshot.status === "paused") {
@@ -552,6 +593,80 @@ function researchNote(served: ServedAdvice): string | null {
     : `Research is not being used: ${research.reason}.`;
 }
 
+/** What every advice notes about where its numbers come from. */
+function sourceNotes(served: ServedAdvice): string[] {
+  const notes: string[] = [];
+  const standsInFor = served.projections.standsInFor;
+  if (standsInFor !== null && standsInFor !== undefined) {
+    // A draft held before its season is projected (a mock draft months ahead).
+    const used = served.projections.season ?? "last season's";
+    notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
+  }
+  const research = researchNote(served);
+  if (research !== null) notes.push(research);
+  const unknown = served.advice.rosterWithoutProjection.length;
+  if (unknown > 0) {
+    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
+  }
+  return notes;
+}
+
+function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>): AuctionRow {
+  return {
+    playerId: option.playerId,
+    name: option.name,
+    position: option.position,
+    nflTeam: option.nflTeam ?? nflTeams.get(option.playerId) ?? null,
+    worth: option.worth,
+    price: option.price,
+    bidUpTo: option.bidUpTo,
+    bargain: option.worth > option.price,
+  };
+}
+
+function auctionView(
+  served: ServedAdvice,
+  sheet: AuctionAdvice,
+  snapshot: DraftSnapshot,
+  nflTeams: ReadonlyMap<string, string>,
+): AdviceView {
+  const notes = [
+    "Worth to you comes from the projections; likely prices from where players are drafted.",
+  ];
+  if (sheet.pricesMissing > 0) {
+    const sales = sheet.pricesMissing === 1 ? "1 sale" : `${sheet.pricesMissing} sales`;
+    notes.push(
+      `The board has no price for ${sales}: budgets look fuller than they are, so prices run high.`,
+    );
+  }
+  const base = {
+    fresh: served.advice.engineVersion === snapshot.version,
+    title: "Worth to you",
+    best: null,
+    others: [],
+    oddsLabel: null,
+    notes: [...notes, ...sourceNotes(served)],
+    auction: null,
+  };
+  if (sheet.spotsLeft === 0) return { ...base, status: "none", reason: "Your roster is full." };
+  if (sheet.options.length === 0) {
+    return { ...base, status: "none", reason: "No players left to buy." };
+  }
+  const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
+  return {
+    ...base,
+    status: "ready",
+    reason: null,
+    auction: {
+      budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
+      maxBid: sheet.maxBid,
+      othersMaxBid: sheet.othersMaxBid,
+      rows: sheet.options.map((option) => auctionRow(option, nflTeams)),
+      nominate: sheet.nominate.map((option) => auctionRow(option, nflTeams)),
+    },
+  };
+}
+
 function adviceView(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -565,6 +680,7 @@ function adviceView(
     others: [],
     oddsLabel: null,
     notes: [],
+    auction: null,
   };
   if (managerId === null) {
     return { ...empty, status: "noTeam", reason: "Choose your team to get pick advice." };
@@ -577,8 +693,10 @@ function adviceView(
     }
     return { ...empty, status: "pending", reason: "Working out your options…" };
   }
-  const teams = snapshot.context.settings.teams;
   const draft = served.advice;
+  const sheet = draft.auction ?? null;
+  if (sheet !== null) return auctionView(served, sheet, snapshot, nflTeams);
+  const teams = snapshot.context.settings.teams;
   const options = draft.advice.options;
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
@@ -590,19 +708,7 @@ function adviceView(
   } else if (!draft.advice.lookedAhead && draft.advice.whyNotAhead) {
     notes.push(`Not compared with your following pick: ${draft.advice.whyNotAhead}.`);
   }
-  const standsInFor = served.projections.standsInFor;
-  if (standsInFor !== null && standsInFor !== undefined) {
-    // A draft held before its season is projected (a mock draft months ahead).
-    const used = served.projections.season ?? "last season's";
-    notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
-  }
-  const research = researchNote(served);
-  if (research !== null) notes.push(research);
-  if (draft.rosterWithoutProjection.length > 0) {
-    notes.push(
-      `No projection for ${draft.rosterWithoutProjection.length} of your players; they count as replacement level.`,
-    );
-  }
+  notes.push(...sourceNotes(served));
   let oddsLabel: string | null = null;
   if (onTheClock) {
     if (hasOdds) oddsLabel = following === null ? "There next pick" : `There at ${following}`;
@@ -653,6 +759,7 @@ function adviceView(
     others: options.slice(1).map((option, index) => row(option, index + 1)),
     oddsLabel,
     notes,
+    auction: null,
   };
 }
 
@@ -759,6 +866,17 @@ function upcomingViews(
   }));
 }
 
+/** In an auction, what a team has left and the most it can bid. */
+function budgetOf(snapshot: DraftSnapshot, team: TeamState | undefined): string | null {
+  if (snapshot.context.settings.draftType !== "auction") return null;
+  const left = team?.budgetLeft ?? null;
+  const most = team?.maxBid ?? null;
+  if (left === null || most === null) return null;
+  return team?.rosterSpotsLeft === 0
+    ? `$${left} left · roster full`
+    : `$${left} left · bids up to $${most}`;
+}
+
 function opponentsView(
   snapshot: DraftSnapshot,
   report: AvailabilityReport | null,
@@ -782,14 +900,16 @@ function opponentsView(
   for (const turn of snapshot.turns) {
     if (turn.managerId === managerId) continue;
     const onTheClock = snapshot.onTheClock?.managerId === turn.managerId;
+    const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
     rows.push({
       managerId: turn.managerId,
       name: managerName(names.get(turn.managerId), slots.get(turn.managerId) ?? null),
       onTheClock,
       nextPick: turn.nextPickNo === null ? null : pickLabel(turn.nextPickNo, teams),
       beforeMe: turn.nextPickNo !== null && myNext !== null && turn.nextPickNo < myNext,
-      roster: rosterSummary(snapshot.teams.find((team) => team.managerId === turn.managerId)),
+      roster: rosterSummary(team),
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
+      budget: budgetOf(snapshot, team),
       likely:
         // The list of picks before the person's turn has this pick too: once there.
         onTheClock && fresh && report !== null && upcoming.length === 0
@@ -802,8 +922,15 @@ function opponentsView(
   return {
     rows: rows.map(({ order: _order, ...row }) => row),
     upcoming,
-    note: report === null ? "Likely picks appear once the predictions are in." : null,
+    note: opponentsNote(snapshot, report),
   };
+}
+
+function opponentsNote(snapshot: DraftSnapshot, report: AvailabilityReport | null): string | null {
+  if (report !== null) return null;
+  return snapshot.context.settings.draftType === "auction"
+    ? "An auction has no pick order, so there are no likely picks."
+    : "Likely picks appear once the predictions are in.";
 }
 
 // ------------------------------------------------------------------ the panel
@@ -823,43 +950,47 @@ function knownNflTeams(snapshot: DraftSnapshot, advice: ServedAdvice | null): Ma
   return out;
 }
 
+/** The panel before the first board has arrived. */
+function noBoardView(connection: ConnectionView, slot: number | null): PanelView {
+  const status = slot === null ? "noTeam" : "pending";
+  return {
+    connection,
+    hasBoard: false,
+    league: null,
+    teams: [],
+    me: null,
+    slotProblem: null,
+    clock: null,
+    advice: {
+      status,
+      reason: slot === null ? "Choose your team to get pick advice." : "Waiting for the board…",
+      fresh: true,
+      title: "Advice",
+      best: null,
+      others: [],
+      oddsLabel: null,
+      notes: [],
+      auction: null,
+    },
+    odds: {
+      status,
+      reason: slot === null ? "Choose your team to see who will last." : "Waiting for the board…",
+      fresh: true,
+      showNext: true,
+      nextLabel: null,
+      followingLabel: null,
+      rows: [],
+      notes: [],
+    },
+    opponents: { rows: [], upcoming: [], note: null },
+    notices: [],
+  };
+}
+
 export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
   const snapshot = state.live?.snapshot ?? null;
   const connection = connectionView(state.connection, snapshot !== null);
-  const pendingAdvice: AdviceView = {
-    status: slot === null ? "noTeam" : "pending",
-    reason: slot === null ? "Choose your team to get pick advice." : "Waiting for the board…",
-    fresh: true,
-    title: "Advice",
-    best: null,
-    others: [],
-    oddsLabel: null,
-    notes: [],
-  };
-  if (snapshot === null || state.live === null) {
-    return {
-      connection,
-      hasBoard: false,
-      league: null,
-      teams: [],
-      me: null,
-      slotProblem: null,
-      clock: null,
-      advice: pendingAdvice,
-      odds: {
-        status: pendingAdvice.status,
-        reason: slot === null ? "Choose your team to see who will last." : "Waiting for the board…",
-        fresh: true,
-        showNext: true,
-        nextLabel: null,
-        followingLabel: null,
-        rows: [],
-        notes: [],
-      },
-      opponents: { rows: [], upcoming: [], note: null },
-      notices: [],
-    };
-  }
+  if (snapshot === null || state.live === null) return noBoardView(connection, slot);
   const choices = teamChoices(snapshot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const slotProblem =
@@ -877,7 +1008,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
   }
   if (snapshot.context.settings.draftType === "auction") {
     notices.push(
-      "Auction drafts are followed, but there are no predictions or advice for them yet.",
+      "An auction has no pick order: no pick odds, and the advice says what players are worth to you.",
     );
   }
   const nflTeams = knownNflTeams(snapshot, state.advice);

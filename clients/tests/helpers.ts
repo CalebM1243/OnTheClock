@@ -123,3 +123,53 @@ export class FakeStorage {
 export async function settle(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
 }
+
+/** An option of an auction's value sheet: worth and price in dollars. */
+export function auctionOption(id: string, worth: number, price: number, bidUpTo = worth) {
+  return {
+    playerId: `sleeper:${id}`,
+    name: `Player ${id}`,
+    position: "RB" as const,
+    nflTeam: id === "a1" ? "KC" : null,
+    points: 200,
+    gain: worth,
+    worth,
+    price,
+    bidUpTo,
+  };
+}
+
+/** The demo draft as an auction: every team has spent $60 of $200, and the person's
+ * team (slot 7) gets a value sheet. ``sheet`` changes the sheet. */
+export function auctionState(sheet: Record<string, unknown> = {}): DraftState {
+  const base = demoState();
+  const live = structuredClone(base.live!) as any;
+  live.snapshot.context.settings.draftType = "auction";
+  live.snapshot.context.settings.auctionBudget = 200;
+  live.snapshot.onTheClock = null;
+  for (const turn of live.snapshot.turns)
+    Object.assign(turn, { nextPickNo: null, picksBefore: null });
+  for (const team of live.snapshot.teams) {
+    Object.assign(team, { budgetSpent: 60, budgetLeft: 140, maxBid: 128 });
+  }
+  const advice = structuredClone(base.advice!) as any;
+  Object.assign(advice.advice, { onTheClock: false, pickNo: null, followingPickNo: null });
+  Object.assign(advice.advice, { oddsEngineVersion: null });
+  advice.advice.advice.options = [];
+  advice.noOddsBecause = "an auction has no pick order to predict";
+  advice.advice.auction = {
+    budgetLeft: 112,
+    spotsLeft: 13,
+    maxBid: 100,
+    othersMaxBid: 128,
+    roomMoney: 900,
+    dollarsPerPoint: 0.4,
+    myDollarsPerPoint: 0.35,
+    pricesMissing: 0,
+    options: [auctionOption("a1", 60, 48), auctionOption("a2", 30, 35), auctionOption("a3", 5, 1)],
+    nominate: [auctionOption("a2", 30, 35)],
+    ...sheet,
+  };
+  // An auction is never predicted.
+  return { ...base, live, advice, report: null, noReport: "auction drafts are not predicted yet" };
+}
