@@ -130,7 +130,7 @@ class EspnDraftSource:
         context: DraftContext,
         players: PlayerResolver,
         *,
-        keepers: Sequence[tuple[int, int, int]] = (),
+        keepers: Sequence[tuple[int, ...]] = (),
         limits: FeedLimits | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = _utcnow,
