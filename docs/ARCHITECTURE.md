@@ -1468,8 +1468,15 @@ and findings. The server brings them from the projection source and serves the r
   the preseason projections, no hindsight. (A first version, preferring whoever more
   lineup slots could take, lost 34.) Two changes to the value itself did not separate
   those picks either (a bar that rises with every bench player aiming at a slot; the
-  wider spread measured on backups alone). So the live advice leaves the margin at 0,
-  and the setting stays for replays.
+  wider spread measured on backups alone). So the live advice leaves the margin at 0.
+  The setting stays for replays, with a gentler rule that those replays have not
+  judged yet: the tie-break above passed over backup quarterbacks (one team in nine
+  ended with a single one), so a first backup at a position now never counts as
+  crowded, and starters are counted in the position's own slots only (a tight end in
+  the flex made a third tight end look like cover for two). On the 2025 board it
+  gives two quarterbacks and two tight ends from every seat of a 12-team, 15-round
+  league; with nine or ten bench spots a third of one or the other still comes, by
+  score.
 * **Live** (`live.py`). The live advice uses `LIVE_TEAM` and `LIVE_ADVICE` (the
   measured tables and the later-turn weight); the plain defaults
   of `TeamSettings` and `AdviceSettings` leave them out. `advise_draft(engine, manager, baselines, findings, report)`

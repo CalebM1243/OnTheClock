@@ -107,21 +107,21 @@ class AdviceSettings:
     too_close: float = 0.0
     """Scores nearer than this many season points are not told apart. Of bench
     options that close, the one whose position's bench would be least crowded goes
-    first: its bench players, him included, per starter the team has there, as far
-    as the wire would not replace one (a backup quarterback before a third spare
-    receiver, a third quarterback after nearly everyone, a spare kicker after
-    everyone); then the one who adds more today. Of starters that close, the one who
-    adds more today (a point today is surer than one from a later turn). Starters
-    and bench options are settled apart, so within the margin a bench option may come
-    out ahead of a starter who scores a fraction more (and the other way round);
-    except when the team has no more picks than open starting slots: then the starter
-    goes first, so that no slot is left to the waiver wire for a fraction of a point.
-    This is a tie-break, not a rule about positions: one formula for every position,
-    and no option moves past one that scores ``too_close`` or more above it. 0 ranks
-    by score alone, and that is what the live advice does: replayed on 247 real 2025
-    drafts a margin of one point cost 21 points a team with weekly best ball lineups
-    and 11 with lineups set from the preseason projections (see "Near ties" in
-    docs/ARCHITECTURE.md)."""
+    first, then the one who adds more today. A first backup at a position is never
+    crowded. A further one is as crowded as the bench players the team would then
+    have at the position, per starter it has in the position's own slots, as far as
+    the wire would not replace one (with one quarterback slot, a third quarterback
+    is 2 for 1 and comes after a fourth spare back, 4 for 2; a spare kicker comes
+    after everyone when the wire always has a kicker). Of starters that close, the
+    one who adds more today (a point today is surer than one from a later turn).
+    Starters and bench options are settled apart, so within the margin a bench option
+    may come out ahead of a starter who scores a fraction more (and the other way
+    round); except when the team has no more picks than open starting slots: then the
+    starter goes first, so that no slot is left to the waiver wire for a fraction of
+    a point. This is a tie-break, not a rule about positions: one formula for every
+    position, and no option moves past one that scores ``too_close`` or more above
+    it. 0 ranks by score alone, and that is what the live advice does: see "Near
+    ties" in docs/ARCHITECTURE.md for what the replays said."""
 
     def __post_init__(self) -> None:
         if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
@@ -468,15 +468,23 @@ def advise(
         places = after_taking[n].places
         if places[asset.player_id].role is Role.STARTER:
             return (_ANY if must_start else _STARTER), (1.0, 0.0, team_value[n])
-        # How crowded his position's bench would be: its bench players, him included,
-        # per starter of the team's there, as far as the wire would not replace one.
-        benched, starting = 1, 0
+        # How crowded his position's bench would be: nothing for a first backup; else
+        # its bench players, him included, per starter in the position's own slots (a
+        # flex is covered by any position's spare), as far as the wire would not
+        # replace one.
+        benched, starting = 0, 0
+        own_slot = RosterSlot(asset.position.value) if asset.position is not None else None
         for player_id, place in places.items():
             if position_of.get(player_id) == asset.position:
                 benched += place.role is Role.BENCH
-                starting += place.role is Role.STARTER
+                starting += place.role is Role.STARTER and place.slot is own_slot
         backed_up = starting * model.scarce(asset.position) if asset.position is not None else 0.0
-        crowding = benched / backed_up if backed_up > 0 else math.inf
+        if backed_up <= 0:
+            crowding = math.inf
+        elif benched == 0:
+            crowding = 0.0
+        else:
+            crowding = (benched + 1) / backed_up
         return (_ANY if must_start else _BENCH), (0.0, -crowding, team_value[n])
 
     if settings.too_close > 0:

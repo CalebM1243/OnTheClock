@@ -464,8 +464,9 @@ def test_advice_settings_are_checked(settings: dict[str, Any]) -> None:
 def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
     """A lineup with a flex, and a team that starts two backs and a kicker. Of two
     bench options a fraction of a point apart, the one whose position's bench would
-    be less crowded for its starters goes first; a player who would start goes before
-    both when the pick is needed for his slot."""
+    be less crowded for its starters goes first, and a first backup is never the
+    more crowded one; a player who would start goes before both when the pick is
+    needed for his slot."""
     lineup = RosterRequirements.from_slot_list(
         [RosterSlot.RB, RosterSlot.FLEX, RosterSlot.K, *[RosterSlot.BENCH] * 4]
     )
@@ -480,15 +481,17 @@ def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
     scores = [option.score for option in by_score.options]
     assert scores == pytest.approx([both * 3.0 + 0.05, both * 3.0])
     near = AdviceSettings(too_close=1.0)
-    # The first spare back: 1 for 2 starters. The first spare kicker: 1 for 1.
+    # Each would be the first spare at his position, so neither bench is crowded:
+    # they stay as they are, the one who adds more today first.
     settled = advise(flexed, mine, [back, kicker], spots=7, settings=near)
-    assert [option.player_id for option in settled.options] == ["rb2", "k1"]
-    assert [option.score for option in settled.options] == scores[::-1]  # as they are
+    assert [option.player_id for option in settled.options] == ["k1", "rb2"]
+    assert [option.score for option in settled.options] == scores
     # A margin they are not within leaves them by score.
     edge = advise(flexed, mine, [back, kicker], spots=7, settings=AdviceSettings(too_close=0.02))
     assert [option.player_id for option in edge.options] == ["k1", "rb2"]
-    # With two spare backs already, a third is 3 for 2 starters: now the kicker, who
-    # adds nothing over the waiver level, goes before a back who adds a shade more.
+    # With two spare backs already, a third is 3 for the one back slot (the flex is
+    # nobody's own: any position's spare covers it). Now a first spare kicker who adds
+    # nothing over the waiver level goes before a back who adds a shade more.
     crowded = [*mine, asset("rb5", RB, 100.0), asset("rb6", RB, 95.0)]
     level = Candidate(asset("k5", K, 118.0))
     assert [o.player_id for o in advise(flexed, crowded, [back, level], spots=7).options] == [
@@ -497,6 +500,12 @@ def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
     ]
     turned = advise(flexed, crowded, [back, level], spots=7, settings=near)
     assert [option.player_id for option in turned.options] == ["k5", "rb2"]
+    assert [option.score for option in turned.options] == [0.0, pytest.approx(0.0, abs=0.5)]
+    # A second spare back and a second spare kicker (2 for 1 slot each) are as
+    # crowded as each other: the one who adds more today goes first.
+    even = [*mine, asset("rb5", RB, 100.0), asset("k4", K, 119.0)]
+    level_pair = advise(flexed, even, [back, level], spots=8, settings=near)
+    assert [option.player_id for option in level_pair.options] == ["rb2", "k5"]
     # Unless the wire always has a kicker: then no bench kicker is ever the less
     # crowded choice.
     streamed = ReplacementLevels(
