@@ -315,6 +315,25 @@ describe("Overlay", () => {
     expect(r.ports).toHaveLength(4);
   });
 
+  it("opens one port when the person asks while a reconnect is waiting", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    r.port.drop();
+    await r.see("Lost the connection. Trying again in 1 s");
+    (await r.button("Try again")).click();
+    expect(r.ports).toHaveLength(2);
+    // The wait that was cancelled does not open a second one as well; that one would
+    // leave the first open to the worker, with a live channel nothing reads.
+    r.timers.advance(600_000);
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.closed).toBe(false);
+    expect(r.port.said.filter((said) => said.kind !== "ping")).toEqual([
+      { kind: "watch", draftId: "123", slot: 7 },
+    ]);
+  });
+
   it("stops trying after too many failures, until the person asks", async () => {
     const r = rig();
     r.storage.data = { slots: { "123": 7 } };

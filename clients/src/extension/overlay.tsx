@@ -205,6 +205,10 @@ export class Overlay {
 
   private retry(): void {
     if (this.port === null) {
+      // Asked while a reconnect waits: this try replaces it. Left set, it would open a
+      // second port and leave this one, and the worker's channel for it, open.
+      if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
       this.portFailures = 0;
       this.openPort();
     } else {
