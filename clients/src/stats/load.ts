@@ -3,6 +3,7 @@
  * the page. No browser globals here: the page passes its own `fetch`.
  */
 import type { Scoreboard } from "../core/api.gen";
+import { checkServerUrl } from "../core/server-url";
 
 export type StatsFetch = (
   url: string,
@@ -18,21 +19,30 @@ export type Loaded =
 export const STATS_PATH = "/api/v1/stats";
 export const LOAD_TIMEOUT_MS = 10_000;
 
-/** Ask the server for the stats, with the key if there is one. Never throws, and gives
- * up after `timeoutMs` so the page never waits forever. */
+export const NEEDS_HTTPS =
+  "This page only sends your access key over https. Open it at its https:// address.";
+
+/** Ask the server for the stats, with the key if there is one. The key goes only to
+ * a server the dashboard would send it to (https, or http on this computer); over
+ * plain http the page asks without it, which still works when the stats are public.
+ * Never throws, and gives up after `timeoutMs` so the page never waits forever. */
 export async function loadStats(
   fetchFn: StatsFetch,
   baseUrl: string,
   token: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
+  const secure = checkServerUrl(baseUrl).ok;
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "") headers.Authorization = `Bearer ${token}`;
+  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const answer = await fetchFn(baseUrl + STATS_PATH, { headers, signal: controller.signal });
-    return await readAnswer(answer, token);
+    const loaded = await readAnswer(answer, secure ? token : "");
+    return loaded.kind === "needs-key" && !secure
+      ? { kind: "problem", message: NEEDS_HTTPS }
+      : loaded;
   } catch {
     return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
   } finally {

@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Scoreboard } from "../src/core/api.gen";
 import { geometry, niceRange, scaleX, STACK_BELOW, ticks } from "../src/stats/charts";
-import { loadStats, looksLikeScoreboard, STATS_PATH, type StatsFetch } from "../src/stats/load";
+import {
+  loadStats,
+  looksLikeScoreboard,
+  NEEDS_HTTPS,
+  STATS_PATH,
+  type StatsFetch,
+} from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
 import { pct, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -61,15 +67,35 @@ describe("loadStats", () => {
 
   it("sends no header without a key", async () => {
     const { calls, fetch } = server(true);
-    await loadStats(fetch, "", "");
+    await loadStats(fetch, "https://x.test", "");
     expect(calls[0]?.auth).toBeUndefined();
+  });
+
+  it("never sends the key over plain http to another computer", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadStats(fetch, "http://ontheclock.example", TOKEN);
+    expect(calls).toEqual([{ url: `http://ontheclock.example${STATS_PATH}`, auth: undefined }]);
+    expect(loaded).toEqual({ kind: "problem", message: NEEDS_HTTPS });
+  });
+
+  it("still loads public stats over plain http, without the key", async () => {
+    const { calls, fetch } = server(true);
+    const loaded = await loadStats(fetch, "http://ontheclock.example", TOKEN);
+    expect(loaded.kind).toBe("ok");
+    expect(calls[0]?.auth).toBeUndefined();
+  });
+
+  it("sends the key over http to this computer", async () => {
+    const { calls, fetch } = server();
+    expect((await loadStats(fetch, "http://localhost:8000", TOKEN)).kind).toBe("ok");
+    expect(calls[0]?.auth).toBe(`Bearer ${TOKEN}`);
   });
 
   it.each([
     [401, "", { kind: "needs-key", wrongKey: false }],
     [401, TOKEN, { kind: "needs-key", wrongKey: true }],
   ])("asks for a key on %i", async (status, token, expected) => {
-    const loaded = await loadStats(() => Promise.resolve(answer(status)), "", token);
+    const loaded = await loadStats(() => Promise.resolve(answer(status)), "https://x.test", token);
     expect(loaded).toEqual(expected);
   });
 
@@ -78,17 +104,21 @@ describe("loadStats", () => {
     [503, "isn't open yet"],
     [500, "answered 500"],
   ])("explains a %i", async (status, words) => {
-    const loaded = await loadStats(() => Promise.resolve(answer(status)), "", "");
+    const loaded = await loadStats(() => Promise.resolve(answer(status)), "https://x.test", "");
     expect(loaded.kind === "problem" && loaded.message).toContain(words);
   });
 
   it("refuses an answer that isn't the board", async () => {
-    const loaded = await loadStats(() => Promise.resolve(answer(200, "<html>")), "", "");
+    const loaded = await loadStats(
+      () => Promise.resolve(answer(200, "<html>")),
+      "https://x.test",
+      "",
+    );
     expect(loaded.kind).toBe("problem");
   });
 
   it("never throws when the network fails", async () => {
-    const loaded = await loadStats(() => Promise.reject(new Error("down")), "", "");
+    const loaded = await loadStats(() => Promise.reject(new Error("down")), "https://x.test", "");
     expect(loaded.kind).toBe("problem");
   });
 
@@ -99,7 +129,7 @@ describe("loadStats", () => {
         new Promise((_resolve, reject) => {
           init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
         });
-      const pending = loadStats(fetch, "", "", 50);
+      const pending = loadStats(fetch, "https://x.test", "", 50);
       await vi.advanceTimersByTimeAsync(60);
       expect((await pending).kind).toBe("problem");
     } finally {
@@ -155,7 +185,7 @@ describe("StatsApp", () => {
   it("shows every headline number with its source when the key is remembered", async () => {
     const store = new Store();
     store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
-    render(<StatsApp serverUrl="" storage={store} fetch={server().fetch} />);
+    render(<StatsApp serverUrl="https://x.test" storage={store} fetch={server().fetch} />);
     const main = BOARD.edge.rows[0];
     expect((await screen.findAllByText(signed(main!.withOdds.value))).length).toBeGreaterThan(1);
     expect(document.body.textContent).toContain(
@@ -170,7 +200,7 @@ describe("StatsApp", () => {
   it("asks for a key, keeps the dashboard's other settings, then shows the numbers", async () => {
     const store = new Store();
     store.setItem(KEY, JSON.stringify({ token: "", draftId: "123456", slots: { "123456": 3 } }));
-    render(<StatsApp serverUrl="" storage={store} fetch={server().fetch} />);
+    render(<StatsApp serverUrl="https://x.test" storage={store} fetch={server().fetch} />);
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: ` ${TOKEN} ` } });
     fireEvent.submit(input.closest("form")!);
@@ -186,15 +216,27 @@ describe("StatsApp", () => {
     const store = new Store();
     store.setItem(KEY, JSON.stringify({ token: "wrong", draftId: null, slots: {} }));
     const { calls, fetch } = server();
-    render(<StatsApp serverUrl="" storage={store} fetch={fetch} />);
+    render(<StatsApp serverUrl="https://x.test" storage={store} fetch={fetch} />);
     expect(await screen.findByText("That key didn't work.")).toBeTruthy();
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
     expect(calls.length).toBe(1);
   });
 
   it("needs no key when the server's stats are public", async () => {
-    render(<StatsApp serverUrl="" storage={new Store()} fetch={server(true).fetch} />);
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
     expect(await screen.findByText("Who the other managers take")).toBeTruthy();
+  });
+
+  it("over plain http shows no key form and keeps the key unsent", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    const { calls, fetch } = server();
+    render(<StatsApp serverUrl="http://ontheclock.example" storage={store} fetch={fetch} />);
+    expect(await screen.findByText(NEEDS_HTTPS)).toBeTruthy();
+    expect(screen.queryByLabelText("Access key")).toBeNull();
+    expect(calls.every((call) => call.auth === undefined)).toBe(true);
   });
 
   it("offers to try again after a problem", async () => {
@@ -203,7 +245,7 @@ describe("StatsApp", () => {
       calls += 1;
       return Promise.resolve(calls === 1 ? answer(500) : answer(200, BOARD));
     };
-    render(<StatsApp serverUrl="" storage={new Store()} fetch={fetch} />);
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     fireEvent.click(await screen.findByText("Try again"));
     await waitFor(() => expect(screen.getByText("How fast advice arrives")).toBeTruthy());
   });
