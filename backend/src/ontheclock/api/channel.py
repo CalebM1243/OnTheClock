@@ -666,9 +666,10 @@ class _Connection:
                     report = report.model_copy(update={"players": report.players[: self.top]})
                 message = AvailabilityMessage(report=report)
                 await channels.send(self.socket, message.model_dump_json())
-                advised = self.sent_advice
-                if advised is not None and advised.advice.odds_engine_version != (
-                    report.engine_version
+                used = None if self.sent_advice is None else self.sent_advice.advice
+                if used is not None and (
+                    used.odds_engine_version is None
+                    or used.odds_engine_version < report.engine_version
                 ):
                     # The advice sent used older odds: work it out again on these.
                     self.advise_after = 0.0

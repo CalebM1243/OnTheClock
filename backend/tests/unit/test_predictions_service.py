@@ -1104,6 +1104,35 @@ async def test_a_report_begun_before_the_past_drafts_were_in_is_given_but_not_ke
         await service.close()
 
 
+async def test_the_recent_report_outlasts_the_past_drafts_coming_in() -> None:
+    past, draft = Past(), Followed()
+    past.gate.clear()
+    _workshop, service = with_past(past)
+    try:
+        report = await service.availability(draft.session, "m3")  # starts the read
+        past.gate.set()
+        await history_read(service)
+        assert "m3" not in service._drafts["d1"].reports  # not served for any board
+        assert service.recent(draft.session, "m3") is report  # still good for advice
+        fresh = await service.availability(draft.session, "m3")
+        assert fresh is not report
+        assert service.recent(draft.session, "m3") is fresh  # the newer one first
+    finally:
+        await service.close()
+
+
+async def test_a_recent_report_from_ahead_of_the_board_is_not_given() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        draft.pick()
+        report = await service.availability(draft.session, "m3")
+        service._drafts["d1"].reports["m3"] = report.model_copy(update={"engine_version": 9})
+        assert service.recent(draft.session, "m3") is None
+    finally:
+        await service.close()
+
+
 async def test_a_draft_nobody_follows_any_more_is_not_read_when_its_turn_comes() -> None:
     past = Past()
     past.gate.clear()

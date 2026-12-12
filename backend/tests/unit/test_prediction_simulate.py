@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -301,3 +303,29 @@ def test_a_simulation_stops_when_told_to() -> None:
         follower(8.0), universe, state, upcoming, runs=300, chunk=100, stop=lambda: False
     )
     assert done.runs == 300
+
+
+def test_a_prediction_told_to_stop_stops_before_going_over_the_picks_so_far() -> None:
+    from ontheclock.domain.events import PickMade
+    from ontheclock.engine import DraftEngine
+    from ontheclock.prediction.live import LivePredictor
+    from tests.factories import make_context, make_pick, make_player
+    from tests.prediction_helpers import make_table, position_of
+
+    context = make_context(teams=4, rounds=6)
+    engine = DraftEngine(context)
+    engine.apply(PickMade(pick=make_pick(context, 1, make_player("p000", position_of("p000")))))
+    predictor = LivePredictor(follower(8.0), make_table(), runs=100, team_range=None)
+    rebuilt: list[int] = []
+    original = predictor.rebuild
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        rebuilt.append(1)
+        return original(*args, **kwargs)
+
+    predictor.rebuild = counted  # type: ignore[method-assign]
+    with pytest.raises(SimulationStopped):
+        predictor.predict(engine, "m3", stop=lambda: True)
+    assert rebuilt == []
+    assert predictor.predict(engine, "m3", stop=lambda: False).manager_id == "m3"
+    assert rebuilt == [1]
