@@ -228,9 +228,15 @@ class SeasonData:
 
     @property
     def scoring(self) -> str:
-        if self.weekly:
-            return f"weekly best ball, {len(self.weekly)} weeks"
-        return "season totals"
+        return self.scoring_for("best")
+
+    def scoring_for(self, lineups: str) -> str:
+        """How teams are scored, in words, for ``lineups`` (see :class:`BacktestConfig`)."""
+        if not self.weekly:
+            return "season totals"
+        if lineups == "projected":
+            return f"weekly, {len(self.weekly)} weeks, lineups set by preseason projections"
+        return f"weekly best ball, {len(self.weekly)} weeks"
 
     def actual(self, ppr: float, te: float) -> tuple[dict[str, float], ...]:
         """Actual points per player id: one table per week, or one for the season."""
@@ -637,8 +643,7 @@ def run_backtest(
     return BacktestReport(
         season=data.season,
         weeks=config.weeks,
-        scoring=data.scoring
-        + (", lineups set by projections" if config.lineups == "projected" and data.weekly else ""),
+        scoring=data.scoring_for(config.lineups),
         model_held_out=held_out,
         strategies=strategies,
         drafts_seen=seen,

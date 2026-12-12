@@ -49,12 +49,21 @@ def points_by_player(
 def week_points(
     rows: Sequence[SleeperStatRow], *, ppr: float, te_premium: float = 0.0
 ) -> dict[str, float]:
-    """One week's points per Sleeper player id (rows of a weekly stats payload)."""
+    """One week's points per Sleeper player id (rows of a weekly stats payload), for
+    every player who played (``gp`` over 0) or scored.
+
+    Sleeper leaves ``pts_std`` out of a row whose standard total is 0, so a player who
+    played and scored nothing counts as having played, with his 0 (plus whatever the
+    league pays beyond standard scoring, such as receptions)."""
     table = league_table(ScoringSettings(points_per_reception=ppr, te_reception_bonus=te_premium))
     out: dict[str, float] = {}
     for row in rows:
+        if row.player_id in out:
+            continue
+        if "pts_std" not in row.stats and row.stats.get("gp", 0.0) > 0:
+            row = row.model_copy(update={"stats": {**row.stats, "pts_std": 0.0}})
         points = league_points(row, table)
-        if points is not None and row.player_id not in out:
+        if points is not None:
             out[row.player_id] = points
     return out
 

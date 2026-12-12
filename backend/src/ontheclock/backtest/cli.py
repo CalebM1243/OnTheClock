@@ -175,7 +175,7 @@ def format_report(report: BacktestReport) -> str:
         f"Backtest {report.season}, {weeks}: {report.drafts_used} drafts replayed"
         f" of {report.drafts_seen} ({report.seconds:.0f} s)"
         + (", STOPPED EARLY (time budget)" if report.stopped_early else ""),
-        f"Points: actual points of the best lineup, {report.scoring}."
+        f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
     if report.model_held_out is not None:

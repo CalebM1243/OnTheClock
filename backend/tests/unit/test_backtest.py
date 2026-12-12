@@ -787,6 +787,30 @@ def test_weekly_scoring_sums_each_weeks_best_lineup() -> None:
     assert week_points(rows, ppr=0.5) == {"a": 12.0}
 
 
+def test_a_player_who_played_and_scored_nothing_still_played() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    # Sleeper leaves pts_std out of a 0-point game. The star played (gp 1) and scored 0;
+    # one catch for no yards pays half a point in half PPR. A player with gp 0 sat.
+    rows = STAT_ROWS.validate_python(
+        [
+            {"player_id": "star", "week": 3, "stats": {"gp": 1.0}},
+            {"player_id": "catch", "week": 3, "stats": {"gp": 1.0, "rec": 1.0}},
+            {"player_id": "backup", "week": 3, "stats": {"gp": 1.0, "pts_std": 12.0}},
+            {"player_id": "sat", "week": 3, "stats": {"gp": 0.0}},
+        ]
+    )
+    week = week_points(rows, ppr=0.5)
+    assert week == {"star": 0.0, "catch": 0.5, "backup": 12.0}
+    slots = {RosterSlot.WR: 1, RosterSlot.BENCH: 1}
+    positions = {"star": WR, "backup": WR}
+    projected = {"star": 250.0, "backup": 80.0}
+    # Without hindsight the star starts on his projection and his 0 counts.
+    assert team_points(slots, ["star", "backup"], positions, (week,), projected) == 0.0
+    # Best ball starts the backup, as before.
+    assert team_points(slots, ["star", "backup"], positions, (week,)) == 12.0
+
+
 def test_weekly_season_data_scores_week_by_week() -> None:
     from ontheclock.adapters.sleeper.projections import STAT_ROWS
 
@@ -930,6 +954,7 @@ def test_a_run_can_score_without_hindsight() -> None:
     config = BacktestConfig(strategies=(ADP, ACTUAL), bootstrap=0)
     best = run_backtest([*h.adp_drafts(), h.draft()], data, config)
     plain = run_backtest([*h.adp_drafts(), h.draft()], data, replace(config, lineups="projected"))
-    assert plain.scoring.endswith("lineups set by projections")
+    assert plain.scoring == "weekly, 2 weeks, lineups set by preseason projections"
+    assert best.scoring == "weekly best ball, 2 weeks"
     for a, b in zip(best.seats, plain.seats, strict=True):
         assert b.points[ACTUAL] <= a.points[ACTUAL]
