@@ -21,12 +21,15 @@ $data = Join-Path $repo "data"
 $log = Join-Path $data "logs\job-runner.log"
 $taskName = "OnTheClock job runner CI"
 $failures = New-Object System.Collections.Generic.List[string]
-function Check([bool]$ok, [string]$what) {
+function Check($ok, [string]$what) {
+    # Untyped: an array passed by mistake must fail the check, not end the script.
+    $ok = ($ok -is [bool]) -and $ok
     if ($ok) { Write-Output "ok   $what" } else { Write-Output "FAIL $what"; $failures.Add($what) }
 }
 function Invoke-Script([string[]]$arguments) {
     # A new Windows PowerShell, as the task starts it.
-    & powershell.exe -NoProfile -NonInteractive -File $script @arguments
+    # Its output goes to the console, so that only the exit code is returned.
+    & powershell.exe -NoProfile -NonInteractive -File $script @arguments | Out-Host
     return $LASTEXITCODE
 }
 $common = @("-RepoRoot", $repo, "-Checkout", $copy, "-Branch", $Ref, "-RunnerHours", "0.01")
@@ -56,7 +59,7 @@ try {
     $code = Invoke-Script (@("-Action", "Tick") + $common)
     $added = @(Get-Content $log | Select-Object -Skip $before)
     Check ($code -eq 0) "a second Tick runs the runner again (exit $code)"
-    Check (-not ($added -match "building the extension|installing the backend")) "and rebuilds nothing that did not change"
+    Check (@($added | Where-Object { $_ -match "building the extension|installing the backend" }).Count -eq 0) "and rebuilds nothing that did not change"
 
     # Another runner holds the queue: the Tick must leave everything alone, quietly.
     $before = (Get-Content $log).Count
