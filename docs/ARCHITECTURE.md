@@ -1628,6 +1628,12 @@ payload names it).
 * `ontheclock sleeper projections <season> [--league <id> | --scoring std|half|ppr]`
   prints the board; `--save` keeps Sleeper's raw payload and `--from-file` reads one.
 
+* **Dated copies for fair backtests** (`adapters/sleeper/snapshots.py`). Sleeper
+  rewrites season projections during the season, so `ontheclock sleeper snapshot`
+  keeps a gzipped copy of the payload (projections and ADP) once a day from 1 July to
+  15 September, with a manifest, run by a Windows task on Caleb's PC. See
+  docs/SNAPSHOTS.md.
+
 Not built yet: a second source for when Sleeper has no projection (points implied by
 draft position, from past seasons' results by positional finish); ESPN's projections
 for ESPN leagues.
