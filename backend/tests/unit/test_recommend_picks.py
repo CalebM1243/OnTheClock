@@ -449,6 +449,33 @@ def test_finding_nobody_there_is_a_way_of_its_own() -> None:
     advice = advise(model, MINE, candidates, spots=6)
     defense = next(option for option in advice.options if option.player_id == "d1")
     assert defense.next_best == pytest.approx(0.5 * FIRST_BACKUP)
+    # A back who lasts from the next turn to the one after, if he is there at the
+    # next: when the team found nobody, he was not there, and he does not come back.
+    candidates[1] = Candidate(BACK_130, 1.0, 0.5, p_after=0.5)
+    advice = advise(model, MINE, candidates, spots=6)
+    defense = next(option for option in advice.options if option.player_id == "d1")
+    assert defense.next_best == pytest.approx(0.5 * FIRST_BACKUP)
+    # A share of finding nobody that is too small to follow is counted as a pick.
+    (only,) = _cases([(9.0, 0.99)], [RB], [1.0])
+    assert only.taken == 0
+    assert only.share == pytest.approx(1.0)
+
+
+def test_another_of_the_position_is_there_later_only_if_he_was_not_the_one_taken() -> None:
+    """Two backup backs: the better one is there half the time at the next turn and
+    never after, the other is sure to last. The next turn takes a back either way.
+    Half the time it was the other one, and then nobody is left for the turn after:
+    he counts there as the second backup only in the half where the better one came."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [
+        Candidate(DEFENSE, 1.0, 1.0),
+        Candidate(BACK_130, 1.0, 0.5, p_after=0.0),
+        Candidate(BACK_110, 1.0, 1.0),
+    ]
+    advice = advise(model, MINE, candidates, spots=6)
+    defense = next(option for option in advice.options if option.player_id == "d1")
+    next_turn = 0.5 * FIRST_BACKUP + 0.5 * BACKUP * 40.0
+    assert defense.next_best == pytest.approx(next_turn + 0.5 * THEN_SECOND)
 
 
 def test_an_open_spot_is_not_counted_again_when_the_urgent_turn_may_have_filled_it() -> None:

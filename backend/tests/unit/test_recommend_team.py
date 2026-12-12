@@ -608,3 +608,20 @@ def test_a_team_is_worth_the_same_in_whatever_order_its_players_are_given() -> N
         for _ in range(3):
             shuffled = [team[n] for n in rng.permutation(len(team))]
             assert model.strength(shuffled, spots) == pytest.approx(given, abs=1e-9)
+
+
+def test_of_two_bench_players_worth_the_same_the_one_let_go_does_not_depend_on_the_order() -> None:
+    """One bench spot, and a back and a receiver who would count the same on it."""
+    slots = RosterRequirements.from_slot_list([RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH])
+    levels = ReplacementLevels(
+        points={RB: 100.0, WR: 100.0}, starters={}, waiver={RB: 70.0, WR: 70.0}
+    )
+    model = TeamModel(slots, levels)
+    starters = [asset("rb1", RB, 150.0), asset("wr1", WR, 150.0)]
+    back, receiver = asset("pa", RB, 120.0), asset("pb", WR, 120.0)
+    one_way = model.lineup([*starters, back, receiver], 3)
+    other_way = model.lineup([*starters, receiver, back], 3)
+    for lineup in (one_way, other_way):
+        assert lineup.places["pa"].worth == 0.0  # let go: the first by player id
+        assert lineup.places["pb"].worth > 0.0
+    assert one_way.strength == other_way.strength
