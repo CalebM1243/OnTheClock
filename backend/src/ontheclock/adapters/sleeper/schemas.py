@@ -63,6 +63,38 @@ def _size_hints(value: Any) -> Any:
     return hints
 
 
+def _whole_number(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str):
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+        return int(number) if number.is_integer() else None
+    return None
+
+
+def _slot_map(value: Any) -> Any:
+    """``slot_to_roster_id`` with the entries we can't read left out. A real crawl met
+    drafts (about 1 in 200) whose map has a key that is not a slot number; failing the
+    whole draft for it lost the draft. A column left out reads as "roster not known",
+    which every user of the map already handles (the pick's own ``draft_slot``)."""
+    if not isinstance(value, dict):
+        return value
+    readable: dict[int, int | None] = {}
+    for key, roster in value.items():
+        slot = _whole_number(key)
+        if slot is None:
+            continue
+        readable[slot] = None if roster is None else _whole_number(roster)
+    return readable
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
@@ -187,7 +219,7 @@ class SleeperDraft(SleeperModel):
     metadata: SleeperDraftMetadata | None = None
     draft_order: dict[SleeperId, int] | None = None
     """user_id -> draft slot. ``null`` until the order is set."""
-    slot_to_roster_id: dict[int, int | None] | None = None
+    slot_to_roster_id: Annotated[dict[int, int | None] | None, BeforeValidator(_slot_map)] = None
     """draft slot -> roster_id. ``null`` for mock drafts."""
 
 
