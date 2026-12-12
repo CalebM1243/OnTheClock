@@ -142,8 +142,7 @@ def test_espn_drafts_can_be_advised_when_their_scoring_was_read() -> None:
     no_scoring = espn_context(scoring=[])
     with pytest.raises(AdviceUnavailableError, match="scoring"):
         check_advisable(no_scoring)
-    with pytest.raises(AdviceUnavailableError, match="auction"):
-        check_advisable(espn_context(draft_type="AUCTION"))
+    check_advisable(espn_context(draft_type="AUCTION"))  # auction advice
 
 
 async def test_past_drafts_are_not_read_for_espn(tmp_path: Any) -> None:

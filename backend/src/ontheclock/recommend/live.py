@@ -22,6 +22,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport
+from ontheclock.recommend.auction import AuctionAdvice, AuctionUnavailableError, advise_auction
 from ontheclock.recommend.picks import (
     LATER_WEIGHT,
     MAX_FINDING_LINKS,
@@ -72,6 +73,10 @@ class DraftAdvice(DomainModel):
     position's replacement level, which is a guess."""
     findings_without_a_player: int = 0
     advice: Advice = Field(default_factory=lambda: Advice(options=(), looked_ahead=False))
+    """The pick advice. Empty in an auction, which has ``auction`` instead."""
+    auction: AuctionAdvice | None = None
+    """In an auction draft: what each player still unsold is worth to the team, what
+    the room is likely to pay and the most to bid (``None`` in any other draft)."""
 
 
 def _asset(player_id: str, one: Adjusted, fallback: Position | None = None) -> Asset:
@@ -188,6 +193,43 @@ def _room(
     }
 
 
+def _auction_advice(
+    engine: DraftEngine,
+    manager_id: str,
+    baselines: Sequence[Baseline],
+    findings: Iterable[Finding],
+    combining: CombineSettings | None,
+    team: TeamSettings | None,
+    adp: Mapping[str, float] | None,
+) -> DraftAdvice:
+    try:
+        auction, levels, unknown, stray = advise_auction(
+            engine,
+            manager_id,
+            baselines,
+            findings,
+            adp=adp or {},
+            combining=combining,
+            team=team or LIVE_TEAM,
+        )
+    except AuctionUnavailableError as exc:
+        raise AdviceUnavailableError(str(exc)) from None
+    return DraftAdvice(
+        draft_id=engine.context.draft_id,
+        engine_version=engine.version,
+        manager_id=manager_id,
+        on_the_clock=False,
+        pick_no=None,
+        following_pick_no=None,
+        odds_engine_version=None,
+        replacement=dict(levels.points),
+        waiver=dict(levels.waiver),
+        roster_without_projection=unknown,
+        findings_without_a_player=stray,
+        auction=auction,
+    )
+
+
 def advise_draft(
     engine: DraftEngine,
     manager_id: str,
@@ -198,15 +240,19 @@ def advise_draft(
     combining: CombineSettings | None = None,
     team: TeamSettings | None = None,
     settings: AdviceSettings | None = None,
+    adp: Mapping[str, float] | None = None,
 ) -> DraftAdvice:
     """Advice for ``manager_id`` at their next pick.
 
     Raises ``KeyError`` for a manager who is not in the draft and
-    :class:`AdviceUnavailableError` for a draft with no pick order.
+    :class:`AdviceUnavailableError` for a draft with no pick order. An auction is
+    advised on by :func:`~ontheclock.recommend.auction.advise_auction`, which prices
+    the players by ``adp`` (the league format's ADP list, by player key) and uses no
+    odds: the report is not used.
     """
     context = engine.context
     if context.settings.draft_type is DraftType.AUCTION:
-        raise AdviceUnavailableError("auction drafts are not advised on yet")
+        return _auction_advice(engine, manager_id, baselines, findings, combining, team, adp)
     if not engine.has_pick_order:
         raise AdviceUnavailableError("the draft order has not been set")
     snapshot = engine.snapshot()

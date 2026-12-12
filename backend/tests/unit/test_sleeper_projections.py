@@ -27,9 +27,11 @@ from ontheclock.adapters.sleeper.projections import (
     STANDARD,
     STAT_ROWS,
     SleeperStatRow,
+    adp_stat,
     league_points,
     league_table,
     position_of,
+    season_adp,
     season_baselines,
     standard_check,
 )
@@ -690,3 +692,27 @@ def test_a_baseline_carries_the_players_nfl_team_when_it_is_a_real_one() -> None
         "sleeper:4": None,
         "sleeper:5": None,
     }
+
+
+# ----------------------------------------------------------------------------- adp
+
+
+def test_the_adp_list_follows_the_leagues_format() -> None:
+    assert adp_stat(1.0, superflex=False) == "adp_ppr"
+    assert adp_stat(0.5, superflex=False) == "adp_half_ppr"
+    assert adp_stat(0.0, superflex=False) == "adp_std"
+    assert adp_stat(1.0, superflex=True) == "adp_2qb"  # superflex and two-QB lineups
+
+
+def test_draft_positions_are_read_by_player_key_and_undrafted_players_left_out() -> None:
+    rows = STAT_ROWS.validate_python(
+        [
+            {"player_id": "1", "stats": {"adp_ppr": 3.5, "pts_std": 200.0}},
+            {"player_id": "2", "stats": {"adp_ppr": 999.0}},  # nobody drafts him
+            {"player_id": "3", "stats": {"adp_std": 7.0}},  # another list only
+            {"player_id": "1", "stats": {"adp_ppr": 9.0}},  # listed twice: the earlier
+            {"player_id": "4", "stats": {"adp_ppr": 0.0}},
+        ]
+    )
+    assert season_adp(rows, "adp_ppr") == {"sleeper:1": 3.5}
+    assert season_adp(rows, "adp_std") == {"sleeper:3": 7.0}

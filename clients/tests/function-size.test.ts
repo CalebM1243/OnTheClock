@@ -32,7 +32,6 @@ const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {
   "src/core/view.ts::opponentsView": { complexity: 28 },
   "src/dashboard/app.tsx::App": { "max-lines-per-function": 91 },
   "src/dashboard/app.tsx::loadRemembered": { complexity: 16 },
-  "src/demo/scenario.ts::demoAdvice": { "max-lines-per-function": 93 },
   "src/extension/espn-relay.ts::flush": { complexity: 20 },
   "src/extension/espn-relay.ts::readCaptureMessage": { complexity: 23 },
   "src/ui/Panel.tsx::Panel": { complexity: 31, "max-lines-per-function": 155 },

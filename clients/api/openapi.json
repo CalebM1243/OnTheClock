@@ -65,6 +65,128 @@
     "title": "Advice",
     "type": "object"
    },
+   "AuctionAdvice": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "title": "Budgetleft",
+      "type": "integer"
+     },
+     "dollarsPerPoint": {
+      "minimum": 0.0,
+      "title": "Dollarsperpoint",
+      "type": "number"
+     },
+     "maxBid": {
+      "title": "Maxbid",
+      "type": "integer"
+     },
+     "myDollarsPerPoint": {
+      "minimum": 0.0,
+      "title": "Mydollarsperpoint",
+      "type": "number"
+     },
+     "nominate": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/AuctionOption"
+      },
+      "title": "Nominate",
+      "type": "array"
+     },
+     "options": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/AuctionOption"
+      },
+      "title": "Options",
+      "type": "array"
+     },
+     "othersMaxBid": {
+      "title": "Othersmaxbid",
+      "type": "integer"
+     },
+     "pricesMissing": {
+      "default": 0,
+      "title": "Pricesmissing",
+      "type": "integer"
+     },
+     "roomMoney": {
+      "title": "Roommoney",
+      "type": "integer"
+     },
+     "spotsLeft": {
+      "title": "Spotsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "budgetLeft",
+     "spotsLeft",
+     "maxBid",
+     "othersMaxBid",
+     "roomMoney",
+     "dollarsPerPoint",
+     "myDollarsPerPoint"
+    ],
+    "title": "AuctionAdvice",
+    "type": "object"
+   },
+   "AuctionOption": {
+    "additionalProperties": false,
+    "properties": {
+     "bidUpTo": {
+      "title": "Bidupto",
+      "type": "integer"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "title": "Price",
+      "type": "integer"
+     },
+     "worth": {
+      "title": "Worth",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "points",
+     "gain",
+     "worth",
+     "price",
+     "bidUpTo"
+    ],
+    "title": "AuctionOption",
+    "type": "object"
+   },
    "AvailabilityReport": {
     "additionalProperties": false,
     "properties": {
@@ -217,6 +339,16 @@
     "properties": {
      "advice": {
       "$ref": "#/components/schemas/Advice"
+     },
+     "auction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionAdvice"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "draftId": {
       "title": "Draftid",

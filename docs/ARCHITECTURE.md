@@ -232,7 +232,9 @@ ESPN's own pre-draft rankings, which drive ESPN's autodraft and the room's defau
 (not read yet). Advice uses Sleeper's projections with the league's ESPN scoring
 translated to Sleeper stat keys (stats with no Sleeper equivalent are reported back as
 `scoringNotRead`). There is no history for ESPN leagues (no lookup of a member's past
-drafts), and auctions get the board only.
+drafts), and auctions get the board and auction advice (ESPN's live lines carry no sale
+prices that we know of yet, so every budget there looks full: the advice counts the
+missing prices).
 
 ### Draft engine (Built): `backend/src/ontheclock/engine`
 
@@ -420,7 +422,7 @@ the protocol and the close codes. How it is built:
   `AdviceService` the way a request would (so a room costs one calculation per pick and
   team), after every change and at every tick, and sends an advice only when it is a
   new one for the board as it stands. "Busy" is retried without a word. A draft with no
-  advice (an auction, a season with no projections) is asked about again only when the
+  advice (a season with no projections, say) is asked about again only when the
   draft changes. If working the advice out fails, the client is told there is none for
   this pick and the connection stays open: the board and the predictions matter more.
 
@@ -1648,9 +1650,9 @@ Limits of this first version, on purpose:
 * "Every better option is gone" multiplies single-player chances as if they were
   independent. They are not quite (one back going early makes the next one last
   longer). The simulation could give the exact figure; it does not return it yet.
-* Without pick predictions (auction, dynasty and the other formats prediction refuses)
-  options are ranked by what they add today, and the advice says so. Auction drafts
-  are refused outright.
+* Without pick predictions (dynasty and the other formats prediction refuses) options
+  are ranked by what they add today, and the advice says so. Auctions have advice of
+  their own (below).
 * A teammate with no projection is counted at his position's replacement level and
   named in the result.
 * One advice takes about 0.3 s with the default settings on a full board (565
@@ -1681,6 +1683,47 @@ text, up to 600 characters, shown as text), its confidence, its own share of the
 change to points, its games estimate and up to three source links. Only `http` and
 `https` addresses with a host and no spaces are passed on; the client checks them
 again before it makes a link.
+
+**Auction advice** (`recommend/auction.py`, through `advise_draft`, which hands an
+auction over to it): for the team asked about, every player still unsold with his
+worth to the team, his likely price and the most to bid, the most any other team can
+bid, and up to five players to nominate.
+
+* *Prices* come from draft position, not points: what rooms pay follows the ADP list
+  for the league's format. A player's share of the spare money (budgets left, less $1
+  for every open spot) falls off as `exp(-adp / (0.215 x teams x roster spots))`, over
+  the players still unsold. The price to beat is what the other teams would pay: their
+  spare money per open spot, spread that way, and never more than the most any of them
+  can bid. The decay was fitted to two published 12-team expert auctions (CBS, 2024
+  half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about $2 a
+  player on a $100 budget, defenses at $1 to $2. The fit is a test
+  (`tests/fixtures/auction/cbs_salary_cap.json`). On Sleeper's 2026 PPR list a 12-team
+  $200 room comes out at $57 for the first player, $44 for the 12th, $24 for the 36th
+  and $6 for the 96th; Sleeper rooms take the first defenses and kickers around pick
+  90, so they come out at $5 to $7.
+* *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
+  snake advice) at the team's price of a point: what the room's prices pay, per point
+  above replacement, for the players its open starting slots will take, scaled to this
+  team's spare money per open spot. On an empty team in an even room the worths of the
+  starters track the prices; they part where the projections and the ADP list
+  disagree (the edge), for bench players (a backup worth a few dollars to a team
+  still goes for $1), and for the very best players (worth is linear in points, prices
+  are not, so a star is worth more than he goes for).
+* *The most to bid* is the worth, no more than the team can bid. In an auction the
+  winner pays about the second-highest bid, so bidding up to the worth costs nothing
+  when nobody values the player as much.
+* *Nominate*: players priced at $3 or more whose price is above their worth to the
+  team, the biggest gap first: put up, they take money from the others.
+* No odds: an auction has no order of picks, and the pick model does not predict
+  auctions. The panel picks the team by its board column: both adapters give an
+  auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which
+  carry no pick order.
+* Not yet: a plan over the team's whole budget (worth here values each player against
+  the roster as it is, at an average price of a point), checking the prices against
+  Sleeper auction rooms (the crawler keeps the sale prices of Sleeper auctions; the
+  calibration so far is two expert leagues), and a real auction in either draft room
+  (Sleeper's prices are read from `metadata.amount`; ESPN's live lines carry none that
+  we know of).
 
 The availability report likewise carries `upcomingPicks`: every other team's pick
 before the manager's next turn, with the three players each took most often in the

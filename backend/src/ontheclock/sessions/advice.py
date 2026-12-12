@@ -74,6 +74,8 @@ from ontheclock.adapters.sleeper.projections import (
     MAX_ROWS,
     ProjectionBoard,
     SleeperStatRow,
+    adp_stat,
+    season_adp,
     season_baselines,
 )
 from ontheclock.domain.enums import DraftType, Platform
@@ -309,14 +311,18 @@ class ServedAdvice(DomainModel):
     ``None``: this server has no research folder."""
 
     def top(self, options: int) -> ServedAdvice:
-        """This advice with its best ``options`` options only."""
-        ranked = self.advice.advice.options
-        if len(ranked) <= options:
-            return self
-        trimmed = self.advice.advice.model_copy(update={"options": ranked[:options]})
-        return self.model_copy(
-            update={"advice": self.advice.model_copy(update={"advice": trimmed})}
-        )
+        """This advice with its best ``options`` options only (in an auction, the
+        players most worth to the team)."""
+        advice = self.advice
+        ranked = advice.advice.options
+        if len(ranked) > options:
+            trimmed = advice.advice.model_copy(update={"options": ranked[:options]})
+            advice = advice.model_copy(update={"advice": trimmed})
+        auction = advice.auction
+        if auction is not None and len(auction.options) > options:
+            cut = auction.model_copy(update={"options": auction.options[:options]})
+            advice = advice.model_copy(update={"auction": cut})
+        return self if advice is self.advice else self.model_copy(update={"advice": advice})
 
 
 @dataclass(eq=False)
@@ -365,6 +371,8 @@ MIN_PROJECTED = 10
 MIN_SHARE = 0.5
 """Next season's own projections are used once they cover at least this share of the
 players projected for the season being played; until then that season stands in."""
+NO_AUCTION_ODDS = "an auction has no pick order to predict"
+"""Why an auction's advice comes without odds."""
 
 
 def _today() -> date:
@@ -380,8 +388,6 @@ def check_advisable(context: DraftContext) -> None:
         raise AdviceUnavailableError("this ESPN league's scoring could not be read")
     if context.platform not in (Platform.SLEEPER, Platform.ESPN):
         raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
-    if context.settings.draft_type is DraftType.AUCTION:
-        raise AdviceUnavailableError("auction drafts are not advised on yet")
 
 
 class AdviceService:
@@ -530,6 +536,9 @@ class AdviceService:
     async def _odds(
         self, session: DraftSession, manager_id: str, client: str | None
     ) -> tuple[AvailabilityReport | None, str | None]:
+        if session.engine.context.settings.draft_type is DraftType.AUCTION:
+            # Nothing to ask the predictions: they would only say no.
+            return None, NO_AUCTION_ODDS
         try:
             return await self._predictions.availability(session, manager_id, client=client), None
         except PredictionUnavailableError as exc:
@@ -662,8 +671,14 @@ class AdviceService:
                 f"there are no projections for the {payload.season} season yet"
             )
         findings = researched.findings if researched is not None else ()
+        context = engine.context
+        adp = None
+        if context.settings.draft_type is DraftType.AUCTION:
+            # Auction prices follow the draft positions of the league's format.
+            stat = adp_stat(context.scoring.points_per_reception, context.roster.is_superflex)
+            adp = season_adp(payload.rows, stat)
         advice = advise_draft(
-            engine, manager_id, board.baselines, findings, report, settings=settings
+            engine, manager_id, board.baselines, findings, report, settings=settings, adp=adp
         )
         log.info(
             "advice for draft %s at version %d (odds from %s): %.2f s",

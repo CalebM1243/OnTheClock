@@ -1597,6 +1597,73 @@ def test_the_channel_says_when_the_server_gives_no_advice(fake_sleeper: FakeSlee
     assert asked == []
 
 
+AUCTION_ID = "1180000000000000303"
+
+
+def auction_projection_rows() -> list[dict[str, Any]]:
+    """The auction fixture's sold players and a made-up board ``a000..`` that the room
+    drafts in order, on Sleeper's half-PPR list (the fixture league's scoring)."""
+    rows = [
+        {
+            "player_id": pick["player_id"],
+            "player": {"position": pick["metadata"]["position"], "last_name": "Sold"},
+            "stats": {"pts_std": 200.0, "rec": 40.0, "adp_half_ppr": 5.0},
+            "season": "2027",
+            "company": "madeup",
+        }
+        for pick in load_sleeper("league_auction", "picks")
+    ]
+    cycle = ["RB", "WR", "QB", "TE", "K", "DEF"]
+    for n in range(150):
+        rows.append(
+            {
+                "player_id": f"a{n:03d}",
+                "player": {"position": cycle[n % 6], "first_name": "Player", "last_name": str(n)},
+                "stats": {"pts_std": 240.0 - n, "rec": 30.0, "adp_half_ppr": 13.0 + n},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )
+    return rows
+
+
+def test_auction_advice_for_a_team_names_worth_price_and_the_most_to_bid(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    serve_projections(fake_sleeper, auction_projection_rows())
+    with live_api(advice_projections="sleeper") as api:
+        live = api.get(f"/api/v1/sleeper/drafts/{AUCTION_ID}/live")
+        assert live.status_code == 200, live.text
+        context = live.json()["snapshot"]["context"]
+        # The auction's columns name its teams, with no pick order.
+        assert context["slotToManagerId"]["1"] == "1"
+        response = api.get(f"/api/v1/sleeper/drafts/{AUCTION_ID}/advice", params={"slot": 1})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["noOddsBecause"] == "an auction has no pick order to predict"
+        advice = body["advice"]
+        assert (advice["onTheClock"], advice["pickNo"], advice["advice"]["options"]) == (
+            False,
+            None,
+            [],
+        )
+        sheet = advice["auction"]
+        # Team 1 won 5002 for $55 and 5011 for $33: $112 left for 13 spots.
+        assert (sheet["budgetLeft"], sheet["spotsLeft"], sheet["maxBid"]) == (112, 13, 100)
+        assert sheet["pricesMissing"] == 0
+        options = sheet["options"]
+        assert len(options) == 30  # the default `top`
+        assert all(option["playerId"].startswith("sleeper:a") for option in options)
+        assert all(option["bidUpTo"] == min(option["worth"], 100) for option in options)
+        price = {option["playerId"]: option["price"] for option in options}
+        assert price["sleeper:a000"] == max(price.values())
+        few = api.get(
+            f"/api/v1/sleeper/drafts/{AUCTION_ID}/advice", params={"slot": 1, "top": 3}
+        ).json()
+        assert len(few["advice"]["auction"]["options"]) == 3
+
+
 # ------------------------------------------------------------- per-account drafts
 
 

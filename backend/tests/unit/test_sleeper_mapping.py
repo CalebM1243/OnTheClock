@@ -272,7 +272,10 @@ class TestAuction:
         assert ctx.settings.draft_type is DraftType.AUCTION
         assert ctx.settings.auction_budget == 200
         assert ctx.settings.nomination_timer_seconds == 30
-        assert ctx.slot_to_manager_id == {}
+        # The columns carry no pick order, but they say which team is which.
+        assert ctx.slot_to_manager_id == {slot: str(slot) for slot in range(1, 11)}
+        assert ctx.manager("4").draft_slot == 4
+        assert not ctx.has_pick_order
         assert not ctx.has_pick_order
         assert ctx.scoring.passing_td_points == 6.0
 
