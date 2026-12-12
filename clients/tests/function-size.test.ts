@@ -24,9 +24,6 @@ type Rule = "complexity" | "max-lines-per-function";
 const LIMITS: Record<Rule, number> = { complexity: 15, "max-lines-per-function": 80 };
 
 const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {
-  "src/core/messages.ts::encodeHello": { complexity: 18 },
-  "src/dashboard/app.tsx::App": { "max-lines-per-function": 91 },
-  "src/dashboard/app.tsx::loadRemembered": { complexity: 16 },
   "src/demo/scenario.ts::demoAdvice": { "max-lines-per-function": 93 },
 };
 
