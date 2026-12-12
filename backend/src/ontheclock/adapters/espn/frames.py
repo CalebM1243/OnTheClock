@@ -44,6 +44,7 @@ import base64
 import binascii
 import re
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 
 MAX_LINE_CHARS = 262_144
@@ -174,44 +175,65 @@ def parse_line(line: str, *, league_id: int | None = None) -> Frame:
         return Unknown("?")
     command = _command(parts[0])
     args = parts[1:]
-    if command in SECRET:
+    if command in SECRET or command in _IGNORED:
         return Ignored(command)
-    if command == "SELECTED":
-        if len(args) < 2:
-            return Unknown(command)
-        team, player = _team(args[0]), _int(args[1])
-        if team is None or player is None or not is_player_id(player):
-            return Unknown(command)
-        slot = _int(args[2]) if len(args) > 2 else None
-        return Selected(team, player, slot)
-    if command == "SELECTING":
-        if not args or (team := _team(args[0])) is None:
-            return Unknown(command)
-        return Selecting(team, _int(args[1]) if len(args) > 1 else None)
-    if command == "CLOCK":
-        return Clock(
-            _int(args[0]) if args else None,
-            _int(args[1]) if len(args) > 1 else None,
-            _team(args[2]) if len(args) > 2 else None,
-        )
-    if command == "STATE":
-        value = _int(args[0]) if args else None
-        return State(value) if value is not None else Unknown(command)
-    if command == "AUTODRAFT":
-        if len(args) < 2 or (team := _team(args[0])) is None:
-            return Unknown(command)
-        flag = args[1].lower()
-        if flag not in ("true", "false"):
-            return Unknown(command)
-        return Autodraft(team, flag == "true")
     if command == "INIT":
         if not args:
             return Init(())
         picks, untyped = read_init(args[0], league_id=league_id)
         return Init(picks, untyped)
-    if command in ("PING", "PONG", "AUTOSUGGEST", "DRAFT_LIST", "ERROR"):
-        return Ignored(command)
-    return Unknown(command)
+    read = _READERS.get(command)
+    frame = read(args) if read is not None else None
+    return frame if frame is not None else Unknown(command)
+
+
+_IGNORED = frozenset({"PING", "PONG", "AUTOSUGGEST", "DRAFT_LIST", "ERROR"})
+"""Commands known and not read: housekeeping, and ESPN's suggestion to this user."""
+
+
+def _nth(args: list[str], n: int, read: Callable[[str], int | None] = _int) -> int | None:
+    """Word ``n`` after the command, read by ``read``; ``None`` if the line is shorter."""
+    return read(args[n]) if len(args) > n else None
+
+
+def _read_selected(args: list[str]) -> Frame | None:
+    team, player = _nth(args, 0, _team), _nth(args, 1)
+    if team is None or player is None or not is_player_id(player):
+        return None
+    return Selected(team, player, _nth(args, 2))
+
+
+def _read_selecting(args: list[str]) -> Frame | None:
+    team = _nth(args, 0, _team)
+    return Selecting(team, _nth(args, 1)) if team is not None else None
+
+
+def _read_clock(args: list[str]) -> Frame | None:
+    return Clock(_nth(args, 0), _nth(args, 1), _nth(args, 2, _team))
+
+
+def _read_state(args: list[str]) -> Frame | None:
+    value = _nth(args, 0)
+    return State(value) if value is not None else None
+
+
+def _read_autodraft(args: list[str]) -> Frame | None:
+    team = _nth(args, 0, _team)
+    flag = args[1].lower() if len(args) > 1 else None
+    if team is None or flag not in ("true", "false"):
+        return None
+    return Autodraft(team, flag == "true")
+
+
+_READERS: dict[str, Callable[[list[str]], Frame | None]] = {
+    "SELECTED": _read_selected,
+    "SELECTING": _read_selecting,
+    "CLOCK": _read_clock,
+    "STATE": _read_state,
+    "AUTODRAFT": _read_autodraft,
+}
+"""How each command other than INIT is read; ``None`` from a reader means the line
+could not be read."""
 
 
 # ----------------------------------------------------------------------------- INIT
