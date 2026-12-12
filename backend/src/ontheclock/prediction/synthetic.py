@@ -170,6 +170,7 @@ def generate_drafts(
     walk_away: float = 0.0,
     come_back: float = 0.0,
     no_account: float = 0.0,
+    empty_seats: float = 0.0,
 ) -> list[CorpusDraft]:
     """``drafts`` complete snake drafts spread evenly over ``seasons``. With ``weeks``
     (ISO week numbers) each season's drafts are spread over those weeks; without, the
@@ -179,9 +180,12 @@ def generate_drafts(
     hand leaves with the first chance, and the platform's autopick drafts for him until
     he returns (the second chance, after each pick made for him). ``no_account``: the
     chance a pick the autopick made carries no account (``picked_by_known`` False).
+    ``empty_seats``: the chance that a seat drafted by the autopick style is listed
+    with no manager (an empty team the platform fills); the picks are the same.
     All zero, the drafts are exactly what they were before these existed."""
-    if not (0 <= walk_away < 1 and 0 <= come_back <= 1 and 0 <= no_account <= 1):
-        raise ValueError("walk_away, come_back and no_account must be probabilities")
+    rates = (walk_away, come_back, no_account, empty_seats)
+    if not (all(0 <= rate <= 1 for rate in rates) and walk_away < 1):
+        raise ValueError("walk_away, come_back, no_account and empty_seats must be probabilities")
     rng = np.random.default_rng(seed)
     # Its own stream, so the drafts without switching don't depend on it.
     absence = np.random.default_rng([seed, 2])
@@ -249,7 +253,16 @@ def generate_drafts(
                 scoring_type="ppr",
                 ppr=1.0,
                 roster_slots=LINEUP,
-                team_managers={i + 1: world.managers[m] for i, m in enumerate(members)},
+                team_managers={
+                    i + 1: (
+                        None
+                        if empty_seats > 0
+                        and world.styles[m] == "autopick"
+                        and absence.random() < empty_seats
+                        else world.managers[m]
+                    )
+                    for i, m in enumerate(members)
+                },
                 picks=tuple(picks),
             )
         )
