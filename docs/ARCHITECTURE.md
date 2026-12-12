@@ -1500,6 +1500,12 @@ and findings. The server brings them from the projection source and serves the r
     alone where teams have a wire (+0.6 [-2.9, +4.5]; +2 with projected lineups, -8
     [-17, +1] as best ball, which pays a third quarterback's best weeks without
     anyone starting him) and leaves 1% of teams with one quarterback.
+  The settings were chosen on those 247 drafts and then run once on 589 others (1,178
+  seats). There the live advice is ahead of the advice before this work by 16 points
+  a team [10, 23] as best ball, 18 [13, 24] with projected lineups and 3 [-1, +7]
+  with a wire; ahead of the real managers in the same seats by 70, 59 and 32 [20, 44]
+  (better in 56% of seats with a wire); and holds as many kickers and defenses as
+  they do (0.36 and 0.42 a team, many leagues having neither slot).
   These replays rank by what a player adds today, so they say nothing about the look
   ahead; a replay with pick odds needs a pick model that has not seen 2025.
 * **Live** (`live.py`). The live advice uses `LIVE_TEAM` and `LIVE_ADVICE` (the
