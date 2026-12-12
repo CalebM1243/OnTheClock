@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import struct
 from datetime import UTC, datetime
 
 import pytest
@@ -123,6 +125,48 @@ def test_init_fills_a_board_joined_late() -> None:
     # The live lines after it continue from pick 6.
     events = feed(board, owner_line(board, 6, 3006))
     assert picks_of(events) == [(6, board.context.owner_of_pick(6), "3006")]
+
+
+def test_a_room_joined_before_the_draft_numbers_live_picks_from_one() -> None:
+    # A real room's INIT before the draft lists every pick with no player, after a
+    # header that reads like "team 8 took player 1 with pick 1". The live picks that
+    # follow must start at pick 1 (once they started at 2: every pick was one off).
+    board = tracker()
+    total = board.context.settings.total_picks
+    blob = encode_init([], league_id=LEAGUE, board_size=total, my_team=8)
+    assert picks_of(feed(board, f"INIT {blob}", "STATE 1")) == []
+    events = feed(board, *(owner_line(board, n, 5000 + n) for n in range(1, 14)))
+    assert [p[0] for p in picks_of(events)] == list(range(1, 14))
+    assert not board.missing()
+    assert all(
+        p.manager.platform_id == board.context.owner_of_pick(n) for n, p in board.picks.items()
+    )
+
+
+def test_a_room_rejoined_mid_draft_keeps_the_picks_it_has() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    feed(board, *(owner_line(board, n, 5000 + n) for n in range(1, 8)))
+    made = [(int(board.context.owner_of_pick(n)), 5000 + n) for n in range(1, 10)]
+    blob = encode_init(made, league_id=LEAGUE, board_size=total, my_team=8)
+    events = feed(board, f"INIT {blob}")
+    assert not any(isinstance(e, PicksInvalidated) for e in events)
+    assert [p[0] for p in picks_of(events)] == [8, 9]
+    assert sorted(board.picks) == list(range(1, 10))
+
+
+def test_an_untyped_init_is_read_the_older_way_and_counted() -> None:
+    board = tracker()
+    made = [(int(board.context.owner_of_pick(n)), 6000 + n) for n in range(1, 4)]
+    body = b"\x00" * 7
+    for number, (team, player) in enumerate(made, start=1):
+        record = struct.pack(">iiiii", LEAGUE, team, number, player, 20)
+        body += record + b"\x00" * (45 - len(record))
+    events = feed(board, f"INIT {base64.b64encode(body).decode()}")
+    assert [p[0] for p in picks_of(events)] == [1, 2, 3]
+    assert board.stats.untyped_inits == 1
+    feed(board, f"INIT {encode_init(made, league_id=LEAGUE, board_size=30)}")
+    assert board.stats.untyped_inits == 1
 
 
 def test_init_corrects_a_pick_placed_differently() -> None:

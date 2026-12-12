@@ -24,6 +24,7 @@ from ontheclock.adapters.espn.frames import (
     encode_init,
     is_player_id,
     parse_line,
+    read_init,
 )
 
 
@@ -128,7 +129,7 @@ def test_init_round_trip_with_the_league_anchor() -> None:
     assert parse_line(f"INIT {blob}", league_id=424242) == Init(expected)
 
 
-@pytest.mark.parametrize("stride", [16, 20, 33, 45, 64, 96])
+@pytest.mark.parametrize("stride", [28, 33, 45, 64, 96])
 def test_init_record_width_is_found_not_assumed(stride: int) -> None:
     picks = [(i % 12 + 1, 1_000_000 + i) for i in range(40)]
     decoded = decode_init(encode_init(picks, league_id=7, stride=stride), league_id=7)
@@ -157,10 +158,93 @@ def test_init_of_a_draft_not_started_has_no_picks() -> None:
 def test_the_table_stops_at_the_first_pick_not_made() -> None:
     blob = encode_init([(1, 11), (2, 22), (3, 33)], league_id=5)
     raw = bytearray(base64.b64decode(blob))
-    # Pick 3's player becomes -1: not made yet.
-    offset = 7 + 2 * 45 + 12
+    # Pick 3's player becomes -1: not made yet. (Lead, the count, two records, then
+    # the player is the sixth word of a record.)
+    offset = 7 + 4 + 2 * 45 + 20
     raw[offset : offset + 4] = struct.pack(">i", -1)
     assert len(decode_init(base64.b64encode(bytes(raw)).decode(), league_id=5)) == 2
+
+
+LEAGUE = 2004892041
+ROOM_HEAD = (
+    "1 1 {L} 8 1 1 {L} 1 0 1 0 0 0 1 1 {L} 0 0 0 0 0 0 0 1 2 {L} 25000 10000 "
+    "25000 30000 1 1 {L} 0 0 1 1 {L} 1 3 180000 2000 1 200"
+)
+
+
+def test_a_real_room_init_before_the_draft_has_no_picks() -> None:
+    # The first words of a real room's INIT before any pick (a 12-team mock, December
+    # 2026; the league id is that public mock room's). Read as records they look like
+    # "team 8 took player 1 with pick 1", which once put a phantom pick on the board.
+    words = [int(w) for w in ROOM_HEAD.format(L=LEAGUE).split()]
+    blob = base64.b64encode(struct.pack(f">{len(words)}i", *words)).decode()
+    assert decode_init(blob, league_id=LEAGUE) == ()
+    assert (
+        decode_init(encode_init([], league_id=LEAGUE, board_size=192, my_team=8), league_id=LEAGUE)
+        == ()
+    )
+
+
+def test_a_real_room_init_mid_draft_lists_the_picks_made() -> None:
+    made = [(t, 4_000_000 + t) for t in range(1, 13)] + [(12, 4_100_000), (11, 4_100_001)]
+    blob = encode_init(made, league_id=LEAGUE, board_size=192, my_team=8)
+    decoded = decode_init(blob, league_id=LEAGUE)
+    assert [(p.team_id, p.player_id) for p in decoded] == made
+    assert [p.pick_no for p in decoded] == list(range(1, 15))
+
+
+def test_only_typed_records_count_when_the_league_is_known() -> None:
+    # Records laid out like picks, preceded by the league id but not by "1, 3", next
+    # to a typed table of a draft not started: the typed table says no picks yet.
+    untyped = b"".join(
+        struct.pack(">iiiiii", 1, 1, LEAGUE, i % 12 + 1, i + 1, 3_000_000 + i) + b"\x00" * 21
+        for i in range(6)
+    )
+    typed = base64.b64decode(encode_init([], league_id=LEAGUE, board_size=24))
+    blob = base64.b64encode(untyped + typed).decode()
+    assert read_init(blob, league_id=LEAGUE) == ((), False)
+
+
+def old_layout(picks: list[tuple[int, int]], league: int) -> str:
+    """Pick records without the ``1, 3`` type words: ``league, team, pick, player,
+    slot``, 45 bytes apart (what the decoder first assumed)."""
+    body = b"\x00" * 7
+    for number, (team, player) in enumerate(picks, start=1):
+        record = struct.pack(">iiiii", league, team, number, player, 20)
+        body += record + b"\x00" * (45 - len(record))
+    return base64.b64encode(body + b"\x00" * 20).decode()
+
+
+def test_with_typed_records_only_they_count() -> None:
+    # The old layout's records are in the payload too; the typed table wins, and
+    # this is not reported as a layout change.
+    typed = base64.b64decode(encode_init([(1, 11), (2, 22)], league_id=LEAGUE, board_size=24))
+    stray = base64.b64decode(old_layout([(5, 55), (6, 66), (7, 77)], LEAGUE))
+    blob = base64.b64encode(stray + typed).decode()
+    picks, untyped = read_init(blob, league_id=LEAGUE)
+    assert [(p.team_id, p.player_id) for p in picks] == [(1, 11), (2, 22)]
+    assert untyped is False
+    assert parse_line(f"INIT {blob}", league_id=LEAGUE) == Init(picks, False)
+
+
+def test_with_no_typed_record_the_older_search_is_used_and_flagged() -> None:
+    blob = old_layout([(3, 33), (4, 44), (5, 55)], LEAGUE)
+    picks, untyped = read_init(blob, league_id=LEAGUE)
+    assert [(p.team_id, p.player_id) for p in picks] == [(3, 33), (4, 44), (5, 55)]
+    assert untyped is True
+    frame = parse_line(f"INIT {blob}", league_id=LEAGUE)
+    assert isinstance(frame, Init)
+    assert frame.untyped
+
+
+def test_the_older_search_never_believes_a_lone_record() -> None:
+    blob = old_layout([(3, 33)], LEAGUE)
+    assert read_init(blob, league_id=LEAGUE) == ((), True)
+    assert decode_init(blob) == ()
+
+
+def test_a_known_league_with_an_empty_init_is_not_flagged() -> None:
+    assert read_init("", league_id=LEAGUE) == ((), False)
 
 
 def test_the_league_anchor_beats_a_stray_run_elsewhere() -> None:

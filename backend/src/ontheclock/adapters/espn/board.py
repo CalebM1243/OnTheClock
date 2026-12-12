@@ -66,6 +66,9 @@ class FrameStats:
     picks: int = 0
     duplicates: int = 0
     inits: int = 0
+    untyped_inits: int = 0
+    """INITs of a known league with no record typed as a pick: read with the older,
+    looser search. More than zero means ESPN's layout may have changed."""
     unknown: dict[str, int] = field(default_factory=dict)
     refused: int = 0
     """Lines that carry account data and should never have been sent (``TOKEN``...)."""
@@ -125,6 +128,15 @@ class PickTracker:
                 events += self._selected(frame, observed_at)
             case Init():
                 self.stats.inits += 1
+                if frame.untyped:
+                    self.stats.untyped_inits += 1
+                    if self.stats.untyped_inits == 1:
+                        log.warning(
+                            "draft %s: an INIT with no typed pick records (%d picks read "
+                            "the older way); ESPN's layout may have changed",
+                            self.context.draft_id,
+                            len(frame.picks),
+                        )
                 events += self._init(frame.picks, observed_at)
             case Selecting():
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
