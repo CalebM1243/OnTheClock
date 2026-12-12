@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
@@ -489,3 +489,14 @@ def test_the_live_advice_counts_breakouts_and_measured_absences() -> None:
     assert AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE) == LIVE_ADVICE
     assert (LATER_WEIGHT, TOO_CLOSE) == (0.95, 1.0)
     assert TeamSettings() == LIVE_TEAM
+
+
+def test_the_odds_reach_the_advice_on_espn_too() -> None:
+    """The odds name players by Sleeper id on every platform. Keyed by the draft's
+    platform they matched nobody on ESPN, and every player was taken to last."""
+    engine = drafted(context_for(platform=Platform.ESPN), "r1", "q1", "w1")
+    odds = {"q2": (0.3, 1.0), "w2": (0.3, 0.1)}
+    result = advise_draft(engine, "m1", BASELINES, report=report_for(engine, "m1", odds))
+    by_id = {option.player_id: option for option in result.advice.options}
+    assert (by_id["sleeper:w2"].stays, by_id["sleeper:q2"].stays) == (0.1, 1.0)
+    assert result.advice.looked_ahead

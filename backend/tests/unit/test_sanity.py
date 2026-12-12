@@ -114,10 +114,12 @@ def test_a_league_builds_its_lineup_rounds_and_scoring() -> None:
         {"flex": 4},
         {"te_premium": 3.0},
         {"lineup": "3qb"},
+        {"as_mock": True, "keepers": 1},
+        {"as_mock": True, "te_premium": 0.5},
     ],
 )
 def test_a_league_refuses_settings_out_of_range(bad: dict[str, object]) -> None:
-    with pytest.raises(ValueError, match=r"must be|unknown"):
+    with pytest.raises(ValueError, match=r"must be|unknown|a mock draft"):
         League(**bad)  # type: ignore[arg-type]
 
 
@@ -133,7 +135,41 @@ def test_the_grids_have_distinct_leagues_and_cover_every_setting() -> None:
     assert any(league.te_premium for league in quick)
     assert any(not league.kicker for league in quick)
     assert all(league.season == "2026" for league in quick)
+    assert any(league.as_mock for league in quick)
     assert len(full_grid().leagues) > 80
+
+
+def test_a_mock_league_reaches_the_advice_as_sleeper_serves_a_mock() -> None:
+    """The settings of a real mock: starting slots, no bench count, no league. The
+    lineup the advice gets is read from them by the Sleeper adapter."""
+    league = League(10, "1qb", "std", bench=5, flex=2, as_mock=True)
+    assert league.name.endswith("-mock")
+    settings = league.mock_draft("d").settings.model_dump(exclude_none=True)
+    assert settings == {
+        "teams": 10, "rounds": 15, "slots_qb": 1, "slots_rb": 2, "slots_wr": 2,
+        "slots_te": 1, "slots_flex": 2, "slots_def": 1, "slots_k": 1,
+    }  # fmt: skip
+    context = league.context("d")
+    assert context.league_id is None
+    assert context.roster == league.roster  # the five bench spots are the rounds left over
+    assert context.scoring.points_per_reception == 0.0
+    assert League(12, "sf", as_mock=True).context("d").roster.is_superflex
+    assert League(12, "sf", as_mock=True).context("d").scoring.platform_label == "2qb"
+
+
+@pytest.mark.timeout(60)
+def test_a_mock_draft_ends_with_a_bench_not_a_pile_of_quarterbacks(board: Board) -> None:
+    """A live mock once ended with six quarterbacks: no bench was listed, so every pick
+    past the starters was worth nothing and the list fell back to raw points."""
+    league = League(4, "1qb", "std", bench=5, flex=2, as_mock=True)
+    result = run_draft(world(board, league), seed=3, advice_seats=[2])
+    mine = result.seats[2]
+    assert mine.error is None
+    positions = [player.position for _, player in mine.picks]
+    assert len(positions) == 15
+    assert positions.count(Position.QB) <= 2
+    assert positions.count(Position.K) == 1
+    assert positions.count(Position.DEF) == 1
 
 
 # ------------------------------------------------------------------ the board
