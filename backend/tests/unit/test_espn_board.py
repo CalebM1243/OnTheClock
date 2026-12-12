@@ -182,6 +182,38 @@ def test_init_corrects_a_pick_placed_differently() -> None:
     assert board.picks[3].player.platform_id == "9999"
 
 
+def test_init_moves_a_player_placed_at_another_pick_to_a_missed_one() -> None:
+    board = tracker()
+    owner = board.context.owner_of_pick
+    # Pick 2's line never came, and pick 2's player arrived as pick 3's team's pick.
+    feed(board, owner_line(board, 1, 1001), f"SELECTED {owner(3)} 1002 20")
+    assert board.picks[3].player.platform_id == "1002"
+    assert board.missing() == (2,)
+    records = [(int(owner(n)), 1000 + n) for n in range(1, 4)]
+    events = feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert isinstance(events[0], PicksInvalidated)
+    assert events[0].from_pick_no == 2
+    assert picks_of(events) == [(2, owner(2), "1002"), (3, owner(3), "1003")]
+    assert isinstance(events[-1], SourceRecovered)
+    assert sorted(board.picks) == [1, 2, 3]
+
+
+def test_init_that_changes_a_pick_keeps_our_later_picks_whose_players_are_free() -> None:
+    board = tracker()
+    owner = board.context.owner_of_pick
+    feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 6)))
+    # The room says pick 3 was pick 5's player; it lists nothing past pick 3.
+    records = [(int(owner(n)), 1000 + n) for n in range(1, 4)]
+    records[2] = (records[2][0], 1005)
+    events = feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert isinstance(events[0], PicksInvalidated)
+    assert events[0].from_pick_no == 3
+    # Pick 4 is ours again; pick 5's player is pick 3 now, so pick 5 is empty.
+    assert picks_of(events) == [(3, owner(3), "1005"), (4, owner(4), "1004")]
+    assert sorted(board.picks) == [1, 2, 3, 4]
+    assert board._pick_of_player == {p.player.player_key: n for n, p in board.picks.items()}
+
+
 def test_init_shorter_than_the_board_removes_nothing() -> None:
     board = tracker()
     feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 6)))
