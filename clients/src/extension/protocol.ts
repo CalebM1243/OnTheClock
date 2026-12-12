@@ -6,9 +6,11 @@
  * passes on only what the panel shows. Nothing the content script handles holds the
  * token.
  */
+import type { Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
 import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
+import { isPresence, type PresenceResult } from "../core/presence";
 
 export const PORT_NAME = "ontheclock-draft";
 
@@ -21,11 +23,15 @@ export type ToWorker =
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
-  | { readonly kind: "pickSeen" };
+  | { readonly kind: "pickSeen" }
+  /** The person's word on who makes the picks of the team in `slot`, in the draft
+   * being watched. Answered with a `presence` message. */
+  | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence };
 
 export type ToPage =
   | { readonly kind: "status"; readonly status: ChannelStatus }
-  | { readonly kind: "message"; readonly message: ChannelMessage };
+  | { readonly kind: "message"; readonly message: ChannelMessage }
+  | { readonly kind: "presence"; readonly result: PresenceResult };
 
 /** Check a message from a page before acting on it. A content script runs in a page
  * we do not control, so the worker trusts nothing about what it is sent. */
@@ -33,17 +39,8 @@ export function readToWorker(value: unknown): ToWorker | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
   switch (message.kind) {
-    case "watch": {
-      const { draftId, slot } = message;
-      if (typeof draftId !== "string" || !isFollowable(draftId)) return null;
-      if (
-        slot !== null &&
-        !(Number.isInteger(slot) && (slot as number) >= 1 && (slot as number) <= 64)
-      ) {
-        return null;
-      }
-      return { kind: "watch", draftId, slot: slot as number | null };
-    }
+    case "watch":
+      return readWatch(message);
     case "retry":
       return { kind: "retry" };
     case "openSettings":
@@ -52,7 +49,26 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "ping" };
     case "pickSeen":
       return { kind: "pickSeen" };
+    case "presence":
+      return readPresence(message);
     default:
       return null;
   }
+}
+
+function isSlot(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 64;
+}
+
+function readWatch(message: Record<string, unknown>): ToWorker | null {
+  const { draftId, slot } = message;
+  if (typeof draftId !== "string" || !isFollowable(draftId)) return null;
+  if (slot !== null && !isSlot(slot)) return null;
+  return { kind: "watch", draftId, slot };
+}
+
+function readPresence(message: Record<string, unknown>): ToWorker | null {
+  const { slot, presence } = message;
+  if (!isSlot(slot) || !isPresence(presence)) return null;
+  return { kind: "presence", slot, presence };
 }

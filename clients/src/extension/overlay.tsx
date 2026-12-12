@@ -10,7 +10,9 @@
  */
 import { render } from "preact";
 
+import type { Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
+import type { PresenceResult } from "../core/presence";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
@@ -178,6 +180,7 @@ export class Overlay {
           slot={this.slot}
           collapsed={this.collapsed}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
+          onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
           onRetry={() => this.retry()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
@@ -195,6 +198,18 @@ export class Overlay {
     this.store.dispatch({ kind: "reset" });
     this.draw();
     this.say({ kind: "watch", draftId: this.draftId, slot });
+  }
+
+  /** The person's word on who makes a team's picks: the worker sends it on. */
+  private sayPresence(slot: number, presence: Presence): void {
+    // One word at a time, so the answers cannot come back out of order.
+    if (this.store.state.saying !== null) return;
+    if (this.draftId === null || this.port === null) {
+      this.store.dispatch({ kind: "sayFailed", detail: "Not connected; try again in a moment." });
+      return;
+    }
+    this.store.dispatch({ kind: "saying", slot });
+    this.say({ kind: "presence", slot, presence });
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -248,12 +263,21 @@ export class Overlay {
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message")
         this.store.dispatch({ kind: "message", message: message.message });
+      else if (message.kind === "presence") this.presenceAnswered(message.result);
     });
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();
     });
     this.pingTimer = this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+  }
+
+  private presenceAnswered(result: PresenceResult): void {
+    this.store.dispatch(
+      result.ok
+        ? { kind: "said", teams: result.teams }
+        : { kind: "sayFailed", detail: result.detail },
+    );
   }
 
   private closePort(): void {
@@ -272,6 +296,10 @@ export class Overlay {
    * them). Connect again, a little later each time, and not for ever. */
   private portLost(): void {
     this.closePort();
+    if (this.store.state.saying !== null) {
+      // The word went with the worker; the answer will not come.
+      this.store.dispatch({ kind: "sayFailed", detail: "The connection dropped; try again." });
+    }
     if (this.draftId === null || this.dead || this.reconnectTimer !== null) return;
     this.portFailures += 1;
     if (this.portFailures > MAX_PORT_FAILURES) {

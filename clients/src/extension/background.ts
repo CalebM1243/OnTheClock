@@ -22,6 +22,7 @@ const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
   log: (text) => console.warn(`OnTheClock: ${text}`),
+  fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
 });
 
 // ESPN draft rooms: the league and the room's lines go to the server from here, where

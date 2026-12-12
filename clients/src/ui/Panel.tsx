@@ -12,6 +12,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
 import type {
   AdviceView,
@@ -33,9 +34,14 @@ import type {
 
 export type TabId = "advice" | "odds" | "opponents";
 
+/** The person's word on who makes the picks of the team in `slot`. */
+export type SayPresence = (slot: number, presence: Presence) => void;
+
 export interface PanelProps {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  /** Left out where there is no server to tell (still pictures): no control is shown. */
+  readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
@@ -449,7 +455,68 @@ function OddsTab({ odds }: { readonly odds: OddsView }) {
   );
 }
 
-function Opponent({ row }: { readonly row: OpponentRow }) {
+const PRESENCE_CHOICES: readonly {
+  readonly value: Presence;
+  readonly label: string;
+  readonly title: string;
+}[] = [
+  { value: "auto", label: "Auto", title: "Let the model judge from this team's picks" },
+  { value: "autopick", label: "On autopick", title: "Sleeper or ESPN is picking for this team" },
+  { value: "present", label: "Here", title: "This team's manager is picking in person" },
+];
+
+/** Who makes this team's picks, as the person sees it: three buttons, one pressed. */
+function PresenceControl({
+  row,
+  busy,
+  onSay,
+}: {
+  readonly row: OpponentRow;
+  /** A word on some team is on its way: every toggle waits for its answer. */
+  readonly busy: boolean;
+  readonly onSay: SayPresence;
+}) {
+  const slot = row.slot;
+  if (slot === null) return null;
+  return (
+    <div
+      class="otc-seg"
+      role="radiogroup"
+      aria-label={`Who picks for ${row.name}`}
+      data-busy={row.saying ? "true" : "false"}
+    >
+      {PRESENCE_CHOICES.map((choice) => {
+        const on = row.presence === choice.value;
+        return (
+          <button
+            type="button"
+            role="radio"
+            class="otc-seg-btn"
+            key={choice.value}
+            aria-checked={on ? "true" : "false"}
+            title={choice.title}
+            disabled={busy}
+            onClick={() => {
+              if (!on) onSay(slot, choice.value);
+            }}
+          >
+            {choice.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Opponent({
+  row,
+  busy,
+  onSay,
+}: {
+  readonly row: OpponentRow;
+  readonly busy: boolean;
+  readonly onSay: SayPresence | null;
+}) {
   return (
     <article
       class="otc-opp"
@@ -471,12 +538,13 @@ function Opponent({ row }: { readonly row: OpponentRow }) {
           </span>
         ) : null}
         <span class="num">{row.roster}</span>
-        {row.autopick !== null && row.autopick >= 0.5 ? (
+        {row.presence === "auto" && row.autopick !== null && row.autopick >= 0.5 ? (
           <span class="otc-badge" title={`${percent(row.autopick)} likely`}>
             Likely autopick
           </span>
         ) : null}
       </div>
+      {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
       <LikelyChips likely={row.likely} />
     </article>
   );
@@ -526,11 +594,15 @@ function UpcomingPicks({ upcoming }: { readonly upcoming: readonly UpcomingView[
 function OpponentsTab({
   opponents,
   hasMe,
+  onSayPresence,
 }: {
   readonly opponents: OpponentsView;
   readonly hasMe: boolean;
+  readonly onSayPresence: SayPresence | undefined;
 }) {
   if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
+  const onSay = opponents.canSay && onSayPresence !== undefined ? onSayPresence : null;
+  const busy = opponents.rows.some((row) => row.saying);
   const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);
   const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
   return (
@@ -543,14 +615,19 @@ function OpponentsTab({
             : `${before.length} teams pick before your next turn`}
         </span>
       ) : null}
+      {opponents.sayProblem !== null && onSay !== null ? (
+        <div class="otc-notice" data-kind="problem" role="alert">
+          {opponents.sayProblem}
+        </div>
+      ) : null}
       {before.map((row) => (
-        <Opponent row={row} key={row.managerId} />
+        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {hasMe && before.length > 0 && after.length > 0 ? (
         <span class="otc-divider otc-label">After your next turn</span>
       ) : null}
       {after.map((row) => (
-        <Opponent row={row} key={row.managerId} />
+        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
     </div>
@@ -611,7 +688,7 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
 
       <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
-        {bodyFor(view, tab, needsTeam, props.onChooseSlot)}
+        {bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)}
         {view.hasBoard ? null : (
           <StartActions
             connection={view.connection}
@@ -636,6 +713,7 @@ function bodyFor(
   tab: TabId,
   needsTeam: boolean,
   onChooseSlot: (slot: number) => void,
+  onSayPresence: SayPresence | undefined,
 ): JSX.Element {
   const connection = view.connection;
   if (!view.hasBoard) {
@@ -648,7 +726,13 @@ function bodyFor(
   if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
   if (tab === "advice") return <AdviceTab advice={view.advice} />;
   if (tab === "odds") return <OddsTab odds={view.odds} />;
-  return <OpponentsTab opponents={view.opponents} hasMe={view.me !== null} />;
+  return (
+    <OpponentsTab
+      opponents={view.opponents}
+      hasMe={view.me !== null}
+      onSayPresence={onSayPresence}
+    />
+  );
 }
 
 function Header(props: {

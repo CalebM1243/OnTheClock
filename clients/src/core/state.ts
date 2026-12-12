@@ -4,7 +4,7 @@
  * function that folds events into it, so every state the panel can be in can be
  * built in a test.
  */
-import type { AvailabilityReport, ServedAdvice } from "./api.gen";
+import type { AvailabilityReport, Presence, ServedAdvice, TeamPresence } from "./api.gen";
 import type { ChannelStatus } from "./channel";
 import type { ChannelMessage, LiveMessage } from "./messages";
 
@@ -17,6 +17,19 @@ export interface DraftState {
   readonly advice: ServedAdvice | null;
   /** Why there is no advice, when the server said so. */
   readonly noAdvice: string | null;
+  /** What the person has said about who makes each team's picks, by slot, as the
+   * server last answered (teams it does not list are left to the model); null until
+   * the person has said anything in this draft. */
+  readonly said: Readonly<Record<number, Presence>> | null;
+  /** The board version shown when the server's last answer came. A report worked out
+   * for a later board was worked out after that answer, so from then on the reports
+   * say who picks (they also carry what was said from another screen). */
+  readonly saidAt: number | null;
+  /** The team whose word is on its way to the server. Only one word is on its way at
+   * a time, so answers cannot come back out of order. */
+  readonly saying: number | null;
+  /** Why the last word did not reach the server. */
+  readonly sayProblem: string | null;
 }
 
 export const EMPTY_STATE: DraftState = {
@@ -26,13 +39,22 @@ export const EMPTY_STATE: DraftState = {
   noReport: null,
   advice: null,
   noAdvice: null,
+  said: null,
+  saidAt: null,
+  saying: null,
+  sayProblem: null,
 };
 
 export type StateEvent =
   | { readonly kind: "status"; readonly status: ChannelStatus }
   | { readonly kind: "message"; readonly message: ChannelMessage }
   /** Forget the draft (another draft, another team). */
-  | { readonly kind: "reset" };
+  | { readonly kind: "reset" }
+  /** The person's word on the team in `slot` is on its way. */
+  | { readonly kind: "saying"; readonly slot: number }
+  /** The server took it: `teams` is everything said about this draft's teams. */
+  | { readonly kind: "said"; readonly teams: readonly TeamPresence[] }
+  | { readonly kind: "sayFailed"; readonly detail: string };
 
 export function reduce(state: DraftState, event: StateEvent): DraftState {
   switch (event.kind) {
@@ -42,6 +64,22 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
       return { ...state, connection: event.status };
     case "message":
       return applyMessage(state, event.message);
+    case "saying":
+      // One word at a time: the panel holds every toggle while one is on its way.
+      if (state.saying !== null) return state;
+      return { ...state, saying: event.slot, sayProblem: null };
+    case "said":
+      // No word on its way: an answer to one the page has since forgotten.
+      if (state.saying === null) return state;
+      return {
+        ...state,
+        said: Object.fromEntries(event.teams.map((team) => [team.slot, team.presence])),
+        saidAt: state.live?.snapshot.version ?? null,
+        saying: null,
+        sayProblem: null,
+      };
+    case "sayFailed":
+      return { ...state, saying: null, sayProblem: event.detail };
   }
 }
 
@@ -59,8 +97,11 @@ function applyMessage(state: DraftState, message: ChannelMessage): DraftState {
       if (restarted) return { ...state, live: message, report: null, advice: null };
       return { ...state, live: message };
     }
-    case "availability":
-      return { ...state, report: message.report, noReport: null };
+    case "availability": {
+      const report = { ...state, report: message.report, noReport: null };
+      const later = state.saidAt === null || message.report.engineVersion > state.saidAt;
+      return later ? { ...report, said: null, saidAt: null } : report;
+    }
     case "unavailable":
       return { ...state, report: null, noReport: message.detail };
     case "advice": {

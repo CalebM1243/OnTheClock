@@ -140,6 +140,12 @@ export const PANEL_CSS = `
 .otc-opp-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .otc-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #262e39; color: var(--soft); }
 .otc-badge[data-kind="clock"] { background: var(--accent-bg); color: var(--accent); }
+.otc-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-soft); }
+.otc-seg[data-busy="true"] { opacity: 0.6; }
+.otc-seg-btn { flex: 1 1 0; height: 24px; padding: 0 6px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.otc-seg-btn:hover:not(:disabled) { color: var(--text); }
+.otc-seg-btn[aria-checked="true"] { background: #262e39; color: var(--text); }
+.otc-seg-btn:disabled { cursor: default; }
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: 12.5px; padding: 4px 8px; border-radius: 7px; background: #232b36; color: #d5dbe4; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-divider { display: flex; align-items: center; gap: 10px; }
