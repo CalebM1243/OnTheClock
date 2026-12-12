@@ -487,6 +487,50 @@ def test_history_command_checks_a_trained_model_on_the_corpus(
     assert saved["verdict"] in text
 
 
+@pytest.mark.timeout(120)
+def test_history_command_tries_the_scales_and_caps_it_is_given(
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out, _ = trained
+    numbers = tmp_path / "history.json"
+    check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+             "--min-adp-drafts", "5", "--max-drafts", "6", "--out", str(numbers),
+             "--scales", "1,3", "--caps", "0.8"]  # fmt: skip
+    assert cli.main(check) == 0
+    capsys.readouterr()
+    assert list(json.loads(numbers.read_text())["variants"]) == [
+        "no history",
+        "same league only",
+        "all history x1",
+        "all history x3",
+        "all history x1, cap 0.8",
+        "all history x3, cap 0.8",
+    ]
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--scales", "1,x"],
+        ["--scales", "1,-2"],
+        ["--scales", "nan"],
+        ["--caps", "inf"],
+        ["--caps", "1"],
+        ["--caps", "0.5,1.5"],
+        ["--caps", "-0.1"],
+        ["--scales", "0"],
+        ["--scales", "inf"],
+        ["--scales", "1,2,3,4,5,6,7,8,9"],
+    ],
+)
+def test_history_command_refuses_numbers_it_cannot_try(tmp_path: Path, flags: list[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(
+            ["predict", "history", "--corpus", str(tmp_path), "--models", str(tmp_path), *flags]
+        )
+    assert exit_info.value.code == 2
+
+
 def test_history_command_explains_what_is_missing(corpus: Path, tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no corpus shards"):
         cli.main(["predict", "history", "--corpus", str(tmp_path), "--models", str(tmp_path)])
