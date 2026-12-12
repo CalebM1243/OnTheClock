@@ -31,11 +31,11 @@ from ontheclock.backtest.replay import player_key
 from ontheclock.backtest.strategies import position_caps
 from ontheclock.domain.enums import Platform, Position
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import DraftContext, DraftPick, PlayerRef
+from ontheclock.domain.models import DraftContext, DraftPick, PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
-from ontheclock.recommend.auction import AuctionAdvice, money_shares, per_spot
+from ontheclock.recommend.auction import AuctionAdvice, money_shares, per_spot, price_decay
 from ontheclock.recommend.live import advise_draft
 from ontheclock.recommend.team import Asset
 from ontheclock.sanity.leagues import manager_id
@@ -61,16 +61,20 @@ class _Sale:
 
 
 def room_prices(
-    available: Sequence[PlayerRef], teams: Sequence[TeamState], adp: Mapping[str, float], pool: int
+    available: Sequence[PlayerRef],
+    teams: Sequence[TeamState],
+    adp: Mapping[str, float],
+    pool: int,
+    roster: RosterRequirements | None = None,
 ) -> dict[str, float]:
     """What the room pays for each unsold player, by platform id: $1 plus his share of
-    every team's spare money (:func:`~ontheclock.recommend.auction.money_shares`). A
-    player on no ADP list goes for $1."""
+    every team's spare money (:func:`~ontheclock.recommend.auction.money_shares`, at the
+    decay for the league's ``roster``). A player on no ADP list goes for $1."""
     assets = [
         Asset(player_id=p.player_key, name=p.name, position=p.position, points=0.0)
         for p in available
     ]
-    shares = money_shares(assets, adp, pool)
+    shares = money_shares(assets, adp, pool, price_decay(roster))
     money = per_spot(teams) * sum(team.roster_spots_left for team in teams)
     return {
         p.platform_id: MIN_AUCTION_BID + money * shares.get(p.player_key, 0.0) for p in available
@@ -207,7 +211,9 @@ def _sale(
     player = _nominate(
         context, teams[nominator], available, sheets.get(nominator), nominator in sheets
     )
-    price = room_prices(available, list(teams.values()), adp, pool)[player.platform_id]
+    price = room_prices(available, list(teams.values()), adp, pool, context.roster)[
+        player.platform_id
+    ]
     bids: dict[str, int] = {}
     for manager, team in teams.items():
         if not team.roster_spots_left or not team.max_bid:

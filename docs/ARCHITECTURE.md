@@ -1733,13 +1733,22 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (0.215 x teams x roster spots))`, over
-  the players still unsold. The price to beat is what the other teams would pay: their
+  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  the players still unsold, with a decay of 0.215, or 0.26 where two quarterbacks can
+  start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
-  can bid. The decay was fitted to two published 12-team expert auctions (CBS, 2024
-  half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about $2 a
-  player on a $100 budget, defenses at $1 to $2. The fit is a test
-  (`tests/fixtures/auction/cbs_salary_cap.json`). On Sleeper's 2026 PPR list a 12-team
+  can bid. The one-QB decay was fitted to two published 12-team expert auctions (CBS,
+  2024 half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about
+  $2 a player on a $100 budget, defenses at $1 to $2. The fit is a test
+  (`tests/fixtures/auction/cbs_salary_cap.json`). Real Sleeper redraft auctions from the
+  crawl (207 finished rooms of at most 18 roster spots, 2024 to 2026, priced against
+  the corpus ADP tables) agree for one-QB leagues (0.214 to 0.224 fitted per season).
+  Superflex rooms spread their money flatter (0.253 to 0.271 per season). With the
+  one-QB decay their first twelve players came out about $9 of $200 too dear, and the
+  flatter decay cut the price error on 2026's rooms by about 12% when fitted to
+  2024 and 2025 only. These rooms are a test too, as anonymous price curves
+  (`tests/fixtures/auction/sleeper_rooms.json`). Deeper rosters (most of the crawl's
+  auctions, 20 to 27 spots, superflex) look like dynasty startups and were left out. On Sleeper's 2026 PPR list a 12-team
   $200 room comes out at $57 for the first player, $44 for the 12th, $24 for the 36th
   and $6 for the 96th; Sleeper rooms take the first defenses and kickers around pick
   90, so they come out at $5 to $7.

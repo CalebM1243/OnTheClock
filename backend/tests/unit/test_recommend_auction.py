@@ -16,17 +16,19 @@ import pytest
 
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import DraftContext, Keeper
+from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.recommend.auction import (
     AUCTION_OPTIONS,
     NOMINATIONS,
     PRICE_DECAY,
+    SUPERFLEX_PRICE_DECAY,
     AuctionUnavailableError,
     advise_auction,
     advise_auction_team,
     money_shares,
+    price_decay,
     spare,
 )
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
@@ -119,6 +121,60 @@ def test_the_prices_match_what_real_auction_rooms_paid(auction_no: int) -> None:
     assert math.sqrt(sum(e * e for e in errors) / len(errors)) < 2.25  # of a $100 budget
     defenses = [price[str(n)] for n, (_, position, _) in enumerate(rows) if position == "DEF"]
     assert all(one < 2.0 for one in defenses)
+
+
+ONE_QB = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX]
+SUPERFLEX = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.SUPER_FLEX]
+TWO_QB = [RosterSlot.QB, RosterSlot.QB, RosterSlot.RB, RosterSlot.WR]
+
+
+def curve_error(fmt: str, decay: float) -> float:
+    """How far the price model at ``decay`` is from what real Sleeper rooms of format
+    ``fmt`` paid (``sleeper_rooms.json``: price over $1, per dollar of spare money per
+    spot, by list place over roster spots): root mean square over the players."""
+    bins = json.loads((FIXTURES / "sleeper_rooms.json").read_text())["formats"][fmt]["bins"]
+    pool = 180  # any size: the curve is per roster spot
+    players = [asset(str(n), 0.0) for n in range(1, 2 * pool + 1)]
+    shares = money_shares(players, {p.player_id: float(p.player_id) for p in players}, pool, decay)
+    error = sum(n * (y - pool * shares[str(max(1, round(x * pool)))]) ** 2 for x, y, n in bins)
+    return math.sqrt(error / sum(n for _, _, n in bins))
+
+
+@pytest.mark.parametrize(
+    ("fmt", "lineup", "other"),
+    [("1qb", ONE_QB, SUPERFLEX_PRICE_DECAY), ("sf", SUPERFLEX, PRICE_DECAY)],
+)
+def test_the_prices_match_what_real_sleeper_rooms_paid(
+    fmt: str, lineup: list[RosterSlot], other: float
+) -> None:
+    """About a hundred real Sleeper redraft auctions of each format, 2024 to 2026."""
+    own = price_decay(RosterRequirements(slots=dict.fromkeys(lineup, 1)))
+    assert curve_error(fmt, own) < 0.08
+    # The other format's decay is far off: superflex rooms really do spread their
+    # money flatter.
+    assert curve_error(fmt, other) > 2 * curve_error(fmt, own)
+
+
+def test_the_decay_is_flatter_where_two_quarterbacks_can_start() -> None:
+    def roster(lineup: list[RosterSlot]) -> RosterRequirements:
+        slots: dict[RosterSlot, int] = {}
+        for slot in lineup:
+            slots[slot] = slots.get(slot, 0) + 1
+        return RosterRequirements(slots=slots)
+
+    assert price_decay(roster(ONE_QB)) == PRICE_DECAY
+    assert price_decay(roster(SUPERFLEX)) == price_decay(roster(TWO_QB)) == SUPERFLEX_PRICE_DECAY
+    assert SUPERFLEX_PRICE_DECAY > PRICE_DECAY
+    assert price_decay(None) == PRICE_DECAY
+
+
+def test_a_superflex_room_pays_less_for_the_first_players() -> None:
+    one_qb, *_ = advise_auction(DraftEngine(auction(lineup=ONE_QB)), "m1", BASELINES, adp=ADP)
+    superflex, *_ = advise_auction(DraftEngine(auction(lineup=SUPERFLEX)), "m1", BASELINES, adp=ADP)
+    first = min(ADP, key=ADP.__getitem__)
+    price = {o.player_id: o.price for o in one_qb.options}
+    flatter = {o.player_id: o.price for o in superflex.options}
+    assert flatter[first] < price[first]
 
 
 def test_late_picks_go_for_a_dollar_or_two_and_the_first_for_about_a_quarter_budget() -> None:
