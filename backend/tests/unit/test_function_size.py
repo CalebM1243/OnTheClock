@@ -30,13 +30,8 @@ LIMITS = {"C901": 15, "PLR0915": 50}
 WHAT = {"C901": "complexity", "PLR0915": "statements"}
 
 KNOWN: dict[str, dict[str, int]] = {
-    "adapters/espn/board.py::PickTracker._init": {"C901": 17},
-    "adapters/espn/frames.py::parse_line": {"C901": 17},
-    "adapters/sleeper/profiles.py::_Run.go": {"C901": 17},
-    "api/channel.py::_Connection.run": {"C901": 18},
-    "backtest/run.py::run_backtest": {"C901": 22, "PLR0915": 74},
-    "cli.py::main": {"C901": 16, "PLR0915": 74},
-    "main.py::create_app": {"PLR0915": 75},
+    # 68 on main; 69 on PR 92 (open when this was lowered), so that PR lands as it is.
+    "main.py::create_app": {"PLR0915": 69},
     # The prediction entries hold the larger of main's size and the autopick-switching
     # branch's (PR 68, open when this came in), so that branch lands without a change.
     "prediction/evaluate.py::_evaluate_draft": {"C901": 16, "PLR0915": 79},
@@ -48,10 +43,6 @@ KNOWN: dict[str, dict[str, int]] = {
     "prediction/training.py::fit_components": {"PLR0915": 51},
     "recommend/picks.py::advise": {"C901": 28, "PLR0915": 87},
     "recommend/team.py::TeamModel._fill": {"C901": 36, "PLR0915": 94},
-    "research/check.py::check_board": {"PLR0915": 51},
-    "sanity/checks.py::judge": {"C901": 17, "PLR0915": 56},
-    "sanity/run.py::run_sanity": {"C901": 17},
-    "sanity/simulate.py::run_draft": {"C901": 16, "PLR0915": 51},
 }
 """Functions past a limit when it came in: ``"path::Class.function"`` (the path from
 ``src/ontheclock``) to the most each may measure."""
