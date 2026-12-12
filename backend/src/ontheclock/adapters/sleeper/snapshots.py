@@ -57,6 +57,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.sleeper.projections import MAX_ROWS, STAT_ROWS
 
 MIN_ROWS = 100
@@ -188,10 +189,7 @@ def summarize(raw: Any) -> Summary:
     projected = sum(1 for row in rows if row.stats.get("pts_ppr") is not None)
     with_adp = sum(1 for row in rows if 0 < row.stats.get("adp_ppr", 999.0) < 999.0)
     stamps = [row.updated_at for row in rows if row.updated_at]
-    latest = None
-    if stamps:
-        with contextlib.suppress(OverflowError, OSError, ValueError):
-            latest = datetime.fromtimestamp(max(stamps) / 1000, tz=UTC)
+    latest = from_epoch_ms(max(stamps)) if stamps else None
     seasons = {row.season for row in rows if row.season}
     return Summary(
         rows=len(rows),

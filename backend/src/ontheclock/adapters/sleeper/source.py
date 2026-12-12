@@ -37,6 +37,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -206,7 +207,7 @@ class SleeperDraftSource:
         except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
             log.info("draft %s: no time for the latest pick (%s)", self._draft_id, exc)
             return None
-        made = _from_epoch_ms(draft.last_picked)
+        made = from_epoch_ms(draft.last_picked)
         if made is None or made > observed_at:
             return None
         return made
@@ -533,16 +534,6 @@ FOLLOW_UP_SECONDS = (0.6, 1.2)
 """After a hinted read that found nothing new, read again after these waits in turn:
 Sleeper's picks answer may lag its own page by a moment."""
 MAX_NUDGED_POLLS_PER_MINUTE = 120.0
-LATEST_EPOCH_MS = 4_102_444_800_000
-"""2100-01-01: a ``last_picked`` past it is not a time."""
-
-
-def _from_epoch_ms(value: int | None) -> datetime | None:
-    if value is None or not 0 < value < LATEST_EPOCH_MS:
-        return None
-    return datetime.fromtimestamp(value / 1000, tz=UTC)
-
-
 _STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
 
 
