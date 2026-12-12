@@ -11,16 +11,22 @@ For Sleeper the list comes with the season projections the pick advice already r
 (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), so reading it costs the
 platform no call of its own. ESPN's own ranking is not read yet: an ESPN draft has no
 list here and is predicted as before.
+
+The list also names its players, so the ones the models' ADP table has never seen
+(next season's rookies, in a draft that stands in last season's table) are predicted
+from their place on it instead of being left off the board
+(:func:`~ontheclock.prediction.adp.fill_from_list`).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 
-from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.prediction.adp import RoomList
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.sessions.advice import (
     ProjectionStore,
@@ -49,7 +55,7 @@ class SleeperRoomList:
         self._store = store
         self._seasons = seasons
 
-    async def __call__(self, context: DraftContext) -> Mapping[str, float] | None:
+    async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.SLEEPER:
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
@@ -65,8 +71,8 @@ class SleeperRoomList:
                 payload = await self._store.payload(season)
             except ProjectionsUnavailableError:
                 continue
-            places = listed_places(payload.rows, LIST_FIELDS[bucket])
-            if len(places) >= MIN_LISTED:
-                return places
+            listed = RoomList(listed_players(payload.rows, LIST_FIELDS[bucket]))
+            if len(listed) >= MIN_LISTED:
+                return listed
         log.info("draft %s: no list of the room's could be read", context.draft_id)
         return None
