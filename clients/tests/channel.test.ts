@@ -24,6 +24,8 @@ class Rig {
   readonly messages: ChannelMessage[] = [];
   readonly problems: string[] = [];
   refuseToCreate = false;
+  /** Runs inside each status call, as a listener that acts on what it hears would. */
+  react: ((status: ChannelStatus) => void) | null = null;
   readonly client: ChannelClient;
 
   constructor(extra: { maxFailures?: number; random?: () => number } = {}) {
@@ -31,7 +33,10 @@ class Rig {
       baseUrl: "http://127.0.0.1:8000",
       draftId: "123",
       hello: { token: "secret", slot: 7, advice: true },
-      onStatus: (status) => this.statuses.push(status),
+      onStatus: (status) => {
+        this.statuses.push(status);
+        this.react?.(status);
+      },
       onMessage: (message) => this.messages.push(message),
       onProblem: (problem) => this.problems.push(problem),
       createSocket: (url) => {
@@ -369,6 +374,73 @@ describe("ChannelClient", () => {
     expect(rig.timers.waiting).toBe(0);
     rig.timers.advance(120_000);
     expect(rig.sockets).toHaveLength(2);
+  });
+
+  // The extension stops a channel from inside its status call when the page that
+  // call reports to has gone. Whatever the client was doing must then end there:
+  // a socket made or a wait set after it would be a channel nobody can close.
+  it("makes no socket when a listener stops it as a try begins", () => {
+    const rig = new Rig();
+    rig.react = (status) => {
+      if (status.phase === "connecting") rig.client.stop();
+    };
+    rig.client.start();
+    expect(rig.sockets).toHaveLength(0);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+    expect(rig.timers.waiting).toBe(0);
+  });
+
+  it("makes no socket when a listener stops it as a retry falls due", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.socket.drop(1006);
+    rig.react = (status) => {
+      if (status.phase === "connecting") rig.client.stop();
+    };
+    rig.timers.advance(600_000);
+    expect(rig.sockets).toHaveLength(1);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+    expect(rig.timers.waiting).toBe(0);
+  });
+
+  it("sets no wait when a listener stops it as it starts waiting", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.react = (status) => {
+      if (status.phase === "waiting") rig.client.stop();
+    };
+    rig.socket.drop(1006);
+    expect(rig.timers.waiting).toBe(0);
+    rig.timers.advance(600_000);
+    expect(rig.sockets).toHaveLength(1);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+  });
+
+  it("passes nothing on when a listener stops it as it opens", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.react = (status) => {
+      if (status.phase === "open") rig.client.stop();
+    };
+    rig.up();
+    expect(rig.messages).toEqual([]);
+    expect(rig.socket.closedWith).toBe(1000);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+  });
+
+  it("keeps one socket when a listener asks for a retry as a try begins", () => {
+    const rig = new Rig();
+    let asked = false;
+    rig.react = (status) => {
+      if (status.phase !== "connecting" || asked) return;
+      asked = true;
+      rig.client.retry();
+    };
+    rig.client.start();
+    expect(rig.sockets).toHaveLength(1);
+    rig.up();
+    expect(rig.status).toEqual({ phase: "open" });
+    expect(rig.messages).toEqual([live]);
   });
 
   it("retry() skips the wait", () => {

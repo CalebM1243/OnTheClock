@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { ChannelOptions } from "../src/core/channel";
+import { ChannelClient, type ChannelOptions } from "../src/core/channel";
 import { demoMessages } from "../src/demo/scenario";
 import type { ToPage } from "../src/extension/protocol";
 import { DraftRelay, MAX_PAGES, type ClientLike, type PagePort } from "../src/extension/relay";
 import type { ServerSettings } from "../src/extension/settings";
-import { demo, settle } from "./helpers";
+import { FakeSocket, FakeTimers, demo, settle } from "./helpers";
 
 class Page implements PagePort {
   readonly got: ToPage[] = [];
@@ -139,6 +139,39 @@ describe("DraftRelay", () => {
     clients[0]!.options.onStatus({ phase: "open" });
     expect(relay.size).toBe(0);
     expect(clients[0]!.stopped).toBe(1);
+  });
+
+  it("leaves no connection open for a page that went while its channel waited to retry", async () => {
+    // The tab closed, and the port broke before word of it came: the retry that falls
+    // due then finds the port broken, and the channel is stopped from inside its own
+    // status call.
+    const timers = new FakeTimers();
+    const sockets: FakeSocket[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: vi.fn(),
+      createClient: (options) =>
+        new ChannelClient({
+          ...options,
+          timers,
+          random: () => 0.5,
+          createSocket: (url) => {
+            const socket = new FakeSocket(url);
+            sockets.push(socket);
+            return socket;
+          },
+        }),
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    sockets[0]!.drop(1006);
+    page.breaks = true;
+    timers.advance(600_000);
+    expect(relay.size).toBe(0);
+    expect(sockets).toHaveLength(1);
+    expect(timers.waiting).toBe(0);
   });
 
   it("says the extension is not set up instead of connecting nowhere", async () => {
