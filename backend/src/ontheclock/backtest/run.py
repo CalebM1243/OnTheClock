@@ -68,6 +68,9 @@ STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
 
 MAX_SEATS = 20
 TUNE_SHARE = 0.3
+SEAL_SHARE = 0.35
+"""The share of the drafts outside the tune part that is sealed: kept for the final
+test of a major decision (see :func:`is_sealed`). About a quarter of all drafts."""
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
 DRAFT_TIMEOUT_S = 1_800.0
@@ -111,12 +114,18 @@ class BacktestConfig:
     advice: AdviceSettings | None = None
     """The advice's settings (``None``: the live ones). Tests pass a narrow look ahead
     here: the live one makes a replayed draft several times the work."""
+    open_seal: bool = False
+    """Replay ONLY the sealed drafts (:func:`is_sealed`). Off, they are left out of
+    every run. Open the seal only for a major go/no-go decision, once, after every
+    setting has been chosen on other drafts; the report says it was opened."""
 
     def __post_init__(self) -> None:
         if self.lineups not in LINEUPS:
             raise ValueError(f"lineups must be one of {', '.join(LINEUPS)}")
         if self.part not in (None, "tune", "test"):
             raise ValueError("part must be tune or test")
+        if self.open_seal and self.part is not None:
+            raise ValueError("the sealed drafts are in neither part: open the seal without one")
         unknown = set(self.strategies) - set(STRATEGIES)
         if unknown or not self.strategies:
             raise ValueError(f"unknown strategies: {sorted(unknown)} (have {STRATEGIES})")
@@ -202,6 +211,8 @@ class BacktestReport(ReportModel):
     seconds: float
     advice_fell_back: int = 0
     """Seat picks the advice had no option for (the ADP drafter made them)."""
+    seal_opened: bool = False
+    """Whether this run replayed the sealed final-test drafts (and only those)."""
     overall: GroupResult | None
     by_bucket: dict[str, GroupResult]
     by_seat_third: dict[str, GroupResult]
@@ -407,6 +418,20 @@ def _drafter(
     return advice, advice
 
 
+def _in_tune_part(draft: CorpusDraft) -> bool:
+    return _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
+
+
+def is_sealed(draft: CorpusDraft) -> bool:
+    """Whether ``draft`` is in the sealed final-test set: outside the tune part, and in
+    a fixed :data:`SEAL_SHARE` slice of the rest chosen by a hash of the draft id (so a
+    draft is sealed or not for good, whatever corpus or run it is in). Routine runs
+    never replay it, so a result on it is fresh when a major decision needs one."""
+    if _in_tune_part(draft):
+        return False
+    return _seed(0, f"seal:{draft.draft_hash}") / 2**64 < SEAL_SHARE
+
+
 def _usable(
     drafts: Iterable[CorpusDraft], data: SeasonData, config: BacktestConfig
 ) -> tuple[list[CorpusDraft], int, Counter[str]]:
@@ -433,8 +458,10 @@ def _usable(
                     )
                 except PredictionUnavailableError:
                     reason = "outside what the pick model was fitted on"
+        if reason is None and is_sealed(draft) != config.open_seal:
+            reason = "sealed for the final test" if not config.open_seal else "not sealed"
         if reason is None and config.part is not None:
-            tune = _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
+            tune = _in_tune_part(draft)
             if tune != (config.part == "tune"):
                 reason = f"in the {'tune' if tune else 'test'} part"
         if reason is None:
@@ -650,6 +677,7 @@ def run_backtest(
         stopped_early=stopped,
         seconds=round(clock() - start, 1),
         advice_fell_back=fell_back,
+        seal_opened=config.open_seal,
         overall=_group(rows, strategies, config) if rows else None,
         by_bucket={
             key: _group(group, strategies, config) for key, group in sorted(by_bucket.items())
