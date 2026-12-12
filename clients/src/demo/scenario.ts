@@ -220,6 +220,7 @@ export function demoSnapshot(options: DemoOptions): DraftSnapshot {
       isKeeper: false,
       auctionAmount: null,
       pickedByUserId: null,
+      accountRecorded: null,
       observedAt: options.lastPickAt,
       // Sleeper times only its latest pick.
       pickedAt: pickNo === picksMade ? options.lastPickAt : null,
