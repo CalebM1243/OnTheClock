@@ -220,7 +220,7 @@ def replay_api(mock: Mock, fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iter
 @pytest.mark.replay
 @pytest.mark.timeout(240)
 def test_a_real_mock_draft_gets_sane_advice_in_time_at_every_turn(
-    mock: Mock, replay_api: TestClient, fake_sleeper: FakeSleeperAPI
+    mock: Mock, replay_api: TestClient, fake_sleeper: FakeSleeperAPI, turn_log: list[Turn]
 ) -> None:
     teams, rounds = mock.teams, mock.rounds
     real = load_sleeper(mock.scenario, "picks")
@@ -232,7 +232,7 @@ def test_a_real_mock_draft_gets_sane_advice_in_time_at_every_turn(
     channel = f"/api/v1/sleeper/drafts/{mock.draft_id}/channel"
     with replay_api.websocket_connect(channel) as socket:
         socket.send_json({"slot": mock.slot, "top": 3, "advice": True, "adviceTop": 3})
-        replay = Replay(mock, socket, replay_api, real, fake_sleeper, names)
+        replay = Replay(mock, socket, replay_api, real, fake_sleeper, names, turns=turn_log)
         board = receive(socket, lambda m: m["type"] == "live", time.monotonic() + 30, "board")
         for pick_no in range(1, teams * rounds + 1):
             if mock.slot_of(pick_no) == mock.slot:

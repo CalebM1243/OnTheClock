@@ -180,3 +180,46 @@ def summary(turns: Sequence[Turn]) -> list[tuple[int, str, float, float]]:
     return [
         (t.pick_no, t.position, round(t.first_advice, 2), round(t.fresh_advice, 2)) for t in turns
     ]
+
+
+SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
+"""The file GitHub Actions shows as a step's summary (Markdown, appended to)."""
+
+
+def latency_table(title: str, turns: Sequence[Turn], outcome: str) -> str:
+    """One replay's turns as Markdown for a CI step summary: the outcome and the
+    slowest turn in the open, every turn in a table that folds away."""
+    lines = [f"### {_cell(title)}: {_cell(outcome)}", ""]
+    budgets = f"Budgets: {FIRST_ADVICE_SECONDS:g} s and {FRESH_ADVICE_SECONDS:g} s."
+    if not turns:
+        lines += [f"No turn completed. {budgets}", ""]
+        return "\n".join(lines) + "\n"
+    first = max(turns, key=lambda t: t.first_advice)
+    fresh = max(turns, key=lambda t: t.fresh_advice)
+    lines += [
+        f"{len(turns)} turns. Slowest advice {first.first_advice:.2f} s (pick {first.pick_no}), "
+        f"on its own odds {fresh.fresh_advice:.2f} s (pick {fresh.pick_no}). {budgets}",
+        "",
+        "<details><summary>Every turn</summary>",
+        "",
+        "| Pick | Took | Advice (s) | On its own odds (s) |",
+        "| ---: | --- | ---: | ---: |",
+    ]
+    lines += [
+        f"| {t.pick_no} | {_cell(t.position)} | {t.first_advice:.2f} | {t.fresh_advice:.2f} |"
+        for t in turns
+    ]
+    lines += ["", "</details>", ""]
+    return "\n".join(lines) + "\n"
+
+
+def write_latency_table(path: Path, title: str, turns: Sequence[Turn], outcome: str) -> None:
+    with path.open("a", encoding="utf-8") as out:
+        out.write(latency_table(title, turns, outcome))
+
+
+def _cell(text: str) -> str:
+    """Text that can't break a Markdown table or let HTML in: one line, no pipes or
+    angle brackets, at most 200 characters."""
+    flat = " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")")
+    return flat if len(flat) <= 200 else flat[:199] + "…"
