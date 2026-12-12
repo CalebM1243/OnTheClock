@@ -361,8 +361,9 @@ What keeps it safe:
   Only one runner can run at a time; a job that was running when the runner died is
   filed as failed, also with an `interrupted` result.
 * **One job never stops the queue.** A job whose files can't be written (a full disk)
-  is failed and the next one runs; a job file another program holds open for a moment
-  (a virus scanner) is taken on the next look.
+  is failed and the next one runs; a job file another program holds open (a virus
+  scanner) is passed over for 5 minutes, or until it changes, while the jobs behind it
+  run.
 * Jobs run at normal priority with `data\` as their working folder, and without any
   environment variable that looks like a key, token or password (`ANTHROPIC_*`,
   `RAILWAY_*`, `*TOKEN*`...).

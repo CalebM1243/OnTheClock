@@ -24,8 +24,9 @@ run at normal priority with no shell, no console input, and the data folder as w
 directory.
 
 **One job never stops the queue.** A job whose files can't be written (a full disk) is
-failed and the runner goes on; a job file another program holds open for a moment (a
-virus scanner on Windows) is left in the queue for the next look.
+failed and the runner goes on; a job file another program holds open (a virus scanner
+on Windows) is passed over for :data:`HELD_RETRY_S`, or until it changes, while the
+jobs behind it run.
 """
 
 from __future__ import annotations
@@ -57,6 +58,9 @@ LOW_MEMORY_CHECKS = 3
 SETTLE_S = 5.0
 """A queued file must be this old (unchanged) before it is taken."""
 KILL_GRACE_S = 10.0
+HELD_RETRY_S = 300.0
+"""A job file that could not be taken (another program holds it) is passed over for
+this long, or until it changes, so the jobs behind it still run."""
 
 
 class RunnerBusyError(RuntimeError):
@@ -139,6 +143,8 @@ class JobRunner:
         self._sleep = sleep
         self._wall = wall_time
         self._waiting_logged = False
+        # Job files that could not be taken: name -> (modified time, look again at).
+        self._held: dict[str, tuple[float | None, float]] = {}
 
     # ---------------------------------------------------------------- folders
 
@@ -181,24 +187,43 @@ class JobRunner:
                     continue
                 self._waiting_logged = False
                 result = self.run_one(path)
-                if result is None:  # another program holds the file: look again later
-                    self._sleep(self.poll_s)
-                    continue
-                summary.results.append(result)
+                if result is not None:  # None: held by another program, passed over
+                    summary.results.append(result)
         log.info("%s", summary.text())
         return summary
 
     def _next_job(self) -> Path | None:
         now = self._wall()
         ready = []
+        names = set()
         for path in self.folder("queue").glob("*.json"):
             try:
                 mtime = path.stat().st_mtime
             except OSError:
                 continue
-            if now - mtime >= self.settle_s:
+            names.add(path.name)
+            if now - mtime >= self.settle_s and not self._is_held(path.name, mtime):
                 ready.append((mtime, path.name, path))
+        self._held = {name: held for name, held in self._held.items() if name in names}
         return min(ready)[2] if ready else None
+
+    def _is_held(self, name: str, mtime: float) -> bool:
+        held = self._held.get(name)
+        return held is not None and held[0] == mtime and self._clock() < held[1]
+
+    def _hold(self, path: Path, why: str) -> None:
+        """Pass over a job file that could not be taken or filed away, for a while."""
+        try:
+            mtime: float | None = path.stat().st_mtime
+        except OSError:
+            mtime = None
+        if path.name not in self._held:  # once per file, not on every look
+            log.warning(
+                "could not %s; will look again in %g minutes or once it changes",
+                why,
+                HELD_RETRY_S / 60,
+            )
+        self._held[path.name] = (mtime, self._clock() + HELD_RETRY_S)
 
     def _memory_ok(self, needed: float) -> bool:
         free = self._free()
@@ -236,14 +261,16 @@ class JobRunner:
             result = JobResult(path.stem, "rejected", str(exc))
             log.warning("rejected %s: %s", path.name, exc)
             if not self._finish(path, result, "rejected", self._reject_dir(path)):
+                self._hold(path, f"file away rejected {path.name}")
                 return None
             return result
         running = self.folder("running") / f"{job.id}.json"
         try:
             shutil.move(str(path), running)
         except OSError as exc:
-            log.warning("could not take %s, will look again: %s", path.name, exc)
+            self._hold(path, f"take {path.name} ({exc})")
             return None
+        self._held.pop(path.name, None)
         try:
             results.mkdir(parents=True)
             (results / "job.json").write_text(job.model_dump_json(indent=1), encoding="utf-8")

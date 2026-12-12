@@ -14,7 +14,14 @@ from typing import Any
 import pytest
 
 from ontheclock import cli
-from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, _exclusive, job_environment
+from ontheclock.jobs.runner import (
+    GB,
+    HELD_RETRY_S,
+    JobRunner,
+    RunnerBusyError,
+    _exclusive,
+    job_environment,
+)
 from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
@@ -470,49 +477,80 @@ def test_a_full_disk_fails_the_job_but_not_the_runner(
     assert not list((data / "jobs" / "running").iterdir())
 
 
+class _Held:
+    """``shutil.move`` refusing the queued files named, as a virus scanner holding them
+    open would (``times`` refusals each; ``None``: for good)."""
+
+    def __init__(self, names: tuple[str, ...], times: int | None = None) -> None:
+        self.names, self.left = names, dict.fromkeys(names, times)
+        self.real = shutil.move
+
+    def __call__(self, src: str, dst: Any) -> Any:
+        name = Path(src).name
+        if Path(src).parent.name == "queue" and name in self.names and self.left[name] != 0:
+            left = self.left[name]
+            if left is not None:
+                self.left[name] = left - 1
+            raise PermissionError(13, "The process cannot access the file")
+        return self.real(src, dst)
+
+
+def _fake_time(r_kwargs: dict[str, Any]) -> list[float]:
+    """A clock that only the runner's own sleeps move on."""
+    now = [0.0]
+    r_kwargs.update(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    return now
+
+
 def test_a_job_file_another_program_holds_is_taken_on_a_later_look(
-    data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+    data: Path,
+    program: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     # On Windows a virus scanner or indexer can hold a new file open for a moment, and
-    # moving it then fails; the runner must not die of that.
+    # moving it then fails; the runner must not die of that, nor spin on it.
     queue(data, "j1.json", job())
-    real = shutil.move
-    held = [2]
-
-    def move(src: str, dst: Any) -> Any:
-        if src.endswith(os.path.join("queue", "j1.json")) and held[0]:
-            held[0] -= 1
-            raise PermissionError(13, "The process cannot access the file")
-        return real(src, dst)
-
-    monkeypatch.setattr(shutil, "move", move)
-    slept: list[float] = []
-    r = runner(data, program, sleep=slept.append)
-    summary = r.run(max_hours=1, once=True)
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json",), times=2))
+    options: dict[str, Any] = {"poll_s": 60.0}
+    now = _fake_time(options)
+    summary = runner(data, program, **options).run(max_hours=1)
     assert [(r.id, r.status) for r in summary.results] == [("j1", "done")]
-    assert slept == [0.01, 0.01]  # waited a poll after each refusal, no busy loop
+    assert summary.stop_reason == "ran for 1 hours"
     assert (data / "jobs" / "done" / "j1.json").exists()
+    assert caplog.text.count("could not take j1.json") == 1  # once, not on every look
+    assert now[0] >= 2 * HELD_RETRY_S  # passed over between tries, not tried each poll
 
 
-def test_a_rejected_file_another_program_holds_is_filed_on_a_later_look(
+def test_a_held_job_file_does_not_hold_up_the_jobs_behind_it(
+    data: Path,
+    program: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    queue(data, "j1.json", job(id="j1"), age_s=200)  # the oldest, held for good
+    queue(data, "j2.json", job(id="j2", args={"corpus": "sleeper", "out": "x"}), age_s=100)
+    queue(data, "bad.json", job(command="research run"), age_s=150)  # held too
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json", "bad.json")))
+    options: dict[str, Any] = {"poll_s": 60.0}
+    _fake_time(options)
+    summary = runner(data, program, **options).run(max_hours=1)
+    assert [(r.id, r.status) for r in summary.results] == [("j2", "done")]
+    assert sorted(p.name for p in (data / "jobs" / "queue").iterdir()) == ["bad.json", "j1.json"]
+    assert caplog.text.count("could not take j1.json") == 1
+    assert caplog.text.count("could not file away rejected bad.json") == 1
+
+
+def test_a_held_job_file_that_changes_is_looked_at_again_at_once(
     data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    queue(data, "evil.json", job(command="research run"))
-    real = shutil.move
-    held = [1]
-
-    def move(src: str, dst: Any) -> Any:
-        if held[0]:
-            held[0] -= 1
-            raise PermissionError(13, "The process cannot access the file")
-        return real(src, dst)
-
-    monkeypatch.setattr(shutil, "move", move)
-    slept: list[float] = []
-    summary = runner(data, program, sleep=slept.append).run(max_hours=1, once=True)
-    assert [r.status for r in summary.results] == ["rejected"]
-    assert slept == [0.01]
-    assert (data / "jobs" / "rejected" / "evil.json").exists()
+    path = queue(data, "j1.json", job(), age_s=200)
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json",), times=1))
+    r = runner(data, program)
+    assert r.run_one(path) is None
+    assert r._next_job() is None  # passed over
+    os.utime(path, (time.time() - 100, time.time() - 100))  # written again
+    assert r._next_job() == path
 
 
 def test_only_one_runner_at_a_time(data: Path, program: tuple[str, ...]) -> None:
