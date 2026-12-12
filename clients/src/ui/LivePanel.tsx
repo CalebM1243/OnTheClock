@@ -5,13 +5,14 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { DraftStore } from "../core/state";
 import { buildView } from "../core/view";
-import { Panel, Pill, type TabId } from "./Panel";
+import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
 
 export interface LivePanelProps {
   readonly store: DraftStore;
   readonly slot: number | null;
   readonly collapsed?: boolean;
   readonly onChooseSlot: (slot: number) => void;
+  readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
@@ -43,6 +44,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       view={view}
       onChooseSlot={props.onChooseSlot}
       onRetry={props.onRetry}
+      {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
       {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
       {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
       {...(props.initialTab ? { initialTab: props.initialTab } : {})}

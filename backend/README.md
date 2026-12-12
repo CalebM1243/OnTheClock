@@ -312,6 +312,54 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
 
+## Queuing jobs on your PC
+
+`ontheclock jobs run` lets a Claude session queue a free job (training, a crawl, a
+backtest, a corpus report) on your PC without you or another session typing it in.
+Only a session that has been given write access to `data\jobs` on the PC (a folder
+grant) can drop a job there. A cloud session without that grant still asks the PC
+session to queue it, but no longer has to dictate the command.
+
+Start it once, from the repo root, in its own window:
+
+```powershell
+backend\.venv\Scripts\ontheclock.exe jobs run --data data
+```
+
+A session queues a job by writing a JSON file into `data\jobs\queue\`:
+
+```json
+{"id": "train-big-2026", "command": "predict train",
+ "args": {"corpus": "sleeper-big", "out": "models-big", "archetypes": "24", "em-rounds": 60},
+ "timeout_hours": 3, "note": "who asked and why"}
+```
+
+The runner takes jobs oldest first, one at a time, and leaves `output.log`, `job.json`
+and `result.json` in `data\jobs\results\<id>\`; the job file ends in `done\`,
+`failed\` or `rejected\`. `ontheclock jobs check <file> --data data` says whether a
+file would run and with what arguments.
+
+What keeps it safe:
+
+* **Allowlist.** Only `predict train|stats|formats|history|auctions`, `backtest run|adp-check`,
+  `sanity run` and `sleeper crawl`, each with the options listed in
+  `src/ontheclock/jobs/spec.py` and bounds on every value. Nothing that costs money
+  (`research`), changes a server (`admin`) or deploys. No shell: values are passed as
+  arguments, never interpreted. The crawl can't go above 600 calls a minute or change
+  the salt that hashes account ids.
+* **Paths** are relative to `data\` and must stay inside it (no `..`, drive letters or
+  links leading out), and never point into `data\jobs\` itself. Inputs must exist; outputs (`out`) must be new, so a job can never
+  overwrite a model folder. The crawl's `out` may be an existing corpus (it only adds a
+  shard).
+* **Guards.** A job starts only with 2 GB free (`--min-free-gb`) and is stopped, with
+  every process it started, if free memory stays under 0.75 GB (`--stop-below-gb`) or
+  it passes its time limit. The runner stops after 24 hours (`--max-hours`), or after
+  the running job when a file named `STOP` appears in `data\jobs\`. Only one runner
+  can run at a time; a job that was running when the runner died is filed as failed.
+* Jobs run at normal priority with `data\` as their working folder, and without any
+  environment variable that looks like a key, token or password (`ANTHROPIC_*`,
+  `RAILWAY_*`, `*TOKEN*`...).
+
 ## Projected points in a league's scoring
 
 Player value and pick advice start from each player's projected season points. The

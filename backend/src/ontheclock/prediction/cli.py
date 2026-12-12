@@ -20,6 +20,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from ontheclock.prediction.auction_export import export_auctions, summary
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import (
     MAX_ROUNDS,
@@ -33,6 +34,7 @@ from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
 from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
+    MAX_WORKERS,
     PipelineConfig,
     PipelineResult,
     Split,
@@ -72,6 +74,13 @@ def _count(text: str) -> int:
     return value
 
 
+def _workers(text: str) -> int:
+    value = int(text)
+    if not 0 <= value <= MAX_WORKERS:
+        raise argparse.ArgumentTypeError(f"must be between 0 and {MAX_WORKERS}")
+    return value
+
+
 def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, help="directory for models, ADP and the report")
     parser.add_argument("--archetypes", type=_ks, default=(3, 5, 7), help="Ks to try, e.g. 3,5,7")
@@ -98,6 +107,13 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         help="start seats no account holds like every other seat",
     )
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--workers",
+        type=_workers,
+        default=0,
+        help="processes that score the held-out drafts (0: this one); the results are "
+        "the same for any number",
+    )
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -106,6 +122,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
     stats = commands.add_parser("stats", help="summarize a crawled corpus")
     stats.add_argument("--corpus", type=Path, required=True)
+
+    auctions = commands.add_parser(
+        "auctions", help="write a corpus's auction drafts and their prices to a JSON file"
+    )
+    auctions.add_argument("--corpus", type=Path, required=True)
+    auctions.add_argument("--out", type=Path, required=True, help="new JSON file")
 
     formats = commands.add_parser(
         "formats",
@@ -181,6 +203,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         empty_seats=not args.no_empty_seats,
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
+        workers=args.workers,
     )
 
 
@@ -199,6 +222,18 @@ def _require_corpus(path: Path) -> None:
 
 def _counts(counter: Counter[str]) -> str:
     return ", ".join(f"{key}: {n}" for key, n in sorted(counter.items())) or "none"
+
+
+def _auctions(corpus: Path, out: Path) -> int:
+    _require_corpus(corpus)
+    if out.exists():
+        raise SystemExit(f"{out} already exists; give a new file")
+    kept, total = export_auctions(read_drafts(corpus))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"corpus": corpus.name, "drafts": kept}), encoding="utf-8")
+    print(f"wrote {out}")
+    print("\n".join(summary(kept, total)))
+    return 0
 
 
 def _stats(path: Path) -> None:
@@ -326,6 +361,8 @@ def _history(args: argparse.Namespace) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "auctions":
+        return _auctions(args.corpus, args.out)
     if args.command == "stats":
         _stats(args.corpus)
         return 0

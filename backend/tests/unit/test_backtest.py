@@ -57,6 +57,16 @@ LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
 """The live advice with a narrow look ahead: a replayed draft asks for advice at every
 pick of the seat, and the live width would bring these tests near their time limit."""
 
+LIVE_SEAL_SHARE = run_module.SEAL_SHARE
+
+
+@pytest.fixture(autouse=True)
+def _no_seal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every made-up draft open: the seal is a hash draw, so it would quietly leave
+    some helper drafts out of tests about other things. The seal's own tests set it."""
+    monkeypatch.setattr(run_module, "SEAL_SHARE", 0.0)
+
+
 RB, WR, QB, TE, K, DEF = (
     Position.RB,
     Position.WR,
@@ -929,6 +939,57 @@ def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() ->
     )
     assert one.drafts_used == 12
     assert one.advice_fell_back == 0
+
+
+def test_sealed_drafts_are_left_out_unless_the_seal_is_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(run_module, "SEAL_SHARE", LIVE_SEAL_SHARE)
+    drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"s{i}") for i in range(40))]
+    ours = {d.draft_hash for d in drafts[len(h.adp_drafts()) :]}
+    sealed = {d for d in ours if run_module.is_sealed(h.draft(draft_hash=d))}
+    assert 0 < len(sealed) < len(ours)
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
+    every = run_backtest(drafts, season(), config)
+    tune = run_backtest(drafts, season(), replace(config, part="tune"))
+    test = run_backtest(drafts, season(), replace(config, part="test"))
+    opened = run_backtest(drafts, season(), replace(config, open_seal=True))
+    seen = {row.draft for row in every.seats}
+    assert seen == ours - sealed
+    assert every.left_out["sealed for the final test"] == len(sealed)
+    assert not every.seal_opened
+    assert {row.draft for row in opened.seats} == sealed
+    assert opened.seal_opened
+    assert opened.left_out["not sealed"] == len(ours - sealed)
+    parts = [{row.draft for row in r.seats} for r in (tune, test, opened)]
+    assert set().union(*parts) == ours
+    assert sum(len(p) for p in parts) == len(ours)
+    # No tune-part draft is ever sealed: tuning keeps its share whatever the seal takes.
+    assert not parts[0] & sealed
+    with pytest.raises(ValueError, match="seal"):
+        BacktestConfig(part="test", open_seal=True)
+
+
+def test_the_command_line_opens_the_seal_only_when_asked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus, projections, stats = write_inputs(tmp_path)
+    base = [
+        "backtest", "run", "--corpus", str(corpus), "--season", "2025",
+        "--projections", str(projections), "--stats", str(stats),
+        "--weeks", "2025-W34:2025-W36", "--seats", "1",
+    ]  # fmt: skip
+    assert cli.main(base) == 0
+    assert "SEALED" not in capsys.readouterr().out
+    # Every draft counts as sealed here, except the tune part's, which never is.
+    monkeypatch.setattr(run_module, "SEAL_SHARE", 1.0)
+    monkeypatch.setattr(run_module, "TUNE_SHARE", 0.0)
+    assert cli.main([*base, "--open-seal"]) == 0
+    out = capsys.readouterr().out
+    assert "2 drafts replayed" in out
+    assert "SEALED FINAL-TEST DRAFTS OPENED" in out
+    with pytest.raises(SystemExit, match="seal"):
+        cli.main([*base, "--open-seal", "--part", "test"])
 
 
 def test_projected_lineups_start_by_projection_and_count_what_happened() -> None:

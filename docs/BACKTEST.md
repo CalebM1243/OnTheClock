@@ -73,6 +73,36 @@ strategy against the real manager):
 | A strawman baseline | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too. |
 | One crashed or stuck draft hiding in the totals | A failing draft is left out and counted; a stuck one stops the run with an error. |
 
+## Tune, test and sealed drafts
+
+Settings chosen by looking at results flatter themselves on the drafts they were
+chosen on. So the drafts of a run are cut three ways, by a hash of the draft id (the
+same draft is always in the same place, on every machine and in every season):
+
+| Part | Share | Use |
+| --- | --- | --- |
+| Tune (`--part tune`) | 30% | Try settings and pick the best. As often as needed. |
+| Test (`--part test`) | about 45% | Report a setting chosen on the tune part, once. Never choose on it. |
+| Sealed (`--open-seal`) | about 25% | The final test of a major go/no-go decision (a new advice model, a retrain that changes the odds, launch). Nothing else reads it. |
+
+Every run leaves the sealed drafts out ("sealed for the final test" in the report's
+left-out counts), with or without `--part`. `--open-seal` replays only them, refuses
+to run with `--part`, and marks the report (`seal_opened` in the JSON, "SEALED
+FINAL-TEST DRAFTS OPENED" in the text). The rule for opening it:
+
+* Only for a decision that would change what users get, after the change is settled
+  on the tune part and reported on the test part.
+* Say beforehand, in the PR or thread, what result would count as a pass.
+* Write the result down (docs/SCOREBOARD.md) whatever it says. Nothing is tuned
+  after seeing it; a change made because of it waits for drafts that came later
+  (a new season or a new crawl) before it is checked again.
+
+The tune part never holds sealed drafts (`is_sealed` checks the tune hash first), so
+the seal takes its share from the old test part only: tune-part results from before
+the seal still stand. One honest caveat: the seal came on 2026-12-12, after report-only
+runs had read the whole 2025 test part and all of 2026. No setting was chosen on those
+runs, but the drafts are not unseen. Drafts added by later crawls are.
+
 ## Keeping the future out
 
 A backtest that knows how the season went proves nothing, so nothing a strategy sees

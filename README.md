@@ -44,6 +44,7 @@ Not checked yet in a real draft room: a private ESPN league, keepers and auction
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, decisions, data model. |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | The Railway deploy, accounts and per-account limits. |
 | [`docs/BACKTEST.md`](docs/BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair. |
+| [`docs/SCOREBOARD.md`](docs/SCOREBOARD.md) | The current numbers: advice edge per season, pick prediction accuracy, advice speed. |
 | [`docs/SANITY.md`](docs/SANITY.md) | The sanity checker: simulated drafts that flag silly advice rosters. |
 | [`docs/SNAPSHOTS.md`](docs/SNAPSHOTS.md) | Keeping dated copies of Sleeper's projections and ADP through draft season. |
 

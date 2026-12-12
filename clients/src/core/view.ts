@@ -16,6 +16,7 @@ import type {
   OpponentOutlook,
   OptionFinding,
   Position,
+  Presence,
   ServedAdvice,
   TeamState,
   UpcomingPick,
@@ -204,6 +205,12 @@ export interface OpponentRow {
   readonly autopick: number | null;
   /** In an auction, "$54 left · bids up to $40"; null otherwise. */
   readonly budget: string | null;
+  /** The team's column, which the person's word on it is sent with. */
+  readonly slot: number | null;
+  /** Who the person says makes this team's picks ("auto": the model judges). */
+  readonly presence: Presence;
+  /** The person's word on this team is on its way to the server. */
+  readonly saying: boolean;
   /** The likeliest picks of the team on the clock, when the server gave them and they
    * are not in `OpponentsView.upcoming` already. */
   readonly likely: readonly LikelyView[];
@@ -216,6 +223,11 @@ export interface OpponentsView {
   readonly upcoming: readonly UpcomingView[];
   /** Why there are no likely picks, when there are none to show. */
   readonly note: string | null;
+  /** True when the person can say who makes a team's picks: a draft with a pick
+   * order that is not over. */
+  readonly canSay: boolean;
+  /** Why the last word did not reach the server. */
+  readonly sayProblem: string | null;
 }
 
 export interface RosterLine {
@@ -429,13 +441,20 @@ function clockView(
   return pickClock(snapshot, up, managerId, nowMs);
 }
 
+/** "1 player bought", "30 players bought". */
+function countOf(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 /** The clock when no one is on it in order: an auction, or a board without an order. */
 function noOrderClock(snapshot: DraftSnapshot): ClockView {
   const auction = snapshot.context.settings.draftType === "auction";
   return {
     mode: "noOrder",
     headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-    sub: `${snapshot.picksMade} ${auction ? "players bought" : "picks made"}`,
+    sub: auction
+      ? countOf(snapshot.picksMade, "player bought", "players bought")
+      : countOf(snapshot.picksMade, "pick made", "picks made"),
     secondsLeft: null,
   };
 }
@@ -538,15 +557,17 @@ export function reasonsFor(
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
   if (onTheClock) {
     if (best.stays !== null) {
-      if (best.stays < 0.35) {
+      // The bands go by the percent shown, so the words always fit the number.
+      const shown = Math.round(best.stays * 100);
+      if (shown <= 35) {
         reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
-      } else if (Math.round(best.stays * 100) >= SURE_TO_LAST) {
+      } else if (shown >= SURE_TO_LAST) {
         // The pick most worth making now is hardly at risk, so nothing else is more
         // at risk either: which of the two picks gets whom barely matters.
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
         );
-      } else if (best.stays > 0.65) {
+      } else if (shown >= 65) {
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
         );
@@ -612,7 +633,7 @@ function researchNote(served: ServedAdvice): string | null {
   if (research === null || research === undefined) return null;
   if (research.used) {
     const newest = research.newest === null ? "" : `, newest from ${research.newest}`;
-    return `Adjusted by research on ${research.players} players${newest}.`;
+    return `Adjusted by research on ${countOf(research.players, "player", "players")}${newest}.`;
   }
   return research.reason === null || research.reason === undefined
     ? "Research is not being used; these come from projections alone."
@@ -933,12 +954,20 @@ function myNextPickNo(
   return mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
 }
 
+/** What the person has said, and is saying, about who makes the teams' picks. */
+interface Words {
+  readonly said: Readonly<Record<number, Presence>> | null;
+  readonly saying: number | null;
+  readonly sayProblem: string | null;
+}
+
 function opponentsView(
   snapshot: DraftSnapshot,
   report: AvailabilityReport | null,
   managerId: string | null,
   followingPickNo: number | null,
   nflTeams: ReadonlyMap<string, string>,
+  words: Words,
 ): OpponentsView {
   const fresh = report !== null && report.engineVersion === snapshot.version;
   const mineReport = fresh && report !== null && report.managerId === managerId;
@@ -950,11 +979,25 @@ function opponentsView(
       : [];
   const myNext = myNextPickNo(snapshot, managerId, followingPickNo);
   const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
+  const settings = snapshot.context.settings;
   return {
-    rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow),
+    rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow, words),
     upcoming,
     note: opponentsNote(snapshot, report),
+    canSay: settings.draftType !== "auction" && snapshot.status !== "complete",
+    sayProblem: words.sayProblem,
   };
+}
+
+/** The word on a team: the server's last answer to the person, once there is one
+ * (it lists every team said about), else what the latest report was worked out with. */
+function presenceOf(
+  slot: number | null,
+  outlook: OpponentOutlook | undefined,
+  said: Words["said"],
+): Presence {
+  if (said !== null) return (slot === null ? undefined : said[slot]) ?? "auto";
+  return outlook?.presence ?? "auto";
 }
 
 function opponentsNote(snapshot: DraftSnapshot, report: AvailabilityReport | null): string | null {
@@ -982,6 +1025,7 @@ function opponentRows(
   managerId: string | null,
   myNext: number | null,
   likelyNow: () => LikelyView[],
+  words: Words,
 ): OpponentRow[] {
   const teams = snapshot.context.settings.teams;
   const names = managers(snapshot);
@@ -991,15 +1035,19 @@ function opponentRows(
     if (turn.managerId === managerId) continue;
     const onTheClock = snapshot.onTheClock?.managerId === turn.managerId;
     const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
+    const slot = slots.get(turn.managerId) ?? null;
     rows.push({
       managerId: turn.managerId,
-      name: managerName(names.get(turn.managerId), slots.get(turn.managerId) ?? null),
+      name: managerName(names.get(turn.managerId), slot),
       onTheClock,
       nextPick: turn.nextPickNo === null ? null : pickLabel(turn.nextPickNo, teams),
       beforeMe: turn.nextPickNo !== null && myNext !== null && turn.nextPickNo < myNext,
       roster: rosterSummary(team),
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
       budget: budgetOf(snapshot, team),
+      slot,
+      presence: presenceOf(slot, outlook.get(turn.managerId), words.said),
+      saying: slot !== null && words.saying === slot,
       likely: onTheClock ? likelyNow() : [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
@@ -1039,7 +1087,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     advice: noAdvice(status, slot === null ? CHOOSE_FOR_ADVICE : WAITING_FOR_BOARD),
     odds: noOdds(status, slot === null ? CHOOSE_FOR_ODDS : WAITING_FOR_BOARD),
     hasOdds: true,
-    opponents: { rows: [], upcoming: [], note: null },
+    opponents: { rows: [], upcoming: [], note: null, canSay: false, sayProblem: null },
     notices: [],
   };
 }
@@ -1099,6 +1147,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       managerId,
       myFollowingPickNo(state, managerId),
       nflTeams,
+      state,
     ),
     notices: boardNotices(state.live),
   };

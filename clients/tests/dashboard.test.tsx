@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelOptions } from "../src/core/channel";
+import type { FetchLike } from "../src/core/presence";
 import { demoMessages } from "../src/demo/scenario";
 import {
   App,
@@ -70,6 +71,7 @@ function show(
     store?: Store;
     refuse?: string;
     serverUrl?: string;
+    fetch?: FetchLike;
   } = {},
 ) {
   const store = extra.store ?? new Store();
@@ -85,6 +87,7 @@ function show(
       serverUrl={extra.serverUrl ?? "https://draft.example"}
       storage={store}
       createClient={createClient}
+      {...(extra.fetch === undefined ? {} : { fetch: extra.fetch })}
       {...(extra.draftFromAddress === undefined
         ? {}
         : { draftFromAddress: extra.draftFromAddress })}
@@ -273,5 +276,78 @@ describe("the dashboard", () => {
     const local = show({ serverUrl: "http://127.0.0.1:8000" });
     await follow("123");
     expect(local.clients).toHaveLength(1);
+  });
+
+  it("sends the person's word on a team with the token, and shows the answer", async () => {
+    let answer: (teams: unknown) => void = () => undefined;
+    const fetch = vi.fn<FetchLike>(
+      () =>
+        new Promise((resolve) => {
+          answer = (body) => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+        }),
+    );
+    const { last } = show({ fetch });
+    await follow("123");
+    last().feed({ slot: null });
+    await screen.findByText("Which team is yours?");
+    fireEvent.click(document.querySelectorAll(".otc-picker button")[6] as HTMLButtonElement);
+    await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 7 }));
+    last().feed({ picksMade: 26 });
+    fireEvent.click(await screen.findByRole("tab", { name: "Opponents" }));
+    const group = await screen.findByRole("radiogroup", {
+      name: "Who picks for Screen Pass Society",
+    });
+    fireEvent.click(within(group).getByRole("radio", { name: "Here" }));
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://draft.example/api/v1/sleeper/drafts/123/presence?slot=9");
+    expect(init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    answer({ teams: [{ slot: 9, presence: "present" }] });
+    await waitFor(() =>
+      expect(within(group).getByRole("radio", { name: "Here" }).getAttribute("aria-checked")).toBe(
+        "true",
+      ),
+    );
+  });
+
+  it("drops an answer about a team it has since left", async () => {
+    let answer: () => void = () => undefined;
+    const fetch = vi.fn<FetchLike>(
+      () =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              ok: true,
+              status: 200,
+              json: () => Promise.resolve({ teams: [{ slot: 9, presence: "present" }] }),
+            });
+        }),
+    );
+    const { last } = show({ fetch });
+    await follow("123");
+    last().feed({ slot: null });
+    await screen.findByText("Which team is yours?");
+    fireEvent.click(document.querySelectorAll(".otc-picker button")[6] as HTMLButtonElement);
+    await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 7 }));
+    last().feed({ picksMade: 26 });
+    fireEvent.click(await screen.findByRole("tab", { name: "Opponents" }));
+    const group = await screen.findByRole("radiogroup", {
+      name: "Who picks for Screen Pass Society",
+    });
+    fireEvent.click(within(group).getByRole("radio", { name: "Here" }));
+    // The person picks another team before the answer comes: it is about the old one.
+    fireEvent.change(screen.getByRole("combobox", { name: "Your team" }), {
+      target: { value: "4" },
+    });
+    await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 4 }));
+    last().feed({ picksMade: 26, slot: 4 });
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const now = await screen.findByRole("radiogroup", {
+      name: "Who picks for Screen Pass Society",
+    });
+    expect(within(now).getByRole("radio", { name: "Auto" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

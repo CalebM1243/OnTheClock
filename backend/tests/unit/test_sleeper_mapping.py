@@ -422,6 +422,23 @@ def test_ids_and_numbers_are_coerced() -> None:
     assert parsed.metadata.amount == 62
 
 
+def test_unreadable_slot_map_entries_are_left_out_not_fatal() -> None:
+    """A real crawl lost about 1 in 200 drafts to a ``slot_to_roster_id`` key that was
+    not a slot number. Those entries are dropped; the rest of the map is kept."""
+    raw = load_sleeper("league_auction", "draft") | {
+        "slot_to_roster_id": {"1": 1, "2": "2", "3.0": 3, "null": 4, "": 5, "x": 6, "7": "x"}
+    }
+    parsed = SleeperDraft.model_validate(raw)
+    assert parsed.slot_to_roster_id == {1: 1, 2: 2, 3: 3, 7: None}
+    assert SleeperDraft.model_validate(raw | {"slot_to_roster_id": None}).slot_to_roster_id is None
+
+
+def test_a_slot_map_that_is_not_a_map_still_fails() -> None:
+    raw = load_sleeper("league_auction", "draft") | {"slot_to_roster_id": [1, 2]}
+    with pytest.raises(ValueError, match="slot_to_roster_id"):
+        SleeperDraft.model_validate(raw)
+
+
 MOCK_SLOTS = {
     "slots_qb": 1, "slots_rb": 2, "slots_wr": 2, "slots_te": 1,
     "slots_flex": 2, "slots_k": 1, "slots_def": 1,

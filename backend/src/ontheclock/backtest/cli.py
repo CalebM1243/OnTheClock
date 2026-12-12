@@ -133,8 +133,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument(
         "--part",
         choices=("tune", "test"),
-        help="only the tune (30%%) or test (70%%) part of the drafts: tune settings on one, "
-        "report on the other",
+        help="only the tune (30%%) or test part of the drafts: tune settings on one, "
+        "report on the other (the sealed drafts are in neither)",
+    )
+    run.add_argument(
+        "--open-seal",
+        action="store_true",
+        help="replay ONLY the sealed final-test drafts (about a quarter of all drafts, which "
+        "every other run leaves out); for a major go/no-go decision, once",
     )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
@@ -176,7 +182,8 @@ def format_report(report: BacktestReport) -> str:
     lines = [
         f"Backtest {report.season}, {weeks}: {report.drafts_used} drafts replayed"
         f" of {report.drafts_seen} ({report.seconds:.0f} s)"
-        + (", STOPPED EARLY (time budget)" if report.stopped_early else ""),
+        + (", STOPPED EARLY (time budget)" if report.stopped_early else "")
+        + (", SEALED FINAL-TEST DRAFTS OPENED" if report.seal_opened else ""),
         f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
@@ -215,6 +222,7 @@ def _run(args: argparse.Namespace) -> int:
             seed=args.seed,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
+            open_seal=args.open_seal,
             lineups=args.lineups,
         )
     except ValueError as exc:

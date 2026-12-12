@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# Runs deploy/ci-deploy.sh against a stand-in Railway CLI and a stand-in server (a local
+# /healthz that the stand-in's "up" and "rollback" change), and checks what it does:
+# deploys, skips what is already live, rolls back a server that lost its models or does
+# not answer, never rolls back when the old server is still live, and stops on bad
+# settings before uploading. Nothing here reaches Railway. Exits 1 on any failed check.
+set -euo pipefail
+
+script="$(cd "$(dirname "$0")/.." && pwd)/ci-deploy.sh"
+work="$(mktemp -d)"
+server_pid=""
+cleanup() {
+    [ -z "$server_pid" ] || kill "$server_pid" 2>/dev/null || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
+failures=0
+
+# --- a repository with two commits: c1 (live) and c2 (to deploy) ---------------------
+repo="$work/repo"
+git init -q "$repo"
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
+c1="$(git -C "$repo" rev-parse HEAD)"
+mkdir -p "$repo/backend"
+echo code >"$repo/backend/app.txt"
+git -C "$repo" add -A
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m two
+c2="$(git -C "$repo" rev-parse HEAD)"
+
+# --- the stand-in server: answers /healthz with the file "health", 503 without it ---
+state="$work/state"
+mkdir -p "$state"
+cat >"$work/server.py" <<'PY'
+import http.server, sys, pathlib
+health = pathlib.Path(sys.argv[2])
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/healthz" and health.is_file():
+            body = health.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(503)
+            self.end_headers()
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+PY
+port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+python3 "$work/server.py" "$port" "$state/health" &
+server_pid=$!
+for _ in $(seq 1 50); do
+    curl -s -o /dev/null -m 1 "http://127.0.0.1:$port/" && break
+    sleep 0.1
+done
+
+# --- the stand-in Railway CLI ---------------------------------------------------------
+# Scenario knobs (files in $state): plan-exit, up-exit, new-health (what the server
+# answers after "up"; "none" for nothing, "old" to keep the old answer), list.
+cat >"$work/railway" <<SH
+#!/usr/bin/env bash
+echo "railway \$*" >>"$state/calls"
+case "\$1 \$2" in
+  "config plan") echo "Plan: (stand-in)"; exit "\$(cat "$state/plan-exit")" ;;
+  "deployment list") cat "$state/list"; exit 0 ;;
+  "api "*) cp "$state/before-health" "$state/health"; echo '{"data":{"deploymentRollback":true}}'; exit 0 ;;
+esac
+if [ "\$1" = up ]; then
+  rm -rf "$state/uploaded"; cp -r "\$2/deploy/bundle" "$state/uploaded"
+  case "\$(cat "$state/new-health")" in
+    none) rm -f "$state/health" ;;
+    old) ;;
+    *) sed "s/NEW/\$(cat "\$2/deploy/bundle/commit")/" "$state/new-health" >"$state/health" ;;
+  esac
+  exit "\$(cat "$state/up-exit")"
+fi
+exit 0
+SH
+chmod +x "$work/railway"
+
+# scenario BEFORE_HEALTH NEW_HEALTH [up-exit] [plan-exit]: sets the stage.
+scenario() {
+    rm -f "$state/calls" "$state/health"
+    rm -rf "$state/uploaded"
+    printf '%s' "$1" >"$state/before-health"
+    [ "$1" = none ] || printf '%s' "$1" >"$state/health"
+    printf '%s' "$2" >"$state/new-health"
+    echo "${3:-0}" >"$state/up-exit"
+    echo "${4:-0}" >"$state/plan-exit"
+    echo '[{"id":"dep-building","status":"BUILDING"},{"id":"dep-live","status":"SUCCESS"},{"id":"dep-old","status":"SUCCESS"}]' >"$state/list"
+}
+
+# run COMMIT [VAR=value...]: runs the script; sets $code and $out.
+run() {
+    local commit="$1"
+    shift
+    set +e
+    out="$(cd "$repo" && env RAILWAY_TOKEN=test-token OTC_URL="http://127.0.0.1:$port/" \
+        OTC_COMMIT="$commit" RAILWAY_BIN="$work/railway" OTC_HEALTH_TIMEOUT=2 \
+        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 "$@" timeout 60 bash "$script" 2>&1)"
+    code=$?
+    set -e
+}
+
+calls() {  # calls PATTERN: how many stand-in calls match
+    [ -f "$state/calls" ] || { echo 0; return; }
+    grep -c -- "$1" "$state/calls" || true
+}
+live_commit() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit"))' "$state/health" 2>/dev/null || echo none; }
+
+check() {  # check NAME CONDITION-DESCRIPTION... (conditions evaluated by the caller)
+    if [ "$#" -gt 1 ]; then
+        failures=$((failures + 1))
+        echo "FAIL $1"
+        shift
+        printf '  %s\n' "$@"
+        echo "  calls: $(cat "$state/calls" 2>/dev/null | tr '\n' '|')"
+        echo "$out" | sed 's/^/  | /'
+    else
+        echo "ok   $1"
+    fi
+}
+
+h() { printf '{"status":"ok","commit":"%s","models":"%s"}' "$1" "$2"; }
+
+# --------------------------------------------------------------------------------------
+scenario "$(h "$c1" present)" "$(h NEW present)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+grep -q -- "--ci --service OnTheClock" "$state/calls" || p+=("upload must wait for the build (--ci) and name the service")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back a healthy deploy")
+[ "$(cat "$state/uploaded/commit" 2>/dev/null)" = "$c2" ] || p+=("the bundle must carry the commit")
+[ ! -e "$state/uploaded/MANIFEST" ] || p+=("a CI deploy must not bring a MANIFEST (it would replace the kept models)")
+[ ! -e "$state/uploaded/models" ] || p+=("a CI deploy brings no models")
+check "healthy deploy: uploads the code only, checks /healthz, no rollback" "${p[@]}"
+
+scenario "$(h "$c2" present)" "$(h NEW present)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded a commit that is already live")
+check "already live: nothing to do" "${p[@]}"
+
+scenario "$(h "$c2" present)" "$(h NEW present)"
+run "$c1"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway up ')" = 0 ] || p+=("replaced a newer live commit with an older one")
+check "a newer commit is live: does not go back" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+grep -q 'railway api .*deploymentRollback.*id=dep-live' "$state/calls" || p+=("expected a rollback to the live deployment (dep-live)")
+[ "$(live_commit)" = "$c1" ] || p+=("the old commit should answer again")
+echo "$out" | grep -q "NOT deployed" || p+=("the message must say the commit was not deployed")
+check "new server lost its models: rolls back to the live deployment" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW unreadable)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback")
+check "new code cannot read the kept models: rolls back" "${p[@]}"
+
+scenario '{"status":"ok","version":"0.1.0","environment":"production"}' "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback")
+check "old server that does not report models: taken to have them, rolls back" "${p[@]}"
+
+scenario "$(h "$c1" missing)" "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back although the live server had no models either")
+echo "$out" | grep -q "railway-deploy.ps1 -Models" || p+=("should say how to deploy the models")
+check "no models before or after: deploys, warns" "${p[@]}"
+
+scenario "$(h "$c1" present)" old 1
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back although Railway kept the old server live")
+echo "$out" | grep -q "still answering" || p+=("should say the previous server is still live")
+check "build or health check failed: old server still live, no rollback" "${p[@]}"
+
+scenario "$(h "$c1" present)" none
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback")
+[ "$(live_commit)" = "$c1" ] || p+=("the old commit should answer again")
+check "new server does not answer: rolls back" "${p[@]}"
+
+scenario "$(h "$c1" present)" none
+echo '[{"id":"dep-x","status":"FAILED"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back to a deployment that never ran")
+echo "$out" | grep -q "Deployments" || p+=("should say how to roll back by hand")
+check "nothing to roll back to: fails with the manual steps" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW present)" 0 2
+run "$c2"
+p=()
+[ "$code" = 2 ] || p+=("exit $code, expected 2")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded although the settings differ")
+check "settings differ from .railway/railway.ts: stops before uploading" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW present)" 0 1
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "could not check" || p+=("should warn that the settings were not checked")
+check "settings check errors: warns and deploys" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW present)"
+run "$c2" OTC_CONFIG_CHECK=0
+p=()
+[ "$(calls 'config plan')" = 0 ] || p+=("checked the settings although told not to")
+check "OTC_CONFIG_CHECK=0: no settings check" "${p[@]}"
+
+scenario "$(h "$c1" present)" "$(h NEW present)"
+run "$c2" RAILWAY_TOKEN=
+p=()
+[ "$code" = 2 ] || p+=("exit $code, expected 2")
+[ ! -e "$state/calls" ] || p+=("called Railway without a token")
+check "no token: stops before anything" "${p[@]}"
+
+for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
+    scenario "$(h "$c1" present)" "$(h NEW present)"
+    run "$bad"
+    p=()
+    [ "$code" = 2 ] || p+=("exit $code, expected 2")
+    [ ! -e "$state/calls" ] || p+=("called Railway")
+    check "commit '$bad' (not a full id in this checkout): stops" "${p[@]}"
+done
+
+echo
+if [ "$failures" -gt 0 ]; then
+    echo "$failures ci-deploy check(s) failed"
+    exit 1
+fi
+echo "all ci-deploy checks passed"

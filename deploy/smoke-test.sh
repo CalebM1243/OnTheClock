@@ -84,4 +84,44 @@ got="$(code "$context" -H "Authorization: Bearer $key")"
 [ "$(code "$base/api/v1/admin/accounts" -H "Authorization: Bearer $admin")" = 404 ] \
     || fail "admin routes must not exist without ONTHECLOCK_ADMIN_TOKEN"
 
+health() {  # health FIELD: one field of /healthz
+    curl -fsS -m 5 "$base/healthz" | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"
+}
+
+echo "--- a deploy's bundle is kept on the volume for the deploys that bring none"
+[ "$(health models)" = missing ] || fail "models reported without any"
+pc="$(mktemp -d)"
+mkdir "$pc/models"
+echo '{}' >"$pc/models/archetypes.json"
+echo '{}' >"$pc/models/adp.json"
+printf 'models\n' >"$pc/MANIFEST"
+commit_pc="$(printf 'a%.0s' $(seq 1 64))"
+echo "$commit_pc" >"$pc/commit"
+chmod -R a+rX "$pc"
+# As deploy/railway-deploy.ps1 brings it: the bundle in the image, with a MANIFEST.
+# These made-up files are found but are not models, and a deployed server reads its
+# models at startup: "unreadable" (not "missing") shows the bundle was used. Real models
+# loading as "present" is checked by the unit tests.
+start -v "$data:/data" -v "$pc:/app/bundle:ro"
+[ "$(health models)" = unreadable ] || fail "the bundle's models were not used, or not read at startup"
+[ "$(health commit)" = "$commit_pc" ] || fail "/healthz does not say which commit runs"
+# As deploy/ci-deploy.sh brings it: only the commit, no models.
+ci="$(mktemp -d)"
+commit_ci="$(printf 'b%.0s' $(seq 1 64))"
+echo "$commit_ci" >"$ci/commit"
+chmod -R a+rX "$ci"
+start -v "$data:/data" -v "$ci:/app/bundle:ro"
+[ "$(health models)" = unreadable ] || fail "a code-only deploy lost the models kept on the volume"
+[ "$(health commit)" = "$commit_ci" ] || fail "the commit must be the image's own, not the volume's"
+docker exec -u app api sh -c 'test -f /data/bundle/models/adp.json' || fail "no bundle on the volume"
+# A later PC deploy replaces the kept bundle whole (here: without models).
+rm -r "$pc/models"
+printf 'research\n' >"$pc/MANIFEST"
+mkdir "$pc/research"
+chmod -R a+rX "$pc"
+start -v "$data:/data" -v "$pc:/app/bundle:ro"
+[ "$(health models)" = missing ] || fail "a new PC bundle must replace the kept one whole"
+start -v "$data:/data" -v "$ci:/app/bundle:ro"
+[ "$(health models)" = missing ] || fail "the replaced models came back"
+
 echo "all smoke checks passed"

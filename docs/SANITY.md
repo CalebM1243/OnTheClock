@@ -71,7 +71,7 @@ Per advised team (`sanity/checks.py`):
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
 | a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | odd, limit 5% |
-| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over | odd, limit 10% |
+| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over (3, unless in an auction the cheapest cost $2 or less) | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 | auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
 | auction: more than $20 of $200 left unspent | odd, limit 10% |
@@ -83,7 +83,7 @@ a kicker or defense cost stands in for them.
 On a real board, a fifth (2025) to a third (2026) of one-QB auction teams (12 teams,
 PPR, bench of 6) end with a third quarterback, bought for $1 or $2 near the end. That
 was the check being wrong, not the advice, so a one-QB auction team whose cheapest
-quarterback cost $2 or less is no longer "QB +2" (`Limits.cheap_qb`; a dearer third
+quarterback cost $2 or less is no longer "QB +2" (`Limits.cheap_extra`; a dearer third
 stays odd and a fourth stays absurd). 160 auctions per season were run twice:
 once as the advice bids, and once with quarterbacks struck from the advice seat's
 panel after its second. The teams that had kept a third quarterback scored less on
@@ -94,9 +94,37 @@ the real weeks when held to two:
 * 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
   projected lineups; best ball came out even.
 
+Read these as a direction two seasons agree on, not as a size. The runs are paired by
+auction, but the same few players decide many pairs: in 2026 the third quarterback
+was Nix in 33 of the 54, and in 2025 mostly one of four (Maye, Purdy, Prescott,
+Lawrence). So one season's interval is narrower than the evidence behind it.
+
 Late in an auction a third quarterback at $1 is cheap cover for byes and injuries, and
 the $1 back or receiver bought in his place did less on the real weeks. A fourth
 quarterback (absurd) came up on 3 of the 320 teams: too few to say either way.
+
+Superflex auctions (12 teams, half PPR, bench of 7) do the same with tight ends: about
+a quarter of the teams end with a third one, always bought for $1 or $2, and on the
+2026 board the superflex auctions of the full grid failed on "TE +2" (33 of 144
+teams). The same paired runs, with tight ends struck from the advice seat's panel
+after its second, found no cost to keeping him, so in any auction a team whose
+cheapest tight end cost $2 or less is no longer "TE +2" (`Limits.cheap_extra`; a
+dearer third stays odd and a fourth stays absurd). With it those auctions pass (1 of
+144):
+
+* 2026 board, 37 of 160 teams, 13 weeks: held to two, 2 points more with waiver
+  lineups, 1 less with projected lineups, even in best ball. Level.
+* 2025 board, 36 of 160 teams, 17 weeks: held to two, 16 points less with waiver
+  lineups, 17 with projected lineups and 33 in best ball, mostly from Goedert (the
+  third tight end in 22 of the 36).
+
+Read this as "no cost to keeping him", not as a gain. As with the quarterbacks, the
+same few players decide many pairs: the 2025 gap is mostly one player (Goedert's
+season), and in 2026 the third tight end was mostly Henry, Strange or Hockenson. One
+season's interval is narrower than the evidence behind it. What both seasons agree on
+is that a cheap third tight end is not a sign of a broken value calculation. In
+one-QB auctions (12 teams, PPR, bench of 6) a third tight end is rare: 2 of 80 teams
+on the 2026 board.
 
 **Absurd** findings fail the league on any one occurrence: Caleb's bar for three
 kickers or defenses is "like 1 in a million". **Odd** findings can be right now and

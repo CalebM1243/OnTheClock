@@ -1,0 +1,470 @@
+"""The PC job queue: what a job may ask for, and how the runner runs it."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ontheclock import cli
+from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, _exclusive, job_environment
+from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+
+
+@pytest.fixture
+def data(tmp_path: Path) -> Path:
+    root = tmp_path / "data"
+    (root / "sleeper").mkdir(parents=True)
+    (root / "models-a").mkdir()
+    (root / "proj.json").write_text("[]")
+    return root
+
+
+def job(**fields: Any) -> str:
+    body: dict[str, Any] = {
+        "id": "j1",
+        "command": "predict train",
+        "args": {"corpus": "sleeper", "out": "models-new"},
+    }
+    body.update(fields)
+    return json.dumps(body)
+
+
+def planned(data: Path, **fields: Any) -> Any:
+    return plan(parse_job(job(**fields)), data)
+
+
+# ------------------------------------------------------------------- the allowlist
+
+
+class TestPlan:
+    def test_a_training_job(self, data: Path) -> None:
+        p = planned(
+            data,
+            args={
+                "corpus": "sleeper",
+                "out": "models-new",
+                "archetypes": "12,24",
+                "em-rounds": 60,
+                "no-switching": True,
+            },
+        )
+        root = data.resolve()
+        assert p.argv == (
+            "predict", "train",
+            "--archetypes=12,24",
+            f"--corpus={root / 'sleeper'}",
+            "--em-rounds=60",
+            "--no-switching",
+            f"--out={root / 'models-new'}",
+        )  # fmt: skip
+        assert p.timeout_s == 4 * 3600
+        assert p.outputs == (root / "models-new",)
+
+    @pytest.mark.parametrize(
+        ("fields", "message"),
+        [
+            ({"command": "research run"}, "not one the queue runs"),
+            ({"command": "admin accounts create"}, "not one the queue runs"),
+            ({"args": {"corpus": "sleeper"}}, "missing out"),
+            ({"args": {"corpus": "sleeper", "out": "m", "shell": "x"}}, "no option 'shell'"),
+            ({"args": {"corpus": "sleeper", "out": "m", "em-rounds": 0}}, "em-rounds must be"),
+            ({"args": {"corpus": "sleeper", "out": "m", "em-rounds": True}}, "not true/false"),
+            ({"args": {"corpus": "sleeper", "out": "m", "em-rounds": "60"}}, "whole number"),
+            ({"args": {"corpus": "sleeper", "out": "m", "archetypes": "24; del"}}, "allowed form"),
+            ({"args": {"corpus": "sleeper", "out": "m", "no-switching": False}}, "is a flag"),
+            (
+                {"args": {"corpus": "sleeper", "out": "m", "test-season": ["2025"]}},
+                "takes one value",
+            ),
+            ({"args": {"corpus": "missing", "out": "m"}}, "does not exist"),
+            ({"args": {"corpus": "sleeper", "out": "models-a"}}, "outputs must be new"),
+            ({"timeout_hours": 11}, "timeout_hours must be"),
+            ({"timeout_hours": 0}, "timeout_hours must be"),
+        ],
+    )
+    def test_rejected(self, data: Path, fields: dict[str, Any], message: str) -> None:
+        with pytest.raises(JobRejectedError, match=message):
+            planned(data, **fields)
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "../outside",
+            "sleeper/../../outside",
+            "/etc/passwd",
+            "C:\\Windows",
+            "C:relative",
+            "\\\\server\\share",
+            "con:",
+            "a/./b",
+            "a/b.",
+            "",
+            "$HOME",
+            "a;b",
+        ],
+    )
+    def test_paths_must_stay_plainly_inside_the_data_folder(self, data: Path, path: str) -> None:
+        with pytest.raises(JobRejectedError):
+            planned(data, args={"corpus": "sleeper", "out": path})
+
+    @posix_only
+    def test_a_link_that_leads_out_is_refused(self, data: Path, tmp_path: Path) -> None:
+        (tmp_path / "elsewhere").mkdir()
+        (data / "sneaky").symlink_to(tmp_path / "elsewhere")
+        with pytest.raises(JobRejectedError, match="outside the data folder"):
+            planned(data, args={"corpus": "sneaky", "out": "m"})
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("predict train", {"corpus": "sleeper", "out": "jobs/STOP"}),
+            ("predict train", {"corpus": "sleeper", "out": "jobs/queue/next.json"}),
+            ("predict train", {"corpus": "sleeper", "out": "jobs"}),
+            ("predict train", {"corpus": "jobs/queue", "out": "m"}),
+            ("predict train", {"corpus": "Jobs/../jobs/queue", "out": "m"}),
+            (
+                "sleeper crawl",
+                {"seed": ["a"], "season": ["2026"], "out": "jobs/queue", "max-hours": 1},
+            ),
+        ],
+    )
+    def test_no_job_reads_or_writes_the_queues_own_folder(
+        self, data: Path, command: str, args: dict[str, Any]
+    ) -> None:
+        (data / "jobs" / "queue").mkdir(parents=True)
+        with pytest.raises(JobRejectedError):
+            planned(data, command=command, args=args)
+
+    @posix_only
+    def test_a_link_into_the_queue_folder_is_refused(self, data: Path) -> None:
+        (data / "jobs" / "queue").mkdir(parents=True)
+        (data / "innocent").symlink_to(data / "jobs" / "queue")
+        with pytest.raises(JobRejectedError, match="into the jobs folder"):
+            planned(data, args={"corpus": "innocent", "out": "m"})
+
+    def test_text_values_cannot_look_like_options(self, data: Path) -> None:
+        with pytest.raises(JobRejectedError, match="allowed form"):
+            planned(data, command="sanity run", args={"league": "--synthetic"})
+        p = planned(data, command="sanity run", args={"league": "12t-1qb"})
+        assert "--league=12t-1qb" in p.argv
+
+    def test_backslash_paths_work_too(self, data: Path) -> None:
+        (data / "models-a" / "inner").mkdir()
+        p = planned(data, args={"corpus": "sleeper", "out": "models-a\\inner\\new"})
+        assert p.outputs == (data.resolve() / "models-a" / "inner" / "new",)
+
+    def test_the_crawl(self, data: Path) -> None:
+        p = planned(
+            data,
+            command="sleeper crawl",
+            args={
+                "seed": ["CalebM1243"],
+                "season": ["2025", "2026"],
+                "out": "sleeper",
+                "max-hours": 10,
+                "per-minute": 600,
+            },
+        )
+        assert p.argv[:3] == ("-v", "sleeper", "crawl")
+        assert [a for a in p.argv if a.startswith("--season")] == [
+            "--season=2025",
+            "--season=2026",
+        ]
+        assert p.timeout_s == 10.5 * 3600  # the crawl's own limit plus half an hour
+
+    @pytest.mark.parametrize(
+        ("args", "message"),
+        [
+            ({"per-minute": 900}, "per-minute must be"),
+            ({"salt-file": "salt"}, "no option 'salt-file'"),
+            ({"max-hours": 20}, "max-hours must be"),
+            ({"seed": ["bad name!"]}, "allowed form"),
+        ],
+    )
+    def test_the_crawl_is_kept_polite_and_private(
+        self, data: Path, args: dict[str, Any], message: str
+    ) -> None:
+        base: dict[str, Any] = {"seed": ["a"], "season": ["2026"], "out": "c", "max-hours": 1}
+        with pytest.raises(JobRejectedError, match=message):
+            planned(data, command="sleeper crawl", args=base | args)
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ("not json", "not a job file"),
+            (json.dumps({"id": "x", "command": "predict stats", "extra": 1}), "not a job file"),
+            (job(id="../evil"), "id must be"),
+            (job(id="x" * 65), "id must be"),
+            (job(note="x" * 20_000), "over 16384 bytes"),
+        ],
+    )
+    def test_bad_job_files(self, text: str, message: str) -> None:
+        with pytest.raises(JobRejectedError, match=message):
+            parse_job(text)
+
+    def test_no_command_spends_money_or_deploys(self) -> None:
+        words = {spec.argv[0] for spec in COMMANDS.values()}
+        assert words == {"predict", "backtest", "sanity", "sleeper"}
+        assert all(spec.argv[-1] != "projections" for spec in COMMANDS.values())
+
+
+# ------------------------------------------------------------------------ runner
+
+FAKE = """
+import json, os, subprocess, sys, time
+args = sys.argv[1:]
+print("ARGS " + json.dumps(args), flush=True)
+def value(name):
+    found = [a.split("=", 1)[1] for a in args if a.startswith(name + "=")]
+    return found[0] if found else None
+if value("--seed") is not None:
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    with open(os.path.join(os.getcwd(), "grandchild.pid"), "w") as fh:
+        fh.write(str(child.pid))
+    time.sleep(int(value("--seed")) / 100)
+code = value("--em-rounds")
+sys.exit(3 if code == "13" else 0)
+"""
+
+
+@pytest.fixture
+def program(tmp_path: Path) -> tuple[str, ...]:
+    script = tmp_path / "fake_ontheclock.py"
+    script.write_text(FAKE)
+    return (sys.executable, str(script))
+
+
+def runner(data: Path, program: tuple[str, ...], **kwargs: Any) -> JobRunner:
+    options: dict[str, Any] = {"poll_s": 0.01, "check_s": 0.05, "settle_s": 0.0}
+    options.update(kwargs)
+    return JobRunner(data, program=program, **options)
+
+
+def queue(data: Path, name: str, text: str, age_s: float = 100.0) -> Path:
+    folder = data / "jobs" / "queue"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_text(text)
+    old = time.time() - age_s
+    os.utime(path, (old, old))
+    return path
+
+
+def result_of(data: Path, job_id: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(
+        (data / "jobs" / "results" / job_id / "result.json").read_text()
+    )
+    return loaded
+
+
+def test_a_job_runs_and_is_filed(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "j1.json", job())
+    summary = runner(data, program).run(max_hours=1, once=True)
+    assert [r.status for r in summary.results] == ["done"]
+    assert summary.stop_reason == "queue empty"
+    out = (data / "jobs" / "results" / "j1" / "output.log").read_text()
+    assert '"predict", "train"' in out
+    assert result_of(data, "j1")["status"] == "done"
+    assert (data / "jobs" / "done" / "j1.json").exists()
+    assert not list((data / "jobs" / "queue").iterdir())
+
+
+def test_a_failing_command_is_failed_with_its_exit_code(
+    data: Path, program: tuple[str, ...]
+) -> None:
+    args = {"corpus": "sleeper", "out": "m", "em-rounds": 13}
+    queue(data, "j1.json", job(args=args))
+    (result,) = runner(data, program).run(max_hours=1, once=True).results
+    assert (result.status, result.exit_code, result.reason) == ("failed", 3, "exit code 3")
+    assert (data / "jobs" / "failed" / "j1.json").exists()
+
+
+def test_a_rejected_job_runs_nothing(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "evil.json", job(command="research run"))
+    (result,) = runner(data, program).run(max_hours=1, once=True).results
+    assert result.status == "rejected"
+    assert (data / "jobs" / "rejected" / "evil.json").exists()
+    assert "not one the queue runs" in result_of(data, "rejected-evil")["reason"]
+    assert not (data / "jobs" / "results" / "j1").exists()
+
+
+def test_the_same_id_never_runs_twice(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "a.json", job())
+    queue(data, "b.json", job(args={"corpus": "sleeper", "out": "other"}), age_s=50)
+    results = runner(data, program).run(max_hours=1, once=True).results
+    assert [r.status for r in results] == ["done", "rejected"]
+    assert "already ran" in results[1].reason
+
+
+def test_oldest_job_first(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "b.json", job(id="new", args={"corpus": "sleeper", "out": "x"}), age_s=10)
+    queue(data, "a.json", job(id="old", args={"corpus": "sleeper", "out": "y"}), age_s=100)
+    results = runner(data, program).run(max_hours=1, once=True).results
+    assert [r.id for r in results] == ["old", "new"]
+
+
+def test_a_file_still_being_written_is_left_for_later(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "j1.json", job(), age_s=0)
+    summary = runner(data, program, settle_s=60).run(max_hours=1, once=True)
+    assert summary.results == []
+    assert (data / "jobs" / "queue" / "j1.json").exists()
+
+
+@posix_only
+def test_a_job_past_its_time_limit_is_stopped_with_its_children(
+    data: Path, program: tuple[str, ...]
+) -> None:
+    args = {"corpus": "sleeper", "out": "m", "seed": 3000}  # sleeps 30 s
+    queue(data, "j1.json", job(args=args, timeout_hours=0.0003))  # about 1 s
+    started = time.monotonic()
+    (result,) = runner(data, program).run(max_hours=1, once=True).results
+    assert result.status == "timeout"
+    assert time.monotonic() - started < 25
+    grandchild = int((data / "grandchild.pid").read_text())
+    assert not _alive(grandchild)
+
+
+@posix_only
+def test_a_job_is_stopped_when_memory_runs_low(data: Path, program: tuple[str, ...]) -> None:
+    args = {"corpus": "sleeper", "out": "m", "seed": 3000}
+    queue(data, "j1.json", job(args=args))
+    readings = iter([5 * GB] + [int(0.1 * GB)] * 1000)  # enough to start, then low
+    r = runner(data, program, free_memory=lambda: next(readings))
+    (result,) = r.run(max_hours=1, once=True).results
+    assert result.status == "low memory"
+    assert "free memory stayed under 0.8 GB" in result.reason
+    assert (data / "jobs" / "failed" / "j1.json").exists()
+
+
+def test_one_dip_in_memory_does_not_stop_a_job(data: Path, program: tuple[str, ...]) -> None:
+    args = {"corpus": "sleeper", "out": "m", "seed": 30}  # 0.3 s
+    queue(data, "j1.json", job(args=args))
+    readings = iter([5 * GB, int(0.1 * GB), int(0.1 * GB)] + [5 * GB] * 1000)
+    r = runner(data, program, free_memory=lambda: next(readings))
+    (result,) = r.run(max_hours=1, once=True).results
+    assert result.status == "done"
+
+
+def test_no_job_starts_without_enough_free_memory(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "j1.json", job())
+    summary = runner(data, program, free_memory=lambda: int(GB)).run(max_hours=1, once=True)
+    assert summary.results == []
+    assert summary.stop_reason == "not enough free memory to start a job"
+    assert (data / "jobs" / "queue" / "j1.json").exists()
+
+
+def test_a_stop_file_ends_the_runner(data: Path, program: tuple[str, ...]) -> None:
+    queue(data, "j1.json", job())
+    (data / "jobs" / "STOP").write_text("")
+    summary = runner(data, program).run(max_hours=1)
+    assert (summary.stop_reason, summary.results) == ("STOP file", [])
+
+
+def test_the_runner_ends_after_its_hours(data: Path, program: tuple[str, ...]) -> None:
+    ticks = iter(range(0, 10**6, 1000))
+    summary = runner(data, program, clock=lambda: float(next(ticks))).run(max_hours=1)
+    assert summary.stop_reason == "ran for 1 hours"
+
+
+def test_a_job_left_running_by_a_dead_runner_is_failed(
+    data: Path, program: tuple[str, ...]
+) -> None:
+    running = data / "jobs" / "running"
+    running.mkdir(parents=True)
+    (running / "j9.json").write_text(job(id="j9"))
+    runner(data, program).run(max_hours=1, once=True)
+    assert (data / "jobs" / "failed" / "j9.json").exists()
+
+
+def test_only_one_runner_at_a_time(data: Path, program: tuple[str, ...]) -> None:
+    r = runner(data, program)
+    (data / "jobs").mkdir()
+    with _exclusive(data / "jobs" / "runner.lock"), pytest.raises(RunnerBusyError):
+        r.run(max_hours=1, once=True)
+
+
+def test_runner_settings_are_checked(data: Path, program: tuple[str, ...]) -> None:
+    with pytest.raises(ValueError, match="no data folder"):
+        JobRunner(data / "nope", program=program)
+    with pytest.raises(ValueError, match="min_free_run"):
+        JobRunner(data, program=program, min_free_start=GB, min_free_run=2 * GB)
+    with pytest.raises(ValueError, match="max_hours"):
+        runner(data, program).run(max_hours=0)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A killed child of an exited parent may linger as a zombie until reaped.
+    stat = Path(f"/proc/{pid}/stat")
+    return not (stat.exists() and stat.read_text().split()[2] == "Z")
+
+
+# ---------------------------------------------------------------------------- CLI
+
+
+def test_secrets_are_not_passed_to_jobs() -> None:
+    env = job_environment(
+        {
+            "PATH": "/bin",
+            "ANTHROPIC_API_KEY": "sk",
+            "ONTHECLOCK_API_TOKEN": "t",
+            "ONTHECLOCK_ADMIN_TOKEN": "t",
+            "RAILWAY_TOKEN": "t",
+            "railway_project_id": "p",
+            "GH_TOKEN": "t",
+            "MY_PASSWORD": "p",
+            "ONTHECLOCK_CORPUS_SALT": "kept",
+        }
+    )
+    assert env == {"PATH": "/bin", "ONTHECLOCK_CORPUS_SALT": "kept"}
+
+
+@posix_only
+def test_the_job_gets_no_key(
+    data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret")
+    script = data.parent / "env_probe.py"
+    script.write_text("import os; print('KEY=' + os.environ.get('ANTHROPIC_API_KEY', 'none'))")
+    queue(data, "j1.json", job())
+    runner(data, (sys.executable, str(script))).run(max_hours=1, once=True)
+    log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
+    assert "KEY=none" in log
+
+
+def test_cli_check(data: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    good = tmp_path / "good.json"
+    good.write_text(job())
+    assert cli.main(["jobs", "check", str(good), "--data", str(data)]) == 0
+    assert "ok, time limit 4 h: ontheclock predict train" in capsys.readouterr().out
+    bad = tmp_path / "bad.json"
+    bad.write_text(job(command="research run"))
+    assert cli.main(["jobs", "check", str(bad), "--data", str(data)]) == 1
+    assert "rejected: command 'research run'" in capsys.readouterr().err
+
+
+def test_cli_run_once(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    queue(data, "j1.json", job(command="predict stats", args={"corpus": "sleeper"}))
+    args = ["jobs", "run", "--data", str(data), "--once", "--min-free-gb", "0",
+            "--stop-below-gb", "0"]  # fmt: skip
+    assert cli.main(args) == 0
+    out = capsys.readouterr().out
+    assert "runner stopped: queue empty. 1 failed." in out
+    log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
+    assert "no corpus shards" in log  # the real `predict stats` ran, on an empty folder
+
+
+def test_auctions_can_be_queued(data: Path) -> None:
+    p = planned(data, command="predict auctions", args={"corpus": "sleeper", "out": "a.json"})
+    assert p.argv[:2] == ("predict", "auctions")

@@ -758,6 +758,12 @@ order is enforced: baseline, choice model, archetypes, and a model only "beats" 
 before if its log-loss gain survives a paired bootstrap over drafts and its availability
 score is not worse. `ontheclock predict train` runs all of it.
 
+Scoring replays and simulates every held-out draft on its own, and it is about half of
+a training run, so `predict train --workers N` scores the drafts in `N` processes.
+Each draft has its own random streams and the totals are added up in the drafts'
+order, so the report is the same for any `N`. (The fits themselves still run on one
+core.)
+
 Models are small JSON files (weights by feature name), so the backend loads them at
 start-up and a model trained with a different feature set is refused instead of
 misread.
@@ -1626,19 +1632,24 @@ and findings. The server brings them from the projection source and serves the r
   first: it spends a turn on a player worth a point who will be gone, and every
   20-point receiver after him comes a turn later.)
   Who a turn played by urgency ends up taking is open: a back for the open starting
-  spot who is there one time in three, else the kicker. The turns after it are played
-  out for each such case, by the position taken, and counted by its chance
-  (`_cases`: at most `MAX_CASES`, each with at least `MIN_CASE` of the chance; in a
-  case, everyone the team would have taken before that player was not there). The
-  first version followed the likeliest case alone, and that counted the open starting
-  spot twice: at 38% at the urgent turn, then again in full at the next one. In a
-  replay of a real 12-team mock that put a defense that was 97% to last on top in
-  round 7, two points above the back the team needed. A turn played best first
+  spot who is there one time in three, else the kicker, or nobody it wants. The turns
+  after it are played out for each such case and counted by its chance (`_cases`:
+  one per position taken, at most `MAX_CASES`, and one for finding nobody there; a
+  case with less than `MIN_CASE` of the chance is counted as the others). In a case,
+  everyone the team would have taken before that player was not there, and another
+  player of his position is there later only as far as he was not the one taken
+  instead. The first version followed the likeliest case alone, and that counted
+  the open starting spot twice: at 38% at the urgent turn, then again in full at the
+  next one. In a replay of a real 12-team mock that put a defense that was 97% to
+  last on top in round 7, two points above the back the team needed. Against an
+  exact solver on small made-up drafts (six players, three later turns, 150 drafts a
+  seed) the look ahead's first choice is off by more than half a point in 0 to 2
+  drafts, where the old play-out was in 8 to 9. A turn played best first
   follows one roster: there the choice is among players for the same spot, and a
   player the team may have taken is only there later as far as it did not (before,
   a defense that was the fallback of one turn was counted again in full at the
   next). A team's strength with a given set of players is worked out once per advice
-  (`_Strengths`). In the replay of that mock the advice for a whole draft took 1.6
+  (`_Strengths`). In the replay of that mock the advice for a whole draft took 1.9
   times as long as before (two urgent turns with their cases: 3.4 times, with the
   same picks on top but for near ties). Played
   out this far, players who are sure to last wait however many
@@ -1763,16 +1774,25 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (0.215 x teams x roster spots))`, over
-  the players still unsold. The price to beat is what the other teams would pay: their
+  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  the players still unsold, with a decay of 0.215, or 0.26 where two quarterbacks can
+  start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
-  can bid. The decay was fitted to two published 12-team expert auctions (CBS, 2024
-  half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about $2 a
-  player on a $100 budget, defenses at $1 to $2. The fit is a test
-  (`tests/fixtures/auction/cbs_salary_cap.json`). On Sleeper's 2026 PPR list a 12-team
-  $200 room comes out at $57 for the first player, $44 for the 12th, $24 for the 36th
-  and $6 for the 96th; Sleeper rooms take the first defenses and kickers around pick
-  90, so they come out at $5 to $7.
+  can bid. The one-QB decay was fitted to two published 12-team expert auctions (CBS,
+  2024 half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about
+  $2 a player on a $100 budget, defenses at $1 to $2. The fit is a test
+  (`tests/fixtures/auction/cbs_salary_cap.json`). Real Sleeper redraft auctions from the
+  crawl (207 finished rooms of at most 18 roster spots, 2024 to 2026, priced against
+  the corpus ADP tables) agree for one-QB leagues (0.214 to 0.224 fitted per season).
+  Superflex rooms spread their money flatter (0.253 to 0.271 per season). With the
+  one-QB decay their first twelve players came out about $9 of $200 too dear, and the
+  flatter decay cut the price error on 2026's rooms by about 12% when fitted to
+  2024 and 2025 only. These rooms are a test too, as anonymous price curves
+  (`tests/fixtures/auction/sleeper_rooms.json`). Deeper rosters (most of the crawl's
+  auctions, 20 to 27 spots, superflex) look like dynasty startups and were left out.
+  On Sleeper's 2026 PPR list a 12-team $200 room comes out at $57 for the first
+  player, $44 for the 12th, $24 for the 36th and $6 for the 96th; Sleeper rooms take
+  the first defenses and kickers around pick 90, so they come out at $5 to $7.
 * *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
   snake advice) at the team's price of a point: what the room's prices pay, per point
   above replacement, for the players its open starting slots will take, scaled to this
@@ -1796,12 +1816,20 @@ bid, and up to five players to nominate.
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which
   carry no pick order.
-* Not yet: a plan over the team's whole budget (worth here values each player against
-  the roster as it is, at an average price of a point), checking the prices against
-  Sleeper auction rooms (the crawler keeps the sale prices of Sleeper auctions; the
-  calibration so far is two expert leagues), and a real auction in either draft room
-  (Sleeper's prices are read from `metadata.amount`; ESPN's live lines carry none that
-  we know of).
+* Tried and not kept (12-12): a plan over the team's whole budget. Each player was
+  valued against the best plan for the open spots at the room's prices (bought one
+  at a time, the most added for the money first) instead of against the roster as it
+  is.
+  * Over the whole auction it spread the money over mid-priced players and lost the
+    stars. In four test auctions, teams ended with $11 to $23 unspent and starting
+    lineups about 58 projected points weaker.
+  * Kept to the last, cheap spots (spare money of $2 or less per open spot), it built
+    lineups about 6 projected points stronger. On real weeks it came out ahead on 2025
+    (+35 with waiver lineups) and behind on 2026 (−60), because a few players decided
+    most of the gap (in 2026 it passed on Hubbard in 16 of 40 auctions). That is no
+    clear gain, so it was dropped.
+* Not yet: a real auction in either draft room (Sleeper's prices are read from
+  `metadata.amount`; ESPN's live lines carry none that we know of).
 
 The availability report likewise carries `upcomingPicks`: every other team's pick
 before the manager's next turn, with the three players each took most often in the
@@ -2039,7 +2067,7 @@ backend/            Python service
   tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;
                     real mock drafts among them)
   Dockerfile
-docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SNAPSHOTS.md
+docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SCOREBOARD.md, SNAPSHOTS.md
 clients/            TypeScript: the browser extension (overlay) and the dashboard page
   src/              core/ (types, channel, state, view), ui/ (the panel), extension/,
                     dashboard/, demo/

@@ -1,0 +1,104 @@
+/**
+ * The person's word on who is making a team's picks (`PUT .../presence?slot=N`): the
+ * platform's autopick, the manager in person, or back to the model's own judgement.
+ * The server keeps the word per draft and sends new predictions and advice over the
+ * channel by itself; the answer here only says what now holds, so the panel can show
+ * it at once.
+ */
+import type { Presence, TeamPresence } from "./api.gen";
+import { Presence_VALUES } from "./api.gen";
+import { ESPN_FEED_ID } from "./channel";
+
+/** Long enough for a server that is busy working out a report; short enough that a
+ * press that went nowhere says so while the person still remembers pressing. */
+export const PRESENCE_TIMEOUT_MS = 10_000;
+
+export type PresenceResult =
+  | { readonly ok: true; readonly teams: readonly TeamPresence[] }
+  | { readonly ok: false; readonly detail: string };
+
+/** The part of `fetch` that is used. */
+export type FetchLike = (
+  url: string,
+  init: {
+    method: "PUT";
+    headers: Record<string, string>;
+    body: string;
+    signal: AbortSignal;
+  },
+) => Promise<{ readonly ok: boolean; readonly status: number; json(): Promise<unknown> }>;
+
+export interface PresenceDeps {
+  readonly fetch: FetchLike;
+  /** The server's address, already checked (no trailing slash). */
+  readonly baseUrl: string;
+  readonly token: string;
+  readonly setTimeout: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout: (handle: unknown) => void;
+}
+
+export function isPresence(value: unknown): value is Presence {
+  return typeof value === "string" && (Presence_VALUES as readonly string[]).includes(value);
+}
+
+/** The route for a draft: an ESPN feed or a Sleeper draft. */
+export function presencePath(draftId: string, slot: number): string {
+  const id = encodeURIComponent(draftId);
+  const base = ESPN_FEED_ID.test(draftId)
+    ? `/api/v1/espn/feeds/${id}`
+    : `/api/v1/sleeper/drafts/${id}`;
+  return `${base}/presence?slot=${slot}`;
+}
+
+/** Read the server's answer; anything that is not one gives null. */
+export function readSaid(value: unknown): TeamPresence[] | null {
+  if (typeof value !== "object" || value === null) return null;
+  const teams = (value as { teams?: unknown }).teams;
+  if (!Array.isArray(teams) || teams.length > 64) return null;
+  const out: TeamPresence[] = [];
+  for (const team of teams) {
+    if (typeof team !== "object" || team === null) return null;
+    const { slot, presence } = team as { slot?: unknown; presence?: unknown };
+    if (!Number.isInteger(slot) || (slot as number) < 1 || (slot as number) > 64) return null;
+    if (!isPresence(presence)) return null;
+    out.push({ slot: slot as number, presence });
+  }
+  return out;
+}
+
+function problemFor(status: number): string {
+  if (status === 401 || status === 403) return "The server did not accept the access token.";
+  if (status === 404) return "The server is not following this draft or team right now.";
+  if (status === 429) return "Too many requests to the server; try again in a minute.";
+  return `The server could not take that (HTTP ${status}).`;
+}
+
+/** Tell the server who is making the picks of the team in `slot`. Never throws. */
+export async function sayPresence(
+  deps: PresenceDeps,
+  draftId: string,
+  slot: number,
+  presence: Presence,
+): Promise<PresenceResult> {
+  const controller = new AbortController();
+  const timer = deps.setTimeout(() => controller.abort(), PRESENCE_TIMEOUT_MS);
+  try {
+    const reply = await deps.fetch(`${deps.baseUrl}${presencePath(draftId, slot)}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...(deps.token === "" ? {} : { Authorization: `Bearer ${deps.token}` }),
+      },
+      body: JSON.stringify({ presence }),
+      signal: controller.signal,
+    });
+    if (!reply.ok) return { ok: false, detail: problemFor(reply.status) };
+    const teams = readSaid(await reply.json());
+    if (teams === null) return { ok: false, detail: "The server's answer could not be read." };
+    return { ok: true, teams };
+  } catch {
+    return { ok: false, detail: "The server could not be reached." };
+  } finally {
+    deps.clearTimeout(timer);
+  }
+}

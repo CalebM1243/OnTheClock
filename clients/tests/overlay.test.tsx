@@ -225,6 +225,47 @@ describe("Overlay", () => {
     expect(again.port.said).toEqual([{ kind: "watch", draftId: "123", slot: 7 }]);
   });
 
+  it("passes the person's word on a team to the worker and shows the answer", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await settle();
+    (await r.button("Opponents")).click();
+    await settle();
+    const group = (): Element =>
+      r.overlay.panel!.querySelector('[aria-label="Who picks for Screen Pass Society"]')!;
+    const choice = (label: string): HTMLButtonElement =>
+      [...group().querySelectorAll("button")].find((b) => b.textContent === label)!;
+    await waitFor(() => expect(group()).toBeTruthy());
+    choice("On autopick").click();
+    await settle();
+    expect(r.port.said.at(-1)).toEqual({ kind: "presence", slot: 9, presence: "autopick" });
+    await waitFor(() => expect(choice("Here").disabled).toBe(true));
+    r.port.send({
+      kind: "presence",
+      result: { ok: true, teams: [{ slot: 9, presence: "autopick" }] },
+    });
+    await waitFor(() => expect(choice("On autopick").getAttribute("aria-checked")).toBe("true"));
+    expect(choice("Here").disabled).toBe(false);
+
+    choice("Here").click();
+    await settle();
+    r.port.send({
+      kind: "presence",
+      result: { ok: false, detail: "The server could not be reached." },
+    });
+    await r.see("The server could not be reached.");
+
+    // A word whose worker goes away is not left hanging.
+    choice("Here").click();
+    await settle();
+    r.port.drop();
+    await r.see("The connection dropped; try again.");
+    choice("Auto").click();
+    await r.see("Not connected; try again in a moment.");
+  });
+
   it("folds away to a pill, opens again, and remembers which", async () => {
     const r = rig();
     r.storage.data = { slots: { "123": 7 } };

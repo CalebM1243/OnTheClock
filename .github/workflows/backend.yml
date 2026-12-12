@@ -10,6 +10,7 @@ on:
       - ".railway/**"
       - ".dockerignore"
       - ".github/workflows/backend.yml"
+      - ".github/workflows/deploy.yml"
   pull_request:
     paths:
       - "backend/**"
@@ -18,6 +19,7 @@ on:
       - ".railway/**"
       - ".dockerignore"
       - ".github/workflows/backend.yml"
+      - ".github/workflows/deploy.yml"
 
 permissions:
   contents: read
@@ -148,6 +150,9 @@ jobs:
       - name: Smoke test (as Railway runs it)
         timeout-minutes: 5
         run: deploy/smoke-test.sh ontheclock:ci
+      - name: The automatic deploy deploys, checks and rolls back
+        timeout-minutes: 3
+        run: deploy/tests/ci-deploy.tests.sh
       - name: The deploy script parses
         shell: pwsh
         run: |

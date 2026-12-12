@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import dataclasses
 import math
+import multiprocessing
+import pickle
+import time
 from typing import Any
 
 import numpy as np
 import pytest
 
 from ontheclock.domain.enums import Position
+from ontheclock.prediction import evaluate as evaluate_module
 from ontheclock.prediction.calibration import (
     LATE_FROM,
     AvailabilityCalibration,
@@ -21,7 +26,9 @@ from ontheclock.prediction.evaluate import (
     OVERDUE_LABELS,
     DraftTotals,
     EvalConfig,
+    EvaluationStuckError,
     ModelScore,
+    _Acc,
     compare,
     correction_effect,
     evaluate,
@@ -224,6 +231,88 @@ def test_evaluate_is_reproducible() -> None:
     assert a == b
     limited = evaluate(models, drafts, EvalConfig(sim_runs=50, max_windows_per_draft=1))["m"]
     assert 0 < limited.availability_points < a.availability_points
+
+
+def test_scores_are_the_same_however_many_processes_score_the_drafts() -> None:
+    models: dict[str, PickModel] = {
+        "m": _follower(1.5),
+        "corrected": _with(AvailabilityCalibration(simulated=(0.0, 1.0), observed=(0.2, 1.0))),
+        "baseline": AdpNoiseModel(scale=1.5),
+    }
+    drafts = small_prepared()[:5]
+    config = EvalConfig(sim_runs=50, seed=3)
+    here = evaluate(models, drafts, config)
+    assert evaluate(models, drafts, config, workers=2) == here
+    assert evaluate(models, drafts, config, workers=3) == here
+    assert [len(score.per_draft) for score in here.values()] == [5, 5, 5]
+    # One draft is not worth a pool, and no drafts is not an error.
+    assert evaluate(models, drafts[:1], config, workers=4)["m"].per_draft == here["m"].per_draft[:1]
+    assert evaluate(models, [], config, workers=2)["m"].picks == 0
+    with pytest.raises(ValueError, match="workers"):
+        evaluate(models, drafts, config, workers=-1)
+
+
+def test_adding_totals_up_carries_every_field_across() -> None:
+    """Scores are added up draft by draft, so a field left out of the sum would
+    silently stay at zero. Every field of the totals is filled, added to empty totals
+    and to itself, and checked."""
+    filled = _Acc()
+    for number, spec in enumerate(dataclasses.fields(_Acc), start=1):
+        value = getattr(filled, spec.name)
+        if isinstance(value, np.ndarray):
+            value[...] = number + np.arange(value.size).reshape(value.shape)
+        elif isinstance(value, dict):
+            value[2], value[5] = number, number + 1
+        elif isinstance(value, list):
+            value.append(DraftTotals(float(number), 1, 2.0, 3, 4.0))
+        else:
+            setattr(filled, spec.name, type(value)(number))
+    total = _Acc()
+    total.add(filled)
+    for spec in dataclasses.fields(_Acc):
+        mine, given = getattr(total, spec.name), getattr(filled, spec.name)
+        if isinstance(given, np.ndarray):
+            assert np.all(given != 0), spec.name
+            assert np.array_equal(mine, given), spec.name
+        else:
+            assert given, spec.name
+            assert mine == given, spec.name
+    total.add(filled)
+    for spec in dataclasses.fields(_Acc):
+        mine, given = getattr(total, spec.name), getattr(filled, spec.name)
+        if isinstance(given, np.ndarray):
+            assert np.array_equal(mine, 2 * given), spec.name
+        elif isinstance(given, dict):
+            assert mine == {length: 2 * value for length, value in given.items()}, spec.name
+        elif isinstance(given, list):
+            assert mine == given + given, spec.name
+        else:
+            assert mine == 2 * given, spec.name
+    # Adding changed nothing in what was added.
+    assert filled.per_draft == [DraftTotals(float(len(dataclasses.fields(_Acc))), 1, 2.0, 3, 4.0)]
+
+
+def test_a_models_and_a_drafts_scores_survive_the_trip_between_processes() -> None:
+    """Windows starts workers afresh and sends them everything pickled."""
+    models: dict[str, PickModel] = {"m": _follower(1.5), "baseline": AdpNoiseModel(scale=1.5)}
+    drafts = small_prepared()[:2]
+    config = EvalConfig(sim_runs=30, seed=3)
+    sent_models, sent_drafts, sent_config = pickle.loads(  # noqa: S301 - our own bytes
+        pickle.dumps((models, drafts, config))
+    )
+    there = evaluate(sent_models, sent_drafts, sent_config)
+    back = pickle.loads(pickle.dumps(there))  # noqa: S301 - our own bytes
+    assert back == evaluate(models, drafts, config)
+
+
+@pytest.mark.timeout(20)
+def test_a_worker_that_never_answers_ends_the_scoring(monkeypatch: pytest.MonkeyPatch) -> None:
+    if multiprocessing.get_start_method() != "fork":  # pragma: no cover - Linux forks
+        pytest.skip("the slow stand-in reaches the workers only when they are forked")
+    monkeypatch.setattr(evaluate_module, "_evaluate_draft", lambda *_: time.sleep(15))
+    monkeypatch.setattr(evaluate_module, "DRAFT_WAIT_S", 0.3)
+    with pytest.raises(EvaluationStuckError, match="a worker is stuck"):
+        evaluate({"m": _follower(1.5)}, small_prepared()[:3], EvalConfig(sim_runs=5), workers=2)
 
 
 def test_one_models_scores_do_not_depend_on_the_other_models_or_draft_order() -> None:
