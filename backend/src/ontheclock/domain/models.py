@@ -123,6 +123,11 @@ class DraftPick(DomainModel):
     picked_by_user_id: str | None = None
     """Account that actually made the selection, if known. Differs from the owner on
     commissioner picks; empty on Sleeper for some offline and auto picks."""
+    account_recorded: bool | None = None
+    """Whether the platform recorded an account for the selection, where it says:
+    Sleeper names one on most picks and none on some autopicks. ``None`` when the
+    platform doesn't say, and on picks no platform made (simulated drafts). The pick
+    prediction reads it as a sign of autopick, with odds fitted on past drafts."""
     observed_at: datetime
     """When *our* adapter first saw the pick."""
     picked_at: datetime | None = None

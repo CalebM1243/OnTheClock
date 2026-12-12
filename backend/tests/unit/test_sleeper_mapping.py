@@ -144,6 +144,14 @@ class TestSnakeKeeperLeague:
         assert pick7.picked_by_user_id is None
         assert pick7.manager.platform_id == "10"
 
+    def test_a_pick_says_whether_sleeper_recorded_an_account(self, ctx: DraftContext) -> None:
+        """Sleeper leaves ``picked_by`` empty on some autopicks; the pick prediction
+        reads that as a sign of autopick, so it must reach the pick as told."""
+        picks = picks_for(self.scenario, ctx)
+        assert picks[6].account_recorded is False
+        assert all(pick.account_recorded is (pick.picked_by_user_id is not None) for pick in picks)
+        assert sum(pick.account_recorded is True for pick in picks) > len(picks) // 2
+
     def test_consistent_board_logs_nothing(
         self, ctx: DraftContext, caplog: pytest.LogCaptureFixture
     ) -> None:

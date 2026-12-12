@@ -132,6 +132,20 @@ class CorpusDraft(CorpusModel):
         return self.teams * self.rounds
 
     @property
+    def lineup(self) -> dict[RosterSlot, int]:
+        """``roster_slots`` with a spot for every round. A Sleeper mock lists its
+        starting slots and no bench, and drafts stored before the adapter learned that
+        say the same: the rounds past the listed slots are bench spots (as
+        :meth:`~ontheclock.domain.models.RosterRequirements.for_rounds` reads a live
+        draft). Read as stored, such a team looks full once its starters are picked."""
+        extra = self.rounds - sum(self.roster_slots.values())
+        if extra <= 0:
+            return dict(self.roster_slots)
+        slots = dict(self.roster_slots)
+        slots[RosterSlot.BENCH] = slots.get(RosterSlot.BENCH, 0) + extra
+        return slots
+
+    @property
     def is_complete(self) -> bool:
         """Every board pick is present (keepers included)."""
         return len(self.picks) >= self.total_picks
