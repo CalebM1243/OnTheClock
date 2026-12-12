@@ -167,12 +167,15 @@ class LogitMixture:
         group_f = group_features(state, team, pick_no)
         allowed = state.open_to(team, universe.group)
         ranks = state.ranks(allowed)
-        u = np.stack(
-            [
-                utilities(w, raw, group_f, ranks, universe.group, allowed)
-                for w in self.all_components
-            ]
-        )
+        by_style = [
+            utilities(w, raw, group_f, ranks, universe.group, allowed) for w in self.components
+        ]
+        if self.autopick is not None:
+            if universe.list_order is not None:
+                # Autopick drafts from the room's own list, where that is known.
+                ranks = state.ranks(allowed, universe.list_order)
+            by_style.append(utilities(self.autopick, raw, group_f, ranks, universe.group, allowed))
+        u = np.stack(by_style)
         return np.asarray(u - logsumexp(u, axis=-1, keepdims=True))
 
     def log_probs(
