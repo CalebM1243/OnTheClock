@@ -34,7 +34,6 @@ KNOWN: dict[str, dict[str, int]] = {
     "adapters/espn/frames.py::_search": {"C901": 16},
     "adapters/espn/frames.py::parse_line": {"C901": 17},
     "adapters/sleeper/profiles.py::_Run.go": {"C901": 17},
-    "api/channel.py::_Connection.run": {"C901": 18},
     "backtest/replay.py::left_out": {"C901": 16},
     "backtest/run.py::run_backtest": {"C901": 22, "PLR0915": 74},
     "cli.py::main": {"C901": 16, "PLR0915": 74},
