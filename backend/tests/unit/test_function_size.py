@@ -93,7 +93,10 @@ def measure(root: Path) -> dict[str, dict[str, int]]:
         assert match is not None, item["message"]
         name = _function_at(path, item["location"]["row"])
         key = f"{path.relative_to(root).as_posix()}::{name}"
-        found.setdefault(key, {})[item["code"]] = int(match.group(1))
+        measured = found.setdefault(key, {})
+        # Two functions can share a name (a property's getter and setter, a
+        # redefinition): the larger one counts, so a small one can't hide a big one.
+        measured[item["code"]] = max(int(match.group(1)), measured.get(item["code"], 0))
     return found
 
 
@@ -178,6 +181,20 @@ def test_a_function_is_named_by_where_it_is_defined(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert [_function_at(source, row) for row in (3, 4, 5)] == ["A.B.m", "A.B.m.inner", "f"]
+
+
+def test_of_two_functions_with_one_name_the_larger_counts(tmp_path: Path) -> None:
+    # The larger comes first: keeping the last one measured would hide it.
+    def body(paths: int) -> str:
+        return "\n".join(f"        if x == {n}:\n            return {n}" for n in range(paths))
+
+    (tmp_path / "twice.py").write_text(
+        "class Box:\n"
+        f"    def f(self, x: int) -> int:\n{body(17)}\n        return -1\n\n"
+        f"    def f(self, x: int) -> int:  # noqa: F811\n{body(16)}\n        return -1\n",
+        encoding="utf-8",
+    )
+    assert measure(tmp_path) == {"twice.py::Box.f": {"C901": 18}}
 
 
 def test_a_known_function_may_shrink_but_not_grow() -> None:

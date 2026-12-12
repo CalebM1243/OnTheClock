@@ -86,7 +86,9 @@ function found(results: readonly ESLint.LintResult[]): Found {
       if (value === undefined) throw new Error(`unreadable: ${message.message}`);
       const name = /'([^']+)'/.exec(message.message)?.[1] ?? "(anonymous)";
       const key = `${path}::${name}`;
-      out[key] = { ...out[key], [rule]: Number(value) };
+      // Unnamed arrow functions all share one name: the largest counts, so a small one
+      // can't hide a big one.
+      out[key] = { ...out[key], [rule]: Math.max(Number(value), out[key]?.[rule] ?? 0) };
     }
   }
   return out;
@@ -145,6 +147,23 @@ describe("function size", () => {
       "src/size-check.ts::(anonymous): lines 83, the limit is 80: split it",
       "src/size-check.ts::branchy: complexity 17, the limit is 15: split it",
     ]);
+  }, 60_000);
+
+  it("counts the larger of two functions with one name", async () => {
+    // The larger comes first: keeping the last one measured would hide it.
+    const arrow = (paths: number) =>
+      [
+        "export const f = (x: number): number => {",
+        ...Array.from(
+          { length: paths },
+          (_, n) => `  if (x === ${String(n)}) return ${String(n)};`,
+        ),
+        "  return -1;",
+        "};",
+      ].join("\n");
+    const code = [arrow(17), arrow(16).replace("const f", "const g")].join("\n");
+    const results = await linter().lintText(code, { filePath: `${ROOT}src/size-check.ts` });
+    expect(found(results)).toEqual({ "src/size-check.ts::(anonymous)": { complexity: 18 } });
   }, 60_000);
 
   it("lets a known function shrink but not grow", () => {
