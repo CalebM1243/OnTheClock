@@ -582,9 +582,17 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "opponents", label: "Opponents" },
 ];
 
+/** The tabs a board has: all of them, but no "who lasts" in an auction. */
+function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label: string }[] {
+  return view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
-  const [tab, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const [chosen, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const tabs = tabsFor(view);
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
@@ -600,7 +608,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
       <Notices view={view} onRetry={props.onRetry} />
 
-      {view.hasBoard && !needsTeam ? <Tabs tab={tab} onChoose={setTab} /> : null}
+      {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
 
       <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
         {bodyFor(view, tab, needsTeam, props.onChooseSlot)}
@@ -733,10 +741,14 @@ function Notices(props: { readonly view: PanelView; readonly onRetry: () => void
   );
 }
 
-function Tabs(props: { readonly tab: TabId; readonly onChoose: (tab: TabId) => void }) {
+function Tabs(props: {
+  readonly tabs: readonly { readonly id: TabId; readonly label: string }[];
+  readonly tab: TabId;
+  readonly onChoose: (tab: TabId) => void;
+}) {
   return (
     <div class="otc-tabs" role="tablist" aria-label="Views">
-      {TABS.map((item) => (
+      {props.tabs.map((item) => (
         <button
           type="button"
           role="tab"

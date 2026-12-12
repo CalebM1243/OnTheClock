@@ -167,6 +167,14 @@ describe("Panel", () => {
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
 
+  it("has no who-lasts tab in an auction, and shows advice for a remembered one", () => {
+    show(auctionState(), 7, { initialTab: "odds" });
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Advice", "Opponents"]);
+    expect(screen.getByRole("tab", { name: "Advice" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText("Your budget")).toBeTruthy();
+  });
+
   it("shows the server's reason when there is no advice or no prediction", () => {
     let state = demoState();
     state = reduce(state, {

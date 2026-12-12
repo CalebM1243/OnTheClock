@@ -245,6 +245,8 @@ export interface PanelView {
   readonly clock: ClockView | null;
   readonly advice: AdviceView;
   readonly odds: OddsView;
+  /** False in an auction: with no pick order there is no "who lasts" to show. */
+  readonly hasOdds: boolean;
   readonly opponents: OpponentsView;
   /** Things the person should know that belong to no tab. */
   readonly notices: readonly string[];
@@ -1036,6 +1038,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     clock: null,
     advice: noAdvice(status, slot === null ? CHOOSE_FOR_ADVICE : WAITING_FOR_BOARD),
     odds: noOdds(status, slot === null ? CHOOSE_FOR_ODDS : WAITING_FOR_BOARD),
+    hasOdds: true,
     opponents: { rows: [], upcoming: [], note: null },
     notices: [],
   };
@@ -1089,6 +1092,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     clock: clockView(snapshot, managerId, nowMs),
     advice: adviceView(state, snapshot, managerId, nflTeams),
     odds: oddsView(state, snapshot, managerId, nflTeams),
+    hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,
       state.report,
