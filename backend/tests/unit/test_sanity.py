@@ -327,6 +327,31 @@ def test_an_advice_failure_is_reported_and_the_draft_goes_on(
     assert any("failed" in text for text in judge(SMALL, mine).absurd)
 
 
+@pytest.mark.timeout(60)
+def test_advice_naming_a_player_already_taken_is_reported_and_replaced(
+    board: Board, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.backtest.strategies import AdviceDrafter
+
+    honest = AdviceDrafter.choose
+
+    def first_drafted(
+        self: AdviceDrafter, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
+        if engine.picks:
+            return engine.picks[0].player
+        return honest(self, engine, manager, gone)
+
+    monkeypatch.setattr(AdviceDrafter, "choose", first_drafted)
+    result = run_draft(world(board), seed=1, advice_seats=[2])
+    mine = result.seats[2]
+    assert mine.error is not None
+    assert mine.error.endswith("was already taken")
+    assert len(mine.picks) == SMALL.rounds
+    every = [p.platform_id for seat in result.seats.values() for _, p in seat.picks]
+    assert len(every) == len(set(every))
+
+
 def test_run_draft_refuses_seats_off_the_board(board: Board) -> None:
     with pytest.raises(ValueError, match="board columns"):
         run_draft(world(board), seed=1, advice_seats=[5])
