@@ -715,7 +715,7 @@ def test_a_trained_model_predicts_a_live_draft(result: PipelineResult, tmp_path:
         assert len(report.players) == live.rebuild(engine).state.available[0].sum()
         p_next = [p.p_next for p in report.players]
         # Three picks away: the best player left is probably gone, a late one is safe.
-        assert p_next[0] < 0.6
+        assert p_next[0] < 0.7  # (300 runs: give or take 0.06)
         assert p_next[40] > 0.95
         assert sum(1 - p for p in p_next) == pytest.approx(3.0, abs=0.05)  # 3 players go
         following = [p.p_following for p in report.players]

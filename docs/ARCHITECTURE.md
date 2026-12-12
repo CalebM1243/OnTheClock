@@ -1591,8 +1591,18 @@ and findings. The server brings them from the projection source and serves the r
   (`AdviceSettings.ahead`). Turn by turn: every other player's worth on the roster as
   it would then stand, weighted by the chance he is still there and every better one
   is gone; the roster for the turn after adds the player who carries most of that
-  expectation. A player's chance of lasting k turns is his chance of lasting one,
-  k times over. A point from a later turn counts for 0.95 of a point today per turn
+  expectation. The waits between a team's turns in a snake draft alternate, long and
+  short (2 and 20 picks for the second seat of twelve), so the predictions give three
+  chances per player: still there at the next pick, at the following one and at the
+  one after (`pNext`, `pFollowing`, `pAfter`). A player's chance of lasting k turns
+  is his chance of lasting the first wait and the second, taken in turn
+  (`Candidate.lasts`); with only one wait known, that one k times over. At either end
+  of the order the short wait is no wait: two picks back to back are one turn, and
+  the first of them is advised by who would be gone at the pick after the pair
+  (`recommend/live.py`; the option's `stays` then says that). Before this, everyone
+  "lasted" to the following pick there, so the look ahead took every player to last
+  forever, the scores tied and the tie rules picked: a kicker in round 6 in a
+  simulated 14-team draft. A point from a later turn counts for 0.95 of a point today per turn
   waited (`LATER_WEIGHT`, a judgement: the later turns rest on rougher odds). Played
   out this far, players who are sure to last wait however many
   of them there are: a defense and a kicker that add more today than a backup back

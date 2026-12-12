@@ -83,6 +83,27 @@ def test_how_likely_a_player_is_to_last_given_that_he_is_there_now() -> None:
     assert Candidate(KICKER, 0.0, 0.0).stays == 0.0
 
 
+def test_the_two_waits_between_a_teams_turns_are_taken_in_turn() -> None:
+    assert [Candidate(KICKER).lasts(turns) for turns in (1, 2, 5)] == [1.0, 1.0, 1.0]
+    # Only one wait known: every wait is taken to be like it.
+    same = Candidate(KICKER, 1.0, 0.5)
+    assert same.stays_after == 0.5
+    assert [same.lasts(turns) for turns in (1, 2, 3)] == pytest.approx([0.5, 0.25, 0.125])
+    # A short wait, then a long one, and so on.
+    uneven = Candidate(KICKER, 0.8, 0.4, p_after=0.1)
+    assert (uneven.stays, uneven.stays_after) == (0.5, 0.25)
+    assert [uneven.lasts(turns) for turns in (1, 2, 3, 4)] == pytest.approx(
+        [0.5, 0.5 * 0.25, 0.5 * 0.25 * 0.5, 0.5 * 0.25 * 0.5 * 0.25]
+    )
+    # No wait at all before the following pick (back to back), then a real one.
+    corner = Candidate(KICKER, 1.0, 1.0, p_after=0.5)
+    assert [corner.lasts(turns) for turns in (1, 2, 3, 4)] == [1.0, 0.5, 0.5, 0.25]
+    assert Candidate(KICKER, 1.0, 0.0, p_after=0.0).stays_after == 0.0
+    assert Candidate(KICKER, 1.0, 0.3, p_after=0.4).stays_after == 1.0  # (rounding)
+    with pytest.raises(ValueError, match="p_after"):
+        Candidate(KICKER, p_after=1.5)
+
+
 # ---------------------------------------------------------------- today's value
 
 
@@ -319,6 +340,28 @@ def test_players_sure_to_last_wait_however_many_of_them_there_are() -> None:
     assert 12.0 + second_turn < defense.next_best < 12.0 + second_turn + THEN_SECOND
     assert defense.behind_best == pytest.approx(far.options[0].score - defense.score)
     assert defense.behind_best > 1.0
+
+
+def test_a_long_wait_after_a_short_one_is_counted_as_long() -> None:
+    """A kicker who may go before the following pick, a defense that will last, and a
+    backup back who adds least today. The back is nearly sure to be there at the
+    following pick, which comes soon. Taking the wait after it to be as short, he can
+    wait behind the kicker; told that he will not last that longer wait, he goes
+    first."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+
+    def first(after: float | None) -> str:
+        known = after is not None
+        candidates = [
+            Candidate(DEFENSE, 1.0, 1.0, p_after=1.0 if known else None),
+            Candidate(KICKER_12, 1.0, 0.6, p_after=0.36 if known else None),
+            Candidate(BACK_130, 1.0, 0.95, p_after=after),
+        ]
+        return advise(model, MINE, candidates, spots=6).options[0].player_id
+
+    assert first(None) == "k9"
+    assert first(0.95) == "k9"
+    assert first(0.05) == "rbx"
 
 
 def test_the_lesser_of_two_at_a_position_is_not_put_before_the_better_one() -> None:

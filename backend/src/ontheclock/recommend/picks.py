@@ -24,10 +24,13 @@ availability report, and ``p_after`` for the pick after those). A snake draft's 
 between a team's turns alternate, long and short, and at either end of the order the
 short one is no wait at all. So a player's chance of lasting k turns is his chance of
 lasting the first wait and his chance of lasting the second, taken in turn k times
-over (without ``p_after``, the first one k times over). "Every better option is gone" treats the players' chances as
-independent, which they are not quite: when one running back goes early another tends
-to last. It is the usual approximation, and it errs on the side of a little too much
-optimism about the next pick for every option alike.
+over (without ``p_after``, the first one k times over). Two picks back to back are
+one turn: the caller gives the first of them the chances for the pick after the pair
+(see :func:`ontheclock.recommend.live.advise_draft`). "Every better option is gone"
+treats the players' chances as independent, which they are not quite: when one
+running back goes early another tends to last. It is the usual approximation, and it
+errs on the side of a little too much optimism about the next pick for every option
+alike.
 
 Without predictions there is no next-best term and the options are ranked by team
 value alone; the advice says so.
@@ -212,7 +215,9 @@ class Option(DomainModel):
     p_here: float = Field(ge=0, le=1)
     """Chance he is still on the board at this pick."""
     stays: float | None = Field(default=None, ge=0, le=1)
-    """Chance he is still there at the team's following pick if it passes on him now."""
+    """Chance he is still there at the team's following pick if it passes on him now.
+    At the first of two back-to-back picks in live advice: at the pick after the
+    pair (he is certainly there for the second of the two)."""
     next_best: float | None = None
     """Expected team value of the team's following picks if he is taken now, as many
     as the look ahead plays out (:attr:`AdviceSettings.ahead`). ``None`` when the

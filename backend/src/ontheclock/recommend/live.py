@@ -21,7 +21,7 @@ from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
-from ontheclock.prediction.live import AvailabilityReport
+from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
 from ontheclock.recommend.picks import (
     LATER_WEIGHT,
     MAX_FINDING_LINKS,
@@ -152,6 +152,12 @@ def _explained(option: Option, one: Adjusted | None) -> Option:
     )
 
 
+def _later(chance: PlayerOdds, paired: bool) -> float | None:
+    """The chance that counts as "still there at the following pick": at the first of
+    two back-to-back picks, the chance for the pick after the pair."""
+    return chance.p_after if paired else chance.p_following
+
+
 def _room(
     teams: Iterable[TeamState],
     me: TeamState,
@@ -262,6 +268,14 @@ def advise_draft(
         # The odds name players by Sleeper id on every platform (the ADP tables are
         # Sleeper's), and so do the projections the candidates come from.
         odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in report.players}
+    # Two picks back to back (either end of a snake draft's order) are one turn: nobody
+    # can be lost between them, so what waiting costs is who is gone at the pick after
+    # the pair. The first of the two is advised by that wait, as the second will be.
+    paired = (
+        report is not None
+        and report.after_pick_no is not None
+        and report.picks_before_following == report.picks_before_next
+    )
     candidates: list[Candidate] = []
     for key, one in available.items():
         asset = _asset(key, one)
@@ -271,7 +285,7 @@ def advise_draft(
             Candidate(
                 asset=asset,
                 p_here=1.0 if chance is None or on_the_clock else chance.p_next,
-                p_later=None if chance is None else chance.p_following,
+                p_later=None if chance is None else _later(chance, paired),
                 p_after=None if chance is None else chance.p_after,
                 # Over replacement, at this team's taste for risk and upside.
                 value=over
