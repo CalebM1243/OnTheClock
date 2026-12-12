@@ -197,11 +197,20 @@ class ResearchSettings:
     min_pack_chars: int = 400
 
     def __post_init__(self) -> None:
+        # In this order, so a setting that breaks several rules is told the same one.
+        self._check_season_and_criteria()
+        self._check_numbers()
+        self._check_names()
+        self._check_usage()
+
+    def _check_season_and_criteria(self) -> None:
         if not SEASON.fullmatch(self.season):
             raise ValueError("season must be a year, such as 2027")
         names = [spec.criterion for spec in self.criteria]
         if not names or len(set(names)) != len(names):
             raise ValueError("criteria must be listed once each")
+
+    def _check_numbers(self) -> None:
         shares = (self.escalate_below, self.expected_escalations, self.expected_revisions)
         if not all(0 <= share <= 1 for share in shares):
             raise ValueError(
@@ -215,6 +224,8 @@ class ResearchSettings:
             raise ValueError("call_timeout_seconds must be between 0 and 3600")
         if self.min_pack_chars < 1:
             raise ValueError("min_pack_chars must be >= 1")
+
+    def _check_names(self) -> None:
         for name in ("gather_version", "judge_version"):
             if not 1 <= len(getattr(self, name)) <= 40:
                 raise ValueError(f"{name} must be 1 to 40 characters")
@@ -222,6 +233,8 @@ class ResearchSettings:
         for name in ("gather_model", "strong_model", "light_model", "escalate_model"):
             if not 1 <= len(getattr(self, name)) <= MAX_MODEL_NAME:
                 raise ValueError(f"{name} must be 1 to {MAX_MODEL_NAME} characters")
+
+    def _check_usage(self) -> None:
         for kind in ("gather", "judge", "team", "escalate", "review"):
             limits: Usage = getattr(self, f"{kind}_limits")
             expected: Usage = getattr(self, f"{kind}_expected")

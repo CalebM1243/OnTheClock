@@ -465,6 +465,26 @@ class _Run:
                 self.stop_for(StopReason.OVER_LIMITS)
         return charged
 
+    async def _reserve(self, step: Step, notes: list[str]) -> Reservation | None:
+        """Set aside the most one call of the step can cost. ``None`` when the run
+        stopped, or the budget has no room for it (the run is then stopped and the reason
+        added to ``notes``)."""
+        while True:
+            try:
+                return self.ledger.reserve(self.prices.ceiling(step.model, step.limits), step.key)
+            except BudgetExceededError as error:
+                if self.ledger.reserved > 0:
+                    # Calls that are out hold more than they will cost. Ask again when
+                    # one of them is back (each is bounded by the call timeout).
+                    self.money_back.clear()
+                    await self.money_back.wait()
+                    if self.stopped is not None:
+                        return None
+                    continue
+                notes.append(str(error))
+                self.stop_for(StopReason.BUDGET)
+                return None
+
     async def call[T](
         self, step: Step, prompt: Prompt, accept: Callable[[ModelReply], T]
     ) -> T | None:
@@ -477,19 +497,8 @@ class _Run:
         calls = 0
         request = ModelRequest(step.kind, step.model, prompt, step.limits)
         while calls < self.settings.max_attempts and self.stopped is None:
-            try:
-                reservation = self.ledger.reserve(
-                    self.prices.ceiling(step.model, step.limits), step.key
-                )
-            except BudgetExceededError as error:
-                if self.ledger.reserved > 0:
-                    # Calls that are out hold more than they will cost. Ask again when
-                    # one of them is back (each is bounded by the call timeout).
-                    self.money_back.clear()
-                    await self.money_back.wait()
-                    continue
-                notes.append(str(error))
-                self.stop_for(StopReason.BUDGET)
+            reservation = await self._reserve(step, notes)
+            if reservation is None:
                 break
             calls += 1
             self.calls += 1
