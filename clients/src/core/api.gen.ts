@@ -77,6 +77,7 @@ export interface DraftContext {
  * meaning for pick order).
  */
 export interface DraftPick {
+  readonly accountRecorded: boolean | null;
   readonly auctionAmount: number | null;
   readonly draftId: string;
   readonly draftSlot: number;

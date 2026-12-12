@@ -21,10 +21,8 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import Future, ProcessPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -58,6 +56,7 @@ from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.recommend.team import TeamSettings
 from ontheclock.valuation.value import Baseline
+from ontheclock.workers import run_jobs
 
 ADVICE = "advice"
 ADVICE_NO_ODDS = "advice-no-odds"
@@ -541,19 +540,6 @@ def _in_worker(draft: CorpusDraft) -> tuple[list[SeatResult], int]:
     return replay_draft(draft, *_WORKER)
 
 
-def _stop_now(pool: ProcessPoolExecutor) -> None:
-    """Shut ``pool`` down without waiting for a stuck worker: cancel what has not
-    started and end the worker processes."""
-    processes = list((getattr(pool, "_processes", None) or {}).values())
-    pool.shutdown(wait=False, cancel_futures=True)
-    for process in processes:
-        process.terminate()
-    for process in processes:
-        process.join(timeout=5)
-        if process.is_alive():  # pragma: no cover - terminate is refused
-            process.kill()
-
-
 Outcome = tuple[list[SeatResult], int] | str
 """A draft's rows and fall-backs, or why its replay failed."""
 
@@ -603,7 +589,6 @@ def run_backtest(
     fell_back = 0
     used = 0
     done = 0
-    started = 0
 
     def take(outcome: Outcome) -> None:
         nonlocal fell_back, used, done
@@ -617,45 +602,25 @@ def run_backtest(
         if progress is not None:
             progress(done, len(usable))
 
-    if workers == 0:
-        for draft in usable:
-            if out_of_time():
-                break
-            started += 1
-            try:
-                outcome: Outcome = replay_draft(draft, data, config, strategies)
-            except Exception as exc:
-                outcome = _failed(exc)
-            take(outcome)
-    else:
-        pool = ProcessPoolExecutor(
-            max_workers=workers, initializer=_start_worker, initargs=(data, config, strategies)
-        )
-        try:
-            waiting: deque[Future[tuple[list[SeatResult], int]]] = deque()
-            queue = iter(usable)
-            while True:
-                while len(waiting) < 2 * workers and not out_of_time():
-                    one = next(queue, None)
-                    if one is None:
-                        break
-                    waiting.append(pool.submit(_in_worker, one))
-                    started += 1
-                if not waiting:
-                    break
-                try:
-                    outcome = waiting.popleft().result(timeout=draft_timeout_s)
-                except FutureTimeout as exc:
-                    raise DraftTimeoutError(
-                        f"a draft took over {draft_timeout_s:.0f} s; the run is stuck"
-                    ) from exc
-                except Exception as exc:
-                    outcome = _failed(exc)
-                take(outcome)
-        except BaseException:
-            _stop_now(pool)
-            raise
-        pool.shutdown(wait=True)
+    def here(draft: CorpusDraft) -> Outcome:
+        return replay_draft(draft, data, config, strategies)
+
+    def stuck() -> DraftTimeoutError:
+        return DraftTimeoutError(f"a draft took over {draft_timeout_s:.0f} s; the run is stuck")
+
+    started = run_jobs(
+        usable,
+        take,
+        here=here,
+        workers=workers,
+        there=_in_worker,
+        initializer=_start_worker,
+        initargs=(data, config, strategies),
+        wait_s=draft_timeout_s,
+        stuck=stuck,
+        out_of_time=out_of_time,
+        failed=_failed,
+    )
     stopped = started < len(usable)
     if stopped:
         reasons["time budget ran out"] += len(usable) - started

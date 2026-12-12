@@ -16,13 +16,16 @@ import { clockText, percent, points } from "../core/format";
 import type {
   AdviceView,
   ClockView,
+  ConnectionView,
   FindingView,
   LikelyView,
+  MyTeamView,
   OddsView,
   OpponentRow,
   OpponentsView,
   OptionRow,
   PanelView,
+  TeamChoice,
   UpcomingView,
 } from "../core/view";
 
@@ -495,90 +498,136 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [tab, setTab] = useState<TabId>(props.initialTab ?? "advice");
-  const connection = view.connection;
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
-  let body: JSX.Element;
-  if (!view.hasBoard) {
-    body =
-      connection.tone === "problem" || connection.tone === "ended" ? (
-        <Empty>{connection.detail ?? connection.label}</Empty>
-      ) : (
-        <Empty busy>Connecting to the draft…</Empty>
-      );
-  } else if (needsTeam) {
-    body = <TeamPicker view={view} onChooseSlot={props.onChooseSlot} />;
-  } else if (tab === "advice") {
-    body = <AdviceTab advice={view.advice} />;
-  } else if (tab === "odds") {
-    body = <OddsTab odds={view.odds} />;
-  } else {
-    body = <OpponentsTab opponents={view.opponents} hasMe={view.me !== null} />;
-  }
-
   return (
     <div class="otc" data-testid="otc-panel">
-      <header class="otc-head">
-        <div class="otc-brand display">
-          <Logo />
-          <span>OnTheClock</span>
-        </div>
-        <div class="otc-head-right">
-          <span class="otc-status" role="status">
-            <span class="otc-dot" data-tone={connection.tone} aria-hidden="true" />
-            {connection.label}
-          </span>
-          {props.onOpenSettings ? (
-            <button
-              type="button"
-              class="otc-icon-btn"
-              aria-label="Settings"
-              onClick={props.onOpenSettings}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="8" cy="17" r="2" />
-              </svg>
-            </button>
-          ) : null}
-          {props.onCollapse ? (
-            <button
-              type="button"
-              class="otc-icon-btn"
-              aria-label="Collapse panel"
-              onClick={props.onCollapse}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.4"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </button>
-          ) : null}
-        </div>
-      </header>
+      <Header
+        connection={view.connection}
+        onOpenSettings={props.onOpenSettings}
+        onCollapse={props.onCollapse}
+      />
 
       {view.clock ? <Clock clock={view.clock} /> : null}
 
-      {connection.detail !== null && view.hasBoard ? (
+      <Notices view={view} onRetry={props.onRetry} />
+
+      {view.hasBoard && !needsTeam ? <Tabs tab={tab} onChoose={setTab} /> : null}
+
+      <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
+        {bodyFor(view, tab, needsTeam, props.onChooseSlot)}
+        {view.hasBoard ? null : (
+          <StartActions
+            connection={view.connection}
+            onRetry={props.onRetry}
+            onOpenSettings={props.onOpenSettings}
+          />
+        )}
+      </div>
+
+      {view.me !== null ? (
+        <TeamFooter me={view.me} teams={view.teams} onChooseSlot={props.onChooseSlot} />
+      ) : null}
+    </div>
+  );
+}
+
+/** What the panel's body shows: the wait for the first board, the team picker, or a tab.
+ * (A plain call, not a component: the tab's own component is the body's first child,
+ * so switching tabs starts the new one afresh, as it always has.) */
+function bodyFor(
+  view: PanelView,
+  tab: TabId,
+  needsTeam: boolean,
+  onChooseSlot: (slot: number) => void,
+): JSX.Element {
+  const connection = view.connection;
+  if (!view.hasBoard) {
+    return connection.tone === "problem" || connection.tone === "ended" ? (
+      <Empty>{connection.detail ?? connection.label}</Empty>
+    ) : (
+      <Empty busy>Connecting to the draft…</Empty>
+    );
+  }
+  if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
+  if (tab === "advice") return <AdviceTab advice={view.advice} />;
+  if (tab === "odds") return <OddsTab odds={view.odds} />;
+  return <OpponentsTab opponents={view.opponents} hasMe={view.me !== null} />;
+}
+
+function Header(props: {
+  readonly connection: ConnectionView;
+  readonly onOpenSettings: (() => void) | undefined;
+  readonly onCollapse: (() => void) | undefined;
+}) {
+  return (
+    <header class="otc-head">
+      <div class="otc-brand display">
+        <Logo />
+        <span>OnTheClock</span>
+      </div>
+      <div class="otc-head-right">
+        <span class="otc-status" role="status">
+          <span class="otc-dot" data-tone={props.connection.tone} aria-hidden="true" />
+          {props.connection.label}
+        </span>
+        {props.onOpenSettings ? (
+          <button
+            type="button"
+            class="otc-icon-btn"
+            aria-label="Settings"
+            onClick={props.onOpenSettings}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+              <circle cx="16" cy="7" r="2" />
+              <circle cx="8" cy="17" r="2" />
+            </svg>
+          </button>
+        ) : null}
+        {props.onCollapse ? (
+          <button
+            type="button"
+            class="otc-icon-btn"
+            aria-label="Collapse panel"
+            onClick={props.onCollapse}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+/** The connection's trouble (once there is a board to keep showing), then the notices
+ * that belong to no tab. */
+function Notices(props: { readonly view: PanelView; readonly onRetry: () => void }) {
+  const { connection, hasBoard, notices } = props.view;
+  return (
+    <>
+      {connection.detail !== null && hasBoard ? (
         <div class="otc-notice" role="alert">
           <span>{connection.detail}</span>
           {connection.canRetry ? (
@@ -588,70 +637,86 @@ export function Panel(props: PanelProps): JSX.Element {
           ) : null}
         </div>
       ) : null}
-      {view.notices.map((notice) => (
+      {notices.map((notice) => (
         <div class="otc-notice" data-kind="info" key={notice}>
           <span>{notice}</span>
         </div>
       ))}
+    </>
+  );
+}
 
-      {view.hasBoard && !needsTeam ? (
-        <div class="otc-tabs" role="tablist" aria-label="Views">
-          {TABS.map((item) => (
-            <button
-              type="button"
-              role="tab"
-              class="otc-tab"
-              key={item.id}
-              aria-selected={tab === item.id ? "true" : "false"}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+function Tabs(props: { readonly tab: TabId; readonly onChoose: (tab: TabId) => void }) {
+  return (
+    <div class="otc-tabs" role="tablist" aria-label="Views">
+      {TABS.map((item) => (
+        <button
+          type="button"
+          role="tab"
+          class="otc-tab"
+          key={item.id}
+          aria-selected={props.tab === item.id ? "true" : "false"}
+          onClick={() => props.onChoose(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Before the first board: try again, or go to the settings, when either can help. */
+function StartActions(props: {
+  readonly connection: ConnectionView;
+  readonly onRetry: () => void;
+  readonly onOpenSettings: (() => void) | undefined;
+}) {
+  const { connection } = props;
+  if (!connection.canRetry && !connection.needsSettings) return null;
+  return (
+    <div class="otc-empty" style={{ margin: "0 auto", padding: 0, flexDirection: "row" }}>
+      {connection.canRetry ? (
+        <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+          Try again
+        </button>
       ) : null}
-
-      <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
-        {body}
-        {!view.hasBoard && (connection.canRetry || connection.needsSettings) ? (
-          <div class="otc-empty" style={{ margin: "0 auto", padding: 0, flexDirection: "row" }}>
-            {connection.canRetry ? (
-              <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
-                Try again
-              </button>
-            ) : null}
-            {connection.needsSettings && props.onOpenSettings ? (
-              <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
-                Open settings
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {view.me !== null ? (
-        <footer class="otc-foot">
-          <span class="otc-foot-text" title={view.me.needs.join(", ")}>
-            {view.me.needs.length === 0 ? "Lineup filled" : `Need ${view.me.needs.join(", ")}`}
-          </span>
-          <select
-            class="otc-select"
-            aria-label="Your team"
-            value={String(view.me.slot)}
-            onChange={(event) => {
-              const slot = Number(event.currentTarget.value);
-              if (Number.isInteger(slot)) props.onChooseSlot(slot);
-            }}
-          >
-            {view.teams.map((team) => (
-              <option value={String(team.slot)} key={team.slot}>
-                {team.slot}. {team.name}
-              </option>
-            ))}
-          </select>
-        </footer>
+      {connection.needsSettings && props.onOpenSettings ? (
+        <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+          Open settings
+        </button>
       ) : null}
     </div>
+  );
+}
+
+/** What the person's team still needs, and the choice of team. */
+function TeamFooter(props: {
+  readonly me: MyTeamView;
+  readonly teams: readonly TeamChoice[];
+  readonly onChooseSlot: (slot: number) => void;
+}) {
+  const { me } = props;
+  return (
+    <footer class="otc-foot">
+      <span class="otc-foot-text" title={me.needs.join(", ")}>
+        {me.needs.length === 0 ? "Lineup filled" : `Need ${me.needs.join(", ")}`}
+      </span>
+      <select
+        class="otc-select"
+        aria-label="Your team"
+        value={String(me.slot)}
+        onChange={(event) => {
+          const slot = Number(event.currentTarget.value);
+          if (Number.isInteger(slot)) props.onChooseSlot(slot);
+        }}
+      >
+        {props.teams.map((team) => (
+          <option value={String(team.slot)} key={team.slot}>
+            {team.slot}. {team.name}
+          </option>
+        ))}
+      </select>
+    </footer>
   );
 }
 

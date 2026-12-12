@@ -404,6 +404,7 @@ def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) ->
             pick.metadata.amount if context.settings.draft_type is DraftType.AUCTION else None
         ),
         picked_by_user_id=pick.picked_by,
+        account_recorded=pick.picked_by is not None,
         observed_at=observed_at,
     )
 
