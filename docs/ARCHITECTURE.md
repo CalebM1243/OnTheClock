@@ -1605,8 +1605,29 @@ and findings. The server brings them from the projection source and serves the r
   (`recommend/live.py`; the option's `stays` then says that). Before this, everyone
   "lasted" to the following pick there, so the look ahead took every player to last
   forever, the scores tied and the tie rules picked: a kicker in round 6 in a
-  simulated 14-team draft. A point from a later turn counts for 0.95 of a point today per turn
-  waited (`LATER_WEIGHT`, a judgement: the later turns rest on rougher odds). Played
+  simulated 14-team draft. A point from a later turn counts for 0.95 of a point
+  today (`LATER_WEIGHT`, a judgement: the later turns rest on rougher odds), the
+  same for every later turn. (Until 12-12 it was 0.95 per turn waited, and a defense
+  who was sure to last five turns lost a quarter of his worth by waiting, which
+  pulled him rounds forward.)
+  **How the later turns are played.** Taking the best player still there at every
+  later turn is not what a team would do: with a backup quarterback worth 25 and five
+  more like him sure to last, it would not let the one good kicker (worth 19, gone a
+  turn later) go for him. Played that way, "the receiver now, the kicker next turn"
+  lost the kicker and scored 13 points below "the kicker now" in a simulated 23-round
+  draft, and the kicker went a turn (at the corners, a round or two) sooner than he
+  had to. So the later turns are played three ways (`URGENT_TURNS`): best first
+  throughout, or with the first one or two of them given to the player the team can
+  least afford to pass on, which is a player's worth less what his position can be
+  expected to offer at the turn after (`_urgency`). Each is something the team could
+  do, so each total is at most what it can expect, and the highest counts. (Urgency
+  at every later turn does worse than best first: it spends a turn on a player
+  worth a point who will be gone, and every 20-point receiver after him comes a turn
+  later.) A team's strength with a given set of players is worked out once per
+  advice (`_Strengths`), which keeps the three plays near the cost of one. A
+  player the team may already have taken at an earlier turn is only there at a later
+  one as far as it did not (before, a defense that was the fallback of one turn was
+  counted again in full at the next). Played
   out this far, players who are sure to last wait however many
   of them there are: a defense and a kicker that add more today than a backup back
   rank below him as long as both will be there later and he will not. (One pick deep,
@@ -1616,12 +1637,10 @@ and findings. The server brings them from the projection source and serves the r
 * **The better of two first.** Of two players of one position, taking the one who
   adds less today first cannot come out ahead when he is also at least as likely to
   last: the same two can be had in the other order, with the better one safe and the
-  second one likelier. The look ahead is an approximation that can say otherwise: it
-  counts a player who is sure to last as the fallback of every later turn until he is
-  the likeliest pick of one, so "the third best defense now, the best one later" can
-  score a fraction above "the best one now", and following it ends with two
-  defenses. An option that scores above such a better player is given that player's
-  score, and of equal scores the one who adds more today goes first.
+  second one likelier. The look ahead is an approximation that can say otherwise (the
+  later turns follow the likeliest roster only), so an option that scores above such
+  a better player is given that player's score, and of equal scores the one who adds
+  more today goes first.
 * **Near ties** (`TOO_CLOSE`, one season point). In the last rounds everything left
   adds a fraction of a point, and by score alone whoever is 0.2 ahead is taken: with
   one quarterback starting, often a third quarterback (both ahead of him out in the
