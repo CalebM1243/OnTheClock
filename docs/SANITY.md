@@ -75,8 +75,9 @@ A bench of nine or more has room for a backup at every position and a spare
 quarterback or tight end besides, so one more of each is not flagged (a third QB in
 1-QB with ten bench spots, taken with the last two picks, is ordinary). And a kicker
 or defense counts as early up to round 8 at most, however deep the draft: the market
-takes the first kicker around pick 100, so round 10 of 20 is not early (decided 12-12,
-after PR 58 at f311d81 failed only the 20-round league on those two).
+takes the first kicker around pick 100, so round 10 of 20 is not early (set 12-12 by
+judgment, after PR 58 at f311d81 failed only the 20-round league on those two; put to
+Caleb for his word).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 
