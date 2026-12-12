@@ -30,15 +30,8 @@ LIMITS = {"C901": 15, "PLR0915": 50}
 WHAT = {"C901": "complexity", "PLR0915": "statements"}
 
 KNOWN: dict[str, dict[str, int]] = {
-    "adapters/espn/board.py::PickTracker._init": {"C901": 17},
-    "adapters/espn/frames.py::_search": {"C901": 16},
-    "adapters/espn/frames.py::parse_line": {"C901": 17},
-    "adapters/sleeper/profiles.py::_Run.go": {"C901": 17},
-    "api/channel.py::_Connection.run": {"C901": 18},
-    "backtest/replay.py::left_out": {"C901": 16},
-    "backtest/run.py::run_backtest": {"C901": 22, "PLR0915": 74},
-    "cli.py::main": {"C901": 16, "PLR0915": 74},
-    "main.py::create_app": {"PLR0915": 75},
+    # 68 on main; 69 on PR 92 (open when this was lowered), so that PR lands as it is.
+    "main.py::create_app": {"PLR0915": 69},
     # The prediction entries hold the larger of main's size and the autopick-switching
     # branch's (PR 68, open when this came in), so that branch lands without a change.
     "prediction/evaluate.py::_evaluate_draft": {"C901": 16, "PLR0915": 79},
@@ -50,12 +43,6 @@ KNOWN: dict[str, dict[str, int]] = {
     "prediction/training.py::fit_components": {"PLR0915": 51},
     "recommend/picks.py::advise": {"C901": 28, "PLR0915": 87},
     "recommend/team.py::TeamModel._fill": {"C901": 36, "PLR0915": 94},
-    "research/check.py::check_board": {"PLR0915": 51},
-    "research/plan.py::ResearchSettings.__post_init__": {"C901": 16},
-    "research/run.py::_Run.call": {"PLR0915": 52},
-    "sanity/checks.py::judge": {"C901": 17, "PLR0915": 56},
-    "sanity/run.py::run_sanity": {"C901": 17},
-    "sanity/simulate.py::run_draft": {"C901": 16, "PLR0915": 51},
 }
 """Functions past a limit when it came in: ``"path::Class.function"`` (the path from
 ``src/ontheclock``) to the most each may measure."""
@@ -120,15 +107,17 @@ def _function_at(path: Path, row: int) -> str:
     return names[0]
 
 
-def too_large(found: dict[str, dict[str, int]]) -> list[str]:
+def too_large(
+    found: dict[str, dict[str, int]], known: dict[str, dict[str, int]] = KNOWN
+) -> list[str]:
     """What breaks the limits, one line each."""
     problems = []
     for key, measured in sorted(found.items()):
         for rule, value in sorted(measured.items()):
-            allowed = KNOWN.get(key, {}).get(rule, LIMITS[rule])
+            allowed = known.get(key, {}).get(rule, LIMITS[rule])
             if value > allowed:
                 what = WHAT[rule]
-                if key in KNOWN and rule in KNOWN[key]:
+                if key in known and rule in known[key]:
                     problems.append(f"{key}: {what} {value}, it was {allowed}: it may not grow")
                 else:
                     problems.append(f"{key}: {what} {value}, the limit is {allowed}: split it")
@@ -198,6 +187,10 @@ def test_of_two_functions_with_one_name_the_larger_counts(tmp_path: Path) -> Non
 
 
 def test_a_known_function_may_shrink_but_not_grow() -> None:
-    key = "recommend/team.py::TeamModel._fill"
-    assert too_large({key: {"C901": 36, "PLR0915": 10}}) == []
-    assert too_large({key: {"C901": 37}}) == [f"{key}: complexity 37, it was 36: it may not grow"]
+    # A made-up entry: a real one goes once its function is split, and this must not.
+    key = "pkg/old.py::big"
+    known = {key: {"C901": 36}}
+    assert too_large({key: {"C901": 36, "PLR0915": 10}}, known) == []
+    assert too_large({key: {"C901": 37}}, known) == [
+        f"{key}: complexity 37, it was 36: it may not grow"
+    ]

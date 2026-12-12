@@ -38,6 +38,7 @@ export interface AuctionOption {
 
 export interface AvailabilityReport {
   readonly adpKey: string;
+  readonly afterPickNo: number | null;
   readonly currentPickLikely: readonly LikelyPick[];
   readonly draftId: string;
   readonly engineVersion: number;
@@ -49,10 +50,12 @@ export interface AvailabilityReport {
   readonly oddsCorrected: boolean;
   readonly onTheClock: boolean;
   readonly opponents: readonly OpponentOutlook[];
+  readonly picksBeforeAfter: number | null;
   readonly picksBeforeFollowing: number | null;
   readonly picksBeforeNext: number;
   readonly players: readonly PlayerOdds[];
   readonly positionLimits: Readonly<Partial<Record<Position, number>>>;
+  readonly roomListUsed: boolean;
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
@@ -289,6 +292,7 @@ export interface PlayerOdds {
   readonly adp: number;
   readonly name: string;
   readonly nflTeam: string | null;
+  readonly pAfter: number | null;
   readonly pFollowing: number | null;
   readonly pNext: number;
   readonly playerId: string;

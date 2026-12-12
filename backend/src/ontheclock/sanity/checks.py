@@ -41,7 +41,8 @@ class Limits:
     second_spare: float = 0.10
     """A kicker or defense more than the lineup starts (each counted on its own)."""
     early_spare: float = 0.05
-    """A kicker or defense taken in the first half of the draft (by round 8 at most)."""
+    """A kicker or defense taken in the first half of the draft (by round 8 at most)
+    and well before the market takes him."""
     extra_qb: float = 0.10
     """Two quarterbacks more than can start (counting a superflex as one); with two
     starting, three more (a fourth is normal cover); one more with a roomy bench."""
@@ -56,6 +57,12 @@ class Limits:
     early_round: int = 8
     """A kicker or defense is early up to this round at most (or half the draft, if
     sooner): the market takes the first kicker around pick 100 however deep the draft."""
+    early_by_rounds: float = 1.0
+    """... and only when taken more than this many rounds of picks before his own ADP
+    in the league. Taking the top kicker where the market takes him, when he will not
+    be there a turn later, is what the value calculation should do (Caleb, 12-12: a
+    round-8 kicker is fine "if he's usually selected around round 8"). A player the
+    market does not list counts as taken ahead of it."""
 
     def limit(self, kind: str) -> float:
         return {
@@ -150,15 +157,21 @@ def _judge_spare(
         _pile_up(verdict, f"{have} {position.value} ({own} starts)", deep=deep)
     elif have == own + 1 and own:
         verdict.odd.append(f"second {position.value}")
-    rounds_taken = sorted(r for r, p in seat.picks if p.position is position)
-    if rounds_taken:
+    taken = sorted(
+        ((r, p) for r, p in seat.picks if p.position is position), key=lambda pick: pick[0]
+    )
+    if taken:
         rounds = league.rounds
-        first = rounds_taken[0]
+        first, player = taken[0]
         verdict.first_spare_round[position] = first
+        # The first third of the draft is absurd wherever the market has him: in the
+        # leagues drafted here no kicker or defense scores enough to be worth that.
         if first <= math.ceil(rounds / 3):
             verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
         elif first <= min(rounds // 2, limits.early_round):
-            verdict.odd.append(f"early {position.value}")
+            ahead = seat.ahead_of_market.get(player.platform_id)
+            if ahead is None or ahead > limits.early_by_rounds * league.teams:
+                verdict.odd.append(f"early {position.value}")
 
 
 def _judge_quarterbacks(verdict: Verdict, league: League, *, deep: bool, roomy: int) -> None:

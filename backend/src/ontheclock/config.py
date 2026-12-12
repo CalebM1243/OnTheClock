@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     """Simulations running at once; each uses one processor core while it runs."""
     prediction_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its report before it is told to ask again."""
+    prediction_room_list: bool = True
+    """Rank players by the draft room's own list for a seat on autopick, where that
+    list can be read (Sleeper drafts, with ``advice_projections`` on ``sleeper``: it
+    comes with the projections). Off: autopick is taken to follow the draft positions
+    in the models folder, as before."""
     advice_projections: Literal["off", "sleeper"] = "off"
     """Where pick advice gets projected season points from. ``off``: the server gives
     no advice. ``sleeper``: Sleeper's own season projections, read from the endpoint

@@ -22,7 +22,7 @@ from numpy.typing import NDArray
 
 from ontheclock.prediction.features import alt_features, alt_raw, group_features, rank_features
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
-from ontheclock.prediction.state import BatchState
+from ontheclock.prediction.state import BatchState, ranks_among
 from ontheclock.prediction.universe import OTHER, Universe
 
 Array = NDArray[np.float64]
@@ -158,6 +158,8 @@ def _run_mixture(
     wg = np.stack([c.group for c in comps])  # (K, FG)
     wr = np.stack([c.rank for c in comps])  # (K, FR)
     switching = model.switching
+    # The room's own list, which the autopick style (the last component) drafts from.
+    listed = universe.list_order if model.autopick is not None else None
     start = model.start()
     archetype: dict[int, NDArray[np.int64]] = {}
     # With switching: per run, whether the team is away at its next simulated pick
@@ -198,7 +200,13 @@ def _run_mixture(
         u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]
         allowed = batch.open_to(team, universe.group)
-        u += rank_table[arch[:, None], batch.ranks(allowed)]
+        ranks = batch.ranks(allowed)
+        if listed is not None:
+            # Runs in which the team is on autopick rank the players by the room's list.
+            auto = arch == k - 1
+            if auto.any():
+                ranks[auto] = ranks_among(allowed[auto], listed)
+        u += rank_table[arch[:, None], ranks]
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.
         noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
         u -= np.log(np.maximum(noise, _TINY))

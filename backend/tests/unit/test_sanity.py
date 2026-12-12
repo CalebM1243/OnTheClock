@@ -22,7 +22,7 @@ from ontheclock.prediction.features import Weights, group_feature_index
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.prediction.models import LogitMixture, autopick_init
 from ontheclock.recommend.live import LIVE_ADVICE
-from ontheclock.sanity.checks import Limits, judge
+from ontheclock.sanity.checks import Limits, Verdict, judge
 from ontheclock.sanity.leagues import League, full_grid, quick_grid
 from ontheclock.sanity.run import SanityConfig, _grid_odd, _league_report, render, run_sanity
 from ontheclock.sanity.simulate import (
@@ -343,6 +343,13 @@ def test_a_simulated_draft_fills_every_advised_roster(board: Board, opponents: s
         assert one.fell_back == 0
         assert len(one.picks) == SMALL.rounds
         assert [r for r, _ in one.picks] == list(range(1, SMALL.rounds + 1))
+        # How far ahead of his ADP each was taken: the first pick of seat 1 is pick 1.
+        assert set(one.ahead_of_market) == {p.platform_id for _, p in one.picks}
+    table = {e.player_id: e.adp for e in world(board).adp.entries}
+    first = result.seats[1].picks[0][1].platform_id
+    assert result.seats[1].ahead_of_market[first] == pytest.approx(
+        table[first] * SMALL.teams / 12 - 1
+    )
     again = run_draft(world(board), seed=5, advice_seats=[1, 3], opponents=opponents)  # type: ignore[arg-type]
     assert [p.platform_id for _, p in again.seats[1].picks] == [
         p.platform_id for _, p in result.seats[1].picks
@@ -517,6 +524,32 @@ def test_kickers_and_defenses_early_are_odd_then_absurd() -> None:
     assert judge(TWELVE, seat(*early)).odd == ["early K"]
     absurd = replace_round(replace_round(GOOD, 15, Position.RB), 4, Position.DEF)
     assert judge(TWELVE, seat(*absurd)).absurd[0] == "a DEF in round 4 of 16"
+
+
+def test_a_kicker_taken_where_the_market_takes_him_is_not_early() -> None:
+    early = replace_round(replace_round(GOOD, 16, Position.RB), 8, Position.K)
+
+    def judged(ahead: float | None, team: tuple[tuple[int, Position], ...] = early) -> Verdict:
+        result = seat(*team)
+        (kicker,) = [p for _, p in result.picks if p.position is Position.K]
+        if ahead is not None:
+            result.ahead_of_market[kicker.platform_id] = ahead
+        return judge(TWELVE, result)
+
+    assert judged(None).odd == ["early K"]  # the market does not list him
+    assert judged(-4.0).odd == []  # four picks past his ADP
+    assert judged(12.0).odd == []  # a round before it at most
+    assert judged(12.5).odd == ["early K"]
+    assert judged(40.0).odd == ["early K"]
+    # The first third of the draft is absurd wherever the market has him.
+    absurd = replace_round(replace_round(GOOD, 16, Position.RB), 5, Position.K)
+    assert judged(-4.0, absurd).absurd == ["a K in round 5 of 16"]
+    # Only the first one taken is asked about.
+    both = replace_round(early, 14, Position.K)
+    result = seat(*both)
+    first, second = [p for _, p in result.picks if p.position is Position.K]
+    result.ahead_of_market.update({first.platform_id: 0.0, second.platform_id: 90.0})
+    assert "early K" not in judge(TWELVE, result).odd
 
 
 def test_a_deep_draft_calls_a_kicker_early_only_up_to_round_eight() -> None:

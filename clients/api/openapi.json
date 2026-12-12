@@ -205,6 +205,17 @@
       "title": "Adpkey",
       "type": "string"
      },
+     "afterPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Afterpickno"
+     },
      "currentPickLikely": {
       "default": [],
       "items": {
@@ -277,6 +288,17 @@
       "title": "Opponents",
       "type": "array"
      },
+     "picksBeforeAfter": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picksbeforeafter"
+     },
      "picksBeforeFollowing": {
       "anyOf": [
        {
@@ -308,6 +330,11 @@
       },
       "title": "Positionlimits",
       "type": "object"
+     },
+     "roomListUsed": {
+      "default": false,
+      "title": "Roomlistused",
+      "type": "boolean"
      },
      "runs": {
       "title": "Runs",
@@ -1553,6 +1580,19 @@
        }
       ],
       "title": "Nflteam"
+     },
+     "pAfter": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pafter"
      },
      "pFollowing": {
       "anyOf": [

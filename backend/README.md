@@ -86,8 +86,27 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
   leagues outside 8-16 teams are skipped (`--min-teams`, `--max-teams`). "Dynasty" means
   a dynasty league, and also any draft whose room ran on dynasty rankings (its scoring
   label says `dynasty_...`) whatever the league calls itself: those are startup drafts.
-  A draft that won't be kept is dropped as early as possible (often without a single
-  call), and its managers are still queued.
+  Boards deeper than 22 rounds (what training uses) are skipped too (`--max-rounds`, 0
+  keeps every depth), and so are boards with fewer rounds than starting slots (rookie
+  drafts). A draft that won't be kept is dropped as early as possible (often without a
+  single call), and its managers are still queued, but behind the managers of drafts
+  that were kept, so the crawl stays among the leagues we want.
+* **Corpus size.** The crawl is limited by its budgets, not by Sleeper: the first crawl
+  (December 2026) stopped on its 50,000-call budget after visiting 1,712 of the 50,678
+  managers it had queued. For a big corpus, crawl overnight into a new directory:
+
+  ```bash
+  uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
+      --season 2024 --season 2025 --season 2026 \
+      --out data/sleeper-big --max-drafts 200000 --max-requests 400000 --max-hours 12
+  ```
+
+  The run's last line gives the yield (drafts per 1,000 calls) and how often users'
+  lists carried the board size. A draft takes about 250 kB of memory once read, so
+  the commands stream the corpus instead of holding it: training, `stats`, `formats`,
+  `history` and the ADP check keep only running totals or a capped sample, and the
+  backtest keeps only the drafts it replays (cap them with `--max-drafts` if memory is
+  short). Never hold a whole corpus in a list.
 * The last line of a run says how many drafts were skipped and why. For answers that
   could not be read ("bad payload", "bad list entry") and drafts that could not be
   converted ("unusable") it also lists the most common problems as field names and
@@ -790,6 +809,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |
 | `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
 | `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
+| `ONTHECLOCK_PREDICTION_ROOM_LIST` | `true` | For a seat on autopick, rank players by the draft room's own list where it can be read (Sleeper drafts, with `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper`) |
 | `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
 | `ONTHECLOCK_PROFILE_EXCLUSIONS_FILE` | (none) | The list of accounts that asked not to be profiled (`sleeper exclude --exclusions` writes it). Served predictions use past drafts only if this is set; the file may not exist yet |
 | `ONTHECLOCK_PROFILE_SALT_FILE` | (none) | The secret the exclusion list is hashed with, if it is not in `ONTHECLOCK_PROFILE_SALT`. Must be the one the list was written with |

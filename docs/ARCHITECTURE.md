@@ -553,6 +553,36 @@ It is saved in the model as `empty_seat_autopick`; a model without it (every mod
 trained before this) treats all seats alike. `--no-empty-seats` skips it; the training
 report has it under `info.empty_seats`.
 
+**The room's own list.** A draft room lists the players in the platform's order, and the
+platform's autopick takes the best player on that list that fits the team. The models
+rank players by the draft positions in the models folder (`adp.json`), which is another
+order: for a mock held in December it is last summer's drafts, and it is never exactly
+the platform's. So where the room's list can be read, the autopick style ranks the
+players by it (`Universe.list_order`), both when reading the picks a seat has made and
+when simulating the picks to come; the managers' own styles still go by `adp.json`. For
+example, a CPU seat that takes the first player on Sleeper's list, 40 places down ours,
+is read as "on autopick" at once instead of as a manager reaching, and its next pick is
+predicted to be the next player on Sleeper's list. For Sleeper the list comes with the
+season projections the advice already reads (`adp_std`, `adp_ppr`, `adp_half_ppr`,
+`adp_2qb` by the draft's scoring; every season's payload carries the current list), so
+it costs the platform no call of its own (`sessions/room_list.py`). In two real mock
+drafts (December 2026) about 85% of the computer's picks other than kickers and
+defenses were among the first five still on that list. The prediction service reads
+the list once per followed draft: the first report waits up to a second for it
+(`list_wait_seconds`; it is usually held already), a list that comes later has the
+reports worked out again, and one that can't be read (20 s limit, any failure) just
+means the draft is predicted as before, until the read is made again: a report asked
+for a minute or more after a read that gave no list starts a new one
+(`list_retry_seconds`, one read at a time). A list that places fewer than half of our
+players is not used. The report says whether it was (`roomListUsed`).
+`ONTHECLOCK_PREDICTION_ROOM_LIST=false` turns it off. What this does not do yet: the
+autopick style's weights were fitted on our own order, not on the platform's list (the
+corpus does not hold the lists of the day; the daily snapshots of `sleeper snapshot`
+will, once they run), so how sharply it follows the list is still the fitted, more careful figure;
+players on the room's list that `adp.json` does not have (next year's rookies, for a
+mock held before anyone drafted them) are still unknown to the models; and ESPN's own
+ranking is not read, so ESPN drafts are predicted as before.
+
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.
@@ -1566,8 +1596,18 @@ and findings. The server brings them from the projection source and serves the r
   (`AdviceSettings.ahead`). Turn by turn: every other player's worth on the roster as
   it would then stand, weighted by the chance he is still there and every better one
   is gone; the roster for the turn after adds the player who carries most of that
-  expectation. A player's chance of lasting k turns is his chance of lasting one,
-  k times over. A point from a later turn counts for 0.95 of a point today per turn
+  expectation. The waits between a team's turns in a snake draft alternate, long and
+  short (2 and 20 picks for the second seat of twelve), so the predictions give three
+  chances per player: still there at the next pick, at the following one and at the
+  one after (`pNext`, `pFollowing`, `pAfter`). A player's chance of lasting k turns
+  is his chance of lasting the first wait and the second, taken in turn
+  (`Candidate.lasts`); with only one wait known, that one k times over. At either end
+  of the order the short wait is no wait: two picks back to back are one turn, and
+  the first of them is advised by who would be gone at the pick after the pair
+  (`recommend/live.py`; the option's `stays` then says that). Before this, everyone
+  "lasted" to the following pick there, so the look ahead took every player to last
+  forever, the scores tied and the tie rules picked: a kicker in round 6 in a
+  simulated 14-team draft. A point from a later turn counts for 0.95 of a point today per turn
   waited (`LATER_WEIGHT`, a judgement: the later turns rest on rougher odds). Played
   out this far, players who are sure to last wait however many
   of them there are: a defense and a kicker that add more today than a backup back
@@ -1690,7 +1730,9 @@ worth to the team, his likely price and the most to bid, the most any other team
 bid, and up to five players to nominate.
 
 * *Prices* come from draft position, not points: what rooms pay follows the ADP list
-  for the league's format. A player's share of the spare money (budgets left, less $1
+  for the league's format, the same list a Sleeper room shows and the pick predictions
+  read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
+  A player's share of the spare money (budgets left, less $1
   for every open spot) falls off as `exp(-adp / (0.215 x teams x roster spots))`, over
   the players still unsold. The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them

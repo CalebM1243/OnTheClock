@@ -482,31 +482,21 @@ class _Connection:
         self.advise_after = 0.0
         self.reopen_at = 0.0
         self.reopens = 0
+        self.checked_at = 0.0
+        """When the caller's key was last asked about (see :meth:`_out_of_time`)."""
 
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
         deadline = now() + limits.max_seconds
-        checked_at = now()
+        self.checked_at = now()
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
         watched: DraftSession | None = None
         try:
             while True:
-                if now() >= deadline:
-                    await channels.close_socket(self.socket, TOO_OLD, "time limit; connect again")
+                if await self._out_of_time(deadline):
                     return
-                if (
-                    channels.still_valid is not None
-                    and self.caller.account is not None
-                    and now() - checked_at >= limits.tick_seconds
-                ):
-                    checked_at = now()
-                    if not channels.still_valid(self.caller):
-                        await channels.close_socket(
-                            self.socket, UNAUTHORIZED, "this key no longer works"
-                        )
-                        return
                 # Subscribe, then look. Looking sends things, and a send can wait on a
                 # slow client: a change made meanwhile must still wake the wait below.
                 # (The wait is bound to this moment by the call, not by when the task
@@ -527,34 +517,72 @@ class _Connection:
                     waits.add(self.advising)
                 pause = max(0.0, min(limits.tick_seconds, deadline - now()))
                 done, _ = await asyncio.wait(waits, timeout=pause, return_when="FIRST_COMPLETED")
-                if closing in done:
-                    await channels.close_socket(self.socket, GOING_DOWN, "the server is going down")
-                    return
-                if listening in done:
-                    if listening.result():
-                        await channels.close_socket(
-                            self.socket, SPOKE, "this channel only takes pick hints"
-                        )
+                if await self._over(done, listening, closing):
                     return
                 if changed.done():
                     # Something changed: predictions and advice may have too. Watch
                     # for the next change at once, before the sends below.
                     changed = asyncio.create_task(watched.wait_changed())
-                    self.ask_after = self.advise_after = 0.0
-                    if self.asking is not None and not self.asking.done():
-                        # Waiting on the report for a board that has moved on: ask for
-                        # the new one now. (The service decides whether the simulation
-                        # under way finishes first; this only stops waiting on it.)
-                        asking, self.asking = self.asking, None
-                        await stop_tasks(asking)
-                if self.asking is not None and self.asking.done():
-                    answer, self.asking = self.asking, None
-                    await self._answered(answer)
-                if self.advising is not None and self.advising.done():
-                    advised, self.advising = self.advising, None
-                    await self._advised(advised)
+                    await self._board_changed()
+                await self._collect()
         finally:
             await stop_tasks(listening, closing, changed, self.asking, self.advising)
+
+    async def _out_of_time(self, deadline: float) -> bool:
+        """Close the channel once its time is up, or once the caller's key no longer
+        works (asked once a tick). True if it was closed."""
+        channels, now = self.channels, self.channels.monotonic
+        if now() >= deadline:
+            await channels.close_socket(self.socket, TOO_OLD, "time limit; connect again")
+            return True
+        if (
+            channels.still_valid is not None
+            and self.caller.account is not None
+            and now() - self.checked_at >= self.limits.tick_seconds
+        ):
+            self.checked_at = now()
+            if not channels.still_valid(self.caller):
+                await channels.close_socket(self.socket, UNAUTHORIZED, "this key no longer works")
+                return True
+        return False
+
+    async def _over(
+        self,
+        done: set[asyncio.Task[Any]],
+        listening: asyncio.Task[bool],
+        closing: asyncio.Task[Any],
+    ) -> bool:
+        """Whether the wait ended the channel: the server is going down (it is closed),
+        or the client left or said something it should not (it is closed)."""
+        if closing in done:
+            await self.channels.close_socket(self.socket, GOING_DOWN, "the server is going down")
+            return True
+        if listening in done:
+            if listening.result():
+                await self.channels.close_socket(
+                    self.socket, SPOKE, "this channel only takes pick hints"
+                )
+            return True
+        return False
+
+    async def _board_changed(self) -> None:
+        """Ask for the report and the advice again at once."""
+        self.ask_after = self.advise_after = 0.0
+        if self.asking is not None and not self.asking.done():
+            # Waiting on the report for a board that has moved on: ask for the new one
+            # now. (The service decides whether the simulation under way finishes
+            # first; this only stops waiting on it.)
+            asking, self.asking = self.asking, None
+            await stop_tasks(asking)
+
+    async def _collect(self) -> None:
+        """Send on the report and the advice that have come in."""
+        if self.asking is not None and self.asking.done():
+            answer, self.asking = self.asking, None
+            await self._answered(answer)
+        if self.advising is not None and self.advising.done():
+            advised, self.advising = self.advising, None
+            await self._advised(advised)
 
     async def _listen(self) -> bool:
         """Wait for the client to leave (False), passing its pick hints on to the

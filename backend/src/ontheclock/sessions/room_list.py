@@ -1,0 +1,72 @@
+"""The draft room's own list of players, for the pick predictions.
+
+A draft room lists the players in the platform's order, and the platform's autopick
+takes the best player on that list that fits the team. The pick models rank players by
+the draft positions of the drafts they were fitted on (``adp.json``), which is a
+different order: last summer's drafts for a mock held in December, and never exactly
+the platform's. So a seat on autopick is predicted much better from the room's list
+(see :meth:`ontheclock.prediction.live.LivePredictor.predict`).
+
+For Sleeper the list comes with the season projections the pick advice already reads
+(:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), so reading it costs the
+platform no call of its own. ESPN's own ranking is not read yet: an ESPN draft has no
+list here and is predicted as before.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
+from ontheclock.domain.enums import Platform
+from ontheclock.domain.models import DraftContext
+from ontheclock.prediction.corpus import scoring_bucket
+from ontheclock.sessions.advice import (
+    ProjectionStore,
+    ProjectionsUnavailableError,
+    current_seasons,
+)
+
+log = logging.getLogger(__name__)
+
+MIN_LISTED = 50
+"""A payload that places fewer players than this has no list worth the name."""
+
+
+class SleeperRoomList:
+    """The list a Sleeper draft room shows for a draft's scoring format (a
+    :data:`~ontheclock.sessions.predictions.RoomListSource`)."""
+
+    def __init__(
+        self,
+        store: ProjectionStore,
+        *,
+        seasons: Callable[[], tuple[str, str]] = current_seasons,
+    ) -> None:
+        """``seasons``: the season being played and the next (the two the server
+        reads projections for), as of now."""
+        self._store = store
+        self._seasons = seasons
+
+    async def __call__(self, context: DraftContext) -> Mapping[str, float] | None:
+        if context.platform is not Platform.SLEEPER:
+            return None
+        bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+        playing, upcoming = self._seasons()
+        if context.season not in (playing, upcoming):
+            return None  # which seasons the server reads is not the caller's choice
+        # The same payloads the advice reads for this draft, so no call of its own: the
+        # draft's season, and for next season's draft the one being played (every
+        # season's payload carries the platform's current list).
+        seasons = (upcoming, playing) if context.season == upcoming else (playing,)
+        for season in seasons:
+            try:
+                payload = await self._store.payload(season)
+            except ProjectionsUnavailableError:
+                continue
+            places = listed_places(payload.rows, LIST_FIELDS[bucket])
+            if len(places) >= MIN_LISTED:
+                return places
+        log.info("draft %s: no list of the room's could be read", context.draft_id)
+        return None

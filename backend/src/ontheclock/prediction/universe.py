@@ -6,8 +6,8 @@ best ADP), so "rank among available players" is just a running count.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -30,6 +30,11 @@ OTHER = G - 1
 _GROUP = {p: i for i, p in enumerate(POSITION_GROUPS) if p is not None}
 
 
+MIN_LIST_COVER = 0.5
+"""A room's list that places fewer than this share of the universe's players is not
+used: it is another game's list, or a payload gone wrong."""
+
+
 def group_of(position: Position | None) -> int:
     """Index of ``position`` in :data:`POSITION_GROUPS` (IDP and unknown -> OTHER)."""
     if position is None:
@@ -50,6 +55,22 @@ class Universe:
     nfl_teams: tuple[str | None, ...] = ()
     """NFL team per player as the ADP table last saw it (empty: not known). Only for
     showing; nothing is predicted from it."""
+    list_order: NDArray[np.int64] | None = field(default=None, compare=False)
+    """The players (as indices) in the order of the draft room's own list, the one the
+    platform's autopick drafts from: best first, players the list does not place last.
+    ``None``: no such list is known, and autopick is taken to follow the ADP order."""
+
+    def with_list(self, places: Mapping[str, float]) -> Universe:
+        """This universe with the draft room's list: ``places`` gives a player id's
+        place on it (lower is earlier; ties and players it does not place keep their
+        ADP order, the latter after everyone placed). A list that places too few of
+        the players (:data:`MIN_LIST_COVER`) is not taken: the same universe back."""
+        place = np.asarray([places.get(pid, np.inf) for pid in self.player_ids], dtype=np.float64)
+        place = np.where(np.isfinite(place) & (place > 0), place, np.inf)
+        if not self.size or np.isfinite(place).mean() < MIN_LIST_COVER:
+            return self
+        order = np.lexsort((np.arange(self.size), place)).astype(np.int64)
+        return replace(self, list_order=order)
 
     def nfl_team(self, j: int) -> str | None:
         return self.nfl_teams[j] if j < len(self.nfl_teams) else None

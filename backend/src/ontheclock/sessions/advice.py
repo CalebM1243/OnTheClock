@@ -65,29 +65,30 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from ontheclock.adapters.sleeper.projections import (
+    LIST_FIELDS,
     MAX_ROWS,
     ProjectionBoard,
     SleeperStatRow,
-    adp_stat,
-    season_adp,
+    listed_places,
     season_baselines,
 )
 from ontheclock.domain.enums import DraftType, Platform
 from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
-from ontheclock.sessions.tasks import stop_tasks
+from ontheclock.sessions.tasks import looked_at, stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -221,7 +222,7 @@ class ProjectionStore:
                 self._displaced_at = now
             reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
             self._reading[season] = reading
-            reading.add_done_callback(_looked_at)
+            reading.add_done_callback(looked_at)
         try:
             # Shielded: the read is for everyone, whoever asked first.
             return await asyncio.shield(reading)
@@ -343,12 +344,6 @@ class _Kept:
     served: ServedAdvice
 
 
-def _looked_at(done: asyncio.Task[Payload]) -> None:
-    """A read nobody waited for must not be reported as a forgotten error."""
-    if not done.cancelled():
-        done.exception()
-
-
 def _succeeded(done: asyncio.Task[ServedAdvice]) -> bool:
     """Whether a finished calculation has advice to give (not cancelled, no error)."""
     return not done.cancelled() and done.exception() is None
@@ -373,6 +368,23 @@ MIN_SHARE = 0.5
 players projected for the season being played; until then that season stands in."""
 NO_AUCTION_ODDS = "an auction has no pick order to predict"
 """Why an auction's advice comes without odds."""
+
+
+def auction_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[str, float] | None:
+    """For an auction: each player's place on the list a Sleeper draft room shows for the
+    league's format (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), by
+    player key, which the prices follow; the pick predictions read the same list for a
+    room on autopick. ``None`` for any other draft."""
+    if context.settings.draft_type is not DraftType.AUCTION:
+        return None
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    places = listed_places(rows, LIST_FIELDS[bucket])
+    return {f"sleeper:{player_id}": place for player_id, place in places.items()}
+
+
+def current_seasons() -> tuple[str, str]:
+    """:func:`seasons_with_projections` for today."""
+    return seasons_with_projections(_today())
 
 
 def _today() -> date:
@@ -528,8 +540,7 @@ class AdviceService:
         def done(finished: asyncio.Task[AvailabilityReport]) -> None:
             if self._refreshing.get(key) is finished:
                 del self._refreshing[key]
-            if not finished.cancelled():
-                finished.exception()  # looked at: whoever needs it asks again
+            looked_at(finished)  # whoever needs it asks again
 
         task.add_done_callback(done)
 
@@ -672,11 +683,7 @@ class AdviceService:
             )
         findings = researched.findings if researched is not None else ()
         context = engine.context
-        adp = None
-        if context.settings.draft_type is DraftType.AUCTION:
-            # Auction prices follow the draft positions of the league's format.
-            stat = adp_stat(context.scoring.points_per_reception, context.roster.is_superflex)
-            adp = season_adp(payload.rows, stat)
+        adp = auction_list(context, payload.rows)
         advice = advise_draft(
             engine, manager_id, board.baselines, findings, report, settings=settings, adp=adp
         )
