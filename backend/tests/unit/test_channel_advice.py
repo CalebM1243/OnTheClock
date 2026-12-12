@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import date
 from typing import Any, cast
 
@@ -445,6 +446,59 @@ async def test_a_pick_made_while_a_message_is_on_its_way_is_not_missed(
     assert advice_versions(socket) == [1]
     assert len(refusals(socket)) == 1
     assert socket.closed is None
+
+
+async def test_odds_that_come_while_advice_is_worked_out_are_used_at_once() -> None:
+    """The advice for the board is worked out on older odds (or none) while the
+    board's own odds come in. As soon as that advice is sent, the channel asks again
+    on the new odds: it used to wait for its next tick (five seconds on the server),
+    which a real draft replayed on one CPU showed as advice on fresh odds ~6 s late."""
+    room = Room(limits=replace(QUICK, tick_seconds=60.0))  # no tick within the test
+    try:
+        served = await real_advice(0)
+
+        def on_odds(version: int | None) -> ServedAdvice:
+            odds = served.advice.model_copy(update={"odds_engine_version": version})
+            return served.model_copy(update={"advice": odds})
+
+        stale, fresh = on_odds(None), on_odds(0)
+        adviser = Adviser(stale, fresh).into(room)
+        adviser.gate.clear()  # held until the board's odds have been sent
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("availability") and adviser.calls)
+        adviser.gate.set()
+        await socket.until(lambda: len(socket.of("advice")) == 2, "no advice on the new odds")
+        assert odds_versions(socket) == [(0, None), (0, 0)]
+        assert len(adviser.calls) == 2
+    finally:
+        await room.close()
+
+
+async def test_advice_that_stays_on_older_odds_is_asked_again_only_once() -> None:
+    """The board's odds have been sent, but the advice keeps coming on older ones (the
+    service does not hold the new report yet). The channel asks again once for those
+    odds, then leaves it to the tick: not calculate, send, ask again in a loop."""
+    room = Room(limits=replace(QUICK, tick_seconds=60.0))  # no tick within the test
+    try:
+        served = await real_advice(0)
+
+        def stale() -> ServedAdvice:  # a new answer every time, on no odds
+            odds = served.advice.model_copy(update={"odds_engine_version": None})
+            return served.model_copy(update={"advice": odds})
+
+        adviser = Adviser(*(stale() for _ in range(6))).into(room)
+        adviser.gate.clear()  # held until the board's odds have been sent
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("availability") and adviser.calls)
+        adviser.gate.set()
+        await socket.until(lambda: len(socket.of("advice")) == 2, "not asked again")
+        for _ in range(50):  # a loop would have asked many more times by now
+            await asyncio.sleep(0)
+        await asyncio.sleep(0.2)
+        assert len(adviser.calls) == 2
+        assert odds_versions(socket) == [(0, None), (0, None)]
+    finally:
+        await room.close()
 
 
 async def test_projections_that_cannot_be_read_are_asked_for_again(advised: Advised) -> None:
