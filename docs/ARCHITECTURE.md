@@ -1806,6 +1806,11 @@ clients/            TypeScript: the browser extension (overlay) and the dashboar
   channel; and two browser tests in Chromium against a stand-in server: the built
   extension on a stand-in draft page, and the built dashboard on a phone-sized
   screen (nothing wider than the screen, nothing to tap under 40 px). CI holds them to 90% line coverage.
+* **Draft sanity check** (`backend/src/ontheclock/sanity`, `docs/SANITY.md`): whole
+  simulated drafts with the live advice in one seat and the pick model's draws in the
+  others, over a grid of league settings; fails CI on absurd rosters (a third kicker,
+  four quarterbacks in a one-QB league, an empty starting slot) and on odd ones that are
+  clearly too common. A test of the value calculation, never a rule inside it.
 * CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
   on every core (`pytest -n auto --dist loadfile`: a test file stays on one worker, so
   what a file's tests share is built once). Tests must therefore pass in any order and

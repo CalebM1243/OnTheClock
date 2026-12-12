@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -38,7 +38,7 @@ from numpy.typing import NDArray
 from pydantic import Field
 
 from ontheclock.domain.enums import DraftType, LeagueKind, Position
-from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef
+from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import scoring_bucket
@@ -436,23 +436,49 @@ class LivePredictor:
                 )
                 state.seed_roster(owner, index, group)
         for pick in engine.picks:
-            if pick.is_keeper:
-                continue
-            index = universe.index.get(self._player_id_of(pick.player), -1)
-            if index >= 0 and not state.available[0, index]:
-                index = -1  # kept or drafted twice (the engine records the anomaly)
-            owner = teams.get(pick.manager.platform_id)
-            if owner is None:  # a pick by a team that isn't in the draft: just remove him
-                if index >= 0:
-                    state.available[:, index] = False
-                continue
-            if index < 0:
-                unknown += 1
-            elif isinstance(model, LogitMixture):
-                per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
-                posteriors[owner] = model.update(posteriors[owner], per_style[:, 0, index])
-            state.apply(owner, index, group_of(pick.player.position))
+            unknown += self._record(universe, state, teams, posteriors, pick)
         return LiveState(universe, spec, teams, state, posteriors, unknown)
+
+    def advance(self, live: LiveState, picks: Iterable[DraftPick]) -> LiveState:
+        """``live`` after ``picks`` as well: the picks made since it was rebuilt, in
+        order. The same as :meth:`rebuild` on the later engine, without replaying the
+        whole draft, for a caller that sees every pick (a simulated draft). It does not
+        look at position limits again (see :meth:`rebuild`). ``live`` is not changed."""
+        state = live.state.copy()
+        posteriors = dict(live.log_posteriors)
+        unknown = live.unknown_players_drafted
+        for pick in picks:
+            unknown += self._record(live.universe, state, live.teams, posteriors, pick)
+        return replace(
+            live, state=state, log_posteriors=posteriors, unknown_players_drafted=unknown
+        )
+
+    def _record(
+        self,
+        universe: Universe,
+        state: BatchState,
+        teams: Mapping[str, int],
+        posteriors: dict[int, Array],
+        pick: DraftPick,
+    ) -> int:
+        """Apply one pick to ``state`` and ``posteriors``; 1 if its player is not in the
+        universe, else 0. Kept players are placed by :meth:`rebuild` instead."""
+        if pick.is_keeper:
+            return 0
+        index = universe.index.get(self._player_id_of(pick.player), -1)
+        if index >= 0 and not state.available[0, index]:
+            index = -1  # kept or drafted twice (the engine records the anomaly)
+        owner = teams.get(pick.manager.platform_id)
+        if owner is None:  # a pick by a team that isn't in the draft: just remove him
+            if index >= 0:
+                state.available[:, index] = False
+            return 0
+        model = self.model
+        if index >= 0 and isinstance(model, LogitMixture):
+            per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
+            posteriors[owner] = model.update(posteriors[owner], per_style[:, 0, index])
+        state.apply(owner, index, group_of(pick.player.position))
+        return int(index < 0)
 
     # ----------------------------------------------------------------- predict
 
