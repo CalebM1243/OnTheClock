@@ -39,6 +39,7 @@ DROPPED = [
     "deploy/railway-deploy.ps1",
     "deploy/ci-deploy.sh",
     "deploy/model-promote-task.ps1",
+    "deploy/setup-pc.ps1",
     "deploy/tests/railway-deploy.tests.ps1",
     ".railway/railway.ts",
     ".railway/node_modules/railway/package.json",

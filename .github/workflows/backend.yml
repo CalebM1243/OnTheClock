@@ -175,6 +175,15 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/model-promote-task.tests.ps1
+      - name: The PC setup script runs every task setup in order and stops on failure
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/setup-pc.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+          ./deploy/tests/setup-pc.tests.ps1
       - name: The snapshot task script parses
         shell: pwsh
         run: |

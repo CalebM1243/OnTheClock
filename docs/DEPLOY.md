@@ -193,10 +193,15 @@ It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and n
 else. **Set it up once**, from your repository folder (the one linked to Railway):
 
 ```powershell
-.\deploy\model-promote-task.ps1 -Action Register
+.\deploy\setup-pc.ps1 -Action Register
 ```
 
-That makes the token, sets it on the Railway service (Railway restarts the server once),
+`setup-pc.ps1` registers all the PC tasks in one go: the job runner
+(`job-runner-task.ps1`), this model promote task and the Sleeper snapshot
+(`snapshot-task.ps1`). It stops at the first one that fails and is safe to run again.
+`.\deploy\model-promote-task.ps1 -Action Register` sets up this task alone.
+
+For the model promote task, Register makes the token, sets it on the Railway service (Railway restarts the server once),
 keeps a copy encrypted for your Windows user only, and registers the task. No secret is
 printed, typed or committed. `-Action Show` shows the plan without changing anything;
 `-Action RunNow` acts on waiting requests at once; `-Action Unregister` removes the task.
