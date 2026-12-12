@@ -111,6 +111,10 @@ class AdviceDrafter:
         self.team = team
         self.fell_back = 0
         """Picks the advice had no option for, made by the ADP drafter instead."""
+        self.would_last: dict[str, float] = {}
+        """Per player taken on the advice's word (platform id): the chance the advice
+        was told he would still be there at the team's next turn (see ``Option.stays``).
+        Without odds, nothing."""
 
     def choose(
         self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
@@ -127,6 +131,8 @@ class AdviceDrafter:
         for option in advice.advice.options:
             player = self.players.get(option.player_id.removeprefix("sleeper:"))
             if player is not None:
+                if option.stays is not None:
+                    self.would_last[player.platform_id] = option.stays
                 return player
         self.fell_back += 1
         return self.fallback.choose(engine, manager, gone)

@@ -67,10 +67,10 @@ Per advised team (`sanity/checks.py`):
 | quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB) | absurd |
 | tight ends three over the starters | absurd |
 | a starting slot left empty | absurd |
-| a kicker or defense in the first third of the draft | absurd |
+| a kicker or defense in the first third of the draft, more than a round before his ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | absurd |
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
-| a kicker or defense in the first half of the draft (round 8 at the latest) and more than a round of picks before his own ADP | odd, limit 5% |
+| a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | odd, limit 5% |
 | quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over (3, unless in an auction the cheapest cost $2 or less) | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 | auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
@@ -160,10 +160,35 @@ market takes him in round 8 or 9; taking him there when the odds say he will not
 back is what the value calculation should do, and the check used to flag it. Caleb,
 12-12: a round-8 kicker is fine if that is where he usually goes and he would not be
 there next round; a round-6 kicker in a normal 12-team PPR league means the value
-calculation is wrong. So the absurd bar (the first third of the draft) does not look
-at the market at all, and a player the market does not list counts as taken ahead of
-it. If a league with unusual kicker scoring is added to the grid, that bar will need
+calculation is wrong. A player the market does not list counts as taken ahead of
+it. If a league with unusual kicker scoring is added to the grid, the bars will need
 the scoring's say; none of today's leagues has one.
+
+Since the look-ahead fix that followed (12-12), both bars, odd and absurd, ask one
+more thing: was he at least as likely as not to still be there at the team's next
+turn, by the odds the advice had (`Limits.would_last`, `SeatResult.would_last`)? A
+kicker is early only when nothing pressed: he was taken more than a round before his
+ADP *and* would probably have lasted. Two things showed it was needed, on the full
+grid:
+
+* The ADP is where rooms of people take a player, scaled to the league's size. The
+  simulated opponents are autopicking seats, which go down one list whatever the
+  league's size, so in a 14-team room the top kicker (ADP 107 in 14-team picks) is
+  gone by pick 100, a round before his ADP says. The advice took him at picks 80 to
+  92 with a 10 to 40% chance of his lasting to its next turn. That is the value
+  calculation reading the room, not a kicker in round 6 for no reason.
+* A 23-round draft's first third ends in round 8, where the market takes the top
+  kicker. So the absurd bar now also lets a kicker pass who was taken at his ADP or
+  whom the room was about to take. A kicker in round 4 whom nobody wanted yet is as
+  absurd as before.
+
+An advice without odds knows nothing of the room, and its pick counts as one that
+would have lasted.
+
+Those odds are the advice's own, so they only excuse a pick up to two rounds of picks
+before the player's ADP (`Limits.excused_within_rounds`). A kicker or defense taken
+earlier than that is early whatever the odds said. The 14-team cases above were 15 to
+27 picks ahead of the ADP, inside two rounds of 14.
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 

@@ -361,6 +361,7 @@ def test_advice_drafter_takes_the_first_option_and_falls_back_without_one() -> N
     assert first.position is not None
     assert first.position not in (K, DEF)
     assert advice.fell_back == 0
+    assert advice.would_last == {}  # no odds, so nothing known about who lasts
     empty = AdviceDrafter((), players(), fallback)
     assert empty.choose(engine_at(0), "m1").platform_id == "p1"
     assert empty.fell_back == 1

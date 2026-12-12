@@ -161,6 +161,10 @@ class SeatResult:
     ahead_of_market: dict[str, float] = field(default_factory=dict)
     """For each drafted (not kept) player the market lists, by platform id: how many
     picks before his ADP in this league he was taken (negative: after it)."""
+    would_last: dict[str, float] = field(default_factory=dict)
+    """For each player taken on the advice's word, by platform id: the chance the
+    advice was told he would still be there at the team's next turn (nothing when the
+    advice had no odds)."""
     keepers: int = 0
     fell_back: int = 0
     """Picks the advice gave no option for."""
@@ -347,6 +351,7 @@ def run_draft(
         engine.apply(_pick_made(context, clock, player))
     for seat, adviser in advisers.items():
         seats[seat].fell_back = adviser.fell_back
+        seats[seat].would_last = dict(adviser.would_last)
     return DraftResult(
         league=league,
         seed=seed,

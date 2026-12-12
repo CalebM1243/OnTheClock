@@ -345,6 +345,12 @@ def test_a_simulated_draft_fills_every_advised_roster(board: Board, opponents: s
         assert [r for r, _ in one.picks] == list(range(1, SMALL.rounds + 1))
         # How far ahead of his ADP each was taken: the first pick of seat 1 is pick 1.
         assert set(one.ahead_of_market) == {p.platform_id for _, p in one.picks}
+        # ... and the chance each had of lasting a turn more, where the advice had
+        # one (never at the last pick: nothing comes after it).
+        last = one.picks[-1][1].platform_id
+        assert set(one.would_last) <= set(one.ahead_of_market) - {last}
+        assert len(one.would_last) >= SMALL.rounds // 2
+        assert all(0.0 <= chance <= 1.0 for chance in one.would_last.values())
     table = {e.player_id: e.adp for e in world(board).adp.entries}
     first = result.seats[1].picks[0][1].platform_id
     assert result.seats[1].ahead_of_market[first] == pytest.approx(
@@ -526,6 +532,36 @@ def test_kickers_and_defenses_early_are_odd_then_absurd() -> None:
     assert judge(TWELVE, seat(*absurd)).absurd[0] == "a DEF in round 4 of 16"
 
 
+def test_a_kicker_the_room_was_about_to_take_is_not_early() -> None:
+    """Well ahead of his ADP, but by the odds the advice had he would probably not
+    have been there a turn later: a room of autopicking seats takes the top kicker a
+    round sooner in a fourteen-team league than rooms of people do."""
+    early = replace_round(replace_round(GOOD, 16, Position.RB), 8, Position.K)
+    absurd = replace_round(replace_round(GOOD, 16, Position.RB), 5, Position.K)
+
+    def judged(
+        lasting: float | None, team: tuple[tuple[int, Position], ...], ahead: float = 20.0
+    ) -> Verdict:
+        result = seat(*team)
+        (kicker,) = [p for _, p in result.picks if p.position is Position.K]
+        result.ahead_of_market[kicker.platform_id] = ahead
+        if lasting is not None:
+            result.would_last[kicker.platform_id] = lasting
+        return judge(TWELVE, result)
+
+    assert judged(None, early).odd == ["early K"]  # an advice without odds
+    assert judged(1.0, early).odd == ["early K"]
+    assert judged(0.5, early).odd == ["early K"]
+    assert judged(0.49, early).odd == []
+    assert judged(0.9, absurd).absurd == ["a K in round 5 of 16"]
+    assert judged(0.2, absurd).absurd == []
+    assert judged(0.2, absurd).odd == []
+    # The odds are the advice's own: they excuse two rounds of picks, no more.
+    assert judged(0.2, early, ahead=24.0).odd == []
+    assert judged(0.2, early, ahead=24.5).odd == ["early K"]
+    assert judged(0.0, absurd, ahead=40.0).absurd == ["a K in round 5 of 16"]
+
+
 def test_a_kicker_taken_where_the_market_takes_him_is_not_early() -> None:
     early = replace_round(replace_round(GOOD, 16, Position.RB), 8, Position.K)
 
@@ -541,9 +577,11 @@ def test_a_kicker_taken_where_the_market_takes_him_is_not_early() -> None:
     assert judged(12.0).odd == []  # a round before it at most
     assert judged(12.5).odd == ["early K"]
     assert judged(40.0).odd == ["early K"]
-    # The first third of the draft is absurd wherever the market has him.
+    # The first third of the draft is absurd, unless the market takes him there too.
     absurd = replace_round(replace_round(GOOD, 16, Position.RB), 5, Position.K)
-    assert judged(-4.0, absurd).absurd == ["a K in round 5 of 16"]
+    assert judged(40.0, absurd).absurd == ["a K in round 5 of 16"]
+    assert judged(None, absurd).absurd == ["a K in round 5 of 16"]
+    assert judged(-4.0, absurd).absurd == []
     # Only the first one taken is asked about.
     both = replace_round(early, 14, Position.K)
     result = seat(*both)

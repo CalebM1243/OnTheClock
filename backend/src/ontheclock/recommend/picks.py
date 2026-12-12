@@ -6,9 +6,14 @@ For every player the team could take:
 * **Team value**: what he adds to the team's strength (:mod:`ontheclock.recommend.team`).
 * **Next best**: if he is taken now, what the team can expect to add with its following
   picks, turn by turn: each other player's team value on the roster as it would then
-  be, weighted by the chance he is still on the board at that turn and every better
-  option is gone. The roster for the turn after is the one with the player who
-  carries most of that expectation.
+  be, weighted by the chance he is still on the board at that turn and the team
+  takes him. The roster for the turn after is the one with the player who carries
+  most of that expectation. Whom the team takes at a later turn is played more than
+  one way, and the best total counts: the one worth most of those still there, or,
+  at the first turn or two, the one it can least afford to pass on (his worth, less
+  what his position will still offer a turn later). Best first alone lets a kicker
+  who is about to go pass for a backup quarterback of whom five more will last, and
+  so makes "the kicker now" look better than it is.
 * **Score** = team value + next best. The list is ordered by it.
 
 That is the whole wait-or-take comparison. A kicker who adds a little more than a
@@ -58,6 +63,19 @@ MAX_TOO_CLOSE = 25.0
 """The widest ``AdviceSettings.too_close`` accepted, in season points."""
 LATER_WEIGHT = 0.95
 """The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
+URGENT_TURNS = (0, 1)
+"""The ways the look ahead plays a team's later turns: how many of the first of them
+go to the player it can least afford to pass on (:func:`_urgency`), before best
+first. The highest total counts. Two urgent turns cost twice the time again (each
+is played out for every case of the one before) and put the same players on top in
+a replayed real draft but for near ties; by urgency at every turn, a turn goes to a
+player worth a point who will be gone, and every better one after him comes a turn
+later."""
+MAX_CASES = 3
+"""How many ways a turn played by urgency can go that the look ahead follows each on
+its own (:func:`_cases`)."""
+MIN_CASE = 0.02
+"""The chance such a way needs to be followed on its own."""
 TOO_CLOSE = 1.0
 """The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
 less than the projections behind the scores can tell apart. Replayed on 247 real 2025
@@ -133,10 +151,12 @@ class AdviceSettings:
     pass :data:`MAX_LOOK_AHEAD_WORK`)."""
 
     later_weight: float = 1.0
-    """What a point expected from a later turn counts for against a point today, per
-    turn waited. Below 1 (the live advice uses :data:`LATER_WEIGHT`) the later turns
-    count for less, because they rest on rougher odds: of two plans that add up the
-    same, the one that takes more now is the surer."""
+    """What a point expected from a later turn counts for against a point today.
+    Below 1 (the live advice uses :data:`LATER_WEIGHT`) the later turns count for
+    less, because they rest on rougher odds: of two plans that add up the same, the
+    one that takes more now is the surer. The same for every later turn, however far
+    off: counted per turn waited, a defense who was sure to last five turns lost a
+    quarter of his worth by waiting, and went rounds before he had to."""
 
     too_close: float = 0.0
     """Scores nearer than this many season points are not told apart. Of bench
@@ -254,24 +274,71 @@ class Advice(DomainModel):
     """How many players were weighed (``options`` holds the best of them)."""
 
 
-def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | None]:
-    """Expected worth of the best thing still there: ``pairs`` are (worth, chance it is
-    there), and something is only taken if worth more than nothing. With it, the
-    index of the pair that carries most of that expectation (``None`` if none does)."""
-    order = sorted(range(len(pairs)), key=lambda i: -pairs[i][0])
+def _taken(
+    pairs: Sequence[tuple[float, float]], urgency: Sequence[float] | None = None
+) -> tuple[float, int | None, list[float]]:
+    """What a team takes from what is still there. ``pairs`` are (worth, chance it is
+    there); the one taken is the best there by worth, or by ``urgency`` (one number
+    per pair) when given, and something is only taken if worth more than nothing.
+
+    Returns the expected worth of the one taken, the index of the pair that carries
+    most of that expectation (``None`` if none does), and per pair the chance that it
+    is the one taken if it is there (every one ahead of it is gone)."""
+    rank = [worth for worth, _ in pairs] if urgency is None else urgency
+    order = sorted(range(len(pairs)), key=lambda i: (-rank[i], -pairs[i][0]))
     expected = 0.0
     all_better_gone = 1.0
     most, likeliest = 0.0, None
+    chosen = [0.0] * len(pairs)
     for i in order:
         worth, chance = pairs[i]
-        if worth <= 0 or all_better_gone <= 1e-9:
+        if all_better_gone <= 1e-9:
             break
+        if worth <= 0:
+            continue
+        chosen[i] = all_better_gone
         part = worth * chance * all_better_gone
         expected += part
         if part > most:
             most, likeliest = part, i
         all_better_gone *= 1.0 - chance
+    return expected, likeliest, chosen
+
+
+def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | None]:
+    """Expected worth of the best thing still there: ``pairs`` are (worth, chance it is
+    there), and something is only taken if worth more than nothing. With it, the
+    index of the pair that carries most of that expectation (``None`` if none does)."""
+    expected, likeliest, _ = _taken(pairs)
     return expected, likeliest
+
+
+def _urgency(
+    pairs: Sequence[tuple[float, float]],
+    positions: Sequence[Position | None],
+    lasting: Sequence[float],
+) -> list[float]:
+    """How much each of ``pairs`` (worth, chance he is there) is worth taking at this
+    turn rather than a turn later: his worth, less what his position can be expected
+    to offer the team at its next turn (``lasting``: each one's chance of being there
+    then).
+
+    Passing on a player costs the team only what it could not get back a turn later.
+    A backup quarterback who will be gone is no loss when five more like him will
+    not be; the one kicker far above the rest is, though he adds less today. Within
+    a position the order stays best first (they all give up the same)."""
+    offered: dict[Position | None, float] = {}
+    for position in set(positions):
+        offered[position] = _expected_best(
+            [
+                (worth, later)
+                for (worth, _), where, later in zip(pairs, positions, lasting, strict=True)
+                if where == position
+            ]
+        )[0]
+    return [
+        worth - offered[position] for (worth, _), position in zip(pairs, positions, strict=True)
+    ]
 
 
 _ANY, _STARTER, _BENCH = range(3)  # (the groups near ties are settled within)
@@ -340,59 +407,271 @@ def _hold_to_the_better(
                 next_best[n] = score - team_value[n]
 
 
+class _Strengths:
+    """A team's strength with a set of players, worked out once per set: the look
+    ahead asks for the same rosters many times over (this player now and that one
+    next, and the other way round)."""
+
+    def __init__(self, model: TeamModel, spots: int) -> None:
+        self._model = model
+        self._spots = spots
+        self._known: dict[frozenset[str], float] = {}
+
+    def of(self, roster: Sequence[Asset]) -> float:
+        key = frozenset(asset.player_id for asset in roster)
+        known = self._known.get(key)
+        if known is None:
+            known = self._known[key] = self._model.strength(roster, self._spots)
+        return known
+
+
+@dataclass(frozen=True)
+class _Case:
+    """One way a turn can go: the team takes a player of one position, or nobody."""
+
+    taken: int | None
+    """The player of that position most likely to be the one (an index into the
+    turn's pairs): he stands for it on the roster. ``None``: nobody was there."""
+    share: float
+    """The chance the turn goes this way."""
+    others: Mapping[int, float]
+    """For the other players of that position: the chance that he was the one taken,
+    given that one of them was."""
+
+
+def _cases(
+    pairs: Sequence[tuple[float, float]],
+    positions: Sequence[Position | None],
+    chosen: Sequence[float],
+) -> list[_Case]:
+    """The ways a turn can go that are worth following on their own: one for each
+    position the team may end up taking (``chosen`` as :func:`_taken` gives it), and
+    one for finding nobody there that it wants.
+
+    At most :data:`MAX_CASES` positions, the likeliest first, and each way only with
+    at least :data:`MIN_CASE` of the chance (the likeliest position always). The
+    chances of the ways left out are shared among those kept, so the shares add up
+    to 1."""
+    taken = [there * chosen[at] for at, (_, there) in enumerate(pairs)]
+    chance_of: dict[Position | None, float] = {}
+    lead: dict[Position | None, int] = {}
+    for at, position in enumerate(positions):
+        if taken[at] <= 0:
+            continue
+        chance_of[position] = chance_of.get(position, 0.0) + taken[at]
+        if position not in lead or taken[at] > taken[lead[position]]:
+            lead[position] = at
+    if not chance_of:
+        return []
+    ranked = sorted(chance_of, key=lambda position: -chance_of[position])
+    kept = [p for p in ranked[:MAX_CASES] if chance_of[p] >= MIN_CASE] or ranked[:1]
+    nobody = max(0.0, 1.0 - sum(chance_of.values()))
+    if nobody < MIN_CASE:
+        nobody = 0.0
+    scale = (1.0 - nobody) / sum(chance_of[p] for p in kept)
+    cases = [
+        _Case(
+            lead[p],
+            chance_of[p] * scale,
+            {
+                at: taken[at] / chance_of[p]
+                for at, position in enumerate(positions)
+                if position == p and at != lead[p] and taken[at] > 0
+            },
+        )
+        for p in kept
+    ]
+    if nobody:
+        cases.append(_Case(None, nobody, {}))
+    return cases
+
+
+@dataclass(frozen=True)
+class _LaterTurns:
+    """A team's later turns after a pick, played out (see :func:`_picks_ahead`)."""
+
+    strengths: _Strengths
+    allowed: Sequence[Candidate]
+    pool: Sequence[int]
+    turns: int
+    later_weight: float
+    urgent_turns: int
+
+    def _there(
+        self,
+        turn: int,
+        roster: Sequence[Asset],
+        left: Mapping[Position, int],
+        gone: frozenset[int],
+        passed_on: Mapping[int, float],
+    ) -> tuple[list[tuple[float, float]], list[int]]:
+        """Who the team could take at ``turn``: (worth to ``roster``, chance he is
+        there) for each, and their indexes into ``allowed``."""
+        base = self.strengths.of(roster)
+        pairs: list[tuple[float, float]] = []
+        who: list[int] = []
+        for m in self.pool:
+            other = self.allowed[m]
+            position = other.asset.position
+            if m in gone or (position is not None and left.get(position, 1) <= 0):
+                continue
+            chance = other.lasts(turn) * passed_on.get(m, 1.0)
+            if chance <= 0:
+                continue
+            pairs.append((self.strengths.of([*roster, other.asset]) - base, chance))
+            who.append(m)
+        return pairs, who
+
+    def worth(
+        self,
+        turn: int,
+        roster: Sequence[Asset],
+        left: Mapping[Position, int],
+        gone: frozenset[int],
+        passed_on: Mapping[int, float],
+    ) -> float:
+        """What the team can expect from ``turn`` on, with ``roster``, room for
+        ``left`` more of each position, the players in ``gone`` off the board and
+        each one in ``passed_on`` there only with that chance on top of his own (the
+        team may have taken him)."""
+        pairs, who = self._there(turn, roster, left, gone, passed_on)
+        urgent = turn <= self.urgent_turns and turn < self.turns
+        urgency = None
+        if urgent:  # (At the last turn nothing can wait.)
+            urgency = _urgency(
+                pairs,
+                [self.allowed[m].asset.position for m in who],
+                [self.allowed[m].lasts(turn + 1) * passed_on.get(m, 1.0) for m in who],
+            )
+        expected, likeliest, chosen = _taken(pairs, urgency)
+        total = self.later_weight * expected
+        if likeliest is None or turn == self.turns:
+            return total  # (nothing left worth a pick: nor will there be a turn later)
+        if urgent:
+            positions = [self.allowed[m].asset.position for m in who]
+            wanted = frozenset(m for m, taken in zip(who, chosen, strict=True) if taken > 0)
+            for case in _cases(pairs, positions, chosen):
+                if case.taken is None:  # (None of those it would take was there.)
+                    total += case.share * self.worth(
+                        turn + 1, roster, left, gone | wanted, passed_on
+                    )
+                    continue
+                # He was taken, so everyone the team would have taken before him was
+                # not there, and will not be. Another of his position may have been
+                # the one taken in his place: he is there later only if not.
+                first = chosen[case.taken]
+                ahead = frozenset(m for m, taken in zip(who, chosen, strict=True) if taken > first)
+                later = dict(passed_on)
+                for at, instead in case.others.items():
+                    later[who[at]] = later.get(who[at], 1.0) * (1.0 - instead)
+                total += case.share * self._after(
+                    turn, roster, left, gone | ahead, later, who[case.taken]
+                )
+            return total
+        # A player is on the board at a later turn only if the team itself did not
+        # take him at this one.
+        later = dict(passed_on)
+        for m, taken in zip(who, chosen, strict=True):
+            if taken > 0:
+                later[m] = later.get(m, 1.0) * (1.0 - taken)
+        return total + self._after(turn, roster, left, gone, later, who[likeliest])
+
+    def _after(
+        self,
+        turn: int,
+        roster: Sequence[Asset],
+        left: Mapping[Position, int],
+        gone: frozenset[int],
+        passed_on: Mapping[int, float],
+        taken: int,
+    ) -> float:
+        """What the turns after ``turn`` can be expected to add once it took
+        ``allowed[taken]``."""
+        asset = self.allowed[taken].asset
+        room = dict(left)
+        if asset.position in room:
+            room[asset.position] -= 1
+        return self.worth(turn + 1, [*roster, asset], room, gone | {taken}, passed_on)
+
+
 def _picks_ahead(
-    model: TeamModel,
+    strengths: _Strengths,
     mine: Sequence[Asset],
     allowed: Sequence[Candidate],
     taken_now: int,
     pool: Sequence[int],
-    spots: int,
     room: Mapping[Position, int],
     turns: int,
     later_weight: float,
+    *,
+    urgent_turns: int,
 ) -> float:
     """What the team can expect to add with its next ``turns`` picks after taking
     ``allowed[taken_now]`` with this one.
 
     Turn by turn: every other player in ``pool`` is worth what he adds to the roster as
     it would then stand, and is there with his chance of lasting that many turns
-    (:meth:`Candidate.lasts`). The turn counts the expected best of them, at ``later_weight``
-    for every turn waited, and the roster for the turn after is the one with the
-    player who carries most of that expectation.
+    (:meth:`Candidate.lasts`). The turn counts the expected worth of the one the team
+    takes, at ``later_weight``.
+
+    At the first ``urgent_turns`` turns the team takes the one it can least afford to
+    pass on (:func:`_urgency`; at the last turn played out nothing can wait). Who that
+    turns out to be is open: a back who is there one time in three, else the kicker.
+    The turns after are played out for each such case (:func:`_cases`) and counted by
+    its chance. Following the likeliest case alone would count the starting spot the
+    back was meant for a second time, in full, at the next turn.
+
+    At the turns after those the team takes the one worth most of those still there,
+    and the roster for the next turn is the one with the player who carries most of
+    that expectation: there the choice is among players for the same spot, so one
+    roster stands for them all. A player passed over at such a turn is on the board
+    later only if the team did not take him.
     """
-    roster = [*mine, allowed[taken_now].asset]
+    first = allowed[taken_now].asset
     left = dict(room)
-    gone = {taken_now}
+    if first.position in left:
+        left[first.position] -= 1
+    later = _LaterTurns(strengths, allowed, pool, turns, later_weight, urgent_turns)
+    return later.worth(1, [*mine, first], left, frozenset({taken_now}), {})
 
-    def took(asset: Asset) -> None:
-        if asset.position in left:
-            left[asset.position] -= 1
 
-    took(allowed[taken_now].asset)
-    total = 0.0
-    for turn in range(1, turns + 1):
-        base = model.strength(roster, spots)
-        pairs: list[tuple[float, float]] = []
-        who: list[int] = []
-        for m in pool:
-            other = allowed[m]
-            position = other.asset.position
-            if m in gone or (position is not None and left.get(position, 1) <= 0):
-                continue
-            chance = other.lasts(turn)
-            if chance <= 0:
-                continue
-            worth = model.strength([*roster, other.asset], spots) - base
-            pairs.append((worth, chance))
-            who.append(m)
-        expected, likeliest = _expected_best(pairs)
-        total += later_weight**turn * expected
-        if likeliest is None:
-            break  # nothing left worth a pick: nor will there be a turn later
-        gone.add(who[likeliest])
-        roster.append(allowed[who[likeliest]].asset)
-        took(allowed[who[likeliest]].asset)
-    return total
+def _looked_ahead(
+    model: TeamModel,
+    mine: Sequence[Asset],
+    allowed: Sequence[Candidate],
+    first: Sequence[tuple[float, int]],
+    spots: int,
+    room: Mapping[Position, int],
+    settings: AdviceSettings,
+) -> dict[int, float]:
+    """For each of the best options by what they add today (``first``: worth and
+    index into ``allowed``, best first): what the team can expect from its later
+    picks after taking him. The later turns are played every way in
+    :data:`URGENT_TURNS` (:func:`_picks_ahead`) and the best result counts."""
+    pool = [n for _, n in first[: settings.look_at + 1]]
+    turns = min(
+        settings.ahead,
+        spots - len(mine) - 1,
+        max(1, MAX_LOOK_AHEAD_WORK // (settings.consider * settings.look_at)),
+    )
+    strengths = _Strengths(model, spots)
+    return {
+        n: max(
+            _picks_ahead(
+                strengths,
+                mine,
+                allowed,
+                n,
+                pool,
+                room,
+                turns,
+                settings.later_weight,
+                urgent_turns=urgent_turns,
+            )
+            for urgent_turns in URGENT_TURNS
+        )
+        for _, n in first[: settings.consider]
+    }
 
 
 def advise(
@@ -468,16 +747,7 @@ def advise(
         why_not = "no pick predictions for this draft"
     next_best: dict[int, float] = {}
     if why_not is None:
-        pool = [n for _, n in first[: settings.look_at + 1]]
-        turns = min(
-            settings.ahead,
-            spots - len(mine) - 1,
-            max(1, MAX_LOOK_AHEAD_WORK // (settings.consider * settings.look_at)),
-        )
-        for _, n in first[: settings.consider]:
-            next_best[n] = _picks_ahead(
-                model, mine, allowed, n, pool, spots, room, turns, settings.later_weight
-            )
+        next_best = _looked_ahead(model, mine, allowed, first, spots, room, settings)
         _hold_to_the_better(next_best, team_value, allowed)
 
     scored: list[tuple[float, int]] = []

@@ -292,7 +292,8 @@ class TeamModel:
         if len(assets) > MAX_ROSTER:
             raise ValueError(f"more than {MAX_ROSTER} players on one team")
         settings = self.settings
-        # Best first, by what each would count as a starter; ties keep the given order.
+        # Best first, by what each would count as a starter; ties go by player id, so
+        # that a set of players is worth the same in whatever order it is given.
         scored = sorted(
             (
                 (
@@ -307,7 +308,7 @@ class TeamModel:
                 for n, asset in enumerate(assets)
                 if asset.position is not None
             ),
-            key=lambda pair: (-pair[0], pair[1]),
+            key=lambda pair: (-pair[0], assets[pair[1]].player_id, pair[1]),
         )
         slots = self._slots
         # Phase one: the best seating of players and open slots. Everything that could
@@ -425,6 +426,7 @@ class TeamModel:
             (n for n in range(len(assets)) if n not in starting),
             key=lambda n: (
                 -(assets[n].points - settings.risk_aversion * assets[n].spread),
+                assets[n].player_id,
                 n,
             ),
         )
@@ -453,7 +455,12 @@ class TeamModel:
         # wire, so the ones worth least count for nothing.
         surplus = len(benched) - max(self._bench_spots, spots - len(slots))
         let_go = (
-            {n for _, n, _ in sorted(benched, key=lambda one: (one[0], -one[1]))[:surplus]}
+            {
+                n
+                for _, n, _ in sorted(
+                    benched, key=lambda one: (one[0], assets[one[1]].player_id, -one[1])
+                )[:surplus]
+            }
             if surplus > 0
             else set()
         )

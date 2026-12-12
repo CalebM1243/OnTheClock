@@ -11,7 +11,8 @@ Two kinds of finding:
 * **absurd**: should essentially never happen (Caleb's bar for three kickers or three
   defenses: "like 1 in a million"). One in any simulated draft fails the check. A
   third kicker, a fourth quarterback in a one-QB league (a sixth with two starting),
-  a starting slot left empty, a kicker in the first third of the draft.
+  a starting slot left empty, a kicker in the first third of the draft whom
+  neither the market nor the room was about to take.
 * **odd**: can be right now and then (a second defense when the value says so), but
   not often. Each kind fails the check when its share of advised teams in a league
   is over its limit (:class:`Limits`).
@@ -71,6 +72,19 @@ class Limits:
     be there a turn later, is what the value calculation should do (Caleb, 12-12: a
     round-8 kicker is fine "if he's usually selected around round 8"). A player the
     market does not list counts as taken ahead of it."""
+    would_last: float = 0.5
+    """... and only when he was at least this likely to still be there at the team's
+    next turn, by the odds the advice had (Caleb, 12-12: fine "especially if he wasn't
+    going to be available next round"). The ADP is where rooms of people take him; a
+    room of autopicking seats goes down one list whatever the league's size, so in a
+    fourteen-team room the top kicker is gone a round before his ADP says. An advice
+    without odds knows nothing of the room: its pick counts as one that would have
+    lasted."""
+    excused_within_rounds: float = 2.0
+    """... and those odds excuse him only up to this many rounds of picks before his
+    ADP. Past that the pick is early whatever the odds said: the odds are the advice's
+    own, and a check that takes its word for everything would pass an advice that
+    talked itself into a kicker three rounds before anyone wants one."""
     dear_spare: float = 0.05
     """In an auction: a kicker or defense bought for more than :attr:`dear_share` of
     the budget."""
@@ -198,14 +212,19 @@ def _judge_spare(
         verdict.first_spare_round[position] = first
         if seat.money_left is not None:
             return  # an auction: judged on what he cost (_judge_money)
-        # The first third of the draft is absurd wherever the market has him: in the
-        # leagues drafted here no kicker or defense scores enough to be worth that.
-        if first <= math.ceil(rounds / 3):
+        # Early only if nothing pressed: he was taken well before the market takes him
+        # and would probably have been there a turn later. Then the first third of
+        # the draft is absurd (in the leagues drafted here no kicker or defense scores
+        # enough to be worth that) and the rounds after it odd.
+        ahead = seat.ahead_of_market.get(player.platform_id)
+        lasting = seat.would_last.get(player.platform_id)
+        at_market = ahead is not None and ahead <= limits.early_by_rounds * league.teams
+        near_market = ahead is not None and ahead <= limits.excused_within_rounds * league.teams
+        pressed = at_market or (near_market and lasting is not None and lasting < limits.would_last)
+        if not pressed and first <= math.ceil(rounds / 3):
             verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
-        elif first <= min(rounds // 2, limits.early_round):
-            ahead = seat.ahead_of_market.get(player.platform_id)
-            if ahead is None or ahead > limits.early_by_rounds * league.teams:
-                verdict.odd.append(f"early {position.value}")
+        elif not pressed and first <= min(rounds // 2, limits.early_round):
+            verdict.odd.append(f"early {position.value}")
 
 
 def _judge_money(verdict: Verdict, seat: SeatResult, limits: Limits) -> None:
