@@ -53,6 +53,14 @@ are real; every number is invented.
 5. Open a Sleeper draft (a mock draft works): `https://sleeper.com/draft/nfl/<id>`. The
    panel appears on the right; choose your team in it.
 
+**Updating:** run `npm run build:extension` again; nothing to click. A build made this
+way reloads itself in Chrome within about half a minute, but never while a draft page
+is open: it waits until the last one is closed (then reopen the draft page to get the
+new panel). It reloads at most once per build, so a folder out of step with what
+Chrome runs can't loop; if that happens, press reload on `chrome://extensions` once.
+To publish, build with `npm run build:extension:store`: no self-reload, no `alarms`
+permission.
+
 The extension asks the browser for three things: to run on `sleeper.com`, to run in
 ESPN's draft room (`fantasy.espn.com/football/draft`), and to reach the server address
 you save (asked when you save it). On Sleeper it reads the draft's id from the page's
