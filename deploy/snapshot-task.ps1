@@ -42,7 +42,9 @@ $log = Join-Path $out "task.log"
 $command = "`"$exe`" sleeper snapshot --out `"$out`" >> `"$log`" 2>&1"
 
 function Assert-Windows {
-    if (-not $IsWindows -and $PSVersionTable.PSEdition -eq "Core") {
+    # Windows PowerShell 5.1 (Desktop) has no $IsWindows, and StrictMode throws on
+    # reading it, so the edition is tested first and $IsWindows only read on Core.
+    if ($PSVersionTable.PSEdition -eq "Core" -and -not $IsWindows) {
         throw "Scheduled tasks need Windows; use -Action Show to see what would be registered."
     }
 }

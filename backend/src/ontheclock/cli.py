@@ -609,6 +609,8 @@ async def _take_snapshots(args: argparse.Namespace) -> int:
         )
     for result in results:
         print(result.line())
+    if store.cut_off_line is not None:
+        print(f"note: ignored a cut-off last manifest line: {store.cut_off_line[:80]!r}")
     return 1 if any(result.status == "failed" for result in results) else 0
 
 

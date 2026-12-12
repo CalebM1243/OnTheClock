@@ -27,9 +27,13 @@ Sleeper had not moved on that day.
 * a payload that is not a list of projection rows, has fewer than ``MIN_ROWS`` rows,
   or more than ``MAX_ROWS``, is refused and nothing is written;
 * one season keeps at most ``MAX_SAVED_PER_SEASON`` files (about a year of dailies);
-* a lock file stops two runs at once (a stale lock, older than ``LOCK_STALE``, is
-  taken over); files are written to a temporary name and renamed, so a crash never
-  leaves half a file under a real name.
+* a lock file stops two runs at once (a lock older than ``LOCK_STALE`` is left over
+  from a run that died and is taken over, by moving it aside under a unique name so
+  only one of two waiting runs gets it); files are written to a temporary name,
+  flushed to disk and renamed, so a crash never leaves half a file under a real name;
+* every manifest line ends in a newline, so a bad last line without one can only be
+  an append cut off by a crash: it is ignored, and cut before the next line is written.
+  A bad line anywhere else stops the run.
 
 The files are Sleeper's (supplied to it by a stats company): they belong in the
 git-ignored ``data/`` folder and are never committed.
@@ -44,6 +48,7 @@ import hashlib
 import json
 import os
 import re
+import uuid
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -70,6 +75,9 @@ FETCH_TIMEOUT_SECONDS = 180.0
 """One season's fetch, retries included, may take this long before it is given up."""
 
 MANIFEST = "manifest.jsonl"
+#: A manifest line is a few hundred bytes; this much of the file's end always holds
+#: the whole last line.
+MAX_LINE_BYTES = 64_000
 LOCK = ".snapshot.lock"
 _SEASON = re.compile(r"\d{4}")
 _MONTH_DAY = re.compile(r"(\d{2})-(\d{2})")
@@ -236,6 +244,9 @@ def in_window(day: date, window: tuple[str, str]) -> bool:
 class SnapshotStore:
     def __init__(self, root: Path) -> None:
         self.root = root
+        #: Set when the manifest ends in a cut-off line (a run died mid-append); that
+        #: line is ignored and cut before the next one is written.
+        self.cut_off_line: str | None = None
 
     @property
     def manifest(self) -> Path:
@@ -246,11 +257,21 @@ class SnapshotStore:
             return []
         if self.manifest.stat().st_size > MAX_MANIFEST_BYTES:
             raise SnapshotError(f"{self.manifest} is too large to be a manifest")
+        text = self.manifest.read_text(encoding="utf-8")
+        lines = text.splitlines()
         found = []
-        for line in self.manifest.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(lines, start=1):
             if not line.strip():
                 continue
-            entry = Entry.from_json(line)
+            try:
+                entry = Entry.from_json(line)
+            except SnapshotError:
+                # Every append ends in a newline, so a bad last line with none is what an
+                # interrupted append leaves: ignore it. A bad line anywhere else is damage.
+                if number == len(lines) and not text.endswith("\n"):
+                    self.cut_off_line = line
+                    continue
+                raise
             if season is None or entry.season == season:
                 found.append(entry)
         return found
@@ -307,8 +328,25 @@ class SnapshotStore:
 
     def _append(self, entry: Entry) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
-        with self.manifest.open("a", encoding="utf-8") as handle:
-            handle.write(entry.to_json() + "\n")
+        with self.manifest.open("a+b") as handle:
+            end = handle.seek(0, os.SEEK_END)
+            if end:
+                handle.seek(max(0, end - MAX_LINE_BYTES))
+                tail = handle.read()
+                if not tail.endswith(b"\n"):
+                    # A run died mid-append. A complete line that only lacks its newline
+                    # is kept; a cut-off one is removed so the new line starts clean.
+                    start = tail.rfind(b"\n") + 1
+                    if start == 0 and end > len(tail):
+                        raise SnapshotError(f"{self.manifest} ends in a line too long to be one")
+                    try:
+                        Entry.from_json(tail[start:].decode("utf-8", errors="replace"))
+                    except SnapshotError:
+                        self.cut_off_line = tail[start:].decode("utf-8", errors="replace")
+                        handle.truncate(end - len(tail) + start)
+                    else:
+                        handle.write(b"\n")
+            handle.write((entry.to_json() + "\n").encode("utf-8"))
             handle.flush()
             os.fsync(handle.fileno())
 
@@ -319,27 +357,45 @@ class SnapshotStore:
         (file times are), not from the time a run was given."""
         self.root.mkdir(parents=True, exist_ok=True)
         lock = self.root / LOCK
-        for _ in range(2):
+        token = f"{os.getpid()} {uuid.uuid4().hex}"
+        for _ in range(3):
             try:
                 fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
-                try:
-                    started = datetime.fromtimestamp(lock.stat().st_mtime, tz=UTC)
-                except FileNotFoundError:
-                    continue  # the other run just finished
-                if datetime.now(UTC) - started < LOCK_STALE:
+                if not _stale(lock):
                     raise SnapshotError("another snapshot run is in progress") from None
-                lock.unlink(missing_ok=True)
+                self._take_over(lock)
                 continue
-            with os.fdopen(fd, "w") as handle:
-                handle.write(str(os.getpid()))
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(token)
             break
         else:
             raise SnapshotError("could not take the snapshot lock")
         try:
             yield
         finally:
-            lock.unlink(missing_ok=True)
+            # Remove the lock only while it is still ours (a run that outlived
+            # LOCK_STALE may have been taken over).
+            with contextlib.suppress(OSError):
+                if lock.read_text(encoding="utf-8") == token:
+                    lock.unlink()
+
+    def _take_over(self, lock: Path) -> None:
+        """Move a stale lock aside under a unique name, so that of two runs that both
+        saw it stale only one moves it. If what was moved turns out to be fresh (the
+        other run took over first and made a new lock), put it back and stop."""
+        aside = lock.with_name(f"{LOCK}.stale-{uuid.uuid4().hex}")
+        try:
+            os.rename(lock, aside)
+        except FileNotFoundError:
+            return  # someone else moved it or finished; try to create again
+        try:
+            if not _stale(aside):
+                with contextlib.suppress(OSError):
+                    os.link(aside, lock)  # fails if a lock exists again: theirs holds
+                raise SnapshotError("another snapshot run is in progress")
+        finally:
+            aside.unlink(missing_ok=True)
 
 
 def _entry(
@@ -363,13 +419,26 @@ def _entry(
     )
 
 
+def _stale(lock: Path) -> bool:
+    """Whether ``lock`` is older than :data:`LOCK_STALE` by the wall clock (file times
+    are), not by the time a run was given. A lock that is gone counts as stale."""
+    try:
+        started = datetime.fromtimestamp(lock.stat().st_mtime, tz=UTC)
+    except FileNotFoundError:
+        return True
+    return datetime.now(UTC) - started >= LOCK_STALE
+
+
 def _write_gzip(target: Path, raw: Any) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".part")
     body = json.dumps(raw, ensure_ascii=False).encode("utf-8")
     try:
-        with gzip.open(temporary, "wb") as handle:
-            handle.write(body)
+        with temporary.open("wb") as handle:
+            with gzip.GzipFile(fileobj=handle, mode="wb") as zipped:
+                zipped.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())  # on disk before its name is
         os.replace(temporary, target)
     finally:
         temporary.unlink(missing_ok=True)

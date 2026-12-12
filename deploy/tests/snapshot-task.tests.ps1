@@ -29,7 +29,13 @@ try {
     try { & $script -RepoRoot $repo -At "25:00" | Out-Null } catch { $refused = $true }
     Check $refused "a time that does not exist is refused"
 
-    if (-not $IsWindows) {
+    # Windows PowerShell 5.1 has no $IsWindows and StrictMode throws on reading it, so
+    # every read of it in the script must sit behind a Core edition test.
+    $unguarded = @(Select-String -Path $script -Pattern '\$IsWindows' |
+        Where-Object { $_.Line -notmatch '^\s*#' -and $_.Line -notmatch 'PSEdition -eq "Core" -and -not \$IsWindows' })
+    Check ($unguarded.Count -eq 0) "the script reads `$IsWindows only on PowerShell Core"
+
+    if ($PSVersionTable.PSEdition -eq "Core" -and -not $IsWindows) {
         foreach ($action in "Register", "Unregister") {
             $message = ""
             try { & $script -Action $action -RepoRoot $repo | Out-Null } catch { $message = $_.Exception.Message }

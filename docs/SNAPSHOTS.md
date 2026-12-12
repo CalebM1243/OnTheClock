@@ -32,8 +32,8 @@ A manifest line holds: when (UTC), season, status, the content hash, how many ro
 how many carry projected points (`pts_ppr`) and ADP, the newest `updated_at` in the
 payload, and the file. A payload identical to the season's last saved one is not
 written again; its line says `unchanged` and names the earlier file, so the record
-still shows Sleeper had not moved that day. A failed read gets a `failed` line and
-writes no file.
+still shows Sleeper had not moved that day. A failed read writes nothing (the task
+log has the reason), so the next run tries again.
 
 Size: about 3 MB raw and 0.3 MB gzipped (the 2025 payload), so a 77-day window is about 22 MB a
 season. `data/` is git-ignored: the numbers belong to Sleeper's supplier and are never
@@ -59,8 +59,12 @@ Guards, because it runs unattended:
 * Each read times out after 180 seconds; one season failing does not stop the others;
   the exit code is 1 if any season failed.
 * A season keeps at most 400 files; a file or manifest past its size cap is refused.
-* A lock file stops two runs at once (a lock older than an hour is taken over). Files
-  are written under a temporary name and renamed, so a crash never leaves half a file.
+* A lock file stops two runs at once (a lock older than an hour is taken over, by
+  moving it aside so only one waiting run gets it). Files are written under a
+  temporary name, flushed to disk and renamed, so a crash never leaves half a file.
+* A crash in the middle of adding a manifest line leaves a cut-off last line. It is
+  ignored (the run prints a note) and cut before the next line is written; a bad line
+  anywhere else stops the run, because that is damage someone should look at.
 * Reading a snapshot back checks its hash and refuses paths outside the folder.
 
 A backtest asks the store for the payload as it stood at a time:

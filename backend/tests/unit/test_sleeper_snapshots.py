@@ -177,6 +177,76 @@ def test_a_bad_manifest_line_is_an_error_not_a_guess(tmp_path: Path, line: str) 
         SnapshotStore(tmp_path).entries()
 
 
+def test_a_line_cut_off_by_a_crash_is_ignored_and_cut(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    first = store.record("2027", payload(), JULY)
+    manifest = tmp_path / "manifest.jsonl"
+    fragment = '{"takenAt": "2027-07-21T09:00:00+00:00", "seas'
+    with manifest.open("a", encoding="utf-8") as handle:
+        handle.write(fragment)  # the run died here, before the newline
+
+    reader = SnapshotStore(tmp_path)
+    assert reader.entries() == [first]
+    assert reader.cut_off_line == fragment
+
+    second = reader.record("2027", payload(bump=1.0), JULY + timedelta(days=2))
+    assert manifest.read_text(encoding="utf-8") == first.to_json() + "\n" + second.to_json() + "\n"
+    fresh = SnapshotStore(tmp_path)
+    assert fresh.entries() == [first, second]
+    assert fresh.cut_off_line is None
+
+
+def test_a_whole_line_that_only_lost_its_newline_is_kept(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    first = store.record("2027", payload(), JULY)
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(first.to_json(), encoding="utf-8")
+    second = store.record("2027", payload(bump=1.0), JULY + timedelta(days=1))
+    assert SnapshotStore(tmp_path).entries() == [first, second]
+    assert store.cut_off_line is None
+
+
+def test_a_bad_line_before_the_end_is_still_an_error(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    first = store.record("2027", payload(), JULY)
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("not json\n" + first.to_json(), encoding="utf-8")
+    with pytest.raises(SnapshotError, match="bad manifest line"):
+        store.entries()
+    # A bad last line that ends in a newline was written whole: damage, not a crash.
+    manifest.write_text(first.to_json() + "\nnot json\n", encoding="utf-8")
+    with pytest.raises(SnapshotError, match="bad manifest line"):
+        store.entries()
+
+
+def test_a_last_line_too_long_to_be_one_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(snapshots, "MAX_LINE_BYTES", 10)
+    store = SnapshotStore(tmp_path)
+    (tmp_path / "manifest.jsonl").write_text("x" * 50, encoding="utf-8")
+    with pytest.raises(SnapshotError, match="too long"):
+        store.record("2027", payload(), JULY)
+
+
+def test_a_data_file_is_on_disk_before_it_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    synced: list[str] = []
+    real_fsync = os.fsync
+
+    def fsync(fd: int) -> None:
+        synced.append(os.readlink(f"/proc/self/fd/{fd}") if Path("/proc/self/fd").exists() else "?")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    SnapshotStore(tmp_path).record("2027", payload(), JULY)
+    assert len(synced) == 2  # the data file, then the manifest
+    if synced[0] != "?":
+        assert synced[0].endswith(".json.gz.part")
+        assert synced[1].endswith("manifest.jsonl")
+
+
 def test_as_of_gives_what_sleeper_served_at_that_moment(tmp_path: Path) -> None:
     store = SnapshotStore(tmp_path)
     early = store.record("2027", payload(), JULY)
@@ -234,6 +304,28 @@ def test_one_run_at_a_time(tmp_path: Path) -> None:
     with store.locked():
         pass
     assert not (tmp_path / ".snapshot.lock").exists()
+
+
+def test_a_lock_moved_aside_while_fresh_is_put_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two runs saw the same stale lock; the other one moved it and made a new lock
+    # before this one moved what it thought was the stale one.
+    lock = tmp_path / ".snapshot.lock"
+    lock.write_text("theirs", encoding="utf-8")
+    answers = iter([True, False])  # stale when first looked at, fresh once moved
+    monkeypatch.setattr(snapshots, "_stale", lambda _path: next(answers))
+    with pytest.raises(SnapshotError, match="in progress"), SnapshotStore(tmp_path).locked():
+        pass
+    assert lock.read_text(encoding="utf-8") == "theirs"
+    assert [p.name for p in tmp_path.iterdir()] == [".snapshot.lock"]
+
+
+def test_a_run_whose_lock_was_taken_over_leaves_the_new_lock(tmp_path: Path) -> None:
+    lock = tmp_path / ".snapshot.lock"
+    with SnapshotStore(tmp_path).locked():
+        lock.write_text("another run", encoding="utf-8")
+    assert lock.read_text(encoding="utf-8") == "another run"
 
 
 # -------------------------------------------------------------------------- the job
@@ -370,6 +462,24 @@ def test_the_command_respects_the_window_and_reports_failures(
 
     assert cli.main(["sleeper", "snapshot", "--out", str(out), "--list"]) == 0
     assert capsys.readouterr().out == f"no snapshots in {out}\n"
+
+
+def test_the_command_notes_a_cut_off_manifest_line(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "_snapshot_now", lambda: JULY)
+    serve(fake_sleeper, payload())
+    out = tmp_path / "snapshots"
+    out.mkdir()
+    (out / "manifest.jsonl").write_text('{"takenAt": "2027-07-19T09:00:00+00:00", "sea')
+    assert cli.main(["sleeper", "snapshot", "--out", str(out)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0].startswith("2027: saved (150 rows")
+    assert printed[1].startswith('note: ignored a cut-off last manifest line: \'{"takenAt"')
+    assert len(SnapshotStore(out).entries()) == 1
 
 
 @pytest.mark.parametrize(
