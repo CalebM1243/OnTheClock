@@ -54,31 +54,43 @@ export function readCaptureMessage(value: unknown): CaptureToWorker | null {
   switch (message.kind) {
     case "ping":
       return { kind: "ping" };
-    case "espnLines": {
-      const { lines } = message;
-      if (!Array.isArray(lines) || lines.length > BATCH) return null;
-      if (!lines.every((l) => typeof l === "string" && l.length <= MAX_LINE_CHARS)) return null;
-      return { kind: "espnLines", lines: lines as string[] };
-    }
-    case "espnStart": {
-      const { room, league, players } = message;
-      if (typeof room !== "object" || room === null) return null;
-      const { leagueId, season, teamId } = room as Record<string, unknown>;
-      if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
-      if (typeof season !== "string" || !/^\d{4}$/.test(season)) return null;
-      if (teamId !== null && !(Number.isInteger(teamId) && (teamId as number) >= 1)) return null;
-      if (typeof league !== "object" || league === null || Array.isArray(league)) return null;
-      if (!Array.isArray(players) || players.length > 6000) return null;
-      return {
-        kind: "espnStart",
-        room: { leagueId, season, teamId: teamId as number | null },
-        league: league as Record<string, unknown>,
-        players: players as Record<string, unknown>[],
-      };
-    }
+    case "espnLines":
+      return readLines(message);
+    case "espnStart":
+      return readStart(message);
     default:
       return null;
   }
+}
+
+function readLines(message: Record<string, unknown>): CaptureToWorker | null {
+  const { lines } = message;
+  if (!Array.isArray(lines) || lines.length > BATCH) return null;
+  if (!lines.every((l) => typeof l === "string" && l.length <= MAX_LINE_CHARS)) return null;
+  return { kind: "espnLines", lines: lines as string[] };
+}
+
+function readStart(message: Record<string, unknown>): CaptureToWorker | null {
+  const { room, league, players } = message;
+  const read = readRoom(room);
+  if (read === null) return null;
+  if (typeof league !== "object" || league === null || Array.isArray(league)) return null;
+  if (!Array.isArray(players) || players.length > 6000) return null;
+  return {
+    kind: "espnStart",
+    room: read,
+    league: league as Record<string, unknown>,
+    players: players as Record<string, unknown>[],
+  };
+}
+
+function readRoom(room: unknown): Room | null {
+  if (typeof room !== "object" || room === null) return null;
+  const { leagueId, season, teamId } = room as Record<string, unknown>;
+  if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
+  if (typeof season !== "string" || !/^\d{4}$/.test(season)) return null;
+  if (teamId !== null && !(Number.isInteger(teamId) && (teamId as number) >= 1)) return null;
+  return { leagueId, season, teamId: teamId as number | null };
 }
 
 export interface CapturePort {
