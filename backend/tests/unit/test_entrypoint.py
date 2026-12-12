@@ -57,8 +57,11 @@ def run(tmp_path: Path, bundle: Path, **env: str) -> tuple[dict[str, str], str]:
     return seen, "\n".join(lines) + done.stderr
 
 
-def pc_bundle(tmp_path: Path, *, items: tuple[str, ...] = ("models",)) -> Path:
-    """A bundle as deploy/railway-deploy.ps1 makes it."""
+def pc_bundle(
+    tmp_path: Path, *, items: tuple[str, ...] = ("models",), deploy_id: str | None = "d1"
+) -> Path:
+    """A bundle as deploy/railway-deploy.ps1 makes it (``deploy_id=None``: as the
+    script made it before it wrote one)."""
     bundle = tmp_path / "pc"
     shutil.rmtree(bundle, ignore_errors=True)
     bundle.mkdir()
@@ -67,6 +70,8 @@ def pc_bundle(tmp_path: Path, *, items: tuple[str, ...] = ("models",)) -> Path:
         (bundle / item / "adp.json").write_text(f'{{"from": "{item}"}}')
     (bundle / "MANIFEST").write_text("".join(f"{item}\n" for item in items))
     (bundle / "commit").write_text(COMMIT_PC + "\n")
+    if deploy_id is not None:
+        (bundle / "DEPLOY_ID").write_text(deploy_id + "\n")
     return bundle
 
 
@@ -78,14 +83,38 @@ def ci_bundle(tmp_path: Path) -> Path:
     return bundle
 
 
-def test_a_pc_deploy_serves_its_bundle_and_keeps_it_on_the_volume(tmp_path: Path) -> None:
+def test_a_pc_deploy_keeps_its_bundle_on_the_volume_and_serves_that(tmp_path: Path) -> None:
     (tmp_path / "data").mkdir()
     seen, _ = run(tmp_path, pc_bundle(tmp_path))
-    assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "pc" / "models")
-    assert seen["ONTHECLOCK_DEPLOYED_COMMIT"] == COMMIT_PC
     kept = tmp_path / "data" / "bundle"
+    assert seen["ONTHECLOCK_MODELS_DIR"] == str(kept / "models")
+    assert seen["ONTHECLOCK_MODEL_UPLOADS"] == "1"
+    assert seen["ONTHECLOCK_DEPLOYED_COMMIT"] == COMMIT_PC
     assert (kept / "models" / "adp.json").read_text() == '{"from": "models"}'
     assert (kept / "MANIFEST").is_file()
+
+
+def test_a_restart_of_the_same_deploy_keeps_models_uploaded_since(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    bundle = pc_bundle(tmp_path)
+    run(tmp_path, bundle)
+    uploaded = tmp_path / "data" / "bundle" / "models" / "adp.json"
+    uploaded.write_text('{"from": "upload"}')  # what /api/v1/admin/models does
+    run(tmp_path, bundle)  # Railway restarts or redeploys the same image
+    assert uploaded.read_text() == '{"from": "upload"}'
+    # A new deploy from the PC (a new DEPLOY_ID) does replace it.
+    run(tmp_path, pc_bundle(tmp_path, deploy_id="d2"))
+    assert uploaded.read_text() == '{"from": "models"}'
+
+
+def test_a_bundle_without_a_deploy_id_is_copied_every_start(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    bundle = pc_bundle(tmp_path, deploy_id=None)
+    run(tmp_path, bundle)
+    kept = tmp_path / "data" / "bundle" / "models" / "adp.json"
+    kept.write_text("changed")
+    run(tmp_path, bundle)
+    assert kept.read_text() == '{"from": "models"}'
 
 
 def test_a_ci_deploy_serves_the_kept_bundle_with_its_own_commit(tmp_path: Path) -> None:
@@ -101,9 +130,9 @@ def test_a_ci_deploy_serves_the_kept_bundle_with_its_own_commit(tmp_path: Path) 
 def test_a_new_pc_deploy_replaces_the_kept_bundle_whole(tmp_path: Path) -> None:
     (tmp_path / "data").mkdir()
     run(tmp_path, pc_bundle(tmp_path, items=("models", "research")))
-    run(tmp_path, pc_bundle(tmp_path, items=("research",)))
+    run(tmp_path, pc_bundle(tmp_path, items=("research",), deploy_id="d2"))
     seen, _ = run(tmp_path, ci_bundle(tmp_path))
-    assert "ONTHECLOCK_MODELS_DIR" not in seen  # the new bundle had none
+    assert not (tmp_path / "data" / "bundle" / "models").exists()  # the new bundle had none
     assert seen["ONTHECLOCK_RESEARCH_DIR"] == str(tmp_path / "data" / "bundle" / "research")
     leftovers = {p.name for p in (tmp_path / "data").iterdir()}
     assert leftovers == {"bundle"}
@@ -114,11 +143,20 @@ def test_a_variable_set_on_the_server_wins(tmp_path: Path) -> None:
     run(tmp_path, pc_bundle(tmp_path))
     seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_MODELS_DIR="/elsewhere")
     assert "ONTHECLOCK_MODELS_DIR" not in seen  # left as the server set it
+    assert "ONTHECLOCK_MODEL_UPLOADS" not in seen  # the operator's folder is not replaced
+
+
+def test_a_fresh_volume_takes_uploads_before_any_models_exist(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "data" / "bundle" / "models")
+    assert seen["ONTHECLOCK_MODEL_UPLOADS"] == "1"
 
 
 def test_without_a_volume_the_image_bundle_is_used(tmp_path: Path) -> None:
     seen, _ = run(tmp_path, pc_bundle(tmp_path))  # no data folder at all
     assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "pc" / "models")
+    assert "ONTHECLOCK_MODEL_UPLOADS" not in seen
     seen, _ = run(tmp_path, ci_bundle(tmp_path))
     assert "ONTHECLOCK_MODELS_DIR" not in seen
     assert seen["ONTHECLOCK_DEPLOYED_COMMIT"] == COMMIT_CI
@@ -134,19 +172,17 @@ def test_a_volume_it_cannot_write_does_not_stop_the_server(tmp_path: Path) -> No
     finally:
         data.chmod(0o755)
     assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "pc" / "models")
+    assert "ONTHECLOCK_MODEL_UPLOADS" not in seen
     assert "WARNING" in output
 
 
-def test_a_swap_interrupted_between_the_renames_still_serves_the_bundle(
-    tmp_path: Path,
-) -> None:
+def test_a_swap_interrupted_between_the_renames_is_put_back(tmp_path: Path) -> None:
     (tmp_path / "data").mkdir()
     run(tmp_path, pc_bundle(tmp_path))
     kept = tmp_path / "data" / "bundle"
     kept.rename(tmp_path / "data" / "bundle.old")  # where a crash would leave it
     seen, output = run(tmp_path, ci_bundle(tmp_path))
-    assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "data" / "bundle.old" / "models")
+    assert seen["ONTHECLOCK_MODELS_DIR"] == str(kept / "models")
+    assert (kept / "models" / "adp.json").is_file()
     assert "interrupted" in output
-    # The next PC deploy puts it back in place.
-    run(tmp_path, pc_bundle(tmp_path))
     assert {p.name for p in (tmp_path / "data").iterdir()} == {"bundle"}

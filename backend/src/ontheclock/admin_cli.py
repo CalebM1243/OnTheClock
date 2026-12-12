@@ -7,6 +7,7 @@
     ontheclock admin accounts disable NAME      the key stops working (enable undoes it)
     ontheclock admin accounts enable NAME
     ontheclock admin accounts delete NAME       forget the account
+    ontheclock admin models ...                 new models on the server (models_cli)
 
 The ``accounts`` commands talk to a server, ``--server https://...`` (or
 ``ONTHECLOCK_SERVER``), with the admin token from ``ONTHECLOCK_ADMIN_TOKEN``: never
@@ -27,6 +28,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from ontheclock import models_cli
 from ontheclock.accounts import Account, AccountError, AccountStore
 
 TIMEOUT_SECONDS = 20.0
@@ -44,12 +46,18 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     where = accounts.add_mutually_exclusive_group()
     where.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     where.add_argument("--db", type=Path, help="work on this accounts file directly")
+    models_cli.add_parser(commands)
 
 
 def run(args: argparse.Namespace) -> int:
     if args.command == "new-secret":
         print(secrets.token_urlsafe(32))
         return 0
+    if args.command == "models":
+        server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
+        if not server:
+            raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
+        return models_cli.run(args, _base_url(server))
     if args.action != "list" and not args.name:
         raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
     if args.db is not None:

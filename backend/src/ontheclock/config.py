@@ -126,6 +126,14 @@ class Settings(BaseSettings):
     """Lets the operator manage accounts through ``/api/v1/admin`` (the ``ontheclock
     admin accounts`` commands). Not set: those routes don't exist. It is not an API
     key; it can't read drafts."""
+    models_token: SecretStr | None = None
+    """Lets the operator's PC replace the server's models (``/api/v1/admin/models``,
+    ``ontheclock admin models``) and nothing else: no accounts, no drafts. The admin
+    token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
+    model_uploads: bool = False
+    """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
+    image's entrypoint turns it on when the models folder is the one kept on the volume
+    (docs/DEPLOY.md, "New models without a deploy")."""
     live_drafts_per_account: int = Field(default=3, ge=1, le=20)
     """Live drafts one account may have followed at once."""
     channel_connections_per_account: int = Field(default=6, ge=1, le=100)
@@ -152,7 +160,7 @@ class Settings(BaseSettings):
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids. Off: matched by name and position only."""
 
-    @field_validator("api_token", "admin_token", mode="before")
+    @field_validator("api_token", "admin_token", "models_token", mode="before")
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
         """A variable that exists but is empty (easy to do in a host's settings page)
@@ -209,6 +217,7 @@ class Settings(BaseSettings):
         for name, secret in (
             ("ONTHECLOCK_API_TOKEN", self.api_token),
             ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
+            ("ONTHECLOCK_MODELS_TOKEN", self.models_token),
         ):
             if secret is None:
                 continue
@@ -218,12 +227,14 @@ class Settings(BaseSettings):
                     f"{name} is too short for production: it has {length} "
                     f"characters and needs at least {MIN_PRODUCTION_TOKEN_LENGTH}"
                 )
-        if (
-            self.api_token is not None
-            and self.admin_token is not None
-            and self.api_token.get_secret_value() == self.admin_token.get_secret_value()
-        ):
-            return "ONTHECLOCK_ADMIN_TOKEN must not be the same as ONTHECLOCK_API_TOKEN"
+        if self.api_token is not None:
+            api = self.api_token.get_secret_value()
+            for name, secret in (
+                ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
+                ("ONTHECLOCK_MODELS_TOKEN", self.models_token),
+            ):
+                if secret is not None and secret.get_secret_value() == api:
+                    return f"{name} must not be the same as ONTHECLOCK_API_TOKEN"
         return None
 
 

@@ -175,6 +175,9 @@ try {
         # brings along".
         if ($brought.Count -gt 0) {
             [IO.File]::WriteAllText((Join-Path $bundle "MANIFEST"), (($brought -join "`n") + "`n"))
+            # Copied to the volume once per deploy: a restart of this image must not
+            # undo models uploaded since (deploy\model-promote-task.ps1).
+            [IO.File]::WriteAllText((Join-Path $bundle "DEPLOY_ID"), ("{0:yyyyMMddTHHmmss}-{1}`n" -f (Get-Date).ToUniversalTime(), [guid]::NewGuid().ToString("N")))
         }
         else {
             Write-Warning "No -Models, -Research or -Exclusions: deploying the code only. The server keeps the models and findings the last deploy with them left on its volume."

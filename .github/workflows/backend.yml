@@ -164,6 +164,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/railway-deploy.tests.ps1
+      - name: The model promote task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/model-promote-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The model promote task keeps the token out of sight and stops on time
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/model-promote-task.tests.ps1
       - name: The snapshot task script parses
         shell: pwsh
         run: |

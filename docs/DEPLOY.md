@@ -164,7 +164,52 @@ automatic ones:
 * none of them given: the script says "deploying the code only", and the server keeps
   what it has.
 
-A variable set on the service (`ONTHECLOCK_MODELS_DIR`, ...) still wins over both.
+The kept copy is made once per deploy from the PC (its `DEPLOY_ID`): Railway restarting
+or redeploying the same image does not copy it again, so models uploaded since (next
+section) stay. A variable set on the service (`ONTHECLOCK_MODELS_DIR`, ...) still wins
+over all of this, and then models can't be uploaded.
+
+## New models without a deploy
+
+A newly trained models folder can go to the server without a deploy and without you:
+the server takes a zip of it at `/api/v1/admin/models`, loads it the way predictions
+will, and only then switches to it. It keeps the folder it replaced, for one rollback.
+Models that don't load are refused and the server keeps what it had. Drafts already
+being followed get the new models from their next pick on.
+
+On your PC, a scheduled task (`deploy/model-promote-task.ps1`) checks
+`data\promote\` every 15 minutes. A Claude session asks for a folder by writing a
+small file there:
+
+```json
+{"id": "promote-big-2026", "models": "models-big-2026", "note": "who asked and why"}
+```
+
+The task uploads only a folder named `models-...` directly in `data\`, only if it loads
+on the PC first, and skips one the server already has. What happened goes to
+`data\promote\done\<id>.json` and `data\promote\task.log`.
+
+It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
+else. **Set it up once**, from your repository folder (the one linked to Railway):
+
+```powershell
+.\deploy\model-promote-task.ps1 -Action Register
+```
+
+That makes the token, sets it on the Railway service (Railway restarts the server once),
+keeps a copy encrypted for your Windows user only, and registers the task. No secret is
+printed, typed or committed. `-Action Show` shows the plan without changing anything;
+`-Action RunNow` acts on waiting requests at once; `-Action Unregister` removes the task.
+
+By hand, with the token in `ONTHECLOCK_MODELS_TOKEN` (or the admin token):
+
+```powershell
+backend\.venv\Scripts\ontheclock.exe admin models status   --server https://<your domain>
+backend\.venv\Scripts\ontheclock.exe admin models push data\models-<name> --server https://<your domain>
+backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<your domain>
+```
+
+`/healthz` says `"models":"present"` once the new folder is live.
 
 ## Automatic deploys
 
@@ -318,6 +363,12 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
   shows.
 * **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
   are not affected.
+* **The promote task does nothing**: read `data\promote\task.log` and the files in
+  `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
+  (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models
+  token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
+* **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
+  folder back; a deploy from the PC with `-Models` replaces them too.
 * **Lost the volume**: every account is gone; create them again (new keys).
 * **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
@@ -352,6 +403,13 @@ CLI and a stand-in server, and checks that it uploads the code alone, skips a co
 that is already live or older than the live one, rolls back a server that lost its
 models or does not answer, leaves alone an old server Railway kept running, and stops
 on bad settings before uploading.
+
+`deploy/tests/model-promote-task.tests.ps1` runs the promote task with stand-ins: it
+starts Python only when a request waits, hands the token to it through the environment
+only (never a command line or the log), and stops a run that hangs; the token reaches
+Railway through stdin. `backend/tests/unit/test_model_upload.py` covers the server side
+(zip checks, load check before the swap, rollback, which token opens which route) and
+the promote command's checks on each request.
 
 `deploy/smoke-test.sh` runs on every pull request against the built image, the way
 Railway runs it: production mode, a root-owned volume at `/data`, the server running as
