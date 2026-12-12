@@ -157,7 +157,6 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   over plain http on a network, it says so and connects nowhere.
 - On touch screens the panel's tabs, buttons and rows are larger (44 px and up).
 
-
 ### The stats page
 
 The same build has a second page, `stats/index.html`, served at `/app/stats/`
