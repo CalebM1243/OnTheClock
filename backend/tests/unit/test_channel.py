@@ -641,6 +641,36 @@ async def test_a_report_for_a_board_that_has_moved_on_is_not_sent(room: Room) ->
     assert versions(socket, "availability") == [versions(socket)[-1]]
 
 
+async def test_a_board_that_moves_on_is_asked_about_without_waiting_for_the_old_report() -> None:
+    # The first simulation is held up far longer than the test waits: the report for
+    # the new board must be asked for at once, not once the old one is given up on.
+    room = Room(predict=PredictionLimits(runs=100, workers=2, timeout_seconds=20.0))
+    try:
+        room.workshop.hold()
+        asked: list[int] = []
+        again = asyncio.Event()
+        availability = room.service.availability
+
+        async def counted(session: DraftSession, manager_id: str, **kwargs: Any) -> Any:
+            asked.append(session.engine.version)
+            if len(asked) >= 2:
+                again.set()
+            return await availability(session, manager_id, **kwargs)
+
+        room.service.availability = counted  # type: ignore[method-assign]
+        socket = room.connect()
+        await room.workshop.wait_started()
+        source = room.world.source("d1")
+        source.send(source.pick(1))  # while the first simulation is still held up
+        await asyncio.wait_for(again.wait(), 4.0)
+        assert asked[-1] > asked[0]
+        room.workshop.gate.set()
+        await socket.until(lambda: socket.of("availability"))
+        assert versions(socket, "availability") == [versions(socket)[-1]]
+    finally:
+        await room.close()
+
+
 async def test_new_predictions_are_pushed_when_the_past_drafts_are_in() -> None:
     past = Past()
     past.gate.clear()
@@ -989,6 +1019,47 @@ async def test_a_flood_of_wrong_keys_is_told_to_wait(room: Room) -> None:
     socket = FakeSocket({"slot": 1, "token": "x"})
     await channels.serve(socket, "d1", "c1")
     assert socket.closed == (TOO_MANY, "Too many wrong keys")
+
+
+async def test_a_key_is_asked_about_once_a_tick_however_often_the_draft_changes() -> None:
+    asked = 0
+
+    def still_valid(_caller: Caller) -> bool:
+        nonlocal asked
+        asked += 1
+        return True
+
+    clock = [0.0]
+    room = Room(limits=replace(QUICK, tick_seconds=1.0), still_valid=still_valid)
+    room.channels.monotonic = lambda: clock[0]
+    try:
+        session, _engine = await room.world.hub.engine("d1")
+        rounds = 0
+        waits = session.wait_changed
+
+        def counted() -> Any:
+            nonlocal rounds
+            rounds += 1
+            return waits()
+
+        session.wait_changed = counted  # type: ignore[method-assign]
+
+        def past(count: int) -> Callable[[], bool]:
+            return lambda: rounds > count
+
+        socket = room.connect({"slot": 1, "token": "acct-1"})
+        await socket.until(partial(socket.of, "availability"))
+        for tick in (1, 2, 3):
+            clock[0] = tick + 0.5  # more than a tick since the key was last asked about
+            for _ in range(5):  # each change takes the connection round its loop
+                count = rounds
+                session.notify()
+                await socket.until(past(count), "a change was missed")
+            assert asked == tick
+        socket.leave()
+        await room.quiet()
+    finally:
+        await room.close()
 
 
 async def test_a_key_that_stops_working_ends_its_connection() -> None:
