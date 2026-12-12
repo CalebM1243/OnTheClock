@@ -458,7 +458,10 @@ class AdviceService:
         no_odds_because: str | None = None
         if report is None:
             report, no_odds_because = await self._odds(session, manager_id, client)
-        elif report.engine_version != session.engine.version:
+        elif not self._predictions.is_current(session, report):
+            # From an older board, or from before the past drafts were read or the
+            # user said who is picking for a team: good to advise on now, and the
+            # report that replaces it is started.
             self._refresh(session, manager_id, client)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")

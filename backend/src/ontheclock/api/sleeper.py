@@ -27,6 +27,7 @@ from ontheclock.api.security import (
     limit_client,
     require_token,
 )
+from ontheclock.domain.enums import Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
 from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -254,6 +255,73 @@ async def draft_availability(
     if len(report.players) > top:
         report = report.model_copy(update={"players": report.players[:top]})
     return report
+
+
+# ------------------------------------------------- the user's word on a team
+
+
+class SayPresence(DomainModel):
+    """Who is making a team's picks, as the user sees it."""
+
+    presence: Presence
+    """``autopick``: the platform is picking for the team. ``present``: its manager
+    is at the keyboard. ``auto``: take the word back and let the model judge."""
+
+
+class TeamPresence(DomainModel):
+    slot: int
+    presence: Presence
+
+
+class SaidPresence(DomainModel):
+    """What has been said about the draft's teams; teams left to the model are not
+    listed."""
+
+    teams: list[TeamPresence]
+
+
+def say_presence(
+    session: DraftSession,
+    engine: DraftEngine,
+    predictions: PredictionService,
+    slot: int,
+    presence: Presence,
+) -> SaidPresence:
+    """Record the word on the team in ``slot`` and answer with what now holds (shared
+    by the Sleeper and ESPN routes)."""
+    slots = engine.context.slot_to_manager_id
+    manager_id = slots.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    said = predictions.set_presence(session, manager_id, presence)
+    return SaidPresence(
+        teams=[
+            TeamPresence(slot=team, presence=said[manager])
+            for team, manager in sorted(slots.items())
+            if manager in said
+        ]
+    )
+
+
+SLOT_SAID = Query(ge=1, le=64, description="The column of the team the word is about.")
+
+
+@router.put("/drafts/{draft_id}/presence", response_model=SaidPresence)
+async def draft_presence(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    predictions: Predictions,
+    body: SayPresence,
+    slot: Annotated[int, SLOT_SAID],
+) -> SaidPresence:
+    """Tell the predictions who is making a team's picks, over what they read from the
+    picks themselves: a seat you can see is on autopick, or a manager you know is
+    there. It holds for everyone watching this draft until it is set back to ``auto``;
+    the next ``/availability`` and ``/advice`` (and the channel, by itself) reflect it.
+    """
+    session, engine = await _followed(request, hub, draft_id)
+    return say_presence(session, engine, predictions, slot, body.presence)
 
 
 # ----------------------------------------------------------------------- advice

@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
@@ -206,12 +207,6 @@ def map_scoring(league: SleeperLeague | None, draft: SleeperDraft) -> ScoringSet
     return ScoringSettings(points_per_reception=ppr, platform_label=label)
 
 
-def _from_epoch_ms(value: int | None) -> datetime | None:
-    if not value:
-        return None
-    return datetime.fromtimestamp(value / 1000, tz=UTC)
-
-
 # ------------------------------------------------------------------------ managers
 
 
@@ -237,6 +232,7 @@ def map_managers(
                 Manager(
                     platform_id=str(roster.roster_id),
                     user_id=roster.owner_id,
+                    has_account=bool(roster.owner_id),
                     display_name=user.display_name if user else None,
                     team_name=user.metadata.team_name if user and user.metadata else None,
                     draft_slot=roster_slot.get(roster.roster_id),
@@ -258,6 +254,7 @@ def map_managers(
         Manager(
             platform_id=str(slot),
             user_id=user_by_slot.get(slot),
+            has_account=user_by_slot.get(slot) is not None,
             display_name=(
                 users_by_id[user_by_slot[slot]].display_name
                 if user_by_slot.get(slot) in users_by_id
@@ -342,7 +339,7 @@ def build_context(
         roster=map_roster(league, draft.settings),
         scoring=map_scoring(league, draft),
         keepers=map_keepers(rosters),
-        start_time=_from_epoch_ms(draft.start_time),
+        start_time=from_epoch_ms(draft.start_time),
     )
 
 

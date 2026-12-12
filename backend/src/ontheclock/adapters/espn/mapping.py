@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.schemas import EspnDraftPick, EspnLeague, EspnScoringItem
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, Position
@@ -164,15 +164,6 @@ DEFENSE_STATS = frozenset({89, 90, 91, 94, 95, 96, 97, 98, 99, 106, 123})
 earns for them under ``pointsOverrides["16"]`` (lineup slot 16 is D/ST) with ``points``
 0: seen in a real ESPN mock league, December 2026 (an interception ``{"statId": 95,
 "points": 0, "pointsOverrides": {"16": 2}}``)."""
-
-
-def _from_ms(ms: int | None) -> datetime | None:
-    if ms is None or ms <= 0:
-        return None
-    try:
-        return datetime.fromtimestamp(ms / 1000, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
 
 
 # ------------------------------------------------------------------------ scoring
@@ -363,7 +354,7 @@ def build_context(
         slot_to_manager_id=slot_map,
         roster=roster,
         scoring=scoring,
-        start_time=_from_ms(draft.date),
+        start_time=from_epoch_ms(draft.date),
     )
     traded = map_traded_picks(league, context)
     if traded:

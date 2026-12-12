@@ -77,6 +77,7 @@ describe("format", () => {
     const manager = {
       platformId: "m1",
       userId: null,
+      hasAccount: null,
       displayName: "pat",
       teamName: "  ",
       draftSlot: 4,

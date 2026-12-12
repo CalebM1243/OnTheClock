@@ -75,6 +75,11 @@ class TestSnakeKeeperLeague:
         assert s.auction_budget is None
         assert ctx.start_time == datetime(2027, 8, 28, 23, 0, tzinfo=UTC)  # from epoch millis
 
+    @pytest.mark.parametrize("start_time", [0, -5, 10**17, -(10**15)])
+    def test_a_start_time_that_is_no_time_leaves_it_unknown(self, start_time: int) -> None:
+        # 10**17 ms is the year 3170843: it used to raise, and the draft didn't load.
+        assert context_for(self.scenario, start_time=start_time).start_time is None
+
     def test_roster_and_scoring(self, ctx: DraftContext) -> None:
         assert ctx.roster.count(RosterSlot.RB) == 2
         assert ctx.roster.count(RosterSlot.BENCH) == 6
@@ -365,6 +370,34 @@ def test_pick_without_roster_id_uses_draft_order() -> None:
         pick["roster_id"] = None
     picks = map_picks(PICKS.validate_python(raw), ctx, FIXED_NOW)
     assert [p.manager.platform_id for p in picks] == [ctx.owner_of_pick(p.pick_no) for p in picks]
+
+
+def test_a_league_team_nobody_owns_is_a_seat_without_an_account() -> None:
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    assert [r["roster_id"] for r in rosters if r["owner_id"] is None] == [12]  # as recorded
+    rosters[1]["owner_id"] = None
+    ctx = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(load_sleeper("league_snake_3rr", "league")),
+        users=TypeAdapter(list[SleeperUser]).validate_python(
+            load_sleeper("league_snake_3rr", "users")
+        ),
+        rosters=TypeAdapter(list[SleeperRoster]).validate_python(rosters),
+    )
+    empty = {"12", str(rosters[1]["roster_id"])}
+    assert {m.platform_id for m in ctx.managers if m.has_account is False} == empty
+    assert all(m.has_account for m in ctx.managers if m.platform_id not in empty)
+
+
+def test_a_mocks_seats_outside_the_draft_order_have_no_account() -> None:
+    """A real mock lists only the people in ``draft_order``; the other seats are the
+    platform's own (the room shows them as CPU)."""
+    ctx = context_for("mock_real_10x15")
+    order = load_sleeper("mock_real_10x15", "draft")["draft_order"]
+    held = {str(slot) for slot in order.values()}
+    assert 0 < len(held) < len(ctx.managers)
+    assert {m.platform_id for m in ctx.managers if m.has_account} == held
+    assert all(m.has_account is False for m in ctx.managers if m.platform_id not in held)
 
 
 def test_pick_owner_unknowable_raises() -> None:

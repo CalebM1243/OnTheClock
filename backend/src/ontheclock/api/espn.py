@@ -37,7 +37,15 @@ from ontheclock.api.security import (
     limit_client,
     require_token,
 )
-from ontheclock.api.sleeper import LiveDraft, feed_state
+from ontheclock.api.sleeper import (
+    SLOT_SAID,
+    LiveDraft,
+    Predictions,
+    SaidPresence,
+    SayPresence,
+    feed_state,
+    say_presence,
+)
 from ontheclock.domain.models import DomainModel, DraftContext
 from ontheclock.sessions import DraftHub, SessionNotReadyError, TooManySessionsError
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -297,6 +305,23 @@ async def live_feed(
         feed_error=None if session.error is None else str(session.error),
         snapshot=engine.snapshot(),
     )
+
+
+@router.put("/feeds/{feed_id}/presence", response_model=SaidPresence)
+async def feed_presence(
+    feed_id: FeedIdPath,
+    hub: Hub,
+    predictions: Predictions,
+    body: SayPresence,
+    slot: Annotated[int, SLOT_SAID],
+) -> SaidPresence:
+    """Who is making a team's picks in a followed ESPN draft, as the user sees it (the
+    same as Sleeper's ``/presence``)."""
+    try:
+        session, engine = await hub.engine(feed_id)
+    except AdapterError as exc:
+        raise _unavailable(exc) from exc
+    return say_presence(session, engine, predictions, slot, body.presence)
 
 
 # The channel takes its token in its first message, so it is not under the router's
