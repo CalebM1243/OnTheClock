@@ -332,8 +332,8 @@ The server uses the same projections for its pick advice when it is told to (see
 ## What player research would cost
 
 Research (models reading about each player and writing findings) costs money per call.
-The tests never call a model (they use a fake API), and no paid call has been made yet.
-The cost is worked out before the first one:
+The tests never call a model (they use a fake API). Paid runs so far have been trials
+of three to ten players; the cost of a run is worked out before it starts:
 
 ```bash
 uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
