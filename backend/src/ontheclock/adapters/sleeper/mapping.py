@@ -33,6 +33,7 @@ from ontheclock.domain.enums import (
     RosterSlot,
 )
 from ontheclock.domain.models import (
+    MAX_ROUNDS,
     DraftContext,
     DraftPick,
     DraftSettings,
@@ -150,9 +151,16 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
         reserve += (league.settings.reserve_slots or 0) + (league.settings.taxi_slots or 0)
     else:
         for key, slot in _SETTINGS_SLOTS:
-            slots.extend([slot] * (getattr(settings, key) or 0))
+            count = getattr(settings, key) or 0
+            if count > MAX_ROUNDS:  # checked before a list that long is made
+                raise UnexpectedPayloadError(f"draft lists {count} {slot.value} slots")
+            slots.extend([slot] * count)
     if not slots:
         raise UnexpectedPayloadError("draft has no roster positions")
+    if len(slots) > MAX_ROUNDS:
+        # Longer than the longest draft there can be, so not a real roster; and the
+        # advice works through every starting spot of every team.
+        raise UnexpectedPayloadError(f"draft lists {len(slots)} roster spots")
     # A draft with more rounds than the slots listed (a mock lists no bench): the rest
     # of the picks sit on the bench.
     return RosterRequirements.from_slot_list(
