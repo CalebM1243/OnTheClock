@@ -158,6 +158,12 @@ moves nobody's projected points, which is the same limit Sleeper leagues have.""
 
 TE_SLOT = "6"
 RECEPTIONS = 53
+DEFENSE_SLOT = "16"
+DEFENSE_STATS = frozenset({89, 90, 91, 94, 95, 96, 97, 98, 99, 106, 123})
+"""The mapped stats that only a team defense (D/ST) scores. ESPN files what a D/ST
+earns for them under ``pointsOverrides["16"]`` (lineup slot 16 is D/ST) with ``points``
+0: seen in a real ESPN mock league, December 2026 (an interception ``{"statId": 95,
+"points": 0, "pointsOverrides": {"16": 2}}``)."""
 
 
 def _from_ms(ms: int | None) -> datetime | None:
@@ -184,11 +190,14 @@ def map_scoring(items: list[EspnScoringItem]) -> tuple[ScoringSettings, tuple[in
             continue
         keys = SCORING.get(stat)
         if keys is None:
-            if item.points:
+            if item.points or any(item.points_overrides.values()):
                 unmapped.append(stat)
             continue
+        points = item.points
+        if stat in DEFENSE_STATS:
+            points = item.points_overrides.get(DEFENSE_SLOT, points)
         for key, factor in keys:
-            raw[key] = raw.get(key, 0.0) + item.points * factor
+            raw[key] = raw.get(key, 0.0) + points * factor
         if stat == RECEPTIONS and TE_SLOT in item.points_overrides:
             te_bonus = item.points_overrides[TE_SLOT] - item.points
     if te_bonus:

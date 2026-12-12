@@ -217,3 +217,67 @@ def test_teams_and_defenses() -> None:
     assert defense_team(-16008) == "DET"
     assert defense_team(-16028) == "WAS"
     assert defense_team(4429795) is None
+
+
+# ESPN's standard mock-league scoring, as a real mock room listed it (December 2026):
+# statId:points, and a D/ST value after a slash (``pointsOverrides["16"]``).
+REAL_MOCK_SCORING = (
+    "20:-2 72:-2 85:-1 89:0/5 90:0/4 91:0/3 92:0/1 95:0/2 96:0/2 97:0/2 98:0/2 99:0/1 "
+    "123:0/-1 124:0/-3 125:0/-5 128:0/5 129:0/3 130:0/2 132:0/-1 133:0/-3 134:0/-5 "
+    "135:0/-6 136:0/-7 3:0.04 24:0.1 42:0.1 53:1 86:1 209:1/1 19:2 26:2 44:2 206:2/2 80:3 "
+    "4:4 77:4 198:5 25:6 43:6 63:6 93:6/6 101:6/6 102:6/6 103:6/6 104:6/6 201:6"
+)
+
+
+def real_mock_items() -> list[EspnScoringItem]:
+    items = []
+    for word in REAL_MOCK_SCORING.split():
+        stat, _, rest = word.partition(":")
+        points, _, defense = rest.partition("/")
+        overrides = {"16": float(defense)} if defense else {}
+        items.append(
+            EspnScoringItem.model_validate(
+                {"statId": int(stat), "points": float(points), "pointsOverrides": overrides}
+            )
+        )
+    return items
+
+
+def test_defense_scoring_comes_from_the_d_st_override() -> None:
+    scoring, unmapped = map_scoring(real_mock_items())
+    raw = scoring.raw
+    assert (raw["sack"], raw["int"], raw["fum_rec"], raw["blk_kick"], raw["safe"]) == (
+        1.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+    )
+    assert (raw["pts_allow_0"], raw["pts_allow_1_6"], raw["pts_allow_7_13"]) == (5.0, 4.0, 3.0)
+    assert raw["pts_allow_28_34"] == -1.0
+    # A quarterback's interception is the base points, not the D/ST's.
+    assert raw["pass_int"] == -2.0
+    # D/ST stats that only have an override and no mapping are reported, not dropped
+    # silently (yards-allowed bands, return touchdowns).
+    assert {92, 124, 128, 136, 101} <= set(unmapped)
+
+
+def test_a_defense_projects_its_standard_points_in_espn_scoring() -> None:
+    # Once ESPN's D/ST points were read from the base (0 for every D/ST stat), so a
+    # defense lost what its sacks, takeaways and blocked kicks are worth and was
+    # never worth drafting.
+    from ontheclock.adapters.sleeper.projections import (
+        SleeperStatRow,
+        league_points,
+        league_table,
+    )
+
+    scoring, _ = map_scoring(real_mock_items())
+    defense = SleeperStatRow.model_validate(
+        {
+            "player_id": "BAL",
+            "stats": {"pts_std": 120.0, "sack": 45.0, "int": 14.0, "fum_rec": 9.0, "blk_kick": 1.0},
+        }
+    )
+    points = league_points(defense, league_table(scoring))
+    assert points == pytest.approx(120.0)
