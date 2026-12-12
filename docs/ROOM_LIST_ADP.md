@@ -56,6 +56,21 @@ before each draft, the fair setup the training uses):**
 | **Add + refresh 0.5 (shipped)** | **18.5%** | **53.2%** | **-0.025 [-0.039, -0.011]** | **-0.0026 [-0.0031, -0.0020]** |
 | Add + refresh 1.0 | 17.9% | 51.2% | +0.055 [+0.030, +0.080] | -0.0018 [-0.0028, -0.0008] |
 
+**Confirmation of the same-season share on drafts not used to choose it** (review of
+PR 132): 240 real 2026 drafts (weeks 34 to 36), the pick model fitted on 2024 and 2025
+drafts (`models-train2025`), the 2026 table as it stood the week before each draft, and
+the 2026 preseason list (`measure2.py`, `SEASON=2026`):
+
+| Variant | Top-1 | Top-5 | Log-loss change, shared picks | Availability Brier change, shared players |
+| --- | --- | --- | --- | --- |
+| Table as is | 16.5% | 50.6% | | (level 0.070) |
+| Add missing only | 16.2% | 50.2% | +0.045 [+0.039, +0.051] | 0.0000 [-0.0001, +0.0001] |
+| **Add + refresh 0.5 (shipped)** | **18.6%** | **53.3%** | **-0.067 [-0.081, -0.053]** | **-0.0041 [-0.0047, -0.0035]** |
+| Add + refresh 1.0 | 17.5% | 50.7% | +0.027 [+0.003, +0.049] | -0.0035 [-0.0045, -0.0025] |
+
+The same ranking as in 2025, with a larger gain. The 2026 list is also Sleeper's
+end-of-preseason list, so the caveat below applies to it too.
+
 **The three saved December 2027 mocks** (models-train2025 with the 2026 table as
 stand-in, 2027 payload list, 480 picks, mostly computer autopicks): top-5 69.2% to
 76.9%, top-1 28.5% to 30.4%, availability Brier on shared players -0.028. Three drafts

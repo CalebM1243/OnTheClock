@@ -393,9 +393,6 @@ class LivePredictor:
         self.model = model
         self.adp = adp
         self._known = frozenset(e.player_id for e in adp.entries)
-        self._filled: tuple[RoomList, float, AdpTable] | None = None
-        """The last room list and the table filled from it (lists are read once per
-        draft, so this saves redoing it at every pick)."""
         self.runs = runs
         self.likely_picks = likely_picks
         self.max_rounds = max_rounds
@@ -418,12 +415,8 @@ class LivePredictor:
         if not isinstance(room_list, RoomList) or not room_list.players:
             return self.adp
         refresh = REFRESH_STAND_IN if _is_stand_in(self.adp, season) else REFRESH_SAME_SEASON
-        cached = self._filled
-        if cached is not None and cached[0] is room_list and cached[1] == refresh:
-            return cached[2]
-        table = fill_from_list(self.adp, room_list.players, refresh=refresh)
-        self._filled = (room_list, refresh, table)
-        return table
+        # Worked out at every prediction: under a millisecond on a 1,500-player table.
+        return fill_from_list(self.adp, room_list.players, refresh=refresh)
 
     def _universe(
         self, context: DraftContext, room_list: Mapping[str, float] | None = None

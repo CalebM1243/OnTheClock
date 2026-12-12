@@ -253,12 +253,11 @@ def test_a_list_that_adds_nobody_gives_the_same_report_as_a_plain_list() -> None
     assert listed == plain
 
 
-def test_the_filled_table_is_worked_out_once_per_list() -> None:
+def test_only_a_list_that_names_its_players_changes_the_table() -> None:
     live = _predictor()
     listed = RoomList([*table_players(), rookie(3.0)])
-    first = live.table_for(listed)
-    assert live.table_for(listed) is first
-    assert live.table_for(RoomList([*table_players(), rookie(3.0)])) is not first  # a new read
+    assert live.table_for(listed) == live.table_for(listed)  # the same answer each time
+    assert "r1" in {e.player_id for e in live.table_for(listed).entries}
     assert live.table_for({"r1": 3.0}) is live.adp  # a plain mapping names nobody
     assert live.table_for(None) is live.adp
     assert live.table_for(RoomList([])) is live.adp
@@ -333,7 +332,6 @@ def test_a_stand_in_table_is_refreshed_more_than_the_seasons_own(key: str, refre
     listed = _backwards_list()
     table = live.table_for(listed, "2027")
     assert table == fill_from_list(live.adp, listed.players, refresh=refresh)
-    assert live.table_for(listed, "2027") is table  # kept
     assert REFRESH_STAND_IN > REFRESH_SAME_SEASON > 0
 
 
