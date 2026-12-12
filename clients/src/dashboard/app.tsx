@@ -49,24 +49,28 @@ export function loadRemembered(store: TextStore): Remembered {
   }
   if (typeof raw !== "object" || raw === null) return empty;
   const value = raw as Record<string, unknown>;
-  const slots: Record<string, number> = {};
-  if (typeof value.slots === "object" && value.slots !== null && !Array.isArray(value.slots)) {
-    for (const [draftId, slot] of Object.entries(value.slots)) {
-      if (
-        draftIdFromInput(draftId) === draftId &&
-        Number.isInteger(slot) &&
-        slot >= 1 &&
-        slot <= 64
-      ) {
-        slots[draftId] = slot as number;
-      }
-    }
-  }
   return {
     token: typeof value.token === "string" && value.token.length <= 512 ? value.token : "",
     draftId: typeof value.draftId === "string" ? draftIdFromInput(value.draftId) : null,
-    slots,
+    slots: rememberedSlots(value.slots),
   };
+}
+
+/** The team chosen per draft, as remembered: only real draft ids and board columns. */
+function rememberedSlots(raw: unknown): Record<string, number> {
+  const slots: Record<string, number> = {};
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return slots;
+  for (const [draftId, slot] of Object.entries(raw)) {
+    if (
+      draftIdFromInput(draftId) === draftId &&
+      Number.isInteger(slot) &&
+      slot >= 1 &&
+      slot <= 64
+    ) {
+      slots[draftId] = slot as number;
+    }
+  }
+  return slots;
 }
 
 export function saveRemembered(store: TextStore, remembered: Remembered): void {
@@ -158,6 +162,40 @@ function Setup(props: {
   );
 }
 
+/** What the dashboard asks of the server: with a team, its report and advice too. */
+function helloFor(token: string, slot: number | null): Hello {
+  return slot === null
+    ? { token }
+    : { token, slot, top: PLAYERS_PER_REPORT, advice: true, adviceTop: OPTIONS_PER_ADVICE };
+}
+
+/** A channel client for `options`, not started; or null, with the reason given to
+ * `store` as a stopped status, when this page may not or cannot make one. */
+function openChannel(
+  store: DraftStore,
+  options: ChannelOptions,
+  createClient: AppProps["createClient"],
+): ClientLike | null {
+  const stopped = (detail: string): null => {
+    store.dispatch({
+      kind: "status",
+      status: { phase: "stopped", reason: "unconfigured", detail },
+    });
+    return null;
+  };
+  // As in the extension: the token goes in the hello, so it is only ever sent over
+  // https (or to this computer). A page opened over plain http on a network says
+  // so and connects nowhere.
+  if (!checkServerUrl(options.baseUrl).ok) {
+    return stopped("This page must be opened over https:// to keep the token private.");
+  }
+  try {
+    return (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
+  } catch (error) {
+    return stopped(error instanceof Error ? error.message : "");
+  }
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -184,46 +222,18 @@ export function App(props: AppProps): JSX.Element {
   useEffect(() => {
     if (!following || draftId === null) return undefined;
     store.dispatch({ kind: "reset" });
-    const hello: Hello =
-      slot === null
-        ? { token: remembered.token }
-        : {
-            token: remembered.token,
-            slot,
-            top: PLAYERS_PER_REPORT,
-            advice: true,
-            adviceTop: OPTIONS_PER_ADVICE,
-          };
-    const options: ChannelOptions = {
-      baseUrl: props.serverUrl,
-      draftId,
-      hello,
-      onStatus: (status) => store.dispatch({ kind: "status", status }),
-      onMessage: (message) => store.dispatch({ kind: "message", message }),
-    };
-    // As in the extension: the token goes in the hello, so it is only ever sent over
-    // https (or to this computer). A page opened over plain http on a network says
-    // so and connects nowhere.
-    const checked = checkServerUrl(props.serverUrl);
-    if (!checked.ok) {
-      const detail = "This page must be opened over https:// to keep the token private.";
-      store.dispatch({
-        kind: "status",
-        status: { phase: "stopped", reason: "unconfigured", detail },
-      });
-      return undefined;
-    }
-    let made: ClientLike;
-    try {
-      made = (props.createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "";
-      store.dispatch({
-        kind: "status",
-        status: { phase: "stopped", reason: "unconfigured", detail },
-      });
-      return undefined;
-    }
+    const made = openChannel(
+      store,
+      {
+        baseUrl: props.serverUrl,
+        draftId,
+        hello: helloFor(remembered.token, slot),
+        onStatus: (status) => store.dispatch({ kind: "status", status }),
+        onMessage: (message) => store.dispatch({ kind: "message", message }),
+      },
+      props.createClient,
+    );
+    if (made === null) return undefined;
     setClient(made);
     made.start();
     return () => {
