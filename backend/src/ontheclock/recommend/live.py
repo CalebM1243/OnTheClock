@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
@@ -259,7 +259,9 @@ def advise_draft(
 
     odds = {}
     if report is not None:
-        odds = {f"{context.platform.value}:{one.player_id}": one for one in report.players}
+        # The odds name players by Sleeper id on every platform (the ADP tables are
+        # Sleeper's), and so do the projections the candidates come from.
+        odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in report.players}
     candidates: list[Candidate] = []
     for key, one in available.items():
         asset = _asset(key, one)
