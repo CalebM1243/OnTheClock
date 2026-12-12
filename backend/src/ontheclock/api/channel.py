@@ -470,6 +470,8 @@ class _Connection:
         self.advise = hello.advice
         self.advice_top = hello.advice_top
         self.sent_advice: ServedAdvice | None = None
+        self.reasked_for: AvailabilityReport | None = None
+        """The report advice was last asked again for (see :meth:`_advised`)."""
         self.sent_no_advice: object = None
         self.advising: asyncio.Task[ServedAdvice] | None = None
         self.advise_after = 0.0
@@ -725,11 +727,15 @@ class _Connection:
                 fresher = self.sent_report
                 if (
                     fresher is not None
+                    and fresher is not self.reasked_for
                     and fresher.engine_version == served.advice.engine_version
                     and (odds is None or odds < fresher.engine_version)
                 ):
                     # Odds for this board came while this advice was worked out on
                     # older ones: work it out again on them now, not at the next tick.
+                    # Once per report: if the advice still comes on older odds (the
+                    # service may not hold the new report yet), the tick will do.
+                    self.reasked_for = fresher
                     self.advise_after = 0.0
 
     async def _no_advice(self, key: object, detail: str) -> None:
