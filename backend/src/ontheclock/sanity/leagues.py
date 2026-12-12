@@ -37,6 +37,8 @@ PPR: dict[Scoring, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[Scoring, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 MAX_TEAMS = 16
 MAX_BENCH = 30
+AUCTION_BUDGET = 200
+"""Every team's money in an auction league (Sleeper's and ESPN's default)."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,9 @@ class League:
     ESPN's standard scoring as a real ESPN room listed it (a full table in Sleeper's
     stat keys: D/ST points allowed, bonuses, what the mapping leaves out), receptions
     paying as ``scoring`` says and a TE premium filed as ESPN files one."""
+    auction: bool = False
+    """An auction instead of a snake draft: every team has :data:`AUCTION_BUDGET` to
+    fill its roster with (see :mod:`ontheclock.sanity.auction`)."""
 
     def __post_init__(self) -> None:
         if not 2 <= self.teams <= MAX_TEAMS:
@@ -82,6 +87,8 @@ class League:
             raise ValueError("a mock draft has no keepers and no league scoring")
         if self.as_espn and self.as_mock:
             raise ValueError("an ESPN league is not a Sleeper mock")
+        if self.auction and (self.keepers or self.as_mock):
+            raise ValueError("an auction league here has no keepers and is no mock")
 
     @property
     def name(self) -> str:
@@ -98,6 +105,8 @@ class League:
             parts.append("mock")
         if self.as_espn:
             parts.append("espn")
+        if self.auction:
+            parts.append("auction")
         return "-".join(parts)
 
     @property
@@ -213,7 +222,12 @@ class League:
             season=self.season,
             league_kind=LeagueKind.KEEPER if self.keepers else LeagueKind.REDRAFT,
             status=DraftStatus.DRAFTING,
-            settings=DraftSettings(draft_type=DraftType.SNAKE, teams=teams, rounds=self.rounds),
+            settings=DraftSettings(
+                draft_type=DraftType.AUCTION if self.auction else DraftType.SNAKE,
+                teams=teams,
+                rounds=self.rounds,
+                auction_budget=AUCTION_BUDGET if self.auction else None,
+            ),
             managers=tuple(
                 Manager(platform_id=manager_id(slot), draft_slot=slot)
                 for slot in range(1, teams + 1)
@@ -275,6 +289,8 @@ def quick_grid(season: str = "2025") -> Grid:
         # An ESPN league as the extension sends it: ESPN's default lineup (16 rounds),
         # ESPN's standard scoring read by the ESPN adapter.
         League(12, "1qb", "ppr", bench=7, as_espn=True),
+        # An auction: $200 a team, the advice bidding for one seat.
+        League(12, "1qb", "ppr", bench=6, auction=True),
     )
     return Grid("quick", tuple(_with_season(league, season) for league in leagues))
 
@@ -304,6 +320,9 @@ def full_grid(season: str = "2025") -> Grid:
             # (superflex) league with a TE premium and keepers on ESPN's board.
             League(teams, "1qb", "ppr", bench=7, as_espn=True),
             League(teams, "sf", "half", bench=6, te_premium=1.0, keepers=1, as_espn=True),
+            # Auctions: a one-QB league and a superflex one.
+            League(teams, "1qb", "ppr", bench=6, auction=True),
+            League(teams, "sf", "half", bench=7, auction=True),
         ]
     return Grid("full", tuple(_with_season(league, season) for league in leagues))
 

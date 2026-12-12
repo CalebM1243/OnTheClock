@@ -201,6 +201,33 @@ def test_a_bench_player_is_worth_little_once_the_lineup_is_full() -> None:
     assert worth["sleeper:r2"].worth <= advice.max_bid
 
 
+def test_with_no_spot_to_spare_only_a_player_for_an_open_slot_is_worth_anything() -> None:
+    # One spot left and the QB slot open: anyone but a passer leaves it empty.
+    engine = sold(auction(), ("r1", "m1", 30), ("w1", "m1", 30), ("r2", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.spots_left == 1
+    by_position: dict[Position, list[int]] = {}
+    for option in advice.options:
+        assert option.position is not None
+        by_position.setdefault(option.position, []).append(option.bid_up_to)
+    # Every passer is worth the $1 the slot costs at least, even one a later sale could
+    # better; nobody else is worth a bid.
+    assert by_position[QB]
+    assert min(by_position[QB]) >= 1
+    assert set(by_position[RB] + by_position[WR]) == {0}
+    assert all(option.position is QB for option in advice.nominate)
+
+
+def test_only_players_the_team_could_keep_are_put_up() -> None:
+    # Whoever puts a player up bids $1 for him: only players worth that much to the team.
+    engine = sold(auction(), ("r1", "m1", 30), ("w1", "m1", 30), ("r2", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.nominate
+    worthless = {o.player_id for o in advice.options if o.worth == 0}
+    assert worthless
+    assert all(o.player_id not in worthless and o.worth >= 1 for o in advice.nominate)
+
+
 def test_a_kicker_drafted_late_goes_for_a_dollar_however_many_points_he_brings() -> None:
     lineup = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.K, RosterSlot.BENCH]
     kickers = [

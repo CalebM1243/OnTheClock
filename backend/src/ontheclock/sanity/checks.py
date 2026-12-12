@@ -18,6 +18,10 @@ Two kinds of finding:
 
 A very deep bench (:attr:`Limits.deep_bench`) turns the absurd pile-ups into odd ones:
 with twenty bench spots a third kicker can be the best use of the last pick.
+
+In an auction the order players are bought in says little (a kicker can go for $1 at
+any time), so what a kicker or defense cost stands in for how early it was taken, and
+money left unspent at the end is odd: it bought nothing.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.engine.lineup import fill_lineup
-from ontheclock.sanity.leagues import League
+from ontheclock.sanity.leagues import AUCTION_BUDGET, League
 from ontheclock.sanity.simulate import SeatResult
 
 SPARE = (Position.K, Position.DEF)
@@ -63,6 +67,14 @@ class Limits:
     be there a turn later, is what the value calculation should do (Caleb, 12-12: a
     round-8 kicker is fine "if he's usually selected around round 8"). A player the
     market does not list counts as taken ahead of it."""
+    dear_spare: float = 0.05
+    """In an auction: a kicker or defense bought for more than :attr:`dear_share` of
+    the budget."""
+    dear_share: float = 0.05
+    """$10 of $200: real rooms pay $1 to $3 (the published expert auctions: $1 to $2)."""
+    money_left: float = 0.10
+    """In an auction: more than :attr:`left_share` of the budget left unspent."""
+    left_share: float = 0.10
 
     def limit(self, kind: str) -> float:
         return {
@@ -74,6 +86,9 @@ class Limits:
             "TE +2": self.extra_te,
             "bench without RB/WR": self.thin_bench,
             "deep-bench pile-up": 0.5,
+            "dear K": self.dear_spare,
+            "dear DEF": self.dear_spare,
+            "money left": self.money_left,
         }[kind]
 
 
@@ -86,6 +101,9 @@ ODD_KINDS = (
     "TE +2",
     "bench without RB/WR",
     "deep-bench pile-up",
+    "dear K",
+    "dear DEF",
+    "money left",
 )
 
 
@@ -119,6 +137,8 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
         verdict.absurd.append(f"{fill.open_starters} starting slot(s) left empty")
     for position in SPARE:
         _judge_spare(verdict, league, seat, position, deep=deep, limits=limits)
+    if seat.money_left is not None:
+        _judge_money(verdict, seat, limits)
     _judge_quarterbacks(verdict, league, deep=deep, roomy=roomy)
     _judge_tight_ends(verdict, league, deep=deep, roomy=roomy)
 
@@ -164,6 +184,8 @@ def _judge_spare(
         rounds = league.rounds
         first, player = taken[0]
         verdict.first_spare_round[position] = first
+        if seat.money_left is not None:
+            return  # an auction: judged on what he cost (_judge_money)
         # The first third of the draft is absurd wherever the market has him: in the
         # leagues drafted here no kicker or defense scores enough to be worth that.
         if first <= math.ceil(rounds / 3):
@@ -172,6 +194,16 @@ def _judge_spare(
             ahead = seat.ahead_of_market.get(player.platform_id)
             if ahead is None or ahead > limits.early_by_rounds * league.teams:
                 verdict.odd.append(f"early {position.value}")
+
+
+def _judge_money(verdict: Verdict, seat: SeatResult, limits: Limits) -> None:
+    """An auction team: a dear kicker or defense, or money left unspent."""
+    for _, player in seat.picks:
+        paid = seat.paid.get(player.platform_id, 0)
+        if player.position in SPARE and paid > limits.dear_share * AUCTION_BUDGET:
+            verdict.odd.append(f"dear {player.position.value}")
+    if (seat.money_left or 0) > limits.left_share * AUCTION_BUDGET:
+        verdict.odd.append("money left")
 
 
 def _judge_quarterbacks(verdict: Verdict, league: League, *, deep: bool, roomy: int) -> None:

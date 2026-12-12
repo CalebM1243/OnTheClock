@@ -22,7 +22,9 @@ starting slots will take (``ReplacementLevels.starters``), if every team had as 
 spare money per open spot as this one. A team with more money per spot than the
 others can pay more for the same points, and one that has spent big less. Two players
 at one position are not worth the sum of their worths: each is valued against the
-roster as it is now.
+roster as it is now. Once a team has no more spots than open starting slots, only a
+player who fills one is worth anything to it, and each such player at least $1: anyone
+else would leave a starting slot empty at the end, and the slot must be bought.
 
 Worth comes from the projections and price from the draft positions, so they differ
 where the two disagree: that difference is the edge, as the pick odds are in a snake
@@ -43,13 +45,14 @@ pick model does not predict auctions.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from pydantic import Field
 
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
+from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings
@@ -115,7 +118,8 @@ class AuctionAdvice(DomainModel):
     """Most worth to the team first."""
     nominate: tuple[AuctionOption, ...] = ()
     """Players the room will pay well for and the team has little use for: put up, they
-    take money from the others."""
+    take money from the others. Only players the team could use, since the one who puts
+    a player up opens the bidding at $1 and keeps him if nobody bids more."""
 
 
 class AuctionUnavailableError(Exception):
@@ -187,10 +191,12 @@ def advise_auction_team(
     pool: int,
     prices_missing: int = 0,
     options: int = AUCTION_OPTIONS,
+    roster: RosterRequirements | None = None,
 ) -> AuctionAdvice:
     """The auction advice for team ``me`` (holding ``mine``) with ``available`` unsold.
     ``teams`` are all the teams, ``me`` among them; ``adp`` and ``pool`` are as
-    :func:`money_shares` takes them."""
+    :func:`money_shares` takes them. ``roster``: the league's, for the last spots (see
+    the module docstring); without it no player is held to filling a slot."""
     if me.budget_left is None or me.max_bid is None:
         raise AuctionUnavailableError("the auction budget is not known")
     others = [team for team in teams if team.manager_id != me.manager_id]
@@ -210,6 +216,7 @@ def advise_auction_team(
         for asset in available
     }
     spots = len(mine) + me.roster_spots_left
+    starts_only = _starts_only(roster, mine, me)
     valued: list[AuctionOption] = []
     if me.roster_spots_left > 0:
         base = model.strength(mine, spots)
@@ -218,6 +225,10 @@ def advise_auction_team(
                 continue
             gain = model.strength([*mine, asset], spots) - base
             worth = round(MIN_AUCTION_BID + my_rate * gain) if gain > 0 else 0
+            if starts_only is not None:
+                # The slot has to be filled, at $1 at least, whatever a later sale
+                # might bring; nobody else is of any use.
+                worth = max(worth, MIN_AUCTION_BID) if starts_only(asset.position) else 0
             valued.append(
                 AuctionOption(
                     player_id=asset.player_id,
@@ -232,7 +243,11 @@ def advise_auction_team(
             )
     ranked = sorted(valued, key=lambda o: (-o.worth, -o.gain, o.price, o.player_id))
     drains = sorted(
-        (o for o in valued if o.price >= NOMINATION_MIN_PRICE and o.price > o.worth),
+        (
+            o
+            for o in valued
+            if o.price >= NOMINATION_MIN_PRICE and o.worth >= MIN_AUCTION_BID and o.price > o.worth
+        ),
         key=lambda o: (o.worth - o.price, -o.price, o.player_id),
     )
     return AuctionAdvice(
@@ -247,6 +262,20 @@ def advise_auction_team(
         options=tuple(ranked[:options]),
         nominate=tuple(drains[:NOMINATIONS]),
     )
+
+
+def _starts_only(
+    roster: RosterRequirements | None, mine: Sequence[Asset], me: TeamState
+) -> Callable[[Position], bool] | None:
+    """Once the team has no more spots than open starting slots: whether a player of a
+    position fills one. ``None`` while it has spots to spare (or with no roster)."""
+    if roster is None:
+        return None
+    held = [asset.position for asset in mine]
+    open_now = fill_lineup(roster, held).open_starters
+    if me.roster_spots_left > open_now:
+        return None
+    return lambda position: fill_lineup(roster, [*held, position]).open_starters < open_now
 
 
 def _asset(player_id: str, one: Adjusted, fallback: Position | None = None) -> Asset:
@@ -337,6 +366,7 @@ def advise_auction(
         adp=adp,
         pool=context.settings.teams * context.roster.size,
         prices_missing=missing,
+        roster=context.roster,
     )
 
     def with_team(option: AuctionOption) -> AuctionOption:

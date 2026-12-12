@@ -165,6 +165,10 @@ class SeatResult:
     fell_back: int = 0
     """Picks the advice gave no option for."""
     error: str | None = None
+    paid: dict[str, int] = field(default_factory=dict)
+    """In an auction, what each player bought cost, by platform id."""
+    money_left: int | None = None
+    """In an auction, the money left unspent at the end; ``None`` in a draft."""
 
 
 @dataclass
