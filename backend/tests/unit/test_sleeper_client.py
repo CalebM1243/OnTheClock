@@ -16,6 +16,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper.client import (
     DEFAULT_BASE_URL,
+    FRESH_PARAM,
     SleeperClient,
     redact_ids,
     redacting_logs,
@@ -38,6 +39,44 @@ async def test_reads_every_endpoint(
     assert len(await sleeper_client.get_league_users(LEAGUE_ID)) == 11
     assert len(await sleeper_client.get_league_rosters(LEAGUE_ID)) == 12
     assert [d.draft_id for d in await sleeper_client.get_league_drafts(LEAGUE_ID)] == [DRAFT_ID]
+
+
+def _fresh_tokens(fake: FakeSleeperAPI) -> list[str | None]:
+    return [call.request.url.params.get(FRESH_PARAM) for call in fake.router.calls]
+
+
+async def test_a_fresh_read_asks_for_a_url_no_cache_has_seen(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """Sleeper serves draft reads with ``s-maxage`` and ``stale-while-revalidate``, so
+    a plain read in a live draft can be seconds behind. A fresh read carries a token
+    that differs on every request, retries included."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.failures.append(503)  # the first fresh read is retried
+    assert (await sleeper_client.get_draft(DRAFT_ID, fresh=True)).type == "snake"
+    assert len(await sleeper_client.get_draft_picks(DRAFT_ID, fresh=True)) == 30
+    assert len(await sleeper_client.get_traded_picks(DRAFT_ID, fresh=True)) == 4
+    tokens = _fresh_tokens(fake_sleeper)
+    assert len(tokens) == 4
+    assert all(token is not None for token in tokens)
+    assert len(set(tokens)) == 4
+    # The token is the only thing added: the path is unchanged.
+    assert fake_sleeper.calls == [
+        f"/draft/{DRAFT_ID}",
+        f"/draft/{DRAFT_ID}",
+        f"/draft/{DRAFT_ID}/picks",
+        f"/draft/{DRAFT_ID}/traded_picks",
+    ]
+
+
+async def test_a_plain_read_adds_nothing_to_the_url(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    await sleeper_client.get_draft(DRAFT_ID)
+    await sleeper_client.get_draft_picks(DRAFT_ID)
+    await sleeper_client.get_traded_picks(DRAFT_ID)
+    assert [call.request.url.query for call in fake_sleeper.router.calls] == [b""] * 3
 
 
 async def test_null_body_means_not_found(

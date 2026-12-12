@@ -188,7 +188,7 @@ class SleeperDraftSource:
     # ------------------------------------------------------------ one-shot reads
 
     async def load_context(self) -> DraftContext:
-        draft = await self._client.get_draft(self._draft_id)
+        draft = await self._client.get_draft(self._draft_id, fresh=True)
         return await self._context_for(draft)
 
     async def _time_of_latest(self, observed_at: datetime) -> datetime | None:
@@ -199,11 +199,12 @@ class SleeperDraftSource:
         it is not taken. ``None`` when Sleeper gives none or the read fails: the pick
         then only says when it was seen.
 
-        What this can't catch: a draft answer older than the picks answer (a cache in
-        front of Sleeper), which would give an earlier pick's time. Sleeper's docs
-        show no such cache; a real draft should confirm it."""
+        Sleeper does put a shared cache in front of these endpoints, so every read
+        here asks for a fresh answer (``fresh=True``, see
+        :data:`~ontheclock.adapters.sleeper.client.FRESH_PARAM`); a cached draft
+        answer older than the picks answer would give an earlier pick's time."""
         try:
-            draft = await self._client.get_draft(self._draft_id)
+            draft = await self._client.get_draft(self._draft_id, fresh=True)
         except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
             log.info("draft %s: no time for the latest pick (%s)", self._draft_id, exc)
             return None
@@ -216,7 +217,7 @@ class SleeperDraftSource:
         """Every pick made so far. A pick that doesn't fit ``context`` (e.g. it is past
         the last pick) raises :class:`UnexpectedPayloadError`: reload the context."""
         observed_at = self._clock()
-        picks = await self._client.get_draft_picks(self._draft_id)
+        picks = await self._client.get_draft_picks(self._draft_id, fresh=True)
         return [self._map(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
 
     def _map(self, pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
@@ -231,7 +232,7 @@ class SleeperDraftSource:
         league_data = traded = None
         if draft.league_id is not None:
             league_data = await self._load_league_data(draft.league_id)
-            traded = await self._client.get_traded_picks(draft.draft_id)
+            traded = await self._client.get_traded_picks(draft.draft_id, fresh=True)
         try:
             if league_data is None:
                 return build_context(draft)
@@ -424,7 +425,7 @@ class SleeperDraftSource:
 
     async def _refresh_context(self) -> None:
         old = self._live_context
-        draft = await self._client.get_draft(self._draft_id)
+        draft = await self._client.get_draft(self._draft_id, fresh=True)
         new = await self._context_for(draft)
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         self._context = new
@@ -435,7 +436,7 @@ class SleeperDraftSource:
             self._pending.append(StatusChanged(previous=old.status, current=new.status))
 
     async def _poll_picks(self) -> None:
-        raw = await self._client.get_draft_picks(self._draft_id)
+        raw = await self._client.get_draft_picks(self._draft_id, fresh=True)
         # A board that had picks and is suddenly empty is more often a glitch than a
         # reset. Believe it only when the next poll says so too.
         if raw or len(self._seen) <= 1:

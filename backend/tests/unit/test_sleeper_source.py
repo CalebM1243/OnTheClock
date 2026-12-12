@@ -25,6 +25,7 @@ from ontheclock.adapters.errors import (
     WatchTimeoutError,
 )
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.client import FRESH_PARAM
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.events import (
     ContextLoaded,
@@ -116,6 +117,32 @@ def all_picks() -> list[dict[str, Any]]:
 def driver(fake_sleeper: FakeSleeperAPI) -> Driver:
     fake_sleeper.load_scenario(SCENARIO)
     return Driver(fake_sleeper)
+
+
+async def test_every_read_of_a_live_draft_skips_sleepers_cache(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """Sleeper's draft endpoints are cached for 15-30 s (and served stale while the
+    cache refreshes); in a real mock that put the board 12 s behind a run of CPU
+    picks. Every read the live source makes asks for a fresh answer."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(3, set_picks(all_picks[:12]))
+    driver.at(40, set_picks(all_picks), set_status("complete"))
+    await collect(driver.source(sleeper_client))
+    calls = driver.fake.router.calls
+    assert {call.request.url.path.removeprefix("/v1") for call in calls} == {
+        DRAFT,
+        PICKS,
+        f"{DRAFT}/traded_picks",
+        "/league/1180000000000000001",
+        "/league/1180000000000000001/users",
+        "/league/1180000000000000001/rosters",
+    }
+    draft_reads = [c for c in calls if c.request.url.path.startswith(f"/v1{DRAFT}")]
+    assert len(draft_reads) > 5
+    tokens = [c.request.url.params.get(FRESH_PARAM) for c in draft_reads]
+    assert None not in tokens
+    assert len(set(tokens)) == len(tokens)
 
 
 async def test_catches_up_then_streams_new_picks(
@@ -878,13 +905,13 @@ async def test_a_pick_made_between_the_picks_read_and_the_draft_read_is_not_time
     reads = 0
     original = sleeper_client.get_draft
 
-    async def get_draft(draft_id: str) -> Any:
+    async def get_draft(draft_id: str, **kwargs: Any) -> Any:
         nonlocal reads
         reads += 1
         if reads == 2:  # the read after the picks: pick 6 has just been made
             set_picks(all_picks[:6])(driver.fake)
             set_last_picked(epoch_ms(0.5))(driver.fake)
-        return await original(draft_id)
+        return await original(draft_id, **kwargs)
 
     sleeper_client.get_draft = get_draft  # type: ignore[method-assign]
     driver.at(1, set_picks(all_picks), set_status("complete"))
@@ -915,12 +942,12 @@ async def test_a_failed_draft_read_only_costs_the_time(
     reads = 0
     original = sleeper_client.get_draft
 
-    async def get_draft(draft_id: str) -> Any:
+    async def get_draft(draft_id: str, **kwargs: Any) -> Any:
         nonlocal reads
         reads += 1
         if reads == 2:
             raise PlatformUnavailableError("Sleeper is down for a moment")
-        return await original(draft_id)
+        return await original(draft_id, **kwargs)
 
     sleeper_client.get_draft = get_draft  # type: ignore[method-assign]
     driver.at(1, set_picks(all_picks), set_status("complete"))
