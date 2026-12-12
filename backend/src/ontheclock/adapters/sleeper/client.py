@@ -10,8 +10,10 @@ turns everything else into adapter errors.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -103,6 +105,15 @@ class _RedactRequestLog(logging.Filter):
 logging.getLogger("httpx").addFilter(_RedactRequestLog())
 
 
+FRESH_PARAM = "_"
+"""A query parameter that changes on every read, so the read is never answered from a
+shared cache. Sleeper's draft endpoints are served with ``s-maxage`` 15 s (picks) or
+30 s (draft, traded picks) plus ``stale-while-revalidate=300``: a plain read during a
+live draft can be 15 s or more behind (measured in a live mock on 2026-12-12: a run
+of CPU picks one second apart showed up 12 s late on the plain URL and at once with
+this parameter, and a panel opened before the start kept saying the draft hadn't
+started). Sleeper ignores the parameter; caches key on it."""
+
 _DRAFTS = TypeAdapter(list[SleeperDraft])
 _DRAFT_SUMMARIES = TypeAdapter(list[SleeperDraftSummary])
 _LEAGUES = TypeAdapter(list[SleeperLeague])
@@ -149,6 +160,7 @@ class SleeperClient:
         self._sleep = sleep
         self._redact = redact_logs
         self._limiter = limiter
+        self._fresh_tokens = itertools.count(time.time_ns())
 
     async def __aenter__(self) -> Self:
         return self
@@ -181,15 +193,19 @@ class SleeperClient:
         data = await self._get_json(f"/league/{league_id}/drafts")
         return _parse_list(_DRAFTS, data, "drafts")
 
-    async def get_draft(self, draft_id: str) -> SleeperDraft:
-        return _parse_one(SleeperDraft, await self._get_json(f"/draft/{draft_id}"), "draft")
+    async def get_draft(self, draft_id: str, *, fresh: bool = False) -> SleeperDraft:
+        """``fresh``: skip Sleeper's shared cache (see :data:`FRESH_PARAM`); for live drafts."""
+        data = await self._get_json(f"/draft/{draft_id}", fresh=fresh)
+        return _parse_one(SleeperDraft, data, "draft")
 
-    async def get_draft_picks(self, draft_id: str) -> list[SleeperPick]:
-        data = await self._get_json(f"/draft/{draft_id}/picks")
+    async def get_draft_picks(self, draft_id: str, *, fresh: bool = False) -> list[SleeperPick]:
+        data = await self._get_json(f"/draft/{draft_id}/picks", fresh=fresh)
         return _parse_list(_PICKS, data, "picks")
 
-    async def get_traded_picks(self, draft_id: str) -> list[SleeperTradedPick]:
-        data = await self._get_json(f"/draft/{draft_id}/traded_picks")
+    async def get_traded_picks(
+        self, draft_id: str, *, fresh: bool = False
+    ) -> list[SleeperTradedPick]:
+        data = await self._get_json(f"/draft/{draft_id}/traded_picks", fresh=fresh)
         return _parse_list(_TRADED, data, "traded picks")
 
     async def get_user(self, username_or_id: str) -> SleeperUser:
@@ -270,10 +286,12 @@ class SleeperClient:
         base_url: str | None = None,
         max_bytes: int | None = None,
         off_loop: bool = False,
+        fresh: bool = False,
     ) -> Any:
         """``max_bytes``: a longer body is refused before it is parsed (it has been
         received by then; this bounds what parsing it would cost). ``off_loop``: the
-        body is megabytes, so it is parsed on a thread."""
+        body is megabytes, so it is parsed on a thread. ``fresh``: each attempt asks
+        for a URL no cache has seen (:data:`FRESH_PARAM`)."""
         url = f"{base_url or self._base_url}{path}"
         redact = self._redact or _must_redact(path)
         shown = redact_ids(path) if redact else path
@@ -282,7 +300,8 @@ class SleeperClient:
             if self._limiter is not None:
                 await self._limiter.acquire()
             try:
-                response = await self._http.get(url)
+                params = {FRESH_PARAM: str(next(self._fresh_tokens))} if fresh else None
+                response = await self._http.get(url, params=params)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
                 if redact:
