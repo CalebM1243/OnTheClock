@@ -316,6 +316,15 @@ describe("buildView: what can be missing or wrong", () => {
       NOW,
     );
     expect(auction.clock).toMatchObject({ mode: "noOrder", sub: "30 players bought" });
+    const one = buildView(
+      withLive(base, (live) => {
+        live.snapshot.context.settings.draftType = "auction";
+        live.snapshot.picksMade = 1;
+      }),
+      7,
+      NOW,
+    );
+    expect(one.clock).toMatchObject({ sub: "1 player bought" });
     expect(auction.notices[0]).toMatch(/^An auction has no pick order/);
     expect(
       clock((live) => {
@@ -429,6 +438,16 @@ describe("reasonsFor", () => {
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
       "50% to still be there at your next pick: about a coin flip.",
+    );
+    // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
+    expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
+      "Only 35% to still be there at your next pick.",
+    );
+    expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
+      /about a coin flip/,
+    );
+    expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
+      /but still the best value now/,
     );
   });
 
