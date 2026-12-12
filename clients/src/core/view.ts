@@ -11,12 +11,14 @@ import type {
   DraftSnapshot,
   Manager,
   Option,
+  OpponentOutlook,
   OptionFinding,
   Position,
   ServedAdvice,
   TeamState,
+  UpcomingPick,
 } from "./api.gen";
-import type { ChannelStatus } from "./channel";
+import type { ChannelStatus, StopReason } from "./channel";
 import {
   criterionName,
   managerName,
@@ -28,6 +30,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import type { LiveMessage } from "./messages";
 import type { DraftState } from "./state";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -212,6 +215,11 @@ export interface PanelView {
   readonly notices: readonly string[];
 }
 
+/** Words shown in more than one place. */
+const CHOOSE_FOR_ADVICE = "Choose your team to get pick advice.";
+const CHOOSE_FOR_ODDS = "Choose your team to see who will last.";
+const WAITING_FOR_BOARD = "Waiting for the board…";
+
 // ------------------------------------------------------------------ connection
 
 export function connectionView(status: ChannelStatus, hasBoard: boolean): ConnectionView {
@@ -236,60 +244,66 @@ export function connectionView(status: ChannelStatus, hasBoard: boolean): Connec
       };
     }
     case "stopped":
-      switch (status.reason) {
-        case "finished":
-          return { ...plain, tone: "ended", label: "Draft over" };
-        case "unauthorized":
-          return {
-            tone: "problem",
-            label: "Not signed in",
-            detail: "The server refused the access token. Check it in the settings.",
-            canRetry: true,
-            needsSettings: true,
-          };
-        case "notFound":
-          return {
-            tone: "problem",
-            label: "Not found",
-            detail: "The server can't find this draft, or the team you chose is not in it.",
-            canRetry: true,
-            needsSettings: false,
-          };
-        case "refused":
-          return {
-            tone: "problem",
-            label: "Refused",
-            detail:
-              "The server did not accept this version of OnTheClock. Updating the extension should fix it.",
-            canRetry: true,
-            needsSettings: false,
-          };
-        case "gaveUp":
-          return {
-            tone: "problem",
-            label: "Offline",
-            detail: "The server did not answer after several tries.",
-            canRetry: true,
-            needsSettings: true,
-          };
-        case "unconfigured":
-          return {
-            tone: "problem",
-            label: "Not set up",
-            detail: `${status.detail || "No server has been set up yet."} Open the settings to connect.`,
-            canRetry: false,
-            needsSettings: true,
-          };
-        case "reload":
-          return {
-            ...plain,
-            tone: "problem",
-            label: "Reload needed",
-            detail: "OnTheClock was updated. Reload this page to reconnect.",
-          };
-        case "stopped":
-          return { ...plain, tone: "busy", label: "Not connected" };
-      }
+      return stoppedView(status.reason, status.detail);
+  }
+}
+
+/** The connection once the channel has stopped, by why it stopped. */
+function stoppedView(reason: StopReason, detail: string): ConnectionView {
+  const plain = { detail: null, canRetry: false, needsSettings: false };
+  switch (reason) {
+    case "finished":
+      return { ...plain, tone: "ended", label: "Draft over" };
+    case "unauthorized":
+      return {
+        tone: "problem",
+        label: "Not signed in",
+        detail: "The server refused the access token. Check it in the settings.",
+        canRetry: true,
+        needsSettings: true,
+      };
+    case "notFound":
+      return {
+        tone: "problem",
+        label: "Not found",
+        detail: "The server can't find this draft, or the team you chose is not in it.",
+        canRetry: true,
+        needsSettings: false,
+      };
+    case "refused":
+      return {
+        tone: "problem",
+        label: "Refused",
+        detail:
+          "The server did not accept this version of OnTheClock. Updating the extension should fix it.",
+        canRetry: true,
+        needsSettings: false,
+      };
+    case "gaveUp":
+      return {
+        tone: "problem",
+        label: "Offline",
+        detail: "The server did not answer after several tries.",
+        canRetry: true,
+        needsSettings: true,
+      };
+    case "unconfigured":
+      return {
+        tone: "problem",
+        label: "Not set up",
+        detail: `${detail || "No server has been set up yet."} Open the settings to connect.`,
+        canRetry: false,
+        needsSettings: true,
+      };
+    case "reload":
+      return {
+        ...plain,
+        tone: "problem",
+        label: "Reload needed",
+        detail: "OnTheClock was updated. Reload this page to reconnect.",
+      };
+    case "stopped":
+      return { ...plain, tone: "busy", label: "Not connected" };
   }
 }
 
@@ -367,23 +381,11 @@ function clockView(
   managerId: string | null,
   nowMs: number,
 ): ClockView | null {
-  const teams = snapshot.context.settings.teams;
-  const up = snapshot.onTheClock;
-  const names = managers(snapshot);
-  const picking =
-    up === null ? null : `${managerName(names.get(up.managerId), up.slot)} is picking`;
-  const pickText = up === null ? "" : `Pick ${pickLabel(up.pickNo, teams)}`;
   if (snapshot.status === "complete") {
     return { mode: "complete", headline: "Draft complete", sub: "", secondsLeft: null };
   }
-  if (snapshot.status === "pre_draft") {
-    const mine = managerId === null ? null : turnOf(snapshot, managerId);
-    const first =
-      mine?.nextPickNo === null || mine?.nextPickNo === undefined
-        ? ""
-        : `Your first pick is ${pickLabel(mine.nextPickNo, teams)}`;
-    return { mode: "preDraft", headline: "Draft hasn't started", sub: first, secondsLeft: null };
-  }
+  if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId);
+  const up = snapshot.onTheClock;
   if (snapshot.context.settings.draftType === "auction" || up === null) {
     return {
       mode: "noOrder",
@@ -392,12 +394,34 @@ function clockView(
       secondsLeft: null,
     };
   }
+  return pickClock(snapshot, up, managerId, nowMs);
+}
+
+function preDraftClock(snapshot: DraftSnapshot, managerId: string | null): ClockView {
+  const mine = managerId === null ? null : turnOf(snapshot, managerId);
+  const first =
+    mine?.nextPickNo === null || mine?.nextPickNo === undefined
+      ? ""
+      : `Your first pick is ${pickLabel(mine.nextPickNo, snapshot.context.settings.teams)}`;
+  return { mode: "preDraft", headline: "Draft hasn't started", sub: first, secondsLeft: null };
+}
+
+/** The clock while a pick is up, as the person sees it: theirs, or how far off. */
+function pickClock(
+  snapshot: DraftSnapshot,
+  up: UpcomingPick,
+  managerId: string | null,
+  nowMs: number,
+): ClockView {
+  const teams = snapshot.context.settings.teams;
+  const picking = `${managerName(managers(snapshot).get(up.managerId), up.slot)} is picking`;
+  const pickText = `Pick ${pickLabel(up.pickNo, teams)}`;
   const secondsLeft = estimateSecondsLeft(snapshot, nowMs);
   if (snapshot.status === "paused") {
     return { mode: "paused", headline: "Draft paused", sub: pickText, secondsLeft: null };
   }
   if (managerId === null) {
-    return { mode: "waiting", headline: picking ?? "", sub: pickText, secondsLeft };
+    return { mode: "waiting", headline: picking, sub: pickText, secondsLeft };
   }
   if (up.managerId === managerId) {
     return {
@@ -412,7 +436,7 @@ function clockView(
     return {
       mode: "noPicksLeft",
       headline: "You have no picks left",
-      sub: `${pickText} · ${picking ?? ""}`,
+      sub: `${pickText} · ${picking}`,
       secondsLeft,
     };
   }
@@ -420,7 +444,7 @@ function clockView(
   return {
     mode: "waiting",
     headline: before === 1 ? "You're up next" : `You're up in ${before} picks`,
-    sub: `${pickText} · ${picking ?? ""} · yours is ${pickLabel(mine.nextPickNo, teams)}`,
+    sub: `${pickText} · ${picking} · yours is ${pickLabel(mine.nextPickNo, teams)}`,
     secondsLeft,
   };
 }
@@ -552,38 +576,39 @@ function researchNote(served: ServedAdvice): string | null {
     : `Research is not being used: ${research.reason}.`;
 }
 
-function adviceView(
-  state: DraftState,
-  snapshot: DraftSnapshot,
-  managerId: string | null,
-  nflTeams: ReadonlyMap<string, string>,
+/** Advice with nothing in it, and why. */
+function noAdvice(
+  status: Exclude<AdviceView["status"], "ready">,
+  reason: string,
+  notes: readonly string[] = [],
 ): AdviceView {
-  const empty = {
+  return {
+    status,
+    reason,
     fresh: true,
     title: "Advice",
     best: null,
     others: [],
     oddsLabel: null,
-    notes: [],
+    notes,
   };
-  if (managerId === null) {
-    return { ...empty, status: "noTeam", reason: "Choose your team to get pick advice." };
-  }
-  const served = state.advice;
-  if (served === null || served.advice.managerId !== managerId) {
-    if (state.noAdvice !== null) return { ...empty, status: "none", reason: state.noAdvice };
-    if (snapshot.status === "complete") {
-      return { ...empty, status: "none", reason: "The draft is over." };
-    }
-    return { ...empty, status: "pending", reason: "Working out your options…" };
-  }
-  const teams = snapshot.context.settings.teams;
+}
+
+/** Why a tab has nothing for the person's team yet: the server said why, the draft
+ * is over, or it is still coming. */
+function notHere(
+  why: string | null,
+  snapshot: DraftSnapshot,
+  coming: string,
+): { readonly status: "none" | "pending"; readonly reason: string } {
+  if (why !== null) return { status: "none", reason: why };
+  if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
+  return { status: "pending", reason: coming };
+}
+
+/** The notes under the advice: what it leaves out, or stands on. */
+function adviceNotes(served: ServedAdvice): string[] {
   const draft = served.advice;
-  const options = draft.advice.options;
-  const onTheClock = draft.onTheClock;
-  const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
-  const following = draft.followingPickNo === null ? null : pickLabel(draft.followingPickNo, teams);
-  const hasOdds = served.noOddsBecause === null && options.some((option) => option.stays !== null);
   const notes: string[] = [];
   if (served.noOddsBecause !== null && served.noOddsBecause !== undefined) {
     notes.push(`Ranked by today's value only: ${served.noOddsBecause}.`);
@@ -603,68 +628,100 @@ function adviceView(
       `No projection for ${draft.rosterWithoutProjection.length} of your players; they count as replacement level.`,
     );
   }
-  let oddsLabel: string | null = null;
+  return notes;
+}
+
+/** The heading of the odds column: the chance to last to the following pick when on
+ * the clock (if there are odds), else the chance to be there at the person's pick. */
+function oddsLabelFor(
+  onTheClock: boolean,
+  hasOdds: boolean,
+  mine: string | null,
+  following: string | null,
+): string | null {
   if (onTheClock) {
-    if (hasOdds) oddsLabel = following === null ? "There next pick" : `There at ${following}`;
-  } else {
-    oddsLabel = mine === null ? "There at your pick" : `There at ${mine}`;
+    if (!hasOdds) return null;
+    return following === null ? "There next pick" : `There at ${following}`;
   }
+  return mine === null ? "There at your pick" : `There at ${mine}`;
+}
+
+/** An option's NFL team: its own, else the one known for the player. */
+function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): string | null {
+  return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
+}
+
+function adviceView(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nflTeams: ReadonlyMap<string, string>,
+): AdviceView {
+  if (managerId === null) return noAdvice("noTeam", CHOOSE_FOR_ADVICE);
+  const served = state.advice;
+  if (served === null || served.advice.managerId !== managerId) {
+    const why = notHere(state.noAdvice, snapshot, "Working out your options…");
+    return noAdvice(why.status, why.reason);
+  }
+  const teams = snapshot.context.settings.teams;
+  const draft = served.advice;
+  const options = draft.advice.options;
+  const onTheClock = draft.onTheClock;
+  const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
+  const following = draft.followingPickNo === null ? null : pickLabel(draft.followingPickNo, teams);
+  const hasOdds = served.noOddsBecause === null && options.some((option) => option.stays !== null);
+  const notes = adviceNotes(served);
   const first = options[0];
-  const title = onTheClock
-    ? "Best pick now"
-    : mine === null
-      ? "Plan for your next pick"
-      : `Plan for ${mine}`;
   if (first === undefined) {
-    return {
-      ...empty,
-      status: "none",
-      reason: draft.pickNo === null ? "You have no picks left." : "No players left to choose from.",
-      notes,
-    };
+    const reason =
+      draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
+    return noAdvice("none", reason, notes);
   }
-  const row = (option: Option, index: number): OptionRow => ({
-    rank: index + 1,
-    playerId: option.playerId,
-    name: option.name,
-    position: option.position,
-    nflTeam: option.nflTeam ?? nflTeams.get(option.playerId) ?? null,
-    behind: option.behindBest,
-    chance: onTheClock ? (hasOdds ? option.stays : null) : option.pHere,
-    role: roleOf(option),
-    findings: findingViews(option),
-  });
+  const chance = (option: Option): number | null =>
+    onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
   return {
     status: "ready",
     reason: null,
     fresh: draft.engineVersion === snapshot.version,
-    title,
+    title: onTheClock
+      ? "Best pick now"
+      : mine === null
+        ? "Plan for your next pick"
+        : `Plan for ${mine}`,
     best: {
       playerId: first.playerId,
       name: first.name,
       position: first.position,
-      nflTeam: first.nflTeam ?? nflTeams.get(first.playerId) ?? null,
+      nflTeam: optionTeam(first, nflTeams),
       projectedPoints: first.points,
       teamValue: first.teamValue,
       role: roleOf(first),
       reasons: reasonsFor(first, options[1], onTheClock, hasOdds ? following : null, mine),
       findings: findingViews(first),
     },
-    others: options.slice(1).map((option, index) => row(option, index + 1)),
-    oddsLabel,
+    others: options.slice(1).map((option, index) => ({
+      rank: index + 2,
+      playerId: option.playerId,
+      name: option.name,
+      position: option.position,
+      nflTeam: optionTeam(option, nflTeams),
+      behind: option.behindBest,
+      chance: chance(option),
+      role: roleOf(option),
+      findings: findingViews(option),
+    })),
+    oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
   };
 }
 
 // ------------------------------------------------------------------ who lasts
 
-function oddsView(
-  state: DraftState,
-  snapshot: DraftSnapshot,
-  managerId: string | null,
-  nflTeams: ReadonlyMap<string, string>,
-): OddsView {
-  const empty = {
+/** Odds with nothing in them, and why. */
+function noOdds(status: Exclude<OddsView["status"], "ready">, reason: string): OddsView {
+  return {
+    status,
+    reason,
     fresh: true,
     showNext: true,
     nextLabel: null,
@@ -672,16 +729,19 @@ function oddsView(
     rows: [],
     notes: [],
   };
-  if (managerId === null) {
-    return { ...empty, status: "noTeam", reason: "Choose your team to see who will last." };
-  }
+}
+
+function oddsView(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nflTeams: ReadonlyMap<string, string>,
+): OddsView {
+  if (managerId === null) return noOdds("noTeam", CHOOSE_FOR_ODDS);
   const report = state.report;
   if (report === null || report.managerId !== managerId) {
-    if (state.noReport !== null) return { ...empty, status: "none", reason: state.noReport };
-    if (snapshot.status === "complete") {
-      return { ...empty, status: "none", reason: "The draft is over." };
-    }
-    return { ...empty, status: "pending", reason: "Simulating the picks before yours…" };
+    const why = notHere(state.noReport, snapshot, "Simulating the picks before yours…");
+    return noOdds(why.status, why.reason);
   }
   const teams = snapshot.context.settings.teams;
   const notes = [...(report.history?.notes ?? [])];
@@ -759,6 +819,18 @@ function upcomingViews(
   }));
 }
 
+/** The person's next pick that is not already here, which "before me" is measured
+ * against: on the clock, that is the pick after this one. */
+function myNextPickNo(
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  followingPickNo: number | null,
+): number | null {
+  const mine = managerId === null ? undefined : turnOf(snapshot, managerId);
+  const mineNow = mine !== undefined && mine.nextPickNo === snapshot.onTheClock?.pickNo;
+  return mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
+}
+
 function opponentsView(
   snapshot: DraftSnapshot,
   report: AvailabilityReport | null,
@@ -766,18 +838,34 @@ function opponentsView(
   followingPickNo: number | null,
   nflTeams: ReadonlyMap<string, string>,
 ): OpponentsView {
-  const teams = snapshot.context.settings.teams;
-  const names = managers(snapshot);
-  const slots = slotsByManager(snapshot.context);
-  const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
-  const mine = managerId === null ? undefined : turnOf(snapshot, managerId);
-  // "Before me" means before the person's next turn that is not already here: on
-  // the clock, that is the pick after this one.
-  const mineNow = mine !== undefined && mine.nextPickNo === snapshot.onTheClock?.pickNo;
-  const myNext = mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
   const fresh = report !== null && report.engineVersion === snapshot.version;
   const mineReport = fresh && report !== null && report.managerId === managerId;
   const upcoming = mineReport ? upcomingViews(snapshot, report, nflTeams) : [];
+  // The list of picks before the person's turn has the pick on the clock too: once there.
+  const likelyNow = (): LikelyView[] =>
+    fresh && report !== null && upcoming.length === 0
+      ? likelyViews(report.currentPickLikely, nflTeams)
+      : [];
+  const myNext = myNextPickNo(snapshot, managerId, followingPickNo);
+  const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
+  return {
+    rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow),
+    upcoming,
+    note: report === null ? "Likely picks appear once the predictions are in." : null,
+  };
+}
+
+/** The other teams, in the order they pick next (teams with no pick left last). */
+function opponentRows(
+  snapshot: DraftSnapshot,
+  outlook: ReadonlyMap<string, OpponentOutlook>,
+  managerId: string | null,
+  myNext: number | null,
+  likelyNow: () => LikelyView[],
+): OpponentRow[] {
+  const teams = snapshot.context.settings.teams;
+  const names = managers(snapshot);
+  const slots = slotsByManager(snapshot.context);
   const rows: (OpponentRow & { readonly order: number })[] = [];
   for (const turn of snapshot.turns) {
     if (turn.managerId === managerId) continue;
@@ -790,20 +878,12 @@ function opponentsView(
       beforeMe: turn.nextPickNo !== null && myNext !== null && turn.nextPickNo < myNext,
       roster: rosterSummary(snapshot.teams.find((team) => team.managerId === turn.managerId)),
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
-      likely:
-        // The list of picks before the person's turn has this pick too: once there.
-        onTheClock && fresh && report !== null && upcoming.length === 0
-          ? likelyViews(report.currentPickLikely, nflTeams)
-          : [],
+      likely: onTheClock ? likelyNow() : [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
   }
   rows.sort((a, b) => a.order - b.order);
-  return {
-    rows: rows.map(({ order: _order, ...row }) => row),
-    upcoming,
-    note: report === null ? "Likely picks appear once the predictions are in." : null,
-  };
+  return rows.map(({ order: _order, ...row }) => row);
 }
 
 // ------------------------------------------------------------------ the panel
@@ -823,50 +903,31 @@ function knownNflTeams(snapshot: DraftSnapshot, advice: ServedAdvice | null): Ma
   return out;
 }
 
-export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
-  const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null);
-  const pendingAdvice: AdviceView = {
-    status: slot === null ? "noTeam" : "pending",
-    reason: slot === null ? "Choose your team to get pick advice." : "Waiting for the board…",
-    fresh: true,
-    title: "Advice",
-    best: null,
-    others: [],
-    oddsLabel: null,
-    notes: [],
+/** The panel before the first board: only the connection, and what to wait for. */
+function boardless(connection: ConnectionView, slot: number | null): PanelView {
+  const status = slot === null ? "noTeam" : "pending";
+  return {
+    connection,
+    hasBoard: false,
+    league: null,
+    teams: [],
+    me: null,
+    slotProblem: null,
+    clock: null,
+    advice: noAdvice(status, slot === null ? CHOOSE_FOR_ADVICE : WAITING_FOR_BOARD),
+    odds: noOdds(status, slot === null ? CHOOSE_FOR_ODDS : WAITING_FOR_BOARD),
+    opponents: { rows: [], upcoming: [], note: null },
+    notices: [],
   };
-  if (snapshot === null || state.live === null) {
-    return {
-      connection,
-      hasBoard: false,
-      league: null,
-      teams: [],
-      me: null,
-      slotProblem: null,
-      clock: null,
-      advice: pendingAdvice,
-      odds: {
-        status: pendingAdvice.status,
-        reason: slot === null ? "Choose your team to see who will last." : "Waiting for the board…",
-        fresh: true,
-        showNext: true,
-        nextLabel: null,
-        followingLabel: null,
-        rows: [],
-        notes: [],
-      },
-      opponents: { rows: [], upcoming: [], note: null },
-      notices: [],
-    };
-  }
-  const choices = teamChoices(snapshot);
-  const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
-  const slotProblem =
-    slot !== null && managerId === null ? `There is no team ${slot} in this draft.` : null;
+}
+
+/** What the person should know about the board itself: that it may be behind, or
+ * that there is nothing more to it than the picks. */
+function boardNotices(live: LiveMessage): string[] {
+  const snapshot = live.snapshot;
   const notices: string[] = [];
-  if (state.live.feed === "stopped") {
-    const why = state.live.feedError ? `: ${state.live.feedError}` : "";
+  if (live.feed === "stopped") {
+    const why = live.feedError ? `: ${live.feedError}` : "";
     notices.push(`The server lost track of this draft${why}. This is the last board it saw.`);
   } else if (snapshot.stale) {
     notices.push(
@@ -880,16 +941,31 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       "Auction drafts are followed, but there are no predictions or advice for them yet.",
     );
   }
-  const nflTeams = knownNflTeams(snapshot, state.advice);
+  return notices;
+}
+
+/** The person's pick after the next one, from the report or else the advice, when
+ * either is for their team. */
+function myFollowingPickNo(state: DraftState, managerId: string | null): number | null {
   const mine = <T extends { readonly managerId: string }>(of: T | null | undefined): T | null =>
     of !== null && of !== undefined && of.managerId === managerId ? of : null;
+  return mine(state.report)?.followingPickNo ?? mine(state.advice?.advice)?.followingPickNo ?? null;
+}
+
+export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
+  const snapshot = state.live?.snapshot ?? null;
+  const connection = connectionView(state.connection, snapshot !== null);
+  if (snapshot === null || state.live === null) return boardless(connection, slot);
+  const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
+  const nflTeams = knownNflTeams(snapshot, state.advice);
   return {
     connection,
     hasBoard: true,
     league: snapshot.context.leagueName ?? null,
-    teams: choices,
+    teams: teamChoices(snapshot),
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
-    slotProblem,
+    slotProblem:
+      slot !== null && managerId === null ? `There is no team ${slot} in this draft.` : null,
     clock: clockView(snapshot, managerId, nowMs),
     advice: adviceView(state, snapshot, managerId, nflTeams),
     odds: oddsView(state, snapshot, managerId, nflTeams),
@@ -897,9 +973,9 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       snapshot,
       state.report,
       managerId,
-      mine(state.report)?.followingPickNo ?? mine(state.advice?.advice)?.followingPickNo ?? null,
+      myFollowingPickNo(state, managerId),
       nflTeams,
     ),
-    notices,
+    notices: boardNotices(state.live),
   };
 }
