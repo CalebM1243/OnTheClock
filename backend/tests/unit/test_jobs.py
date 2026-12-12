@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -12,7 +14,14 @@ from typing import Any
 import pytest
 
 from ontheclock import cli
-from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, _exclusive, job_environment
+from ontheclock.jobs.runner import (
+    GB,
+    HELD_RETRY_S,
+    JobRunner,
+    RunnerBusyError,
+    _exclusive,
+    job_environment,
+)
 from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
@@ -134,6 +143,10 @@ class TestPlan:
             "",
             "$HOME",
             "a;b",
+            "NUL",
+            "models/con",
+            "aux.json",
+            "out/COM3/x",
         ],
     )
     def test_paths_must_stay_plainly_inside_the_data_folder(self, data: Path, path: str) -> None:
@@ -234,6 +247,17 @@ class TestPlan:
     def test_bad_job_files(self, text: str, message: str) -> None:
         with pytest.raises(JobRejectedError, match=message):
             parse_job(text)
+
+    @pytest.mark.parametrize("job_id", ["CON", "nul", "Com1", "lpt9.old", "AUX.x", "job."])
+    def test_an_id_windows_would_not_keep_as_a_name_is_refused(self, job_id: str) -> None:
+        # The id names results\<id>\ and running\<id>.json on the PC: a device name
+        # such as NUL would send them nowhere, and a trailing dot is dropped by Windows.
+        with pytest.raises(JobRejectedError, match="id must be"):
+            parse_job(job(id=job_id))
+
+    @pytest.mark.parametrize("job_id", ["CONSOLE", "nullable", "com10", "a.con", "j1"])
+    def test_ids_that_only_look_like_device_names_are_fine(self, job_id: str) -> None:
+        assert parse_job(job(id=job_id)).id == job_id
 
     def test_no_command_spends_money_or_deploys(self) -> None:
         words = {spec.argv[0] for spec in COMMANDS.values()}
@@ -407,6 +431,151 @@ def test_a_job_left_running_by_a_dead_runner_is_failed(
     (running / "j9.json").write_text(job(id="j9"))
     runner(data, program).run(max_hours=1, once=True)
     assert (data / "jobs" / "failed" / "j9.json").exists()
+
+
+def test_a_job_left_running_gets_a_result_saying_so(data: Path, program: tuple[str, ...]) -> None:
+    # A session waiting on results\<id>\result.json must learn the job won't finish.
+    running = data / "jobs" / "running"
+    running.mkdir(parents=True)
+    (running / "j9.json").write_text(job(id="j9"))
+    (data / "jobs" / "results" / "j9").mkdir(parents=True)
+    runner(data, program).run(max_hours=1, once=True)
+    assert result_of(data, "j9")["status"] == "interrupted"
+
+
+def test_a_result_written_before_the_runner_died_is_kept(
+    data: Path, program: tuple[str, ...]
+) -> None:
+    running = data / "jobs" / "running"
+    running.mkdir(parents=True)
+    (running / "j9.json").write_text(job(id="j9"))
+    results = data / "jobs" / "results" / "j9"
+    results.mkdir(parents=True)
+    (results / "result.json").write_text('{"status": "done"}')
+    runner(data, program).run(max_hours=1, once=True)
+    assert result_of(data, "j9")["status"] == "done"
+
+
+@posix_only
+def test_stopping_the_runner_stops_the_job_it_is_running(
+    data: Path, program: tuple[str, ...]
+) -> None:
+    # Ctrl+C reaches only the runner: the job runs in its own process group, so it
+    # would keep going, outside every guard, next to the jobs a new runner starts.
+    args = {"corpus": "sleeper", "out": "m", "seed": 3000}  # sleeps 30 s
+    queue(data, "j1.json", job(args=args))
+    grandchild = data / "grandchild.pid"
+
+    def free_memory() -> int:
+        if grandchild.exists() and grandchild.read_text():
+            raise KeyboardInterrupt
+        return 5 * GB
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        runner(data, program, free_memory=free_memory).run(max_hours=1)
+    assert time.monotonic() - started < 25
+    assert not _alive(int(grandchild.read_text()))
+    assert result_of(data, "j1")["status"] == "interrupted"
+    assert (data / "jobs" / "failed" / "j1.json").exists()
+    assert not list((data / "jobs" / "running").iterdir())
+
+
+def test_a_full_disk_fails_the_job_but_not_the_runner(
+    data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue(data, "a.json", job(id="a", args={"corpus": "sleeper", "out": "x"}), age_s=100)
+    queue(data, "b.json", job(id="b", args={"corpus": "sleeper", "out": "y"}), age_s=50)
+    real = Path.write_text
+
+    def full(self: Path, *args: Any, **kwargs: Any) -> int:
+        if self.name in ("job.json", "result.json"):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", full)
+    summary = runner(data, program).run(max_hours=1, once=True)
+    assert [(r.id, r.status) for r in summary.results] == [("a", "failed"), ("b", "failed")]
+    assert all("No space left" in r.reason for r in summary.results)
+    assert summary.stop_reason == "queue empty"
+    assert sorted(p.name for p in (data / "jobs" / "failed").iterdir()) == ["a.json", "b.json"]
+    assert not list((data / "jobs" / "running").iterdir())
+
+
+class _Held:
+    """``shutil.move`` refusing the queued files named, as a virus scanner holding them
+    open would (``times`` refusals each; ``None``: for good)."""
+
+    def __init__(self, names: tuple[str, ...], times: int | None = None) -> None:
+        self.names, self.left = names, dict.fromkeys(names, times)
+        self.real = shutil.move
+
+    def __call__(self, src: str, dst: Any) -> Any:
+        name = Path(src).name
+        if Path(src).parent.name == "queue" and name in self.names and self.left[name] != 0:
+            left = self.left[name]
+            if left is not None:
+                self.left[name] = left - 1
+            raise PermissionError(13, "The process cannot access the file")
+        return self.real(src, dst)
+
+
+def _fake_time(r_kwargs: dict[str, Any]) -> list[float]:
+    """A clock that only the runner's own sleeps move on."""
+    now = [0.0]
+    r_kwargs.update(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    return now
+
+
+def test_a_job_file_another_program_holds_is_taken_on_a_later_look(
+    data: Path,
+    program: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # On Windows a virus scanner or indexer can hold a new file open for a moment, and
+    # moving it then fails; the runner must not die of that, nor spin on it.
+    queue(data, "j1.json", job())
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json",), times=2))
+    options: dict[str, Any] = {"poll_s": 60.0}
+    now = _fake_time(options)
+    summary = runner(data, program, **options).run(max_hours=1)
+    assert [(r.id, r.status) for r in summary.results] == [("j1", "done")]
+    assert summary.stop_reason == "ran for 1 hours"
+    assert (data / "jobs" / "done" / "j1.json").exists()
+    assert caplog.text.count("could not take j1.json") == 1  # once, not on every look
+    assert now[0] >= 2 * HELD_RETRY_S  # passed over between tries, not tried each poll
+
+
+def test_a_held_job_file_does_not_hold_up_the_jobs_behind_it(
+    data: Path,
+    program: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    queue(data, "j1.json", job(id="j1"), age_s=200)  # the oldest, held for good
+    queue(data, "j2.json", job(id="j2", args={"corpus": "sleeper", "out": "x"}), age_s=100)
+    queue(data, "bad.json", job(command="research run"), age_s=150)  # held too
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json", "bad.json")))
+    options: dict[str, Any] = {"poll_s": 60.0}
+    _fake_time(options)
+    summary = runner(data, program, **options).run(max_hours=1)
+    assert [(r.id, r.status) for r in summary.results] == [("j2", "done")]
+    assert sorted(p.name for p in (data / "jobs" / "queue").iterdir()) == ["bad.json", "j1.json"]
+    assert caplog.text.count("could not take j1.json") == 1
+    assert caplog.text.count("could not file away rejected bad.json") == 1
+
+
+def test_a_held_job_file_that_changes_is_looked_at_again_at_once(
+    data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = queue(data, "j1.json", job(), age_s=200)
+    monkeypatch.setattr(shutil, "move", _Held(("j1.json",), times=1))
+    r = runner(data, program)
+    assert r.run_one(path) is None
+    assert r._next_job() is None  # passed over
+    os.utime(path, (time.time() - 100, time.time() - 100))  # written again
+    assert r._next_job() == path
 
 
 def test_only_one_runner_at_a_time(data: Path, program: tuple[str, ...]) -> None:
