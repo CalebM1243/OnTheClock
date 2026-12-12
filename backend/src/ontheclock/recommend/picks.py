@@ -52,13 +52,6 @@ MAX_TOO_CLOSE = 25.0
 """The widest ``AdviceSettings.too_close`` accepted, in season points."""
 LATER_WEIGHT = 0.95
 """The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
-TOO_CLOSE = 1.0
-"""The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
-less than the projections behind the scores can tell apart. (Replayed on 247 real 2025
-drafts scored as weekly best ball, the margin cost 21 points a team against none: there
-a third quarterback's best weeks count without anyone having to start him. The value
-model is for leagues that set a lineup each week, where it puts him within half a point
-of every other last pick. See "Near ties" in docs/ARCHITECTURE.md.)"""
 
 
 @dataclass(frozen=True)
@@ -125,7 +118,10 @@ class AdviceSettings:
     goes first, so that no slot is left to the waiver wire for a fraction of a point.
     This is a tie-break, not a rule about positions: one formula for every position,
     and no option moves past one that scores ``too_close`` or more above it. 0 ranks
-    by score alone; the live advice uses :data:`TOO_CLOSE`."""
+    by score alone, and that is what the live advice does: replayed on 247 real 2025
+    drafts a margin of one point cost 21 points a team with weekly best ball lineups
+    and 11 with lineups set from the preseason projections (see "Near ties" in
+    docs/ARCHITECTURE.md)."""
 
     def __post_init__(self) -> None:
         if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
@@ -275,6 +271,38 @@ def _with_ties_settled(
     return out
 
 
+def _hold_to_the_better(
+    next_best: dict[int, float], team_value: Mapping[int, float], allowed: Sequence[Candidate]
+) -> None:
+    """Hold every looked-ahead option to the score of a better player of his position
+    (changes ``next_best`` in place).
+
+    Of two players of one position, taking the one who adds less today first cannot
+    come out ahead when he is also at least as likely to last: the same two can be had
+    in the other order with the better one safe and the second one likelier. The look
+    ahead is an approximation that can say otherwise. It counts a player who is sure to
+    last as the fallback of every later turn until he is the likeliest pick of one, so
+    "the third best defense now, the best one later" can score above "the best one
+    now" by a fraction, and following it ends with two defenses. An option that scores
+    above such a better player is given that player's score."""
+    scores = {n: team_value[n] + ahead for n, ahead in next_best.items()}
+    for n in next_best:
+        lesser = allowed[n]
+        if lesser.asset.position is None or lesser.stays is None:
+            continue
+        for m, score in scores.items():
+            better = allowed[m]
+            if (
+                m != n
+                and better.asset.position == lesser.asset.position
+                and better.stays is not None
+                and better.stays <= lesser.stays
+                and team_value[m] >= team_value[n]
+                and score < team_value[n] + next_best[n]
+            ):
+                next_best[n] = score - team_value[n]
+
+
 def _picks_ahead(
     model: TeamModel,
     mine: Sequence[Asset],
@@ -415,13 +443,17 @@ def advise(
             next_best[n] = _picks_ahead(
                 model, mine, allowed, n, pool, spots, room, turns, settings.later_weight
             )
+        _hold_to_the_better(next_best, team_value, allowed)
 
     scored: list[tuple[float, int]] = []
     for worth, n in first:
         ahead = next_best.get(n)
         scored.append((worth + (ahead or 0.0), n))
     # Options that got the look ahead come first: their scores hold the next pick too.
-    scored.sort(key=lambda pair: (pair[1] not in next_best, -pair[0], pair[1]))
+    # (Of equal scores, the one who adds more today.)
+    scored.sort(
+        key=lambda pair: (pair[1] not in next_best, -pair[0], -team_value[pair[1]], pair[1])
+    )
     scored = scored[: settings.show]
     after_taking = {n: model.lineup([*mine, allowed[n].asset], spots) for _, n in scored}
 

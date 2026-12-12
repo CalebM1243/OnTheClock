@@ -25,6 +25,7 @@ from ontheclock.recommend.picks import (
     AdviceSettings,
     Candidate,
     _expected_best,
+    _hold_to_the_better,
     _with_ties_settled,
     advise,
 )
@@ -318,6 +319,60 @@ def test_players_sure_to_last_wait_however_many_of_them_there_are() -> None:
     assert 12.0 + second_turn < defense.next_best < 12.0 + second_turn + THEN_SECOND
     assert defense.behind_best == pytest.approx(far.options[0].score - defense.score)
     assert defense.behind_best > 1.0
+
+
+def test_the_lesser_of_two_at_a_position_is_not_put_before_the_better_one() -> None:
+    """Two defenses that are both sure to last, and a back who may not. Either defense
+    first ends with the same players at the same odds. The look ahead counts the
+    defense left on the board as the fallback of the next turn (the back gone) and
+    again as the pick of the turn after, so "the lesser one now" scores higher; he is
+    held to the better one's score, and the better one goes first."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    lesser = asset("d3", DEF, 100.0)  # 10 over replacement
+    as_spare = BACKUP * 10.0  # what he adds from the bench behind the better one
+    back = Candidate(BACK_130, 1.0, 0.5)
+
+    def both(lesser_stays: float) -> dict[str, Any]:
+        candidates = [Candidate(DEFENSE, 1.0, 1.0), Candidate(lesser, 1.0, lesser_stays), back]
+        advice = advise(model, MINE, candidates, spots=6)
+        return {option.player_id: option for option in advice.options} | {
+            "order": [option.player_id for option in advice.options]
+        }
+
+    sure = both(1.0)
+    after_better = 0.5 * FIRST_BACKUP + 0.5 * as_spare + as_spare
+    assert sure["d1"].score == pytest.approx(15.0 + after_better)
+    # Unheld he would score 10 + (half the back, half the upgrade) + the upgrade again.
+    upgrade = 5.0 + as_spare
+    assert 10.0 + 0.5 * FIRST_BACKUP + 0.5 * upgrade + upgrade > sure["d1"].score + 2.0
+    assert sure["d3"].score == pytest.approx(sure["d1"].score)
+    assert sure["d3"].next_best == pytest.approx(sure["d1"].score - 10.0)
+    assert sure["order"].index("d1") < sure["order"].index("d3")
+    # A lesser one who may not last is another matter: taking him first can be right.
+    shaky = both(0.9)
+    assert shaky["d3"].score > shaky["d1"].score
+
+
+def test_holding_to_the_better_compares_position_odds_and_what_each_adds_today() -> None:
+    def candidate(position: Position | None, stays: float | None) -> Candidate:
+        return Candidate(asset("x", position, 100.0), 1.0, stays)
+
+    allowed = [
+        candidate(DEF, 1.0),  # 0: the better defense
+        candidate(DEF, 1.0),  # 1: a lesser one, as sure to last
+        candidate(DEF, 0.4),  # 2: a lesser one who may go
+        candidate(K, 1.0),  # 3: another position
+        candidate(None, 1.0),  # 4: no position
+        candidate(DEF, 1.0),  # 5: a lesser one that scores below the better already
+    ]
+    team_value = {0: 15.0, 1: 10.0, 2: 9.0, 3: 4.0, 4: 3.0, 5: 8.0}
+    next_best = {0: 5.0, 1: 12.0, 2: 14.0, 3: 30.0, 4: 30.0, 5: 6.0}
+    _hold_to_the_better(next_best, team_value, allowed)
+    assert next_best == {0: 5.0, 1: 10.0, 2: 14.0, 3: 30.0, 4: 30.0, 5: 6.0}
+    # Twins hold each other to the lower score, and several better players to the lowest.
+    twins = {0: 9.0, 1: 14.0, 5: 20.0}
+    _hold_to_the_better(twins, {0: 10.0, 1: 10.0, 5: 8.0}, allowed)
+    assert twins == {0: 9.0, 1: 9.0, 5: 11.0}
 
 
 def test_the_look_ahead_stops_at_the_teams_last_pick_and_at_its_budget() -> None:

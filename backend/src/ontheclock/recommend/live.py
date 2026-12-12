@@ -27,7 +27,6 @@ from ontheclock.recommend.picks import (
     MAX_FINDING_LINKS,
     MAX_LINK_LENGTH,
     MAX_OPTION_FINDINGS,
-    TOO_CLOSE,
     Advice,
     AdviceSettings,
     Candidate,
@@ -43,7 +42,7 @@ from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
 LIVE_TEAM = TeamSettings(absence=ABSENCE, lead_kept=LEAD_KEPT)
 """The team settings of the live advice: the measured absences and kept leads."""
-LIVE_ADVICE = AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE)
+LIVE_ADVICE = AdviceSettings(later_weight=LATER_WEIGHT)
 """The advice settings of the live advice."""
 
 

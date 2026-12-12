@@ -26,7 +26,7 @@ from ontheclock.recommend.live import (
     AdviceUnavailableError,
     advise_draft,
 )
-from ontheclock.recommend.picks import LATER_WEIGHT, TOO_CLOSE, AdviceSettings
+from ontheclock.recommend.picks import LATER_WEIGHT, AdviceSettings
 from ontheclock.recommend.team import ABSENCE, LEAD_KEPT, Role, TeamSettings
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.value import Baseline
@@ -484,7 +484,7 @@ def test_the_live_advice_counts_breakouts_and_measured_absences() -> None:
     # A backup back is worth more for the season he might have, a starter the same.
     assert after["sleeper:r2"] > before["sleeper:r2"]
     assert after["sleeper:q2"] == before["sleeper:q2"]
-    # Its own settings: later turns weighed, near ties settled, measured tables.
-    assert AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE) == LIVE_ADVICE
-    assert (LATER_WEIGHT, TOO_CLOSE) == (0.95, 1.0)
+    # Its own settings: later turns weighed, score alone in near ties, measured tables.
+    assert AdviceSettings(later_weight=LATER_WEIGHT) == LIVE_ADVICE
+    assert (LATER_WEIGHT, LIVE_ADVICE.too_close) == (0.95, 0.0)  # (score alone)
     assert TeamSettings(absence=ABSENCE, lead_kept=LEAD_KEPT) == LIVE_TEAM
