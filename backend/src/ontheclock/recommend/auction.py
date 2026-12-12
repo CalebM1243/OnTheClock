@@ -5,14 +5,16 @@ the room is likely to pay for him, and the most to bid.
 player at least, so only the money above that is spent on value: a team's spare
 money, its budget left minus $1 for every spot it still has open. Rooms spend it by
 draft position: a player's share falls off as
-``exp(-adp / (PRICE_DECAY * teams * roster spots))`` down the ADP list for the
-league's format, over the shares of the players still unsold, and a player on no list
-goes for $1. The price this team has to beat is what the other teams would pay: $1
-plus his share of the money a room would spend if every team had as much spare money
-per open spot as they do, and never more than the most any of them can bid. A room
-that overspends early makes the players left cheaper, and one that holds back makes
-them dearer. Kickers and defenses are priced the same way, with no rule about them:
-where rooms take them late they go for $1 or $2.
+``exp(-adp / (decay * teams * roster spots))`` down the ADP list for the league's
+format, over the shares of the players still unsold, and a player on no list goes for
+$1. The decay is flatter where two quarterbacks can start (:func:`price_decay`):
+superflex rooms pay less for the first players and more for the middle of the list.
+The price this team has to beat is what the other teams would pay: $1 plus his share
+of the money a room would spend if every team had as much spare money per open spot
+as they do, and never more than the most any of them can bid. A room that overspends
+early makes the players left cheaper, and one that holds back makes them dearer.
+Kickers and defenses are priced the same way, with no rule about them: where rooms
+take them late they go for $1 or $2.
 
 **Worth to a team.** A player's worth to a team is what he adds to its strength
 (:class:`~ontheclock.recommend.team.TeamModel`: his place in the lineup or on the bench,
@@ -62,10 +64,18 @@ from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
 PRICE_DECAY = 0.215
 """How fast the room's money falls off down the ADP list, per player on the league's
-rosters (see the module docstring). Fitted to two 12-team $100 auctions of experts at
-CBS (2024 half PPR, 15 players a team, defenses included; 2025 PPR, 14) against
-Sleeper's ADP for each format: within about $2 a player (root mean square) on a $100
-budget, defenses at $1 to $2. Fitted alone they give 0.203 and 0.226."""
+rosters (see the module docstring), in a one-QB league. Fitted to two 12-team $100
+auctions of experts at CBS (2024 half PPR, 15 players a team, defenses included; 2025
+PPR, 14) against Sleeper's ADP for each format: within about $2 a player (root mean
+square) on a $100 budget, defenses at $1 to $2. Fitted alone they give 0.203 and
+0.226. Real Sleeper one-QB redraft auctions agree: 0.224, 0.216 and 0.214 fitted to
+those of 2024, 2025 and 2026 (104 rooms, ``tests/fixtures/auction/sleeper_rooms.json``)."""
+SUPERFLEX_PRICE_DECAY = 0.26
+"""The same in a superflex or two-QB league, where rooms spread their money flatter:
+the first players go for less and the middle of the list for more, as a second
+quarterback starts. Fitted to 103 real Sleeper superflex redraft auctions: 0.271,
+0.253 and 0.256 for those of 2024, 2025 and 2026. With the one-QB decay the first
+twelve players came out about $9 of $200 too dear."""
 AUCTION_OPTIONS = 60
 """Players listed, most worth to the team first: enough to find most players someone
 nominates."""
@@ -126,14 +136,25 @@ class AuctionUnavailableError(Exception):
     """Raised when there is nothing to advise: not an auction, or no budget known."""
 
 
+def price_decay(roster: RosterRequirements | None) -> float:
+    """How fast a room's money falls off down the list for a league with ``roster``:
+    :data:`SUPERFLEX_PRICE_DECAY` where more than one quarterback can start, else
+    :data:`PRICE_DECAY` (and with no roster known)."""
+    return SUPERFLEX_PRICE_DECAY if roster is not None and roster.is_superflex else PRICE_DECAY
+
+
 def money_shares(
-    available: Sequence[Asset], adp: Mapping[str, float], pool: int
+    available: Sequence[Asset],
+    adp: Mapping[str, float],
+    pool: int,
+    decay: float = PRICE_DECAY,
 ) -> dict[str, float]:
     """Each unsold player's share of the room's spare money, by player id (see the
     module docstring): ``adp`` is each player's draft position on the league format's
-    ADP list and ``pool`` how many players the league's rosters hold. The shares of the
-    players on the list add up to 1; a player on no list has none."""
-    scale = PRICE_DECAY * max(1, pool)
+    ADP list, ``pool`` how many players the league's rosters hold and ``decay`` the
+    league's :func:`price_decay`. The shares of the players on the list add up to 1; a
+    player on no list has none."""
+    scale = decay * max(1, pool)
     weights = {
         asset.player_id: math.exp(-adp[asset.player_id] / scale)
         for asset in available
@@ -195,8 +216,9 @@ def advise_auction_team(
 ) -> AuctionAdvice:
     """The auction advice for team ``me`` (holding ``mine``) with ``available`` unsold.
     ``teams`` are all the teams, ``me`` among them; ``adp`` and ``pool`` are as
-    :func:`money_shares` takes them. ``roster``: the league's, for the last spots (see
-    the module docstring); without it no player is held to filling a slot."""
+    :func:`money_shares` takes them. ``roster``: the league's, for the last spots and
+    the price decay (see the module docstring); without it no player is held to
+    filling a slot and prices fall off as in a one-QB league."""
     if me.budget_left is None or me.max_bid is None:
         raise AuctionUnavailableError("the auction budget is not known")
     others = [team for team in teams if team.manager_id != me.manager_id]
@@ -205,7 +227,7 @@ def advise_auction_team(
     # other teams have, or as this one has.
     spots = sum(team.roster_spots_left for team in teams)
     theirs, own = per_spot(others) * spots, per_spot([me]) * spots
-    shares = money_shares(available, adp, pool)
+    shares = money_shares(available, adp, pool, price_decay(roster))
     per_point = share_per_point(available, levels, shares)
     rate, my_rate = theirs * per_point, own * per_point
     prices = {
