@@ -30,8 +30,11 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
   own); outside the boards it was trained on, the advice gets no odds, as live.
   Without `--models`, the untrained *autopick* style (the room's ranking with roster
   sense, kickers and defenses late) on the payload's own ADP list.
-* **Grids:** `quick` (9 leagues that between them vary every setting: 10/12/14 teams,
+* **Grids:** `quick` (10 leagues that between them vary every setting: 10/12/14 teams,
   1-QB/superflex/2-QB, PPR/half/standard, TE premium, keepers, no kicker, two flexes,
+  one Sleeper mock read through the Sleeper adapter from the settings a real mock
+  carries (starting slots, no bench count, no league: a live mock read that way once
+  looked like a team of ten starters with no bench and ended with six quarterbacks),
   bench 5 to 10) and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus
   the odd settings for each size: 102 leagues).
 

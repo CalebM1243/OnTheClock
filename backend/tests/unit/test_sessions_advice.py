@@ -138,6 +138,11 @@ class Odds:
         )
         self.report: AvailabilityReport | None = None
         self.calls = 0
+        self.recent_report: AvailabilityReport | None = None
+        """What ``recent`` gives: a report from a few picks ago (none by default)."""
+
+    def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
+        return self.recent_report
 
     async def availability(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -306,6 +311,49 @@ async def test_odds_are_used_when_the_draft_can_be_predicted() -> None:
         assert served.advice.odds_engine_version == followed.engine.version
         assert served.advice.advice.looked_ahead
         assert served.advice.advice.options[0].next_best is not None
+    finally:
+        await service.close()
+
+
+async def test_advice_does_not_wait_for_the_odds_of_a_board_a_pick_old() -> None:
+    followed, sleeper, odds = Followed(), Sleeper(), Odds()
+    followed.pick()
+    earlier = report_for(followed, "m2", p_following=0.5)
+    followed.pick()  # the board moves on; the odds for it are still being worked out
+    odds.recent_report = earlier
+    gate = asyncio.Event()
+
+    async def slow(*_args: object, **_kwargs: object) -> AvailabilityReport:
+        odds.calls += 1
+        await gate.wait()
+        return report_for(followed, "m2", p_following=0.5)
+
+    odds.availability = slow  # type: ignore[method-assign]
+    service = service_with(sleeper, odds)
+    try:
+        served = await asyncio.wait_for(service.advice(followed.session, "m2"), 2.0)
+        assert served.advice.engine_version == followed.engine.version
+        assert served.advice.odds_engine_version == earlier.engine_version
+        assert served.no_odds_because is None
+        await asyncio.sleep(0)
+        assert odds.calls == 1  # the odds for the board as it is now were started
+        await service.advice(followed.session, "m2")
+        assert odds.calls == 1  # ... once, however often advice is asked for
+    finally:
+        gate.set()
+        await service.close()
+
+
+async def test_advice_on_the_boards_own_odds_starts_nothing_more() -> None:
+    followed, sleeper, odds = Followed(), Sleeper(), Odds()
+    followed.pick()
+    odds.recent_report = report_for(followed, "m2", p_following=0.5)
+    service = service_with(sleeper, odds)
+    try:
+        served = await service.advice(followed.session, "m2")
+        assert served.advice.odds_engine_version == followed.engine.version
+        await asyncio.sleep(0)
+        assert odds.calls == 0
     finally:
         await service.close()
 

@@ -152,9 +152,11 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
             slots.extend([slot] * (getattr(settings, key) or 0))
     if not slots:
         raise UnexpectedPayloadError("draft has no roster positions")
+    # A draft with more rounds than the slots listed (a mock lists no bench): the rest
+    # of the picks sit on the bench.
     return RosterRequirements.from_slot_list(
         slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
-    )
+    ).for_rounds(settings.rounds)
 
 
 def map_position_limits(settings: SleeperDraftSettings) -> dict[Position, int]:

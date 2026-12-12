@@ -38,6 +38,7 @@ from ontheclock.sessions.predictions import (
     PredictionLimits,
     PredictionService,
     PredictionsNotSetUpError,
+    PredictionSupersededError,
 )
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import best_or_worst, follower, make_table, position_of
@@ -214,6 +215,71 @@ async def test_only_so_many_run_at_once_and_a_waiting_one_takes_the_board_as_it_
     finally:
         workshop.gate.set()
         await service.close()
+
+
+async def test_a_team_on_the_clock_does_not_wait_for_the_odds_of_an_older_board() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, PredictionLimits(runs=200, workers=1))
+    try:
+        workshop.hold()
+        old = asyncio.create_task(service.availability(draft.session, "m2"))
+        await workshop.wait_started()
+        draft.pick()  # now it is m2's turn
+        new = asyncio.create_task(service.availability(draft.session, "m2"))
+        await settle()
+        workshop.gate.set()
+        with pytest.raises(PredictionSupersededError):
+            await old  # stopped at its first simulated pick
+        report = await new
+        assert report.engine_version == draft.engine.version == 1
+        assert service.simulations == 2
+        assert workshop.most_at_once == 1  # the new one waited for the worker to be free
+        assert service.pending == 0
+        assert await service.availability(draft.session, "m2") is report  # kept
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
+async def test_between_its_turns_a_teams_running_simulation_is_left_to_finish() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, PredictionLimits(runs=200, workers=1))
+    try:
+        workshop.hold()
+        first = asyncio.create_task(service.availability(draft.session, "m3"))
+        await workshop.wait_started()
+        draft.pick()  # m2's turn, not m3's
+        second = asyncio.create_task(service.availability(draft.session, "m3"))
+        await settle()
+        workshop.gate.set()
+        early, joined = await asyncio.gather(first, second)
+        assert early is joined
+        assert early.engine_version == 0
+        assert service.simulations == 1
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
+async def test_the_recent_report_is_one_still_about_the_teams_next_two_picks() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        assert service.recent(draft.session, "m3") is None  # nothing worked out yet
+        report = await service.availability(draft.session, "m3")
+        assert (report.next_pick_no, report.following_pick_no) == (3, 6)
+        assert service.recent(draft.session, "m3") is report
+        assert service.recent(draft.session, "m2") is None  # never asked about
+        draft.pick()
+        draft.pick()  # two picks on, m3 is on the clock: still its picks 3 and 6
+        assert service.recent(draft.session, "m3") is report
+        draft.pick()  # m3 has picked: the next two are 6 and 11 now
+        assert service.recent(draft.session, "m3") is None
+        other = Followed()  # another feed for the same draft
+        assert service.recent(other.session, "m3") is None
+    finally:
+        await service.close()
+    assert PredictionService(None, QUICK).recent(draft.session, "m3") is None
 
 
 async def test_a_slow_simulation_tells_the_request_to_come_back_and_keeps_going() -> None:
@@ -1035,6 +1101,35 @@ async def test_a_report_begun_before_the_past_drafts_were_in_is_given_but_not_ke
         assert style_of(fresh, "m1") == (0.9, 0.1)
     finally:
         workshop.gate.set()
+        await service.close()
+
+
+async def test_the_recent_report_outlasts_the_past_drafts_coming_in() -> None:
+    past, draft = Past(), Followed()
+    past.gate.clear()
+    _workshop, service = with_past(past)
+    try:
+        report = await service.availability(draft.session, "m3")  # starts the read
+        past.gate.set()
+        await history_read(service)
+        assert "m3" not in service._drafts["d1"].reports  # not served for any board
+        assert service.recent(draft.session, "m3") is report  # still good for advice
+        fresh = await service.availability(draft.session, "m3")
+        assert fresh is not report
+        assert service.recent(draft.session, "m3") is fresh  # the newer one first
+    finally:
+        await service.close()
+
+
+async def test_a_recent_report_from_ahead_of_the_board_is_not_given() -> None:
+    workshop, draft = Workshop(), Followed()
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        draft.pick()
+        report = await service.availability(draft.session, "m3")
+        service._drafts["d1"].reports["m3"] = report.model_copy(update={"engine_version": 9})
+        assert service.recent(draft.session, "m3") is None
+    finally:
         await service.close()
 
 
