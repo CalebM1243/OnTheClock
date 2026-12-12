@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import struct
 from datetime import UTC, datetime
 
 import pytest
@@ -151,6 +153,20 @@ def test_a_room_rejoined_mid_draft_keeps_the_picks_it_has() -> None:
     assert not any(isinstance(e, PicksInvalidated) for e in events)
     assert [p[0] for p in picks_of(events)] == [8, 9]
     assert sorted(board.picks) == list(range(1, 10))
+
+
+def test_an_untyped_init_is_read_the_older_way_and_counted() -> None:
+    board = tracker()
+    made = [(int(board.context.owner_of_pick(n)), 6000 + n) for n in range(1, 4)]
+    body = b"\x00" * 7
+    for number, (team, player) in enumerate(made, start=1):
+        record = struct.pack(">iiiii", LEAGUE, team, number, player, 20)
+        body += record + b"\x00" * (45 - len(record))
+    events = feed(board, f"INIT {base64.b64encode(body).decode()}")
+    assert [p[0] for p in picks_of(events)] == [1, 2, 3]
+    assert board.stats.untyped_inits == 1
+    feed(board, f"INIT {encode_init(made, league_id=LEAGUE, board_size=30)}")
+    assert board.stats.untyped_inits == 1
 
 
 def test_init_corrects_a_pick_placed_differently() -> None:

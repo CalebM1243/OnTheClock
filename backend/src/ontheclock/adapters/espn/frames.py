@@ -119,6 +119,9 @@ class Init:
     it (a draft that has not started, or a layout we don't know)."""
 
     picks: tuple[InitPick, ...]
+    untyped: bool = False
+    """The league id was known but no record was typed as a pick, so the picks (if
+    any) come from the older, looser search: ESPN's layout may have changed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,7 +207,8 @@ def parse_line(line: str, *, league_id: int | None = None) -> Frame:
     if command == "INIT":
         if not args:
             return Init(())
-        return Init(decode_init(args[0], league_id=league_id))
+        picks, untyped = read_init(args[0], league_id=league_id)
+        return Init(picks, untyped)
     if command in ("PING", "PONG", "AUTOSUGGEST", "DRAFT_LIST", "ERROR"):
         return Ignored(command)
     return Unknown(command)
@@ -263,6 +267,17 @@ def _typed(raw: bytes, position: int, league_id: int) -> bool:
 
 
 def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, ...]:
+    """The picks in an INIT payload (see :func:`read_init`)."""
+    return read_init(blob, league_id=league_id)[0]
+
+
+def _has_typed_record(raw: bytes, league_id: int) -> bool:
+    """Whether any record in the payload starts ``1, 3, league``, made or not."""
+    marker = struct.pack(">iii", 1, _PICK_RECORD_TYPE, league_id)
+    return raw.find(marker) >= 0
+
+
+def read_init(blob: str, *, league_id: int | None = None) -> tuple[tuple[InitPick, ...], bool]:
     """The picks in an INIT payload, in pick order; empty if none can be found.
 
     What a real room sent (a 12-team ESPN mock, December 2026): the payload is a run
@@ -274,18 +289,27 @@ def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, .
     and one near the very start reads ``league, 8, 1, 1`` (the user's team id, then
     two ones), which looks like "team 8 took player 1 with pick 1". So:
 
-    * with the league's id, only records typed as picks (``1, 3, league``) count, and
-      the table is the longest run of them, at one fixed distance from each other,
-      whose pick numbers count up from 1 and whose players are real (the first
-      ``-1`` is the first pick not made yet). An INIT with no such record has no
-      picks, whatever else is in it;
-    * without the league's id (the replay tool, old recordings) the older search is
-      used: the longest run of records that could be picks, preferring runs
-      preceded by any one league id. A lone record is believed only if it is typed.
+    * with the league's id and any record typed as a pick (``1, 3, league``, made or
+      not), only typed records count, and the table is the longest run of them, at
+      one fixed distance from each other, whose pick numbers count up from 1 and
+      whose players are real (the first ``-1`` is the first pick not made yet). A
+      room before the draft has typed records and no picks;
+    * otherwise (no league id, or ESPN changed the layout and nothing is typed) the
+      older search is used: the longest run of records that could be picks,
+      with a known league only runs whose records are preceded by its id, without
+      one preferring runs preceded by any one large number. A lone record is never
+      believed there. The second value of the result says that
+      a known league's INIT had no typed record, so a layout change gets noticed.
 
     The work is bounded whatever the payload holds.
     """
     raw = _b64(blob)
+    typed_only = league_id is not None and _has_typed_record(raw, league_id)
+    untyped = league_id is not None and not typed_only and bool(raw)
+    return _search(raw, league_id, typed_only), untyped
+
+
+def _search(raw: bytes, league_id: int | None, typed_only: bool) -> tuple[InitPick, ...]:
     best: tuple[tuple[int, int], tuple[InitPick, ...]] = ((0, 0), ())
     starts = 0
     reads = 0
@@ -293,8 +317,8 @@ def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, .
         first = _record(raw, offset)
         if first is None or first[1] != 1:
             continue
-        typed = league_id is not None and _typed(raw, offset, league_id)
-        if league_id is not None and not typed:
+        typed = typed_only and league_id is not None and _typed(raw, offset, league_id)
+        if typed_only and not typed:
             continue
         starts += 1
         if starts > _MAX_STARTS:
@@ -309,9 +333,18 @@ def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, .
                 continue
             if typed and not _typed(raw, offset + stride, league_id or 0):
                 continue
-            anchor = league_id if typed else _league_word(raw, offset)
+            if typed:
+                anchor: int | None = league_id
+            elif league_id is not None:
+                if not _league_before(raw, offset, league_id):
+                    continue  # a known league's picks are preceded by its id
+                anchor = league_id
+            else:
+                anchor = _league_word(raw, offset)
             run = _run(raw, offset, stride, anchor, typed, _MAX_READS - reads)
             reads += len(run)
+            if not typed and len(run) < 2:
+                continue  # the looser search never believes a lone record
             score = (int(typed or anchor is not None), len(run))
             if score > best[0]:
                 best = (score, run)
@@ -352,10 +385,11 @@ def _run(
     return tuple(picks)
 
 
-_ROOM_HEAD = (1, 1, None, "team", 1, 1, None, 1, 0, 1, 418, 1754760719, 0, 1, 1, None)
+_ROOM_HEAD = (1, 1, None, "team", 1, 1, None, 1, 0, 1, 0, 0, 0, 1, 1, None)
 """The first words of a real room's INIT (``None`` is the league id, ``"team"`` the
 user's team id). Read as records they look like "team T took player 1 with pick 1",
-which is why only typed records count as picks."""
+which is why only typed records count as picks. The two zeros in the middle stand for
+a 64-bit time the room sent (milliseconds, the room's start); they are not read."""
 
 
 def encode_init(
