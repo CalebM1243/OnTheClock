@@ -148,6 +148,7 @@ function manager(slot: number): Manager {
   return {
     platformId: `m${slot}`,
     userId: null,
+    hasAccount: null,
     displayName: null,
     teamName: TEAM_NAMES[slot - 1] ?? null,
     draftSlot: slot,

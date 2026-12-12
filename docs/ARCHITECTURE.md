@@ -528,6 +528,27 @@ report carries `presence`. The word holds for everyone watching that draft on th
 server, which is fine while accounts are invite-only. The overlay has no button for it
 yet.
 
+**Seats nobody holds.** Some seats have no account behind them at all: the CPU seats of
+a Sleeper mock (every seat not in the mock's `draft_order`), or a league team with no
+owner. The platform says so before the first pick (`Manager.has_account`: true, false,
+or `None` where it does not say, as on ESPN today), and such a seat is far more likely
+to be on autopick than a seat somebody holds. How much more is learned, not
+assumed: training fits one number, the share of seats without an account that are on
+autopick for the whole draft (`prediction/seats.py`; with the styles held fixed, by
+maximum likelihood over those seats' picks, needing at least 30 of them). For example,
+if the fitted share came out at 0.9 in a model whose autopick style holds 5% of all
+seats, a CPU seat would start at 90% autopick where any other seat starts at 5%, so its
+first-round pick is predicted off the default list from the start instead of after two
+or three picks have given it away. It is only where the seat
+starts: a seat without an account that then picks like a person is read as one within
+a pick or two, a manager's own draft history wins over the seat, and the user's word
+wins over both. The share is kept only if it predicts the held-back validation picks
+better with the whole 95% interval above zero, resampling whole drafts, the same rule
+as for switching, and it is fitted before the switching rates so those start from it.
+It is saved in the model as `empty_seat_autopick`; a model without it (every model
+trained before this) treats all seats alike. `--no-empty-seats` skips it; the training
+report has it under `info.empty_seats`.
+
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.

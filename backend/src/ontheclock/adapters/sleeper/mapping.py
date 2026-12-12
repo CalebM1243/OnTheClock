@@ -237,7 +237,7 @@ def map_managers(
                 Manager(
                     platform_id=str(roster.roster_id),
                     user_id=roster.owner_id,
-                    has_account=roster.owner_id is not None,
+                    has_account=bool(roster.owner_id),
                     display_name=user.display_name if user else None,
                     team_name=user.metadata.team_name if user and user.metadata else None,
                     draft_slot=roster_slot.get(roster.roster_id),
