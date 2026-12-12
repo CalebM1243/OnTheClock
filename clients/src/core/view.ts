@@ -734,17 +734,21 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
   };
 }
 
-/** Everyone already drafted, under every name the server uses for a player: our key
- * (the advice and the picks) and the platform's id, bare and keyed (the reports). */
+/** Everyone already drafted, under both names the server uses for a player: our key
+ * (`sleeper:<id>`, in the advice and the picks) and the id inside it, bare (the
+ * reports). Not the pick's `platformId`: on ESPN that is ESPN's own id, which the
+ * reports don't use, and which can equal some other player's Sleeper id. */
 export function takenPlayers(snapshot: DraftSnapshot): Set<string> {
   const taken = new Set<string>();
   for (const pick of snapshot.picks) {
-    taken.add(pick.player.playerKey);
-    taken.add(pick.player.platformId);
-    taken.add(`${pick.player.playerKey.split(":")[0] ?? ""}:${pick.player.platformId}`);
+    const key = pick.player.playerKey;
+    taken.add(key);
+    taken.add(key.split(":")[1] ?? key);
   }
   return taken;
 }
+
+const CATCHING_UP = "Working out your options…";
 
 /** Advice or a report worked out before the latest pick can still name the player
  * that pick took. Until the new one comes, those players are left out: the panel
@@ -780,6 +784,9 @@ function auctionView(
   const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
   const fresh = served.advice.engineVersion === snapshot.version;
   const taken = takenPlayers(snapshot);
+  const rows = withoutTaken(sheet.options, fresh, taken);
+  // Emptied only by the picks since: the new sheet is on its way.
+  if (rows.length === 0) return noAdvice("pending", CATCHING_UP, notes);
   return {
     ...noAdvice("none", "", notes),
     status: "ready",
@@ -790,7 +797,7 @@ function auctionView(
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
-      rows: withoutTaken(sheet.options, fresh, taken).map((option) => auctionRow(option, nflTeams)),
+      rows: rows.map((option) => auctionRow(option, nflTeams)),
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
         auctionRow(option, nflTeams),
       ),
@@ -835,6 +842,8 @@ function adviceView(
   const notes = adviceNotes(served);
   const first = options[0];
   if (first === undefined) {
+    // Emptied only by the picks since: the new advice is on its way.
+    if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
     const reason =
       draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
     return noAdvice("none", reason, notes);

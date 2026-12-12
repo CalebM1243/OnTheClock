@@ -822,3 +822,75 @@ describe("buildView: before the platform sets the draft order", () => {
     expect(buildView(espn, null, NOW).advice.reason).toMatch(/^ESPN hasn't set/);
   });
 });
+
+describe("buildView: a stale answer on an ESPN draft", () => {
+  it("drops a taken player by his Sleeper id, never by ESPN's", () => {
+    // On ESPN a pick's platformId is ESPN's id; the key and the reports use Sleeper's.
+    const state = demoState({ picksMade: 29 });
+    const taken = state.report!.players[0]!;
+    const sleeperId = taken.playerId.replace("sleeper:", "");
+    const other = state.report!.players[1]!;
+    const otherBare = other.playerId.replace("sleeper:", "");
+    const espn = withLive(state, (live) => {
+      live.snapshot.version = 30;
+      live.snapshot.context.platform = "espn";
+      live.snapshot.picks.push({
+        ...live.snapshot.picks[0],
+        pickNo: 30,
+        // ESPN's id for him happens to equal another player's Sleeper id.
+        player: {
+          ...live.snapshot.picks[0].player,
+          playerKey: `sleeper:${sleeperId}`,
+          platformId: otherBare,
+        },
+      });
+    });
+    const bare = {
+      ...espn,
+      report: {
+        ...espn.report!,
+        players: espn.report!.players.map((player) => ({
+          ...player,
+          playerId: player.playerId.replace("sleeper:", ""),
+        })),
+      },
+    };
+    const rows = buildView(bare, 7, NOW).odds.rows.map((row) => row.playerId);
+    expect(rows).not.toContain(sleeperId);
+    expect(rows).toContain(otherBare);
+  });
+});
+
+describe("buildView: a stale answer that the picks since have emptied", () => {
+  it("waits for the new advice instead of saying nobody is left", () => {
+    const state = demoState({ picksMade: 29 });
+    const options = state.advice!.advice.advice.options;
+    const gone = withLive(state, (live) => {
+      live.snapshot.version = 99;
+      live.snapshot.picks = options.map((option, i) => ({
+        ...live.snapshot.picks[0],
+        pickNo: 100 + i,
+        player: { ...live.snapshot.picks[0].player, playerKey: option.playerId },
+      }));
+    });
+    expect(buildView(gone, 7, NOW).advice).toMatchObject({
+      status: "pending",
+      reason: "Working out your options…",
+    });
+  });
+
+  it("does the same for an auction sheet", () => {
+    const state = auctionState({ options: [auctionOption("a1", 60, 48)] });
+    const live = structuredClone(state.live!) as any;
+    live.snapshot.version = (live.snapshot.version as number) + 1;
+    live.snapshot.picks[0].player.playerKey = "sleeper:a1";
+    expect(buildView({ ...state, live }, 7, NOW).advice).toMatchObject({
+      status: "pending",
+      reason: "Working out your options…",
+    });
+    // A fresh empty sheet still says nobody is left.
+    expect(buildView(auctionState({ options: [] }), 7, NOW).advice.reason).toBe(
+      "No players left to buy.",
+    );
+  });
+});
