@@ -75,6 +75,11 @@ class TestSnakeKeeperLeague:
         assert s.auction_budget is None
         assert ctx.start_time == datetime(2027, 8, 28, 23, 0, tzinfo=UTC)  # from epoch millis
 
+    @pytest.mark.parametrize("start_time", [0, -5, 10**17, -(10**15)])
+    def test_a_start_time_that_is_no_time_leaves_it_unknown(self, start_time: int) -> None:
+        # 10**17 ms is the year 3170843: it used to raise, and the draft didn't load.
+        assert context_for(self.scenario, start_time=start_time).start_time is None
+
     def test_roster_and_scoring(self, ctx: DraftContext) -> None:
         assert ctx.roster.count(RosterSlot.RB) == 2
         assert ctx.roster.count(RosterSlot.BENCH) == 6
