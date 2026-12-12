@@ -504,8 +504,32 @@ drafts too. `--no-switching` skips all of it. The report's "autopick check" line
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
 
-Not done yet: evidence from how fast a pick came in, a manual present/away override in
-the overlay, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
+**The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
+what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
+`PUT .../drafts/{id}/presence?slot=N` (Sleeper) and `PUT .../feeds/{id}/presence?slot=N`
+(ESPN) with `{"presence": "autopick"}` say so for one team. `autopick` puts the whole
+belief on "never there"; `present` rules autopick out and keeps what the picks said about
+his style; `auto` takes the word back. It is applied on top of the belief each time a
+report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
+underneath and comes back the moment the word is withdrawn. It works with today's
+one-style models too. The prediction service keeps the words by draft: a Sleeper draft
+by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
+feed id that is made anew each time the room is opened (so a page reload keeps the
+words, and two people following the same league's draft share them; an ESPN mock with no
+league id keeps them by feed and loses them on a reload). They are in memory only: a
+server restart forgets them. A new word stops a simulation that is under way and tells
+everyone watching. The report for the board is then worked out again, and the advice
+with it: a report is "current" only if it was worked out at this version of the board
+and from what is known now (`PredictionService.is_current`), so `/advice` answers on
+the old report once more while it starts the new one, and the channel sends the new
+report and, right after, advice built on it, without waiting for its five-second tick.
+The same holds when the managers' past drafts finish being read. Each opponent in the
+report carries `presence`. The word holds for everyone watching that draft on this
+server, which is fine while accounts are invite-only. The overlay has no button for it
+yet.
+
+Not done yet: evidence from how fast a pick came in, the overlay's button for the
+user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.
 
 **Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the

@@ -472,6 +472,11 @@ class _Connection:
         self.sent_advice: ServedAdvice | None = None
         self.reasked_for: AvailabilityReport | None = None
         """The report advice was last asked again for (see :meth:`_advised`)."""
+        self.replaced = 0
+        """How many reports sent took the place of one for the same board (the past
+        drafts were read, the user said who is picking for a team)."""
+        self.advised_at_replaced = 0
+        """``replaced`` when the advice last asked for was started."""
         self.sent_no_advice: object = None
         self.advising: asyncio.Task[ServedAdvice] | None = None
         self.advise_after = 0.0
@@ -603,6 +608,7 @@ class _Connection:
             and self.advising is None
             and now() >= self.advise_after
         ):
+            self.advised_at_replaced = self.replaced
             self.advising = asyncio.create_task(
                 self._advice(session, self.manager_id), name=f"channel-advise-{self.draft_id}"
             )
@@ -663,17 +669,22 @@ class _Connection:
             if report.engine_version != self.session.engine.version:
                 self.ask_after = 0.0  # the board moved while it was worked out
             elif report is not self.sent_report:
-                self.sent_report = report
+                before, self.sent_report = self.sent_report, report
+                same_board = before is not None and (before.engine_version == report.engine_version)
+                if same_board:
+                    self.replaced += 1
                 if len(report.players) > self.top:
                     report = report.model_copy(update={"players": report.players[: self.top]})
                 message = AvailabilityMessage(report=report)
                 await channels.send(self.socket, message.model_dump_json())
                 used = None if self.sent_advice is None else self.sent_advice.advice
                 if used is not None and (
-                    used.odds_engine_version is None
+                    same_board
+                    or used.odds_engine_version is None
                     or used.odds_engine_version < report.engine_version
                 ):
-                    # The advice sent used older odds: work it out again on these.
+                    # The advice sent used older odds, or odds for this board from
+                    # before something changed: work it out again on these.
                     self.advise_after = 0.0
 
     async def _refuse(self, key: object, detail: str) -> None:
@@ -729,10 +740,15 @@ class _Connection:
                     fresher is not None
                     and fresher is not self.reasked_for
                     and fresher.engine_version == served.advice.engine_version
-                    and (odds is None or odds < fresher.engine_version)
+                    and (
+                        odds is None
+                        or odds < fresher.engine_version
+                        or self.advised_at_replaced != self.replaced
+                    )
                 ):
                     # Odds for this board came while this advice was worked out on
-                    # older ones: work it out again on them now, not at the next tick.
+                    # older ones (or on ones since replaced): work it out again on
+                    # them now, not at the next tick.
                     # Once per report: if the advice still comes on older odds (the
                     # service may not hold the new report yet), the tick will do.
                     self.reasked_for = fresher

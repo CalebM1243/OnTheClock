@@ -396,6 +396,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
         picksBeforeNext: s % 3,
         styleProbabilities: [0.5, 0.5],
         autopickProbability: s === 9 ? 0.86 : 0.04,
+        presence: "auto" as const,
       })),
     currentPickLikely: likely,
     upcomingPicks,
