@@ -326,6 +326,31 @@ def test_drafts_with_keepers_are_left_out_of_adp() -> None:
     assert AdpBook.from_dict(book.to_dict()).keeper_drafts_skipped == 0  # not saved
 
 
+def test_a_draft_stored_without_a_bench_gets_one_spot_per_round() -> None:
+    """A Sleeper mock lists starting slots only, and older shards stored that as it
+    came: nine slots for a fifteen-round draft. Read that way every team is "full"
+    after nine picks; the six rounds left are its bench."""
+    starters: dict[RosterSlot, int] = {
+        slot: n for slot, n in LINEUP.items() if slot is not RosterSlot.BENCH
+    }
+    listed = sum(starters.values())
+    players = [(f"p{i}", Position.RB) for i in range(8 * (listed + 6))]
+    mock = make_draft(players, teams=8, rounds=listed + 6, roster_slots=starters)
+    assert mock.roster_slots.get(RosterSlot.BENCH) is None
+    assert mock.lineup == {**starters, RosterSlot.BENCH: 6}
+    assert spec_for(mock).bench == 6
+    # A bench that covers the rounds is read as listed; a shorter one is filled up.
+    for bench in (2, 6, 9):
+        league = make_draft(
+            players,
+            teams=8,
+            rounds=listed + 6,
+            roster_slots={**starters, RosterSlot.BENCH: bench},
+        )
+        assert spec_for(league).bench == max(bench, 6)
+        assert league.lineup[RosterSlot.BENCH] == max(bench, 6)
+
+
 def test_spec_and_universe_come_from_the_draft_itself() -> None:
     draft = make_draft(PLAYERS, teams=8, rounds=2)
     spec = spec_for(draft)
