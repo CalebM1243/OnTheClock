@@ -85,7 +85,7 @@ from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
-from ontheclock.sessions.tasks import stop_tasks
+from ontheclock.sessions.tasks import looked_at, stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -219,7 +219,7 @@ class ProjectionStore:
                 self._displaced_at = now
             reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
             self._reading[season] = reading
-            reading.add_done_callback(_looked_at)
+            reading.add_done_callback(looked_at)
         try:
             # Shielded: the read is for everyone, whoever asked first.
             return await asyncio.shield(reading)
@@ -335,12 +335,6 @@ class _Kept:
     report: AvailabilityReport | None
     stamp: tuple[int, int]
     served: ServedAdvice
-
-
-def _looked_at(done: asyncio.Task[Payload]) -> None:
-    """A read nobody waited for must not be reported as a forgotten error."""
-    if not done.cancelled():
-        done.exception()
 
 
 def _succeeded(done: asyncio.Task[ServedAdvice]) -> bool:
@@ -522,8 +516,7 @@ class AdviceService:
         def done(finished: asyncio.Task[AvailabilityReport]) -> None:
             if self._refreshing.get(key) is finished:
                 del self._refreshing[key]
-            if not finished.cancelled():
-                finished.exception()  # looked at: whoever needs it asks again
+            looked_at(finished)  # whoever needs it asks again
 
         task.add_done_callback(done)
 
