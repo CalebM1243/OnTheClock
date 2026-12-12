@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import math
 import multiprocessing
 import pickle
@@ -27,6 +28,7 @@ from ontheclock.prediction.evaluate import (
     EvalConfig,
     EvaluationStuckError,
     ModelScore,
+    _Acc,
     compare,
     correction_effect,
     evaluate,
@@ -248,6 +250,46 @@ def test_scores_are_the_same_however_many_processes_score_the_drafts() -> None:
     assert evaluate(models, [], config, workers=2)["m"].picks == 0
     with pytest.raises(ValueError, match="workers"):
         evaluate(models, drafts, config, workers=-1)
+
+
+def test_adding_totals_up_carries_every_field_across() -> None:
+    """Scores are added up draft by draft, so a field left out of the sum would
+    silently stay at zero. Every field of the totals is filled, added to empty totals
+    and to itself, and checked."""
+    filled = _Acc()
+    for number, spec in enumerate(dataclasses.fields(_Acc), start=1):
+        value = getattr(filled, spec.name)
+        if isinstance(value, np.ndarray):
+            value[...] = number + np.arange(value.size).reshape(value.shape)
+        elif isinstance(value, dict):
+            value[2], value[5] = number, number + 1
+        elif isinstance(value, list):
+            value.append(DraftTotals(float(number), 1, 2.0, 3, 4.0))
+        else:
+            setattr(filled, spec.name, type(value)(number))
+    total = _Acc()
+    total.add(filled)
+    for spec in dataclasses.fields(_Acc):
+        mine, given = getattr(total, spec.name), getattr(filled, spec.name)
+        if isinstance(given, np.ndarray):
+            assert np.all(given != 0), spec.name
+            assert np.array_equal(mine, given), spec.name
+        else:
+            assert given, spec.name
+            assert mine == given, spec.name
+    total.add(filled)
+    for spec in dataclasses.fields(_Acc):
+        mine, given = getattr(total, spec.name), getattr(filled, spec.name)
+        if isinstance(given, np.ndarray):
+            assert np.array_equal(mine, 2 * given), spec.name
+        elif isinstance(given, dict):
+            assert mine == {length: 2 * value for length, value in given.items()}, spec.name
+        elif isinstance(given, list):
+            assert mine == given + given, spec.name
+        else:
+            assert mine == 2 * given, spec.name
+    # Adding changed nothing in what was added.
+    assert filled.per_draft == [DraftTotals(float(len(dataclasses.fields(_Acc))), 1, 2.0, 3, 4.0)]
 
 
 def test_a_models_and_a_drafts_scores_survive_the_trip_between_processes() -> None:
