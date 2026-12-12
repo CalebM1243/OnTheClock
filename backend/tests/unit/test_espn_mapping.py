@@ -175,7 +175,18 @@ def test_keeper_league_and_kept_players() -> None:
     league = EspnLeague.model_validate(espn_league(keeper_count=2, picks=picks))
     context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2027")
     assert context.league_kind is LeagueKind.KEEPER
-    assert keeper_picks(league) == [(25, 1, 4429795), (30, 6, 4262921)]
+    assert keeper_picks(league) == [(25, 1, 4429795, 0), (30, 6, 4262921, 0)]
+
+
+def test_a_kept_players_price_is_its_bid_amount() -> None:
+    picks = [
+        {"overallPickNumber": 1, "teamId": 1, "playerId": 4429795, "keeper": True,
+         "bidAmount": 41},
+        {"overallPickNumber": 2, "teamId": 2, "playerId": 4262921, "keeper": True,
+         "bidAmount": -3},
+    ]  # fmt: skip
+    league = EspnLeague.model_validate(espn_league(draft_type="AUCTION", picks=picks))
+    assert keeper_picks(league) == [(1, 1, 4429795, 41), (2, 2, 4262921, 0)]
 
 
 def test_traded_picks_from_the_board() -> None:

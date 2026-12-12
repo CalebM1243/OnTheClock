@@ -12,6 +12,7 @@ import pytest
 from ontheclock.adapters.espn.frames import (
     MAX_LINE_CHARS,
     Autodraft,
+    BoardPick,
     Clock,
     Ignored,
     Init,
@@ -126,7 +127,8 @@ def test_init_round_trip_with_the_league_anchor() -> None:
     )
     assert decode_init(blob, league_id=424242) == expected
     assert decode_init(blob) == expected
-    assert parse_line(f"INIT {blob}", league_id=424242) == Init(expected)
+    board = tuple(BoardPick(p.pick_no, p.team_id, p.player_id) for p in expected)
+    assert parse_line(f"INIT {blob}", league_id=424242) == Init(expected, board=board)
 
 
 @pytest.mark.parametrize("stride", [28, 33, 45, 64, 96])
@@ -224,7 +226,10 @@ def test_with_typed_records_only_they_count() -> None:
     picks, untyped = read_init(blob, league_id=LEAGUE)
     assert [(p.team_id, p.player_id) for p in picks] == [(1, 11), (2, 22)]
     assert untyped is False
-    assert parse_line(f"INIT {blob}", league_id=LEAGUE) == Init(picks, False)
+    frame = parse_line(f"INIT {blob}", league_id=LEAGUE)
+    assert isinstance(frame, Init)
+    assert (frame.picks, frame.untyped) == (picks, False)
+    assert [b.pick_no for b in frame.board] == list(range(1, 25))
 
 
 def test_with_no_typed_record_the_older_search_is_used_and_flagged() -> None:
