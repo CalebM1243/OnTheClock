@@ -272,6 +272,7 @@ def advise_draft(
                 asset=asset,
                 p_here=1.0 if chance is None or on_the_clock else chance.p_next,
                 p_later=None if chance is None else chance.p_following,
+                p_after=None if chance is None else chance.p_after,
                 # Over replacement, at this team's taste for risk and upside.
                 value=over
                 - team.risk_aversion * asset.spread
