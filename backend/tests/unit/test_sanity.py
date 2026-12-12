@@ -116,10 +116,13 @@ def test_a_league_builds_its_lineup_rounds_and_scoring() -> None:
         {"lineup": "3qb"},
         {"as_mock": True, "keepers": 1},
         {"as_mock": True, "te_premium": 0.5},
+        {"as_espn": True, "scoring": "half"},
+        {"as_espn": True, "keepers": 1},
+        {"as_espn": True, "as_mock": True},
     ],
 )
 def test_a_league_refuses_settings_out_of_range(bad: dict[str, object]) -> None:
-    with pytest.raises(ValueError, match=r"must be|unknown|a mock draft"):
+    with pytest.raises(ValueError, match=r"must be|unknown|a mock draft|an ESPN league"):
         League(**bad)  # type: ignore[arg-type]
 
 
@@ -136,6 +139,7 @@ def test_the_grids_have_distinct_leagues_and_cover_every_setting() -> None:
     assert any(not league.kicker for league in quick)
     assert all(league.season == "2026" for league in quick)
     assert any(league.as_mock for league in quick)
+    assert any(league.as_espn for league in quick)
     assert len(full_grid().leagues) > 80
 
 
@@ -155,6 +159,37 @@ def test_a_mock_league_reaches_the_advice_as_sleeper_serves_a_mock() -> None:
     assert context.scoring.points_per_reception == 0.0
     assert League(12, "sf", as_mock=True).context("d").roster.is_superflex
     assert League(12, "sf", as_mock=True).context("d").scoring.platform_label == "2qb"
+
+
+def test_an_espn_league_reaches_the_advice_as_the_extension_sends_one() -> None:
+    """ESPN's default lineup and standard scoring, read by the ESPN adapter: the
+    lineup comes back as it went in, and the scoring is ESPN's whole table in Sleeper's
+    stat keys (a D/ST's points from its own column)."""
+    league = League(12, "1qb", "ppr", bench=7, as_espn=True)
+    assert league.name.endswith("-espn")
+    assert league.rounds == 16
+    sent = league.espn_league().settings.roster_settings.lineup_slot_counts
+    assert sent == {0: 1, 2: 2, 4: 2, 6: 1, 23: 1, 16: 1, 17: 1, 20: 7}
+    context = league.context("d")
+    assert context.platform is Platform.ESPN
+    assert context.roster == league.roster
+    raw = context.scoring.raw
+    assert (raw["rec"], raw["pass_td"]) == (1.0, 4.0)
+    assert (raw["sack"], raw["int"], raw["pts_allow_0"]) == (1.0, 2.0, 5.0)
+    assert league.scoring_settings == context.scoring  # the board scores the same way
+    superflex = League(10, "sf", "ppr", bench=6, kicker=False, as_espn=True).context("d")
+    assert superflex.roster.is_superflex
+    assert RosterSlot.K not in superflex.roster.slots
+
+
+@pytest.mark.timeout(60)
+def test_an_espn_draft_ends_with_a_sane_team(board: Board) -> None:
+    league = League(4, "1qb", "ppr", bench=7, as_espn=True)
+    result = run_draft(world(board, league), seed=3, advice_seats=[2])
+    mine = result.seats[2]
+    assert mine.error is None
+    assert len(mine.picks) == 16
+    assert judge(league, mine).absurd == []
 
 
 @pytest.mark.timeout(60)
