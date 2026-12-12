@@ -134,6 +134,10 @@ class Settings(BaseSettings):
     dashboard_dir: Path | None = None
     """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
     Not set: not served. The Docker image sets it."""
+    stats_public: bool = False
+    """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
+    without a key, so the page can be shown publicly. Off: it needs a key like the
+    rest of the API. Nothing else is opened."""
     api_requests_per_minute: int = Field(default=240, ge=1)
     """Per client address, across the ``/api`` routes. A client following a draft asks
     for the board every second or two and for predictions after every pick, so this

@@ -26,6 +26,7 @@ export default defineConfig({
         "src/extension/options.ts",
         "src/demo/main.tsx",
         "src/dashboard/main.tsx",
+        "src/stats/main.tsx",
       ],
       thresholds: { lines: 90, functions: 90, statements: 90, branches: 80 },
     },

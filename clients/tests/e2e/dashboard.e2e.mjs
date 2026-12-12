@@ -19,6 +19,10 @@ const dashboard = join(root, "dist/dashboard");
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 );
+/** The stats the backend serves (the stats page's data). */
+const scoreboard = JSON.parse(
+    readFileSync(join(root, "../backend/src/ontheclock/showcase/scoreboard.json"), "utf8"),
+);
 const TOKEN = "e2e-token-0123456789";
 const WAIT = 20_000;
 /** The least height, in CSS pixels, of anything a thumb has to hit. */
@@ -54,7 +58,10 @@ async function shortest(page, selector) {
 
 async function main() {
     check(existsSync(join(dashboard, "index.html")), "the dashboard has been built");
-    const { server, hellos } = standInServer(recorded, { staticDir: dashboard });
+    const { server, hellos } = standInServer(recorded, {
+        staticDir: dashboard,
+        stats: { body: scoreboard, token: TOKEN },
+    });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
     const executablePath = process.env.OTC_CHROMIUM;
@@ -162,6 +169,16 @@ async function main() {
             hellos.length === 3 && hellos[2].hello.slot === 2 && hellos[2].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
         );
+
+        // The stats page, with the key the dashboard remembered, fits a phone.
+        await page.goto(`${serverUrl}/stats/index.html`);
+        await page.getByText("Points per season over the real manager").waitFor();
+        check(
+            (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 5,
+            "the stats page uses the remembered key, draws its charts and fits a phone",
+        );
+        await page.goto(`${serverUrl}/?draft=123`);
+        await page.getByText("You're on the clock").waitFor();
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Settings" }).tap();
