@@ -15,6 +15,8 @@ import { useState } from "preact/hooks";
 import { clockText, percent, points } from "../core/format";
 import type {
   AdviceView,
+  AuctionRow,
+  AuctionView,
   ClockView,
   ConnectionView,
   FindingView,
@@ -266,7 +268,92 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
   );
 }
 
+/** The line under a player: his team, and why the most to bid isn't simply the price. */
+function auctionSub(row: AuctionRow): string {
+  const capped = row.bidUpTo < row.worth ? `worth $${row.worth}, more than you can bid` : null;
+  return [row.nflTeam, row.bargain ? "likely a bargain" : null, capped].filter(Boolean).join(" · ");
+}
+
+function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
+  const [shown, more] = useShown(props.rows.length);
+  return (
+    <>
+      <div class="otc-table" data-cols="auction" role="table" aria-label="Worth to you">
+        <div class="otc-row-head otc-label" role="row">
+          <span role="columnheader">Worth to you</span>
+          <span role="columnheader" class="otc-right">
+            Likely
+          </span>
+          <span role="columnheader" class="otc-right">
+            Bid up to
+          </span>
+        </div>
+        {props.rows.slice(0, shown).map((row) => (
+          <div class="otc-row" role="row" key={row.playerId}>
+            <span role="cell">
+              <Player name={row.name} position={row.position} sub={auctionSub(row)} />
+            </span>
+            <span class="otc-behind otc-right num" role="cell">
+              ${row.price}
+            </span>
+            <span class="otc-money otc-right num" role="cell" data-bargain={String(row.bargain)}>
+              ${row.bidUpTo}
+            </span>
+          </div>
+        ))}
+      </div>
+      {more}
+    </>
+  );
+}
+
+function Nominate({ rows }: { readonly rows: readonly AuctionRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section class="otc-nominate" aria-label="Players to nominate">
+      <span class="otc-label">Nominate: others pay more for them than they're worth to you</span>
+      <div class="otc-chips">
+        {rows.map((row) => (
+          <span class="otc-chip num" key={row.playerId} title={row.name}>
+            {row.name} · likely ${row.price}, worth ${row.worth} to you
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: readonly string[] }) {
+  const { sheet } = props;
+  return (
+    <div class="otc-fade">
+      <section class="otc-card" aria-label="Your budget">
+        <div class="otc-card-top">
+          <span class="otc-label">Your budget</span>
+          <span class="otc-card-role num">{sheet.budget}</span>
+        </div>
+        <div class="otc-budget">
+          <div>
+            <b class="display num">${sheet.maxBid}</b>
+            <span>most you can bid on one player</span>
+          </div>
+          <div>
+            <b class="display num">${sheet.othersMaxBid}</b>
+            <span>most anyone else can bid</span>
+          </div>
+        </div>
+      </section>
+      <AuctionRows rows={sheet.rows} />
+      <Nominate rows={sheet.nominate} />
+      <Notes notes={props.notes} />
+    </div>
+  );
+}
+
 function AdviceTab({ advice }: { readonly advice: AdviceView }) {
+  if (advice.status === "ready" && advice.auction !== null) {
+    return <AuctionSheet sheet={advice.auction} notes={advice.notes} />;
+  }
   if (advice.status !== "ready" || advice.best === null) {
     return (
       <>
@@ -374,7 +461,7 @@ function Opponent({ row }: { readonly row: OpponentRow }) {
           {row.name}
         </span>
         <span class="otc-opp-pick num">
-          {row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`}
+          {row.budget ?? (row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`)}
         </span>
       </div>
       <div class="otc-opp-sub">
@@ -495,9 +582,17 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "opponents", label: "Opponents" },
 ];
 
+/** The tabs a board has: all of them, but no "who lasts" in an auction. */
+function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label: string }[] {
+  return view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
-  const [tab, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const [chosen, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const tabs = tabsFor(view);
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
@@ -513,7 +608,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
       <Notices view={view} onRetry={props.onRetry} />
 
-      {view.hasBoard && !needsTeam ? <Tabs tab={tab} onChoose={setTab} /> : null}
+      {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
 
       <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
         {bodyFor(view, tab, needsTeam, props.onChooseSlot)}
@@ -646,10 +741,14 @@ function Notices(props: { readonly view: PanelView; readonly onRetry: () => void
   );
 }
 
-function Tabs(props: { readonly tab: TabId; readonly onChoose: (tab: TabId) => void }) {
+function Tabs(props: {
+  readonly tabs: readonly { readonly id: TabId; readonly label: string }[];
+  readonly tab: TabId;
+  readonly onChoose: (tab: TabId) => void;
+}) {
   return (
     <div class="otc-tabs" role="tablist" aria-label="Views">
-      {TABS.map((item) => (
+      {props.tabs.map((item) => (
         <button
           type="button"
           role="tab"
