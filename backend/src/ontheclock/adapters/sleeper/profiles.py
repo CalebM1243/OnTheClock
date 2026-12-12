@@ -321,6 +321,12 @@ class _Run:
             self.not_looked_up = len(lookups) - affordable
             lookups = lookups[:affordable]
         self.looked_up = len(lookups)
+        candidates = await self._candidates(lookups, seasons)
+        await self._read_in_rounds(lookups, candidates)
+
+    async def _candidates(self, lookups: list[str], seasons: list[str]) -> dict[str, list[str]]:
+        """Each manager's drafts worth reading, from their draft lists of ``seasons``:
+        newest first."""
         listed = await asyncio.gather(
             *(self._list(account, season) for account in lookups for season in seasons)
         )
@@ -340,7 +346,14 @@ class _Run:
                 reverse=True,
             )
             candidates[account] = [s.draft_id for s in newest_first]
+        return candidates
 
+    async def _read_in_rounds(self, lookups: list[str], candidates: dict[str, list[str]]) -> None:
+        """Read the managers' candidate drafts in rounds: each round, the next unread
+        draft of every manager who still needs one (a draft two managers share is read
+        once), until each has enough usable drafts or has had its tries, or the call
+        budget is spent."""
+        limits = self.limits
         position = dict.fromkeys(lookups, 0)
         usable = dict.fromkeys(lookups, 0)
         tried = dict.fromkeys(lookups, 0)
