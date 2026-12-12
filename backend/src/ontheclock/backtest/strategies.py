@@ -24,6 +24,7 @@ from ontheclock.engine.lineup import fill_lineup
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.recommend.live import advise_draft
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.recommend.team import TeamSettings
 from ontheclock.valuation.value import Baseline
 
 _LATE_ONLY = (Position.K, Position.DEF)
@@ -99,6 +100,7 @@ class AdviceDrafter:
         predictor: LivePredictor | None = None,
         rng: np.random.Generator | None = None,
         settings: AdviceSettings | None = None,
+        team: TeamSettings | None = None,
     ) -> None:
         self.baselines = baselines
         self.players = players
@@ -106,6 +108,7 @@ class AdviceDrafter:
         self.predictor = predictor
         self.rng = rng
         self.settings = settings
+        self.team = team
         self.fell_back = 0
         """Picks the advice had no option for, made by the ADP drafter instead."""
 
@@ -118,7 +121,9 @@ class AdviceDrafter:
         baselines = self.baselines
         if gone:
             baselines = [b for b in baselines if b.player_id.removeprefix("sleeper:") not in gone]
-        advice = advise_draft(engine, manager, baselines, report=report, settings=self.settings)
+        advice = advise_draft(
+            engine, manager, baselines, report=report, settings=self.settings, team=self.team
+        )
         for option in advice.advice.options:
             player = self.players.get(option.player_id.removeprefix("sleeper:"))
             if player is not None:
