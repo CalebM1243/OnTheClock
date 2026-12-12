@@ -8,6 +8,10 @@ import {
   leagueUrl,
   playersForServer,
   playersUrl,
+  RANKINGS_FILTER,
+  RANKINGS_LIMIT,
+  rankingsFrom,
+  rankingsUrl,
 } from "../src/core/espn";
 import { MAX_BUFFERED, TAP_BACKLOG, TAP_LINES, installTap } from "../src/extension/espn-tap";
 
@@ -181,6 +185,74 @@ describe("playersForServer", () => {
   it("stops at 6,000", () => {
     const many = Array.from({ length: 7000 }, (_, id) => ({ id }));
     expect(playersForServer(many)).toHaveLength(6000);
+    const ranked = rankingsFrom({
+      players: [{ player: { id: 9999, draftRanksByRankType: { PPR: { rank: 1 } } } }],
+    });
+    expect(playersForServer(many, ranked)).toHaveLength(6000);
+  });
+
+  it("adds each player's ESPN draft ranks, and ranked players the list lacks", () => {
+    const ranked = rankingsFrom({
+      players: [
+        { player: { id: 1, fullName: "A B", draftRanksByRankType: { PPR: { rank: 2 } } } },
+        { player: { id: 7, fullName: "E F", draftRanksByRankType: { STANDARD: { rank: 9 } } } },
+      ],
+    });
+    expect(playersForServer([{ id: 1, fullName: "A B" }, { id: 1 }], ranked)).toEqual([
+      { id: 1, fullName: "A B", draftRanks: { PPR: 2 } },
+      { id: 7, fullName: "E F", draftRanks: { STANDARD: 9 } },
+    ]);
+  });
+});
+
+describe("rankingsFrom", () => {
+  it("keeps whole ranks of known-looking kinds, and nothing else of the player", () => {
+    const ranked = rankingsFrom({
+      players: [
+        {
+          player: {
+            id: 1,
+            fullName: "A B",
+            seasonOutlook: "long text",
+            stats: [{}],
+            draftRanksByRankType: {
+              PPR: { rank: 3, auctionValue: 40 },
+              STANDARD: { rank: 2.5 },
+              SUPERFLEX: { rank: 0 },
+              "bad kind": { rank: 1 },
+              ELIMINATION: "x",
+            },
+          },
+        },
+        { player: { id: 2, draftRanksByRankType: {} } },
+        { player: { id: "3", draftRanksByRankType: { PPR: { rank: 1 } } } },
+        null,
+      ],
+    });
+    expect([...ranked.entries()]).toEqual([
+      [1, { id: 1, fullName: "A B", draftRanks: { PPR: 3 } }],
+    ]);
+    expect(rankingsFrom(null).size).toBe(0);
+    expect(rankingsFrom({ players: "x" }).size).toBe(0);
+  });
+
+  it("reads at most twice the asked-for number", () => {
+    const players = Array.from({ length: 3 * RANKINGS_LIMIT }, (_, id) => ({
+      player: { id, draftRanksByRankType: { PPR: { rank: id + 1 } } },
+    }));
+    expect(rankingsFrom({ players }).size).toBe(2 * RANKINGS_LIMIT);
+  });
+
+  it("is asked of ESPN's public league defaults, without stats", () => {
+    const room = { leagueId: "1", season: "2027", teamId: null };
+    expect(rankingsUrl(room)).toBe(
+      "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2027/segments/0/leaguedefaults/3?view=kona_player_info",
+    );
+    const filter = JSON.parse(RANKINGS_FILTER) as {
+      players: { limit: number; filterStatsForSourceIds: { value: number[] } };
+    };
+    expect(filter.players.limit).toBe(RANKINGS_LIMIT);
+    expect(filter.players.filterStatsForSourceIds.value).toEqual([99]);
   });
 });
 

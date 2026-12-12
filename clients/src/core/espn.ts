@@ -83,6 +83,24 @@ export function leagueUrl(room: DraftRoom): string {
   );
 }
 
+/** Where ESPN's own draft rankings are read from: the public ranking of every kind of
+ * league (`STANDARD`, `PPR`, `SUPERFLEX`), the order a draft room lists players in and
+ * its autodraft drafts from. It needs no login. Ask with {@link RANKINGS_FILTER}. */
+export function rankingsUrl(room: DraftRoom): string {
+  return `${READS}/${room.season}/segments/0/leaguedefaults/3?view=kona_player_info`;
+}
+
+/** The best {@link RANKINGS_LIMIT} players by ESPN's PPR rank, without their stats
+ * (no stats come from source 99), which cuts the answer from about 25 MB to 4 MB. */
+export const RANKINGS_LIMIT = 500;
+export const RANKINGS_FILTER = JSON.stringify({
+  players: {
+    limit: RANKINGS_LIMIT,
+    sortDraftRanks: { sortPriority: 100, sortAsc: true, value: "PPR" },
+    filterStatsForSourceIds: { value: [99] },
+  },
+});
+
 /** Where ESPN's list of players is read from (id, name, position, team). */
 export function playersUrl(room: DraftRoom): string {
   return `${READS}/${room.season}/players?view=players_wl`;
@@ -157,16 +175,54 @@ export function leagueForServer(league: unknown): Json {
   };
 }
 
-/** ESPN's player list cut to id, name, position and team (at most 6,000). */
-export function playersForServer(players: unknown): Json[] {
-  if (!Array.isArray(players)) return [];
+const MAX_PLAYERS = 6000;
+
+/** Each player's ESPN draft rank by rank type, from the rankings answer
+ * (`{players: [{player: {id, draftRanksByRankType: {PPR: {rank}}}}]}`), with what the
+ * player list carries about him (he may be missing from it). */
+export function rankingsFrom(answer: unknown): Map<number, Json> {
+  const out = new Map<number, Json>();
+  const entries = isObject(answer) && Array.isArray(answer.players) ? answer.players : [];
+  for (const entry of (entries as unknown[]).slice(0, 2 * RANKINGS_LIMIT)) {
+    const player = isObject(entry) && isObject(entry.player) ? entry.player : null;
+    if (player === null || !Number.isInteger(player.id)) continue;
+    const byType = isObject(player.draftRanksByRankType) ? player.draftRanksByRankType : {};
+    const ranks: Record<string, number> = {};
+    for (const [kind, value] of Object.entries(byType).slice(0, 16)) {
+      const rank = isObject(value) ? value.rank : undefined;
+      if (/^[A-Z_]{1,24}$/.test(kind) && Number.isInteger(rank) && (rank as number) >= 1) {
+        ranks[kind] = rank as number;
+      }
+    }
+    if (Object.keys(ranks).length === 0) continue;
+    out.set(player.id as number, { ...pick(player, PLAYER_KEYS), draftRanks: ranks });
+  }
+  return out;
+}
+
+/** ESPN's player list cut to id, name, position and team (at most 6,000), each
+ * player's draft ranks added from `rankings` (and ranked players the list lacks). */
+export function playersForServer(
+  players: unknown,
+  rankings: ReadonlyMap<number, Json> = new Map(),
+): Json[] {
   const out: Json[] = [];
-  for (const entry of players as unknown[]) {
-    if (out.length >= 6000) break;
+  const seen = new Set<number>();
+  for (const entry of Array.isArray(players) ? (players as unknown[]) : []) {
+    if (out.length >= MAX_PLAYERS) break;
     // `players_wl` lists players directly; other views wrap them as `{player: {...}}`.
     const player = isObject(entry) && isObject(entry.player) ? entry.player : entry;
     if (!isObject(player) || !Number.isInteger(player.id)) continue;
-    out.push(pick(player, PLAYER_KEYS));
+    const id = player.id as number;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const ranked = rankings.get(id);
+    const kept = pick(player, PLAYER_KEYS);
+    out.push(ranked === undefined ? kept : { ...kept, draftRanks: ranked.draftRanks });
+  }
+  for (const [id, ranked] of rankings) {
+    if (out.length >= MAX_PLAYERS) break;
+    if (!seen.has(id)) out.push(ranked);
   }
   return out;
 }
