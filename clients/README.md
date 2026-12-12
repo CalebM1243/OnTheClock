@@ -157,6 +157,17 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   over plain http on a network, it says so and connects nowhere.
 - On touch screens the panel's tabs, buttons and rows are larger (44 px and up).
 
+
+### The stats page
+
+The same build has a second page, `stats/index.html`, served at `/app/stats/`
+(`src/stats/`): the measured numbers of `docs/SCOREBOARD.md` as charts, each with what it
+means, its interval and its source. It reads them from `GET /api/v1/stats`, which serves
+`backend/src/ontheclock/showcase/scoreboard.json`, so the page holds no number of its
+own. It needs the same access key as the dashboard (and finds the one the dashboard
+remembered) unless the server sets `ONTHECLOCK_STATS_PUBLIC=true`. Charts are plain
+SVG drawn at the width they are shown at; below 520 px the labels go above the marks.
+
 ## Not built yet
 
 - Finding the person's team by itself on Sleeper (today: a picker, remembered per

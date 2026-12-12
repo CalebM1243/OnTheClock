@@ -155,6 +155,26 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
 
+export interface Edge {
+  readonly meaning: string;
+  readonly notes: readonly string[];
+  readonly rows: readonly EdgeRow[];
+  readonly source: string;
+}
+
+export interface EdgeRow {
+  readonly betterSeat: number;
+  readonly drafts: number;
+  readonly firstPlaceAdvice: number;
+  readonly firstPlaceManager: number;
+  readonly scope: string;
+  readonly season: string;
+  readonly seats: number;
+  readonly weeks: number;
+  readonly withOdds: Interval;
+  readonly withoutOdds: Interval;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
@@ -169,6 +189,15 @@ export interface FramesApplied {
   readonly picks: number;
 }
 
+export interface Highlight {
+  readonly detail: string;
+  readonly id: string;
+  readonly quote: string;
+  readonly source: string;
+  readonly title: string;
+  readonly value: string;
+}
+
 /**
  * What history was found and used, so a wrong join is visible before the draft.
  */
@@ -180,6 +209,15 @@ export interface HistoryReport {
   readonly notes: readonly string[];
   readonly otherLeagueDrafts: number;
   readonly seasons: readonly string[];
+}
+
+/**
+ * A measured value with its 95% interval.
+ */
+export interface Interval {
+  readonly high: number;
+  readonly low: number;
+  readonly value: number;
 }
 
 /**
@@ -316,6 +354,29 @@ export interface PlayerRef {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface Prediction {
+  readonly baselineName: string;
+  readonly meaning: string;
+  readonly modelName: string;
+  readonly rows: readonly PredictionRow[];
+  readonly source: string;
+}
+
+export interface PredictionRow {
+  readonly baseline: PredictionScores;
+  readonly model: PredictionScores;
+  readonly picks: number;
+  readonly testedOn: string;
+  readonly trainedOn: string;
+}
+
+export interface PredictionScores {
+  readonly brier: number;
+  readonly logLoss: number;
+  readonly top1: number;
+  readonly top5: number;
+}
+
 /**
  * What the user says about who is making a team's picks, over the model's own
  * reading of them.
@@ -411,6 +472,18 @@ export interface SayPresence {
 }
 
 /**
+ * What `GET /api/v1/stats` answers.
+ */
+export interface Scoreboard {
+  readonly commit: string;
+  readonly edge: Edge;
+  readonly highlights: readonly Highlight[];
+  readonly prediction: Prediction;
+  readonly speed: Speed;
+  readonly updated: string;
+}
+
+/**
  * League scoring. `raw` keeps every platform key; the named fields are the ones
  * that move player value the most and that every platform can provide.
  */
@@ -427,6 +500,22 @@ export interface ServedAdvice {
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
+}
+
+export interface Speed {
+  readonly budgetFirstSeconds: number;
+  readonly budgetOwnOddsSeconds: number;
+  readonly meaning: string;
+  readonly measured: string;
+  readonly rows: readonly SpeedRow[];
+  readonly source: string;
+}
+
+export interface SpeedRow {
+  readonly replay: string;
+  readonly slowest: number;
+  readonly slowestOwnOdds: number;
+  readonly turns: number;
 }
 
 export interface TeamPresence {

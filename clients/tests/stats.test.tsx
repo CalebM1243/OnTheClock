@@ -1,0 +1,210 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Scoreboard } from "../src/core/api.gen";
+import { geometry, niceRange, scaleX, STACK_BELOW, ticks } from "../src/stats/charts";
+import { loadStats, looksLikeScoreboard, STATS_PATH, type StatsFetch } from "../src/stats/load";
+import { StatsApp } from "../src/stats/StatsApp";
+import { pct, seconds, signed } from "../src/stats/StatsPage";
+import type { TextStore } from "../src/dashboard/remembered";
+
+afterEach(cleanup);
+
+/** The real data the server serves, so the page is tested on what it will show. */
+const BOARD = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, "../../backend/src/ontheclock/showcase/scoreboard.json"),
+    "utf-8",
+  ),
+) as Scoreboard;
+
+const KEY = "ontheclock.dashboard.v1";
+const TOKEN = "stats-token-0123456789";
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+/** A server that wants `TOKEN`, or no key at all when `open`. */
+function server(open = false) {
+  const calls: { url: string; auth: string | undefined }[] = [];
+  const fetch: StatsFetch = (url, init) => {
+    const auth = init.headers.Authorization;
+    calls.push({ url, auth });
+    return Promise.resolve(
+      open || auth === `Bearer ${TOKEN}` ? answer(200, BOARD) : answer(401, { detail: "no" }),
+    );
+  };
+  return { calls, fetch };
+}
+
+describe("loadStats", () => {
+  it("sends the key and reads the board", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadStats(fetch, "https://x.test", TOKEN);
+    expect(loaded.kind).toBe("ok");
+    expect(calls).toEqual([{ url: `https://x.test${STATS_PATH}`, auth: `Bearer ${TOKEN}` }]);
+  });
+
+  it("sends no header without a key", async () => {
+    const { calls, fetch } = server(true);
+    await loadStats(fetch, "", "");
+    expect(calls[0]?.auth).toBeUndefined();
+  });
+
+  it.each([
+    [401, "", { kind: "needs-key", wrongKey: false }],
+    [401, TOKEN, { kind: "needs-key", wrongKey: true }],
+  ])("asks for a key on %i", async (status, token, expected) => {
+    const loaded = await loadStats(() => Promise.resolve(answer(status)), "", token);
+    expect(loaded).toEqual(expected);
+  });
+
+  it.each([
+    [429, "Wait a minute"],
+    [503, "isn't open yet"],
+    [500, "answered 500"],
+  ])("explains a %i", async (status, words) => {
+    const loaded = await loadStats(() => Promise.resolve(answer(status)), "", "");
+    expect(loaded.kind === "problem" && loaded.message).toContain(words);
+  });
+
+  it("refuses an answer that isn't the board", async () => {
+    const loaded = await loadStats(() => Promise.resolve(answer(200, "<html>")), "", "");
+    expect(loaded.kind).toBe("problem");
+  });
+
+  it("never throws when the network fails", async () => {
+    const loaded = await loadStats(() => Promise.reject(new Error("down")), "", "");
+    expect(loaded.kind).toBe("problem");
+  });
+
+  it("gives up after its timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch: StatsFetch = (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      const pending = loadStats(fetch, "", "", 50);
+      await vi.advanceTimersByTimeAsync(60);
+      expect((await pending).kind).toBe("problem");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("looksLikeScoreboard", () => {
+  it("accepts the real data and refuses others", () => {
+    expect(looksLikeScoreboard(BOARD)).toBe(true);
+    expect(looksLikeScoreboard(null)).toBe(false);
+    expect(looksLikeScoreboard({ ...BOARD, speed: { rows: [] } })).toBe(false);
+    expect(looksLikeScoreboard({ ...BOARD, edge: null })).toBe(false);
+  });
+});
+
+describe("chart geometry", () => {
+  it("puts labels beside the marks when wide and above them when narrow", () => {
+    expect(geometry(900).stacked).toBe(false);
+    expect(geometry(STACK_BELOW - 1).stacked).toBe(true);
+    expect(geometry(10).width).toBe(240);
+  });
+
+  it("scales and clamps values into the plot", () => {
+    const g = geometry(640);
+    expect(scaleX(g, 0, 0, 100)).toBe(g.plotLeft);
+    expect(scaleX(g, 100, 0, 100)).toBe(g.plotLeft + g.plotWidth);
+    expect(scaleX(g, 500, 0, 100)).toBe(g.plotLeft + g.plotWidth);
+    expect(scaleX(g, 5, 3, 3)).toBe(g.plotLeft);
+  });
+
+  it("rounds ranges to the step and always includes zero", () => {
+    expect(niceRange([56, 84], 20)).toEqual([0, 100]);
+    expect(niceRange([-13, 5], 10)).toEqual([-20, 10]);
+  });
+
+  it("thins ticks on a narrow chart", () => {
+    expect(ticks(geometry(900), 0, 100, 20)).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(ticks(geometry(240), 0, 100, 10)).toEqual([0, 20, 40, 60, 80, 100]);
+  });
+});
+
+describe("formats", () => {
+  it("signs, percents and seconds", () => {
+    expect([signed(70), signed(-3), signed(0)]).toEqual(["+70", "−3", "0"]);
+    expect([pct(0.64), pct(0.147, 1)]).toEqual(["64%", "14.7%"]);
+    expect([seconds(1.12), seconds(12)]).toEqual(["1.1 s", "12 s"]);
+  });
+});
+
+describe("StatsApp", () => {
+  it("shows every headline number with its source when the key is remembered", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    render(<StatsApp serverUrl="" storage={store} fetch={server().fetch} />);
+    const main = BOARD.edge.rows[0];
+    expect((await screen.findAllByText(signed(main!.withOdds.value))).length).toBeGreaterThan(1);
+    expect(document.body.textContent).toContain(
+      `95% interval ${signed(main!.withOdds.low)} to ${signed(main!.withOdds.high)}`,
+    );
+    for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
+    expect(screen.getAllByText(/^Source: /).length).toBeGreaterThanOrEqual(3);
+    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5);
+    expect(document.querySelectorAll("svg title").length).toBeGreaterThan(10);
+  });
+
+  it("asks for a key, keeps the dashboard's other settings, then shows the numbers", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: "", draftId: "123456", slots: { "123456": 3 } }));
+    render(<StatsApp serverUrl="" storage={store} fetch={server().fetch} />);
+    const input = await screen.findByLabelText("Access key");
+    fireEvent.input(input, { target: { value: ` ${TOKEN} ` } });
+    fireEvent.submit(input.closest("form")!);
+    await screen.findByText("Points per season over the real manager");
+    expect(JSON.parse(store.getItem(KEY)!)).toEqual({
+      token: TOKEN,
+      draftId: "123456",
+      slots: { "123456": 3 },
+    });
+  });
+
+  it("says when a key was wrong and ignores an empty one", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: "wrong", draftId: null, slots: {} }));
+    const { calls, fetch } = server();
+    render(<StatsApp serverUrl="" storage={store} fetch={fetch} />);
+    expect(await screen.findByText("That key didn't work.")).toBeTruthy();
+    fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
+    expect(calls.length).toBe(1);
+  });
+
+  it("needs no key when the server's stats are public", async () => {
+    render(<StatsApp serverUrl="" storage={new Store()} fetch={server(true).fetch} />);
+    expect(await screen.findByText("Who the other managers take")).toBeTruthy();
+  });
+
+  it("offers to try again after a problem", async () => {
+    let calls = 0;
+    const fetch: StatsFetch = () => {
+      calls += 1;
+      return Promise.resolve(calls === 1 ? answer(500) : answer(200, BOARD));
+    };
+    render(<StatsApp serverUrl="" storage={new Store()} fetch={fetch} />);
+    fireEvent.click(await screen.findByText("Try again"));
+    await waitFor(() => expect(screen.getByText("How fast advice arrives")).toBeTruthy());
+  });
+});
