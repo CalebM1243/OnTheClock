@@ -1455,14 +1455,27 @@ and findings. The server brings them from the projection source and serves the r
   and a spare kicker after everyone (the wire replaces a kicker). Then the one who
   adds more today. Of starters that close, the one who adds more today goes first (so
   the better of two kickers is not left for "next time" on the strength of a
-  rounding). A starter and a bench option keep their order by score, except when the
-  team has no more picks than open starting slots: then the starter goes first, so
-  that no slot is left to the waiver wire for a fraction of a point. The scores shown
-  stay as they are. Without this the last picks of a draft, where everything left is
-  worth a fraction of a point, went to whoever was 0.2 ahead: a third quarterback in
-  nine seats of twelve on the 2025 board. A first version preferred whoever more
-  lineup slots could take; it kept passing over the backup quarterback, and replayed
-  on 247 real 2025 drafts scored as weekly best ball it cost about 34 points a team.
+  rounding). Starters and bench options are settled apart, so within the margin a
+  bench option may come out ahead of a starter who scores a fraction more (and the
+  other way round); except when the team has no more picks than open starting slots:
+  then the starter goes first, so that no slot is left to the waiver wire for a
+  fraction of a point. The scores shown stay as they are. This is a tie-break, not a
+  rule about positions: one formula for every position, no count is capped, and no
+  option moves past one that scores a point or more above it. Without it the last
+  picks of a draft, where the value calculation puts everything left within half a
+  point, go to whoever is 0.2 ahead: a third quarterback in eleven seats of twelve on
+  the 2025 board (12 teams, 15 rounds), a fourth in three of twelve with a nine-man
+  bench. Two changes to the value itself were tried in its place and did not separate
+  them (a bar that rises with every bench player aiming at a slot; the wider spread
+  measured on backups alone): by the model these picks are a wash.
+  **What the replay says.** On 247 real 2025 drafts scored as weekly best ball the
+  margin costs 21 points a team [11, 31] against score alone (a first version, which
+  preferred whoever more lineup slots could take and kept passing over the backup
+  quarterback, cost 34). Best ball starts every bench player's best weeks with
+  hindsight, so a third quarterback or tight end earns points there that a league
+  setting its lineup each week never sees, and the value model is for such leagues.
+  The margin is kept on that argument, and it is the first thing to turn off
+  (`too_close=0`) if a replay with lineups set without hindsight says the same.
 * **Live** (`live.py`). The live advice uses `LIVE_TEAM` and `LIVE_ADVICE` (the
   measured tables, the later-turn weight and the near-tie margin); the plain defaults
   of `TeamSettings` and `AdviceSettings` leave them out. `advise_draft(engine, manager, baselines, findings, report)`

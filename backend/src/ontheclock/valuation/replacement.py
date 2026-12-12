@@ -160,8 +160,11 @@ spread an injury would come back as upside. Measured on the 2024 and 2025 season
 (preseason season projections against season results; the players projected inside
 two and a half times a ten-team league's starters at each position who played eight
 games or more, 45 to 112 player-seasons each; results scaled to the projections'
-level). The upper half alone gives the same numbers to within 0.01, and so does 2025
-alone, the season whose projections are shown to be a preseason view, to within 0.03."""
+level). 2025 alone, the season whose projections are shown to be a preseason view,
+gives the same numbers to within 0.03. The numbers are for those players together:
+taken apart, the ones projected to start spread less and the backups more (backs 0.20
+and 0.44, receivers 0.22 and 0.29, tight ends 0.23 and 0.27, quarterbacks 0.13 and
+0.15, kickers 0.22 and 0.21, defenses 0.20 and 0.28)."""
 
 MAX_WIRE_PLAYERS = 80
 """How many of the best players left on the wire are asked whether they might break

@@ -54,7 +54,11 @@ LATER_WEIGHT = 0.95
 """The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
 TOO_CLOSE = 1.0
 """The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
-less than the projections behind the scores can tell apart."""
+less than the projections behind the scores can tell apart. (Replayed on 247 real 2025
+drafts scored as weekly best ball, the margin cost 21 points a team against none: there
+a third quarterback's best weeks count without anyone having to start him. The value
+model is for leagues that set a lineup each week, where it puts him within half a point
+of every other last pick. See "Near ties" in docs/ARCHITECTURE.md.)"""
 
 
 @dataclass(frozen=True)
@@ -114,11 +118,14 @@ class AdviceSettings:
     as the wire would not replace one (a backup quarterback before a third spare
     receiver, a third quarterback after nearly everyone, a spare kicker after
     everyone); then the one who adds more today. Of starters that close, the one who
-    adds more today (a point today is surer than one from a later turn). A starter
-    and a bench option keep their order by score, except when the team has no more
-    picks than open starting slots: then the starter goes first, so that no slot is
-    left to the waiver wire for a fraction of a point. 0 ranks by score alone; the
-    live advice uses :data:`TOO_CLOSE`."""
+    adds more today (a point today is surer than one from a later turn). Starters
+    and bench options are settled apart, so within the margin a bench option may come
+    out ahead of a starter who scores a fraction more (and the other way round);
+    except when the team has no more picks than open starting slots: then the starter
+    goes first, so that no slot is left to the waiver wire for a fraction of a point.
+    This is a tie-break, not a rule about positions: one formula for every position,
+    and no option moves past one that scores ``too_close`` or more above it. 0 ranks
+    by score alone; the live advice uses :data:`TOO_CLOSE`."""
 
     def __post_init__(self) -> None:
         if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
