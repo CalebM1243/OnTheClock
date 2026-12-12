@@ -1,9 +1,10 @@
 """A real Sleeper mock draft replayed through the whole live path.
 
-The fixture ``mock_real_10x15`` is a mock draft recorded on Sleeper (10 teams, 15
-rounds, standard scoring, the person drafting from slot 3), with every account id
-replaced. Sleeper lists a mock's starting slots and no bench, and its CPU picks have no
-``picked_by``: the shape that once made the advice take six quarterbacks.
+The fixtures ``mock_real_10x15`` and ``mock_real_10x15_slot9`` are mock drafts
+recorded on Sleeper (10 teams, 15 rounds, standard scoring, the person drafting from
+slot 3 and from slot 9), with every account id replaced. Sleeper lists a mock's
+starting slots and no bench, and its CPU picks have no ``picked_by``: the shape that
+once made the advice take six quarterbacks.
 
 The draft is served pick by pick through the fake Sleeper API to the real app: the
 shared feed, the websocket channel, the pick predictions and the advice, each as the
@@ -57,33 +58,56 @@ from tests.replay_helpers import (
     write_models,
 )
 
-SCENARIO = "mock_real_10x15"
-DRAFT = load_sleeper(SCENARIO, "draft")
-DRAFT_ID: str = DRAFT["draft_id"]
-PICKS_PATH = f"/draft/{DRAFT_ID}/picks"
-CHANNEL = f"/api/v1/sleeper/drafts/{DRAFT_ID}/channel"
-ADVICE = f"/api/v1/sleeper/drafts/{DRAFT_ID}/advice"
-SLOT: int = next(iter(DRAFT["draft_order"].values()))
-TEAMS: int = DRAFT["settings"]["teams"]
-ROUNDS: int = DRAFT["settings"]["rounds"]
 POLLING = PollingConfig(picks_seconds=0.05, draft_seconds=0.2, idle_seconds=0.05)
 ADP_KEY = "adp_std"
+SCENARIOS = ("mock_real_10x15", "mock_real_10x15_slot9")
 
 
-def projection_rows() -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = json.loads(
-        (SLEEPER_FIXTURES / SCENARIO / "projections_2026.json").read_text()
-    )
-    return rows
+@dataclass(frozen=True)
+class Mock:
+    """One recorded mock: its draft, picks and projections."""
 
+    scenario: str
 
-def slot_of(pick_no: int) -> int:
-    round_no, index = (pick_no - 1) // TEAMS + 1, (pick_no - 1) % TEAMS
-    return index + 1 if round_no % 2 == 1 else TEAMS - index
+    @property
+    def draft(self) -> dict[str, Any]:
+        draft: dict[str, Any] = load_sleeper(self.scenario, "draft")
+        return draft
+
+    @property
+    def draft_id(self) -> str:
+        return str(self.draft["draft_id"])
+
+    @property
+    def picks_path(self) -> str:
+        return f"/draft/{self.draft_id}/picks"
+
+    @property
+    def slot(self) -> int:
+        return int(next(iter(self.draft["draft_order"].values())))
+
+    @property
+    def teams(self) -> int:
+        return int(self.draft["settings"]["teams"])
+
+    @property
+    def rounds(self) -> int:
+        return int(self.draft["settings"]["rounds"])
+
+    def projection_rows(self) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = json.loads(
+            (SLEEPER_FIXTURES / self.scenario / "projections_2026.json").read_text()
+        )
+        return rows
+
+    def slot_of(self, pick_no: int) -> int:
+        round_no, index = (pick_no - 1) // self.teams + 1, (pick_no - 1) % self.teams
+        return index + 1 if round_no % 2 == 1 else self.teams - index
 
 
 @dataclass
 class Replay:
+    mock: Mock
     socket: WebSocketTestSession
     api: TestClient
     real: list[dict[str, Any]]
@@ -99,7 +123,7 @@ class Replay:
         """Serve one more pick and wait for the board that shows it."""
         self.made.append(pick)
         self.taken.add(pick["player_id"])
-        self.fake.responses[PICKS_PATH] = list(self.made)
+        self.fake.responses[self.mock.picks_path] = list(self.made)
         self.served_at = time.monotonic()
         self.socket.send_text('{"kind":"pickSeen"}')  # as the draft page would say
         return receive(
@@ -121,10 +145,10 @@ class Replay:
     def pick(self, pick_no: int, player_id: str, *, picked_by: str) -> dict[str, Any]:
         row = self.names[player_id]
         return {
-            "draft_id": DRAFT_ID,
+            "draft_id": self.mock.draft_id,
             "pick_no": pick_no,
-            "round": (pick_no - 1) // TEAMS + 1,
-            "draft_slot": slot_of(pick_no),
+            "round": (pick_no - 1) // self.mock.teams + 1,
+            "draft_slot": self.mock.slot_of(pick_no),
             "roster_id": None,
             "picked_by": picked_by,
             "player_id": player_id,
@@ -149,7 +173,10 @@ class Replay:
         assert best["playerId"].startswith("sleeper:")
         player_id: str = best["playerId"].removeprefix("sleeper:")
         assert player_id not in self.taken
-        asked = self.api.get(ADVICE, params={"slot": SLOT, "top": 3})
+        asked = self.api.get(
+            f"/api/v1/sleeper/drafts/{self.mock.draft_id}/advice",
+            params={"slot": self.mock.slot, "top": 3},
+        )
         assert asked.status_code == 200, asked.text
         polled = asked.json()["advice"]
         assert polled["engineVersion"] == version
@@ -164,14 +191,19 @@ def in_the_off_season(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(advice_module, "_today", lambda: date(2026, 12, 12))
 
 
+@pytest.fixture(params=SCENARIOS)
+def mock(request: pytest.FixtureRequest) -> Mock:
+    return Mock(request.param)
+
+
 @pytest.fixture
-def replay_api(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iterator[TestClient]:
+def replay_api(mock: Mock, fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iterator[TestClient]:
     # The draft with no picks yet, and projections: none for the draft's own season
     # (a 2027 mock drafted in December 2026), Sleeper's 2026 ones to stand in.
-    fake_sleeper.responses[f"/draft/{DRAFT_ID}"] = DRAFT
-    fake_sleeper.responses[PICKS_PATH] = []
-    fake_sleeper.responses[f"/draft/{DRAFT_ID}/traded_picks"] = []
-    rows = projection_rows()
+    fake_sleeper.responses[f"/draft/{mock.draft_id}"] = mock.draft
+    fake_sleeper.responses[mock.picks_path] = []
+    fake_sleeper.responses[f"/draft/{mock.draft_id}/traded_picks"] = []
+    rows = mock.projection_rows()
     serve_projections(fake_sleeper, {"2026": rows})
     settings = Settings(
         environment="test",
@@ -188,29 +220,31 @@ def replay_api(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iterator[TestCli
 @pytest.mark.replay
 @pytest.mark.timeout(240)
 def test_a_real_mock_draft_gets_sane_advice_in_time_at_every_turn(
-    replay_api: TestClient, fake_sleeper: FakeSleeperAPI
+    mock: Mock, replay_api: TestClient, fake_sleeper: FakeSleeperAPI, turn_log: list[Turn]
 ) -> None:
-    real = load_sleeper(SCENARIO, "picks")
-    assert len(real) == TEAMS * ROUNDS
-    names = {row["player_id"]: row for row in projection_rows()}
+    teams, rounds = mock.teams, mock.rounds
+    real = load_sleeper(mock.scenario, "picks")
+    assert len(real) == teams * rounds
+    names = {row["player_id"]: row for row in mock.projection_rows()}
     for pick in real:  # every real pick has its player in the projections slice
         assert pick["player_id"] in names
-    (user,) = DRAFT["draft_order"]
-    with replay_api.websocket_connect(CHANNEL) as socket:
-        socket.send_json({"slot": SLOT, "top": 3, "advice": True, "adviceTop": 3})
-        replay = Replay(socket, replay_api, real, fake_sleeper, names)
+    (user,) = mock.draft["draft_order"]
+    channel = f"/api/v1/sleeper/drafts/{mock.draft_id}/channel"
+    with replay_api.websocket_connect(channel) as socket:
+        socket.send_json({"slot": mock.slot, "top": 3, "advice": True, "adviceTop": 3})
+        replay = Replay(mock, socket, replay_api, real, fake_sleeper, names, turns=turn_log)
         board = receive(socket, lambda m: m["type"] == "live", time.monotonic() + 30, "board")
-        for pick_no in range(1, TEAMS * ROUNDS + 1):
-            if slot_of(pick_no) == SLOT:
+        for pick_no in range(1, teams * rounds + 1):
+            if mock.slot_of(pick_no) == mock.slot:
                 taking = replay.our_turn(board)
                 board = replay.make(replay.pick(pick_no, taking, picked_by=user))
             else:
                 board = replay.make(replay.opponent(pick_no))
-        assert board["snapshot"]["picksMade"] == TEAMS * ROUNDS
+        assert board["snapshot"]["picksMade"] == teams * rounds
 
-    assert len(replay.turns) == ROUNDS
-    league = League(teams=TEAMS, lineup="1qb", scoring="std", bench=5, flex=2, as_mock=True)
-    assert league.rounds == ROUNDS
-    found = verdict(league, SLOT, replay.turns, TEAMS)
-    print("turns", summary(replay.turns), "odd", found.odd)
+    assert len(replay.turns) == rounds
+    league = League(teams=teams, lineup="1qb", scoring="std", bench=5, flex=2, as_mock=True)
+    assert league.rounds == rounds
+    found = verdict(league, mock.slot, replay.turns, teams)
+    print(mock.scenario, "turns", summary(replay.turns), "odd", found.odd)
     assert found.absurd == [], (found.absurd, summary(replay.turns))
