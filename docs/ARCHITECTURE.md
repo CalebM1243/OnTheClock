@@ -1751,11 +1751,17 @@ bid, and up to five players to nominate.
   disagree (the edge), for bench players (a backup worth a few dollars to a team
   still goes for $1), and for the very best players (worth is linear in points, prices
   are not, so a star is worth more than he goes for).
+* *The last spots*: once a team has no more spots than open starting slots, only a
+  player who fills one is worth anything, and each at least $1 (the slot has to be
+  bought). Without it the simulated auctions ended teams with no kicker: the bench
+  players bought with the last spots each looked worth a dollar.
 * *The most to bid* is the worth, no more than the team can bid. In an auction the
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
 * *Nominate*: players priced at $3 or more whose price is above their worth to the
-  team, the biggest gap first: put up, they take money from the others.
+  team, the biggest gap first: put up, they take money from the others. Only players
+  worth $1 to the team at least: the one who puts a player up opens the bidding and
+  keeps him if nobody bids more.
 * No odds: an auction has no order of picks, and the pick model does not predict
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which
@@ -2039,7 +2045,8 @@ deploy/             deploy and snapshot scripts for the operator's PC, smoke tes
   screen (nothing wider than the screen, nothing to tap under 40 px). CI holds them to 90% line coverage.
 * **Draft sanity check** (`backend/src/ontheclock/sanity`, `docs/SANITY.md`): whole
   simulated drafts with the live advice in one seat and the pick model's draws in the
-  others, over a grid of league settings; fails CI on absurd rosters (a third kicker,
+  others (and simulated auctions, the room bidding by the advice's price model), over a
+  grid of league settings; fails CI on absurd rosters (a third kicker,
   four quarterbacks in a one-QB league, an empty starting slot) and on odd ones that are
   clearly too common. A test of the value calculation, never a rule inside it.
 * CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
