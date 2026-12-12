@@ -118,7 +118,11 @@ dearer third stays odd and a fourth stays absurd). With it those auctions pass (
   lineups, 17 with projected lineups and 33 in best ball, mostly from Goedert (the
   third tight end in 22 of the 36).
 
-So keeping him is level or better, not a sign of a broken value calculation. In
+Read this as "no cost to keeping him", not as a gain. As with the quarterbacks, the
+same few players decide many pairs: the 2025 gap is mostly one player (Goedert's
+season), and in 2026 the third tight end was mostly Henry, Strange or Hockenson. One
+season's interval is narrower than the evidence behind it. What both seasons agree on
+is that a cheap third tight end is not a sign of a broken value calculation. In
 one-QB auctions (12 teams, PPR, bench of 6) a third tight end is rare: 2 of 80 teams
 on the 2026 board.
 
