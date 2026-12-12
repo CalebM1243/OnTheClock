@@ -105,6 +105,7 @@ function show(): void {
           const teams = Object.entries(said)
             .filter(([, word]) => word !== "auto")
             .map(([column, word]) => ({ slot: Number(column), presence: word }));
+          store.dispatch({ kind: "saying", slot: team });
           store.dispatch({ kind: "said", teams });
         }}
       />

@@ -158,6 +158,42 @@ describe("the word in the state and the view", () => {
     expect(reduce(state, { kind: "reset" })).toBe(EMPTY_STATE);
   });
 
+  it("keeps one word on its way at a time, so answers cannot cross", () => {
+    let state = reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 3 });
+    // A second press while the first is on its way is not taken.
+    expect(reduce(state, { kind: "saying", slot: 5 })).toBe(state);
+    state = reduce(state, { kind: "said", teams: [{ slot: 3, presence: "present" }] });
+    // A late answer with nothing on its way (an older one) changes nothing.
+    const late = reduce(state, { kind: "said", teams: [] });
+    expect(late).toBe(state);
+    expect(opponents(late).rows.find((row) => row.slot === 3)!.presence).toBe("present");
+  });
+
+  it("lets a report for a later board say who picks once the answer is older", () => {
+    let state = reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 9 });
+    state = reduce(state, { kind: "said", teams: [{ slot: 9, presence: "autopick" }] });
+    const sameBoard = structuredClone(state.report!) as any;
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "availability", report: sameBoard },
+    });
+    // A report for the board the answer came on may predate it: the answer stands.
+    expect(opponents(state).rows.find((row) => row.slot === 9)!.presence).toBe("autopick");
+
+    // Said again from another screen; this page learns it from a report on a later board.
+    const live = structuredClone(state.live!) as any;
+    live.snapshot.version = state.live!.snapshot.version + 1;
+    state = reduce(state, { kind: "message", message: live });
+    const later = structuredClone(state.report!) as any;
+    later.engineVersion = live.snapshot.version;
+    for (const o of later.opponents) o.presence = o.managerId === "m4" ? "present" : "auto";
+    state = reduce(state, { kind: "message", message: { type: "availability", report: later } });
+    const rows = opponents(state).rows;
+    expect(rows.find((row) => row.slot === 4)!.presence).toBe("present");
+    expect(rows.find((row) => row.slot === 9)!.presence).toBe("auto");
+    expect(state.said).toBeNull();
+  });
+
   it("follows the report's word for a team said about elsewhere", () => {
     const state = demoState({ picksMade: 26 });
     const report = structuredClone(state.report!) as any;
@@ -205,10 +241,8 @@ describe("the panel's control", () => {
   });
 
   it("shows the word said, waits while it is on its way, and says why one failed", () => {
-    let state = reduce(demoState({ picksMade: 26 }), {
-      kind: "said",
-      teams: [{ slot: 9, presence: "autopick" }],
-    });
+    let state = reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 9 });
+    state = reduce(state, { kind: "said", teams: [{ slot: 9, presence: "autopick" }] });
     state = reduce(state, { kind: "saying", slot: 3 });
     showOpponents(state);
     const nine = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
@@ -217,12 +251,10 @@ describe("the panel's control", () => {
     ).toBe("true");
     // Said by the person: the model's guess gives way.
     expect(screen.queryByText("Likely autopick")).toBeNull();
-    const busy = screen.getAllByRole("radiogroup").find((g) => g.dataset.busy === "true")!;
-    expect(
-      within(busy)
-        .getAllByRole("radio")
-        .every((b) => (b as HTMLButtonElement).disabled),
-    ).toBe(true);
+    const groups = screen.getAllByRole("radiogroup");
+    expect(groups.filter((g) => g.dataset.busy === "true")).toHaveLength(1);
+    // Every team waits, not only the one pressed: one word at a time.
+    expect(screen.getAllByRole("radio").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     cleanup();
     showOpponents(reduce(state, { kind: "sayFailed", detail: "The server could not be reached." }));
     expect(screen.getByRole("alert").textContent).toBe("The server could not be reached.");

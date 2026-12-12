@@ -202,6 +202,8 @@ export class Overlay {
 
   /** The person's word on who makes a team's picks: the worker sends it on. */
   private sayPresence(slot: number, presence: Presence): void {
+    // One word at a time, so the answers cannot come back out of order.
+    if (this.store.state.saying !== null) return;
     if (this.draftId === null || this.port === null) {
       this.store.dispatch({ kind: "sayFailed", detail: "Not connected; try again in a moment." });
       return;

@@ -468,9 +468,12 @@ const PRESENCE_CHOICES: readonly {
 /** Who makes this team's picks, as the person sees it: three buttons, one pressed. */
 function PresenceControl({
   row,
+  busy,
   onSay,
 }: {
   readonly row: OpponentRow;
+  /** A word on some team is on its way: every toggle waits for its answer. */
+  readonly busy: boolean;
   readonly onSay: SayPresence;
 }) {
   const slot = row.slot;
@@ -492,7 +495,7 @@ function PresenceControl({
             key={choice.value}
             aria-checked={on ? "true" : "false"}
             title={choice.title}
-            disabled={row.saying}
+            disabled={busy}
             onClick={() => {
               if (!on) onSay(slot, choice.value);
             }}
@@ -507,9 +510,11 @@ function PresenceControl({
 
 function Opponent({
   row,
+  busy,
   onSay,
 }: {
   readonly row: OpponentRow;
+  readonly busy: boolean;
   readonly onSay: SayPresence | null;
 }) {
   return (
@@ -539,7 +544,7 @@ function Opponent({
           </span>
         ) : null}
       </div>
-      {onSay !== null ? <PresenceControl row={row} onSay={onSay} /> : null}
+      {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
       <LikelyChips likely={row.likely} />
     </article>
   );
@@ -597,6 +602,7 @@ function OpponentsTab({
 }) {
   if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
   const onSay = opponents.canSay && onSayPresence !== undefined ? onSayPresence : null;
+  const busy = opponents.rows.some((row) => row.saying);
   const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);
   const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
   return (
@@ -615,13 +621,13 @@ function OpponentsTab({
         </div>
       ) : null}
       {before.map((row) => (
-        <Opponent row={row} key={row.managerId} onSay={onSay} />
+        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {hasMe && before.length > 0 && after.length > 0 ? (
         <span class="otc-divider otc-label">After your next turn</span>
       ) : null}
       {after.map((row) => (
-        <Opponent row={row} key={row.managerId} onSay={onSay} />
+        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
     </div>

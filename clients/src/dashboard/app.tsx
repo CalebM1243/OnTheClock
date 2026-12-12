@@ -110,6 +110,8 @@ function sendPresence(
   slot: number,
   presence: Presence,
 ): void {
+  // One word at a time, so the answers cannot come back out of order.
+  if (store.state.saying !== null) return;
   const checked = checkServerUrl(props.serverUrl);
   if (!checked.ok) {
     store.dispatch({ kind: "sayFailed", detail: checked.problem });
