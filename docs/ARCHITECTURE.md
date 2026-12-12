@@ -1748,10 +1748,10 @@ bid, and up to five players to nominate.
   flatter decay cut the price error on 2026's rooms by about 12% when fitted to
   2024 and 2025 only. These rooms are a test too, as anonymous price curves
   (`tests/fixtures/auction/sleeper_rooms.json`). Deeper rosters (most of the crawl's
-  auctions, 20 to 27 spots, superflex) look like dynasty startups and were left out. On Sleeper's 2026 PPR list a 12-team
-  $200 room comes out at $57 for the first player, $44 for the 12th, $24 for the 36th
-  and $6 for the 96th; Sleeper rooms take the first defenses and kickers around pick
-  90, so they come out at $5 to $7.
+  auctions, 20 to 27 spots, superflex) look like dynasty startups and were left out.
+  On Sleeper's 2026 PPR list a 12-team $200 room comes out at $57 for the first
+  player, $44 for the 12th, $24 for the 36th and $6 for the 96th; Sleeper rooms take
+  the first defenses and kickers around pick 90, so they come out at $5 to $7.
 * *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
   snake advice) at the team's price of a point: what the room's prices pay, per point
   above replacement, for the players its open starting slots will take, scaled to this
@@ -1787,9 +1787,7 @@ bid, and up to five players to nominate.
     (+35 with waiver lineups) and behind on 2026 (−60), because a few players decided
     most of the gap (in 2026 it passed on Hubbard in 16 of 40 auctions). That is no
     clear gain, so it was dropped.
-* Not yet: checking the prices against Sleeper auction rooms (the crawler keeps the
-  sale prices of Sleeper auctions; the calibration so far is two expert leagues), and
-  a real auction in either draft room (Sleeper's prices are read from
+* Not yet: a real auction in either draft room (Sleeper's prices are read from
   `metadata.amount`; ESPN's live lines carry none that we know of).
 
 The availability report likewise carries `upcomingPicks`: every other team's pick
