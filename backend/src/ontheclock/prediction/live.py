@@ -122,9 +122,12 @@ class OpponentOutlook(DomainModel):
     picks_before_next: int
     """How many picks this team makes before the manager's next pick."""
     style_probabilities: tuple[float, ...]
-    """Current probability of each draft style (empty for models without styles)."""
+    """Probability that each draft style makes this team's next pick (empty for models
+    without styles)."""
     autopick_probability: float | None = None
-    """Chance this team is drafting straight off the list, if the model has that style."""
+    """Chance this team's next pick is made off the list, if the model has that style.
+    With switching rates it moves pick by pick: a manager who walks away mid-draft
+    shows up within a pick or two, and so does one who comes back."""
 
 
 class AvailabilityReport(DomainModel):
@@ -321,8 +324,8 @@ class LiveState:
     state: BatchState
     """After every pick made so far."""
     log_posteriors: dict[int, Array]
-    """Team index -> log-probability of each draft style given its picks (empty for
-    models without styles)."""
+    """Team index -> the model's belief about the team given its picks (see
+    :meth:`LogitMixture.start`; empty for models without styles)."""
     unknown_players_drafted: int
 
 
@@ -417,7 +420,7 @@ class LivePredictor:
                 prior = np.asarray(priors.get(manager_id, model.log_prior), dtype=np.float64)
                 if prior.shape != model.log_prior.shape:
                     raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
-                posteriors[team] = prior - np.logaddexp.reduce(prior)
+                posteriors[team] = model.start(prior)
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
@@ -476,7 +479,9 @@ class LivePredictor:
         model = self.model
         if index >= 0 and isinstance(model, LogitMixture):
             per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
-            posteriors[owner] = model.update(posteriors[owner], per_style[:, 0, index])
+            posteriors[owner] = model.update(
+                posteriors[owner], per_style[:, 0, index], account_known=_account_known(pick)
+            )
         state.apply(owner, index, group_of(pick.player.position))
         return int(index < 0)
 
@@ -603,12 +608,17 @@ class LivePredictor:
         first: list[tuple[int, int]],
         posteriors: Mapping[int, Array],
     ) -> tuple[OpponentOutlook, ...]:
-        has_autopick = isinstance(self.model, LogitMixture) and self.model.autopick is not None
+        model = self.model
+        has_autopick = isinstance(model, LogitMixture) and model.autopick is not None
         out = []
         for manager_id, team in sorted(teams.items(), key=lambda item: item[1]):
             if team == me:
                 continue
-            probs = np.exp(posteriors[team]) if team in posteriors else np.zeros(0)
+            probs = (
+                np.exp(model.weights(posteriors[team]))
+                if isinstance(model, LogitMixture) and team in posteriors
+                else np.zeros(0)
+            )
             out.append(
                 OpponentOutlook(
                     manager_id=manager_id,
@@ -650,6 +660,12 @@ class LivePredictor:
             for j in top
             if np.isfinite(log_p[j])
         )
+
+
+def _account_known(pick: DraftPick) -> bool | None:
+    """Whether the platform recorded an account for the pick, where it says (the
+    corpus the switching rates were fitted on reads the same Sleeper field)."""
+    return pick.account_recorded
 
 
 def _upcoming(

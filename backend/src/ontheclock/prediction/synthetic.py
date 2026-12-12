@@ -167,11 +167,24 @@ def generate_drafts(
     seed: int = 1,
     temperature: float = 1.0,
     weeks: tuple[int, ...] | None = None,
+    walk_away: float = 0.0,
+    come_back: float = 0.0,
+    no_account: float = 0.0,
 ) -> list[CorpusDraft]:
     """``drafts`` complete snake drafts spread evenly over ``seasons``. With ``weeks``
     (ISO week numbers) each season's drafts are spread over those weeks; without, the
-    drafts carry no date."""
+    drafts carry no date.
+
+    ``walk_away`` and ``come_back``: after each of his picks a manager who drafts by
+    hand leaves with the first chance, and the platform's autopick drafts for him until
+    he returns (the second chance, after each pick made for him). ``no_account``: the
+    chance a pick the autopick made carries no account (``picked_by_known`` False).
+    All zero, the drafts are exactly what they were before these existed."""
+    if not (0 <= walk_away < 1 and 0 <= come_back <= 1 and 0 <= no_account <= 1):
+        raise ValueError("walk_away, come_back and no_account must be probabilities")
     rng = np.random.default_rng(seed)
+    # Its own stream, so the drafts without switching don't depend on it.
+    absence = np.random.default_rng([seed, 2])
     out: list[CorpusDraft] = []
     values = {s: _season_values(world, s) for s in seasons}
     for d in range(drafts):
@@ -182,6 +195,7 @@ def generate_drafts(
         platform_rank = np.argsort(np.argsort(-values[season]))
         members = rng.choice(len(world.managers), size=teams, replace=False)
         counts: list[dict[Position, int]] = [{} for _ in range(teams)]
+        away = [False] * teams
         available = np.ones(len(order), dtype=bool)
         picks: list[CorpusPick] = []
         for n in range(1, teams * rounds + 1):
@@ -191,7 +205,11 @@ def generate_drafts(
             style = world.styles[members[slot]]
             cands = order[available[order]][:40]
             positions = [world.positions[c] for c in cands]
-            if style == "autopick":
+            by_autopick = style == "autopick" or away[slot]
+            if walk_away > 0 and style != "autopick":
+                flip = come_back if away[slot] else walk_away
+                away[slot] ^= bool(absence.random() < flip)
+            if by_autopick:
                 late = rnd >= rounds - 1
                 j = cands[_autopick_choice(platform_rank[cands], positions, counts[slot], late)]
             else:
@@ -210,6 +228,9 @@ def generate_drafts(
                     player_id=world.player_ids[j],
                     name=world.player_ids[j],
                     position=pos,
+                    picked_by_known=not (
+                        by_autopick and no_account > 0 and absence.random() < no_account
+                    ),
                 )
             )
         out.append(

@@ -6,7 +6,10 @@ times, and count how often each player survives. Runs are simulated together as 
 
 For the archetype model, each opponent's draft style is sampled once per run from their
 current archetype probabilities and kept for the whole run, so a manager who looks
-RB-heavy acts RB-heavy on both of their picks before the user's turn.
+RB-heavy acts RB-heavy on both of their picks before the user's turn. With switching
+rates (see :mod:`ontheclock.prediction.switching`) each run also draws whether the
+manager is away at his first simulated pick and lets that move between his picks, so a
+manager who has walked away mostly stays away.
 """
 
 from __future__ import annotations
@@ -145,19 +148,40 @@ def _run_mixture(
     wa = np.stack([c.alt for c in comps])  # (K, FA)
     wg = np.stack([c.group for c in comps])  # (K, FG)
     wr = np.stack([c.rank for c in comps])  # (K, FR)
+    switching = model.switching
+    start = model.start()
     archetype: dict[int, NDArray[np.int64]] = {}
+    # With switching: per run, whether the team is away at its next simulated pick
+    # (``archetype`` is then its own style, used while present).
+    away: dict[int, NDArray[np.bool_]] = {}
     for team in sorted({t for t, _ in upcoming}):
-        log_post = np.asarray(log_posteriors.get(team, model.log_prior), dtype=np.float64)
-        if log_post.shape != (k,):
-            raise ValueError(f"team {team}: expected {k} archetype probabilities")
-        p = np.exp(log_post - np.max(log_post))
-        archetype[team] = rng.choice(k, size=batch.runs, p=p / p.sum())
+        belief = np.asarray(log_posteriors.get(team, start), dtype=np.float64)
+        if belief.shape != start.shape:
+            raise ValueError(
+                f"team {team}: expected archetype probabilities of shape {start.shape}"
+            )
+        p = np.exp(belief - np.max(belief)).ravel()
+        cell = rng.choice(p.size, size=batch.runs, p=p / p.sum())
+        if switching is None:
+            archetype[team] = cell
+        else:
+            # Cells: present with each style, away with each style, never there. One
+            # who is never there has the autopick style as his own.
+            styles = k - 1
+            archetype[team] = np.where(cell < 2 * styles, cell % styles, styles)
+            away[team] = (cell >= styles) & (cell < 2 * styles)
 
     # Rank utilities depend only on the rank, so look them up instead of recomputing
     # logs for runs x players values at every pick.
     rank_table = (rank_features(np.arange(universe.size + 1)) @ wr.T).T.astype(np.float32)
     for done, (team, pick_no) in enumerate(upcoming, start=1):
         arch = archetype[team]
+        if switching is not None:
+            gone = away[team]
+            arch = np.where(gone, k - 1, arch)  # autopick is the last component
+            # Where the team will be at its following pick.
+            flip = rng.random(batch.runs) < np.where(gone, switching.back, switching.leave)
+            away[team] = gone ^ flip
         raw = alt_raw(universe, batch.spec, pick_no)
         alt_u = (alt_features(raw.value, raw.rounds, raw.rel_spread) @ wa.T).T  # (K, P)
         group_f = group_features(batch, team, pick_no)  # (R, G, FG)

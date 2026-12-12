@@ -117,8 +117,12 @@ class Examples:
     y: NDArray[np.int64]
     """(N,) index of the chosen alternative within the choice set."""
     unit: NDArray[np.int64]
-    """(N,) which (draft, team) the pick belongs to, for archetype fitting."""
+    """(N,) which (draft, team) the pick belongs to, for archetype fitting. A unit's
+    picks are in pick order."""
     n_units: int
+    account_known: NDArray[np.bool_] | None = None
+    """(N,) False where the platform recorded no account for the pick (``None``: every
+    pick has one, or the source doesn't say)."""
 
     def __post_init__(self) -> None:
         n, c = self.value.shape
@@ -131,6 +135,8 @@ class Examples:
             and self.y.shape == (n,)
             and self.unit.shape == (n,)
         )
+        if self.account_known is not None and self.account_known.shape != (n,):
+            shapes_ok = False
         if not shapes_ok:
             raise ValueError("example arrays have inconsistent shapes")
         if n and (np.any(self.y < 0) or np.any(self.y >= self.n_alts)):
@@ -165,6 +171,7 @@ class Examples:
             y=self.y[rows],
             unit=inverse.astype(np.int64),
             n_units=len(units),
+            account_known=None if self.account_known is None else self.account_known[rows],
         )
 
 
@@ -192,6 +199,7 @@ def build_examples(
     n_alts_l: list[int] = []
     y_l: list[int] = []
     unit_l: list[int] = []
+    known_l: list[bool] = []
     unit_base = 0
     skipped = 0
     for draft, universe, spec in drafts:
@@ -228,6 +236,7 @@ def build_examples(
             n_alts_l.append(k)
             y_l.append(where)
             unit_l.append(unit_base + step.team)
+            known_l.append(step.pick.picked_by_known)
         unit_base += spec.teams
     if not y_l:
         raise ValueError("no usable training picks")
@@ -243,6 +252,7 @@ def build_examples(
         y=np.asarray(y_l, dtype=np.int64),
         unit=inverse.astype(np.int64),
         n_units=len(used),
+        account_known=np.asarray(known_l, dtype=bool),
     )
 
 

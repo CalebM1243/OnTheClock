@@ -247,6 +247,7 @@ def replay(
                     draft_slot=position.slot,
                     manager=context.manager(manager_id(pick.team)),
                     player=player,
+                    account_recorded=pick.picked_by_known,
                     observed_at=_SEEN,
                 )
             )
