@@ -7,7 +7,7 @@ on:
       - "backend/**"
       - "clients/**"
       - "deploy/**"
-      - "railway.json"
+      - ".railway/**"
       - ".dockerignore"
       - ".github/workflows/backend.yml"
   pull_request:
@@ -15,7 +15,7 @@ on:
       - "backend/**"
       - "clients/**"
       - "deploy/**"
-      - "railway.json"
+      - ".railway/**"
       - ".dockerignore"
       - ".github/workflows/backend.yml"
 
@@ -85,5 +85,30 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile(
             (Resolve-Path deploy/railway-deploy.ps1), [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors; exit 1 }
-      - name: The Railway config is valid JSON with the Dockerfile path
-        run: python3 -c "import json; c = json.load(open('railway.json')); assert c['build']['dockerfilePath'] == 'backend/Dockerfile'"
+      - name: The deploy script deploys only with matching Railway settings
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/railway-deploy.tests.ps1
+
+  railway-config:
+    name: Railway settings (.railway/railway.ts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .railway
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .railway/package-lock.json
+      - name: Install the pinned SDK
+        run: npm ci --no-audit --no-fund
+      - name: Type-check against the SDK
+        timeout-minutes: 2
+        run: npm run typecheck
+      - name: Test
+        timeout-minutes: 2
+        run: npm test

@@ -10,11 +10,20 @@ to a temporary folder, adds the bundle (models, research, the profile exclusion 
 under deploy\bundle, and uploads that folder with `railway up`. Railway builds
 backend\Dockerfile from it. The temporary folder is deleted afterwards.
 
+Before uploading, it checks that the service's settings (Dockerfile path, health check,
+restart policy, ...) match .railway\railway.ts with `railway config plan`. Railway
+does not read that file when it deploys, so a change to it reaches the service only
+through `railway config apply`: pass -ApplyConfig to run it here (it shows the changes
+and asks before applying anything).
+
 First time only: install the Railway CLI, then `railway login` and, in the repository
 folder, `railway link` (pick the project and the service). See docs\DEPLOY.md.
 
 .EXAMPLE
 .\deploy\railway-deploy.ps1 -Models data\models-latest
+
+.EXAMPLE
+.\deploy\railway-deploy.ps1 -Models data\models-latest -ApplyConfig
 
 .EXAMPLE
 .\deploy\railway-deploy.ps1 -Models data\models-latest -Research data\research\2027-08 -Exclusions $HOME\.ontheclock\profile_exclusions
@@ -29,13 +38,81 @@ param(
     [string]$Exclusions,
     # The Railway service to deploy to, by name or id. Default: the service this folder
     # is linked to (`railway link`), which is what `railway status` shows.
-    [string]$Service
+    [string]$Service,
+    # When the service's settings differ from .railway\railway.ts, apply the file
+    # (`railway config apply`, which shows the changes and asks first) instead of stopping.
+    [switch]$ApplyConfig,
+    # Deploy without checking the service's settings against .railway\railway.ts.
+    # Only for a service other than the one the file declares.
+    [switch]$SkipConfigCheck
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+
+# The CLI version .railway\railway.ts was generated and checked with. Older ones lack
+# steps docs\DEPLOY.md gives (`config migrate cutover` arrived in 5.63.4).
+$minimumCli = [version]"5.80.5"
+
+function Invoke-ConfigPlan {
+    # Prints the plan and returns its exit code. A plan that would remove or detach
+    # anything (the volume holds every account) stops the script before -ApplyConfig
+    # can apply it: such a change is made by hand, never by a deploy.
+    # Continue: Windows PowerShell 5.1 turns a native command's stderr line into a
+    # terminating error under Stop; $LASTEXITCODE carries the result either way.
+    # UTF-8: the plan prints arrows, which 5.1 would otherwise decode with the console
+    # code page.
+    $ErrorActionPreference = "Continue"
+    $savedEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $output = @(railway config plan --detailed-exit-code 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    }
+    finally { [Console]::OutputEncoding = $savedEncoding }
+    $output | Write-Host
+    if (($output -join "`n") -match '(?i)\b[1-9]\d*\s+(destructive|to destroy)|\bdetach|(\u2192|->)\s*null') {
+        if ($code -ne 0) {
+            throw "The plan above would remove or detach something on Railway (the /data volume holds every account). Nothing was applied or deployed. Fix .railway\railway.ts until ``railway config plan`` shows no such change (docs\DEPLOY.md, 'Railway settings')."
+        }
+    }
+    return $code
+}
+
+function Assert-ServiceMatchesConfig {
+    # Makes sure .railway\railway.ts can be evaluated: its SDK, pinned in
+    # .railway\package.json, installed from the lock file into .railway\node_modules.
+    $iac = [IO.Path]::Combine($repo, ".railway")
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        throw "Node.js is not installed: ``railway config plan`` needs it to read .railway\railway.ts (docs\DEPLOY.md, step 1)."
+    }
+    $pinned = (Get-Content ([IO.Path]::Combine($iac, "package.json")) -Raw | ConvertFrom-Json).dependencies.railway
+    $installedFile = [IO.Path]::Combine($iac, "node_modules", "railway", "package.json")
+    $installed = if (Test-Path $installedFile) { (Get-Content $installedFile -Raw | ConvertFrom-Json).version } else { $null }
+    if ($installed -ne $pinned) {
+        Write-Host "Installing the Railway config SDK $pinned into .railway (from its lock file)..."
+        npm ci --prefix $iac --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "npm ci in .railway failed (exit $LASTEXITCODE)." }
+    }
+
+    # Exit 0: the service matches the file. 2: it differs (the plan is printed). Other: error.
+    $planExit = Invoke-ConfigPlan
+    if ($planExit -eq 2 -and $ApplyConfig) {
+        # Interactive on purpose: it shows the changes and asks, and it never makes a
+        # destructive change without that confirmation.
+        railway config apply
+        if ($LASTEXITCODE -ne 0) { throw "railway config apply failed or was cancelled (exit $LASTEXITCODE). Nothing was deployed." }
+        $planExit = Invoke-ConfigPlan
+    }
+    switch ($planExit) {
+        0 { Write-Host "Service settings match .railway\railway.ts." }
+        2 { throw "The service's settings differ from .railway\railway.ts (the plan above). Nothing was deployed. Read the plan, then run the script again with -ApplyConfig to apply it (docs\DEPLOY.md, 'Railway settings')." }
+        default { throw "railway config plan failed (exit $planExit). Nothing was deployed. See docs\DEPLOY.md, 'If something goes wrong'." }
+    }
+}
+
 Push-Location $repo
 try {
     if (-not (Get-Command railway -ErrorAction SilentlyContinue)) {
@@ -45,6 +122,16 @@ try {
     railway status
     if ($LASTEXITCODE -ne 0) {
         throw "This folder is not linked to a Railway project: run ``railway link`` here first (docs\DEPLOY.md, step 3)."
+    }
+    $cliText = (railway --version | Out-String)
+    if ($cliText -match '(\d+)\.(\d+)\.(\d+)' -and [version]$Matches[0] -lt $minimumCli) {
+        throw "Railway CLI $($Matches[0]) is too old for .railway\railway.ts; $minimumCli or newer is needed: ``npm install -g @railway/cli``."
+    }
+    if ($SkipConfigCheck) {
+        Write-Warning "Not checking the service's settings against .railway\railway.ts (-SkipConfigCheck)."
+    }
+    else {
+        Assert-ServiceMatchesConfig
     }
     $commit = (git rev-parse --short HEAD).Trim()
     if (git status --porcelain --untracked-files=no) {

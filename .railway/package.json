@@ -1,0 +1,20 @@
+{
+  "name": "ontheclock-railway-config",
+  "private": true,
+  "description": "Railway Infrastructure as Code for the OnTheClock server (railway.ts). `railway config plan/apply` needs the SDK installed here: npm ci --prefix .railway",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings --test config.test.ts"
+  },
+  "dependencies": {
+    "railway": "3.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
+  }
+}

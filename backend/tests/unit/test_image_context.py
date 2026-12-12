@@ -1,5 +1,5 @@
 """Railway filters the uploaded snapshot with .dockerignore, gitignore-style, before it
-reads railway.json and the Dockerfile from it. Check the file under those rules (with
+reads the Dockerfile from it. Check the file under those rules (with
 git itself); CI's image build checks it under Docker's."""
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import pytest
 ROOT = Path(__file__).parents[3]
 
 KEPT = [
-    "railway.json",
     "backend/Dockerfile",
     "backend/pyproject.toml",
     "backend/uv.lock",
@@ -35,6 +34,10 @@ DROPPED = [
     "clients/node_modules/vite/index.js",
     "clients/dist/dashboard/index.html",
     "deploy/railway-deploy.ps1",
+    "deploy/tests/railway-deploy.tests.ps1",
+    ".railway/railway.ts",
+    ".railway/node_modules/railway/package.json",
+    "railway.json",
     ".git/config",
 ]
 
