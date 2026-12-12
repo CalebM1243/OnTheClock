@@ -20,6 +20,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from ontheclock.prediction.auction_export import export_auctions, summary
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import (
     MAX_ROUNDS,
@@ -106,6 +107,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
     stats = commands.add_parser("stats", help="summarize a crawled corpus")
     stats.add_argument("--corpus", type=Path, required=True)
+
+    auctions = commands.add_parser(
+        "auctions", help="write a corpus's auction drafts and their prices to a JSON file"
+    )
+    auctions.add_argument("--corpus", type=Path, required=True)
+    auctions.add_argument("--out", type=Path, required=True, help="new JSON file")
 
     formats = commands.add_parser(
         "formats",
@@ -199,6 +206,18 @@ def _require_corpus(path: Path) -> None:
 
 def _counts(counter: Counter[str]) -> str:
     return ", ".join(f"{key}: {n}" for key, n in sorted(counter.items())) or "none"
+
+
+def _auctions(corpus: Path, out: Path) -> int:
+    _require_corpus(corpus)
+    if out.exists():
+        raise SystemExit(f"{out} already exists; give a new file")
+    kept, total = export_auctions(read_drafts(corpus))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"corpus": corpus.name, "drafts": kept}), encoding="utf-8")
+    print(f"wrote {out}")
+    print("\n".join(summary(kept, total)))
+    return 0
 
 
 def _stats(path: Path) -> None:
@@ -326,6 +345,8 @@ def _history(args: argparse.Namespace) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "auctions":
+        return _auctions(args.corpus, args.out)
     if args.command == "stats":
         _stats(args.corpus)
         return 0
