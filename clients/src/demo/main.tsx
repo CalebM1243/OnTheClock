@@ -5,6 +5,7 @@
  */
 import { render } from "preact";
 
+import type { Presence } from "../core/api.gen";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
@@ -66,6 +67,9 @@ function drawBoard(): void {
   round.textContent = `Round ${Math.ceil((picksMade + 1) / DEMO_TEAMS)} of 15`;
 }
 
+/** The demo's word on each team (a server keeps this per draft). */
+let said: Readonly<Record<number, Presence>> = {};
+
 function show(): void {
   const host = document.getElementById("overlay");
   if (host === null) return;
@@ -95,6 +99,14 @@ function show(): void {
           show();
         }}
         onOpenSettings={() => undefined}
+        onSayPresence={(team, presence) => {
+          // No server here: keep the word as the server would, and answer at once.
+          said = { ...said, [team]: presence };
+          const teams = Object.entries(said)
+            .filter(([, word]) => word !== "auto")
+            .map(([column, word]) => ({ slot: Number(column), presence: word }));
+          store.dispatch({ kind: "said", teams });
+        }}
       />
     </>,
     host,

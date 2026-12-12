@@ -10,10 +10,12 @@
  * device only.
  */
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import type { Presence } from "../core/api.gen";
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
+import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
@@ -95,6 +97,40 @@ export interface AppProps {
   /** A draft named in the page's address (`?draft=`), if any. */
   readonly draftFromAddress?: string | null;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
+  /** For the person's word on who makes a team's picks; the browser's by default. */
+  readonly fetch?: FetchLike;
+}
+
+/** Send the person's word on the team in `slot` and put the answer in `store`,
+ * unless the page has moved on to another draft or team (`current()` is false). */
+function sendPresence(
+  props: AppProps,
+  store: DraftStore,
+  where: { readonly draftId: string; readonly token: string; readonly current: () => boolean },
+  slot: number,
+  presence: Presence,
+): void {
+  const checked = checkServerUrl(props.serverUrl);
+  if (!checked.ok) {
+    store.dispatch({ kind: "sayFailed", detail: checked.problem });
+    return;
+  }
+  store.dispatch({ kind: "saying", slot });
+  const deps = {
+    fetch: props.fetch ?? ((url, init) => fetch(url, { ...init, credentials: "omit" })),
+    baseUrl: checked.url,
+    token: where.token,
+    setTimeout: (callback: () => void, ms: number): unknown => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  } satisfies Parameters<typeof sayPresence>[0];
+  void sayPresence(deps, where.draftId, slot, presence).then((result) => {
+    if (!where.current()) return;
+    store.dispatch(
+      result.ok
+        ? { kind: "said", teams: result.teams }
+        : { kind: "sayFailed", detail: result.detail },
+    );
+  });
 }
 
 function Setup(props: {
@@ -211,6 +247,8 @@ export function App(props: AppProps): JSX.Element {
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
+  // Counts channels opened, so an answer about an earlier draft or team is dropped.
+  const opened = useRef(0);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
 
@@ -221,6 +259,7 @@ export function App(props: AppProps): JSX.Element {
 
   useEffect(() => {
     if (!following || draftId === null) return undefined;
+    opened.current += 1;
     store.dispatch({ kind: "reset" });
     const made = openChannel(
       store,
@@ -264,6 +303,15 @@ export function App(props: AppProps): JSX.Element {
         // The newest choice goes last, so the oldest drafts are the ones forgotten.
         const { [draftId]: _old, ...others } = remembered.slots;
         update({ ...remembered, slots: { ...others, [draftId]: chosen } });
+      }}
+      onSayPresence={(team, presence) => {
+        const ticket = opened.current;
+        const where = {
+          draftId,
+          token: remembered.token,
+          current: () => opened.current === ticket,
+        };
+        sendPresence(props, store, where, team, presence);
       }}
       onRetry={() => client?.retry()}
       onOpenSettings={() => setFollowing(false)}

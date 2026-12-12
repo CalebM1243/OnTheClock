@@ -4,7 +4,7 @@
  * function that folds events into it, so every state the panel can be in can be
  * built in a test.
  */
-import type { AvailabilityReport, ServedAdvice } from "./api.gen";
+import type { AvailabilityReport, Presence, ServedAdvice, TeamPresence } from "./api.gen";
 import type { ChannelStatus } from "./channel";
 import type { ChannelMessage, LiveMessage } from "./messages";
 
@@ -17,6 +17,14 @@ export interface DraftState {
   readonly advice: ServedAdvice | null;
   /** Why there is no advice, when the server said so. */
   readonly noAdvice: string | null;
+  /** What the person has said about who makes each team's picks, by slot, as the
+   * server last answered (teams it does not list are left to the model); null until
+   * the person has said anything in this draft. */
+  readonly said: Readonly<Record<number, Presence>> | null;
+  /** The team whose word is on its way to the server. */
+  readonly saying: number | null;
+  /** Why the last word did not reach the server. */
+  readonly sayProblem: string | null;
 }
 
 export const EMPTY_STATE: DraftState = {
@@ -26,13 +34,21 @@ export const EMPTY_STATE: DraftState = {
   noReport: null,
   advice: null,
   noAdvice: null,
+  said: null,
+  saying: null,
+  sayProblem: null,
 };
 
 export type StateEvent =
   | { readonly kind: "status"; readonly status: ChannelStatus }
   | { readonly kind: "message"; readonly message: ChannelMessage }
   /** Forget the draft (another draft, another team). */
-  | { readonly kind: "reset" };
+  | { readonly kind: "reset" }
+  /** The person's word on the team in `slot` is on its way. */
+  | { readonly kind: "saying"; readonly slot: number }
+  /** The server took it: `teams` is everything said about this draft's teams. */
+  | { readonly kind: "said"; readonly teams: readonly TeamPresence[] }
+  | { readonly kind: "sayFailed"; readonly detail: string };
 
 export function reduce(state: DraftState, event: StateEvent): DraftState {
   switch (event.kind) {
@@ -42,6 +58,17 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
       return { ...state, connection: event.status };
     case "message":
       return applyMessage(state, event.message);
+    case "saying":
+      return { ...state, saying: event.slot, sayProblem: null };
+    case "said":
+      return {
+        ...state,
+        said: Object.fromEntries(event.teams.map((team) => [team.slot, team.presence])),
+        saying: null,
+        sayProblem: null,
+      };
+    case "sayFailed":
+      return { ...state, saying: null, sayProblem: event.detail };
   }
 }
 
