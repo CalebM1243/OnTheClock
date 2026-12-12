@@ -16,6 +16,8 @@
                                                    what researching the top players would cost
     ontheclock backtest run|adp-check ...
                                                    replay past drafts with the advice
+    ontheclock sanity run --synthetic | --projections payload.json [--models dir]
+                                                   simulate drafts, flag silly advice rosters
     ontheclock admin accounts create <name> --server https://...
                                                    give someone a key to a deployed server
 
@@ -82,6 +84,7 @@ from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_poin
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.privacy import ExclusionList
 from ontheclock.research import cli as research_cli
+from ontheclock.sanity import cli as sanity_cli
 
 log = logging.getLogger(__name__)
 
@@ -666,6 +669,7 @@ def main(argv: list[str] | None = None) -> int:
     research_cli.add_parser(platforms)
     admin_cli.add_parser(platforms)
     backtest_cli.add_parser(platforms)
+    sanity_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -682,6 +686,8 @@ def main(argv: list[str] | None = None) -> int:
             return admin_cli.run(args)
         if args.platform == "backtest":
             return backtest_cli.run(args)
+        if args.platform == "sanity":
+            return sanity_cli.run(args)
         if args.command == "watch":
             asyncio.run(_watch(args.draft_id))
         elif args.command == "context":

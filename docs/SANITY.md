@@ -1,0 +1,117 @@
+# Draft advice sanity check
+
+`ontheclock sanity run` drafts whole simulated drafts with the live pick advice and
+flags rosters a person would call silly: three kickers, four quarterbacks in a one-QB
+league, an empty starting slot. It runs in CI on every backend change, so a change to
+the value calculation that makes silly rosters fails there instead of in a live draft.
+
+It is a **test, not a rule**. The advice has no position rules or count caps; its
+rosters come from one value calculation (see ARCHITECTURE.md, "Pick advice"). Nothing
+here feeds back into the advice.
+
+## What it drafts
+
+For every league in a grid, a few seeded drafts. In each, one seat (a different board
+column each draft) follows the advice's first option exactly as the server gives it:
+`advise_draft` on the projections, with availability odds from a `LivePredictor`
+(this reuses the backtest's `AdviceDrafter`). The other seats draft the way the pick
+model expects people to: every pick is one draw from the same simulation the odds come
+from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
+(`--opponents adp`). `--seats all` has every seat follow the advice.
+
+* **Projections:** a Sleeper season projections payload (`--projections`, never
+  committed), or a made-up board (`--synthetic`, what CI uses). The made-up board's
+  point curves are Sleeper's 2025 season projections at fixed position ranks, and its
+  four ADP lists (PPR, half, standard, 2QB) follow Sleeper's 2025 lists position by
+  position: the n-th tight end goes about where the real n-th tight end goes. (An
+  earlier hand-made market drafted backup tight ends 50-80 picks too early and made
+  the advice look like it hoarded them; on the real board it does not.)
+* **Pick model:** with `--models`, the trained model and its ADP tables (the server's
+  own); outside the boards it was trained on, the advice gets no odds, as live.
+  Without `--models`, the untrained *autopick* style (the room's ranking with roster
+  sense, kickers and defenses late) on the payload's own ADP list.
+* **Grids:** `quick` (9 leagues that between them vary every setting: 10/12/14 teams,
+  1-QB/superflex/2-QB, PPR/half/standard, TE premium, keepers, no kicker, two flexes,
+  bench 5 to 10) and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus
+  the odd settings for each size: 102 leagues).
+
+## What fails
+
+Per advised team (`sanity/checks.py`):
+
+| Finding | Kind |
+| --- | --- |
+| a kicker or defense two over its starting slots (3 K with 1 K slot) | absurd |
+| a kicker in a league that starts none | absurd |
+| quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB) | absurd |
+| tight ends three over the starters | absurd |
+| a starting slot left empty | absurd |
+| a kicker or defense in the first third of the draft | absurd |
+| the advice raised an error or gave no option | absurd |
+| one kicker or defense over its slots | odd, limit 10% |
+| a kicker or defense in the first half of the draft, round 8 at the latest | odd, limit 5% |
+| quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
+| a bench of three or more with no RB or WR | odd, limit 10% |
+
+**Absurd** findings fail the league on any one occurrence: Caleb's bar for three
+kickers or defenses is "like 1 in a million". **Odd** findings can be right now and
+then (a second defense when the value says so), so a league fails only when the share
+of advised teams showing one is over its limit beyond doubt: a one-sided binomial test
+at p < 0.01. With six teams that is three of them over a 10% limit, never one. From a
+bench of 12 on, the absurd pile-ups count as odd ("deep-bench pile-up", limit 50%):
+with twenty bench spots a third kicker can be the best use of a late pick.
+
+Leagues are a few drafts each, so the same test also runs over **every advised team
+of the run** for each odd kind: one league can't show that 30% of teams carry a second
+kicker, the whole grid (72 teams in CI) can, from about 21%.
+
+With two quarterbacks starting, a third and fourth are the usual bye and injury cover
+(24 of the 32 NFL starters are on rosters), so four is not flagged (decided 12-11).
+Likewise with a tight end premium and a flex, the flex usually goes to a second tight
+end, so a third tight end counts like a third back behind two starters (flagged from
+four).
+
+A bench of nine or more has room for a backup at every position and a spare
+quarterback or tight end besides, so one more of each is not flagged (a third QB in
+1-QB with ten bench spots, taken with the last two picks, is ordinary). And a kicker
+or defense counts as early up to round 8 at most, however deep the draft: the market
+takes the first kicker around pick 100, so round 10 of 20 is not early (set 12-12 by
+judgment, after PR 58 at f311d81 failed only the 20-round league on those two; put to
+Caleb for his word).
+
+Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
+
+**CI is report-only for now.** The advice on main fails this check (the 3 K / 3 DEF
+bug, and PR 58's first version hoards quarterbacks), so the CI step has
+`continue-on-error: true` and prints its report in the job summary. The PR whose advice
+passes removes that line, and from then on the check blocks.
+
+## Running it
+
+```sh
+# What CI runs (about a minute on four cores):
+uv run ontheclock sanity run --synthetic --drafts 8 --workers 4
+
+# On real projections and the trained model (a few minutes per 10 drafts x 102 leagues
+# on 8 workers):
+uv run ontheclock sanity run --projections <season-projections.json> \
+    --models <models-dir> --grid full --drafts 10 --workers 8 --out sanity.json
+
+# One league, again (every draft is seeded from --seed and the league's name):
+uv run ontheclock sanity run --synthetic --league 12t-1qb-ppr-bn7 --drafts 20
+```
+
+Use a full season payload: Sleeper's 2026 payload saved in December 2026 is partial
+(some players and every kicker project near 0), the 2025 one is whole.
+
+Each league prints its mean roster (players per position), the median round of the
+first kicker and defense, every odd finding with its share and p-value, and each
+absurd team with its seed, seat and roster by round. `--out` writes it all as JSON.
+
+## Guards
+
+Every draft has a deadline (`--draft-timeout-s`, 300 s; a draft takes a few
+seconds). In one process a draft past it stops and its advised team is reported as
+failed; with `--workers` a stuck worker ends the pool and the run raises. The CI job
+has its own timeout. `--time-budget-min` starts no new draft after that long, and the
+report says it stopped early (and does not pass).
