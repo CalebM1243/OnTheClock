@@ -401,40 +401,67 @@ class PredictionService:
 
     # ------------------------------------------------- the user's word on a manager
 
-    def presence(self, draft_id: str) -> Mapping[str, Presence]:
-        """What has been said about the draft's managers (those left to the model are
-        not listed)."""
-        return dict(self._presence.get(draft_id, {}))
+    @staticmethod
+    def _said_for(session: DraftSession) -> str:
+        """What the words about a draft are kept under. A Sleeper draft has one id for
+        good. An ESPN draft is followed under a feed id that is made anew each time the
+        room is opened (a reload of the page, a second person in the same league), so
+        its words go by league and season: there is one draft of a league in a season."""
+        context = session.engine.context
+        if context.platform is Platform.ESPN and context.league_id:
+            return f"espn:{context.league_id}:{context.season}"
+        return session.draft_id
+
+    def presence(self, session: DraftSession) -> Mapping[str, Presence]:
+        """What has been said about the managers of this session's draft (those left to
+        the model are not listed)."""
+        return dict(self._presence.get(self._said_for(session), {}))
 
     def set_presence(
         self, session: DraftSession, manager_id: str, presence: Presence
     ) -> Mapping[str, Presence]:
         """Say who is picking for ``manager_id`` (``AUTO`` takes the word back), for
         everyone watching this draft. Reports worked out before are outdated and a
-        simulation still running is stopped. Kept by draft id, so it outlives a
-        restart of the draft's feed. Returns what now holds for the draft; raises
-        ``KeyError`` for a manager not in it."""
+        simulation still running is stopped. Kept by the draft (see :meth:`_said_for`),
+        so it outlives a restart of the draft's feed. Returns what now holds for the
+        draft; raises ``KeyError`` for a manager not in it."""
         if manager_id not in session.engine.context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        said = dict(self._presence.get(session.draft_id, {}))
+        key = self._said_for(session)
+        said = dict(self._presence.get(key, {}))
         before = said.get(manager_id, Presence.AUTO)
         if presence is Presence.AUTO:
             said.pop(manager_id, None)
         else:
             said[manager_id] = presence
         if said:
-            self._presence[session.draft_id] = said
-            self._presence.move_to_end(session.draft_id)
+            self._presence[key] = said
+            self._presence.move_to_end(key)
             while len(self._presence) > self.limits.max_drafts * PRESENCE_DRAFTS_KEPT:
                 self._presence.popitem(last=False)
         else:
-            self._presence.pop(session.draft_id, None)
-        draft = self._drafts.get(session.draft_id)
-        if before is not presence and draft is not None and draft.session is session:
-            for job in draft.running.values():
-                job.stop.set()  # its answer would be for the old word
-            self._outdate(draft)
+            self._presence.pop(key, None)
+        if before is not presence:
+            # Every feed of the draft that is being predicted (an ESPN draft can have
+            # one per person watching it).
+            for draft in self._drafts.values():
+                if self._said_for(draft.session) == key:
+                    for job in draft.running.values():
+                        job.stop.set()  # its answer would be for the old word
+                    self._outdate(draft)
         return dict(said)
+
+    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
+        """Whether ``report`` is the one kept for the board as it is now: worked out at
+        this version of the board and from what is known now (the past drafts read, the
+        words said). A report :meth:`recent` gives can fail either way."""
+        draft = self._drafts.get(session.draft_id)
+        return (
+            draft is not None
+            and draft.session is session
+            and report.engine_version == session.engine.version
+            and any(kept is report for kept in draft.reports.values())
+        )
 
     def __len__(self) -> int:
         return len(self._drafts)
@@ -600,7 +627,7 @@ class PredictionService:
             engine = draft.session.engine.copy()
             job.version = engine.version
             generation, priors, history = draft.generation, draft.priors, draft.history
-            said = self.presence(draft.session.draft_id)
+            said = self.presence(draft.session)
             started = time.monotonic()
             work = self._pool.submit(
                 self._work,

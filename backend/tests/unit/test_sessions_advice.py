@@ -140,6 +140,11 @@ class Odds:
         self.calls = 0
         self.recent_report: AvailabilityReport | None = None
         """What ``recent`` gives: a report from a few picks ago (none by default)."""
+        self.outdated = False
+        """True: something the reports were worked out from has changed since."""
+
+    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
+        return not self.outdated and report.engine_version == session.engine.version
 
     def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
         return self.recent_report
@@ -354,6 +359,32 @@ async def test_advice_on_the_boards_own_odds_starts_nothing_more() -> None:
         assert served.advice.odds_engine_version == followed.engine.version
         await asyncio.sleep(0)
         assert odds.calls == 0
+    finally:
+        await service.close()
+
+
+async def test_odds_from_before_something_changed_are_used_while_new_ones_are_started() -> None:
+    """The report is for this very board, but worked out before the user said a team
+    is on autopick (or before the managers' past drafts were read). Advice is given on
+    it at once, the report that replaces it is started, and once that is there the
+    advice is worked out again on it."""
+    followed, sleeper, odds = Followed(), Sleeper(), Odds()
+    followed.pick()
+    before = report_for(followed, "m2", p_following=0.5)
+    odds.recent_report, odds.report, odds.outdated = before, before, True
+    service = service_with(sleeper, odds)
+    try:
+        served = await service.advice(followed.session, "m2")
+        assert served.advice.odds_engine_version == followed.engine.version
+        await asyncio.sleep(0)
+        assert odds.calls == 1  # the new report was started without being waited for
+        after = report_for(followed, "m2", p_following=0.1)
+        odds.recent_report, odds.outdated = after, False
+        again = await service.advice(followed.session, "m2")
+        assert again is not served
+        assert again.advice.engine_version == served.advice.engine_version
+        assert odds.calls == 1
+        assert await service.advice(followed.session, "m2") is again
     finally:
         await service.close()
 
