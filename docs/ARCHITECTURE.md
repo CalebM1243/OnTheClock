@@ -758,6 +758,12 @@ order is enforced: baseline, choice model, archetypes, and a model only "beats" 
 before if its log-loss gain survives a paired bootstrap over drafts and its availability
 score is not worse. `ontheclock predict train` runs all of it.
 
+Scoring replays and simulates every held-out draft on its own, and it is about half of
+a training run, so `predict train --workers N` scores the drafts in `N` processes.
+Each draft has its own random streams and the totals are added up in the drafts'
+order, so the report is the same for any `N`. (The fits themselves still run on one
+core.)
+
 Models are small JSON files (weights by feature name), so the backend loads them at
 start-up and a model trained with a different feature set is refused instead of
 misread.

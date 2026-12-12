@@ -99,6 +99,9 @@ Array = NDArray[np.float64]
 Source = Callable[[], Iterable[CorpusDraft]]
 
 
+MAX_WORKERS = 64
+
+
 @dataclass(frozen=True)
 class PipelineConfig:
     test_season: str | None = None
@@ -138,8 +141,14 @@ class PipelineConfig:
     """Points a band of late players needs for a map of its own."""
     eval: EvalConfig = field(default_factory=EvalConfig)
     seed: int = 0
+    workers: int = 0
+    """Processes that score drafts (0: this one). The models and their scores are the
+    same for any number; each worker is a process of its own with its own copy of the
+    models."""
 
     def __post_init__(self) -> None:
+        if not 0 <= self.workers <= MAX_WORKERS:
+            raise ValueError(f"workers must be in 0..{MAX_WORKERS}")
         if self.calibration_drafts < 0:
             raise ValueError("calibration_drafts must be >= 0")
         if min(self.calibration_min_points, self.calibration_min_bin) < 1:
@@ -427,7 +436,9 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             seed=config.seed + 1,
             score_picks=False,
         )
-        for name, score in evaluate(mixtures, calibration_prep, settings).items():
+        for name, score in evaluate(
+            mixtures, calibration_prep, settings, workers=config.workers
+        ).items():
             mixtures[name].availability_calibration = fit_calibration(
                 score.calibration_fine,
                 drafts=len(calibration_prep),
@@ -446,7 +457,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     }
     if fixed is not None:
         models["archetypes_fixed"] = fixed
-    scores = evaluate(models, test_prep, config.eval)
+    scores = evaluate(models, test_prep, config.eval, workers=config.workers)
     # Models are compared as simulated, like for like (the baseline has no correction).
     comparisons = [
         compare(scores, "choice", "baseline", seed=config.seed),
@@ -686,7 +697,7 @@ def _fit_baseline_sim_scale(
     candidates = {
         f"{s}": AdpNoiseModel(scale=baseline.scale, sim_scale=s) for s in BASELINE_SIM_SCALES
     }
-    scores = evaluate(candidates, sample, settings)
+    scores = evaluate(candidates, sample, settings, workers=config.workers)
     usable = {name: score.brier for name, score in scores.items() if score.availability_points}
     if not usable:
         return baseline

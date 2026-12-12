@@ -41,6 +41,7 @@ from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.training import replay
 from ontheclock.prediction.universe import Universe
+from ontheclock.workers import run_jobs
 
 Array = NDArray[np.float64]
 
@@ -112,6 +113,31 @@ class _Acc:
     run_hit: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_n: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     per_draft: list[DraftTotals] = field(default_factory=list)
+
+    def add(self, other: _Acc) -> None:
+        """Take in another draft's (or run of drafts') totals, after this one's."""
+        for name in ("picks", "nll", "top1", "top5", "brier_sum", "brier_n", "corrected_brier_sum"):
+            setattr(self, name, getattr(self, name) + getattr(other, name))
+        for name in _ARRAYS:
+            getattr(self, name)[...] += getattr(other, name)
+        for name in ("run_p", "run_hit", "run_n"):
+            mine = getattr(self, name)
+            for length, value in getattr(other, name).items():
+                mine[length] += value
+        self.per_draft.extend(other.per_draft)
+
+
+_ARRAYS = (
+    "calib_p",
+    "calib_hit",
+    "calib_n",
+    "fine",
+    "fine_late",
+    "corrected_calib",
+    "ahead",
+    "overdue",
+    "away",
+)
 
 
 @dataclass(frozen=True)
@@ -255,35 +281,81 @@ def _correction(model: PickModel) -> AvailabilityCalibration | None:
     return model.availability_calibration if isinstance(model, LogitMixture) else None
 
 
+DRAFT_WAIT_S = 1800.0
+"""A worker that has not scored one draft in this long is stuck, not slow (a draft
+takes seconds; a slow machine under load, a minute or two)."""
+
+
+class EvaluationStuckError(RuntimeError):
+    """A worker process did not come back with a draft's scores."""
+
+
+Prepared = tuple[CorpusDraft, Universe, DraftSpec]
+_shared: tuple[Mapping[str, PickModel], EvalConfig] | None = None
+
+
+def _share(models: Mapping[str, PickModel], config: EvalConfig) -> None:
+    """Set a worker process up once with what every draft is scored with."""
+    global _shared  # one value per worker process, set before any job
+    _shared = (models, config)
+
+
+def _score_shared(job: Prepared) -> dict[str, _Acc]:
+    if _shared is None:  # pragma: no cover - the pool sets every worker up first
+        raise RuntimeError("the worker was not set up")
+    return _score_draft(_shared[0], job, _shared[1])
+
+
+def _score_draft(
+    models: Mapping[str, PickModel], job: Prepared, config: EvalConfig
+) -> dict[str, _Acc]:
+    """Every model's totals for one draft."""
+    draft, universe, spec = job
+    accs = {name: _Acc() for name in models}
+    # Randomness depends only on the seed, the draft and the model's name, so adding
+    # or removing a model, or scoring the drafts in several processes, never changes
+    # which team plays the user or a model's simulations.
+    rng = _Rng(config.seed, draft.draft_hash)
+    _evaluate_draft(models, accs, draft, universe, spec, config, rng)
+    for acc in accs.values():
+        acc.per_draft.append(
+            DraftTotals(acc.nll, acc.picks, acc.brier_sum, acc.brier_n, acc.corrected_brier_sum)
+        )
+    return accs
+
+
 def evaluate(
     models: Mapping[str, PickModel],
-    drafts: Sequence[tuple[CorpusDraft, Universe, DraftSpec]],
+    drafts: Sequence[Prepared],
     config: EvalConfig | None = None,
+    *,
+    workers: int = 0,
 ) -> dict[str, ModelScore]:
-    """Score every model on the same held-out drafts."""
+    """Score every model on the same held-out drafts.
+
+    ``workers``: how many processes score them (0: this one). A draft is scored on its
+    own and the totals are added up in the drafts' order, so the scores are the same
+    for any number of workers."""
     config = config or EvalConfig()
     accs = {name: _Acc() for name in models}
-    for draft, universe, spec in drafts:
-        # Randomness depends only on the seed, the draft and the model's name, so adding
-        # or removing a model never changes which team plays the user or another
-        # model's simulations.
-        rng = _Rng(config.seed, draft.draft_hash)
-        before = {
-            name: (acc.nll, acc.picks, acc.brier_sum, acc.brier_n, acc.corrected_brier_sum)
-            for name, acc in accs.items()
-        }
-        _evaluate_draft(models, accs, draft, universe, spec, config, rng)
-        for name, acc in accs.items():
-            b = before[name]
-            acc.per_draft.append(
-                DraftTotals(
-                    acc.nll - b[0],
-                    acc.picks - b[1],
-                    acc.brier_sum - b[2],
-                    acc.brier_n - b[3],
-                    acc.corrected_brier_sum - b[4],
-                )
-            )
+
+    def take(scored: dict[str, _Acc]) -> None:
+        for name, acc in scored.items():
+            accs[name].add(acc)
+
+    run_jobs(
+        drafts,
+        take,
+        here=lambda job: _score_draft(models, job, config),
+        workers=workers if len(drafts) > 1 else 0,
+        there=_score_shared,
+        initializer=_share,
+        initargs=(models, config),
+        wait_s=DRAFT_WAIT_S,
+        stuck=lambda: EvaluationStuckError(
+            f"no scores for a draft after {DRAFT_WAIT_S:.0f} s: a worker is stuck"
+        ),
+    )
     return {
         name: _finalize(name, acc, _correction(models[name]) is not None)
         for name, acc in accs.items()

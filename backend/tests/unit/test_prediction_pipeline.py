@@ -146,13 +146,17 @@ def test_corpus_is_streamed_twice_and_order_does_not_matter(result: PipelineResu
         calls += 1
         return iter(shuffled)
 
-    again = run_pipeline(source, FAST)
+    # Scored in two worker processes too: the scores must not depend on that either.
+    again = run_pipeline(source, _config(workers=2))
     assert calls == 2
     assert again.info["train_drafts"] == result.info["train_drafts"]
     assert again.scores["choice"].picks == result.scores["choice"].picks
     assert again.scores["baseline"].log_loss == pytest.approx(
         result.scores["baseline"].log_loss, abs=0.05
     )
+    alone = run_pipeline(lambda: iter(shuffled), FAST)
+    assert again.scores == alone.scores
+    assert again.report() == alone.report()
 
 
 def test_one_season_is_split_by_draft_hash() -> None:
@@ -226,6 +230,8 @@ def test_unusable_corpora_are_reported() -> None:
         {"archetype_ks": (0, 2)},
         {"max_train_drafts": 0},
         {"max_eval_drafts": 0},
+        {"workers": -1},
+        {"workers": 65},
     ],
 )
 def test_config_is_validated(changes: dict[str, object]) -> None:
@@ -444,7 +450,14 @@ def test_train_command_explains_what_is_missing(corpus: Path, tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    "flags", [["--archetypes", "0"], ["--archetypes", "a,b"], ["--sim-runs", "0"]]
+    "flags",
+    [
+        ["--archetypes", "0"],
+        ["--archetypes", "a,b"],
+        ["--sim-runs", "0"],
+        ["--workers", "-1"],
+        ["--workers", "65"],
+    ],
 )
 def test_bad_flags_are_rejected(corpus: Path, flags: list[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:

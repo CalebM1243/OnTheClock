@@ -34,6 +34,7 @@ from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
 from ontheclock.prediction.models import LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
+    MAX_WORKERS,
     PipelineConfig,
     PipelineResult,
     Split,
@@ -73,6 +74,13 @@ def _count(text: str) -> int:
     return value
 
 
+def _workers(text: str) -> int:
+    value = int(text)
+    if not 0 <= value <= MAX_WORKERS:
+        raise argparse.ArgumentTypeError(f"must be between 0 and {MAX_WORKERS}")
+    return value
+
+
 def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, help="directory for models, ADP and the report")
     parser.add_argument("--archetypes", type=_ks, default=(3, 5, 7), help="Ks to try, e.g. 3,5,7")
@@ -99,6 +107,13 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         help="start seats no account holds like every other seat",
     )
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--workers",
+        type=_workers,
+        default=0,
+        help="processes that score the held-out drafts (0: this one); the results are "
+        "the same for any number",
+    )
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -188,6 +203,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         empty_seats=not args.no_empty_seats,
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
+        workers=args.workers,
     )
 
 
