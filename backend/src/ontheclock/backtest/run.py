@@ -49,6 +49,7 @@ from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError, check_predictable
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
+from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.valuation.value import Baseline
 
 ADVICE = "advice"
@@ -87,6 +88,9 @@ class BacktestConfig:
     time_budget_s: float | None = None
     """Stop starting new drafts after this long (the report says so)."""
     bootstrap: int = 2_000
+    advice: AdviceSettings | None = None
+    """The advice's settings (the live ones when ``None``). Tests pass a narrow look
+    ahead here: the live one makes a replayed draft several times the work."""
 
     def __post_init__(self) -> None:
         unknown = set(self.strategies) - set(STRATEGIES)
@@ -349,6 +353,7 @@ def _drafter(
         adp,
         predictor=predictor,
         rng=np.random.default_rng(_seed(config.seed, f"{draft.draft_hash}:{seat}")),
+        settings=config.advice,
     )
     return advice, advice
 
