@@ -746,7 +746,8 @@ src/ontheclock/
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
-  cli.py             `ontheclock` command
+  cli.py             `ontheclock` command: wires in each command group's own module
+  sleeper_cli.py     `ontheclock sleeper ...` (watch, record, crawl, predict, projections...)
 tests/
   unit/              fast tests, no network (Sleeper is mocked with respx)
   live/              opt-in tests against the real Sleeper API
