@@ -375,6 +375,33 @@ def test_kickers_and_defenses_early_are_odd_then_absurd() -> None:
     assert judge(TWELVE, seat(*absurd)).absurd[0] == "a DEF in round 4 of 16"
 
 
+def test_a_deep_draft_calls_a_kicker_early_only_up_to_round_eight() -> None:
+    deep = League(12, "1qb", "half", bench=10, flex=2)  # 20 rounds
+    team = (*GOOD, (17, Position.RB), (18, Position.WR), (19, Position.RB), (20, Position.WR))
+    tenth = replace_round(replace_round(team, 16, Position.RB), 10, Position.K)
+    assert judge(deep, seat(*tenth)).odd == []
+    eighth = replace_round(replace_round(team, 16, Position.RB), 8, Position.K)
+    assert judge(deep, seat(*eighth)).odd == ["early K"]
+
+
+def test_a_roomy_bench_takes_one_more_quarterback_or_tight_end() -> None:
+    roomy = League(12, "1qb", "half", bench=10, flex=2)
+    team = (*GOOD, (17, Position.RB), (18, Position.WR), (19, Position.RB), (20, Position.WR))
+    three_qb = replace_round(team, 19, Position.QB)
+    assert judge(roomy, seat(*three_qb)).odd == []
+    four_qb = replace_round(three_qb, 20, Position.QB)
+    assert judge(roomy, seat(*four_qb)).odd == ["QB +2"]
+    five_qb = replace_round(four_qb, 18, Position.QB)
+    assert judge(roomy, seat(*five_qb)).absurd == ["5 QB (1 can start)"]
+    three_te = replace_round(team, 19, Position.TE)
+    assert judge(roomy, seat(*three_te)).odd == []
+    four_te = replace_round(three_te, 20, Position.TE)
+    assert judge(roomy, seat(*four_te)).odd == ["TE +2"]
+    # Eight bench spots: the usual line.
+    eight = replace_round((*GOOD, (17, Position.RB)), 12, Position.QB)
+    assert judge(League(12, "1qb", "ppr", bench=8), seat(*eight)).odd == ["QB +2"]
+
+
 def test_an_empty_starting_slot_and_a_kicker_nobody_starts_are_absurd() -> None:
     no_te = replace_round(replace_round(GOOD, 6, Position.WR), 14, Position.WR)
     assert judge(TWELVE, seat(*no_te)).absurd == ["1 starting slot(s) left empty"]

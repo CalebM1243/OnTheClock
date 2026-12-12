@@ -49,7 +49,7 @@ Per advised team (`sanity/checks.py`):
 | a kicker or defense in the first third of the draft | absurd |
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
-| a kicker or defense in the first half of the draft | odd, limit 5% |
+| a kicker or defense in the first half of the draft, round 8 at the latest | odd, limit 5% |
 | quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 
@@ -70,6 +70,13 @@ With two quarterbacks starting, a third and fourth are the usual bye and injury 
 Likewise with a tight end premium and a flex, the flex usually goes to a second tight
 end, so a third tight end counts like a third back behind two starters (flagged from
 four).
+
+A bench of nine or more has room for a backup at every position and a spare
+quarterback or tight end besides, so one more of each is not flagged (a third QB in
+1-QB with ten bench spots, taken with the last two picks, is ordinary). And a kicker
+or defense counts as early up to round 8 at most, however deep the draft: the market
+takes the first kicker around pick 100, so round 10 of 20 is not early (decided 12-12,
+after PR 58 at f311d81 failed only the 20-round league on those two).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 

@@ -41,16 +41,21 @@ class Limits:
     second_spare: float = 0.10
     """A kicker or defense more than the lineup starts (each counted on its own)."""
     early_spare: float = 0.05
-    """A kicker or defense taken in the first half of the draft."""
+    """A kicker or defense taken in the first half of the draft (by round 8 at most)."""
     extra_qb: float = 0.10
     """Two quarterbacks more than can start (counting a superflex as one); with two
-    starting, three more (a fourth is normal cover)."""
+    starting, three more (a fourth is normal cover); one more with a roomy bench."""
     extra_te: float = 0.10
-    """Two tight ends more than start."""
+    """Two tight ends more than start; one more with a roomy bench."""
     thin_bench: float = 0.10
     """A bench of three or more with no running back or receiver on it."""
     deep_bench: int = 12
     """From this many bench spots on, the pile-ups are odd rather than absurd."""
+    roomy_bench: int = 9
+    """From this many bench spots on, one more quarterback and tight end are cover."""
+    early_round: int = 8
+    """A kicker or defense is early up to this round at most (or half the draft, if
+    sooner): the market takes the first kicker around pick 100 however deep the draft."""
 
     def limit(self, kind: str) -> float:
         return {
@@ -97,7 +102,11 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
         verdict.absurd.append(f"the advice failed: {seat.error}")
     if seat.fell_back:
         verdict.absurd.append(f"the advice gave no option at {seat.fell_back} pick(s)")
-    deep = slots.get(RosterSlot.BENCH, 0) >= limits.deep_bench
+    bench_spots = slots.get(RosterSlot.BENCH, 0)
+    deep = bench_spots >= limits.deep_bench
+    # A bench of nine or more has room for a backup at every position and a spare
+    # quarterback or tight end besides.
+    roomy = 1 if bench_spots >= limits.roomy_bench else 0
 
     fill = fill_lineup(roster, positions)
     if fill.open_starters:
@@ -121,13 +130,13 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
             verdict.first_spare_round[position] = first
             if first <= math.ceil(rounds / 3):
                 verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
-            elif first <= rounds // 2:
+            elif first <= min(rounds // 2, limits.early_round):
                 verdict.odd.append(f"early {position.value}")
 
     qb_cap = slots.get(RosterSlot.QB, 0) + slots.get(RosterSlot.SUPER_FLEX, 0)
     # With two quarterbacks starting, a third and fourth are the usual bye and injury
     # cover (24 of the 32 NFL starters are on rosters); with one, a second is.
-    qb_room = qb_cap + (1 if qb_cap >= 2 else 0)
+    qb_room = qb_cap + (1 if qb_cap >= 2 else 0) + roomy
     if counts[Position.QB] >= qb_room + 3:
         text = f"{counts[Position.QB]} QB ({qb_cap} can start)"
         (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
@@ -141,10 +150,11 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
         # With a tight end premium the flex usually goes to a second tight end, so a
         # third is one backup for two starters, as a third back is behind two.
         te_cap += 1
-    if counts[Position.TE] >= te_cap + 3:
+    te_room = te_cap + roomy
+    if counts[Position.TE] >= te_room + 3:
         text = f"{counts[Position.TE]} TE ({te_cap} start)"
         (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
-    elif counts[Position.TE] == te_cap + 2:
+    elif counts[Position.TE] == te_room + 2:
         verdict.odd.append("TE +2")
 
     bench = _bench(league, positions)
