@@ -567,7 +567,9 @@ defenses were among the first five still on that list. The prediction service re
 the list once per followed draft: the first report waits up to a second for it
 (`list_wait_seconds`; it is usually held already), a list that comes later has the
 reports worked out again, and one that can't be read (20 s limit, any failure) just
-means the draft is predicted as before. A list that places fewer than half of our
+means the draft is predicted as before, until the read is made again: a report asked
+for a minute or more after a read that gave no list starts a new one
+(`list_retry_seconds`, one read at a time). A list that places fewer than half of our
 players is not used. The report says whether it was (`roomListUsed`).
 `ONTHECLOCK_PREDICTION_ROOM_LIST=false` turns it off. What this does not do yet: the
 autopick style's weights were fitted on our own order, not on the platform's list (the
