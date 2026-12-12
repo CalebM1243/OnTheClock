@@ -7,7 +7,9 @@ that command allows, with a value of the right kind and inside its bounds; every
 is relative to the data folder and must stay inside it. Nothing here runs a shell, so
 no value is ever interpreted as a command. Commands that spend money (``research``),
 change a server (``admin``) or deploy are not on the list, and the crawl cannot change
-the salt that hashes account ids or go faster than 600 calls a minute.
+the salt that hashes account ids or go faster than 600 calls a minute. A backtest can't
+open the sealed final-test drafts (``--open-seal``): that is a once-only decision for
+the owner, run by hand.
 
 A job file looks like::
 
@@ -118,6 +120,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "no-switching": FLAG,
             "no-empty-seats": FLAG,
             "seed": SEED,
+            "workers": WORKERS,
         },
     ),
     "predict stats": CommandSpec(
