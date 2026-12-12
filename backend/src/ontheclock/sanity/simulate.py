@@ -158,6 +158,9 @@ class SeatResult:
     seat: int
     picks: list[tuple[int, PlayerRef]] = field(default_factory=list)
     """(round, player) in pick order, keepers included."""
+    ahead_of_market: dict[str, float] = field(default_factory=dict)
+    """For each drafted (not kept) player the market lists, by platform id: how many
+    picks before his ADP in this league he was taken (negative: after it)."""
     keepers: int = 0
     fell_back: int = 0
     """Picks the advice gave no option for."""
@@ -320,6 +323,9 @@ def run_draft(
     opponent = _opponent(world, opponents, fallback, rng)
     seats = _seats_with_keepers(world, advice_seats, keepers)
     taken = {k.player_platform_id for k in keepers}
+    market = {
+        entry.player_id: entry.adp * league.teams / REFERENCE_TEAMS for entry in world.adp.entries
+    }
     while (clock := engine.on_the_clock()) is not None:
         if deadline is not None and time.monotonic() > deadline:
             for result in seats.values():
@@ -331,6 +337,9 @@ def run_draft(
         taken.add(player.platform_id)
         if seat in seats:
             seats[seat].picks.append((clock.round, player))
+            if player.platform_id in market:
+                ahead = market[player.platform_id] - clock.pick_no
+                seats[seat].ahead_of_market[player.platform_id] = ahead
         engine.apply(_pick_made(context, clock, player))
     for seat, adviser in advisers.items():
         seats[seat].fell_back = adviser.fell_back

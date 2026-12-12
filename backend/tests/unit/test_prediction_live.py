@@ -215,6 +215,65 @@ def test_on_the_clock_everyone_is_available_now_and_the_next_turn_is_what_matter
     assert report.current_pick_likely == ()  # it is this manager's own pick
 
 
+def test_the_report_looks_one_turn_past_the_following_pick() -> None:
+    """m2 waits for picks 7, 10 and 15: three picks come before the first, two more
+    before the second and four more before the third. Everyone takes the best left."""
+    context = context_for()
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    report = predictor().predict(engine, "m2", rng=rng())
+    assert (report.following_pick_no, report.after_pick_no) == (10, 15)
+    assert (report.picks_before_following, report.picks_before_after) == (5, 9)
+    by_id = {p.player_id: p for p in report.players}
+    assert by_id["p008"].p_following == pytest.approx(1.0, abs=0.02)
+    assert by_id["p008"].p_after == pytest.approx(0.0, abs=0.02)
+    assert by_id["p011"].p_after == pytest.approx(0.0, abs=0.02)
+    assert by_id["p012"].p_after == pytest.approx(1.0, abs=0.02)
+    for player in report.players:
+        assert player.p_following is not None
+        assert player.p_after is not None
+        assert 0.0 <= player.p_after <= player.p_following  # same runs, later pick
+    # Looking further changes nothing about the picks before: the same runs.
+    assert report.upcoming_picks[0].pick_no == 4
+
+
+def test_at_the_first_of_two_back_to_back_picks_the_wait_after_them_is_reported() -> None:
+    """m4 is on the clock at 4 and picks again at 5 with nobody in between: every
+    player is there for both. The wait that matters is the one to pick 12."""
+    context = context_for()
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    report = predictor().predict(engine, "m4", rng=rng())
+    assert (report.next_pick_no, report.following_pick_no, report.after_pick_no) == (4, 5, 12)
+    assert (report.picks_before_following, report.picks_before_after) == (0, 6)
+    by_id = {p.player_id: p for p in report.players}
+    assert all(p.p_following == 1.0 for p in report.players)
+    assert by_id["p008"].p_after == pytest.approx(0.0, abs=0.02)  # six picks: p003-p008
+    assert by_id["p009"].p_after == pytest.approx(1.0, abs=0.02)
+
+
+def test_with_two_picks_left_there_is_no_pick_after_the_following_one() -> None:
+    context = context_for(rounds=3)
+    engine = engine_with(context, [f"p{i:03d}" for i in range(5)])
+    report = predictor().predict(engine, "m1", rng=rng())  # m1 picks at 8 and 9
+    assert (report.next_pick_no, report.following_pick_no, report.after_pick_no) == (8, 9, None)
+    assert report.picks_before_after is None
+    assert all(p.p_following is not None and p.p_after is None for p in report.players)
+
+
+def test_a_team_with_no_picks_left_still_counts_the_picks_to_come() -> None:
+    context = context_for(rounds=2)
+    engine = engine_with(context, [f"p{i:03d}" for i in range(5)])  # m4 picked 4 and 5
+    report = predictor().predict(engine, "m4", rng=rng())
+    assert (report.next_pick_no, report.following_pick_no, report.after_pick_no) == (
+        None,
+        None,
+        None,
+    )
+    assert report.picks_before_next == 3  # picks 6, 7 and 8
+    assert sorted(o.picks_before_next for o in report.opponents) == [1, 1, 1]
+    assert report.runs == 0
+    assert all(p.p_next == 1.0 and p.p_following is None for p in report.players)
+
+
 def test_likely_picks_for_the_team_on_the_clock() -> None:
     context = context_for()
     engine = engine_with(context, ["p000", "p001", "p002"])
@@ -867,6 +926,10 @@ def test_a_window_with_no_picks_in_it_stays_certain() -> None:
     report = predictor(corrected_model()).predict(engine, "m4", rng=rng())
     assert (report.picks_before_next, report.picks_before_following) == (0, 0)
     assert all(p.p_next == 1.0 and p.p_following == 1.0 for p in report.players)
+    # The wait after the pair has picks in it, and is corrected.
+    raw = predictor(follower(1.0)).predict(engine, "m4", rng=rng())
+    after = np.array([p.p_after for p in raw.players], dtype=float)
+    assert [p.p_after for p in report.players] == pytest.approx(BENT.apply(after))
 
 
 def test_on_the_clock_only_the_following_pick_is_corrected() -> None:
@@ -882,6 +945,8 @@ def test_on_the_clock_only_the_following_pick_is_corrected() -> None:
     assert all(p.p_next == 1.0 for p in fixed.players)
     following = np.array([p.p_following for p in raw.players], dtype=float)
     assert [p.p_following for p in fixed.players] == pytest.approx(BENT.apply(following))
+    after = np.array([p.p_after for p in raw.players], dtype=float)
+    assert [p.p_after for p in fixed.players] == pytest.approx(BENT.apply(after))
     assert fixed.odds_corrected
 
 

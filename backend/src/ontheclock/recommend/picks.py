@@ -20,11 +20,17 @@ turn ahead sees the kicker fill the next pick whatever happens and takes the def
 now.
 
 The chances come from the pick predictions (``p_next`` and ``p_following`` of an
-availability report); a player's chance of lasting k turns is taken to be his
-chance of lasting one, k times over. "Every better option is gone" treats the players' chances as
-independent, which they are not quite: when one running back goes early another tends
-to last. It is the usual approximation, and it errs on the side of a little too much
-optimism about the next pick for every option alike.
+availability report, and ``p_after`` for the pick after those). A snake draft's waits
+between a team's turns alternate, long and short, and at either end of the order the
+short one is no wait at all. So a player's chance of lasting k turns is his chance of
+lasting the first wait and his chance of lasting the second, taken in turn k times
+over (without ``p_after``, the first one k times over). Two picks back to back are
+one turn: the caller gives the first of them the chances for the pick after the pair
+(see :func:`ontheclock.recommend.live.advise_draft`). "Every better option is gone"
+treats the players' chances as independent, which they are not quite: when one
+running back goes early another tends to last. It is the usual approximation, and it
+errs on the side of a little too much optimism about the next pick for every option
+alike.
 
 Without predictions there is no next-best term and the options are ranked by team
 value alone; the advice says so.
@@ -73,9 +79,13 @@ class Candidate:
     """His risk-adjusted value over replacement, for showing beside the advice. The
     caller chooses the settings; the live advice uses this team's, which need not be
     the ones a league-wide value board was made with."""
+    p_after: float | None = None
+    """Chance he is still there at the team's pick after the following one if the team
+    passes on him until then. ``None`` when nothing is known about it: the wait after
+    the following pick is then taken to be like the wait before it."""
 
     def __post_init__(self) -> None:
-        for name in ("p_here", "p_later"):
+        for name in ("p_here", "p_later", "p_after"):
             chance = getattr(self, name)
             if chance is not None and not 0 <= chance <= 1:  # (also refuses NaN)
                 raise ValueError(f"{name} of {self.asset.player_id} must be between 0 and 1")
@@ -88,6 +98,25 @@ class Candidate:
         if self.p_here <= 0:
             return 0.0
         return min(1.0, self.p_later / self.p_here)
+
+    @property
+    def stays_after(self) -> float | None:
+        """Chance he lasts from the following pick to the one after it, given that he
+        is there at the following one (:attr:`stays` when ``p_after`` is not known)."""
+        if self.p_later is None or self.p_after is None:
+            return self.stays
+        if self.p_later <= 0:
+            return 0.0
+        return min(1.0, self.p_after / self.p_later)
+
+    def lasts(self, turns: int) -> float:
+        """Chance he is still there ``turns`` of the team's turns after this pick,
+        given that he is there at this one: the two waits in turn (1 without odds:
+        nobody is after him)."""
+        stays, after = self.stays, self.stays_after
+        if stays is None or after is None:
+            return 1.0
+        return float(stays ** ((turns + 1) // 2) * after ** (turns // 2))
 
 
 @dataclass(frozen=True)
@@ -186,7 +215,9 @@ class Option(DomainModel):
     p_here: float = Field(ge=0, le=1)
     """Chance he is still on the board at this pick."""
     stays: float | None = Field(default=None, ge=0, le=1)
-    """Chance he is still there at the team's following pick if it passes on him now."""
+    """Chance he is still there at the team's following pick if it passes on him now.
+    At the first of two back-to-back picks in live advice: at the pick after the
+    pair (he is certainly there for the second of the two)."""
     next_best: float | None = None
     """Expected team value of the team's following picks if he is taken now, as many
     as the look ahead plays out (:attr:`AdviceSettings.ahead`). ``None`` when the
@@ -302,6 +333,7 @@ def _hold_to_the_better(
                 and better.asset.position == lesser.asset.position
                 and better.stays is not None
                 and better.stays <= lesser.stays
+                and better.lasts(2) <= lesser.lasts(2)
                 and team_value[m] >= team_value[n]
                 and score < team_value[n] + next_best[n]
             ):
@@ -323,8 +355,8 @@ def _picks_ahead(
     ``allowed[taken_now]`` with this one.
 
     Turn by turn: every other player in ``pool`` is worth what he adds to the roster as
-    it would then stand, and is there with his chance of lasting one turn, once for
-    every turn waited. The turn counts the expected best of them, at ``later_weight``
+    it would then stand, and is there with his chance of lasting that many turns
+    (:meth:`Candidate.lasts`). The turn counts the expected best of them, at ``later_weight``
     for every turn waited, and the roster for the turn after is the one with the
     player who carries most of that expectation.
     """
@@ -347,9 +379,7 @@ def _picks_ahead(
             position = other.asset.position
             if m in gone or (position is not None and left.get(position, 1) <= 0):
                 continue
-            stays = other.stays
-            # (No odds: nobody is after him.)
-            chance = 1.0 if stays is None else stays**turn
+            chance = other.lasts(turn)
             if chance <= 0:
                 continue
             worth = model.strength([*roster, other.asset], spots) - base

@@ -41,6 +41,7 @@ from ontheclock.domain.enums import DraftType, LeagueKind, Position, Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.dataset import (
     IDP_SLOTS,
@@ -89,6 +90,11 @@ class PlayerOdds(DomainModel):
     p_following: float | None = Field(default=None, ge=0, le=1)
     """Chance they are still available at the pick after that, if nobody on this team
     takes them first. ``None`` if the manager has no such pick."""
+    p_after: float | None = Field(default=None, ge=0, le=1)
+    """The same for the manager's pick after the following one (their third from
+    now). A snake draft's waits between a team's turns alternate, and at either end of
+    the order one of them is no wait at all, so the wait to the following pick says
+    little about the one after it. ``None`` if the manager has no such pick."""
 
 
 class LikelyPick(DomainModel):
@@ -150,6 +156,9 @@ class AvailabilityReport(DomainModel):
     following_pick_no: int | None
     picks_before_next: int
     picks_before_following: int | None
+    after_pick_no: int | None = None
+    """The manager's pick after the following one, if there is one."""
+    picks_before_after: int | None = None
     players: tuple[PlayerOdds, ...]
     """Every player still on the board that the ADP table knows, best ADP first."""
     opponents: tuple[OpponentOutlook, ...]
@@ -519,7 +528,7 @@ class LivePredictor:
         presence: Mapping[str, Presence] | None = None,
         room_list: Mapping[str, float] | None = None,
     ) -> AvailabilityReport:
-        """Availability for ``manager_id`` at their next two picks.
+        """Availability for ``manager_id`` at their next three picks.
 
         ``room_list``: the draft room's own list, the one its autopick drafts from, as
         each player's place on it by the id the ADP table uses (lower is earlier). The
@@ -550,61 +559,44 @@ class LivePredictor:
         said = {teams[m]: word for m, word in (presence or {}).items() if m in teams}
         posteriors = self._held(live.log_posteriors, said)
 
-        # Remaining picks, split at this manager's next two turns.
-        first: list[tuple[int, int]] = []  # other teams' picks before my next pick
-        second: list[tuple[int, int]] = []  # ... and between it and the one after
-        my_picks: list[int] = []
-        for upcoming in engine.remaining_picks():
-            team = teams[upcoming.manager_id]
-            if team == me:
-                my_picks.append(upcoming.pick_no)
-                if len(my_picks) == 2:
-                    break
-            else:
-                (second if my_picks else first).append((team, upcoming.pick_no))
+        first, second, third, my_picks = _turns(engine, teams, me)
         current = engine.on_the_clock()
         on_the_clock = current is not None and teams[current.manager_id] == me
         next_pick_no = my_picks[0] if my_picks else None
         following_pick_no = my_picks[1] if len(my_picks) > 1 else None
-        if following_pick_no is None:
-            second = []  # no later turn to predict for
+        after_pick_no = my_picks[2] if len(my_picks) > 2 else None
+        ahead = [*first, *second, *third]
 
         correction = (
             self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
         )
         picked: Array | None = None
-        if next_pick_no is None:
-            p_next = np.ones(universe.size)
-            p_following: Array | None = None
-        else:
+        p_next = np.ones(universe.size)
+        p_following: Array | None = None
+        p_after: Array | None = None
+        if next_pick_no is not None:
             result = simulate_availability(
                 self.model,
                 universe,
                 state,
-                [*first, *second],
+                ahead,
                 runs=self.runs,
                 rng=rng,
                 log_posteriors=posteriors,
-                checkpoints=[len(first)],
+                checkpoints=[len(first), len(first) + len(second)],
                 count_picks=len(first),
                 stop=stop,
             )
             picked = result.picked
             if result.at_checkpoints is None:  # pragma: no cover - requested just above
                 raise RuntimeError("simulation returned no checkpoint")
-            p_next = result.at_checkpoints[0]
-            p_following = result.p_available if following_pick_no is not None else None
-            # A window with no picks in it is certain and stays so: the correction
-            # was fitted on windows in which somebody picks.
+            # Still there after the first window, after the second, and at the end.
+            there = [*result.at_checkpoints, result.p_available]
             if correction is not None:
-                # How far past his expected pick each player already is at the first
-                # pick the window simulates, as the correction was fitted.
-                opens_at = [*first, *second][0][1] if first or second else None
-                late = None if opens_at is None else opens_at - universe.expected_pick(spec.teams)
-                if first:
-                    p_next = correction.apply(p_next, late)
-                if p_following is not None and (first or second):
-                    p_following = correction.apply(p_following, late)
+                there = _corrected(there, (first, second, third), correction, universe, spec)
+            p_next = there[0]
+            p_following = there[1] if following_pick_no is not None else None
+            p_after = there[2] if after_pick_no is not None else None
 
         expected = universe.expected_pick(spec.teams)
         players = tuple(
@@ -616,6 +608,7 @@ class LivePredictor:
                 adp=round(float(expected[j]), 1),
                 p_next=float(np.clip(p_next[j], 0.0, 1.0)),
                 p_following=None if p_following is None else float(np.clip(p_following[j], 0, 1)),
+                p_after=None if p_after is None else float(np.clip(p_after[j], 0, 1)),
             )
             for j in np.flatnonzero(state.available[0])
         )
@@ -634,6 +627,8 @@ class LivePredictor:
             following_pick_no=following_pick_no,
             picks_before_next=len(first),
             picks_before_following=len(first) + len(second) if following_pick_no else None,
+            after_pick_no=after_pick_no,
+            picks_before_after=len(ahead) if after_pick_no else None,
             players=players,
             opponents=self._opponents(teams, me, first, posteriors, said),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
@@ -723,6 +718,55 @@ def _account_known(pick: DraftPick) -> bool | None:
     """Whether the platform recorded an account for the pick, where it says (the
     corpus the switching rates were fitted on reads the same Sleeper field)."""
     return pick.account_recorded
+
+
+def _turns(
+    engine: DraftEngine, teams: Mapping[str, int], me: int
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]], list[tuple[int, int]], list[int]]:
+    """The remaining picks around team ``me``'s next three turns: the other teams'
+    picks (team, pick number) before its next pick, between that and the following
+    one, and between the following one and the one after; then the team's own pick
+    numbers (fewer than three near the end of the draft). A later window that leads
+    to no pick of the team's is empty: there is no later turn to predict for. The
+    first window is kept even then (every pick still to come, for a team that has
+    none left): the report counts the picks before the next turn from it."""
+    windows: tuple[list[tuple[int, int]], ...] = ([], [], [])
+    mine: list[int] = []
+    for upcoming in engine.remaining_picks():
+        team = teams[upcoming.manager_id]
+        if team == me:
+            mine.append(upcoming.pick_no)
+            if len(mine) == len(windows):
+                break
+        else:
+            windows[len(mine)].append((team, upcoming.pick_no))
+    for window in windows[max(1, len(mine)) :]:
+        window.clear()
+    return windows[0], windows[1], windows[2], mine
+
+
+def _corrected(
+    there: Sequence[Array],
+    windows: Sequence[Sequence[tuple[int, int]]],
+    correction: AvailabilityCalibration,
+    universe: Universe,
+    spec: DraftSpec,
+) -> list[Array]:
+    """``there`` (simulated odds of being left after each window in turn) with the
+    fitted correction applied. Odds with no simulated pick before them are certain
+    and stay so: the correction was fitted on windows in which somebody picks."""
+    ahead = [pick for window in windows for pick in window]
+    if not ahead:
+        return list(there)
+    # How far past his expected pick each player already is at the first pick the
+    # simulation makes, as the correction was fitted.
+    late = ahead[0][1] - universe.expected_pick(spec.teams)
+    out: list[Array] = []
+    simulated = 0
+    for odds, window in zip(there, windows, strict=True):
+        simulated += len(window)
+        out.append(correction.apply(odds, late) if simulated else odds)
+    return out
 
 
 def _upcoming(

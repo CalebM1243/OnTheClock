@@ -56,7 +56,7 @@ Per advised team (`sanity/checks.py`):
 | a kicker or defense in the first third of the draft | absurd |
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
-| a kicker or defense in the first half of the draft, round 8 at the latest | odd, limit 5% |
+| a kicker or defense in the first half of the draft (round 8 at the latest) and more than a round of picks before his own ADP | odd, limit 5% |
 | quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 
@@ -85,6 +85,19 @@ or defense counts as early up to round 8 at most, however deep the draft: the ma
 takes the first kicker around pick 100, so round 10 of 20 is not early (set 12-12 by
 judgment, after PR 58 at f311d81 failed only the 20-round league on those two; Caleb
 kept both on 12-12: fewer rules, and let the value calculation decide).
+
+Since PR 100 an early kicker or defense is odd only when he was also taken more than a
+round of picks before his own ADP in the league (`Limits.early_by_rounds`; each
+advised pick's distance from the market is in `SeatResult.ahead_of_market`). The
+top kicker's ADP on Sleeper's PPR list is about pick 100, so in a 12-team league the
+market takes him in round 8 or 9; taking him there when the odds say he will not be
+back is what the value calculation should do, and the check used to flag it. Caleb,
+12-12: a round-8 kicker is fine if that is where he usually goes and he would not be
+there next round; a round-6 kicker in a normal 12-team PPR league means the value
+calculation is wrong. So the absurd bar (the first third of the draft) does not look
+at the market at all, and a player the market does not list counts as taken ahead of
+it. If a league with unusual kicker scoring is added to the grid, that bar will need
+the scoring's say; none of today's leagues has one.
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 
