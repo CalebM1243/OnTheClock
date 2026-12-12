@@ -136,7 +136,7 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
     te_cap = slots.get(RosterSlot.TE, 0)
     if league.te_premium and any(
         Position.TE in slot.eligible and slots.get(slot, 0)
-        for slot in (RosterSlot.FLEX, RosterSlot.REC_FLEX, RosterSlot.SUPER_FLEX)
+        for slot in (RosterSlot.FLEX, RosterSlot.REC_FLEX)  # a superflex goes to a QB
     ):
         # With a tight end premium the flex usually goes to a second tight end, so a
         # third is one backup for two starters, as a third back is behind two.

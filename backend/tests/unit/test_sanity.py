@@ -363,6 +363,9 @@ def test_a_tight_end_premium_counts_the_flex_as_a_tight_end_start() -> None:
     assert judge(premium, seat(*four)).odd == ["TE +2"]
     no_flex = League(12, "1qb", "ppr", bench=8, te_premium=0.5, flex=0)
     assert judge(no_flex, seat(*three)).odd == ["TE +2"]
+    # A superflex goes to a second quarterback, not a tight end.
+    superflex_only = League(12, "sf", "ppr", bench=8, te_premium=0.5, flex=0)
+    assert "TE +2" in judge(superflex_only, seat(*three)).odd
 
 
 def test_kickers_and_defenses_early_are_odd_then_absurd() -> None:
