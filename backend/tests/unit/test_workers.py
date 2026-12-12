@@ -25,6 +25,12 @@ def _square(n: int) -> int:
     return n * n
 
 
+def _times_out_on_one(n: int) -> int:
+    if n == 1:
+        raise TimeoutError("the job's own")
+    return n
+
+
 def _sleep_on_seven(n: int) -> int:
     if n == 7:
         time.sleep(120)
@@ -135,6 +141,30 @@ def test_without_failed_a_job_that_fails_ends_the_run(workers: int) -> None:
         run_jobs([1, -1, 2], taken.append, here=_square, workers=workers, wait_s=30, stuck=_stuck)
     assert taken == [1]
     assert _gone_soon(before)
+
+
+@pytest.mark.parametrize("workers", [0, 1])
+def test_a_job_that_raises_timeout_error_has_failed_and_is_not_stuck(workers: int) -> None:
+    taken: list[int] = []
+    run_jobs(
+        [0, 1, 2],
+        taken.append,
+        here=_times_out_on_one,
+        workers=workers,
+        wait_s=30,
+        stuck=_stuck,
+        failed=_failed,
+    )
+    assert taken == [0, -2, 2]
+    with pytest.raises(TimeoutError, match="the job's own"):
+        run_jobs(
+            [0, 1, 2],
+            taken.append,
+            here=_times_out_on_one,
+            workers=workers,
+            wait_s=30,
+            stuck=_stuck,
+        )
 
 
 def test_the_pool_runs_there_after_setting_each_worker_up_once() -> None:

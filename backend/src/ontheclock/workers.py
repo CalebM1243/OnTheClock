@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Iterable
-from concurrent.futures import Future, ProcessPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures import Future, ProcessPoolExecutor, wait
 from typing import Any
 
 QUEUED_PER_WORKER = 2
@@ -121,10 +120,14 @@ def _run_in_pool[J, R](
                 started += 1
             if not waiting:
                 break
+            # Wait first, then read: a job that raises TimeoutError itself is a failed
+            # job, not a stuck one (concurrent.futures.TimeoutError is that same class).
+            oldest = waiting.popleft()
+            done, _ = wait([oldest], timeout=wait_s)
+            if not done:
+                raise stuck()
             try:
-                result = waiting.popleft().result(timeout=wait_s)
-            except FutureTimeout as exc:
-                raise stuck() from exc
+                result = oldest.result()
             except Exception as exc:
                 if failed is None:
                     raise
