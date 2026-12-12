@@ -70,10 +70,8 @@ jobs:
         run: uv sync --locked
       - name: Simulated drafts (quick grid, made-up board)
         timeout-minutes: 10
-        # REPORT-ONLY until the pick advice passes (PR 58's fix): the advice on main
-        # fails this check, and a check red on every PR teaches everyone to ignore red.
-        # The PR whose advice passes removes this line, and from then on it blocks.
-        continue-on-error: true
+        # Blocking: a failed league or grid-wide test fails the job. The drafts are
+        # seeded, so the same code gives the same report.
         run: |
           set -o pipefail
           uv run ontheclock sanity run --synthetic --grid quick --drafts 8 --workers 4 \

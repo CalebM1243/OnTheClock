@@ -81,10 +81,11 @@ Caleb for his word).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 
-**CI is report-only for now.** The advice on main fails this check (the 3 K / 3 DEF
-bug, and PR 58's first version hoards quarterbacks), so the CI step has
-`continue-on-error: true` and prints its report in the job summary. The PR whose advice
-passes removes that line, and from then on the check blocks.
+**CI blocks on it.** The step fails the job when a league or a grid-wide test fails,
+and prints its report in the job summary either way. It was report-only
+(`continue-on-error: true`) until the advice passed, which it has since PR 58: one
+kicker and one defense in every advised team of the quick grid, on the made-up board
+and on the real 2025 one.
 
 ## Running it
 
