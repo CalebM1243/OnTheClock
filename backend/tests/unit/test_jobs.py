@@ -468,3 +468,68 @@ def test_cli_run_once(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
 def test_auctions_can_be_queued(data: Path) -> None:
     p = planned(data, command="predict auctions", args={"corpus": "sleeper", "out": "a.json"})
     assert p.argv[:2] == ("predict", "auctions")
+
+
+# ------------------------------------------------- the queue keeps up with the CLI
+
+NOT_QUEUEABLE: dict[str, set[str]] = {
+    "sleeper crawl": {"salt-file"},  # the salt that hashes account ids stays the owner's
+    # The sealed final-test drafts are opened once, for a go/no-go decision Caleb makes,
+    # so no queued job can open them on a session's say-so.
+    "backtest run": {"open-seal"},
+}
+"""Options the real command has that the queue leaves out on purpose."""
+
+
+def _cli_options() -> dict[str, set[str]]:
+    """Every long option of every queued command, read from the real parsers."""
+    import argparse
+
+    from ontheclock import sleeper_cli
+    from ontheclock.backtest import cli as backtest_cli
+    from ontheclock.prediction import cli as predict_cli
+    from ontheclock.sanity import cli as sanity_cli
+
+    parser = argparse.ArgumentParser()
+    groups = parser.add_subparsers(dest="platform")
+    for module in (sleeper_cli, predict_cli, backtest_cli, sanity_cli):
+        module.add_parser(groups)
+
+    def subparsers(p: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
+        for action in p._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                return dict(action.choices)
+        return {}
+
+    found: dict[str, set[str]] = {}
+    for name, spec in COMMANDS.items():
+        p = parser
+        for word in spec.argv:
+            p = subparsers(p)[word]
+        found[name] = {
+            option[2:]
+            for action in p._actions
+            for option in action.option_strings
+            if option.startswith("--") and option != "--help"
+        }
+    return found
+
+
+def test_every_queue_option_exists_on_the_real_command() -> None:
+    for name, options in _cli_options().items():
+        assert set(COMMANDS[name].options) <= options, name
+
+
+def test_the_queue_offers_every_option_of_its_commands() -> None:
+    """A new option on a queued command must be added to the queue's allowlist (or to
+    NOT_QUEUEABLE with a reason): `predict train --workers` was missed once."""
+    for name, options in _cli_options().items():
+        missing = options - set(COMMANDS[name].options) - NOT_QUEUEABLE.get(name, set())
+        assert not missing, f"{name}: {sorted(missing)}"
+
+
+def test_training_workers_can_be_queued(data: Path) -> None:
+    p = planned(data, args={"corpus": "sleeper", "out": "m", "workers": 4})
+    assert "--workers=4" in p.argv
+    with pytest.raises(JobRejectedError, match="workers must be"):
+        planned(data, args={"corpus": "sleeper", "out": "m", "workers": 17})
