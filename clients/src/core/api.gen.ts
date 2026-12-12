@@ -28,6 +28,7 @@ export interface AvailabilityReport {
   readonly picksBeforeNext: number;
   readonly players: readonly PlayerOdds[];
   readonly positionLimits: Readonly<Partial<Record<Position, number>>>;
+  readonly roomListUsed: boolean;
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
   readonly upcomingPicks: readonly UpcomingPickOutlook[];

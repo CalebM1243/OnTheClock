@@ -176,6 +176,11 @@
       "title": "Positionlimits",
       "type": "object"
      },
+     "roomListUsed": {
+      "default": false,
+      "title": "Roomlistused",
+      "type": "boolean"
+     },
      "runs": {
       "title": "Runs",
       "type": "integer"

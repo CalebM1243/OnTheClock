@@ -362,6 +362,11 @@ MIN_SHARE = 0.5
 players projected for the season being played; until then that season stands in."""
 
 
+def current_seasons() -> tuple[str, str]:
+    """:func:`seasons_with_projections` for today."""
+    return seasons_with_projections(_today())
+
+
 def _today() -> date:
     return datetime.now(UTC).date()
 

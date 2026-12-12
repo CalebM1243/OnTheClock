@@ -549,6 +549,34 @@ It is saved in the model as `empty_seat_autopick`; a model without it (every mod
 trained before this) treats all seats alike. `--no-empty-seats` skips it; the training
 report has it under `info.empty_seats`.
 
+**The room's own list.** A draft room lists the players in the platform's order, and the
+platform's autopick takes the best player on that list that fits the team. The models
+rank players by the draft positions in the models folder (`adp.json`), which is another
+order: for a mock held in December it is last summer's drafts, and it is never exactly
+the platform's. So where the room's list can be read, the autopick style ranks the
+players by it (`Universe.list_order`), both when reading the picks a seat has made and
+when simulating the picks to come; the managers' own styles still go by `adp.json`. For
+example, a CPU seat that takes the first player on Sleeper's list, 40 places down ours,
+is read as "on autopick" at once instead of as a manager reaching, and its next pick is
+predicted to be the next player on Sleeper's list. For Sleeper the list comes with the
+season projections the advice already reads (`adp_std`, `adp_ppr`, `adp_half_ppr`,
+`adp_2qb` by the draft's scoring; every season's payload carries the current list), so
+it costs the platform no call of its own (`sessions/room_list.py`). In two real mock
+drafts (December 2026) about 85% of the computer's picks other than kickers and
+defenses were among the first five still on that list. The prediction service reads
+the list once per followed draft: the first report waits up to a second for it
+(`list_wait_seconds`; it is usually held already), a list that comes later has the
+reports worked out again, and one that can't be read (20 s limit, any failure) just
+means the draft is predicted as before. A list that places fewer than half of our
+players is not used. The report says whether it was (`roomListUsed`).
+`ONTHECLOCK_PREDICTION_ROOM_LIST=false` turns it off. What this does not do yet: the
+autopick style's weights were fitted on our own order, not on the platform's list (the
+corpus does not hold the lists of the day; the daily snapshots of `sleeper snapshot`
+will, once they run), so how sharply it follows the list is still the fitted, more careful figure;
+players on the room's list that `adp.json` does not have (next year's rookies, for a
+mock held before anyone drafted them) are still unknown to the models; and ESPN's own
+ranking is not read, so ESPN drafts are predicted as before.
+
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.

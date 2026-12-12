@@ -202,6 +202,38 @@ class SleeperStatRow(SleeperModel):
 STAT_ROWS: TypeAdapter[list[SleeperStatRow]] = TypeAdapter(list[SleeperStatRow])
 
 
+# ----------------------------------------------------------- the draft room's list
+
+NOT_LISTED = 999.0
+"""What the payload gives as the draft position of a player nobody drafts."""
+
+LIST_FIELDS: dict[str, str] = {
+    "ppr": "adp_ppr",
+    "half": "adp_half_ppr",
+    "std": "adp_std",
+    "ppr-sf": "adp_2qb",
+    "half-sf": "adp_2qb",
+    "std-sf": "adp_2qb",
+}
+"""The payload's draft-position field per scoring format (the buckets of
+:func:`ontheclock.prediction.corpus.scoring_bucket`). Every row carries the platform's
+current draft positions, whichever season the payload is for. They are the order a
+Sleeper draft room lists the players in for that format, and so the order its autopick
+drafts in: in two real mock drafts (December 2026) 85% of the computer's picks other
+than kickers and defenses were among the first five still on the list."""
+
+
+def listed_places(rows: Iterable[SleeperStatRow], field: str) -> dict[str, float]:
+    """Each player's place on the platform's list ``field`` (lower is earlier), by
+    player id, for the players the list places at all."""
+    places: dict[str, float] = {}
+    for row in rows:
+        value = row.stats.get(field)
+        if value is not None and 0 < value < NOT_LISTED:
+            places[row.player_id] = value
+    return places
+
+
 # ------------------------------------------------------------------------- scoring
 
 

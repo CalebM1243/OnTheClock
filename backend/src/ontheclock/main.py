@@ -26,6 +26,7 @@ from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
+from ontheclock.sessions.room_list import SleeperRoomList
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -129,6 +130,17 @@ def create_app(
                         seasons=settings.history_seasons,
                     ),
                 )
+            advice_limits = AdviceLimits(
+                timeout_seconds=settings.advice_timeout_seconds,
+                per_client=settings.advice_per_client,
+                projections_ttl_seconds=settings.advice_projections_hours * 3600,
+            )
+            # One call every few hours, from the share that is not live polling.
+            projections = (
+                ProjectionStore(client.get_season_projections, advice_limits)
+                if settings.advice_projections == "sleeper"
+                else None
+            )
             predictions = PredictionService(
                 store.predictor_for if store is not None else None,
                 PredictionLimits(
@@ -140,17 +152,12 @@ def create_app(
                     history_timeout_seconds=settings.history_timeout_seconds,
                 ),
                 history=history,
-            )
-            advice_limits = AdviceLimits(
-                timeout_seconds=settings.advice_timeout_seconds,
-                per_client=settings.advice_per_client,
-                projections_ttl_seconds=settings.advice_projections_hours * 3600,
+                room_list=SleeperRoomList(projections)
+                if projections is not None and settings.prediction_room_list
+                else None,
             )
             advice = AdviceService(
-                # One call every few hours, from the share that is not live polling.
-                ProjectionStore(client.get_season_projections, advice_limits)
-                if settings.advice_projections == "sleeper"
-                else None,
+                projections,
                 predictions,
                 advice_limits,
                 findings=FindingsSource(
