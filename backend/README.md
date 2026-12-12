@@ -331,7 +331,11 @@ every 15 minutes while you are signed in. When no runner is running, it brings i
 copy of the code (a git worktree in `%LOCALAPPDATA%\OnTheClock\job-runner`, never your
 working copy) to `origin/main`, installs the backend there when the dependencies
 changed (uv if installed, else pip pinned to `uv.lock`), and starts
-`ontheclock jobs run --data <repo>\data --max-hours 1`. The runner only stops between
+`ontheclock jobs run --data <repo>\data --max-hours 1`. When `clients/` changed on
+main it first rebuilds the browser extension in its copy (`npm ci`, `npm run
+build:extension`) and swaps it into `clients\dist\extension` in your clone, the folder
+Chrome loads (same folder, so the extension keeps its id and settings). It skips that
+while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off. The runner only stops between
 jobs, so new code on main reaches the queue within about an hour without cutting a
 job short. Log: `data\logs\job-runner.log`. `-Action Status` shows the task, the
 copy's commit, the queue and the last log lines; `-Action Unregister -RemoveCheckout`

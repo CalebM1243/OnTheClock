@@ -14,7 +14,11 @@ every -EveryMinutes minutes:
      clone, never your working copy) to -Remote/-Branch, discarding nothing of yours;
   3. installs the backend into that copy's own .venv when the dependencies changed
      (uv if it is installed, else pip pinned to uv.lock), and checks that it starts;
-  4. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`.
+  4. when clients/ changed on main, rebuilds the browser extension in that copy
+     (npm ci, npm run build:extension) and puts it in <repo>\clients\dist\extension,
+     the folder Chrome loads, so the extension keeps its id and settings; skipped while
+     your own clients/ folder has uncommitted changes, and with -NoExtension;
+  5. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`.
 
 The runner only stops between jobs, so a job is never cut short to update; with the
 default -RunnerHours 1 a merge to main reaches the queue within about an hour of the
@@ -49,6 +53,7 @@ param(
     [string]$Python = "",
     [string]$TaskName = "OnTheClock job runner",
     [switch]$NoStart,
+    [switch]$NoExtension,
     [switch]$RemoveCheckout
 )
 $ErrorActionPreference = "Stop"
@@ -269,6 +274,66 @@ function Update-Venv {
     Set-Content -Path $Stamp -Value $want -Encoding ASCII
 }
 
+function Find-Npm {
+    foreach ($name in @("npm.cmd", "npm")) {
+        $found = Get-Command $name -ErrorAction SilentlyContinue
+        if ($found) { return $found.Source }
+    }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($base) {
+            $candidate = Join-Path $base "nodejs\npm.cmd"
+            if (Test-Path $candidate) { return $candidate }
+        }
+    }
+    return $null
+}
+
+function Update-Extension([string]$gitExe) {
+    # Builds in the task's copy, then swaps the result into the folder Chrome loads in
+    # your clone (git-ignored, so no tracked file changes). Never fails the runner.
+    $clients = Join-Path $Checkout "clients"
+    $built = Join-Path (Join-Path $clients "dist") "extension"
+    $stampFile = Join-Path (Join-Path $clients "dist") "ontheclock-build.txt"
+    $target = Join-Path (Join-Path (Join-Path $RepoRoot "clients") "dist") "extension"
+    $tree = "$(& $gitExe -C $Checkout rev-parse HEAD:clients)".Trim()
+    if ((Test-Path $stampFile) -and (Test-Path (Join-Path $target "manifest.json")) -and
+        ((Get-Content -Raw $stampFile).Trim() -eq $tree)) {
+        return
+    }
+    $mine = @(& $gitExe -C $RepoRoot status --porcelain -- clients)
+    if ($mine.Count -gt 0) {
+        Write-Log "extension not rebuilt: your clients\ folder has uncommitted changes (it is retried next time)"
+        return
+    }
+    $npm = Find-Npm
+    if (-not $npm) {
+        Write-Log "extension not rebuilt: npm (Node.js) was not found"
+        return
+    }
+    Write-Log "building the extension (clients/ changed)"
+    if ((Invoke-Logged $npm @("ci", "--no-audit", "--no-fund") -WorkDir $clients) -ne 0) {
+        Write-Log "extension not rebuilt: npm ci failed"
+        return
+    }
+    if ((Invoke-Logged $npm @("run", "build:extension") -WorkDir $clients) -ne 0 -or
+        -not (Test-Path (Join-Path $built "manifest.json"))) {
+        Write-Log "extension not rebuilt: the build failed"
+        return
+    }
+    $fresh = "$target.new"
+    $old = "$target.old"
+    foreach ($leftover in @($fresh, $old)) {
+        if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover }
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+    Copy-Item -Recurse -Path $built -Destination $fresh
+    if (Test-Path $target) { Move-Item $target $old }
+    Move-Item $fresh $target
+    if (Test-Path $old) { Remove-Item -Recurse -Force $old }
+    Set-Content -Path $stampFile -Value $tree -Encoding ASCII
+    Write-Log "extension updated in $target"
+}
+
 function Limit-Log {
     if ((Test-Path $Log) -and (Get-Item $Log).Length -gt $MaxLogBytes) {
         Move-Item -Force $Log "$Log.1"
@@ -297,6 +362,9 @@ function Invoke-Tick {
         Write-Log "update failed: $($_.Exception.Message)"
         throw
     }
+    if (-not $NoExtension) {
+        try { Update-Extension $gitExe } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
+    }
     if ($state -eq 3) {
         Write-Log "another runner holds data\jobs; this one starts later"
         return
@@ -317,6 +385,7 @@ function Get-TaskArguments {
     )
     if ($Git) { $words += @("-Git", "`"$Git`"") }
     if ($Python) { $words += @("-Python", "`"$Python`"") }
+    if ($NoExtension) { $words += "-NoExtension" }
     return ($words -join " ")
 }
 
@@ -328,6 +397,9 @@ switch ($Action) {
         Write-Output "Runs:     at sign-in and every $EveryMinutes minutes, as $([Environment]::UserName), while signed in"
         Write-Output "Does:     if no runner holds $Data\jobs: update $Checkout to $Remote/$Branch,"
         Write-Output "          install the backend there if its dependencies changed, then"
+        if (-not $NoExtension) {
+            Write-Output "          rebuild the extension into $(Join-Path $RepoRoot 'clients')\dist\extension when clients/ changed,"
+        }
         Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
         Write-Output "Command:  powershell.exe $(Get-TaskArguments)"
         Write-Output "Log:      $Log"
@@ -341,6 +413,9 @@ switch ($Action) {
         $script:Echo = $true
         Write-Output "Setting up the runner copy at $Checkout (the first time installs the backend: a few minutes)."
         $null = Update-Runner $gitExe
+        if (-not $NoExtension) {
+            try { Update-Extension $gitExe } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
+        }
         $script:Echo = $false
         $taskAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument (Get-TaskArguments) -WorkingDirectory $Data
         $atLogOn = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)

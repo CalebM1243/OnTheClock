@@ -3,7 +3,8 @@
 Runs deploy/job-runner-task.ps1 for real on Windows, as the scheduled task would, under
 Windows PowerShell 5.1: makes the runner copy of -Ref (a worktree of this clone, at a
 path with an apostrophe and a space), installs the backend into it, runs a queued job,
-stands aside while another runner holds the queue, and registers and removes the task.
+builds the extension into the clone's clients\dist\extension (and not again while
+clients/ is unchanged), stands aside while another runner holds the queue, and registers and removes the task.
 CI only (it changes the machine); exits 1 on any failed check.
 #>
 param(
@@ -47,6 +48,15 @@ try {
     $want = (& git -C $repo rev-parse "$Ref^{commit}").Trim()
     Check ($head -eq $want) "the copy is at the requested commit"
     Check ($null -eq (& git -C $repo status --porcelain --untracked-files=no)) "the working clone is untouched"
+    $manifest = Join-Path $repo "clients\dist\extension\manifest.json"
+    Check (Test-Path $manifest) "the extension was built into the folder Chrome loads"
+    Check ((Get-Content -Raw $log) -match "extension updated in") "the log says so"
+
+    $before = (Get-Content $log).Count
+    $code = Invoke-Script (@("-Action", "Tick") + $common)
+    $added = @(Get-Content $log | Select-Object -Skip $before)
+    Check ($code -eq 0) "a second Tick runs the runner again (exit $code)"
+    Check (-not ($added -match "building the extension|installing the backend")) "and rebuilds nothing that did not change"
 
     # Another runner holds the queue: the Tick must leave everything alone, quietly.
     $before = (Get-Content $log).Count

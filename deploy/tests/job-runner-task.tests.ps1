@@ -31,6 +31,9 @@ try {
     Check ($shown.Contains("-Action Tick")) "the task runs the Tick action"
     Check ($shown.Contains("-RepoRoot `"$repo`"")) "a path with an apostrophe stays whole and loses its trailing slash"
     Check ($shown.Contains("-Checkout `"$copy`"")) "the copy path loses its trailing slash"
+    Check ($shown.Contains("rebuild the extension")) "Show names the extension rebuild"
+    $quiet = (& $script -RepoRoot $repo -NoExtension | Out-String)
+    Check (-not $quiet.Contains("rebuild the extension") -and $quiet.Contains("-NoExtension")) "-NoExtension leaves it out, in the task too"
     Check ($shown.Contains("Nothing was changed")) "Show says it changed nothing"
     Check (-not (Test-Path (Join-Path $repo "data"))) "Show creates no folder"
     Check (-not (Test-Path $copy)) "Show makes no copy"
