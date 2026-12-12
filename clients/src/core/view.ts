@@ -454,6 +454,10 @@ function roleReason(option: Option): string {
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;
 }
 
+/** From this chance to last (in whole percent, as shown), the best option is said to
+ * be in no hurry. */
+const SURE_TO_LAST = 90;
+
 /** Plain-word reasons for the best option, from the numbers behind its score. At
  * most three, the most decision-changing first. */
 export function reasonsFor(
@@ -469,9 +473,15 @@ export function reasonsFor(
     if (best.stays !== null) {
       if (best.stays < 0.35) {
         reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
+      } else if (Math.round(best.stays * 100) >= SURE_TO_LAST) {
+        // The pick most worth making now is hardly at risk, so nothing else is more
+        // at risk either: which of the two picks gets whom barely matters.
+        reasons.push(
+          `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
+        );
       } else if (best.stays > 0.65) {
         reasons.push(
-          `${percent(best.stays)} to still be there at ${next}, but he is the best value now.`,
+          `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
         );
       } else {
         reasons.push(`${percent(best.stays)} to still be there at ${next}: about a coin flip.`);
