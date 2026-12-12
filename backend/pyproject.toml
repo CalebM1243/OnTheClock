@@ -91,6 +91,7 @@ filterwarnings = [
 ]
 markers = [
     "live: hits the real Sleeper API; skipped unless ONTHECLOCK_LIVE_TESTS=1",
+    "replay: a real draft through the whole server, timed; CI runs it in its own job",
 ]
 
 [tool.coverage.run]

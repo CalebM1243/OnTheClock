@@ -859,7 +859,11 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     const why = state.live.feedError ? `: ${state.live.feedError}` : "";
     notices.push(`The server lost track of this draft${why}. This is the last board it saw.`);
   } else if (snapshot.stale) {
-    notices.push("Sleeper can't be reached right now. This board may be a few picks behind.");
+    notices.push(
+      snapshot.context.platform === "espn"
+        ? "Some updates from the ESPN draft room are missing. This board may be a few picks behind."
+        : "Sleeper can't be reached right now. This board may be a few picks behind.",
+    );
   }
   if (snapshot.context.settings.draftType === "auction") {
     notices.push(

@@ -269,6 +269,13 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView(stale, 7, NOW).notices).toEqual([
       "Sleeper can't be reached right now. This board may be a few picks behind.",
     ]);
+    const espn = withLive(demoState(), (live) => {
+      live.snapshot.stale = true;
+      (live.snapshot.context as { platform: string }).platform = "espn";
+    });
+    expect(buildView(espn, 7, NOW).notices).toEqual([
+      "Some updates from the ESPN draft room are missing. This board may be a few picks behind.",
+    ]);
     const stopped = withLive(demoState(), (live) => {
       live.feed = "stopped";
       live.feedError = "Sleeper is unavailable";

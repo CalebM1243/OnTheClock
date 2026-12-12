@@ -62,7 +62,9 @@ address and nothing else from the page.
 extension listens to the room's own connection (it never sends anything on it), reads
 the league's settings from ESPN as the page does, with your ESPN login, and passes the
 picks to the server. Your ESPN cookies stay in the browser. The panel picks your team
-from the room's address; you can change it. Not yet tried in a real ESPN draft.
+from the room's address; you can change it. Checked end to end in a real ESPN mock
+draft (December 2026): ESPN's mock draft lobby (`fantasy.espn.com/football/mockdraftlobby`)
+works for a test, and its rooms open at the same address as a league's draft room.
 
 ## How it is put together
 

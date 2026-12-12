@@ -1,0 +1,48 @@
+{
+ "draft_id": "1180000000000000990",
+ "league_id": null,
+ "season": "2027",
+ "season_type": "regular",
+ "sport": "nfl",
+ "status": "drafting",
+ "type": "snake",
+ "created": 1797000000000,
+ "start_time": 1797000020000,
+ "creators": [
+  "800000000000000099"
+ ],
+ "draft_order": {
+  "800000000000000099": 3
+ },
+ "metadata": {
+  "name": "",
+  "description": "",
+  "scoring_type": "std"
+ },
+ "settings": {
+  "autostart": 0,
+  "cpu_autopick": 1,
+  "pick_timer": 120,
+  "rounds": 15,
+  "slots_def": 1,
+  "slots_flex": 2,
+  "slots_k": 1,
+  "slots_qb": 1,
+  "slots_rb": 2,
+  "slots_te": 1,
+  "slots_wr": 2,
+  "teams": 10
+ },
+ "slot_to_roster_id": {
+  "1": 1,
+  "10": 10,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7,
+  "8": 8,
+  "9": 9
+ }
+}
