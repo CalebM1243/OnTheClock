@@ -10,6 +10,9 @@
     ontheclock sleeper exclude <username>          never profile this account
     ontheclock sleeper projections 2027 --league <league_id>
                                                    projected season points in a league's scoring
+    ontheclock sleeper snapshot --out data/snapshots
+                                                   keep a dated copy of the season projections
+                                                   and ADP (run daily in July to September)
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
     ontheclock research plan --projections payload.json --season 2027
@@ -31,6 +34,7 @@ import asyncio
 import json
 import logging
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -56,6 +60,14 @@ from ontheclock.adapters.sleeper.projections import (
     SleeperStatRow,
     season_baselines,
     standard_check,
+)
+from ontheclock.adapters.sleeper.snapshots import (
+    DEFAULT_MIN_GAP,
+    DEFAULT_WINDOW,
+    SnapshotError,
+    SnapshotStore,
+    parse_window,
+    take_snapshots,
 )
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.domain.enums import LeagueKind
@@ -576,6 +588,56 @@ def _projections(args: argparse.Namespace) -> None:
         print(_format_projections(board, rows, label, args.top))
 
 
+def _snapshot_now() -> datetime:
+    """The clock the snapshot command reads (tests replace it)."""
+    return datetime.now(UTC)
+
+
+async def _take_snapshots(args: argparse.Namespace) -> int:
+    store = SnapshotStore(args.out)
+    now = _snapshot_now()
+    seasons = args.season or [str(now.year)]
+    window = None if args.any_date else parse_window(args.window)
+    async with SleeperClient() as client:
+        results = await take_snapshots(
+            client,
+            store,
+            seasons,
+            now,
+            window=window,
+            min_gap=timedelta(hours=args.min_hours),
+        )
+    for result in results:
+        print(result.line())
+    return 1 if any(result.status == "failed" for result in results) else 0
+
+
+def _list_snapshots(args: argparse.Namespace) -> int:
+    entries = SnapshotStore(args.out).entries()
+    if not entries:
+        print(f"no snapshots in {args.out}")
+        return 0
+    for entry in entries:
+        latest = entry.latest_update.date().isoformat() if entry.latest_update else "?"
+        print(
+            f"{entry.taken_at:%Y-%m-%d %H:%M} UTC  {entry.season}  {entry.status:<9}  "
+            f"{entry.rows} rows, {entry.projected} projected, {entry.with_adp} with ADP, "
+            f"newest update {latest}  {entry.file}"
+        )
+    return 0
+
+
+def _snapshot(args: argparse.Namespace) -> int:
+    if not 0 <= args.min_hours <= 24 * 30:
+        raise SystemExit("--min-hours must be between 0 and 720")
+    try:
+        if args.list:
+            return _list_snapshots(args)
+        return asyncio.run(_take_snapshots(args))
+    except (SnapshotError, ValueError, OSError) as exc:
+        raise SystemExit(f"snapshot: {exc}") from None
+
+
 def _exclude(args: argparse.Namespace) -> None:
     """Put a Sleeper account on the exclusion list. Prints no id."""
     try:
@@ -665,6 +727,29 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("--save", type=Path, help="also save Sleeper's raw payload here")
     projections.add_argument("--top", type=int, default=40, help="players to print")
     projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
+    snapshot = commands.add_parser(
+        "snapshot",
+        help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
+    )
+    snapshot.add_argument(
+        "--out", type=Path, required=True, help="snapshot folder, such as data/snapshots"
+    )
+    snapshot.add_argument(
+        "--season", action="append", help="season to keep, repeatable (default: this year)"
+    )
+    snapshot.add_argument(
+        "--window",
+        default=":".join(DEFAULT_WINDOW),
+        help="only fetch between these days, MM-DD:MM-DD (default %(default)s)",
+    )
+    snapshot.add_argument("--any-date", action="store_true", help="ignore the window")
+    snapshot.add_argument(
+        "--min-hours",
+        type=float,
+        default=DEFAULT_MIN_GAP.total_seconds() / 3600,
+        help="skip a season checked less than this long ago (default %(default)g)",
+    )
+    snapshot.add_argument("--list", action="store_true", help="print the manifest and stop")
     predict_cli.add_parser(platforms)
     research_cli.add_parser(platforms)
     admin_cli.add_parser(platforms)
@@ -702,6 +787,8 @@ def main(argv: list[str] | None = None) -> int:
             _exclude(args)
         elif args.command == "projections":
             _projections(args)
+        elif args.command == "snapshot":
+            return _snapshot(args)
         elif args.command == "predict":
             # httpx logs full URLs, and the history and profile calls have account ids
             # in them.

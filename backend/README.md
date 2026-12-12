@@ -321,6 +321,11 @@ uv run ontheclock sleeper projections 2027 --from-file data/projections-2027.jso
 - Do not commit a saved payload: the numbers belong to the company that supplies them
   to Sleeper. `data/` is ignored by git.
 
+To keep dated copies of the payload through draft season (for backtests that must
+not see in-season rewrites), run `uv run ontheclock sleeper snapshot --out
+data/snapshots` daily; `deploy/snapshot-task.ps1` schedules it on Windows. See
+docs/SNAPSHOTS.md.
+
 The server uses the same projections for its pick advice when it is told to (see
 "Advice for a team" below).
 

@@ -127,6 +127,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/railway-deploy.tests.ps1
+      - name: The snapshot task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/snapshot-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The snapshot task script shows before it changes anything
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/snapshot-task.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)
