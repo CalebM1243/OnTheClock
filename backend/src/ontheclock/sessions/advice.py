@@ -35,6 +35,16 @@ still gets advice: players are then ranked by what they add today, and the answe
 why there are no odds. Only "the prediction is not ready yet" is passed on as *ask
 again*, because a moment later the better answer exists.
 
+**Advice doesn't wait for the newest odds.** A simulation takes a second or more on a
+small server, and the moment that matters, the team's turn coming up, is right after
+a pick. So advice uses the most recent report that is still about the team's next two
+picks (:meth:`PredictionService.recent`): one from a board a pick or a few old, worked
+out while the other teams were picking. The answer names the board its odds come from
+(``odds_engine_version``); the report for the board as it is now is started at the
+same time, and advice asked for once it is in uses it. Only when there is no such
+report (the first one of a draft, or right after the team's own pick) does advice wait
+for the simulation.
+
 **Working it out** takes 20 to 100 ms of processor time, so like the simulations it
 happens on a worker thread, on a copy of the draft's engine:
 
@@ -398,6 +408,7 @@ class AdviceService:
         self._running: dict[tuple[str, str], _Job] = {}
         self._jobs: set[_Job] = set()
         self._by_client: Counter[str] = Counter()
+        self._refreshing: dict[tuple[str, str], asyncio.Task[AvailabilityReport]] = {}
         self._closed = False
         self.calculations = 0
         """How many were started (for tests and logs)."""
@@ -438,7 +449,12 @@ class AdviceService:
             researched = await self._findings.researched(
                 payload.season, payload.rows, payload.stamp
             )
-        report, no_odds_because = await self._odds(session, manager_id, client)
+        report = self._predictions.recent(session, manager_id)
+        no_odds_because: str | None = None
+        if report is None:
+            report, no_odds_because = await self._odds(session, manager_id, client)
+        elif report.engine_version != session.engine.version:
+            self._refresh(session, manager_id, client)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         # The board as it is now, after the waits above.
@@ -477,6 +493,28 @@ class AdviceService:
             if job.task.cancelled() and not (current is not None and current.cancelling()):
                 raise AdviceBusyError("the server is shutting down") from None
             raise
+
+    def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
+        """Start the report for the board as it is now, without waiting for it (one at a
+        time per draft and team; the prediction service shares the simulation with
+        anyone else asking for it)."""
+        key = (session.draft_id, manager_id)
+        running = self._refreshing.get(key)
+        if running is not None and not running.done():
+            return
+        task = asyncio.create_task(
+            self._predictions.availability(session, manager_id, client=client),
+            name=f"advice-odds-{session.draft_id}",
+        )
+        self._refreshing[key] = task
+
+        def done(finished: asyncio.Task[AvailabilityReport]) -> None:
+            if self._refreshing.get(key) is finished:
+                del self._refreshing[key]
+            if not finished.cancelled():
+                finished.exception()  # looked at: whoever needs it asks again
+
+        task.add_done_callback(done)
 
     async def _odds(
         self, session: DraftSession, manager_id: str, client: str | None
@@ -606,6 +644,7 @@ class AdviceService:
     ) -> ServedAdvice:
         """On a worker thread. Touches nothing but its own copy of the engine, rows and
         findings that are never changed, and the store's locked table of boards."""
+        started = time.monotonic()
         board = store.board(payload, engine.context.scoring)
         if not board.baselines:
             raise AdviceUnavailableError(
@@ -614,6 +653,13 @@ class AdviceService:
         findings = researched.findings if researched is not None else ()
         advice = advise_draft(
             engine, manager_id, board.baselines, findings, report, settings=settings
+        )
+        log.info(
+            "advice for draft %s at version %d (odds from %s): %.2f s",
+            engine.context.draft_id,
+            engine.version,
+            "none" if report is None else report.engine_version,
+            time.monotonic() - started,
         )
         return ServedAdvice(
             advice=advice,
@@ -636,7 +682,7 @@ class AdviceService:
         """Stop taking requests. Calculations under way finish on their threads (each
         is short) and their results are dropped."""
         self._closed = True
-        await stop_tasks(*(job.task for job in self._jobs))
+        await stop_tasks(*(job.task for job in self._jobs), *self._refreshing.values())
         if self._projections is not None:
             await self._projections.close()
         if self._findings is not None:

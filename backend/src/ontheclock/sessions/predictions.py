@@ -73,7 +73,7 @@ from ontheclock.prediction.live import (
 from ontheclock.prediction.models import PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
-from ontheclock.prediction.simulate import MAX_RUNS
+from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped
 from ontheclock.sessions.history import Array, HistorySource, no_history
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.tasks import stop_tasks
@@ -92,6 +92,10 @@ class PredictionsNotSetUpError(PredictionUnavailableError):
 class PredictionBusyError(Exception):
     """No report this time (the simulation did not finish in time, or the queue is
     full); asking again shortly will get it."""
+
+
+class PredictionSupersededError(PredictionBusyError):
+    """The simulation was stopped for one of a newer board: ask again at once."""
 
 
 @dataclass(frozen=True)
@@ -231,6 +235,17 @@ def player_id_for(platform: Platform) -> Callable[[PlayerRef], str]:
     return _sleeper_id
 
 
+def _next_two(engine: DraftEngine, manager_id: str) -> tuple[int | None, int | None]:
+    """The team's next two picks, as a report names them."""
+    mine = [pick.pick_no for pick in engine.remaining_picks() if pick.manager_id == manager_id]
+    return (mine[0] if mine else None, mine[1] if len(mine) > 1 else None)
+
+
+def _on_the_clock(engine: DraftEngine, manager_id: str) -> bool:
+    upcoming = next(iter(engine.remaining_picks()), None)
+    return upcoming is not None and upcoming.manager_id == manager_id
+
+
 def _seed(draft_id: str, manager_id: str, version: int) -> int:
     """The same draft state gives the same report, on any process."""
     digest = hashlib.sha256(f"{draft_id}:{manager_id}:{version}".encode()).digest()
@@ -250,12 +265,19 @@ class _Job:
     waiting: int = 0
     """Requests waiting for the result right now."""
     has_worker: bool = False
+    version: int | None = None
+    """The engine version of the board it works on, once it has taken its copy."""
+    stop: threading.Event = field(default_factory=threading.Event)
+    """Set when a newer board's simulation takes over: the thread stops early."""
 
 
 @dataclass
 class _Draft:
     session: DraftSession
     reports: dict[str, AvailabilityReport] = field(default_factory=dict)
+    earlier: dict[str, AvailabilityReport] = field(default_factory=dict)
+    """Reports from before the last change of ``priors``: not served as the report for
+    any board, but still good as a recent one (see :meth:`PredictionService.recent`)."""
     running: dict[str, _Job] = field(default_factory=dict)
     refused: tuple[int, str] | None = None
     """The engine version at which the draft could not be predicted, and why."""
@@ -362,6 +384,7 @@ class PredictionService:
         draft.priors, draft.history = priors, report
         # What was worked out without them is not served any more.
         draft.generation += 1
+        draft.earlier = {**draft.earlier, **draft.reports}
         draft.reports.clear()
         draft.session.notify()  # whoever is watching the draft can ask for the new one
 
@@ -372,6 +395,28 @@ class PredictionService:
     def pending(self) -> int:
         """Simulations running or waiting for a worker."""
         return len(self._jobs)
+
+    def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
+        """The last report worked out for ``manager_id`` in this session's draft, as
+        long as it is still about the team's next two picks: the board may have moved
+        on since, by any number of other teams' picks, but not past one of the team's
+        own. ``None`` when there is none such. Starts nothing.
+
+        This is what advice uses while the report for the board as it is now is
+        being worked out: its odds are for the right picks, from a board a few picks
+        old, and the players taken since are no longer offered anyway."""
+        if self._predictor_for is None:
+            return None
+        draft = self._drafts.get(session.draft_id)
+        if draft is None or draft.session is not session:
+            return None
+        report = draft.reports.get(manager_id) or draft.earlier.get(manager_id)
+        if report is None or report.engine_version > session.engine.version:
+            return None
+        mine = _next_two(session.engine, manager_id)
+        if (report.next_pick_no, report.following_pick_no) != mine:
+            return None
+        return report
 
     # ----------------------------------------------------------------- reports
 
@@ -404,6 +449,20 @@ class PredictionService:
         if draft.refused is not None and draft.refused[0] == engine.version:
             raise PredictionUnavailableError(draft.refused[1])
         job = draft.running.get(manager_id)
+        if (
+            job is not None
+            and job.version is not None
+            and job.version < engine.version
+            and not job.task.done()
+            and _on_the_clock(engine, manager_id)
+        ):
+            # The team is on the clock and the simulation running is for an older
+            # board: its result would only be asked for again. Stop it, so the one for
+            # this board gets the worker at once. (Between the team's turns a running
+            # simulation is left to finish: picks can come faster than simulations,
+            # and the last finished report is what advice uses meanwhile.)
+            job.stop.set()
+            job = None
         if job is None or job.task.done() or job.task.cancelling():
             # (Listed but over, or being dropped: it has not been cleared away yet. Its
             # result, if it had one, would have been found above.)
@@ -468,7 +527,9 @@ class PredictionService:
         if job.task.cancelled():
             return
         error = job.task.exception()  # retrieved here, so a result nobody waited for is quiet
-        if error is not None and not isinstance(error, (PredictionUnavailableError, KeyError)):
+        if error is not None and not isinstance(
+            error, (PredictionUnavailableError, PredictionSupersededError, KeyError)
+        ):
             log.error(
                 "prediction for draft %s failed (%s)", draft.session.draft_id, type(error).__name__
             )
@@ -489,8 +550,12 @@ class PredictionService:
             # Taken now, not when the request came in: this is the board as it stands
             # when a worker is free. The copy is the worker's alone.
             engine = draft.session.engine.copy()
+            job.version = engine.version
             generation, priors, history = draft.generation, draft.priors, draft.history
-            work = self._pool.submit(self._work, predictor_for, engine, manager_id, priors, history)
+            started = time.monotonic()
+            work = self._pool.submit(
+                self._work, predictor_for, engine, manager_id, priors, history, job.stop.is_set
+            )
         except BaseException:
             self._free.release()
             raise
@@ -499,12 +564,25 @@ class PredictionService:
         work.add_done_callback(release)
         try:
             report = await asyncio.wrap_future(work)
+        except SimulationStopped:
+            raise PredictionSupersededError(
+                "the board has moved on; the prediction for it is being worked out"
+            ) from None
         except PredictionsNotSetUpError:
             raise  # the server's problem, not this draft's: nothing to remember
         except PredictionUnavailableError as exc:
             draft.refused = (engine.version, str(exc))
             raise
-        if draft.generation == generation:
+        log.info(
+            "prediction for draft %s, pick %s: %.2f s",
+            engine.context.draft_id,
+            report.next_pick_no,
+            time.monotonic() - started,
+        )
+        kept = draft.reports.get(manager_id)
+        if draft.generation == generation and (
+            kept is None or kept.engine_version <= report.engine_version
+        ):
             draft.reports[manager_id] = report
         self._read_history(draft)
         return report
@@ -516,13 +594,19 @@ class PredictionService:
         manager_id: str,
         priors: Mapping[str, Array],
         history: HistoryReport | None,
+        stop: Callable[[], bool] | None = None,
     ) -> AvailabilityReport:
         """On a worker thread. Touches nothing but its own copy of the engine (the
         starting styles are never changed once they exist, only replaced)."""
         predictor = predictor_for(engine.context)
         seed = _seed(engine.context.draft_id, manager_id, engine.version)
         return predictor.predict(
-            engine, manager_id, rng=np.random.default_rng(seed), priors=priors, history=history
+            engine,
+            manager_id,
+            rng=np.random.default_rng(seed),
+            priors=priors,
+            history=history,
+            stop=stop,
         )
 
     async def close(self) -> None:

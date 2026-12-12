@@ -48,6 +48,10 @@ class Availability:
         return np.asarray(np.sqrt(p * (1 - p) / max(self.runs, 1)))
 
 
+class SimulationStopped(Exception):  # noqa: N818 - a stop, not a fault
+    """The caller's ``stop`` said to stop: nobody wants this result any more."""
+
+
 def simulate_availability(
     model: PickModel,
     universe: Universe,
@@ -60,13 +64,16 @@ def simulate_availability(
     chunk: int = DEFAULT_CHUNK,
     checkpoints: Sequence[int] = (),
     count_picks: int = 0,
+    stop: Callable[[], bool] | None = None,
 ) -> Availability:
     """Simulate ``upcoming`` picks (``(team, pick_no)`` pairs, in order) ``runs`` times.
 
     ``state`` is the current single-run state; it is not modified. ``checkpoints`` asks
     for availability part-way through as well: ``[5]`` records who is left after the
     first 5 of the simulated picks, from the same runs. ``count_picks`` asks who each
-    of the first that many simulated picks took, as a share of runs.
+    of the first that many simulated picks took, as a share of runs. ``stop`` is
+    asked after every simulated pick; once it says so, :class:`SimulationStopped` is
+    raised (the board has moved on, say), so a worker is not tied up for nothing.
     """
     if state.runs != 1:
         raise ValueError("start from a single-run state")
@@ -94,6 +101,8 @@ def simulate_availability(
         def record(
             picks_done: int, choice: NDArray[np.int64] | None, batch: BatchState = batch
         ) -> None:
+            if stop is not None and stop():
+                raise SimulationStopped
             for i, checkpoint in enumerate(checkpoints):
                 if checkpoint == picks_done:
                     at_checkpoints[i] += batch.available.sum(axis=0)

@@ -53,7 +53,7 @@ from ontheclock.prediction.dataset import (
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
-from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
+from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
@@ -490,6 +490,7 @@ class LivePredictor:
         rng: np.random.Generator | None = None,
         priors: Mapping[str, Array] | None = None,
         history: HistoryReport | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
 
@@ -497,8 +498,11 @@ class LivePredictor:
         (from :func:`ontheclock.prediction.priors.starting_points`); managers without
         one start from the model's population shares. ``history`` is that function's
         report, passed through to the result so the user can see what was matched.
+        ``stop`` is passed to the simulation (see :func:`simulate_availability`).
         """
         context = engine.context
+        if stop is not None and stop():
+            raise SimulationStopped  # before the pass over the picks so far, too
         live = self.rebuild(engine, priors)
         teams, universe, spec = live.teams, live.universe, live.spec
         if manager_id not in teams:
@@ -543,6 +547,7 @@ class LivePredictor:
                 log_posteriors=posteriors,
                 checkpoints=[len(first)],
                 count_picks=len(first),
+                stop=stop,
             )
             picked = result.picked
             if result.at_checkpoints is None:  # pragma: no cover - requested just above

@@ -167,6 +167,22 @@ def advice_versions(socket: FakeSocket) -> list[int]:
     return [message["advice"]["engineVersion"] for message in socket.of("advice")]
 
 
+def odds_versions(socket: FakeSocket) -> list[tuple[int, int | None]]:
+    """(board, board of its odds) for every advice sent."""
+    return [
+        (message["advice"]["engineVersion"], message["advice"]["oddsEngineVersion"])
+        for message in socket.of("advice")
+    ]
+
+
+def settled(socket: FakeSocket) -> bool:
+    """The last advice sent is for the last board, on that board's own odds."""
+    boards = socket.of("live")
+    return bool(boards and socket.of("advice")) and odds_versions(socket)[-1] == (
+        (boards[-1]["snapshot"]["version"],) * 2
+    )
+
+
 def refusals(socket: FakeSocket) -> list[str]:
     return [message["detail"] for message in socket.of("adviceUnavailable")]
 
@@ -217,17 +233,27 @@ async def test_every_pick_brings_new_advice_and_nothing_is_repeated(advised: Adv
     source = advised.world.source("d1")
     for pick_no in (1, 2):
         source.send(source.pick(pick_no))
-        await socket.until(lambda n=pick_no: len(socket.of("advice")) > n)  # type: ignore[misc]
+        await socket.until(lambda n=pick_no: len(socket.of("live")) == n + 1)  # type: ignore[misc]
+        await socket.until(lambda: settled(socket))
     boards = [message["snapshot"]["version"] for message in socket.of("live")]
-    assert advice_versions(socket) == boards
+    # Advice for every board, each sent once: first, maybe, on the odds worked out
+    # before the pick, then on the board's own.
+    sent_for = odds_versions(socket)
+    assert len(set(sent_for)) == len(sent_for)
+    assert [board for board, _ in sent_for] == sorted(board for board, _ in sent_for)
+    assert {board for board, odds in sent_for if odds == board} == set(boards)
+    assert all(odds is not None and odds <= board for board, odds in sent_for)
     # (A snake draft of two teams: the second team picks second and third.)
-    assert [m["advice"]["onTheClock"] for m in socket.of("advice")] == [False, True, True]
+    on_the_clock = {
+        m["advice"]["engineVersion"]: m["advice"]["onTheClock"] for m in socket.of("advice")
+    }
+    assert [on_the_clock[board] for board in boards] == [False, True, True]
     # While nothing changes nothing is sent, however long the client stays.
     await socket.until(lambda: len(socket.of("availability")) == 3)
     sent = len(socket.sent)
     await asyncio.sleep(5 * QUICK.tick_seconds)
-    assert len(socket.sent) == sent == 9
-    assert advised.advice.calculations == 3
+    assert len(socket.sent) == sent == 3 + 3 + len(sent_for)
+    assert advised.advice.calculations == len(sent_for)
     assert advised.sleeper.calls == ["2027"]  # one read of the projections for all of it
 
 
@@ -240,8 +266,11 @@ async def test_a_room_shares_one_calculation_per_team_and_pick(advised: Advised)
     source = advised.world.source("d1")
     source.send(source.pick(1))
     for socket in sockets:
-        await socket.until(lambda s=socket: len(s.of("advice")) == 2)  # type: ignore[misc]
-    assert advised.advice.calculations == 4  # two teams, two states of the board
+        await socket.until(lambda s=socket: len(s.of("live")) == 2)  # type: ignore[misc]
+        await socket.until(lambda s=socket: settled(s))  # type: ignore[misc]
+    # Two teams, two states of the board, and for the second maybe one more each on
+    # the odds from before the pick: never one per client.
+    assert 4 <= advised.advice.calculations <= 6
     assert {m["advice"]["managerId"] for m in sockets[0].of("advice")} == {"m1"}
     assert {m["advice"]["managerId"] for m in sockets[1].of("advice")} == {"m2"}
 
@@ -505,9 +534,12 @@ async def test_advice_for_a_board_that_has_moved_on_is_not_sent(
     hold.gate.set()
     await socket.until(lambda: socket.of("advice"))
     await socket.until(lambda: len(socket.of("availability")) == 2)
+    await socket.until(lambda: settled(socket))
     await asyncio.sleep(3 * QUICK.tick_seconds)
-    assert advice_versions(socket) == [socket.of("live")[-1]["snapshot"]["version"]]
-    assert advised.advice.calculations == 2
+    last = socket.of("live")[-1]["snapshot"]["version"]
+    assert set(advice_versions(socket)) == {last}
+    # The one held, one for the new board, and maybe one before its own odds were in.
+    assert 2 <= advised.advice.calculations <= 3
 
 
 async def test_a_client_that_leaves_while_its_advice_is_worked_out_leaves_nothing(
