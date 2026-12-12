@@ -134,6 +134,13 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
     elif counts[Position.QB] == qb_room + 2:
         verdict.odd.append("QB +2")
     te_cap = slots.get(RosterSlot.TE, 0)
+    if league.te_premium and any(
+        Position.TE in slot.eligible and slots.get(slot, 0)
+        for slot in (RosterSlot.FLEX, RosterSlot.REC_FLEX, RosterSlot.SUPER_FLEX)
+    ):
+        # With a tight end premium the flex usually goes to a second tight end, so a
+        # third is one backup for two starters, as a third back is behind two.
+        te_cap += 1
     if counts[Position.TE] >= te_cap + 3:
         text = f"{counts[Position.TE]} TE ({te_cap} start)"
         (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)

@@ -67,6 +67,9 @@ kicker, the whole grid (72 teams in CI) can, from about 21%.
 
 With two quarterbacks starting, a third and fourth are the usual bye and injury cover
 (24 of the 32 NFL starters are on rosters), so four is not flagged (decided 12-11).
+Likewise with a tight end premium and a flex, the flex usually goes to a second tight
+end, so a third tight end counts like a third back behind two starters (flagged from
+four).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 

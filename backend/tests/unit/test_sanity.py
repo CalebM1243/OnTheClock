@@ -354,6 +354,17 @@ def test_tight_ends_and_a_bench_without_backs_or_receivers() -> None:
     assert "QB +2" in verdict.odd
 
 
+def test_a_tight_end_premium_counts_the_flex_as_a_tight_end_start() -> None:
+    three = replace_round(GOOD, 12, Position.TE)
+    assert judge(TWELVE, seat(*three)).odd == ["TE +2"]
+    premium = League(12, "1qb", "ppr", bench=7, te_premium=0.5)
+    assert judge(premium, seat(*three)).odd == []
+    four = replace_round(three, 13, Position.TE)
+    assert judge(premium, seat(*four)).odd == ["TE +2"]
+    no_flex = League(12, "1qb", "ppr", bench=8, te_premium=0.5, flex=0)
+    assert judge(no_flex, seat(*three)).odd == ["TE +2"]
+
+
 def test_kickers_and_defenses_early_are_odd_then_absurd() -> None:
     early = replace_round(replace_round(GOOD, 16, Position.RB), 8, Position.K)
     assert judge(TWELVE, seat(*early)).odd == ["early K"]
