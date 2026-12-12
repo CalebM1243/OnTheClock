@@ -19,13 +19,25 @@ STANDARD_MOCK_SCORING = (
 )
 
 
-def standard_mock_items() -> list[EspnScoringItem]:
-    """:data:`STANDARD_MOCK_SCORING` as the scoring items ESPN's API gives."""
+RECEPTIONS = 53
+"""ESPN's stat id for a reception; ``pointsOverrides["6"]`` on it is a TE premium."""
+
+
+def standard_mock_items(
+    reception: float | None = None, te_premium: float = 0.0
+) -> list[EspnScoringItem]:
+    """:data:`STANDARD_MOCK_SCORING` as the scoring items ESPN's API gives. With
+    ``reception``, receptions pay that instead (0.5: half PPR; 0: standard), and a
+    ``te_premium`` is added for a tight end's, as ESPN files one (lineup slot 6)."""
     items = []
     for word in STANDARD_MOCK_SCORING.split():
         stat, _, rest = word.partition(":")
         points, _, defense = rest.partition("/")
         overrides = {"16": float(defense)} if defense else {}
+        if int(stat) == RECEPTIONS and reception is not None:
+            points = str(reception)
+        if int(stat) == RECEPTIONS and te_premium:
+            overrides["6"] = float(points) + te_premium
         items.append(
             EspnScoringItem.model_validate(
                 {"statId": int(stat), "points": float(points), "pointsOverrides": overrides}

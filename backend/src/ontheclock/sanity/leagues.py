@@ -61,8 +61,9 @@ class League:
     as_espn: bool = False
     """The league reaches the advice the way an ESPN league does: the lineup and
     scoring read by the ESPN adapter from the league as the extension sends it, with
-    ESPN's standard PPR scoring as a real ESPN room listed it (a full table in
-    Sleeper's stat keys: D/ST points allowed, bonuses, what the mapping leaves out)."""
+    ESPN's standard scoring as a real ESPN room listed it (a full table in Sleeper's
+    stat keys: D/ST points allowed, bonuses, what the mapping leaves out), receptions
+    paying as ``scoring`` says and a TE premium filed as ESPN files one."""
 
     def __post_init__(self) -> None:
         if not 2 <= self.teams <= MAX_TEAMS:
@@ -79,10 +80,8 @@ class League:
             raise ValueError("unknown lineup or scoring")
         if self.as_mock and (self.keepers or self.te_premium):
             raise ValueError("a mock draft has no keepers and no league scoring")
-        if self.as_espn and (self.as_mock or self.keepers or self.te_premium):
-            raise ValueError("an ESPN league here is not a mock and has no keepers or premium")
-        if self.as_espn and self.scoring != "ppr":
-            raise ValueError("an ESPN league here has ESPN's standard scoring, PPR")
+        if self.as_espn and self.as_mock:
+            raise ValueError("an ESPN league is not a Sleeper mock")
 
     @property
     def name(self) -> str:
@@ -179,11 +178,16 @@ class League:
                 "settings": {
                     "name": f"sanity {self.name}",
                     "size": self.teams,
-                    "draftSettings": {"type": "SNAKE", "pickOrder": teams},
+                    "draftSettings": {
+                        "type": "SNAKE",
+                        "pickOrder": teams,
+                        "keeperCount": self.keepers,
+                    },
                     "rosterSettings": {"lineupSlotCounts": slots},
                     "scoringSettings": {
                         "scoringItems": [
-                            item.model_dump(by_alias=True) for item in standard_mock_items()
+                            item.model_dump(by_alias=True)
+                            for item in standard_mock_items(PPR[self.scoring], self.te_premium)
                         ]
                     },
                 },
@@ -277,7 +281,8 @@ def quick_grid(season: str = "2025") -> Grid:
 
 def full_grid(season: str = "2025") -> Grid:
     """Every mix of league size, lineup, scoring and bench depth, plus the odd
-    settings (TE premium, keepers, no kicker, two flexes, a very deep bench)."""
+    settings (TE premium, keepers, no kicker, two flexes, a very deep bench) and ESPN
+    leagues."""
     lineups: tuple[Lineup, ...] = ("1qb", "sf", "2qb")
     scorings: tuple[Scoring, ...] = ("ppr", "half", "std")
     leagues = [
@@ -295,6 +300,10 @@ def full_grid(season: str = "2025") -> Grid:
             League(teams, "1qb", "ppr", bench=6, kicker=False),
             League(teams, "1qb", "half", bench=8, flex=2),
             League(teams, "1qb", "ppr", bench=14),
+            # ESPN leagues as the extension sends them: its default lineup, and an OP
+            # (superflex) league with a TE premium and keepers on ESPN's board.
+            League(teams, "1qb", "ppr", bench=7, as_espn=True),
+            League(teams, "sf", "half", bench=6, te_premium=1.0, keepers=1, as_espn=True),
         ]
     return Grid("full", tuple(_with_season(league, season) for league in leagues))
 
