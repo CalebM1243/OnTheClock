@@ -441,13 +441,20 @@ function clockView(
   return pickClock(snapshot, up, managerId, nowMs);
 }
 
+/** "1 player bought", "30 players bought". */
+function countOf(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 /** The clock when no one is on it in order: an auction, or a board without an order. */
 function noOrderClock(snapshot: DraftSnapshot): ClockView {
   const auction = snapshot.context.settings.draftType === "auction";
   return {
     mode: "noOrder",
     headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-    sub: `${snapshot.picksMade} ${auction ? "players bought" : "picks made"}`,
+    sub: auction
+      ? countOf(snapshot.picksMade, "player bought", "players bought")
+      : countOf(snapshot.picksMade, "pick made", "picks made"),
     secondsLeft: null,
   };
 }
@@ -550,15 +557,17 @@ export function reasonsFor(
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
   if (onTheClock) {
     if (best.stays !== null) {
-      if (best.stays < 0.35) {
+      // The bands go by the percent shown, so the words always fit the number.
+      const shown = Math.round(best.stays * 100);
+      if (shown <= 35) {
         reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
-      } else if (Math.round(best.stays * 100) >= SURE_TO_LAST) {
+      } else if (shown >= SURE_TO_LAST) {
         // The pick most worth making now is hardly at risk, so nothing else is more
         // at risk either: which of the two picks gets whom barely matters.
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
         );
-      } else if (best.stays > 0.65) {
+      } else if (shown >= 65) {
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
         );
@@ -624,7 +633,7 @@ function researchNote(served: ServedAdvice): string | null {
   if (research === null || research === undefined) return null;
   if (research.used) {
     const newest = research.newest === null ? "" : `, newest from ${research.newest}`;
-    return `Adjusted by research on ${research.players} players${newest}.`;
+    return `Adjusted by research on ${countOf(research.players, "player", "players")}${newest}.`;
   }
   return research.reason === null || research.reason === undefined
     ? "Research is not being used; these come from projections alone."
