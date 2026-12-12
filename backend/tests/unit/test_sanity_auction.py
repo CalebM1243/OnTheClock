@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
@@ -257,6 +257,50 @@ def test_money_left_unspent_is_odd_in_an_auction_and_not_judged_in_a_draft() -> 
     draft = auction_team(0, (9, Position.K, 1), (9, Position.DEF, 1), *[(2, p, 20) for p in FULL])
     draft.money_left = None
     assert judge(SMALL, draft).odd == []
+
+
+STARTERS = [
+    Position.K, Position.DEF, Position.QB, Position.RB, Position.RB, Position.WR,
+    Position.WR, Position.TE, Position.RB,
+]  # fmt: skip
+
+
+def quarterbacks(money_left: int | None, *prices: int, league: League = SMALL) -> SeatResult:
+    """A full team for ``league``: its starters at $10, then quarterbacks at ``prices``,
+    and running backs for any bench spot left."""
+    starters = [*STARTERS, *[Position.QB] * league.roster.slots.get(RosterSlot.SUPER_FLEX, 0)]
+    bench = league.roster.size - len(starters) - len(prices)
+    team = auction_team(
+        0,
+        *[(1, p, 10) for p in starters],
+        *[(9, Position.QB, price) for price in prices],
+        *[(9, Position.RB, 1)] * bench,
+    )
+    team.money_left = money_left
+    return team
+
+
+def test_a_cheap_third_quarterback_in_a_one_qb_auction_is_not_odd() -> None:
+    for price in (1, 2):
+        verdict = judge(SMALL, quarterbacks(0, price, 5))
+        assert (verdict.absurd, verdict.odd) == ([], [])
+    assert judge(SMALL, quarterbacks(0, 3, 5)).odd == ["QB +2"]
+    assert judge(SMALL, quarterbacks(0, 3, 3)).odd == ["QB +2"]
+
+
+def test_a_cheap_third_quarterback_is_still_odd_in_a_draft() -> None:
+    assert judge(SMALL, quarterbacks(None, 1, 1)).odd == ["QB +2"]
+
+
+def test_a_cheap_fourth_quarterback_in_a_one_qb_auction_is_still_absurd() -> None:
+    league = League(teams=4, lineup="1qb", scoring="ppr", bench=3, auction=True)
+    assert judge(league, quarterbacks(0, 1, 1, 1, league=league)).absurd == ["4 QB (1 can start)"]
+
+
+def test_cheap_quarterbacks_are_still_odd_in_a_superflex_auction() -> None:
+    league = League(teams=4, lineup="sf", scoring="half", bench=4, auction=True)
+    verdict = judge(league, quarterbacks(0, 1, 1, 1, league=league))
+    assert (verdict.absurd, verdict.odd) == ([], ["QB +2"])
 
 
 def test_buying_starters_only_at_the_end_keeps_a_kicker_and_defense(board: Board) -> None:
