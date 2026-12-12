@@ -125,6 +125,34 @@ def test_init_fills_a_board_joined_late() -> None:
     assert picks_of(events) == [(6, board.context.owner_of_pick(6), "3006")]
 
 
+def test_a_room_joined_before_the_draft_numbers_live_picks_from_one() -> None:
+    # A real room's INIT before the draft lists every pick with no player, after a
+    # header that reads like "team 8 took player 1 with pick 1". The live picks that
+    # follow must start at pick 1 (once they started at 2: every pick was one off).
+    board = tracker()
+    total = board.context.settings.total_picks
+    blob = encode_init([], league_id=LEAGUE, board_size=total, my_team=8)
+    assert picks_of(feed(board, f"INIT {blob}", "STATE 1")) == []
+    events = feed(board, *(owner_line(board, n, 5000 + n) for n in range(1, 14)))
+    assert [p[0] for p in picks_of(events)] == list(range(1, 14))
+    assert not board.missing()
+    assert all(
+        p.manager.platform_id == board.context.owner_of_pick(n) for n, p in board.picks.items()
+    )
+
+
+def test_a_room_rejoined_mid_draft_keeps_the_picks_it_has() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    feed(board, *(owner_line(board, n, 5000 + n) for n in range(1, 8)))
+    made = [(int(board.context.owner_of_pick(n)), 5000 + n) for n in range(1, 10)]
+    blob = encode_init(made, league_id=LEAGUE, board_size=total, my_team=8)
+    events = feed(board, f"INIT {blob}")
+    assert not any(isinstance(e, PicksInvalidated) for e in events)
+    assert [p[0] for p in picks_of(events)] == [8, 9]
+    assert sorted(board.picks) == list(range(1, 10))
+
+
 def test_init_corrects_a_pick_placed_differently() -> None:
     board = tracker()
     feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 5)))

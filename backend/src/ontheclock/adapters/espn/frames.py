@@ -7,27 +7,33 @@ turns one line into one :data:`Frame`. Nothing here raises: a line it can't read
 becomes :class:`Unknown`, so a change to ESPN's protocol shows up as a count instead
 of a crash.
 
-What other open-source projects saw on this socket (none of it is documented by ESPN,
-and none of it has been checked by us in a live room yet):
+What a real room sent (a 12-team public ESPN mock, December 2026, socket
+``wss://fantasydraft.espn.com/game-1/league-<id>/JOIN``), checked against the board:
 
 ========================================  ============================================
 ``SELECTED <team> <player> <slot> [m]``    A pick: the team, ESPN's player id (team
                                            defenses are negative, ``-16008``), the
-                                           roster slot it was filed under, and on some
-                                           lines the picker's member id.
-``SELECTING <team> <millis>``              That team is on the clock.
-``CLOCK <n> <millis> [team]``              A clock tick.
+                                           lineup slot it was filed under, and on the
+                                           user's own picks their SWID.
+``SELECTING <team> <millis>``              That team is on the clock (the pick timer,
+                                           ``30000``). Sent right after each pick.
+``CLOCK <phase> <millis> [team]``          A clock tick every five seconds: phase ``0``
+                                           counts down to the start, ``6`` is a pick
+                                           clock with the team on it.
 ``STATE <n>``                              ``1`` once the draft is running.
-``AUTODRAFT <team> <true|false>``          Autopick switched on or off for a team.
+``AUTODRAFT <team> <true|false>``          Autopick for a team (the user's own on join).
 ``AUTOSUGGEST <player>``                   ESPN's suggestion to *this* user. Not a pick.
-``INIT <base64>``                          The room's state on join: every pick so far
-                                           as fixed-width binary records.
+``INIT <base64> <#...>``                   The room's state on join, then 2,048 ``#``.
+                                           See :func:`decode_init`.
 ``TOKEN``, ``JOINED``, ``LEFT``            Session and membership lines. They carry the
                                            user's SWID and a join code, so the
                                            extension never forwards them, and this
                                            module refuses them if they arrive anyway.
-``PING``/``PONG``, ``DRAFT_LIST``, ...     Housekeeping.
+``PING``/``PONG``                          Keep-alive, every 15 seconds.
 ========================================  ============================================
+
+ESPN's read API lists no picks while a draft runs (``mDraftDetail`` shows every pick
+empty until the end), so these lines are the only live source.
 """
 
 from __future__ import annotations
@@ -240,25 +246,42 @@ def _league_before(raw: bytes, position: int, league_id: int) -> bool:
     return position >= 4 and struct.unpack_from(">i", raw, position - 4)[0] == league_id
 
 
+_PICK_RECORD_TYPE = 3
+"""In a live room's INIT every pick record starts ``1, 3, league id`` (two words
+before the league id). Seen in a real mock draft, December 2026."""
+
+
+def _typed(raw: bytes, position: int, league_id: int) -> bool:
+    """The record at ``position`` (its team id) is preceded by ``1, 3, league``."""
+    return position >= 12 and struct.unpack_from(">iii", raw, position - 12) == (
+        1,
+        _PICK_RECORD_TYPE,
+        league_id,
+    )
+
+
 def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, ...]:
     """The picks in an INIT payload, in pick order; empty if none can be found.
 
-    Two projects that read it agree on this much: the payload holds a table of
-    fixed-width records, one per pick made, each starting with big-endian 32-bit
-    integers ``league id, team id, overall pick, player id`` (one of them reads from
-    the team id on, and so saw ``team, pick, player, slot``). They disagree on the
-    record width (45 bytes in one live draft), so it is found, not assumed:
+    What a real room sent (a 12-team ESPN mock, December 2026): the payload is a run
+    of big-endian records. The pick table is one record per pick on the board, made
+    or not, 45 bytes apart, each starting with 32-bit integers ``1, 3, league id,
+    team id, overall pick, player id, lineup slot``; a pick not made yet has player
+    ``-1``. Before the draft starts every player is ``-1``. Other records (the room's
+    settings, each team's roster) start ``1, 1, league id`` or ``1, 2, league id``,
+    and one near the very start reads ``league, 8, 1, 1`` (the user's team id, then
+    two ones), which looks like "team 8 took player 1 with pick 1". So:
 
-    * a record is a place where three integers read as a team id, the overall pick
-      number and a player id that could be real;
-    * the table is the longest run of such records at one fixed distance from each
-      other whose pick numbers count up from 1;
-    * a run whose records are each preceded by the league's id wins over any run that
-      is not, so a stray ``1`` in unrelated bytes can't capture the parse.
+    * with the league's id, only records typed as picks (``1, 3, league``) count, and
+      the table is the longest run of them, at one fixed distance from each other,
+      whose pick numbers count up from 1 and whose players are real (the first
+      ``-1`` is the first pick not made yet). An INIT with no such record has no
+      picks, whatever else is in it;
+    * without the league's id (the replay tool, old recordings) the older search is
+      used: the longest run of records that could be picks, preferring runs
+      preceded by any one league id. A lone record is believed only if it is typed.
 
-    A run of one record is believed only if nothing longer was found (a draft one pick
-    old). Picks after the table's last record are not made yet. The work is bounded
-    whatever the payload holds.
+    The work is bounded whatever the payload holds.
     """
     raw = _b64(blob)
     best: tuple[tuple[int, int], tuple[InitPick, ...]] = ((0, 0), ())
@@ -268,20 +291,26 @@ def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, .
         first = _record(raw, offset)
         if first is None or first[1] != 1:
             continue
+        typed = league_id is not None and _typed(raw, offset, league_id)
+        if league_id is not None and not typed:
+            continue
         starts += 1
         if starts > _MAX_STARTS:
             break
-        anchored = league_id is not None and _league_before(raw, offset, league_id)
-        lone = (int(anchored), 1)
-        if lone > best[0]:
-            best = (lone, (InitPick(1, first[0], first[2]),))
+        if typed:
+            lone = (1, 1)
+            if lone > best[0]:
+                best = (lone, (InitPick(1, first[0], first[2]),))
         for stride in range(_MIN_STRIDE, _MAX_STRIDE + 1):
             second = _record(raw, offset + stride)
             if second is None or second[1] != 2:
                 continue
-            run = _run(raw, offset, stride, league_id if anchored else None, _MAX_READS - reads)
+            if typed and not _typed(raw, offset + stride, league_id or 0):
+                continue
+            anchor = league_id if typed else _league_word(raw, offset)
+            run = _run(raw, offset, stride, anchor, typed, _MAX_READS - reads)
             reads += len(run)
-            score = (int(anchored), len(run))
+            score = (int(typed or anchor is not None), len(run))
             if score > best[0]:
                 best = (score, run)
             if reads >= _MAX_READS:
@@ -289,8 +318,21 @@ def decode_init(blob: str, *, league_id: int | None = None) -> tuple[InitPick, .
     return best[1]
 
 
+def _league_word(raw: bytes, position: int) -> int | None:
+    """The word before a record, if it could be a league id (they are large)."""
+    if position < 4:
+        return None
+    value: int = struct.unpack_from(">i", raw, position - 4)[0]
+    return value if value > MAX_TEAM_ID else None
+
+
 def _run(
-    raw: bytes, offset: int, stride: int, league_id: int | None, budget: int
+    raw: bytes,
+    offset: int,
+    stride: int,
+    league_id: int | None,
+    typed: bool,
+    budget: int,
 ) -> tuple[InitPick, ...]:
     picks: list[InitPick] = []
     position = offset
@@ -298,11 +340,20 @@ def _run(
         record = _record(raw, position)
         if record is None or record[1] != len(picks) + 1:
             break
-        if league_id is not None and not _league_before(raw, position, league_id):
+        if typed and league_id is not None:
+            if not _typed(raw, position, league_id):
+                break
+        elif league_id is not None and not _league_before(raw, position, league_id):
             break
         picks.append(InitPick(record[1], record[0], record[2]))
         position += stride
     return tuple(picks)
+
+
+_ROOM_HEAD = (1, 1, None, "team", 1, 1, None, 1, 0, 1, 418, 1754760719, 0, 1, 1, None)
+"""The first words of a real room's INIT (``None`` is the league id, ``"team"`` the
+user's team id). Read as records they look like "team T took player 1 with pick 1",
+which is why only typed records count as picks."""
 
 
 def encode_init(
@@ -312,15 +363,34 @@ def encode_init(
     stride: int = 45,
     lead: bytes = b"\x00" * 7,
     tail: bytes = b"\x00" * 20,
+    board_size: int | None = None,
+    my_team: int | None = None,
+    slot: int = 20,
 ) -> str:
-    """An INIT payload holding ``picks`` (team id, player id) in the layout
-    :func:`decode_init` reads. For tests and the local replay tool; ESPN's real payload
-    has more in it than this."""
-    if stride < 16:
-        raise ValueError("stride must be at least 16")
+    """An INIT payload holding ``picks`` (team id, player id) in the layout a real
+    room sends: pick records ``1, 3, league, team, pick, player, slot``, ``stride``
+    bytes apart. ``board_size`` adds the picks not made yet (player ``-1``; their
+    teams cycle 1, 2, ...), as ESPN lists every pick on the board. ``my_team`` starts
+    the payload with the words a real room starts with (see :data:`_ROOM_HEAD`). For
+    tests and the local replay tool; ESPN's real payload has more in it than this."""
+    if stride < 28:
+        raise ValueError("stride must be at least 28")
     body = bytearray(lead)
-    for number, (team, player) in enumerate(picks, start=1):
-        record = struct.pack(">iiiii", league_id, team, number, player, 20)
-        body += record + b"\x00" * (stride - len(record)) if stride >= 20 else record[:stride]
+    if my_team is not None:
+        words = [
+            league_id if word is None else my_team if word == "team" else int(word)
+            for word in _ROOM_HEAD
+        ]
+        body += struct.pack(f">{len(words)}i", *words)
+    rows = list(picks)
+    if board_size is not None:
+        rows += [((n % 12) + 1, -1) for n in range(len(rows), board_size)]
+    if rows:
+        body += struct.pack(">i", len(rows))
+    for number, (team, player) in enumerate(rows, start=1):
+        record = struct.pack(
+            ">iiiiiii", 1, _PICK_RECORD_TYPE, league_id, team, number, player, slot
+        )
+        body += record + b"\x00" * (stride - len(record))
     body += tail
     return base64.b64encode(bytes(body)).decode()
