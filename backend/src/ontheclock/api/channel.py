@@ -721,6 +721,16 @@ class _Connection:
                 self.sent_no_advice = None
                 fields = dict(served.top(self.advice_top))
                 await channels.send(self.socket, AdviceMessage(**fields).model_dump_json())
+                odds = served.advice.odds_engine_version
+                fresher = self.sent_report
+                if (
+                    fresher is not None
+                    and fresher.engine_version == served.advice.engine_version
+                    and (odds is None or odds < fresher.engine_version)
+                ):
+                    # Odds for this board came while this advice was worked out on
+                    # older ones: work it out again on them now, not at the next tick.
+                    self.advise_after = 0.0
 
     async def _no_advice(self, key: object, detail: str) -> None:
         if key != self.sent_no_advice:

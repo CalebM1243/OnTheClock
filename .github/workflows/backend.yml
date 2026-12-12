@@ -54,7 +54,36 @@ jobs:
         # runner passed 5 minutes. A hung test is still stopped by its own 30 s limit.
         timeout-minutes: 8
         # On every core; a test file stays on one worker (what its tests share is built once).
-        run: uv run pytest -n auto --dist loadfile --cov --cov-report=term --cov-fail-under=90
+        # The real-draft replay has its own job below.
+        run: >-
+          uv run pytest -n auto --dist loadfile -m "not replay"
+          --cov --cov-report=term --cov-fail-under=90
+
+  replay:
+    # A real Sleeper mock draft (ids replaced) through the whole server: feed, channel,
+    # pick odds, advice. Fails on a silly team or on advice slower than the budget.
+    # Pinned to one CPU, as the server runs on Railway's free plan.
+    name: real draft replay, timed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install
+        run: uv sync --locked
+      - name: Replay (one CPU)
+        # About 40 s locally; the test stops itself at 4 minutes.
+        timeout-minutes: 6
+        env:
+          # Seconds from the pick before the turn reaching the fake Sleeper to advice
+          # for the turn, and to advice on that board's own odds. About 1 s and 1.5 s
+          # locally on one CPU.
+          OTC_REPLAY_FIRST_ADVICE_SECONDS: "3"
+          OTC_REPLAY_FRESH_ADVICE_SECONDS: "5"
+        run: taskset -c 0 uv run pytest -m replay -s -p no:cacheprovider
 
   sanity:
     # Whole simulated drafts with the pick advice across league settings; fails on
