@@ -1559,15 +1559,17 @@ def test_the_channel_pushes_advice_to_a_client_that_asks_for_it(
         moved = read_until(
             socket, lambda m: m["type"] == "live" and m["snapshot"]["picksMade"] == 12
         )
+        # Advice for the new board may come first on the odds of the old one (worked
+        # out before the picks), then again once the odds for this board are in.
         later = read_until(
             socket,
             lambda m: (
                 m["type"] == "advice"
                 and m["advice"]["engineVersion"] == moved["snapshot"]["version"]
+                and m["advice"]["oddsEngineVersion"] == moved["snapshot"]["version"]
             ),
         )
         assert later["advice"]["managerId"] == first["advice"]["managerId"]
-        assert later["advice"]["oddsEngineVersion"] == moved["snapshot"]["version"]
         taken = {f"sleeper:{pick['player_id']}" for pick in all_picks[:12]}
         assert not taken & {option["playerId"] for option in later["advice"]["advice"]["options"]}
     assert len(asked) == 1  # one read of the projections for all of it

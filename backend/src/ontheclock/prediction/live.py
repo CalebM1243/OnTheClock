@@ -490,6 +490,7 @@ class LivePredictor:
         rng: np.random.Generator | None = None,
         priors: Mapping[str, Array] | None = None,
         history: HistoryReport | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
 
@@ -497,6 +498,7 @@ class LivePredictor:
         (from :func:`ontheclock.prediction.priors.starting_points`); managers without
         one start from the model's population shares. ``history`` is that function's
         report, passed through to the result so the user can see what was matched.
+        ``stop`` is passed to the simulation (see :func:`simulate_availability`).
         """
         context = engine.context
         live = self.rebuild(engine, priors)
@@ -543,6 +545,7 @@ class LivePredictor:
                 log_posteriors=posteriors,
                 checkpoints=[len(first)],
                 count_picks=len(first),
+                stop=stop,
             )
             picked = result.picked
             if result.at_checkpoints is None:  # pragma: no cover - requested just above

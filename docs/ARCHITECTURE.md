@@ -305,6 +305,21 @@ everything else:
 * one simulation per draft and team at a time, and the last report per draft and team is
   kept until the engine's version changes. A room polling between picks costs nothing.
   A refusal ("this draft can't be predicted") is kept the same way;
+* **a team's turn comes first.** When a team is on the clock and the simulation running
+  for it is for an older board, that simulation is stopped at its next simulated pick
+  (`simulate_availability(stop=...)`; its waiters are told to ask again at once) and the
+  one for the board as it is gets the worker. Between the team's turns a running
+  simulation is left to finish: picks can come faster than simulations, and its report
+  is what the advice uses meanwhile;
+* **advice doesn't wait for the newest odds.** `PredictionService.recent()` gives the
+  last report for the team as long as it is still about the team's next two picks (the
+  board may have moved by other teams' picks, not past one of the team's own). Advice
+  uses it at once and starts the report for the board as it is; the answer's
+  `oddsEngineVersion` says which board the odds come from, and the channel works the
+  advice out again when that board's own report is in. So when the team's turn comes,
+  advice is ready about as soon as the pick before it is seen, on odds worked out during
+  the picks before. Each simulation and each advice logs its time (INFO), to see what
+  a small server spends;
 * **the queue is short.** At most workers + 2 x workers simulations are running or
   waiting (6 by default). Past that a request gets 503 with `Retry-After: 2` and nothing
   is queued for it, so a request that gets a place waits for a few simulations at most

@@ -5,9 +5,9 @@ import pytest
 
 from ontheclock.prediction.features import N_FEATURES, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
-from ontheclock.prediction.simulate import MAX_RUNS, simulate_availability
+from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
-from tests.prediction_helpers import make_spec, make_universe
+from tests.prediction_helpers import follower, make_spec, make_universe
 
 
 def _weights(seed: int, scale: float = 0.5) -> Weights:
@@ -279,3 +279,25 @@ def test_picks_are_only_counted_when_asked_and_a_run_with_nobody_left_takes_nobo
             simulate_availability(
                 AdpNoiseModel(), universe, state, upcoming, runs=10, count_picks=bad
             )
+
+
+def test_a_simulation_stops_when_told_to() -> None:
+    universe, spec = make_universe(), make_spec(teams=4, rounds=6)
+    state = BatchState(spec, universe.size)
+    upcoming = [(team, n + 1) for n, team in enumerate([0, 1, 2, 3, 3, 2, 1, 0])]
+    asked = 0
+
+    def stop() -> bool:
+        nonlocal asked
+        asked += 1
+        return asked > 5
+
+    with pytest.raises(SimulationStopped):
+        simulate_availability(
+            follower(8.0), universe, state, upcoming, runs=300, chunk=100, stop=stop
+        )
+    assert asked == 6  # asked after every simulated pick, and stopped at once
+    done = simulate_availability(
+        follower(8.0), universe, state, upcoming, runs=300, chunk=100, stop=lambda: False
+    )
+    assert done.runs == 300

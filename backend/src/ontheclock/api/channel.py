@@ -92,6 +92,7 @@ from ontheclock.sessions.predictions import (
     PredictionBusyError,
     PredictionService,
     PredictionsNotSetUpError,
+    PredictionSupersededError,
 )
 from ontheclock.sessions.tasks import stop_tasks
 
@@ -533,6 +534,12 @@ class _Connection:
                     # for the next change at once, before the sends below.
                     changed = asyncio.create_task(watched.wait_changed())
                     self.ask_after = self.advise_after = 0.0
+                    if self.asking is not None and not self.asking.done():
+                        # Waiting on the report for a board that has moved on: ask for
+                        # the new one now. (The service decides whether the simulation
+                        # under way finishes first; this only stops waiting on it.)
+                        asking, self.asking = self.asking, None
+                        await stop_tasks(asking)
                 if self.asking is not None and self.asking.done():
                     answer, self.asking = self.asking, None
                     await self._answered(answer)
@@ -637,6 +644,8 @@ class _Connection:
         self.ask_after = now() + limits.tick_seconds
         try:
             report = task.result()
+        except PredictionSupersededError:
+            self.ask_after = 0.0  # stopped for the board as it is now: ask for that one
         except (PredictionBusyError, asyncio.CancelledError):
             self.ask_after = now() + limits.retry_seconds
         except PredictionsNotSetUpError as exc:
@@ -657,6 +666,12 @@ class _Connection:
                     report = report.model_copy(update={"players": report.players[: self.top]})
                 message = AvailabilityMessage(report=report)
                 await channels.send(self.socket, message.model_dump_json())
+                advised = self.sent_advice
+                if advised is not None and advised.advice.odds_engine_version != (
+                    report.engine_version
+                ):
+                    # The advice sent used older odds: work it out again on these.
+                    self.advise_after = 0.0
 
     async def _refuse(self, key: object, detail: str) -> None:
         if key != self.sent_refusal:
@@ -671,6 +686,8 @@ class _Connection:
         self.advise_after = now() + limits.tick_seconds
         try:
             served = task.result()
+        except PredictionSupersededError:
+            self.advise_after = 0.0
         except (AdviceBusyError, PredictionBusyError, asyncio.CancelledError):
             self.advise_after = now() + limits.retry_seconds
         except AdviceNotSetUpError as exc:
