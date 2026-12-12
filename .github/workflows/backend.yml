@@ -66,7 +66,7 @@ jobs:
     # Pinned to one CPU, as the server runs on Railway's free plan.
     name: real draft replay, timed
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
@@ -76,8 +76,9 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Replay (one CPU)
-        # About 50 s for both locally on one CPU; each test stops itself (4 and 5 min).
-        timeout-minutes: 6
+        # About 60 s for both on one CPU. Each test stops itself (4 and 5 min) and says
+        # which turn was slow; the step's own limit is above the two together.
+        timeout-minutes: 10
         env:
           # Seconds from the pick before the turn reaching the server to advice
           # for the turn, and to advice on that board's own odds. About 1 s and 1.5 s

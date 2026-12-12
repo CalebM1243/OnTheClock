@@ -37,8 +37,9 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
   looked like a team of ten starters with no bench and ended with six quarterbacks),
   one ESPN league read through the ESPN adapter (ESPN's default 16-round lineup and its
   standard scoring as a real ESPN room listed it, `sanity/espn_scoring.py`: the whole
-  table in Sleeper's stat keys, D/ST points from their own column), bench 5 to 10) and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus
-  the odd settings for each size: 102 leagues).
+  table in Sleeper's stat keys, D/ST points from their own column), bench 5 to 10)
+  and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus the odd
+  settings for each size: 102 leagues).
 
 ## What fails
 
