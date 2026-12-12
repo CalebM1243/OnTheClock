@@ -37,6 +37,9 @@ FAST_PIPELINE = PipelineConfig(
     em_max_iter=3,
     baseline_picks=80,
     eval=EvalConfig(sim_runs=60),
+    # One style per manager for the whole draft: the tests of switching autopick fit
+    # their own drafts, where managers do walk away.
+    switching=False,
 )
 
 POSITION_CYCLE = (Position.RB, Position.WR, Position.QB, Position.TE, Position.K, Position.DEF)

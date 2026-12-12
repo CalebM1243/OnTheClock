@@ -429,6 +429,17 @@
     "additionalProperties": false,
     "description": "One pick, in the format every adapter emits.\n\nFor auctions ``pick_no`` is the order players were won, and ``round`` /\n``round_pick`` / ``draft_slot`` are whatever the platform reports (they carry no\nmeaning for pick order).",
     "properties": {
+     "accountRecorded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accountrecorded"
+     },
      "auctionAmount": {
       "anyOf": [
        {
