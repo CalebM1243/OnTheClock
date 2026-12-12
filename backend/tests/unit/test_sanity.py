@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from ontheclock.cli import main
-from ontheclock.domain.enums import Platform, Position, RosterSlot
+from ontheclock.domain.enums import LeagueKind, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftPick, PlayerRef
 from ontheclock.engine import DraftEngine
@@ -116,8 +116,6 @@ def test_a_league_builds_its_lineup_rounds_and_scoring() -> None:
         {"lineup": "3qb"},
         {"as_mock": True, "keepers": 1},
         {"as_mock": True, "te_premium": 0.5},
-        {"as_espn": True, "scoring": "half"},
-        {"as_espn": True, "keepers": 1},
         {"as_espn": True, "as_mock": True},
     ],
 )
@@ -182,14 +180,50 @@ def test_an_espn_league_reaches_the_advice_as_the_extension_sends_one() -> None:
     assert RosterSlot.K not in superflex.roster.slots
 
 
+def test_an_espn_league_pays_receptions_and_a_te_premium_as_espn_files_them() -> None:
+    """Half PPR is ESPN's reception item at 0.5; a TE premium is the same item's
+    tight-end column (``pointsOverrides["6"]``), read back as Sleeper's TE bonus."""
+    league = League(10, "sf", "half", bench=6, te_premium=1.0, keepers=1, as_espn=True)
+    assert league.name == "10t-sf-half-bn6-tep1-keep1-espn"
+    sent = league.espn_league()
+    reception = next(i for i in sent.settings.scoring_settings.scoring_items if i.stat_id == 53)
+    assert (reception.points, reception.points_overrides) == (0.5, {"6": 1.5})
+    assert sent.settings.draft_settings.keeper_count == 1
+    assert sent.settings.roster_settings.lineup_slot_counts[7] == 1  # OP
+    context = league.context("d")
+    assert context.league_kind is LeagueKind.KEEPER
+    assert context.roster.is_superflex
+    raw = context.scoring.raw
+    assert (raw["rec"], raw["bonus_rec_te"]) == (0.5, 1.0)
+    assert (context.scoring.points_per_reception, context.scoring.te_reception_bonus) == (0.5, 1.0)
+    standard = League(12, "1qb", "std", bench=7, as_espn=True).context("d").scoring
+    assert "bonus_rec_te" not in standard.raw
+    assert standard.raw.get("rec", 0.0) == 0.0
+    assert standard.raw["pass_td"] == 4.0  # the rest of the table is as before
+
+
 @pytest.mark.timeout(60)
-def test_an_espn_draft_ends_with_a_sane_team(board: Board) -> None:
-    league = League(4, "1qb", "ppr", bench=7, as_espn=True)
-    result = run_draft(world(board, league), seed=3, advice_seats=[2])
-    mine = result.seats[2]
+@pytest.mark.parametrize(
+    "league",
+    [
+        League(4, "1qb", "ppr", bench=7, as_espn=True),
+        League(4, "sf", "half", bench=6, te_premium=1.0, keepers=1, as_espn=True),
+    ],
+    ids=lambda league: league.name,
+)
+def test_an_espn_draft_ends_with_a_sane_team_the_one_its_sleeper_twin_drafts(
+    board: Board, league: League
+) -> None:
+    """Read through the ESPN adapter, the league scores this board as the same league
+    on Sleeper does, so the same seed drafts the same team (a 14-team ESPN league once
+    looked twice as quick to a kicker: its seeds differ, the teams did not)."""
+    mine = run_draft(world(board, league), seed=3, advice_seats=[2]).seats[2]
     assert mine.error is None
+    assert mine.keepers == league.keepers
     assert len(mine.picks) == 16
     assert judge(league, mine).absurd == []
+    twin = run_draft(world(board, replace(league, as_espn=False)), seed=3, advice_seats=[2])
+    assert [p.player_key for _, p in twin.seats[2].picks] == [p.player_key for _, p in mine.picks]
 
 
 @pytest.mark.timeout(60)

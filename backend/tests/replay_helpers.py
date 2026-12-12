@@ -153,18 +153,26 @@ def advised_for_turn(
     return fresh, first_at, time.monotonic() - since
 
 
-def verdict(league: League, seat: int, turns: Sequence[Turn], teams: int) -> Verdict:
-    """The sanity checker's findings on the team the advice drafted."""
-    result = SeatResult(seat=seat)
-    for turn in turns:
+def verdict(
+    league: League,
+    seat: int,
+    turns: Sequence[Turn],
+    teams: int,
+    kept: Sequence[tuple[int, str, str]] = (),
+) -> Verdict:
+    """The sanity checker's findings on the team the advice drafted, with the players
+    it kept: ``(pick number, player key, position)``."""
+    result = SeatResult(seat=seat, keepers=len(kept))
+    picks = [(t.pick_no, t.player_key, t.position) for t in turns]
+    for pick_no, key, position in sorted([*picks, *kept]):
         ref = PlayerRef(
-            platform_id=turn.player_key.removeprefix("sleeper:"),
-            player_key=turn.player_key,
-            name=turn.player_key,
-            position=Position(turn.position),
+            platform_id=key.removeprefix("sleeper:"),
+            player_key=key,
+            name=key,
+            position=Position(position),
             nfl_team=None,
         )
-        result.picks.append(((turn.pick_no - 1) // teams + 1, ref))
+        result.picks.append(((pick_no - 1) // teams + 1, ref))
     return judge(league, result)
 
 
