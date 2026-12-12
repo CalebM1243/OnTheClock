@@ -95,6 +95,8 @@ PATH_OUT = Opt("path_out")
 SEASON = _text(r"20\d{2}")
 SEED = _int(0, 2**31 - 1)
 WORKERS = _int(0, 16)
+NUMBERS = _text(r"\d{1,2}(\.\d{1,3})?(,\d{1,2}(\.\d{1,3})?){0,7}")
+"""Up to eight plain numbers with commas between (the command checks their range)."""
 
 COMMANDS: dict[str, CommandSpec] = {
     "predict train": CommandSpec(
@@ -161,6 +163,8 @@ COMMANDS: dict[str, CommandSpec] = {
             "include-mocks": FLAG,
             "min-adp-drafts": _int(1, 100_000),
             "max-drafts": _int(1, 1_000_000),
+            "scales": NUMBERS,
+            "caps": NUMBERS,
             "out": PATH_OUT,
             "seed": SEED,
         },

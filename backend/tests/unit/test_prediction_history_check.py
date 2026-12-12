@@ -338,6 +338,132 @@ def test_other_weights_can_be_checked(model: LogitMixture, drafts: tuple[CorpusD
     assert result.info["weights"]["same_format"] == 0.3
 
 
+def test_other_caps_are_tried_with_every_scale(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    # The configured cap listed again adds nothing; a cap listed twice counts once.
+    config = replace(CONFIG, scales=(1.0, 4.0), caps=(0.9, 0.6, 0.9))
+    result = run_history_check(lambda: drafts, model, config)
+    assert list(result.variants) == [
+        NO_HISTORY,
+        LEAGUE_ONLY,
+        ALL_X1,
+        "all history x4",
+        "all history x1, cap 0.9",
+        "all history x4, cap 0.9",
+    ]
+    variants = config.variants()
+    high = variants["all history x4, cap 0.9"]
+    assert high is not None
+    assert (high.max_weight, high.league_weight) == (0.9, 1.0)
+    # At four times the weights one league draft is past the configured cap, so only
+    # the higher cap lets it count for more.
+    rows = result.variants
+    assert rows["all history x4, cap 0.9"]["log_loss"] != rows["all history x4"]["log_loss"]
+
+
+def _held(
+    sums: dict[str, list[float]], confirming: list[bool], scales: tuple[float, ...] = (1.0, 2.0)
+) -> tuple[str, dict[str, dict[str, Any]]]:
+    """The sentence and rows for made-up per-draft sums (10 picks a draft)."""
+    tallies = {
+        name: history_check._Tally(per_draft=[(value, 0.0) for value in values])
+        for name, values in sums.items()
+    }
+    rows: dict[str, dict[str, Any]] = {name: {} for name in sums}
+    picks = np.full(len(confirming), 10.0)
+    config = replace(CONFIG, scales=scales)
+    sentence = history_check._against_current(
+        tallies, rows, picks, np.asarray(confirming, dtype=bool), config
+    )
+    return sentence, rows
+
+
+HALVES = [False] * 6 + [True] * 6
+X2 = "all history x2"
+
+
+def test_the_best_is_chosen_on_one_half_and_confirmed_on_the_other() -> None:
+    # x2 is far better on the choosing half and a little worse on the confirming half:
+    # over all drafts it would look like a gain, on fresh drafts it is not one.
+    sums = {
+        NO_HISTORY: [0.0] * 12,
+        ALL_X1: [30.0] * 12,
+        X2: [20.0] * 6 + [31.0, 30.5, 31.5, 31.0, 30.5, 31.5],
+    }
+    assert sum(sums[X2]) < sum(sums[ALL_X1])
+    sentence, rows = _held(sums, HALVES)
+    assert sentence.startswith(
+        f" On 6 of the drafts, the best of the 2 ways to use history is '{X2}'. "
+        f"On the other 6 drafts it is +0.1000 against the weights as they are ('{ALL_X1}')"
+    )
+    assert sentence.endswith("not a reliable gain, keep the weights.")
+    assert rows[X2]["vs_current"] == pytest.approx(0.1)
+    assert rows[X2]["vs_current_drafts"] == 6
+    low, high = rows[X2]["vs_current_ci95"]
+    assert 0 < low <= 0.1 <= high
+    assert "vs_current" not in rows[ALL_X1]
+    assert "vs_current" not in rows[NO_HISTORY]  # (never chosen, however low its sums)
+
+
+def test_a_gain_that_holds_on_the_confirming_half_is_reliable() -> None:
+    sums = {
+        NO_HISTORY: [40.0] * 12,
+        ALL_X1: [30.0] * 12,
+        X2: [29.0, 28.0, 29.5, 28.5, 29.0, 28.0] * 2,
+    }
+    sentence, rows = _held(sums, HALVES)
+    assert sentence.endswith("a reliable gain.")
+    assert not sentence.endswith("not a reliable gain.")
+    assert rows[X2]["vs_current"] == pytest.approx(-0.13333, abs=1e-4)
+    assert rows[X2]["vs_current_ci95"][1] < 0
+
+
+def test_the_weights_as_they_are_can_be_the_best() -> None:
+    # Better on the confirming half only, which is not where the best is chosen.
+    sums = {NO_HISTORY: [40.0] * 12, ALL_X1: [30.0] * 12, X2: [31.0] * 6 + [10.0] * 6}
+    sentence, rows = _held(sums, HALVES)
+    assert sentence == (
+        f" On 6 of the drafts, the best of the 2 ways to use history is '{ALL_X1}', "
+        "the weights as they are: keep them."
+    )
+    assert all("vs_current" not in row for row in rows.values())
+
+
+def test_nothing_is_held_against_weights_that_were_not_tried_or_on_too_few_drafts() -> None:
+    sums = {NO_HISTORY: [40.0] * 12, ALL_X1: [30.0] * 12, X2: [29.0] * 12}
+    assert _held(sums, HALVES, scales=(0.5, 2.0))[0] == ""
+    for halves in ([False] * 11 + [True], [False] + [True] * 11):
+        sentence, rows = _held(sums, halves)
+        assert sentence == (
+            " Too few drafts to hold other weights against the weights as they are."
+        )
+        assert all("vs_current" not in row for row in rows.values())
+
+
+def test_the_check_holds_the_best_against_the_weights_as_they_are(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    config = replace(CONFIG, scales=(0.5, 1.0, 4.0), caps=(0.9,))
+    result = run_history_check(lambda: drafts, model, config)
+    assert result.verdict.startswith("History helps: ")
+    assert " of the drafts, the best of the 7 ways to use history is '" in result.verdict
+    compared = [name for name, row in result.variants.items() if "vs_current" in row]
+    assert len(compared) <= 1
+    for name in compared:
+        row = result.variants[name]
+        assert name not in (NO_HISTORY, ALL_X1)
+        assert 2 <= row["vs_current_drafts"] <= result.info["drafts_scored"] - 2
+        assert f"it is {row['vs_current']:+.4f} against the weights as they are" in (result.verdict)
+    if not compared:
+        assert result.verdict.endswith("the weights as they are: keep them.")
+    # The halves are fixed by draft id: the same answer in any corpus order.
+    again = run_history_check(lambda: drafts[::-1], model, config)
+    assert again.verdict == result.verdict
+    without = run_history_check(lambda: drafts, model, replace(config, scales=(0.5, 4.0)))
+    assert "weights as they are" not in without.verdict
+
+
 def test_a_model_with_one_style_has_nothing_to_check(drafts: tuple[CorpusDraft, ...]) -> None:
     with pytest.raises(ValueError, match="one draft style"):
         run_history_check(lambda: drafts, follower(4.0), CONFIG)
@@ -423,6 +549,8 @@ def test_an_empty_corpus_is_reported(model: LogitMixture) -> None:
         {"early_rounds": 0},
         {"scales": ()},
         {"scales": (1.0, 0.0)},
+        {"caps": (1.0,)},
+        {"caps": (0.5, -0.1)},
     ],
 )
 def test_check_config_is_validated(changes: dict[str, object]) -> None:
