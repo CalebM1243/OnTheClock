@@ -825,6 +825,23 @@ def test_a_models_folder_that_failed_to_parse_is_left_alone_for_a_while(
     assert store.predictor_for(context).runs == 3000
 
 
+@pytest.mark.parametrize("name", ["archetypes.json", "adp.json"])
+@pytest.mark.parametrize("text", ["[]", "null", '"text"', "3"])
+def test_a_models_file_of_the_wrong_shape_is_unreadable_not_a_crash(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, text: str
+) -> None:
+    # Code and models are deployed separately: a file this code can't make sense of
+    # is the same reason as one that is not JSON, and is not parsed on every request.
+    context = make_context(teams=4, rounds=6, lineup=LINEUP_LIST)
+    write_models(tmp_path)
+    (tmp_path / name).write_text(text)
+    store = ModelStore(tmp_path, clock=lambda: 1000.0)
+    for _ in range(2):
+        with pytest.raises(PredictionsNotSetUpError, match="models could not be read"):
+            store.predictor_for(context)
+    assert caplog.text.count("the models folder could not be read") == 1
+
+
 def test_the_store_answers_for_the_boards_its_models_were_fitted_on(tmp_path: Path) -> None:
     write_models(tmp_path, max_rounds=5)
     store = ModelStore(tmp_path)

@@ -911,11 +911,12 @@ def test_a_server_without_models_follows_drafts_but_has_no_predictions(
         assert "Retry-After" not in answer.headers
 
 
+@pytest.mark.parametrize("text", ['{"kind": "nothing we know"}', "[]"])
 def test_a_models_folder_that_cannot_be_read_is_the_servers_fault(
-    fake_sleeper: FakeSleeperAPI, models_dir: Path
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, text: str
 ) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
-    (models_dir / "archetypes.json").write_text('{"kind": "nothing we know"}')
+    (models_dir / "archetypes.json").write_text(text)
     with live_api(models_dir=models_dir) as api:
         for _ in range(2):
             answer = api.get(AVAILABILITY, params={"slot": 3})
