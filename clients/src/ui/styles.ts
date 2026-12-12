@@ -103,7 +103,16 @@ export const PANEL_CSS = `
 .otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: 20px minmax(0, 1fr) 50px; }
 .otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 36px 78px 78px; }
 .otc-table[data-cols="odds-one"] .otc-row, .otc-table[data-cols="odds-one"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px 110px; }
+.otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 52px 66px; }
 .otc-right { text-align: right; }
+.otc-money { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.otc-money[data-bargain="true"] { color: var(--good); }
+.otc-budget { display: flex; gap: 18px; flex-wrap: wrap; }
+.otc-budget div { display: flex; flex-direction: column; gap: 2px; }
+.otc-budget b { font-weight: 700; font-size: 21px; color: var(--accent); }
+.otc-budget div + div b { color: var(--soft); }
+.otc-budget span { font-size: 11px; color: var(--muted); }
+.otc-nominate { display: flex; flex-direction: column; gap: 8px; padding: 0 10px; }
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }

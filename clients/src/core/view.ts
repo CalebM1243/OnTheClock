@@ -7,6 +7,8 @@
  * They pass through here as plain strings and are only ever rendered as text.
  */
 import type {
+  AuctionAdvice,
+  AuctionOption,
   AvailabilityReport,
   DraftSnapshot,
   Manager,
@@ -102,6 +104,35 @@ export interface BestPick {
   readonly findings: readonly FindingView[];
 }
 
+/** One player in an auction: in dollars. */
+export interface AuctionRow {
+  readonly playerId: string;
+  readonly name: string;
+  readonly position: Position | null;
+  readonly nflTeam: string | null;
+  /** What he is worth to the person's team. */
+  readonly worth: number;
+  /** What the other teams are likely to pay for him. */
+  readonly price: number;
+  /** The most to bid: his worth, no more than the team can bid. */
+  readonly bidUpTo: number;
+  /** He is worth more to the team than he is likely to go for. */
+  readonly bargain: boolean;
+}
+
+export interface AuctionView {
+  /** "$112 left · 13 spots to fill". */
+  readonly budget: string;
+  /** The most the team can bid on one player and still fill every spot at $1. */
+  readonly maxBid: number;
+  /** The most any other team can bid. */
+  readonly othersMaxBid: number;
+  /** Most worth to the team first. */
+  readonly rows: readonly AuctionRow[];
+  /** Players to put up: the room will pay more for them than they are worth here. */
+  readonly nominate: readonly AuctionRow[];
+}
+
 export interface AdviceView {
   /** `ready`: there is advice. `pending`: expected, not here yet. `none`: there is
    * none for this draft, and `reason` says why. `noTeam`: no team chosen. */
@@ -115,6 +146,8 @@ export interface AdviceView {
   /** Heading of the odds column, e.g. "There at 4.06"; null when there are no odds. */
   readonly oddsLabel: string | null;
   readonly notes: readonly string[];
+  /** In an auction, the value sheet that stands in for the best pick and options. */
+  readonly auction: AuctionView | null;
 }
 
 export interface OddsRow {
@@ -169,6 +202,8 @@ export interface OpponentRow {
   readonly roster: string;
   /** Chance the team is on autopick; null when unknown. */
   readonly autopick: number | null;
+  /** In an auction, "$54 left · bids up to $40"; null otherwise. */
+  readonly budget: string | null;
   /** The likeliest picks of the team on the clock, when the server gave them and they
    * are not in `OpponentsView.upcoming` already. */
   readonly likely: readonly LikelyView[];
@@ -210,6 +245,8 @@ export interface PanelView {
   readonly clock: ClockView | null;
   readonly advice: AdviceView;
   readonly odds: OddsView;
+  /** False in an auction: with no pick order there is no "who lasts" to show. */
+  readonly hasOdds: boolean;
   readonly opponents: OpponentsView;
   /** Things the person should know that belong to no tab. */
   readonly notices: readonly string[];
@@ -387,14 +424,20 @@ function clockView(
   if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId);
   const up = snapshot.onTheClock;
   if (snapshot.context.settings.draftType === "auction" || up === null) {
-    return {
-      mode: "noOrder",
-      headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-      sub: `${snapshot.picksMade} picks made`,
-      secondsLeft: null,
-    };
+    return noOrderClock(snapshot);
   }
   return pickClock(snapshot, up, managerId, nowMs);
+}
+
+/** The clock when no one is on it in order: an auction, or a board without an order. */
+function noOrderClock(snapshot: DraftSnapshot): ClockView {
+  const auction = snapshot.context.settings.draftType === "auction";
+  return {
+    mode: "noOrder",
+    headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
+    sub: `${snapshot.picksMade} ${auction ? "players bought" : "picks made"}`,
+    secondsLeft: null,
+  };
 }
 
 function preDraftClock(snapshot: DraftSnapshot, managerId: string | null): ClockView {
@@ -591,6 +634,7 @@ function noAdvice(
     others: [],
     oddsLabel: null,
     notes,
+    auction: null,
   };
 }
 
@@ -615,6 +659,12 @@ function adviceNotes(served: ServedAdvice): string[] {
   } else if (!draft.advice.lookedAhead && draft.advice.whyNotAhead) {
     notes.push(`Not compared with your following pick: ${draft.advice.whyNotAhead}.`);
   }
+  return [...notes, ...sourceNotes(served)];
+}
+
+/** What any advice, pick or auction, notes about where its numbers come from. */
+function sourceNotes(served: ServedAdvice): string[] {
+  const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
   if (standsInFor !== null && standsInFor !== undefined) {
     // A draft held before its season is projected (a mock draft months ahead).
@@ -623,10 +673,9 @@ function adviceNotes(served: ServedAdvice): string[] {
   }
   const research = researchNote(served);
   if (research !== null) notes.push(research);
-  if (draft.rosterWithoutProjection.length > 0) {
-    notes.push(
-      `No projection for ${draft.rosterWithoutProjection.length} of your players; they count as replacement level.`,
-    );
+  const unknown = served.advice.rosterWithoutProjection.length;
+  if (unknown > 0) {
+    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
 }
@@ -651,6 +700,56 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
   return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
 }
 
+function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>): AuctionRow {
+  return {
+    playerId: option.playerId,
+    name: option.name,
+    position: option.position,
+    nflTeam: option.nflTeam ?? nflTeams.get(option.playerId) ?? null,
+    worth: option.worth,
+    price: option.price,
+    bidUpTo: option.bidUpTo,
+    bargain: option.worth > option.price,
+  };
+}
+
+/** An auction's advice: the person's budget, and each player's worth, likely price
+ * and the most to bid. */
+function auctionView(
+  served: ServedAdvice,
+  sheet: AuctionAdvice,
+  snapshot: DraftSnapshot,
+  nflTeams: ReadonlyMap<string, string>,
+): AdviceView {
+  const notes = [
+    "Worth to you comes from the projections; likely prices from where players are drafted.",
+  ];
+  if (sheet.pricesMissing > 0) {
+    const sales = sheet.pricesMissing === 1 ? "1 sale" : `${sheet.pricesMissing} sales`;
+    notes.push(
+      `The board has no price for ${sales}: budgets look fuller than they are, so prices run high.`,
+    );
+  }
+  notes.push(...sourceNotes(served));
+  if (sheet.spotsLeft === 0) return noAdvice("none", "Your roster is full.", notes);
+  if (sheet.options.length === 0) return noAdvice("none", "No players left to buy.", notes);
+  const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
+  return {
+    ...noAdvice("none", "", notes),
+    status: "ready",
+    reason: null,
+    fresh: served.advice.engineVersion === snapshot.version,
+    title: "Worth to you",
+    auction: {
+      budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
+      maxBid: sheet.maxBid,
+      othersMaxBid: sheet.othersMaxBid,
+      rows: sheet.options.map((option) => auctionRow(option, nflTeams)),
+      nominate: sheet.nominate.map((option) => auctionRow(option, nflTeams)),
+    },
+  };
+}
+
 function adviceView(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -663,6 +762,8 @@ function adviceView(
     const why = notHere(state.noAdvice, snapshot, "Working out your options…");
     return noAdvice(why.status, why.reason);
   }
+  const sheet = served.advice.auction ?? null;
+  if (sheet !== null) return auctionView(served, sheet, snapshot, nflTeams);
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const options = draft.advice.options;
@@ -712,6 +813,7 @@ function adviceView(
     })),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
+    auction: null,
   };
 }
 
@@ -851,8 +953,26 @@ function opponentsView(
   return {
     rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow),
     upcoming,
-    note: report === null ? "Likely picks appear once the predictions are in." : null,
+    note: opponentsNote(snapshot, report),
   };
+}
+
+function opponentsNote(snapshot: DraftSnapshot, report: AvailabilityReport | null): string | null {
+  if (report !== null) return null;
+  return snapshot.context.settings.draftType === "auction"
+    ? "An auction has no pick order, so there are no likely picks."
+    : "Likely picks appear once the predictions are in.";
+}
+
+/** In an auction, what a team has left and the most it can bid. */
+function budgetOf(snapshot: DraftSnapshot, team: TeamState | undefined): string | null {
+  if (snapshot.context.settings.draftType !== "auction") return null;
+  const left = team?.budgetLeft ?? null;
+  const most = team?.maxBid ?? null;
+  if (left === null || most === null) return null;
+  return team?.rosterSpotsLeft === 0
+    ? `$${left} left · roster full`
+    : `$${left} left · bids up to $${most}`;
 }
 
 /** The other teams, in the order they pick next (teams with no pick left last). */
@@ -870,14 +990,16 @@ function opponentRows(
   for (const turn of snapshot.turns) {
     if (turn.managerId === managerId) continue;
     const onTheClock = snapshot.onTheClock?.managerId === turn.managerId;
+    const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
     rows.push({
       managerId: turn.managerId,
       name: managerName(names.get(turn.managerId), slots.get(turn.managerId) ?? null),
       onTheClock,
       nextPick: turn.nextPickNo === null ? null : pickLabel(turn.nextPickNo, teams),
       beforeMe: turn.nextPickNo !== null && myNext !== null && turn.nextPickNo < myNext,
-      roster: rosterSummary(snapshot.teams.find((team) => team.managerId === turn.managerId)),
+      roster: rosterSummary(team),
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
+      budget: budgetOf(snapshot, team),
       likely: onTheClock ? likelyNow() : [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
@@ -916,6 +1038,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     clock: null,
     advice: noAdvice(status, slot === null ? CHOOSE_FOR_ADVICE : WAITING_FOR_BOARD),
     odds: noOdds(status, slot === null ? CHOOSE_FOR_ODDS : WAITING_FOR_BOARD),
+    hasOdds: true,
     opponents: { rows: [], upcoming: [], note: null },
     notices: [],
   };
@@ -938,7 +1061,7 @@ function boardNotices(live: LiveMessage): string[] {
   }
   if (snapshot.context.settings.draftType === "auction") {
     notices.push(
-      "Auction drafts are followed, but there are no predictions or advice for them yet.",
+      "An auction has no pick order: no pick odds, and the advice says what players are worth to you.",
     );
   }
   return notices;
@@ -969,6 +1092,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     clock: clockView(snapshot, managerId, nowMs),
     advice: adviceView(state, snapshot, managerId, nflTeams),
     odds: oddsView(state, snapshot, managerId, nflTeams),
+    hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,
       state.report,
