@@ -24,6 +24,7 @@ from pathlib import Path
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.run import (
+    LINEUPS,
     MAX_WORKERS,
     STRATEGIES,
     BacktestConfig,
@@ -99,10 +100,11 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     run.add_argument(
         "--lineups",
-        choices=("best", "projected"),
+        choices=LINEUPS,
         default="best",
-        help="with weekly stats: start each week's best lineup (best ball, hindsight) or "
-        "the lineup the projections favour among those who played (no hindsight)",
+        help="with weekly stats: start each week's best lineup (best ball, hindsight), "
+        "the lineup the projections favour among those who played (projected, no "
+        "hindsight), or that plus free agents for slots nobody can fill (wire)",
     )
     run.add_argument(
         "--last-week", type=_positive, default=17, help="the last week scored (default 17)"

@@ -18,7 +18,9 @@ can't see byes or which weeks a player missed, and it undervalues depth.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -74,38 +76,125 @@ def team_points(
     positions: Mapping[str, Position | None],
     weeks: Sequence[Mapping[str, float]],
     projected: Mapping[str, float] | None = None,
+    wire: WireWeeks | None = None,
+    breakdown: dict[str, float] | None = None,
 ) -> float:
     """The roster's points summed over ``weeks`` (each: points per player id who
     played that week; a player missing from a week did not play).
 
     Without ``projected``: each week's best lineup (best ball). With it (season
     projections per player id): each week the players who played are seated by their
-    projections, and what those starters scored is counted."""
+    projections, and what those starters scored is counted. With ``wire`` too (see
+    :class:`WireWeeks`), a starting slot no rostered player who played can fill goes
+    to the best free agent by projection who played that week.
+
+    ``breakdown``, if given, gains the points scored per starting slot (``"RB"``,
+    ``"FLEX"``...), the weeks a slot was left empty (``"empty:RB"``) and the free
+    agents started (``"wire:RB"``), summed over the weeks."""
     total = 0.0
-    for week in weeks:
+    seats = _seats(slots)
+    on_roster = set(roster)
+    for w, week in enumerate(weeks):
         if projected is None:
-            total += lineup_points(slots, [(positions.get(p), week.get(p, 0.0)) for p in roster])
-            continue
-        played = [p for p in roster if p in week]
-        chosen = chosen_lineup(
-            slots, [(positions.get(p), _SEAT + max(projected.get(p, 0.0), 0.0)) for p in played]
-        )
-        total += sum(week[played[i]] for i in chosen)
+            pool = [(positions.get(p), week.get(p, 0.0)) for p in roster]
+            ids = list(roster)
+            free = 0
+        else:
+            ids = [p for p in roster if p in week]
+            pool = [(positions.get(p), 2 * _SEAT + max(projected.get(p, 0.0), 0.0)) for p in ids]
+            free = len(ids)
+            if wire is not None:
+                for p in wire.candidates(w, seats, on_roster):
+                    ids.append(p)
+                    pool.append((positions.get(p), _SEAT + max(projected.get(p, 0.0), 0.0)))
+        seated = _assign(seats, pool)
+        for i, slot in seated:
+            points = week.get(ids[i], 0.0) if projected is not None else max(pool[i][1], 0.0)
+            total += points
+            if breakdown is not None:
+                breakdown[slot.value] = breakdown.get(slot.value, 0.0) + points
+                if projected is not None and i >= free:
+                    key = f"wire:{slot.value}"
+                    breakdown[key] = breakdown.get(key, 0.0) + 1
+        if breakdown is not None:
+            filled = Counter(slot for _, slot in seated)
+            for slot in set(seats):
+                empty = seats.count(slot) - filled[slot]
+                if empty:
+                    breakdown[f"empty:{slot.value}"] = (
+                        breakdown.get(f"empty:{slot.value}", 0.0) + empty
+                    )
     return total
+
+
+@dataclass(frozen=True)
+class WireWeeks:
+    """Free agents for the hindsight-free lineups: per week, per position, the players
+    who played that week, best preseason projection first, and the players a league's
+    teams hold (``taken``), who are never free.
+
+    A stand-in for the waiver wire: a team whose rostered players can't fill a
+    starting slot (byes, injuries, no player of that position) starts the best free
+    agent by projection, as a manager streaming a kicker or a defence would. Every
+    team may pick up the same player (there is no waiver order), and a free agent is
+    used only for an empty slot, never in place of a rostered player who played."""
+
+    by_week: tuple[Mapping[Position, Sequence[str]], ...]
+    taken: frozenset[str] = frozenset()
+
+    @classmethod
+    def build(
+        cls,
+        weeks: Sequence[Mapping[str, float]],
+        positions: Mapping[str, Position | None],
+        projected: Mapping[str, float],
+        taken: frozenset[str] = frozenset(),
+    ) -> WireWeeks:
+        by_week: list[dict[Position, list[str]]] = []
+        for week in weeks:
+            lists: dict[Position, list[str]] = {}
+            for p in week:
+                position = positions.get(p)
+                if position is not None and p in projected:
+                    lists.setdefault(position, []).append(p)
+            for ids in lists.values():
+                ids.sort(key=lambda p: (-projected[p], p))
+            by_week.append(lists)
+        return cls(tuple(by_week), taken)
+
+    def with_taken(self, taken: frozenset[str]) -> WireWeeks:
+        return WireWeeks(self.by_week, taken)
+
+    def candidates(self, week: int, seats: Sequence[RosterSlot], roster: set[str]) -> list[str]:
+        """For each position, as many of the best free agents as there are starting
+        slots it can fill (enough for any slot left empty)."""
+        out: list[str] = []
+        for position, ids in self.by_week[week].items():
+            room = sum(1 for slot in seats if position in slot.eligible)
+            for p in ids:
+                if room == 0:
+                    break
+                if p not in self.taken and p not in roster:
+                    out.append(p)
+                    room -= 1
+        return out
 
 
 _SEAT = 1e4
 """Added to every eligible player's projection so that an open slot is always filled
-(a manager starts somebody), whatever his projection."""
+(a manager starts somebody), whatever his projection. Rostered players get it twice,
+so a free agent only ever fills a slot none of them can."""
 
 
-def chosen_lineup(
-    slots: Mapping[RosterSlot, int],
-    players: Sequence[tuple[Position | None, float]],
-) -> list[int]:
-    """The players (indices) the best lineup by ``points`` starts. Nobody with
-    negative points starts; a player of unknown position can't."""
-    seats = [slot for slot, n in sorted(slots.items()) if slot.is_starter for _ in range(n)]
+def _seats(slots: Mapping[RosterSlot, int]) -> list[RosterSlot]:
+    return [slot for slot, n in sorted(slots.items()) if slot.is_starter for _ in range(n)]
+
+
+def _assign(
+    seats: Sequence[RosterSlot], players: Sequence[tuple[Position | None, float]]
+) -> list[tuple[int, RosterSlot]]:
+    """The players (indices) the best lineup by points starts, with their slots.
+    Nobody with negative points starts; a player of unknown position can't."""
     if not seats or not players:
         return []
     worth = np.full((len(players), len(seats)), _NOT_ALLOWED)
@@ -116,7 +205,16 @@ def chosen_lineup(
             if position in slot.eligible:
                 worth[i, j] = max(points, 0.0)
     rows, cols = linear_sum_assignment(worth, maximize=True)
-    return [int(i) for i, j in zip(rows, cols, strict=True) if worth[i, j] > 0]
+    return [(int(i), seats[int(j)]) for i, j in zip(rows, cols, strict=True) if worth[i, j] > 0]
+
+
+def chosen_lineup(
+    slots: Mapping[RosterSlot, int],
+    players: Sequence[tuple[Position | None, float]],
+) -> list[int]:
+    """The players (indices) the best lineup by ``points`` starts. Nobody with
+    negative points starts; a player of unknown position can't."""
+    return [i for i, _ in _assign(_seats(slots), players)]
 
 
 def lineup_points(

@@ -34,8 +34,14 @@ Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (an
    with many swingy players. `--lineups projected` removes that hindsight: each week
    the lineup is set by **preseason projected points** among the team's players who
    played that week, and the team scores what those starters actually scored (no
-   waivers, no knowledge of the week's result). Compare both scorings before trusting
-   a difference that only one of them shows.
+   waivers, no knowledge of the week's result). `--lineups wire` adds a stand-in for
+   the waiver wire: a starting slot no rostered player who played can fill (a bye, an
+   injury, a kicker never drafted) goes to the best undrafted player of that position
+   by preseason projection who played that week. Every team may pick up the same
+   player (no waiver order), and a free agent never replaces a rostered player who
+   played. Without it, a replay punishes a team that drafts no backup kicker or
+   defence, though a real league covers those byes from the wire. Compare the
+   scorings before trusting a difference that only one of them shows.
 5. **Compare.** Strategies are compared seat by seat (same draft, same seat, same
    opponents), with a 95% bootstrap interval on the mean difference, the share of
    seats where one beat the other, and the mean change in league place. Results are
@@ -146,8 +152,9 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
 * **Lineup decisions, matchups, waivers and trades.** Best ball assumes the best
   lineup every week; `--lineups projected` sets it from preseason projections instead,
   which is closer to a manager but still knows who played (a late scratch never
-  costs a start). Neither plays head-to-head or uses the waiver wire. Drafting is all
-  that is compared.
+  costs a start). `--lineups wire` fills only empty slots from free agents; it does
+  not stream a better free agent over a weak starter, pick up breakouts or trade.
+  None plays head-to-head. Drafting is all that is compared.
 * **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
 * **League scoring** beyond reception points and the TE premium (passing touchdowns at

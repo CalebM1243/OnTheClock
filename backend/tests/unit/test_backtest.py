@@ -35,6 +35,7 @@ from ontheclock.backtest.run import (
     run_backtest,
 )
 from ontheclock.backtest.scoring import (
+    WireWeeks,
     lineup_points,
     points_by_player,
     ranks,
@@ -938,6 +939,29 @@ def test_projected_lineups_start_by_projection_and_count_what_happened() -> None
         BacktestConfig(lineups="psychic")
 
 
+def test_free_agents_fill_only_the_slots_nobody_on_the_roster_can() -> None:
+    slots = {RosterSlot.K: 1, RosterSlot.DEF: 1, RosterSlot.BENCH: 1}
+    positions = {"k1": K, "k2": K, "d1": DEF, "d2": DEF, "d3": DEF, "d4": DEF, "x": None}
+    projected = {"k1": 100.0, "k2": 200.0, "d1": 150.0, "d2": 100.0, "d3": 120.0, "d4": 90.0}
+    # d1 is on his bye. k2 is a better kicker on the wire, but k1 played, so k1 kicks.
+    # d3 is held by another team; d2 is the best free defence by projection (d4 scored
+    # more, which nobody knew).
+    week = {"k1": 8.0, "k2": 20.0, "d2": 5.0, "d3": 2.0, "d4": 15.0, "x": 50.0}
+    wire = WireWeeks.build((week,), positions, projected).with_taken(frozenset({"d3"}))
+    assert wire.candidates(0, [RosterSlot.K, RosterSlot.DEF], {"k1", "d1"}) == ["k2", "d2"]
+    roster = ["k1", "d1"]
+    breakdown: dict[str, float] = {}
+    assert team_points(slots, roster, positions, (week,), projected, wire, breakdown) == 13.0
+    assert breakdown == {"K": 8.0, "DEF": 5.0, "wire:DEF": 1.0}
+    breakdown = {}
+    assert team_points(slots, roster, positions, (week,), projected, None, breakdown) == 8.0
+    assert breakdown == {"K": 8.0, "empty:DEF": 1.0}
+    # Best ball keeps its own lineup.
+    breakdown = {}
+    assert team_points(slots, roster, positions, (week,), None, None, breakdown) == 8.0
+    assert breakdown == {"K": 8.0, "empty:DEF": 1.0}
+
+
 def test_a_run_can_score_without_hindsight() -> None:
     from ontheclock.adapters.sleeper.projections import STAT_ROWS
 
@@ -958,3 +982,9 @@ def test_a_run_can_score_without_hindsight() -> None:
     assert best.scoring == "weekly best ball, 2 weeks"
     for a, b in zip(best.seats, plain.seats, strict=True):
         assert b.points[ACTUAL] <= a.points[ACTUAL]
+    # Free agents only fill what nobody on the roster could: never fewer points here,
+    # where every player scores above 0.
+    wire = run_backtest([*h.adp_drafts(), h.draft()], data, replace(config, lineups="wire"))
+    assert wire.scoring.endswith("empty slots from free agents")
+    for a, b in zip(plain.seats, wire.seats, strict=True):
+        assert b.points[ACTUAL] >= a.points[ACTUAL]
