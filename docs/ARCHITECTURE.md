@@ -635,9 +635,11 @@ that never saw one.
 **Mock drafts list no bench.** A Sleeper mock's settings name its starting slots only,
 so shards crawled before the adapter learned this hold nine or ten slots for a
 fifteen-round draft. Read as stored, every team looks full once its starters are picked,
-for the rest of the draft. Every reader of a stored draft therefore goes through
-`CorpusDraft.lineup`, which counts the rounds past the listed slots as bench spots, the
-same way a live draft is read. No re-crawl is needed.
+for the rest of the draft. Whatever reads a stored draft's roster spots (the training
+spec, the backtest's replayed league) therefore goes through `CorpusDraft.lineup`, which
+counts the rounds past the listed slots as bench spots, the same way a live draft is
+read. Readers that only look at starting slots (the defensive-player check, the count of
+starters, lineup scoring) stay on `roster_slots`. No re-crawl is needed.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's
