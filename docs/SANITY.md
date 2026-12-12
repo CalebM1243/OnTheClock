@@ -94,6 +94,11 @@ the real weeks when held to two:
 * 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
   projected lineups; best ball came out even.
 
+Read these as a direction two seasons agree on, not as a size. The runs are paired by
+auction, but the same few players decide many pairs: in 2026 the third quarterback
+was Nix in 33 of the 54, and in 2025 mostly one of four (Maye, Purdy, Prescott,
+Lawrence). So one season's interval is narrower than the evidence behind it.
+
 Late in an auction a third quarterback at $1 is cheap cover for byes and injuries, and
 the $1 back or receiver bought in his place did less on the real weeks. A fourth
 quarterback (absurd) came up on 3 of the 320 teams: too few to say either way.

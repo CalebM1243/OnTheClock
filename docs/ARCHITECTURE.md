@@ -1766,12 +1766,22 @@ bid, and up to five players to nominate.
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which
   carry no pick order.
-* Not yet: a plan over the team's whole budget (worth here values each player against
-  the roster as it is, at an average price of a point), checking the prices against
-  Sleeper auction rooms (the crawler keeps the sale prices of Sleeper auctions; the
-  calibration so far is two expert leagues), and a real auction in either draft room
-  (Sleeper's prices are read from `metadata.amount`; ESPN's live lines carry none that
-  we know of).
+* Tried and not kept (12-12): a plan over the team's whole budget. Each player was
+  valued against the best plan for the open spots at the room's prices (bought one
+  at a time, the most added for the money first) instead of against the roster as it
+  is.
+  * Over the whole auction it spread the money over mid-priced players and lost the
+    stars. In four test auctions, teams ended with $11 to $23 unspent and starting
+    lineups about 58 projected points weaker.
+  * Kept to the last, cheap spots (spare money of $2 or less per open spot), it built
+    lineups about 6 projected points stronger. On real weeks it came out ahead on 2025
+    (+35 with waiver lineups) and behind on 2026 (−60), because a few players decided
+    most of the gap (in 2026 it passed on Hubbard in 16 of 40 auctions). That is no
+    clear gain, so it was dropped.
+* Not yet: checking the prices against Sleeper auction rooms (the crawler keeps the
+  sale prices of Sleeper auctions; the calibration so far is two expert leagues), and
+  a real auction in either draft room (Sleeper's prices are read from
+  `metadata.amount`; ESPN's live lines carry none that we know of).
 
 The availability report likewise carries `upcomingPicks`: every other team's pick
 before the manager's next turn, with the three players each took most often in the
