@@ -31,7 +31,6 @@ from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
     PredictionService,
-    PredictionsNotSetUpError,
 )
 from ontheclock.sessions.room_list import SleeperRoomList
 
@@ -261,8 +260,12 @@ async def _check_models(store: ModelStore | None, models_dir: Path | None) -> st
         return "missing"
     try:
         await asyncio.wait_for(asyncio.to_thread(store.loaded), MODEL_CHECK_SECONDS)
-    except (PredictionsNotSetUpError, TimeoutError, OSError, ValueError, KeyError, TypeError):
-        logging.getLogger(__name__).warning("the models folder could not be read at startup")
+    except Exception as exc:  # a boundary: any bad file means "unreadable"
+        # A wrong-shaped file can raise anything (AttributeError for a list, ...); a
+        # server that can't read its models must still start and say so.
+        logging.getLogger(__name__).warning(
+            "the models folder could not be read at startup (%s)", type(exc).__name__
+        )
         return "unreadable"
     return "present"
 

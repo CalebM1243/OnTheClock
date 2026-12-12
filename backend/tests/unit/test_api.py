@@ -92,7 +92,13 @@ def test_a_deployed_server_reads_its_models_at_startup(
         assert client.get("/healthz").json()["models"] == "present"
         store_loaded = client.app.state.models_status  # type: ignore[attr-defined]
     assert store_loaded == "present"
-    for name, text in (("archetypes.json", '{"not": "a model"}'), ("adp.json", "garbage")):
+    for name, text in (
+        ("archetypes.json", "[]"),  # valid JSON, wrong shape: AttributeError inside
+        ("archetypes.json", '"x"'),
+        ("archetypes.json", "5"),
+        ("archetypes.json", '{"not": "a model"}'),
+        ("adp.json", "garbage"),
+    ):
         (models_dir / name).write_text(text)
         with TestClient(
             create_app(Settings(environment="test", deployed_commit=commit, models_dir=models_dir))
