@@ -9,7 +9,16 @@
   draft style and each manager carries a probability over styles that updates by Bayes'
   rule after every pick. An optional *autopick* component drafts straight off the
   ranking: it may only learn how strictly it follows the list and its roster-fit rules
-  (see :func:`autopick_free_mask`).
+  (see :func:`autopick_free_mask`). With fitted *switching* rates a manager is on
+  autopick pick by pick instead of for a whole draft (see
+  :mod:`ontheclock.prediction.switching`).
+
+What the model believes about one manager is a *belief*: made by
+:meth:`LogitMixture.start`, moved on after each of his picks by
+:meth:`LogitMixture.update`, and read with :meth:`LogitMixture.weights`. Callers treat
+it as opaque: it is the style log-probabilities for a model without switching, and for
+one with, the log-probabilities of present with each style, away with each style, and
+never there.
 """
 
 from __future__ import annotations
@@ -40,13 +49,18 @@ from ontheclock.prediction.features import (
     utilities,
 )
 from ontheclock.prediction.state import BatchState, DraftSpec
+from ontheclock.prediction.switching import ACCOUNT, NO_ACCOUNT, Switching
+from ontheclock.prediction.switching import start as switching_start
+from ontheclock.prediction.switching import step as switching_step
+from ontheclock.prediction.switching import weights as switching_weights
 from ontheclock.prediction.universe import G, Universe
 
 Array = NDArray[np.float64]
 
 MODEL_FORMAT = 2
 MAX_SURPRISE = 50.0
-"""Cap (in nats) on how much one pick can count against a model or an archetype."""
+"""Cap (in nats) on how much one pick can count against a model or an archetype (the
+switching step caps the same way)."""
 _LOG_SQRT_2PI = 0.5 * math.log(2 * math.pi)
 
 _QB, _TE, _K, _DEF = 0, 3, 4, 5
@@ -97,10 +111,15 @@ class LogitMixture:
     """The correction for this model's simulated availability odds, if one was fitted
     (see :mod:`ontheclock.prediction.calibration`). It belongs to these weights: a
     refitted model needs a refitted correction."""
+    switching: Switching | None = None
+    """Fitted rates of leaving for autopick and coming back, pick by pick. ``None``: a
+    manager keeps one style (autopick included) for the whole draft."""
 
     def __post_init__(self) -> None:
         if not self.components:
             raise ValueError("need at least one component")
+        if self.switching is not None and self.autopick is None:
+            raise ValueError("switching needs the autopick style")
         expected = len(self.components) + int(self.autopick is not None)
         self.log_prior = np.asarray(self.log_prior, dtype=np.float64)
         if self.log_prior.shape != (expected,):
@@ -154,21 +173,56 @@ class LogitMixture:
         log_posterior: Array | None = None,
     ) -> Array:
         """(players,) log P(player) for a single-run state, mixed over components with
-        the team's current archetype probabilities (the prior if not given)."""
+        the team's current belief (``log_posterior``; the starting one if not given)."""
         if state.runs != 1:
             raise ValueError("log_probs needs a single-run state")
         lp = self.component_log_probs(universe, state, team, pick_no)[:, 0, :]
-        weights = self.log_prior if log_posterior is None else log_posterior
+        weights = self.weights(self.start() if log_posterior is None else log_posterior)
         return logsumexp(lp + weights[:, None], axis=0)
 
-    def update(self, log_posterior: Array, component_log_prob_of_pick: Array) -> Array:
-        """Exact Bayes update of one manager's archetype probabilities after a pick.
+    # ---------------------------------------------------------------- beliefs
 
-        A pick every component calls impossible carries no information and leaves the
-        probabilities unchanged (rather than turning them into NaN).
+    def start(self, log_prior: Array | None = None) -> Array:
+        """The belief about a manager before his first pick. ``log_prior``: his own
+        starting log-probabilities over the components (from past drafts); the
+        population shares if not given."""
+        prior = self.log_prior if log_prior is None else np.asarray(log_prior, dtype=np.float64)
+        if prior.shape != self.log_prior.shape:
+            raise ValueError(f"a prior needs {self.log_prior.shape[0]} entries")
+        prior = prior - logsumexp(prior)
+        return prior if self.switching is None else switching_start(prior, self.switching)
+
+    def weights(self, belief: Array) -> Array:
+        """(K (+1),) log-probability that each component (autopick last) makes the
+        manager's next pick."""
+        return belief if self.switching is None else switching_weights(belief)
+
+    def update(
+        self,
+        belief: Array,
+        component_log_prob_of_pick: Array,
+        account_known: bool | None = None,
+    ) -> Array:
+        """Exact Bayes update of the belief about one manager after his pick.
+
+        ``account_known``: whether the platform recorded an account for the pick
+        (``None``: it doesn't say). Only a model with switching rates that use the flag
+        reads it. A pick every component calls impossible carries no information about
+        the style (rather than turning the belief into NaN); with switching rates the
+        present/away move still applies.
         """
+        if self.switching is not None:
+            flag = (
+                None
+                if account_known is None
+                else np.asarray(ACCOUNT if account_known else NO_ACCOUNT, dtype=np.int64)
+            )
+            following, _ = switching_step(
+                belief, np.asarray(component_log_prob_of_pick), self.switching, flag
+            )
+            return following
         evidence = np.maximum(component_log_prob_of_pick, -MAX_SURPRISE)
-        post = log_posterior + evidence
+        post = belief + evidence
         return np.asarray(post - logsumexp(post))
 
     # ---------------------------------------------------------------- storage
@@ -183,6 +237,7 @@ class LogitMixture:
             "components": [w.vector().tolist() for w in self.components],
             "autopick": None if self.autopick is None else self.autopick.vector().tolist(),
             "meta": self.meta,
+            "switching": None if self.switching is None else self.switching.to_dict(),
             "availability_calibration": (
                 None
                 if self.availability_calibration is None
@@ -198,6 +253,7 @@ class LogitMixture:
             raise ValueError("model was trained with a different feature set; retrain it")
         auto = data.get("autopick")
         correction = data.get("availability_calibration")
+        switching = data.get("switching")  # absent in files written before it existed
         return cls(
             components=[Weights.from_vector(np.asarray(c)) for c in data["components"]],
             log_prior=np.asarray(data["log_prior"]),
@@ -207,6 +263,7 @@ class LogitMixture:
             availability_calibration=(
                 None if correction is None else AvailabilityCalibration.from_dict(correction)
             ),
+            switching=None if switching is None else Switching.from_dict(switching),
         )
 
 

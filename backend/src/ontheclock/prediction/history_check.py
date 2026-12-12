@@ -428,10 +428,8 @@ def _score_draft(
     universe, spec = universe_for(draft, table), spec_for(draft)
     posteriors: dict[str, dict[int, Array]] = {
         name: {
-            team: (
-                model.log_prior.copy()
-                if prior is None
-                else blend(model, items, draft.season, prior)[0]
+            team: model.start(
+                None if prior is None else blend(model, items, draft.season, prior)[0]
             )
             for team, items in team_evidence.items()
         }
@@ -449,10 +447,10 @@ def _score_draft(
         early += int(is_early)
         for name, by_team in posteriors.items():
             start = by_team[step.team]
-            log_p = float(np.logaddexp.reduce(seen + start))
+            log_p = float(np.logaddexp.reduce(seen + model.weights(start)))
             loss = -max(log_p, -MAX_SURPRISE)
             sums[name][0] += loss
             if is_early:
                 sums[name][1] += loss
-            by_team[step.team] = model.update(start, seen)
+            by_team[step.team] = model.update(start, seen, account_known=step.pick.picked_by_known)
     return picks, early, {name: (total[0], total[1]) for name, total in sums.items()}

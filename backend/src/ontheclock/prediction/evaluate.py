@@ -54,6 +54,8 @@ OVERDUE_EDGES = (-6.0, 6.0, *LATE_FROM)
 OVERDUE_LABELS = ("not due yet", "about due", "6-18 past", "18-36 past", "36+ past")
 """Breakdown by (first simulated pick) - (the player's expected pick): how far past
 his usual slot the player already was when the window opened."""
+AWAY_LABELS = ("no account", "account")
+"""Picks by whether the platform recorded an account for them."""
 RUN_LENGTHS = (2, 3, 4, 5)
 BOOTSTRAP_SAMPLES = 2000
 
@@ -103,6 +105,9 @@ class _Acc:
     ahead: Array = field(default_factory=lambda: np.zeros((len(AHEAD_LABELS), 4)))
     overdue: Array = field(default_factory=lambda: np.zeros((len(OVERDUE_LABELS), 4)))
     """Per bucket: sum of simulated odds, sum of corrected odds, sum of outcomes, count."""
+    away: Array = field(default_factory=lambda: np.zeros((2, 2)))
+    """For a model with switching, per pick without (row 0) and with (row 1) a recorded
+    account: sum of the chance the manager was away, judged before the pick; count."""
     run_p: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_hit: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_n: dict[int, int] = field(default_factory=lambda: defaultdict(int))
@@ -141,6 +146,10 @@ class ModelScore:
     by_overdue: dict[str, tuple[float, float | None, float, int]] = field(default_factory=dict)
     """Bucket -> (mean simulated odds, mean corrected odds or ``None``, observed rate,
     count). See :data:`AHEAD_LABELS` and :data:`OVERDUE_LABELS`."""
+    away_by_account: dict[str, tuple[float, int]] = field(default_factory=dict)
+    """For a model with switching: ``"no account"`` and ``"account"`` -> (mean chance
+    the manager was away, judged before the pick; picks). If picks without an account
+    are autopicks, the first is high and the second low."""
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -161,6 +170,8 @@ class ModelScore:
             "by_overdue": {k: list(v) for k, v in self.by_overdue.items()},
             "run_tests": {str(k): list(v) for k, v in self.run_tests.items()},
         }
+        if self.away_by_account:
+            out["away_by_account"] = {k: list(v) for k, v in self.away_by_account.items()}
         if self.corrected_brier is not None:
             out["corrected_brier"] = self.corrected_brier
             out["corrected_calibration"] = [list(b) for b in self.corrected_calibration]
@@ -232,6 +243,11 @@ def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
         corrected_calibration=_bins(a.corrected_calib, keep_empty=True) if corrected else (),
         by_picks_ahead=_buckets(a.ahead, AHEAD_LABELS, corrected),
         by_overdue=_buckets(a.overdue, OVERDUE_LABELS, corrected),
+        away_by_account={
+            label: (float(total / n), int(n))
+            for label, (total, n) in zip(AWAY_LABELS, a.away, strict=True)
+            if n
+        },
     )
 
 
@@ -298,7 +314,7 @@ def _evaluate_draft(
         universe.index[p.player_id]: p.pick_no for p in draft.picks if p.player_id in universe.index
     }
     posteriors: dict[str, dict[int, Array]] = {
-        name: {t: m.log_prior.copy() for t in range(spec.teams)}
+        name: {t: m.start() for t in range(spec.teams)}
         for name, m in models.items()
         if isinstance(m, LogitMixture)
     }
@@ -315,8 +331,15 @@ def _evaluate_draft(
                         :, 0, :
                     ]
                     prior = posteriors[name][step.team]
-                    lp = np.logaddexp.reduce(comp + prior[:, None], axis=0)
-                    posteriors[name][step.team] = model.update(prior, comp[:, step.chosen])
+                    mix = model.weights(prior)
+                    lp = np.logaddexp.reduce(comp + mix[:, None], axis=0)
+                    if config.score_picks and model.switching is not None:
+                        # The chance he was away, judged before the pick, against
+                        # whether the platform then recorded an account for it.
+                        acc.away[int(step.pick.picked_by_known)] += (float(np.exp(mix[-1])), 1)
+                    posteriors[name][step.team] = model.update(
+                        prior, comp[:, step.chosen], account_known=step.pick.picked_by_known
+                    )
                 elif config.score_picks:
                     lp = model.log_probs(universe, step.state, step.team, pick_no)
                 if not config.score_picks:
@@ -531,6 +554,13 @@ def format_report(
             )
             lines.append(f"run test {s.name}: {parts}")
     for s in scores.values():
+        if s.away_by_account:
+            parts = ", ".join(
+                f"before a pick with {label} {p:.0%} (n={n})"
+                for label, (p, n) in s.away_by_account.items()
+            )
+            lines.append(f"autopick check {s.name}, chance the manager was away: {parts}")
+    for s in scores.values():
         if not s.availability_points:
             continue
         lines.append(f"availability {s.name}, said -> real: {_said_real(s.calibration)}")
@@ -565,6 +595,7 @@ __all__ = [
     "DraftTotals",
     "EvalConfig",
     "ModelScore",
+    "bootstrap_interval",
     "compare",
     "correction_effect",
     "evaluate",

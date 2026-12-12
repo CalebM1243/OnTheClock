@@ -1359,6 +1359,7 @@
    },
    "picks": [
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 1,
@@ -2605,6 +2606,7 @@
    },
    "picks": [
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 1,
@@ -2632,6 +2634,7 @@
      "roundPick": 1
     },
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 2,
