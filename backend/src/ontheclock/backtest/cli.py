@@ -98,6 +98,13 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "week, the fair way; without it teams are scored on season totals)",
     )
     run.add_argument(
+        "--lineups",
+        choices=("best", "projected"),
+        default="best",
+        help="with weekly stats: start each week's best lineup (best ball, hindsight) or "
+        "the lineup the projections favour among those who played (no hindsight)",
+    )
+    run.add_argument(
         "--last-week", type=_positive, default=17, help="the last week scored (default 17)"
     )
     run.add_argument(
@@ -206,6 +213,7 @@ def _run(args: argparse.Namespace) -> int:
             seed=args.seed,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
+            lineups=args.lineups,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

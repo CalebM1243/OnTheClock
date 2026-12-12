@@ -894,3 +894,42 @@ def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() ->
     )
     assert one.drafts_used == 12
     assert one.advice_fell_back == 0
+
+
+def test_projected_lineups_start_by_projection_and_count_what_happened() -> None:
+    slots = {RosterSlot.QB: 1, RosterSlot.BENCH: 2}
+    positions = {"a": QB, "b": QB, "c": QB}
+    projected = {"a": 300.0, "b": 200.0, "c": 100.0}
+    weeks = (
+        {"a": 5.0, "b": 30.0, "c": 40.0},  # a starts (best projected), scores 5
+        {"b": 12.0, "c": 50.0},  # a did not play: b starts
+        {"c": -2.0},  # only c played: he starts, and his minus counts
+    )
+    assert team_points(slots, ["a", "b", "c"], positions, weeks, projected) == 15.0
+    # Best ball would start the best each week instead.
+    assert team_points(slots, ["a", "b", "c"], positions, weeks) == 90.0
+    # A player with no projection still fills an open slot.
+    assert team_points(slots, ["z"], {"z": QB}, ({"z": 7.0},), {}) == 7.0
+    with pytest.raises(ValueError, match="lineups"):
+        BacktestConfig(lineups="psychic")
+
+
+def test_a_run_can_score_without_hindsight() -> None:
+    from ontheclock.adapters.sleeper.projections import STAT_ROWS
+
+    data = season()
+    data.weekly = [
+        STAT_ROWS.validate_python(
+            [
+                {"player_id": f"p{n}", "week": w, "stats": {"pts_std": h.actual(n) / 2}}
+                for n in range(1, h.PLAYERS + 1)
+            ]
+        )
+        for w in (1, 2)
+    ]
+    config = BacktestConfig(strategies=(ADP, ACTUAL), bootstrap=0)
+    best = run_backtest([*h.adp_drafts(), h.draft()], data, config)
+    plain = run_backtest([*h.adp_drafts(), h.draft()], data, replace(config, lineups="projected"))
+    assert plain.scoring.endswith("lineups set by projections")
+    for a, b in zip(best.seats, plain.seats, strict=True):
+        assert b.points[ACTUAL] <= a.points[ACTUAL]

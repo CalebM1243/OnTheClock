@@ -6,7 +6,13 @@ starter who is hurt or on his bye scores nothing that week and his backup starts
 bench depth counts as it does in a real season. Lineups are found exactly (an
 assignment of players to starting slots, flex slots included).
 
-With only season totals, the same is done once on the totals. That is cruder: it
+Best ball starts, with hindsight, whoever scored most that week, which flatters deep
+benches (a third quarterback's one good week always counts). The hindsight-free mode
+(``projected``) starts, each week, the lineup the preseason projections favour among
+the team's players who played that week, and scores what those starters really did:
+a manager who knows who is active but not how the week will go, with no waiver moves.
+
+With only season totals, the best lineup is found once on the totals. That is cruder: it
 can't see byes or which weeks a player missed, and it undervalues depth.
 """
 
@@ -58,13 +64,50 @@ def team_points(
     roster: Sequence[str],
     positions: Mapping[str, Position | None],
     weeks: Sequence[Mapping[str, float]],
+    projected: Mapping[str, float] | None = None,
 ) -> float:
-    """The roster's best-lineup points summed over ``weeks`` (each: points per player
-    id; a player missing from a week scored nothing)."""
-    return sum(
-        lineup_points(slots, [(positions.get(pid), week.get(pid, 0.0)) for pid in roster])
-        for week in weeks
-    )
+    """The roster's points summed over ``weeks`` (each: points per player id who
+    played that week; a player missing from a week did not play).
+
+    Without ``projected``: each week's best lineup (best ball). With it (season
+    projections per player id): each week the players who played are seated by their
+    projections, and what those starters scored is counted."""
+    total = 0.0
+    for week in weeks:
+        if projected is None:
+            total += lineup_points(slots, [(positions.get(p), week.get(p, 0.0)) for p in roster])
+            continue
+        played = [p for p in roster if p in week]
+        chosen = chosen_lineup(
+            slots, [(positions.get(p), _SEAT + max(projected.get(p, 0.0), 0.0)) for p in played]
+        )
+        total += sum(week[played[i]] for i in chosen)
+    return total
+
+
+_SEAT = 1e4
+"""Added to every eligible player's projection so that an open slot is always filled
+(a manager starts somebody), whatever his projection."""
+
+
+def chosen_lineup(
+    slots: Mapping[RosterSlot, int],
+    players: Sequence[tuple[Position | None, float]],
+) -> list[int]:
+    """The players (indices) the best lineup by ``points`` starts. Nobody with
+    negative points starts; a player of unknown position can't."""
+    seats = [slot for slot, n in sorted(slots.items()) if slot.is_starter for _ in range(n)]
+    if not seats or not players:
+        return []
+    worth = np.full((len(players), len(seats)), _NOT_ALLOWED)
+    for i, (position, points) in enumerate(players):
+        if position is None:
+            continue
+        for j, slot in enumerate(seats):
+            if position in slot.eligible:
+                worth[i, j] = max(points, 0.0)
+    rows, cols = linear_sum_assignment(worth, maximize=True)
+    return [int(i) for i, j in zip(rows, cols, strict=True) if worth[i, j] > 0]
 
 
 def lineup_points(
@@ -74,18 +117,7 @@ def lineup_points(
     """Points of the best lineup ``players`` (position, season points) can field in
     ``slots``. A slot nobody can fill scores nothing, and nobody is made to start at a
     loss: a player with negative points sits."""
-    seats = [slot for slot, n in sorted(slots.items()) if slot.is_starter for _ in range(n)]
-    if not seats or not players:
-        return 0.0
-    worth = np.full((len(players), len(seats)), _NOT_ALLOWED)
-    for i, (position, points) in enumerate(players):
-        if position is None:
-            continue
-        for j, slot in enumerate(seats):
-            if position in slot.eligible:
-                worth[i, j] = max(points, 0.0)
-    rows, cols = linear_sum_assignment(worth, maximize=True)
-    return float(sum(max(worth[i, j], 0.0) for i, j in zip(rows, cols, strict=True)))
+    return float(sum(max(players[i][1], 0.0) for i in chosen_lineup(slots, players)))
 
 
 def ranks(scores: Mapping[int, float]) -> dict[int, float]:

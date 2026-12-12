@@ -30,6 +30,12 @@ Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (an
    the draft's own reception scoring. Without weekly stats the same is done once on
    season totals (cruder). The seat is **placed against the league's real other
    teams**, as they really drafted, scored the same way.
+   Best ball knows each week's scores when it sets the lineup, which favours rosters
+   with many swingy players. `--lineups projected` removes that hindsight: each week
+   the lineup is set by **preseason projected points** among the team's players who
+   played that week, and the team scores what those starters actually scored (no
+   waivers, no knowledge of the week's result). Compare both scorings before trusting
+   a difference that only one of them shows.
 5. **Compare.** Strategies are compared seat by seat (same draft, same seat, same
    opponents), with a 95% bootstrap interval on the mean difference, the share of
    seats where one beat the other, and the mean change in league place. Results are
@@ -138,8 +144,10 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
 ## What it does not measure
 
 * **Lineup decisions, matchups, waivers and trades.** Best ball assumes the best
-  lineup every week; real managers set lineups from projections, play head-to-head and
-  use the waiver wire. Drafting is all that is compared.
+  lineup every week; `--lineups projected` sets it from preseason projections instead,
+  which is closer to a manager but still knows who played (a late scratch never
+  costs a start). Neither plays head-to-head or uses the waiver wire. Drafting is all
+  that is compared.
 * **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
 * **League scoring** beyond reception points and the TE premium (passing touchdowns at

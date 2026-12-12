@@ -90,6 +90,10 @@ class BacktestConfig:
     time_budget_s: float | None = None
     """Stop starting new drafts after this long (the report says so)."""
     bootstrap: int = 2_000
+    lineups: str = "best"
+    """How a week's lineup is set when scoring with weekly stats: ``best`` (best ball,
+    with hindsight) or ``projected`` (by preseason projections among the players who
+    played, without hindsight)."""
     part: str | None = None
     """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
     the draft id (:data:`TUNE_SHARE` tune). Choose the advice's settings on the tune
@@ -100,6 +104,8 @@ class BacktestConfig:
     """The advice's settings (``None``: the defaults)."""
 
     def __post_init__(self) -> None:
+        if self.lineups not in ("best", "projected"):
+            raise ValueError("lineups must be best or projected")
         if self.part not in (None, "tune", "test"):
             raise ValueError("part must be tune or test")
         unknown = set(self.strategies) - set(STRATEGIES)
@@ -428,8 +434,12 @@ def replay_draft(
     positions = {pick.player_id: pick.position for pick in draft.picks}
     positions.update({pid: player.position for pid, player in players.items()})
 
+    projected = None
+    if config.lineups == "projected" and data.weekly:
+        projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
+
     def score(roster: Sequence[str]) -> float:
-        return team_points(draft.roster_slots, roster, positions, weeks)
+        return team_points(draft.roster_slots, roster, positions, weeks, projected)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
@@ -627,7 +637,8 @@ def run_backtest(
     return BacktestReport(
         season=data.season,
         weeks=config.weeks,
-        scoring=data.scoring,
+        scoring=data.scoring
+        + (", lineups set by projections" if config.lineups == "projected" and data.weekly else ""),
         model_held_out=held_out,
         strategies=strategies,
         drafts_seen=seen,
