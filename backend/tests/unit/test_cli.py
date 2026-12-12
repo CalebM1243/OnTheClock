@@ -7,19 +7,19 @@ from typing import Any
 
 import pytest
 
-from ontheclock import cli, privacy
+from ontheclock import cli, privacy, sleeper_cli
 from ontheclock.privacy import ExclusionList
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
-REAL_PROFILE_LIMITER = cli._profile_limiter
+REAL_PROFILE_LIMITER = sleeper_cli._profile_limiter
 
 
 @pytest.fixture(autouse=True)
 def unpaced_profile_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     """`sleeper predict` paces the calls that read managers' other drafts (real waits).
     The fake Sleeper needs no pacing; one test below checks the real setting."""
-    monkeypatch.setattr(cli, "_profile_limiter", lambda: None)
+    monkeypatch.setattr(sleeper_cli, "_profile_limiter", lambda: None)
 
 
 def test_watch_prints_picks(
@@ -350,7 +350,7 @@ def test_predict_carries_on_when_history_cannot_be_used(
     def broken(*args: object, **kwargs: object) -> object:
         raise ValueError("draft 8000000000000001 can't be replayed")
 
-    monkeypatch.setattr(cli, "starting_points", broken)
+    monkeypatch.setattr(sleeper_cli, "starting_points", broken)
     assert cli.main(_predict_args(models_dir, "--slot", "1", "--top", "3")) == 0
     captured = capsys.readouterr()
     out = captured.out.splitlines()
@@ -625,5 +625,5 @@ def test_no_one_is_profiled_when_the_exclusion_list_cannot_be_read(
 def test_profile_calls_are_paced_below_sleepers_limit() -> None:
     limiter = REAL_PROFILE_LIMITER()
     assert limiter is not None
-    assert limiter.per_minute == cli.PROFILE_CALLS_PER_MINUTE == 600
+    assert limiter.per_minute == sleeper_cli.PROFILE_CALLS_PER_MINUTE == 600
     assert limiter.max_wait_seconds is None  # it waits its turn; it never gives up
