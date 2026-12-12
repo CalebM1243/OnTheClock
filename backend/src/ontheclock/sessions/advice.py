@@ -65,20 +65,23 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from ontheclock.adapters.sleeper.projections import (
+    LIST_FIELDS,
     MAX_ROWS,
     ProjectionBoard,
     SleeperStatRow,
+    listed_places,
     season_baselines,
 )
 from ontheclock.domain.enums import DraftType, Platform
 from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
 from ontheclock.recommend.picks import AdviceSettings
@@ -309,14 +312,18 @@ class ServedAdvice(DomainModel):
     ``None``: this server has no research folder."""
 
     def top(self, options: int) -> ServedAdvice:
-        """This advice with its best ``options`` options only."""
-        ranked = self.advice.advice.options
-        if len(ranked) <= options:
-            return self
-        trimmed = self.advice.advice.model_copy(update={"options": ranked[:options]})
-        return self.model_copy(
-            update={"advice": self.advice.model_copy(update={"advice": trimmed})}
-        )
+        """This advice with its best ``options`` options only (in an auction, the
+        players most worth to the team)."""
+        advice = self.advice
+        ranked = advice.advice.options
+        if len(ranked) > options:
+            trimmed = advice.advice.model_copy(update={"options": ranked[:options]})
+            advice = advice.model_copy(update={"advice": trimmed})
+        auction = advice.auction
+        if auction is not None and len(auction.options) > options:
+            cut = auction.model_copy(update={"options": auction.options[:options]})
+            advice = advice.model_copy(update={"auction": cut})
+        return self if advice is self.advice else self.model_copy(update={"advice": advice})
 
 
 @dataclass(eq=False)
@@ -359,6 +366,20 @@ MIN_PROJECTED = 10
 MIN_SHARE = 0.5
 """Next season's own projections are used once they cover at least this share of the
 players projected for the season being played; until then that season stands in."""
+NO_AUCTION_ODDS = "an auction has no pick order to predict"
+"""Why an auction's advice comes without odds."""
+
+
+def auction_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[str, float] | None:
+    """For an auction: each player's place on the list a Sleeper draft room shows for the
+    league's format (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), by
+    player key, which the prices follow; the pick predictions read the same list for a
+    room on autopick. ``None`` for any other draft."""
+    if context.settings.draft_type is not DraftType.AUCTION:
+        return None
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    places = listed_places(rows, LIST_FIELDS[bucket])
+    return {f"sleeper:{player_id}": place for player_id, place in places.items()}
 
 
 def current_seasons() -> tuple[str, str]:
@@ -379,8 +400,6 @@ def check_advisable(context: DraftContext) -> None:
         raise AdviceUnavailableError("this ESPN league's scoring could not be read")
     if context.platform not in (Platform.SLEEPER, Platform.ESPN):
         raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
-    if context.settings.draft_type is DraftType.AUCTION:
-        raise AdviceUnavailableError("auction drafts are not advised on yet")
 
 
 class AdviceService:
@@ -528,6 +547,9 @@ class AdviceService:
     async def _odds(
         self, session: DraftSession, manager_id: str, client: str | None
     ) -> tuple[AvailabilityReport | None, str | None]:
+        if session.engine.context.settings.draft_type is DraftType.AUCTION:
+            # Nothing to ask the predictions: they would only say no.
+            return None, NO_AUCTION_ODDS
         try:
             return await self._predictions.availability(session, manager_id, client=client), None
         except PredictionUnavailableError as exc:
@@ -660,8 +682,10 @@ class AdviceService:
                 f"there are no projections for the {payload.season} season yet"
             )
         findings = researched.findings if researched is not None else ()
+        context = engine.context
+        adp = auction_list(context, payload.rows)
         advice = advise_draft(
-            engine, manager_id, board.baselines, findings, report, settings=settings
+            engine, manager_id, board.baselines, findings, report, settings=settings, adp=adp
         )
         log.info(
             "advice for draft %s at version %d (odds from %s): %.2f s",

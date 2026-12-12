@@ -332,12 +332,13 @@ async def test_a_draft_that_cannot_be_predicted_says_why_to_everyone_waiting() -
         await service.close()
 
 
-async def test_an_auction_has_no_board_columns_so_there_is_nobody_to_ask_for() -> None:
+async def test_an_auction_is_refused_with_the_reason_and_nothing_simulated() -> None:
     draft = Followed(draft_type=DraftType.AUCTION)
     service = PredictionService(Workshop().predictor_for, QUICK)
     try:
-        with pytest.raises(KeyError, match="no manager 'm1' in draft d1"):
+        with pytest.raises(PredictionUnavailableError, match="auction"):
             await service.availability(draft.session, "m1")
+        assert service.simulations == 0
     finally:
         await service.close()
 

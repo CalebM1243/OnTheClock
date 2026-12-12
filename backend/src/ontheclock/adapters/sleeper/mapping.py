@@ -281,14 +281,13 @@ def map_managers(
     ]
     # Mock order is "set" once Sleeper has assigned at least one user a slot.
     slot_map = {slot: str(slot) for slot in range(1, teams + 1)} if order else {}
-    if draft.type == "auction":
-        slot_map = {}
     return tuple(managers), slot_map
 
 
 def roster_slot_items(draft: SleeperDraft) -> Iterable[tuple[int, int]]:
-    if draft.type == "auction":
-        return ()
+    """The draft's board columns and the rosters in them. An auction has columns too
+    (its nomination order): they carry no pick order, but they are how a team is
+    named, in the draft room and by the clients."""
     return (
         (slot, roster_id)
         for slot, roster_id in sorted((draft.slot_to_roster_id or {}).items())

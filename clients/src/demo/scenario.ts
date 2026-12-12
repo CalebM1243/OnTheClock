@@ -419,6 +419,28 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
   };
 }
 
+/** Where the demo's numbers come from: made up, with research on two players. */
+const DEMO_PROJECTIONS: ServedAdvice["projections"] = {
+  season: "2027",
+  source: "demo",
+  asOf: null,
+  players: 0,
+  rulesNotApplied: {},
+  standardStatsUnpaid: [],
+  standsInFor: null,
+};
+const DEMO_RESEARCH: NonNullable<ServedAdvice["research"]> = {
+  used: true,
+  findings: 4,
+  players: 2,
+  newest: "2027-08-20",
+  leftOutAsOld: 0,
+  leftOutAsMisdated: 0,
+  leftOutAsStale: 0,
+  leftOutAsDisputed: 0,
+  reason: null,
+};
+
 export function demoAdvice(options: DemoOptions): ServedAdvice {
   const { picksMade, slot } = options;
   const snapshot = demoSnapshot(options);
@@ -480,6 +502,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       waiver: REPLACEMENT,
       rosterWithoutProjection: [],
       findingsWithoutAPlayer: 0,
+      auction: null,
       advice: {
         options: options_,
         lookedAhead: following !== null,
@@ -490,27 +513,9 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
         candidates: scored.length,
       },
     },
-    projections: {
-      season: "2027",
-      source: "demo",
-      asOf: null,
-      players: DEMO_PLAYERS.length,
-      rulesNotApplied: {},
-      standardStatsUnpaid: [],
-      standsInFor: null,
-    },
+    projections: { ...DEMO_PROJECTIONS, players: DEMO_PLAYERS.length },
     noOddsBecause: null,
-    research: {
-      used: true,
-      findings: 4,
-      players: 2,
-      newest: "2027-08-20",
-      leftOutAsOld: 0,
-      leftOutAsMisdated: 0,
-      leftOutAsStale: 0,
-      leftOutAsDisputed: 0,
-      reason: null,
-    },
+    research: { ...DEMO_RESEARCH },
   };
 }
 

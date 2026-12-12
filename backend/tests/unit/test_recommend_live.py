@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
+from ontheclock.domain.enums import Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
@@ -384,9 +384,6 @@ def test_the_last_pick_is_valued_on_its_own() -> None:
 
 
 def test_drafts_that_cannot_be_advised_on_say_why() -> None:
-    auction = DraftEngine(make_context(draft_type=DraftType.AUCTION))
-    with pytest.raises(AdviceUnavailableError, match="auction"):
-        advise_draft(auction, "m1", BASELINES)
     unordered = DraftEngine(context_for(slot_to_manager_id={}))
     with pytest.raises(AdviceUnavailableError, match="draft order"):
         advise_draft(unordered, "m1", BASELINES)
@@ -400,8 +397,9 @@ def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
     assert set(sent) == {
         "draftId", "engineVersion", "managerId", "onTheClock", "pickNo", "followingPickNo",
         "oddsEngineVersion", "replacement", "waiver", "rosterWithoutProjection",
-        "findingsWithoutAPlayer", "advice",
+        "findingsWithoutAPlayer", "advice", "auction",
     }  # fmt: skip
+    assert sent["auction"] is None  # a snake draft
     assert sent["replacement"] == {"QB": 250.0, "RB": 150.0, "WR": 140.0}
     assert sent["advice"]["options"][0]["playerId"] == "sleeper:q2"
 

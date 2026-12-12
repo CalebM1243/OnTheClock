@@ -65,9 +65,8 @@ def make_context(
             auction_budget=budget if draft_type is DraftType.AUCTION else None,
         ),
         "managers": managers,
-        "slot_to_manager_id": (
-            {} if draft_type is DraftType.AUCTION else {i: f"m{i}" for i in range(1, teams + 1)}
-        ),
+        # An auction's columns carry no pick order, but they name the teams.
+        "slot_to_manager_id": {i: f"m{i}" for i in range(1, teams + 1)},
         "traded_picks": traded,
         "keepers": keepers,
         "roster": RosterRequirements.from_slot_list(

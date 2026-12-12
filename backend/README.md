@@ -625,8 +625,17 @@ slots.
   limits the options returned (30 by default; the advice itself lists at most 60).
   One client address may have `ONTHECLOCK_ADVICE_PER_CLIENT` calculations of its own
   running or waiting.
-* `409` means there is no advice for this draft, and the message says why (an auction,
-  or no projections for the season yet).
+* `409` means there is no advice for this draft, and the message says why (no
+  projections for the season yet, say).
+* **Auctions** get `auction` instead of pick options (`advice.options` is empty and
+  there are no odds): the team's `budgetLeft`, `spotsLeft`, `maxBid` (the most it can
+  bid and still fill every spot at $1) and `othersMaxBid` (the most any other team
+  can), and per player still unsold his `worth` to the team, his likely `price` (what
+  the other teams would pay, from Sleeper's ADP list for the league's format) and
+  `bidUpTo` (the worth, no more than `maxBid`); `nominate` lists up to five players the
+  room will pay more for than they are worth to the team. `pricesMissing` counts sales
+  whose price the board does not have (every price is then too high by their share).
+  `top` limits these options too.
 * **Research is optional.** Set `ONTHECLOCK_RESEARCH_DIR` to the folder a research run
   filled (`research run --dir`, `data/research` unless told) and the server applies
   the findings in it to the projections. It runs the check above by itself each time

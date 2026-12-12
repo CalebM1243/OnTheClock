@@ -23,9 +23,7 @@ type Rule = "complexity" | "max-lines-per-function";
 
 const LIMITS: Record<Rule, number> = { complexity: 15, "max-lines-per-function": 80 };
 
-const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {
-  "src/demo/scenario.ts::demoAdvice": { "max-lines-per-function": 93 },
-};
+const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {};
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
