@@ -140,6 +140,9 @@ class AvailabilityReport(DomainModel):
     manager_id: str
     model_name: str
     adp_key: str
+    room_list_used: bool = False
+    """True if the autopick style ranked the players by the draft room's own list
+    (the one the platform's autopick drafts from) instead of by the ADP table."""
     runs: int
     on_the_clock: bool
     """True if it is this manager's turn right now."""
@@ -364,9 +367,12 @@ class LivePredictor:
 
     # ------------------------------------------------------------------ set-up
 
-    def _universe(self, context: DraftContext) -> Universe:
+    def _universe(
+        self, context: DraftContext, room_list: Mapping[str, float] | None = None
+    ) -> Universe:
         size = universe_size_for(context.settings.total_picks, len(self.adp.entries))
-        return Universe.from_adp(self.adp, size=size)
+        universe = Universe.from_adp(self.adp, size=size)
+        return universe.with_list(room_list) if room_list else universe
 
     @staticmethod
     def _teams(context: DraftContext) -> dict[str, int]:
@@ -397,13 +403,19 @@ class LivePredictor:
                 counts[owner, group_of(pick.player.position)] += 1
         return counts
 
-    def rebuild(self, engine: DraftEngine, priors: Mapping[str, Array] | None = None) -> LiveState:
+    def rebuild(
+        self,
+        engine: DraftEngine,
+        priors: Mapping[str, Array] | None = None,
+        room_list: Mapping[str, float] | None = None,
+    ) -> LiveState:
         """The prediction state after every pick so far, and each team's style
-        probabilities given its picks. ``priors`` as in :meth:`predict`."""
+        probabilities given its picks. ``priors`` and ``room_list`` as in
+        :meth:`predict`."""
         context = engine.context
         check_predictable(context, max_rounds=self.max_rounds, team_range=self.team_range)
         teams = self._teams(context)
-        universe = self._universe(context)
+        universe = self._universe(context, room_list)
         spec = self._spec(context, teams)
         if spec.limits is not None:
             # A limit some team is already over is not one the draft room enforces.
@@ -505,8 +517,16 @@ class LivePredictor:
         history: HistoryReport | None = None,
         stop: Callable[[], bool] | None = None,
         presence: Mapping[str, Presence] | None = None,
+        room_list: Mapping[str, float] | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
+
+        ``room_list``: the draft room's own list, the one its autopick drafts from, as
+        each player's place on it by the id the ADP table uses (lower is earlier). The
+        autopick style then ranks the players by it, both in reading the picks made
+        and in simulating the ones to come; the other styles still go by the ADP
+        table. Without it (or with a list that places too few of the table's
+        players) autopick is taken to follow the ADP order, as the model was fitted.
 
         ``presence``: what the user said about who is picking for a manager id, over
         what the model reads from the picks (see :meth:`LogitMixture.hold`). Managers
@@ -521,7 +541,7 @@ class LivePredictor:
         context = engine.context
         if stop is not None and stop():
             raise SimulationStopped  # before the pass over the picks so far, too
-        live = self.rebuild(engine, priors)
+        live = self.rebuild(engine, priors, room_list)
         teams, universe, spec = live.teams, live.universe, live.spec
         if manager_id not in teams:
             raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
@@ -605,6 +625,9 @@ class LivePredictor:
             manager_id=manager_id,
             model_name=self.model.name,
             adp_key=self.adp.key,
+            room_list_used=universe.list_order is not None
+            and isinstance(self.model, LogitMixture)
+            and self.model.autopick is not None,
             runs=self.runs if next_pick_no is not None else 0,
             on_the_clock=on_the_clock,
             next_pick_no=next_pick_no,

@@ -193,6 +193,7 @@ describe("encodeHello", () => {
     });
     expect(encodeHello({})).toBe("{}");
     expect(encodeHello({ token: "", slot: 1, adviceTop: 9 })).toBe('{"slot":1}');
+    expect(encodeHello({ slot: 2, advice: true })).toBe('{"slot":2,"advice":true}');
   });
 
   it.each([

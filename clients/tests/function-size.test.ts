@@ -25,11 +25,6 @@ const LIMITS: Record<Rule, number> = { complexity: 15, "max-lines-per-function":
 
 const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {
   "src/core/messages.ts::encodeHello": { complexity: 18 },
-  "src/core/view.ts::adviceView": { complexity: 29, "max-lines-per-function": 102 },
-  "src/core/view.ts::buildView": { complexity: 25 },
-  "src/core/view.ts::clockView": { complexity: 23 },
-  "src/core/view.ts::connectionView": { complexity: 17 },
-  "src/core/view.ts::opponentsView": { complexity: 28 },
   "src/dashboard/app.tsx::App": { "max-lines-per-function": 91 },
   "src/dashboard/app.tsx::loadRemembered": { complexity: 16 },
   "src/demo/scenario.ts::demoAdvice": { "max-lines-per-function": 93 },

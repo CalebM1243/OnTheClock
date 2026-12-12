@@ -569,6 +569,7 @@
     }
    ],
    "positionLimits": {},
+   "roomListUsed": false,
    "runs": 200,
    "unknownPlayersDrafted": 0,
    "upcomingPicks": [
@@ -1849,6 +1850,7 @@
     }
    ],
    "positionLimits": {},
+   "roomListUsed": false,
    "runs": 200,
    "unknownPlayersDrafted": 1,
    "upcomingPicks": []
@@ -3144,6 +3146,7 @@
     }
    ],
    "positionLimits": {},
+   "roomListUsed": false,
    "runs": 200,
    "unknownPlayersDrafted": 2,
    "upcomingPicks": []

@@ -50,7 +50,7 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,6 +81,10 @@ from ontheclock.sessions.tasks import stop_tasks
 log = logging.getLogger(__name__)
 
 PredictorFactory = Callable[[DraftContext], LivePredictor]
+RoomListSource = Callable[[DraftContext], Awaitable[Mapping[str, float] | None]]
+"""Reads the draft room's own list for a draft: each player's place on it, by the id
+the ADP tables use (see :meth:`LivePredictor.predict`). ``None``: the room has no list
+that can be read."""
 """The predictor for a draft, or :class:`PredictionUnavailableError` with the reason.
 Called on a worker thread, once per simulation."""
 
@@ -119,6 +123,17 @@ class PredictionLimits:
     history_timeout_seconds: float = 180.0
     """How long reading a draft's past drafts may take, once its turn has come,
     before it is given up."""
+    list_timeout_seconds: float = 20.0
+    """How long reading the draft room's own list may take before it is given up
+    (the draft is then predicted without it)."""
+    list_wait_seconds: float = 1.0
+    """How long a report waits for that read before it is worked out without the
+    list. The list is usually held already; when it comes later, reports are worked
+    out again."""
+    list_retry_seconds: float = 60.0
+    """How long after a read of that list ended without one (an error, a timeout, or
+    nothing to read) before it is read again, when the next report is asked for. One
+    failed read then does not cost the whole draft its list."""
 
     def __post_init__(self) -> None:
         if not 1 <= self.runs <= MAX_RUNS:
@@ -127,6 +142,10 @@ class PredictionLimits:
             raise ValueError("workers must be in 1..16")
         if self.timeout_seconds <= 0 or self.history_timeout_seconds <= 0:
             raise ValueError("timeout_seconds and history_timeout_seconds must be > 0")
+        if self.list_timeout_seconds <= 0 or self.list_wait_seconds < 0:
+            raise ValueError("list_timeout_seconds must be > 0 and list_wait_seconds >= 0")
+        if self.list_retry_seconds <= 0:
+            raise ValueError("list_retry_seconds must be > 0")
         if self.max_drafts < 1:
             raise ValueError("max_drafts must be >= 1")
         if self.max_queued is not None and self.max_queued < 0:
@@ -290,8 +309,15 @@ class _Draft:
     reading: asyncio.Task[None] | None = None
     """The read of this draft's past drafts, once it has been started."""
     generation: int = 0
-    """Goes up when ``priors`` or what the user said about a manager change; a report
-    worked out before that is not kept."""
+    """Goes up when ``priors``, ``room_list`` or what the user said about a manager
+    change; a report worked out before that is not kept."""
+    room_list: Mapping[str, float] | None = None
+    """The draft room's own list, once it has been read (``None``: not read, or the
+    room has none that can be)."""
+    listing: asyncio.Task[None] | None = None
+    """The latest read of that list, once one has been started."""
+    unlisted_at: float | None = None
+    """When the latest read ended without a list (it is read again some time later)."""
 
 
 class PredictionService:
@@ -303,12 +329,18 @@ class PredictionService:
         limits: PredictionLimits | None = None,
         *,
         history: HistorySource | None = None,
+        room_list: RoomListSource | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """``predictor_for=None``: predictions are not set up; every request says so.
-        ``history=None``: past drafts are not used."""
+        ``history=None``: past drafts are not used. ``room_list=None``: no draft
+        room's own list is read (autopick is taken to follow the ADP order).
+        ``clock`` times the wait before a failed read of that list is tried again."""
         self.limits = limits or PredictionLimits()
+        self._clock = clock
         self._predictor_for = predictor_for
         self._history = history if predictor_for is not None else None
+        self._room_list = room_list if predictor_for is not None else None
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="prediction"
         )
@@ -349,6 +381,63 @@ class PredictionService:
             job.task.cancel()
         if draft.reading is not None:
             draft.reading.cancel()
+        if draft.listing is not None:
+            draft.listing.cancel()
+
+    # ----------------------------------------------------------- the room's list
+
+    async def _listed(self, draft: _Draft) -> None:
+        """Start reading the draft room's own list and give the read a moment: it is
+        usually answered from what the server already holds, and the first report then
+        has it. Once per followed draft if it gives a list; a read that ended without
+        one is made again after ``list_retry_seconds``, one read at a time."""
+        source = self._room_list
+        if source is None or self._closed:
+            return
+        again = (
+            draft.listing is not None
+            and draft.listing.done()
+            and draft.room_list is None
+            and draft.unlisted_at is not None
+            and self._clock() - draft.unlisted_at >= self.limits.list_retry_seconds
+        )
+        if draft.listing is None or again:
+            draft.listing = asyncio.create_task(
+                self._listing(draft, source, draft.session.engine.context),
+                name=f"prediction-list-{draft.session.draft_id}",
+            )
+        if not draft.listing.done() and self.limits.list_wait_seconds > 0:
+            # ``wait`` neither cancels the read when the time is up nor raises what it
+            # raised: the read goes on, and whatever it ends with is its own business.
+            await asyncio.wait({draft.listing}, timeout=self.limits.list_wait_seconds)
+
+    async def _listing(self, draft: _Draft, source: RoomListSource, context: DraftContext) -> None:
+        places = await self._read_list(source, context)
+        if not places:
+            draft.unlisted_at = self._clock()
+            return
+        draft.room_list = places
+        if draft.reports or any(job.has_worker for job in draft.running.values()):
+            # Something was worked out (or is being) without the list.
+            self._outdate(draft)
+
+    async def _read_list(
+        self, source: RoomListSource, context: DraftContext
+    ) -> Mapping[str, float] | None:
+        try:
+            async with asyncio.timeout(self.limits.list_timeout_seconds):
+                places = await source(context)
+        except TimeoutError:
+            log.warning("draft %s: reading the room's list took too long", context.draft_id)
+            return None
+        except Exception as exc:  # the list must never be why a prediction fails
+            log.warning(
+                "draft %s: the room's list could not be read (%s)",
+                context.draft_id,
+                type(exc).__name__,
+            )
+            return None
+        return places
 
     # ------------------------------------------------------------- past drafts
 
@@ -612,6 +701,7 @@ class PredictionService:
     async def _simulate(
         self, draft: _Draft, manager_id: str, job: _Job, predictor_for: PredictorFactory
     ) -> AvailabilityReport:
+        await self._listed(draft)
         await self._free.acquire()
         loop = asyncio.get_running_loop()
 
@@ -627,7 +717,7 @@ class PredictionService:
             engine = draft.session.engine.copy()
             job.version = engine.version
             generation, priors, history = draft.generation, draft.priors, draft.history
-            said = self.presence(draft.session)
+            said, room_list = self.presence(draft.session), draft.room_list
             started = time.monotonic()
             work = self._pool.submit(
                 self._work,
@@ -638,6 +728,7 @@ class PredictionService:
                 history,
                 job.stop.is_set,
                 said,
+                room_list,
             )
         except BaseException:
             self._free.release()
@@ -679,6 +770,7 @@ class PredictionService:
         history: HistoryReport | None,
         stop: Callable[[], bool] | None = None,
         presence: Mapping[str, Presence] | None = None,
+        room_list: Mapping[str, float] | None = None,
     ) -> AvailabilityReport:
         """On a worker thread. Touches nothing but its own copy of the engine (the
         starting styles are never changed once they exist, only replaced)."""
@@ -692,6 +784,7 @@ class PredictionService:
             history=history,
             stop=stop,
             presence=presence,
+            room_list=room_list,
         )
 
     async def close(self) -> None:
@@ -702,6 +795,7 @@ class PredictionService:
             job.task for draft in self._drafts.values() for job in draft.running.values()
         ]
         tasks += [draft.reading for draft in self._drafts.values() if draft.reading is not None]
+        tasks += [draft.listing for draft in self._drafts.values() if draft.listing is not None]
         await stop_tasks(*tasks)
         self._drafts.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)

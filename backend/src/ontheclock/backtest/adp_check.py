@@ -21,12 +21,17 @@ from collections.abc import Iterable, Sequence
 from pydantic import BaseModel, ConfigDict
 from scipy.stats import spearmanr
 
-from ontheclock.adapters.sleeper.projections import SleeperStatRow, position_of
+from ontheclock.adapters.sleeper.projections import (
+    NOT_LISTED,
+    SleeperStatRow,
+    listed_places,
+    position_of,
+)
 from ontheclock.domain.enums import DraftType, LeagueKind, Position
 from ontheclock.prediction.adp import compute_adp
 from ontheclock.prediction.corpus import CorpusDraft
 
-NO_ADP = 999.0
+NO_ADP = NOT_LISTED
 """What the payload gives a player nobody drafts."""
 MIN_PLAYERS = 10
 
@@ -46,12 +51,7 @@ class WeekAgreement(BaseModel):
 
 def payload_adp(rows: Iterable[SleeperStatRow], key: str = "adp_ppr") -> dict[str, float]:
     """The payload's ADP per player id, for players it says are drafted."""
-    out: dict[str, float] = {}
-    for row in rows:
-        value = row.stats.get(key)
-        if value is not None and 0 < value < NO_ADP:
-            out[row.player_id] = value
-    return out
+    return listed_places(rows, key)
 
 
 def adp_agreement(

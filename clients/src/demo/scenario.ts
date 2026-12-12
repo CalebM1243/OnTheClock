@@ -382,6 +382,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     managerId: `m${slot}`,
     modelName: "demo",
     adpKey: "2027/half_ppr",
+    roomListUsed: false,
     runs: 3000,
     onTheClock,
     nextPickNo: next,
