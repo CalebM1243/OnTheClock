@@ -338,6 +338,57 @@ def test_other_weights_can_be_checked(model: LogitMixture, drafts: tuple[CorpusD
     assert result.info["weights"]["same_format"] == 0.3
 
 
+def test_other_caps_are_tried_with_every_scale(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    # The configured cap listed again adds nothing; a cap listed twice counts once.
+    config = replace(CONFIG, scales=(1.0, 4.0), caps=(0.9, 0.6, 0.9))
+    result = run_history_check(lambda: drafts, model, config)
+    assert list(result.variants) == [
+        NO_HISTORY,
+        LEAGUE_ONLY,
+        ALL_X1,
+        "all history x4",
+        "all history x1, cap 0.9",
+        "all history x4, cap 0.9",
+    ]
+    variants = config.variants()
+    high = variants["all history x4, cap 0.9"]
+    assert high is not None
+    assert (high.max_weight, high.league_weight) == (0.9, 1.0)
+    # At four times the weights one league draft is past the configured cap, so only
+    # the higher cap lets it count for more.
+    rows = result.variants
+    assert rows["all history x4, cap 0.9"]["log_loss"] != rows["all history x4"]["log_loss"]
+
+
+def test_the_best_is_held_against_the_weights_as_they_are(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    config = replace(CONFIG, scales=(0.5, 1.0, 4.0), caps=(0.9,))
+    result = run_history_check(lambda: drafts, model, config)
+    best = min(
+        (name for name, row in result.variants.items() if row.get("helps")),
+        key=lambda name: result.variants[name]["log_loss"],
+    )
+    assert best != ALL_X1  # (or the comparison below would not be made)
+    row = result.variants[best]
+    assert row["vs_current"] == pytest.approx(row["log_loss"] - result.variants[ALL_X1]["log_loss"])
+    low, high = row["vs_current_ci95"]
+    assert low <= row["vs_current"] <= high
+    assert f"Against the weights as they are ('{ALL_X1}') it is {row['vs_current']:+.4f}" in (
+        result.verdict
+    )
+    reliable = row["vs_current"] < 0 and high < 0
+    assert result.verdict.endswith(
+        "a reliable gain." if reliable else "not a reliable gain, keep the weights."
+    )
+    # No other row carries the comparison, and without x1 nothing is compared.
+    assert [name for name, r in result.variants.items() if "vs_current" in r] == [best]
+    without = run_history_check(lambda: drafts, model, replace(config, scales=(0.5, 4.0)))
+    assert "Against the weights" not in without.verdict
+
+
 def test_a_model_with_one_style_has_nothing_to_check(drafts: tuple[CorpusDraft, ...]) -> None:
     with pytest.raises(ValueError, match="one draft style"):
         run_history_check(lambda: drafts, follower(4.0), CONFIG)
@@ -423,6 +474,8 @@ def test_an_empty_corpus_is_reported(model: LogitMixture) -> None:
         {"early_rounds": 0},
         {"scales": ()},
         {"scales": (1.0, 0.0)},
+        {"caps": (1.0,)},
+        {"caps": (0.5, -0.1)},
     ],
 )
 def test_check_config_is_validated(changes: dict[str, object]) -> None:

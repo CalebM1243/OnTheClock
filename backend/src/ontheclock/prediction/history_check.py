@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -71,6 +71,8 @@ Array = NDArray[np.float64]
 
 NO_HISTORY = "no history"
 LEAGUE_ONLY = "same league only"
+CURRENT = "all history x1"
+"""The configured weights as they are."""
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,10 @@ class HistoryCheckConfig:
     """Most recent earlier drafts used per manager."""
     scales: tuple[float, ...] = (0.5, 1.0, 2.0)
     """Multiples of the configured weights to try."""
+    caps: tuple[float, ...] = ()
+    """Other caps on the total pull to try, each with every scale (the configured cap
+    is always tried). One draft from the same league already reaches the configured
+    cap at twice the weights, so larger scales say little without a higher cap."""
     early_rounds: int = 3
     seed: int = 0
 
@@ -97,6 +103,8 @@ class HistoryCheckConfig:
             raise ValueError("max_targets, max_evidence_per_manager, early_rounds must be >= 1")
         if not self.scales or min(self.scales) <= 0:
             raise ValueError("scales must be positive")
+        if any(not 0 <= cap < 1 for cap in self.caps):
+            raise ValueError("caps must be in [0, 1)")
 
     def variants(self) -> dict[str, PriorConfig | None]:
         """Name -> starting-point rule (``None`` = population shares)."""
@@ -106,7 +114,19 @@ class HistoryCheckConfig:
         }
         for scale in self.scales:
             out[f"all history x{scale:g}"] = self.prior.scaled(scale)
+        for cap in dict.fromkeys(self.caps):
+            if cap == self.prior.max_weight:
+                continue
+            for scale in self.scales:
+                out[f"all history x{scale:g}, cap {cap:g}"] = replace(
+                    self.prior.scaled(scale), max_weight=cap
+                )
         return out
+
+    @property
+    def current(self) -> str | None:
+        """The variant that is the configured weights as they are, if it is tried."""
+        return CURRENT if 1.0 in self.scales else None
 
 
 @dataclass(frozen=True)
@@ -185,7 +205,7 @@ class HistoryCheckResult:
             "earlier drafts used: "
             + ", ".join(f"{n} {kind.replace('_', ' ')}" for kind, n in info["evidence"].items()),
             "",
-            f"{'start from':<20} {'log-loss':>9} {'vs none':>9} {'95% interval':>20}"
+            f"{'start from':<28} {'log-loss':>9} {'vs none':>9} {'95% interval':>20}"
             f" {early:>12} {'vs none':>9} {'95% interval':>20}",
         ]
 
@@ -196,11 +216,11 @@ class HistoryCheckResult:
 
         for name, row in self.variants.items():
             if name == NO_HISTORY:
-                lines.append(f"{name:<20} {row['log_loss']:>9.4f} {'':>9} {'':>20}"
+                lines.append(f"{name:<28} {row['log_loss']:>9.4f} {'':>9} {'':>20}"
                              f" {row['early_log_loss']:>12.4f}")  # fmt: skip
                 continue
             lines.append(
-                f"{name:<20} {row['log_loss']:>9.4f} {row['delta']:>+9.4f} "
+                f"{name:<28} {row['log_loss']:>9.4f} {row['delta']:>+9.4f} "
                 f"{interval(row['delta_ci95']):>20} {row['early_log_loss']:>12.4f} "
                 f"{row['early_delta']:>+9.4f} {interval(row['early_delta_ci95']):>20}"
             )
@@ -374,18 +394,7 @@ def run_history_check(
             row["helps"] = bool(row["delta"] < 0 and (math.isnan(high) or high < 0))
         rows[name] = row
 
-    helping = {name: row for name, row in rows.items() if row.get("helps")}
-    if helping:
-        best = min(helping, key=lambda name: helping[name]["log_loss"])
-        verdict = (
-            f"History helps: '{best}' has the lowest log-loss, and its whole 95% interval "
-            "is below zero."
-        )
-    else:
-        verdict = (
-            "No reliable gain from history on these drafts: keep starting every manager "
-            "from the population shares, or collect more drafts and check again."
-        )
+    verdict = _verdict(tallies, rows, n_all, config)
     info: dict[str, Any] = {
         "model": model.name,
         "test_season": split.test_season,
@@ -413,6 +422,55 @@ def run_history_check(
         "seconds": round(time.monotonic() - started, 1),
     }
     return HistoryCheckResult(info=info, variants=rows, verdict=verdict)
+
+
+def _verdict(
+    tallies: Mapping[str, _Tally],
+    rows: dict[str, dict[str, Any]],
+    picks: Array,
+    config: HistoryCheckConfig,
+) -> str:
+    helping = {name: row for name, row in rows.items() if row.get("helps")}
+    if helping:
+        best = min(helping, key=lambda name: helping[name]["log_loss"])
+        verdict = (
+            f"History helps: '{best}' has the lowest log-loss, and its whole 95% interval "
+            "is below zero."
+        )
+        verdict += _against_current(best, tallies, rows, picks, config)
+    else:
+        verdict = (
+            "No reliable gain from history on these drafts: keep starting every manager "
+            "from the population shares, or collect more drafts and check again."
+        )
+    return verdict
+
+
+def _against_current(
+    best: str,
+    tallies: Mapping[str, _Tally],
+    rows: dict[str, dict[str, Any]],
+    picks: Array,
+    config: HistoryCheckConfig,
+) -> str:
+    """Holds the best variant against the weights as they are: the same picks under
+    both, so the difference is paired draft by draft. Writes it on the best's row and
+    returns the sentence for the verdict ("" if there is nothing to compare)."""
+    current = config.current
+    if current is None or best == current:
+        return ""
+    mine = np.asarray([d[0] for d in tallies[best].per_draft])
+    theirs = np.asarray([d[0] for d in tallies[current].per_draft])
+    delta = rows[best]["log_loss"] - rows[current]["log_loss"]
+    low, high = bootstrap_interval(mine - theirs, picks, picks, config.seed + 1000)
+    rows[best]["vs_current"] = delta
+    rows[best]["vs_current_ci95"] = [low, high]
+    better = delta < 0 and not math.isnan(high) and high < 0
+    return (
+        f" Against the weights as they are ('{current}') it is {delta:+.4f} "
+        f"(95% interval {low:+.4f} to {high:+.4f}): "
+        + ("a reliable gain." if better else "not a reliable gain, keep the weights.")
+    )
 
 
 def _score_draft(

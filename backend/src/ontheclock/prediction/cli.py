@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -65,6 +66,22 @@ def _ks(text: str) -> tuple[int, ...]:
     if not ks or min(ks) < 1:
         raise argparse.ArgumentTypeError("each K must be >= 1")
     return ks
+
+
+MAX_TRIED = 8
+"""Most scales, or caps, one history check takes (each is a pass over every pick)."""
+
+
+def _floats(text: str) -> tuple[float, ...]:
+    try:
+        values = tuple(float(part) for part in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected numbers like 0.5,1,2") from None
+    if not all(math.isfinite(value) and value >= 0 for value in values):
+        raise argparse.ArgumentTypeError("each number must be 0 or more")
+    if len(values) > MAX_TRIED:
+        raise argparse.ArgumentTypeError(f"at most {MAX_TRIED} numbers")
+    return values
 
 
 def _count(text: str) -> int:
@@ -180,6 +197,18 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     history.add_argument("--include-mocks", action="store_true")
     history.add_argument("--min-adp-drafts", type=_positive, default=DatasetConfig().min_adp_drafts)
     history.add_argument("--max-drafts", type=_positive, default=200, help="held-out drafts")
+    history.add_argument(
+        "--scales",
+        type=_floats,
+        default=HistoryCheckConfig().scales,
+        help="multiples of the weights to try, e.g. 0.5,1,2,3,4",
+    )
+    history.add_argument(
+        "--caps",
+        type=_floats,
+        default=(),
+        help="other caps on history's total pull to try with every scale, e.g. 0.75,0.9",
+    )
     history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
     history.add_argument("--seed", type=int, default=0)
 
@@ -348,6 +377,8 @@ def _history(args: argparse.Namespace) -> None:
             ),
             split=_training_split(args.models),
             max_targets=args.max_drafts,
+            scales=args.scales,
+            caps=args.caps,
             seed=args.seed,
         )
         result = run_history_check(corpus_source(args.corpus), model, config)
