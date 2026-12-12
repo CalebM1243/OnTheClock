@@ -49,6 +49,10 @@ if [ -f "$bundle/MANIFEST" ]; then
 elif [ -f "$kept/MANIFEST" ]; then
     source_dir=$kept
     echo "using the deploy bundle kept on the volume ($(tr '\n' ' ' <"$kept/MANIFEST"))"
+elif [ -f "$kept.old/MANIFEST" ]; then
+    # A start that stopped between the two renames above left the bundle here.
+    source_dir="$kept.old"
+    echo "using the deploy bundle kept on the volume, from an interrupted swap"
 fi
 
 if [ -z "${ONTHECLOCK_MODELS_DIR:-}" ] && [ -d "$source_dir/models" ]; then

@@ -70,13 +70,40 @@ def test_healthz_says_which_commit_answers_and_whether_it_has_models(
     full.mkdir()
     for name in ("archetypes.json", "adp.json"):
         (full / name).write_text("{}")
-    for folder, expected in ((None, "missing"), (half, "missing"), (full, "present")):
+    # Files that are not models: a deployed server reads them at startup and says so.
+    for folder, expected in ((None, "missing"), (half, "missing"), (full, "unreadable")):
         settings = Settings(environment="test", deployed_commit=commit, models_dir=folder)
         with TestClient(create_app(settings)) as client:
             body = client.get("/healthz").json()
         assert body["commit"] == commit
         assert body["models"] == expected
         assert str(tmp_path) not in json.dumps(body)  # no path is shown
+
+
+def test_a_deployed_server_reads_its_models_at_startup(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    # Models and code are deployed separately: a deployed server must show in /healthz
+    # that this code can read the models it found, before any prediction asks.
+    commit = "cd" * 32
+    with TestClient(
+        create_app(Settings(environment="test", deployed_commit=commit, models_dir=models_dir))
+    ) as client:
+        assert client.get("/healthz").json()["models"] == "present"
+        store_loaded = client.app.state.models_status  # type: ignore[attr-defined]
+    assert store_loaded == "present"
+    for name, text in (("archetypes.json", '{"not": "a model"}'), ("adp.json", "garbage")):
+        (models_dir / name).write_text(text)
+        with TestClient(
+            create_app(Settings(environment="test", deployed_commit=commit, models_dir=models_dir))
+        ) as client:
+            assert client.get("/healthz").json()["models"] == "unreadable", name
+    with TestClient(
+        create_app(
+            Settings(environment="test", deployed_commit=commit, models_dir=models_dir / "no")
+        )
+    ) as client:
+        assert client.get("/healthz").json()["models"] == "missing"
 
 
 @pytest.mark.parametrize(

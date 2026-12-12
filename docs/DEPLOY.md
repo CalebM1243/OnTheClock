@@ -176,13 +176,15 @@ After a merge to `main`, GitHub deploys the new code by itself
    code;
 2. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
-3. it reads `/healthz` until the new commit answers, with `"models":"present"`;
+3. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
+   server loads its models at startup, so models this code can't read show as
+   `"unreadable"`);
 4. if the new server does not answer, or answers without the models the old one had,
    it **rolls back** to the deployment that was live before and fails, so you see a red
    run in **Actions**. If Railway's own health check already refused the new server, the
    old one never stopped, and nothing needs rolling back.
 
-It is off until the repository has the `RAILWAY_TOKEN` secret. To turn it on, once:
+It is off until the `production` environment has the `RAILWAY_TOKEN` secret. To turn it on, once:
 
 1. **Deploy once from your PC with the models**, using a commit that has this section:
    `.\deploy\railway-deploy.ps1 -Models data\models-<the newest one>`. That puts the
@@ -192,17 +194,22 @@ It is off until the repository has the `RAILWAY_TOKEN` secret. To turn it on, on
    **Tokens**. Name it `github-deploy`, pick the **production** environment, and
    **Create**. Copy the token (it is shown once). A project token can only deploy and
    read deployments in that one environment; it cannot see your account.
-3. **Add it to GitHub.** In the repository on GitHub: **Settings**, **Secrets and
-   variables**, **Actions**, **New repository secret**. Name: `RAILWAY_TOKEN`. Secret:
-   the token. **Add secret**.
+3. **Add it to GitHub, in the `production` environment** (not as a repository secret:
+   those can be read by a workflow on any pushed branch). In the repository on GitHub:
+   **Settings**, **Environments**, **production** (if it is not listed yet: **New
+   environment**, name `production`, **Configure environment**). Under **Deployment
+   branches and tags** pick **Selected branches and tags**, **Add deployment branch or
+   tag rule**, type `main`, **Add rule**. Then under **Environment secrets**, **Add
+   environment secret**. Name: `RAILWAY_TOKEN`. Value: the token. **Add secret**.
 4. **Try it**: **Actions**, **deploy**, **Run workflow** (branch `main`). It deploys
    main's newest commit and ends with "deployed commit ...". Each later merge that
    changes the server does the same by itself.
 
 If the domain or the service's name ever changes, set the repository *variables*
-(same page, **Variables** tab) `OTC_URL` (`https://<your domain>`) and `OTC_SERVICE`.
+(**Settings**, **Secrets and variables**, **Actions**, **Variables** tab) `OTC_URL`
+(`https://<your domain>`) and `OTC_SERVICE`.
 
-To turn automatic deploys off, delete the `RAILWAY_TOKEN` secret (or, in Railway,
+To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
 delete the token). New models still go up the usual way: step 7 with `-Models`.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the

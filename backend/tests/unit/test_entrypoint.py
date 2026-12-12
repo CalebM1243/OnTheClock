@@ -135,3 +135,18 @@ def test_a_volume_it_cannot_write_does_not_stop_the_server(tmp_path: Path) -> No
         data.chmod(0o755)
     assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "pc" / "models")
     assert "WARNING" in output
+
+
+def test_a_swap_interrupted_between_the_renames_still_serves_the_bundle(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "data").mkdir()
+    run(tmp_path, pc_bundle(tmp_path))
+    kept = tmp_path / "data" / "bundle"
+    kept.rename(tmp_path / "data" / "bundle.old")  # where a crash would leave it
+    seen, output = run(tmp_path, ci_bundle(tmp_path))
+    assert seen["ONTHECLOCK_MODELS_DIR"] == str(tmp_path / "data" / "bundle.old" / "models")
+    assert "interrupted" in output
+    # The next PC deploy puts it back in place.
+    run(tmp_path, pc_bundle(tmp_path))
+    assert {p.name for p in (tmp_path / "data").iterdir()} == {"bundle"}

@@ -5,8 +5,9 @@ name: deploy
 # only: the models stay on the server's volume, put there by the last deploy from the PC
 # (docs/DEPLOY.md, "Automatic deploys").
 #
-# Off until the repository has the RAILWAY_TOKEN secret: without it every run stops at
-# the first step with a note, and nothing reaches Railway.
+# Off until the "production" environment has the RAILWAY_TOKEN secret (an environment
+# secret, limited to main: docs/DEPLOY.md): without it every run stops at the first
+# step with a note, and nothing reaches Railway.
 
 on:
   workflow_run:
@@ -50,7 +51,7 @@ jobs:
         id: setup
         run: |
           if [ "$HAS_TOKEN" != true ]; then
-            echo "::notice::Auto-deploy is off: add the RAILWAY_TOKEN secret to turn it on (docs/DEPLOY.md, 'Automatic deploys')."
+            echo "::notice::Auto-deploy is off: add the RAILWAY_TOKEN secret to the production environment to turn it on (docs/DEPLOY.md, 'Automatic deploys')."
             echo "on=false" >>"$GITHUB_OUTPUT"
           else
             echo "on=true" >>"$GITHUB_OUTPUT"

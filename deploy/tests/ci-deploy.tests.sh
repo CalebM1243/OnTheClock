@@ -161,6 +161,13 @@ grep -q 'railway api .*deploymentRollback.*id=dep-live' "$state/calls" || p+=("e
 echo "$out" | grep -q "NOT deployed" || p+=("the message must say the commit was not deployed")
 check "new server lost its models: rolls back to the live deployment" "${p[@]}"
 
+scenario "$(h "$c1" present)" "$(h NEW unreadable)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback")
+check "new code cannot read the kept models: rolls back" "${p[@]}"
+
 scenario '{"status":"ok","version":"0.1.0","environment":"production"}' "$(h NEW missing)"
 run "$c2"
 p=()

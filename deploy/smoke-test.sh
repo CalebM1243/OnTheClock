@@ -99,8 +99,11 @@ commit_pc="$(printf 'a%.0s' $(seq 1 64))"
 echo "$commit_pc" >"$pc/commit"
 chmod -R a+rX "$pc"
 # As deploy/railway-deploy.ps1 brings it: the bundle in the image, with a MANIFEST.
+# These made-up files are found but are not models, and a deployed server reads its
+# models at startup: "unreadable" (not "missing") shows the bundle was used. Real models
+# loading as "present" is checked by the unit tests.
 start -v "$data:/data" -v "$pc:/app/bundle:ro"
-[ "$(health models)" = present ] || fail "the bundle's models were not used"
+[ "$(health models)" = unreadable ] || fail "the bundle's models were not used, or not read at startup"
 [ "$(health commit)" = "$commit_pc" ] || fail "/healthz does not say which commit runs"
 # As deploy/ci-deploy.sh brings it: only the commit, no models.
 ci="$(mktemp -d)"
@@ -108,7 +111,7 @@ commit_ci="$(printf 'b%.0s' $(seq 1 64))"
 echo "$commit_ci" >"$ci/commit"
 chmod -R a+rX "$ci"
 start -v "$data:/data" -v "$ci:/app/bundle:ro"
-[ "$(health models)" = present ] || fail "a code-only deploy lost the models kept on the volume"
+[ "$(health models)" = unreadable ] || fail "a code-only deploy lost the models kept on the volume"
 [ "$(health commit)" = "$commit_ci" ] || fail "the commit must be the image's own, not the volume's"
 docker exec -u app api sh -c 'test -f /data/bundle/models/adp.json' || fail "no bundle on the volume"
 # A later PC deploy replaces the kept bundle whole (here: without models).
