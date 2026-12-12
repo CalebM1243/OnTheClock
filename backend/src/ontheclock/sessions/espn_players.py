@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.sessions.tasks import stop_tasks
+from ontheclock.sessions.tasks import looked_at, stop_tasks
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ class SleeperPlayerList:
             return self._index
         if self._reading is None or self._reading.done():
             self._reading = asyncio.create_task(self._read(self._fetch), name="sleeper-players")
-            self._reading.add_done_callback(_looked_at)
+            self._reading.add_done_callback(looked_at)
         try:
             async with asyncio.timeout(self.limits.wait_seconds):
                 return await asyncio.shield(self._reading)
@@ -100,8 +100,3 @@ class SleeperPlayerList:
         reading, self._reading = self._reading, None
         if reading is not None and not reading.done():
             await stop_tasks(reading)
-
-
-def _looked_at(task: asyncio.Task[SleeperIndex]) -> None:
-    if not task.cancelled():
-        task.exception()  # retrieved, so a failure nobody waited for is not logged twice
