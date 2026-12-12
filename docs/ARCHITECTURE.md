@@ -2009,7 +2009,7 @@ backend/            Python service
   tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;
                     real mock drafts among them)
   Dockerfile
-docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SNAPSHOTS.md
+docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SCOREBOARD.md, SNAPSHOTS.md
 clients/            TypeScript: the browser extension (overlay) and the dashboard page
   src/              core/ (types, channel, state, view), ui/ (the panel), extension/,
                     dashboard/, demo/
