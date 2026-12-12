@@ -58,6 +58,7 @@ from ontheclock.adapters.sleeper.schemas import LooseInt, OptionalSleeperId, Sle
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.domain.nfl import normalize_position, team_code
+from ontheclock.prediction.adp import ListedPlayer
 from ontheclock.valuation.value import MAX_POINTS, Baseline
 
 SEASON_POSITIONS: tuple[str, ...] = ("QB", "RB", "WR", "TE", "K", "DEF")
@@ -233,6 +234,29 @@ def listed_places(rows: Iterable[SleeperStatRow], field: str) -> dict[str, float
         if value is not None and 0 < value < NOT_LISTED:
             places[row.player_id] = value
     return places
+
+
+def listed_players(rows: Iterable[SleeperStatRow], field: str) -> list[ListedPlayer]:
+    """The players the platform's list ``field`` places, with their place, name,
+    position and NFL team (the same players as :func:`listed_places`)."""
+    players: list[ListedPlayer] = []
+    seen: set[str] = set()
+    for row in rows:
+        value = row.stats.get(field)
+        if value is None or not 0 < value < NOT_LISTED or row.player_id in seen:
+            continue
+        seen.add(row.player_id)
+        team = row.player.team if row.player is not None else None
+        players.append(
+            ListedPlayer(
+                player_id=row.player_id,
+                place=value,
+                name=_name(row),
+                position=position_of(row),
+                nfl_team=team_code(team),
+            )
+        )
+    return players
 
 
 # ------------------------------------------------------------------------- scoring

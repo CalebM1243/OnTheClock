@@ -321,6 +321,11 @@
       "title": "Players",
       "type": "array"
      },
+     "playersFromList": {
+      "default": 0,
+      "title": "Playersfromlist",
+      "type": "integer"
+     },
      "positionLimits": {
       "additionalProperties": {
        "type": "integer"

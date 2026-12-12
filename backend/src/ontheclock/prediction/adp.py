@@ -21,10 +21,11 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from ontheclock.domain.enums import Position
@@ -182,3 +183,141 @@ def compute_adp(
     for draft in drafts:
         acc.add(draft)
     return acc.table(min_share=min_share)
+
+
+# ------------------------------------------------------- players the table lacks
+
+FILL_MIN_SHARED = 30
+"""A list that shares fewer players than this with the table can't be lined up with
+it: no player is added from it."""
+FILL_NEIGHBOURS = 9
+"""How many of the table's players nearest in ADP give an added player his spread."""
+FILL_MAX_PLACE = 240.0
+"""Deepest place on the list that is read. Sleeper's list holds about 300 players at
+places drafts really give them and then thousands more at filler places (600 to 700):
+past this, a place says nothing about where a player goes."""
+FILL_POSITIONS = frozenset(
+    {Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF}
+)
+"""Only players of these positions are added (the models were fitted on them)."""
+FILL_SD_SCALE = 1.0
+"""An added player's spread, as a multiple of his neighbours' (see the measurement in
+docs/ROOM_LIST_ADP.md)."""
+
+
+@dataclass(frozen=True, slots=True)
+class ListedPlayer:
+    """A player on a draft room's own list (the platform's current draft order)."""
+
+    player_id: str
+    place: float
+    """Place on the list, lower is earlier (the platform's ADP)."""
+    name: str = ""
+    position: Position | None = None
+    nfl_team: str | None = None
+
+
+class RoomList(Mapping[str, float]):
+    """A draft room's own list: each player's place on it by player id (what
+    :meth:`~ontheclock.prediction.universe.Universe.with_list` reads), and who the
+    players are, so the ones the ADP table lacks can be added (:func:`fill_from_list`).
+    A plain mapping of places works wherever a list is taken; it only adds nobody."""
+
+    __slots__ = ("_places", "players")
+
+    def __init__(self, players: Iterable[ListedPlayer]) -> None:
+        self.players: tuple[ListedPlayer, ...] = tuple(players)
+        self._places = {p.player_id: p.place for p in self.players}
+
+    def __getitem__(self, player_id: str) -> float:
+        return self._places[player_id]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._places)
+
+    def __len__(self) -> int:
+        return len(self._places)
+
+    def __repr__(self) -> str:
+        return f"RoomList({len(self.players)} players)"
+
+
+def fill_from_list(
+    table: AdpTable,
+    listed: Iterable[ListedPlayer],
+    *,
+    refresh: float = 0.0,
+    sd_scale: float = FILL_SD_SCALE,
+) -> AdpTable:
+    """``table`` plus the players on ``listed`` it doesn't know: rookies, and anyone
+    else the drafts the table was made from never took (a mock in December for next
+    season stands in last season's table, which has none of next season's rookies).
+
+    The list and the table rank players on different scales, so an added player's ADP
+    is read off a quantile map between the two, fitted on the players both have: the
+    table's ADP at the same quantile as his place on the list. His spread and drafted
+    share are those of the table's players nearest in ADP (``sd_scale`` times the
+    spread).
+
+    ``refresh`` moves the players the table knows too: each one's ADP becomes
+    ``refresh`` times the map's ADP for his place on the list plus ``1 - refresh``
+    times his own (their spreads stay). 0 leaves them exactly as they are; 1 puts the
+    whole board in the list's order, on the table's scale. A stand-in table is a season
+    old, and the list is what drafts look like now (see docs/ROOM_LIST_ADP.md).
+
+    Only list places up to :data:`FILL_MAX_PLACE` are read, only players of
+    :data:`FILL_POSITIONS` are added, and none listed deeper than the deepest player
+    both share (the map can't place them). Fewer than :data:`FILL_MIN_SHARED` shared
+    players: the same table back."""
+    if not 0.0 <= refresh <= 1.0:
+        raise ValueError("refresh must be in [0, 1]")
+    known = {e.player_id: e for e in table.entries}
+    shared: dict[str, float] = {}
+    missing: dict[str, ListedPlayer] = {}
+    for player in listed:
+        if not (math.isfinite(player.place) and 0 < player.place <= FILL_MAX_PLACE):
+            continue
+        if player.player_id in known:
+            shared.setdefault(player.player_id, player.place)
+        elif player.position in FILL_POSITIONS and player.player_id not in missing:
+            missing[player.player_id] = player
+    if len(shared) < FILL_MIN_SHARED:
+        return table
+    places = np.sort(np.fromiter(shared.values(), dtype=np.float64))
+    adps = np.sort(np.asarray([known[pid].adp for pid in shared], dtype=np.float64))
+    by_adp = np.asarray([e.adp for e in table.entries], dtype=np.float64)
+    sds = np.asarray([e.sd for e in table.entries], dtype=np.float64)
+    shares = np.asarray([e.drafted_share for e in table.entries], dtype=np.float64)
+    k = min(FILL_NEIGHBOURS, len(table.entries))
+    added: list[AdpEntry] = []
+    for player in missing.values():
+        if player.place > places[-1]:
+            continue
+        adp = float(np.interp(player.place, places, adps))
+        near = np.argsort(np.abs(by_adp - adp), kind="stable")[:k]
+        added.append(
+            AdpEntry(
+                player_id=player.player_id,
+                name=player.name,
+                position=player.position,
+                nfl_team=player.nfl_team,
+                adp=round(max(adp, 1e-3), 3),
+                sd=round(max(float(np.median(sds[near])) * sd_scale, MIN_SD), 3),
+                drafted_share=round(float(np.median(shares[near])), 4),
+            )
+        )
+    entries = list(table.entries)
+    if refresh > 0.0:
+        for i, e in enumerate(entries):
+            place = shared.get(e.player_id)
+            if place is None:
+                continue
+            mapped = float(np.interp(place, places, adps))
+            adp = round(max(refresh * mapped + (1.0 - refresh) * e.adp, 1e-3), 3)
+            if adp != e.adp:
+                entries[i] = e.model_copy(update={"adp": adp})
+    elif not added:
+        return table
+    entries.extend(added)
+    entries.sort(key=lambda e: (e.adp, e.player_id))
+    return AdpTable(key=table.key, drafts=table.drafts, entries=tuple(entries))

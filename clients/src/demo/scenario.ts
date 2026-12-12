@@ -413,6 +413,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     currentPickLikely: likely,
     upcomingPicks,
     unknownPlayersDrafted: 0,
+    playersFromList: 0,
     positionLimits: {},
     oddsCorrected: true,
     history: null,
