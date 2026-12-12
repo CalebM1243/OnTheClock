@@ -241,10 +241,20 @@ class Room:
         return self.places
 
 
-def _service(room: Room | None, limits: PredictionLimits = QUICK) -> PredictionService:
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _service(
+    room: Room | None, limits: PredictionLimits = QUICK, clock: Clock | None = None
+) -> PredictionService:
     workshop = Workshop()
     workshop.model = two_ways()
-    return PredictionService(workshop.predictor_for, limits, room_list=room)
+    return PredictionService(workshop.predictor_for, limits, room_list=room, clock=clock or Clock())
 
 
 async def test_the_first_report_already_has_the_list_and_it_is_read_once_per_draft() -> None:
@@ -318,7 +328,67 @@ async def test_a_list_that_cannot_be_read_never_costs_the_prediction(
         assert "secret words" not in caplog.text
         draft.pick()
         await service.availability(draft.session, "m3")
-        assert room.calls == ["d1"]  # not tried again for this draft
+        assert room.calls == ["d1"]  # not tried again right away
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize("failure", ["error", "nothing", "hangs"])
+async def test_a_read_that_gave_no_list_is_made_again_after_a_while(failure: str) -> None:
+    room, draft, clock = Room(), Followed(), Clock()
+    if failure == "error":
+        room.error = RuntimeError("a blip")
+    elif failure == "nothing":
+        room.places = None
+    else:
+        room.gate.clear()
+    limits = PredictionLimits(
+        runs=200, workers=1, timeout_seconds=5.0, list_wait_seconds=0.05, list_timeout_seconds=0.1
+    )
+    draft.pick()
+    service = _service(room, limits, clock)
+    try:
+        first = await service.availability(draft.session, "m1")
+        assert not first.room_list_used
+        await asyncio.sleep(0.15)  # (the read that hangs is given up)
+        room.error, room.places = None, BACKWARDS
+        room.gate.set()
+        clock.now += limits.list_retry_seconds - 1
+        for _ in range(3):  # inside the wait nothing is read again, however often asked
+            draft.pick()
+            draft.pick()
+            assert not (await service.availability(draft.session, "m1")).room_list_used
+        assert room.calls == ["d1"]
+        clock.now += 1
+        draft.pick()
+        draft.pick()
+        report = await service.availability(draft.session, "m1")
+        assert report.room_list_used
+        assert room.calls == ["d1", "d1"]
+        clock.now += 10 * limits.list_retry_seconds  # a list once held is not read again
+        draft.pick()
+        draft.pick()
+        assert (await service.availability(draft.session, "m1")).room_list_used
+        assert room.calls == ["d1", "d1"]
+    finally:
+        await service.close()
+
+
+async def test_only_one_read_of_the_list_is_under_way_at_a_time() -> None:
+    room, draft, clock = Room(None), Followed(), Clock()
+    draft.pick()
+    service = _service(room, clock=clock)
+    try:
+        await service.availability(draft.session, "m1")
+        await settle()
+        room.gate.clear()  # the second read hangs
+        clock.now += 10 * QUICK.list_retry_seconds
+        for _ in range(3):
+            draft.pick()
+            draft.pick()
+            await service.availability(draft.session, "m1")
+            clock.now += 10 * QUICK.list_retry_seconds
+        assert room.calls == ["d1", "d1"]
     finally:
         await service.close()
 
@@ -384,10 +454,15 @@ async def test_without_a_reader_no_list_is_used_and_nothing_waits() -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    [{"list_timeout_seconds": 0.0}, {"list_wait_seconds": -1.0}, {"list_timeout_seconds": -5}],
+    [
+        {"list_timeout_seconds": 0.0},
+        {"list_wait_seconds": -1.0},
+        {"list_timeout_seconds": -5},
+        {"list_retry_seconds": 0.0},
+    ],
 )
 def test_the_lists_limits_cannot_be_configured_away(bad: dict[str, float]) -> None:
-    with pytest.raises(ValueError, match="list_timeout_seconds"):
+    with pytest.raises(ValueError, match=r"list_(timeout|retry)_seconds"):
         PredictionLimits(**bad)  # type: ignore[arg-type]
 
 
