@@ -39,7 +39,8 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
   standard scoring as a real ESPN room listed it, `sanity/espn_scoring.py`: the whole
   table in Sleeper's stat keys, D/ST points from their own column), bench 5 to 10)
   and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus the odd
-  settings for each size: 102 leagues).
+  settings for each size, and for each size two ESPN leagues: the default one and an
+  OP (superflex) half-PPR league with a TE premium and a keeper per team: 108 leagues).
 
 ## What fails
 
@@ -99,7 +100,7 @@ and on the real 2025 one.
 # What CI runs (about a minute on four cores):
 uv run ontheclock sanity run --synthetic --drafts 8 --workers 4
 
-# On real projections and the trained model (a few minutes per 10 drafts x 102 leagues
+# On real projections and the trained model (a few minutes per 10 drafts x 108 leagues
 # on 8 workers):
 uv run ontheclock sanity run --projections <season-projections.json> \
     --models <models-dir> --grid full --drafts 10 --workers 8 --out sanity.json

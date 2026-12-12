@@ -153,18 +153,26 @@ def advised_for_turn(
     return fresh, first_at, time.monotonic() - since
 
 
-def verdict(league: League, seat: int, turns: Sequence[Turn], teams: int) -> Verdict:
-    """The sanity checker's findings on the team the advice drafted."""
-    result = SeatResult(seat=seat)
-    for turn in turns:
+def verdict(
+    league: League,
+    seat: int,
+    turns: Sequence[Turn],
+    teams: int,
+    kept: Sequence[tuple[int, str, str]] = (),
+) -> Verdict:
+    """The sanity checker's findings on the team the advice drafted, with the players
+    it kept: ``(pick number, player key, position)``."""
+    result = SeatResult(seat=seat, keepers=len(kept))
+    picks = [(t.pick_no, t.player_key, t.position) for t in turns]
+    for pick_no, key, position in sorted([*picks, *kept]):
         ref = PlayerRef(
-            platform_id=turn.player_key.removeprefix("sleeper:"),
-            player_key=turn.player_key,
-            name=turn.player_key,
-            position=Position(turn.position),
+            platform_id=key.removeprefix("sleeper:"),
+            player_key=key,
+            name=key,
+            position=Position(position),
             nfl_team=None,
         )
-        result.picks.append(((turn.pick_no - 1) // teams + 1, ref))
+        result.picks.append(((pick_no - 1) // teams + 1, ref))
     return judge(league, result)
 
 
@@ -172,3 +180,46 @@ def summary(turns: Sequence[Turn]) -> list[tuple[int, str, float, float]]:
     return [
         (t.pick_no, t.position, round(t.first_advice, 2), round(t.fresh_advice, 2)) for t in turns
     ]
+
+
+SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
+"""The file GitHub Actions shows as a step's summary (Markdown, appended to)."""
+
+
+def latency_table(title: str, turns: Sequence[Turn], outcome: str) -> str:
+    """One replay's turns as Markdown for a CI step summary: the outcome and the
+    slowest turn in the open, every turn in a table that folds away."""
+    lines = [f"### {_cell(title)}: {_cell(outcome)}", ""]
+    budgets = f"Budgets: {FIRST_ADVICE_SECONDS:g} s and {FRESH_ADVICE_SECONDS:g} s."
+    if not turns:
+        lines += [f"No turn completed. {budgets}", ""]
+        return "\n".join(lines) + "\n"
+    first = max(turns, key=lambda t: t.first_advice)
+    fresh = max(turns, key=lambda t: t.fresh_advice)
+    lines += [
+        f"{len(turns)} turns. Slowest advice {first.first_advice:.2f} s (pick {first.pick_no}), "
+        f"on its own odds {fresh.fresh_advice:.2f} s (pick {fresh.pick_no}). {budgets}",
+        "",
+        "<details><summary>Every turn</summary>",
+        "",
+        "| Pick | Took | Advice (s) | On its own odds (s) |",
+        "| ---: | --- | ---: | ---: |",
+    ]
+    lines += [
+        f"| {t.pick_no} | {_cell(t.position)} | {t.first_advice:.2f} | {t.fresh_advice:.2f} |"
+        for t in turns
+    ]
+    lines += ["", "</details>", ""]
+    return "\n".join(lines) + "\n"
+
+
+def write_latency_table(path: Path, title: str, turns: Sequence[Turn], outcome: str) -> None:
+    with path.open("a", encoding="utf-8") as out:
+        out.write(latency_table(title, turns, outcome))
+
+
+def _cell(text: str) -> str:
+    """Text that can't break a Markdown table or let HTML in: one line, no pipes or
+    angle brackets, at most 200 characters."""
+    flat = " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")")
+    return flat if len(flat) <= 200 else flat[:199] + "…"

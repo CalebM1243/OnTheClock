@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import os
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -254,6 +255,41 @@ def private_files_stay_in_the_test(
     monkeypatch.setattr(privacy, "DEFAULT_EXCLUSIONS_FILE", folder / "profile_exclusions")
     monkeypatch.setattr(privacy, "DEFAULT_SALT_FILE", folder / "profile_salt")
     monkeypatch.delenv(privacy.SALT_ENV, raising=False)
+
+
+CALL_REPORT = pytest.StashKey[pytest.TestReport]()
+"""A test's own report (not its setup's or teardown's), for fixtures that say how it went."""
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report: pytest.TestReport = yield
+    if report.when == "call":
+        item.stash[CALL_REPORT] = report
+    return report
+
+
+@pytest.fixture
+def turn_log(request: pytest.FixtureRequest) -> Iterator[list[Any]]:
+    """The turns a replay times (``replay_helpers.Turn``). In CI, where
+    ``GITHUB_STEP_SUMMARY`` names a file, they go there as a table once the test is
+    over, passed or not (a turn over budget ends the test: the table has the turns
+    before it, and the failure)."""
+    turns: list[Any] = []
+    yield turns
+    from tests.replay_helpers import SUMMARY_ENV, write_latency_table
+
+    path = os.environ.get(SUMMARY_ENV)
+    if not path:
+        return
+    report = request.node.stash.get(CALL_REPORT, None)
+    outcome = "did not run" if report is None else report.outcome
+    if report is not None and report.failed:
+        crash = getattr(report.longrepr, "reprcrash", None)
+        outcome += f" ({crash.message})" if crash is not None else ""
+    write_latency_table(Path(path), request.node.name, turns, outcome)
 
 
 @pytest.fixture
