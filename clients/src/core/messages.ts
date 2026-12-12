@@ -362,30 +362,25 @@ export function parseMessage(text: unknown): ParseResult {
 export function encodeHello(hello: Hello): string {
   const out: Record<string, unknown> = {};
   if (hello.token !== undefined && hello.token !== "") out.token = hello.token;
-  if (hello.slot !== undefined) {
-    if (!Number.isInteger(hello.slot) || hello.slot < 1 || hello.slot > 64) {
-      throw new RangeError("slot must be a whole number from 1 to 64");
-    }
-    out.slot = hello.slot;
-  }
-  if (hello.top !== undefined) {
-    if (!Number.isInteger(hello.top) || hello.top < 1 || hello.top > 1000) {
-      throw new RangeError("top must be a whole number from 1 to 1000");
-    }
-    out.top = hello.top;
-  }
+  if (hello.slot !== undefined) out.slot = wholeNumber("slot", hello.slot, 1, 64);
+  if (hello.top !== undefined) out.top = wholeNumber("top", hello.top, 1, 1000);
   if (hello.advice) {
     if (hello.slot === undefined) throw new RangeError("advice needs a slot");
     out.advice = true;
     if (hello.adviceTop !== undefined) {
-      if (!Number.isInteger(hello.adviceTop) || hello.adviceTop < 1 || hello.adviceTop > 200) {
-        throw new RangeError("adviceTop must be a whole number from 1 to 200");
-      }
-      out.adviceTop = hello.adviceTop;
+      out.adviceTop = wholeNumber("adviceTop", hello.adviceTop, 1, 200);
     }
   }
   const text = JSON.stringify(out);
   // The Docker image's web server refuses messages over 4 KB (close code 1009).
   if (text.length > 2000) throw new RangeError("hello too large (is the token right?)");
   return text;
+}
+
+/** `value` if it is a whole number from `low` to `high`; else a RangeError naming it. */
+function wholeNumber(name: string, value: number, low: number, high: number): number {
+  if (!Number.isInteger(value) || value < low || value > high) {
+    throw new RangeError(`${name} must be a whole number from ${String(low)} to ${String(high)}`);
+  }
+  return value;
 }
