@@ -344,6 +344,13 @@ def test_a_sensible_team_has_no_findings() -> None:
     assert verdict.first_spare_round == {Position.K: 16, Position.DEF: 15}
 
 
+def test_a_league_without_kickers_has_no_first_kicker_round() -> None:
+    no_kicker = replace(TWELVE, kicker=False)
+    verdict = judge(no_kicker, seat(*GOOD[:-1], (16, Position.WR)))
+    assert (verdict.absurd, verdict.odd) == ([], [])
+    assert verdict.first_spare_round == {Position.DEF: 15}
+
+
 def replace_round(
     team: tuple[tuple[int, Position], ...], round_no: int, position: Position
 ) -> tuple[tuple[int, Position], ...]:
