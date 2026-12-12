@@ -71,7 +71,7 @@ Per advised team (`sanity/checks.py`):
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
 | a kicker or defense in the first half of the draft (round 8 at the latest) and more than a round of picks before his own ADP | odd, limit 5% |
-| quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
+| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
 | auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
 | auction: more than $20 of $200 left unspent | odd, limit 10% |
@@ -81,9 +81,10 @@ any time), so the "first third" and "first half" checks are left out there, and 
 a kicker or defense cost stands in for them.
 
 On a real board, a fifth (2025) to a third (2026) of one-QB auction teams (12 teams,
-PPR, bench of 6) end with a third quarterback, bought for $1 or $2 near the end, so a
-real-board auction run can fail on "QB +2" while the made-up board CI uses passes.
-There the check is wrong, not the advice. 160 auctions per season were run twice:
+PPR, bench of 6) end with a third quarterback, bought for $1 or $2 near the end. That
+was the check being wrong, not the advice, so a one-QB auction team whose cheapest
+quarterback cost $2 or less is no longer "QB +2" (`Limits.cheap_qb`; a dearer third
+stays odd and a fourth stays absurd). 160 auctions per season were run twice:
 once as the advice bids, and once with quarterbacks struck from the advice seat's
 panel after its second. The teams that had kept a third quarterback scored less on
 the real weeks when held to two:
