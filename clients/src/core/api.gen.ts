@@ -193,6 +193,7 @@ export interface LiveDraft {
 export interface Manager {
   readonly displayName: string | null;
   readonly draftSlot: number | null;
+  readonly hasAccount: boolean | null;
   readonly platformId: string;
   readonly teamName: string | null;
   readonly userId: string | null;

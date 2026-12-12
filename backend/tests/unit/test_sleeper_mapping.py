@@ -372,6 +372,34 @@ def test_pick_without_roster_id_uses_draft_order() -> None:
     assert [p.manager.platform_id for p in picks] == [ctx.owner_of_pick(p.pick_no) for p in picks]
 
 
+def test_a_league_team_nobody_owns_is_a_seat_without_an_account() -> None:
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    assert [r["roster_id"] for r in rosters if r["owner_id"] is None] == [12]  # as recorded
+    rosters[1]["owner_id"] = None
+    ctx = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(load_sleeper("league_snake_3rr", "league")),
+        users=TypeAdapter(list[SleeperUser]).validate_python(
+            load_sleeper("league_snake_3rr", "users")
+        ),
+        rosters=TypeAdapter(list[SleeperRoster]).validate_python(rosters),
+    )
+    empty = {"12", str(rosters[1]["roster_id"])}
+    assert {m.platform_id for m in ctx.managers if m.has_account is False} == empty
+    assert all(m.has_account for m in ctx.managers if m.platform_id not in empty)
+
+
+def test_a_mocks_seats_outside_the_draft_order_have_no_account() -> None:
+    """A real mock lists only the people in ``draft_order``; the other seats are the
+    platform's own (the room shows them as CPU)."""
+    ctx = context_for("mock_real_10x15")
+    order = load_sleeper("mock_real_10x15", "draft")["draft_order"]
+    held = {str(slot) for slot in order.values()}
+    assert 0 < len(held) < len(ctx.managers)
+    assert {m.platform_id for m in ctx.managers if m.has_account} == held
+    assert all(m.has_account is False for m in ctx.managers if m.platform_id not in held)
+
+
 def test_pick_owner_unknowable_raises() -> None:
     ctx = context_for("league_snake_3rr", slot_to_roster_id=None)
     raw = load_sleeper("league_snake_3rr", "picks")[:1]

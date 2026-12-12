@@ -146,16 +146,18 @@ def _log(value: float) -> float:
 def start(log_prior: Array, switching: Switching = FIXED) -> Array:
     """The belief before a manager's first pick, from log-probabilities over the K
     styles and autopick (last): ``(2K + 1,)`` log-probabilities of present with each
-    style, away with each style, and never there (the autopick share)."""
+    style, away with each style, and never there (the autopick share). Works on one
+    manager or on a batch, one row each."""
     log_prior = np.asarray(log_prior, dtype=np.float64)
-    log_prior = log_prior - logsumexp(log_prior)
-    styles = log_prior[:-1]
+    log_prior = log_prior - logsumexp(log_prior, axis=-1, keepdims=True)
+    styles = log_prior[..., :-1]
     return np.concatenate(
         [
             styles + _log(1.0 - switching.away_at_start),
             styles + _log(switching.away_at_start),
-            log_prior[-1:],
-        ]
+            log_prior[..., -1:],
+        ],
+        axis=-1,
     )
 
 
@@ -288,10 +290,11 @@ def forward(
     flags: NDArray[np.int64] | None = None,
 ) -> Forward:
     """Run every unit's picks through :func:`step`. ``log_probs`` is ``(N, K + 1)``: the
-    log-probability each style (autopick last) gave each pick."""
+    log-probability each style (autopick last) gave each pick. ``log_prior`` is the
+    starting point of every unit, or ``(n_units, K + 1)`` with one row per unit."""
     n = log_probs.shape[0]
     first = start(log_prior, switching)
-    belief = np.broadcast_to(first, (sequences.n_units, first.shape[0])).copy()
+    belief = np.broadcast_to(first, (sequences.n_units, first.shape[-1])).copy()
     pick_lp = np.zeros(n)
     away_before = np.zeros(n)
     total = 0.0
