@@ -160,6 +160,13 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
     ).for_rounds(settings.rounds)
 
 
+def starting_slots(settings: SleeperDraftSettings) -> int | None:
+    """How many starting (non-bench) slots a draft's own settings list, or ``None`` if
+    they list none (the slots are then only known from the league)."""
+    starters = sum(getattr(settings, key) or 0 for key, slot in _SETTINGS_SLOTS if slot.is_starter)
+    return starters or None
+
+
 def map_position_limits(settings: SleeperDraftSettings) -> dict[Position, int]:
     """The position limits this draft enforces.
 

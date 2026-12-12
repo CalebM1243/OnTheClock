@@ -6,6 +6,7 @@ hasher first (see :mod:`ontheclock.prediction.corpus`).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from datetime import datetime
 
@@ -153,6 +154,11 @@ def to_corpus_draft(
         ppr=scoring.points_per_reception,
         superflex=roster.is_superflex,
         te_premium=scoring.te_reception_bonus,
+        scoring_table=(
+            {key: value for key, value in scoring.raw.items() if math.isfinite(value)}
+            if scoring.raw
+            else None
+        ),
         roster_slots=dict(roster.slots),
         position_limits=dict(roster.position_limits),
         auction_budget=draft.settings.budget if draft_type is DraftType.AUCTION else None,

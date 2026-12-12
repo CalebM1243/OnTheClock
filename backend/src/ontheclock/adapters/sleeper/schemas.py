@@ -50,6 +50,19 @@ def _dict_or_none(value: Any) -> Any:
     return {"scoring_type": label if isinstance(label, str) else None}
 
 
+def _size_hints(value: Any) -> Any:
+    """The board size from a draft list entry's ``settings``, when it is there and
+    reads as whole numbers; anything else reads as "not given"."""
+    if not isinstance(value, dict):
+        return None
+    hints: dict[str, int] = {}
+    for key in ("teams", "rounds"):
+        number = _to_int_or_none(value.get(key))
+        if isinstance(number, int) and not isinstance(number, bool):
+            hints[key] = number
+    return hints
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
@@ -178,11 +191,17 @@ class SleeperDraft(SleeperModel):
     """draft slot -> roster_id. ``null`` for mock drafts."""
 
 
+class SleeperDraftSizeHints(SleeperModel):
+    teams: int | None = None
+    rounds: int | None = None
+
+
 class SleeperDraftSummary(SleeperModel):
     """A draft as listed under a user (``/user/<id>/drafts/nfl/<season>``).
 
     Only the fields needed to decide whether to fetch the full draft are required; the
-    list may omit settings, so the crawler always fetches ``/draft/<id>`` afterwards.
+    list may omit settings, so the crawler fetches ``/draft/<id>`` for every draft it
+    keeps and checks it again there.
     """
 
     draft_id: SleeperId
@@ -196,6 +215,9 @@ class SleeperDraftSummary(SleeperModel):
     metadata: Annotated[SleeperDraftMetadata | None, BeforeValidator(_dict_or_none)] = None
     """The draft's labels (scoring type), when the list carries them. Only a hint for
     skipping early, so anything unexpected here reads as "not given"."""
+    settings: Annotated[SleeperDraftSizeHints | None, BeforeValidator(_size_hints)] = None
+    """Teams and rounds, when the list carries them. Also only a hint for skipping
+    early: a draft the hint lets through is still checked on its own full settings."""
 
 
 class SleeperPickMetadata(SleeperModel):

@@ -100,6 +100,11 @@ class CorpusDraft(CorpusModel):
     ppr: float = 0.0
     superflex: bool = False
     te_premium: float = 0.0
+    scoring_table: dict[str, float] | None = None
+    """The league's points per stat, by the platform's own stat keys (Sleeper:
+    ``pass_td``, ``rec``, ``bonus_rec_te``...), so a replay can score a team the way its
+    league did. ``None`` for mocks (they only have a label) and for corpora written
+    before this field."""
     roster_slots: dict[RosterSlot, int]
     position_limits: dict[Position, int] | None = None
     """The most players of a position one team may hold, where the draft room enforced

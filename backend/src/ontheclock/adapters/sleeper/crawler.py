@@ -7,11 +7,18 @@ its picks, and queue the other managers in that draft as new users to visit.
 Per draft that is kept that costs three calls (draft, league, picks) plus a share of
 one user-drafts call. At the default 600 calls a minute that is roughly 190 drafts a
 minute. A draft that will not be kept is dropped as early as what is known allows: from
-the user's list alone (no call) if the list already shows it is unfinished, a mock or
-run on dynasty rankings; after the draft call for anything its settings show; after the
-league call if the league is of a kind that is not wanted. Picks, the largest answer,
-are only read for drafts that passed all of that. Skipped drafts still add their
-managers to the queue.
+the user's list alone (no call) if the list already shows it is unfinished, a mock, run
+on dynasty rankings, or a board of the wrong size; after the draft call for anything its
+settings show (including a board with fewer rounds than starting slots, such as a
+dynasty league's rookie draft); after the league call if the league is of a kind that
+is not wanted. Picks, the largest answer, are only read for drafts that passed all of
+that.
+
+**Who is visited first.** Managers met in a draft that was kept are visited before
+managers met only in drafts that were skipped. People mostly play with the same kind
+of league, so this keeps the crawl among redraft leagues instead of spending its calls
+on dynasty communities, where most drafts are skipped. Nobody is dropped: the second
+queue is visited once the first runs out.
 
 **Rate limit.** Requests are spaced by :class:`RateLimiter` at the HTTP layer, so
 retries count too; the limiter refuses settings above 900 a minute.
@@ -55,10 +62,11 @@ from ontheclock.adapters.sleeper.corpus import (
     league_kind_of,
     to_corpus_draft,
 )
+from ontheclock.adapters.sleeper.mapping import starting_slots
 from ontheclock.adapters.sleeper.schemas import SleeperDraftSummary
 from ontheclock.domain.enums import DraftType, LeagueKind
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.dataset import DYNASTY_RANKINGS
+from ontheclock.prediction.dataset import DEEP_BOARD, DYNASTY_RANKINGS
 
 log = logging.getLogger(__name__)
 
@@ -75,12 +83,17 @@ class CrawlFilter:
     nothing like redraft. Mocks still need ``include_mocks``."""
     min_teams: int = 4
     max_teams: int = 32
+    max_rounds: int | None = None
+    """Boards with more rounds are skipped (``None``: no limit). Training leaves boards
+    over :data:`~ontheclock.prediction.dataset.MAX_ROUNDS` out, so the CLI passes that."""
 
     def __post_init__(self) -> None:
         if not self.seasons:
             raise ValueError("need at least one season")
         if not 2 <= self.min_teams <= self.max_teams:
             raise ValueError("need 2 <= min_teams <= max_teams")
+        if self.max_rounds is not None and self.max_rounds < 1:
+            raise ValueError("max_rounds must be >= 1 (or None for no limit)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +118,12 @@ class CrawlLimits:
 class CrawlStats:
     users_visited: int = 0
     users_queued: int = 0
+    users_set_back: int = 0
+    """Users met only in skipped drafts, queued behind everyone met in a kept draft."""
+    listed_drafts: int = 0
+    listed_with_size: int = 0
+    """Of the drafts in users' lists, how many carried teams and rounds (so a board of
+    the wrong size cost no call)."""
     drafts_written: int = 0
     calls: int = 0
     failures: int = 0
@@ -122,10 +141,14 @@ class CrawlStats:
 
     def summary(self) -> str:
         skipped = ", ".join(f"{k} {v}" for k, v in self.skipped.most_common()) or "none"
+        per_thousand = 1000 * self.drafts_written / self.calls if self.calls else 0.0
         text = (
             f"stopped: {self.stop_reason}. {self.drafts_written} drafts written, "
-            f"{self.users_visited} users visited ({self.users_queued} queued), "
-            f"{self.calls} calls, {self.failures} failures. Skipped: {skipped}."
+            f"{self.users_visited} users visited ({self.users_queued} queued, "
+            f"{self.users_set_back} of them behind), {self.calls} calls "
+            f"({per_thousand:.0f} drafts per 1,000), {self.failures} failures. "
+            f"Board size in the list for {self.listed_with_size} of "
+            f"{self.listed_drafts} listed drafts. Skipped: {skipped}."
         )
         if self.problems:
             top = self.problems.most_common(TOP_PROBLEMS_SHOWN)
@@ -147,6 +170,28 @@ def problem_kind(exc: Exception) -> str:
     text = str(exc).split("\n", 1)[0]
     text = _NUMBER.sub("N", _QUOTED.sub("'...'", redact_ids(text)))
     return f"{type(exc).__name__}: {text[:160]}"
+
+
+SHORT_BOARD = "fewer rounds than starters"
+
+
+class _Frontier:
+    """Users still to visit: everyone met in a kept draft first, in the order met,
+    then everyone met only in skipped drafts."""
+
+    def __init__(self) -> None:
+        self._first: deque[str] = deque()
+        self._behind: deque[str] = deque()
+
+    def add(self, user_id: str, *, behind: bool) -> None:
+        (self._behind if behind else self._first).append(user_id)
+
+    def pop(self) -> str | None:
+        if self._first:
+            return self._first.popleft()
+        if self._behind:
+            return self._behind.popleft()
+        return None
 
 
 class _StopCrawlError(Exception):
@@ -191,19 +236,20 @@ class SleeperCrawler:
         :func:`~ontheclock.prediction.corpus.read_draft_hashes`), for resuming.
         """
         self._deadline = self._monotonic() + self._limits.max_seconds
-        frontier: deque[str] = deque()
+        frontier = _Frontier()
         queued: set[str] = set()
         seen_drafts: set[str] = set()
         done_hashes = set(skip_draft_hashes)
 
-        def enqueue(user_ids: Iterable[str | None]) -> None:
+        def enqueue(user_ids: Iterable[str | None], *, behind: bool = False) -> None:
             for user_id in user_ids:
                 if not user_id or user_id in queued:
                     continue
                 if len(queued) >= self._limits.max_queued_users:
                     break
                 queued.add(user_id)
-                frontier.append(user_id)
+                frontier.add(user_id, behind=behind)
+                self.stats.users_set_back += behind
             self.stats.users_queued = len(queued)
 
         enqueue(seed_user_ids)
@@ -215,18 +261,18 @@ class SleeperCrawler:
 
     async def _walk(
         self,
-        frontier: deque[str],
+        frontier: _Frontier,
         seen_drafts: set[str],
         done_hashes: set[str],
-        enqueue: Callable[[Iterable[str | None]], None],
+        enqueue: Callable[..., None],
         sink: Callable[[CorpusDraft], None],
     ) -> None:
         try:
             while True:
                 self._check_limits()
-                if not frontier:
+                user_id = frontier.pop()
+                if user_id is None:
                     raise _StopCrawlError("no more users to visit")
-                user_id = frontier.popleft()
                 self.stats.users_visited += 1
                 for season in self._filter.seasons:
                     summaries = await self._call(
@@ -242,14 +288,18 @@ class SleeperCrawler:
                         if summary.draft_id in seen_drafts:
                             continue
                         seen_drafts.add(summary.draft_id)
+                        self.stats.listed_drafts += 1
+                        size = summary.settings
+                        if size is not None and size.teams is not None and size.rounds:
+                            self.stats.listed_with_size += 1
                         if self._hasher(summary.draft_id) in done_hashes:
                             self.stats.skipped["already collected"] += 1
                             continue
                         if reason := self._prefilter(summary):
                             self.stats.skipped[reason] += 1
                             continue
-                        new_users = await self._crawl_draft(summary.draft_id, sink)
-                        enqueue(new_users)
+                        new_users, kept = await self._crawl_draft(summary.draft_id, sink)
+                        enqueue(new_users, behind=not kept)
         except _StopCrawlError as stop:
             self.stats.stop_reason = stop.reason
 
@@ -267,6 +317,17 @@ class SleeperCrawler:
             return "mock"
         if self._skips_dynasty and has_dynasty_label(summary.metadata):
             return DYNASTY_RANKINGS
+        if summary.settings is not None:
+            return self._size_problem(summary.settings.teams, summary.settings.rounds)
+        return None
+
+    def _size_problem(self, teams: int | None, rounds: int | None) -> str | None:
+        """Why a board of this size is not wanted (``None``: wanted, or not known)."""
+        if teams is not None and not self._filter.min_teams <= teams <= self._filter.max_teams:
+            return "team count"
+        max_rounds = self._filter.max_rounds
+        if rounds is not None and max_rounds is not None and rounds > max_rounds:
+            return DEEP_BOARD
         return None
 
     def _bad_entry(self, exc: UnexpectedPayloadError) -> None:
@@ -280,30 +341,35 @@ class SleeperCrawler:
 
     async def _crawl_draft(
         self, draft_id: str, sink: Callable[[CorpusDraft], None]
-    ) -> list[str | None]:
+    ) -> tuple[list[str | None], bool]:
         """Fetch one draft and write it if it is wanted. Returns the accounts seen in
-        it, to visit next (also for a draft that is skipped)."""
+        it, to visit next (also for a draft that is skipped), and whether it was kept."""
         draft = await self._call(lambda: self._client.get_draft(draft_id))
         if draft is None:
-            return []
+            return [], False
         users: list[str | None] = list((draft.draft_order or {}).keys())
 
         # Everything the draft itself shows, before spending calls on the rest.
         if draft.status != "complete":
             self.stats.skipped["not complete"] += 1
-            return users
+            return users, False
         if draft.type not in self._filter.draft_types:
             self.stats.skipped[f"type {draft.type}"] += 1
-            return users
-        if not self._filter.min_teams <= draft.settings.teams <= self._filter.max_teams:
-            self.stats.skipped["team count"] += 1
-            return users
+            return users, False
+        if size := self._size_problem(draft.settings.teams, draft.settings.rounds):
+            self.stats.skipped[size] += 1
+            return users, False
+        starters = starting_slots(draft.settings)
+        if starters is not None and draft.settings.rounds < starters:
+            # A rookie or supplemental draft: there is no full lineup to fill.
+            self.stats.skipped[SHORT_BOARD] += 1
+            return users, False
         if is_mock(draft) and not self._filter.include_mocks:
             self.stats.skipped["mock"] += 1
-            return users
+            return users, False
         if self._skips_dynasty and has_dynasty_label(draft.metadata):
             self.stats.skipped[DYNASTY_RANKINGS] += 1
-            return users
+            return users, False
 
         league = None
         if self._fetch_league and not is_mock(draft) and draft.league_id is not None:
@@ -312,11 +378,11 @@ class SleeperCrawler:
         kind = league_kind_of(draft, league)
         if kind not in self._filter.league_kinds:
             self.stats.skipped[f"kind {kind}"] += 1
-            return users
+            return users, False
 
         picks = await self._call(lambda: self._client.get_draft_picks(draft_id))
         if picks is None:
-            return users
+            return users, False
         users.extend(p.picked_by for p in picks)
         try:
             corpus = to_corpus_draft(draft, picks, league=league, hasher=self._hasher)
@@ -324,16 +390,16 @@ class SleeperCrawler:
             log.debug("draft unusable: %s", problem_kind(exc))
             self.stats.skipped["unusable"] += 1
             self.stats.note_problem(exc)
-            return users
+            return users, False
         if corpus.draft_type is not DraftType.AUCTION and not corpus.is_complete:
             self.stats.skipped["incomplete board"] += 1
-            return users
+            return users, False
 
         sink(corpus)
         self.stats.drafts_written += 1
         if self.stats.drafts_written % self._limits.log_every == 0:
             log.info("crawl progress: %s", self.stats.summary())
-        return users
+        return users, True
 
     # ------------------------------------------------------------ guard rails
 
