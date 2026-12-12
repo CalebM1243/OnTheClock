@@ -457,9 +457,61 @@ player.
   general-purpose optimizer's. (The first version used L-BFGS, which ran out of steps
   before it finished and took most of a 155-minute training run.)
 
+**Autopick that switches on and off** (`switching.py`; built, and used by a trained
+model only when training shows it helps). One style per manager for the whole draft
+cannot describe the manager who drafts six rounds by hand and then walks away: his hand
+picks rule the autopick style out, and it takes a dozen list picks to bring it back.
+So at each of his picks a manager is one of three things:
+
+* *present*: he picks by his own style (one of the K learned ones, the same all draft);
+* *away*: he has a style, but the platform picks for him right now, by the autopick
+  style. After each pick a present manager leaves with chance `leave`, and an away one
+  comes back with chance `back`. A share `away_at_start` is away at the first pick (the
+  late arrivals);
+* *never there*: the seat is on autopick for the whole draft (an empty seat the
+  platform fills). This is the old autopick style, and it does not come back.
+
+What is kept per manager is the probability of each of these at his next pick, and one
+exact Bayes step updates it after each pick. A worked example with one style: a manager
+is 70% present, 20% away, 10% never there, and takes the very top of the list, which
+the autopick would take 9 times in 10 and his own style 1 time in 10. That pick is
+0.7 x 0.1 from present against 0.2 x 0.9 and 0.1 x 0.9 from the other two, so he is now
+21% present, 53% away and 26% never there; then present and away each move once by
+`leave` and `back`. A clear hand pick the pick after swings it straight back to
+"present" (and rules "never there" out for good), where the one-style model needed many
+picks. "Never there" is kept apart from "away" on purpose: a room with empty seats and
+with managers who step out for two rounds has both, and a single rate of coming back
+fitted on such a room lands in between and predicts worse than no switching at all.
+
+A platform may also say whether an account made a pick. Sleeper leaves `picked_by`
+empty on some picks; the adapter passes that on as `DraftPick.account_recorded` (None
+on ESPN and on simulated drafts, where nothing is said). It is a second clue with its
+own three fitted odds: how often a pick carries no account when the manager is never
+there, away, present. Fitted equal, the flag says nothing; with fewer than 50 such
+picks in the fitting drafts it is not used, and no single flag may count for more than
+a factor of 99 (a draft entered by hand afterwards has flags that mean something else).
+
+The rates are fitted by maximum likelihood with the styles held fixed, three to six
+numbers, each inside bounds. With `leave` and `away_at_start` at zero this is exactly
+the one-style model, which lets the two be compared on the same picks: training fits
+the rates on the fitting part, scores the validation part's picks both ways, and adopts
+switching **only if** the gain per pick is positive with its whole 95% interval above
+zero (resampling managers). If adopted, the rates are refitted on all training picks,
+the model saved as `archetypes` carries them, and the same styles without them are
+saved and scored as `archetypes_fixed`, so the report shows the gain on the held-out
+drafts too. `--no-switching` skips all of it. The report's "autopick check" line reads
+the belief against the flags: the average chance the model gave to "the platform makes
+this pick" just before picks without an account and before picks with one.
+
+Not done yet: evidence from how fast a pick came in, a manual present/away override in
+the overlay, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
+it, live models are the one-style kind and behave as before.
+
 **Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the
 user's next turn, thousands of runs at once as NumPy arrays (`state.py`). Each opponent's
-style is drawn once per run from their current probabilities and kept for the run.
+style is drawn once per run from their current probabilities and kept for the run. With
+switching rates the draw is of present, away or never there with a style, and within a
+run a manager may leave or come back between his picks at the fitted rates.
 
 **The availability correction** (`calibration.py`). On the first clean run over real
 drafts (54,735 held-out picks of 2026) the simulated odds were right at the top and too
@@ -1917,8 +1969,10 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Auction field names: `settings.budget` for the budget and `metadata.amount` for the
   price.
 * How keepers appear in a Sleeper draft's picks (`is_keeper` and the round they occupy).
-* Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
-  its own archetype).
+* How often `picked_by` is empty on autopicks. Seen so far: a mock's CPU picks carry none;
+  in the league corpus only about 1.6% of picks carry none. The prediction does not
+  assume an answer: it fits how much the flag says (see "Autopick that switches on and
+  off").
 * Position limits: that `enforce_position_limits` and `position_limit_<position>` in a
   draft's settings mean what we take them to mean, whether kept players count towards
   a limit (not counted until a recorded keeper draft settles it), and what a limit of 0
