@@ -142,9 +142,10 @@ the channel afresh and runs the contract tests on that recording.
 ## The dashboard
 
 `npm run build:dashboard` writes `dist/dashboard`: an `index.html` and one script, with
-relative paths, for the backend to serve from its own origin (it does not yet; see
-"Not built yet"). The page talks only to the origin it was loaded from, so there is
-nothing to configure in it and no cross-origin request.
+relative paths. The backend serves it from its own origin at `/app/`, with the
+Content-Security-Policy it was built for (`backend/src/ontheclock/api/web.py`); the
+server image builds it (`backend/Dockerfile`). The page talks only to the origin it was
+loaded from, so there is nothing to configure in it and no cross-origin request.
 
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
@@ -158,11 +159,6 @@ nothing to configure in it and no cross-origin request.
 
 ## Not built yet
 
-- Serving the dashboard: the backend has to serve `dist/dashboard` (and should send a
-  strict Content-Security-Policy with it).
-- A try in a real ESPN draft room (the tests use stand-in lines and pages).
-- Finding the person's team by itself (today: a picker, remembered per draft).
-- Research evidence per player, every opponent's likely picks, and NFL teams on
-  options: the backend does not send these yet. The panel shows them as they arrive.
-- A try against real Sleeper with a real server. The browser test uses a stand-in
-  page and a stand-in server; nobody has yet watched the panel through a real draft.
+- Finding the person's team by itself on Sleeper (today: a picker, remembered per
+  draft). On ESPN the panel takes it from the room's address.
+- A try in a private ESPN league, and with keepers or an auction, in a real draft room.

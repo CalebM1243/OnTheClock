@@ -17,6 +17,26 @@ What it holds and what it doesn't:
 - the mock room's league id is replaced by `424242` (ESPN deleted that league when the
   draft ended).
 
+## `replay/`
+
+What `tests/unit/test_replay_real_espn_mock.py` needs to replay the recorded mock
+through the whole server, as slices of three public lists read on 12 December 2026:
+
+- `espn_players.json`: ESPN's player list (`players_wl`, the one the extension sends
+  with the league): id, name, position id and team id of the 192 drafted players and
+  of anyone in Sleeper's top 330 by PPR ADP;
+- `sleeper_players.json`: Sleeper's `/players/nfl` entries for those players (id, name,
+  position, team, `espn_id`) and for every namesake, so that matching by name is no
+  surer than against the whole list;
+- `projections_2026.json`: Sleeper's 2026 season projections for the same players and
+  every defense, cut to the stats ESPN's standard scoring pays for, `pts_std` and
+  `adp_ppr`.
+
+Against these slices every ESPN id matches the same Sleeper player as against the whole
+lists (checked when they were cut). Sleeper's own `espn_id` covers only 56 of the 180
+drafted players who are not defenses; the rest match by name and position, and one
+(Travis Hunter: a WR at ESPN, a CB at Sleeper) does not match at all.
+
 ## Everything else
 
 The other ESPN tests build their leagues and players in code (`tests/espn_helpers.py`),
