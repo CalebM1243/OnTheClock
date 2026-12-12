@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ from pydantic import SecretStr
 
 from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.config import Settings
-from ontheclock.domain import Presence
+from ontheclock.domain import Platform, Presence
 from ontheclock.domain.events import PickMade
 from ontheclock.engine import DraftEngine
 from ontheclock.main import create_app
@@ -208,14 +209,20 @@ async def test_the_service_reworks_the_report_when_the_word_changes() -> None:
     try:
         before = await service.availability(draft.session, "m1")
         assert _autopick_of(before, "m3") not in (0.0, 1.0)
-        assert service.presence("d1") == {}
+        assert service.presence(draft.session) == {}
+        assert service.is_current(draft.session, before)
         said = service.set_presence(draft.session, "m3", Presence.AUTOPICK)
-        assert said == {"m3": Presence.AUTOPICK} == service.presence("d1")
+        assert said == {"m3": Presence.AUTOPICK} == service.presence(draft.session)
         assert draft.notified == 1  # whoever watches the draft is told to ask again
         # The old report is still a recent one (advice may use it meanwhile) ...
         assert service.recent(draft.session, "m1") is before
-        # ... but the board's report is worked out again, with the word.
+        # ... but it is not the board's any more: whoever advises on it asks for the
+        # one that replaces it, which is worked out again, with the word.
+        assert not service.is_current(draft.session, before)
         after = await service.availability(draft.session, "m1")
+        assert service.is_current(draft.session, after)
+        assert not service.is_current(draft.session, before)
+        assert service.recent(draft.session, "m1") is after
         assert after.engine_version == before.engine_version
         assert _autopick_of(after, "m3") == 1.0
         assert service.simulations == 2
@@ -245,7 +252,62 @@ async def test_the_word_outlives_a_restart_of_the_drafts_feed() -> None:
         service.set_presence(first.session, "m2", Presence.PRESENT)
         report = await service.availability(again.session, "m1")  # a new session, same draft
         assert _autopick_of(report, "m2") == 0.0
-        assert service.presence("d1") == {"m2": Presence.PRESENT}
+        assert service.presence(again.session) == {"m2": Presence.PRESENT}
+    finally:
+        await service.close()
+
+
+def _espn(feed_id: str, league_id: str = "424242", season: str = "2027") -> Followed:
+    """An ESPN draft as it is followed: under a feed id made up when the room opened."""
+    followed = Followed(feed_id)
+    followed.context = followed.context.model_copy(
+        update={"platform": Platform.ESPN, "league_id": league_id, "season": season}
+    )
+    followed.engine = DraftEngine(followed.context)
+    return followed
+
+
+async def test_an_espn_drafts_words_go_by_league_and_season_not_by_the_feed() -> None:
+    """A reload of the ESPN draft room starts a new feed with a new random id: the
+    words said before the reload still hold, and a second feed of the same draft that
+    is open is told. Another league, or another season of this one, has its own."""
+    workshop = Workshop()
+    workshop.model = two_ways()
+    first, other = _espn("feed-a"), _espn("feed-b")
+    elsewhere, last_year = _espn("feed-c", league_id="7"), _espn("feed-d", season="2026")
+    for followed in (first, other, elsewhere, last_year):
+        followed.pick()
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        seen = await service.availability(other.session, "m1")
+        there = await service.availability(elsewhere.session, "m1")
+        service.set_presence(first.session, "m3", Presence.AUTOPICK)
+        assert service.presence(other.session) == {"m3": Presence.AUTOPICK}
+        assert service.presence(elsewhere.session) == {} == service.presence(last_year.session)
+        # The other feed of the draft is told and its report is worked out again.
+        assert (other.notified, elsewhere.notified) == (1, 0)
+        assert not service.is_current(other.session, seen)
+        assert service.is_current(elsewhere.session, there)
+        assert _autopick_of(await service.availability(other.session, "m1"), "m3") == 1.0
+        # The room is opened again: a feed that did not exist when the word was said.
+        reloaded = _espn("feed-e")
+        reloaded.pick()
+        assert _autopick_of(await service.availability(reloaded.session, "m1"), "m3") == 1.0
+        assert _autopick_of(await service.availability(elsewhere.session, "m1"), "m3") != 1.0
+    finally:
+        await service.close()
+
+
+async def test_a_mock_draft_without_a_league_keeps_its_words_by_its_own_id() -> None:
+    service = PredictionService(Workshop().predictor_for, QUICK)
+    try:
+        one, two = _espn("feed-a", league_id=""), _espn("feed-b", league_id="")
+        for followed in (one, two):
+            followed.context = followed.context.model_copy(update={"league_id": None})
+            followed.engine = DraftEngine(followed.context)
+        service.set_presence(one.session, "m2", Presence.PRESENT)
+        assert service.presence(one.session) == {"m2": Presence.PRESENT}
+        assert service.presence(two.session) == {}
     finally:
         await service.close()
 
@@ -289,7 +351,7 @@ async def test_a_manager_who_is_not_in_the_draft_cannot_be_spoken_for() -> None:
     try:
         with pytest.raises(KeyError, match="no manager 'm9'"):
             service.set_presence(draft.session, "m9", Presence.AUTOPICK)
-        assert service.presence("d1") == {}
+        assert service.presence(draft.session) == {}
     finally:
         await service.close()
 
@@ -301,9 +363,13 @@ async def test_words_are_kept_for_only_so_many_drafts() -> None:
         kept = limits.max_drafts * PRESENCE_DRAFTS_KEPT
         for n in range(kept + 2):
             service.set_presence(Followed(f"d{n}").session, "m2", Presence.AUTOPICK)
-        assert service.presence("d0") == {} == service.presence("d1")
-        assert service.presence("d2") == {"m2": Presence.AUTOPICK}
-        assert service.presence(f"d{kept + 1}") == {"m2": Presence.AUTOPICK}
+
+        def said(n: int) -> Mapping[str, Presence]:
+            return service.presence(Followed(f"d{n}").session)
+
+        assert said(0) == {} == said(1)
+        assert said(2) == {"m2": Presence.AUTOPICK}
+        assert said(kept + 1) == {"m2": Presence.AUTOPICK}
     finally:
         await service.close()
 
@@ -430,6 +496,20 @@ def test_the_espn_route_sets_the_word_and_the_channel_sends_the_new_report(
                 lambda m: m["type"] == "availability" and m["report"] != first["report"],
             )
             assert _said(again["report"], context)[seat] == "autopick"
+        # The page is reloaded: the extension starts a new feed for the same league
+        # and season, under a new id. What was said still holds there.
+        reloaded = start(api)
+        assert reloaded["feedId"] != feed_id
+        assert reloaded["context"]["slotToManagerId"]["2"] == seat
+        api.post(
+            f"{FEEDS}/{reloaded['feedId']}/frames",
+            json={"writeKey": reloaded["writeKey"], "lines": lines},
+        )
+        with api.websocket_connect(f"{FEEDS}/{reloaded['feedId']}/channel") as socket:
+            socket.send_json({"slot": 4, "top": 20})
+            first = until(socket.receive_json, lambda m: m["type"] == "availability")
+            assert _said(first["report"], context)[seat] == "autopick"
+        feed_id = reloaded["feedId"]
         gone = api.put(
             f"{FEEDS}/{feed_id}/presence", params={"slot": 99}, json={"presence": "present"}
         )
