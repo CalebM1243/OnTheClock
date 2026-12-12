@@ -337,21 +337,49 @@ describe("EspnRelay", () => {
     expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED, slot: null });
   });
 
-  it("skips a batch the server can't take, and stops on a refused token", async () => {
+  it.each([413, 422])(
+    "skips a batch the server can't take (%i), and stops on a refused token",
+    async (status) => {
+      const rig = new Rig();
+      const port = await rig.page();
+      await rig.startFeed(port);
+      rig.lines(port, ["A"]);
+      await rig.tick(FLUSH_DELAY_MS);
+      rig.call.answer(status, {});
+      await settle();
+      expect(rig.logs).toEqual([`ESPN lines refused (${String(status)}); skipped`]);
+      rig.lines(port, ["B"]);
+      await rig.tick(FLUSH_DELAY_MS);
+      expect(rig.call.body.lines).toEqual(["B"]);
+      rig.call.answer(401, {});
+      await settle();
+      expect(port.last).toMatchObject({ detail: "The server refused the access token." });
+    },
+  );
+
+  it("sends the same lines again after a busy server or a lost connection", async () => {
     const rig = new Rig();
     const port = await rig.page();
     await rig.startFeed(port);
-    rig.lines(port, ["A"]);
+    rig.lines(port, ["A", "B"]);
     await rig.tick(FLUSH_DELAY_MS);
-    rig.call.answer(422, {});
+    rig.call.answer(500, {});
     await settle();
-    expect(rig.logs).toEqual(["ESPN lines refused (422); skipped"]);
-    rig.lines(port, ["B"]);
-    await rig.tick(FLUSH_DELAY_MS);
-    expect(rig.call.body.lines).toEqual(["B"]);
-    rig.call.answer(401, {});
+    expect(port.last).toEqual({
+      kind: "espnProblem",
+      detail: "The server is busy; trying again.",
+      fatal: false,
+    });
+    await rig.tick(1000);
+    expect(rig.call.body.lines).toEqual(["A", "B"]);
+    rig.call.fail();
     await settle();
-    expect(port.last).toMatchObject({ detail: "The server refused the access token." });
+    expect(port.last).toMatchObject({ detail: "The server can't be reached; trying again." });
+    await rig.tick(2000);
+    expect(rig.call.body.lines).toEqual(["A", "B"]);
+    rig.call.answer(200, {});
+    await settle();
+    expect(rig.calls).toHaveLength(4);
   });
 
   it("tells the page when no server is set up or settings can't be read", async () => {
