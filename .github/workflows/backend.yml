@@ -60,8 +60,9 @@ jobs:
           --cov --cov-report=term --cov-fail-under=90
 
   replay:
-    # A real Sleeper mock draft (ids replaced) through the whole server: feed, channel,
-    # pick odds, advice. Fails on a silly team or on advice slower than the budget.
+    # Real Sleeper and ESPN mock drafts (ids replaced) through the whole server: feed,
+    # channel, pick odds, advice. Fails on a silly team or on advice slower than the
+    # budget.
     # Pinned to one CPU, as the server runs on Railway's free plan.
     name: real draft replay, timed
     runs-on: ubuntu-latest
@@ -75,10 +76,10 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Replay (one CPU)
-        # About 40 s locally; the test stops itself at 4 minutes.
+        # About 50 s for both locally on one CPU; each test stops itself (4 and 5 min).
         timeout-minutes: 6
         env:
-          # Seconds from the pick before the turn reaching the fake Sleeper to advice
+          # Seconds from the pick before the turn reaching the server to advice
           # for the turn, and to advice on that board's own odds. About 1 s and 1.5 s
           # locally on one CPU.
           OTC_REPLAY_FIRST_ADVICE_SECONDS: "3"
