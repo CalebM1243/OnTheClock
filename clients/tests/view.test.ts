@@ -325,7 +325,8 @@ describe("buildView: what can be missing or wrong", () => {
       NOW,
     );
     expect(one.clock).toMatchObject({ sub: "1 player bought" });
-    expect(auction.notices[0]).toMatch(/^An auction has no pick order/);
+    // No notice for an auction's missing odds: it has no "who lasts" tab to explain.
+    expect(auction.notices).toEqual([]);
     expect(
       clock((live) => {
         live.snapshot.onTheClock.managerId = "m8";
@@ -709,5 +710,115 @@ describe("buildView: an auction", () => {
     // Not an auction: no budget, and the usual note.
     const snake = buildView(demoState({ picksMade: 30 }), 7, NOW);
     expect(snake.opponents.rows.every((row) => row.budget === null)).toBe(true);
+  });
+});
+
+describe("buildView: a pick lands before the new advice does", () => {
+  /** The board after `picksMade` picks, with advice and odds from a pick earlier,
+   * whose best player was taken by the pick that just landed. */
+  function landed() {
+    const before = demoState({ picksMade: 29 });
+    const best = before.advice!.advice.advice.options[0]!;
+    return {
+      best,
+      state: withLive(before, (live) => {
+        const next = demoSnapshot(demo({ picksMade: 30 }));
+        const last = next.picks[29]!;
+        live.snapshot = {
+          ...next,
+          picks: [
+            ...next.picks.slice(0, 29),
+            {
+              ...last,
+              player: {
+                ...last.player,
+                playerKey: best.playerId,
+                platformId: best.playerId.replace("sleeper:", ""),
+                name: best.name,
+              },
+            },
+          ],
+        };
+      }),
+    };
+  }
+
+  it("never offers the player that pick took, and measures the rest from the new best", () => {
+    const { best, state } = landed();
+    const old = state.advice!.advice.advice.options;
+    const view = buildView(state, 7, NOW);
+    expect(view.advice.fresh).toBe(false);
+    expect(view.advice.best!.name).toBe(old[1]!.name);
+    expect(view.advice.best!.name).not.toBe(best.name);
+    const names = view.advice.others.map((row) => row.name);
+    expect(names).not.toContain(best.name);
+    expect(view.advice.others[0]!.rank).toBe(2);
+    // "Behind the best" is now behind the new best.
+    const shift = old[1]!.behindBest!;
+    expect(view.advice.others[0]!.behind).toBeCloseTo(old[2]!.behindBest! - shift, 1);
+    // The reasons compare the new best with the new runner-up.
+    expect(view.advice.best!.reasons.join(" ")).not.toContain(best.name);
+  });
+
+  it("leaves him out of who lasts too, by the platform's id", () => {
+    const { best, state } = landed();
+    const view = buildView(state, 7, NOW);
+    expect(view.odds.fresh).toBe(false);
+    const ids = [best.playerId, best.playerId.replace("sleeper:", "")];
+    expect(state.report!.players.some((player) => ids.includes(player.playerId))).toBe(true);
+    expect(view.odds.rows.some((row) => ids.includes(row.playerId))).toBe(false);
+    // A real server's report names players by the platform's bare id.
+    const bare = {
+      ...state,
+      report: {
+        ...state.report!,
+        players: state.report!.players.map((player) => ({
+          ...player,
+          playerId: player.playerId.replace("sleeper:", ""),
+        })),
+      },
+    };
+    const rows = buildView(bare, 7, NOW).odds.rows;
+    expect(rows.length).toBe(state.report!.players.length - 1);
+    expect(rows.some((row) => ids.includes(row.playerId))).toBe(false);
+  });
+
+  it("keeps fresh advice exactly as the server sent it", () => {
+    const state = demoState();
+    const view = buildView(state, 7, NOW);
+    expect(view.advice.fresh).toBe(true);
+    const options = state.advice!.advice.advice.options;
+    expect(view.advice.others.map((row) => row.behind)).toEqual(
+      options.slice(1).map((option) => option.behindBest),
+    );
+  });
+
+  it("drops a player just bought from a stale auction sheet", () => {
+    const state = auctionState();
+    const live = structuredClone(state.live!) as any;
+    live.snapshot.version = (live.snapshot.version as number) + 1;
+    live.snapshot.picks[0].player.playerKey = "sleeper:a1";
+    const view = buildView({ ...state, live }, 7, NOW);
+    expect(view.advice.fresh).toBe(false);
+    expect(view.advice.auction!.rows.map((row) => row.name)).toEqual(["Player a2", "Player a3"]);
+  });
+});
+
+describe("buildView: before the platform sets the draft order", () => {
+  it("says why there is no team to choose, instead of asking for one", () => {
+    const state = withLive(demoState(), (live) => {
+      live.snapshot.context.slotToManagerId = {};
+    });
+    for (const slot of [null, 7]) {
+      const view = buildView(state, slot, NOW);
+      expect(view.teams).toEqual([]);
+      expect(view.slotProblem).toBeNull();
+      expect(view.advice.reason).toMatch(/^Sleeper hasn't set the draft order yet/);
+      expect(view.odds.reason).toMatch(/^Sleeper hasn't set the draft order yet/);
+    }
+    const espn = withLive(state, (live) => {
+      live.snapshot.context.platform = "espn";
+    });
+    expect(buildView(espn, null, NOW).advice.reason).toMatch(/^ESPN hasn't set/);
   });
 });

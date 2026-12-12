@@ -537,3 +537,81 @@ export function demoMessages(
 }
 
 export type { ChannelMessage };
+
+/** The demo draft as a $200 auction after `picksMade` sales, for the demo page's
+ * `?state=auction`: the board, and the value sheet for the person's team. Prices
+ * and worth are invented from the list order and the made-up points. */
+export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceMessage] {
+  const [live, , advice] = demoMessages(options);
+  const prices = [52, 47, 44, 40, 37, 33, 30, 28, 26, 24];
+  const snapshot = structuredClone(live.snapshot) as {
+    -readonly [K in keyof DraftSnapshot]: DraftSnapshot[K];
+  };
+  snapshot.context = {
+    ...snapshot.context,
+    settings: { ...snapshot.context.settings, draftType: "auction", auctionBudget: 200 },
+  };
+  snapshot.onTheClock = null;
+  snapshot.turns = snapshot.turns.map((turn) => ({ ...turn, nextPickNo: null, picksBefore: null }));
+  snapshot.picks = snapshot.picks.map((pick, i) => ({
+    ...pick,
+    auctionAmount: prices[i % 10] ?? 1,
+  }));
+  snapshot.teams = snapshot.teams.map((team) => {
+    const spent = snapshot.picks
+      .filter((pick) => pick.manager.platformId === team.managerId)
+      .reduce((sum, pick) => sum + (pick.auctionAmount ?? 0), 0);
+    const left = 200 - spent;
+    return {
+      ...team,
+      budgetSpent: spent,
+      budgetLeft: left,
+      maxBid: left - (team.rosterSpotsLeft - 1),
+    };
+  });
+  const me = snapshot.teams.find((team) => team.managerId === `m${options.slot}`);
+  const left = DEMO_PLAYERS.slice(options.picksMade);
+  const sheet = left.slice(0, 30).map((player, i) => {
+    const price = Math.max(1, Math.round(46 - i * 1.6));
+    const worth = Math.max(1, Math.round(price + ((i * 7) % 11) - 5));
+    return {
+      playerId: player.id,
+      name: player.name,
+      position: player.position,
+      nflTeam: player.team,
+      points: player.points,
+      gain: worth,
+      worth,
+      price,
+      bidUpTo: Math.min(worth, me?.maxBid ?? worth),
+    };
+  });
+  const served = advice.advice;
+  return [
+    { ...live, snapshot },
+    {
+      ...advice,
+      noOddsBecause: "an auction has no pick order to predict",
+      advice: {
+        ...served,
+        onTheClock: false,
+        pickNo: null,
+        followingPickNo: null,
+        oddsEngineVersion: null,
+        advice: { ...served.advice, options: [] },
+        auction: {
+          budgetLeft: me?.budgetLeft ?? 200,
+          spotsLeft: me?.rosterSpotsLeft ?? ROUNDS,
+          maxBid: me?.maxBid ?? 186,
+          othersMaxBid: Math.max(...snapshot.teams.map((team) => team.maxBid ?? 0)),
+          roomMoney: snapshot.teams.reduce((sum, team) => sum + (team.budgetLeft ?? 0), 0),
+          dollarsPerPoint: 0.4,
+          myDollarsPerPoint: 0.38,
+          pricesMissing: 0,
+          options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
+          nominate: sheet.filter((row) => row.price > row.worth).slice(0, 3),
+        },
+      },
+    },
+  ];
+}
