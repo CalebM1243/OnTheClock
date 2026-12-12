@@ -41,8 +41,10 @@ export default defineRailway(() => {
   // then remove the line and check that `railway config plan` deletes nothing.
   const data = volume(VOLUME_NAME, { region: REGION, sizeMB: VOLUME_SIZE_MB });
 
-  // No source: the service is deployed from the operator's PC with `railway up`
-  // (deploy/railway-deploy.ps1), because the trained models are never committed.
+  // No source: the service is deployed with `railway up`, from the operator's PC
+  // (deploy/railway-deploy.ps1, with the models, which are never committed) and from
+  // CI after a merge (deploy/ci-deploy.sh, code only). A GitHub source would build
+  // every push without the checks or the health check and rollback.
   const server = service(SERVICE_NAME, {
     build: {
       buildEnvironment: "V3",

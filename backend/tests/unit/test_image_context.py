@@ -22,6 +22,8 @@ KEPT = [
     "clients/package.json",
     "clients/src/core/view.ts",
     "deploy/bundle/models/model.npz",
+    "deploy/bundle/MANIFEST",
+    "deploy/bundle/commit",
 ]
 DROPPED = [
     "data/corpus/shard.gz",
@@ -34,6 +36,7 @@ DROPPED = [
     "clients/node_modules/vite/index.js",
     "clients/dist/dashboard/index.html",
     "deploy/railway-deploy.ps1",
+    "deploy/ci-deploy.sh",
     "deploy/tests/railway-deploy.tests.ps1",
     ".railway/railway.ts",
     ".railway/node_modules/railway/package.json",

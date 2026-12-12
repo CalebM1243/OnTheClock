@@ -6,6 +6,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -191,9 +192,30 @@ def create_app(
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
         """Liveness probe for Railway / Docker."""
-        return {"status": "ok", "version": __version__, "environment": settings.environment}
+        return {
+            "status": "ok",
+            "version": __version__,
+            "environment": settings.environment,
+            # For the deploy's own check (deploy/ci-deploy.sh): is the new server the
+            # one answering, and did it find its models. Both are public facts (the
+            # repository is public); no path is shown.
+            "commit": settings.deployed_commit or "unknown",
+            "models": "present" if _models_present(settings.models_dir) else "missing",
+        }
 
     return app
+
+
+MODEL_FILES = ("archetypes.json", "adp.json")
+"""What :class:`ModelStore` (its default model) reads from the models folder."""
+
+
+def _models_present(models_dir: Path | None) -> bool:
+    """Whether the models folder has the files predictions load (a cheap look, no
+    parsing: a folder that can't be parsed still shows up as failed predictions)."""
+    if models_dir is None:
+        return False
+    return all((models_dir / name).is_file() for name in MODEL_FILES)
 
 
 def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:

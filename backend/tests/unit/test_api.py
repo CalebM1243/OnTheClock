@@ -54,6 +54,45 @@ def test_healthz(api: TestClient) -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["environment"] == "test"
+    assert response.json()["commit"] == "unknown"
+    assert response.json()["models"] == "missing"
+
+
+def test_healthz_says_which_commit_answers_and_whether_it_has_models(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    # What the deploy checks after every upload (deploy/ci-deploy.sh).
+    commit = "ab" * 32
+    half = tmp_path / "half"
+    half.mkdir()
+    (half / "adp.json").write_text("{}")
+    full = tmp_path / "full"
+    full.mkdir()
+    for name in ("archetypes.json", "adp.json"):
+        (full / name).write_text("{}")
+    for folder, expected in ((None, "missing"), (half, "missing"), (full, "present")):
+        settings = Settings(environment="test", deployed_commit=commit, models_dir=folder)
+        with TestClient(create_app(settings)) as client:
+            body = client.get("/healthz").json()
+        assert body["commit"] == commit
+        assert body["models"] == expected
+        assert str(tmp_path) not in json.dumps(body)  # no path is shown
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ("6EB7E0E", "6eb7e0e"),
+        (" " + "0123456789abcdef" * 4 + "\n", "0123456789abcdef" * 4),
+        ("", None),
+        ("main", None),
+        ("abc", None),
+        ("<script>", None),
+        ("a" * 65, None),
+    ],
+)
+def test_only_a_commit_id_is_kept_as_the_deployed_commit(given: str, kept: str | None) -> None:
+    assert Settings(environment="test", deployed_commit=given).deployed_commit == kept
 
 
 def test_the_server_does_not_log_every_outgoing_url(

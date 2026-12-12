@@ -1,0 +1,134 @@
+name: deploy
+
+# Deploys main's code to Railway once every check on that commit has passed, then checks
+# /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
+# only: the models stay on the server's volume, put there by the last deploy from the PC
+# (docs/DEPLOY.md, "Automatic deploys").
+#
+# Off until the repository has the RAILWAY_TOKEN secret: without it every run stops at
+# the first step with a note, and nothing reaches Railway.
+
+on:
+  workflow_run:
+    # "backend" runs on every push to main that changes what goes into the image
+    # (backend/, clients/, deploy/, .railway/, .dockerignore).
+    workflows: [backend]
+    types: [completed]
+    branches: [main]
+  # By hand (Actions, deploy, Run workflow): deploys main's newest commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+# One deploy at a time, in order. A newer commit waiting replaces an older one waiting.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "deploy: Railway"
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+      OTC_SERVICE: ${{ vars.OTC_SERVICE || 'OnTheClock' }}
+      HAS_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' }}
+    steps:
+      - name: Is auto-deploy set up?
+        id: setup
+        run: |
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::notice::Auto-deploy is off: add the RAILWAY_TOKEN secret to turn it on (docs/DEPLOY.md, 'Automatic deploys')."
+            echo "on=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "on=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.setup.outputs.on == 'true'
+        with:
+          ref: ${{ env.SHA }}
+          # The whole history: the deploy compares the commit with the live one and main.
+          fetch-depth: 0
+
+      - name: Wait for every check on the commit
+        id: checks
+        if: steps.setup.outputs.on == 'true'
+        timeout-minutes: 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin main
+          head="$(git rev-parse origin/main)"
+          if [ "$head" != "$SHA" ]; then
+            # A newer commit is on main. If it changes what goes into the image, its own
+            # run deploys it; otherwise this commit's code is what main serves.
+            if ! git diff --quiet "$SHA" "$head" -- backend clients deploy .railway .dockerignore; then
+              echo "::notice::main has moved on to ${head:0:12} with image changes; its own run deploys it."
+              echo "go=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          deadline=$((SECONDS + 30 * 60))
+          while :; do
+            # Every check run on the commit except this job's own.
+            runs="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+              --jq '.check_runs[] | select(.name | startswith("deploy:") | not) | "\(.status)\t\(.conclusion)\t\(.name)"')"
+            pending="$(awk -F'\t' '$1 != "completed"' <<<"$runs")"
+            bad="$(awk -F'\t' '$1 == "completed" && $2 != "success" && $2 != "skipped" && $2 != "neutral"' <<<"$runs")"
+            if [ -n "$bad" ]; then
+              echo "::error::Not deploying: a check did not pass on ${SHA:0:12}:"
+              echo "$bad"
+              exit 1
+            fi
+            if [ -z "$pending" ]; then
+              echo "every check passed on ${SHA:0:12}:"
+              echo "$runs"
+              echo "go=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Checks still running after 30 minutes:"
+              echo "$pending"
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - uses: actions/setup-node@v6
+        if: steps.checks.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .railway/package-lock.json
+
+      - name: Install the Railway CLI and the settings SDK
+        if: steps.checks.outputs.go == 'true'
+        timeout-minutes: 5
+        run: |
+          # Pinned: the version deploy/ci-deploy.sh was written and checked against.
+          npm install -g --no-audit --no-fund @railway/cli@5.81.1
+          railway --version
+          npm ci --prefix .railway --no-audit --no-fund
+
+      - name: Deploy, check /healthz, roll back if needed
+        if: steps.checks.outputs.go == 'true'
+        timeout-minutes: 40
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          OTC_COMMIT: ${{ env.SHA }}
+        run: deploy/ci-deploy.sh
