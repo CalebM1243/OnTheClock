@@ -11,16 +11,18 @@ What a real room sent (a 12-team public ESPN mock, December 2026, socket
 ``wss://fantasydraft.espn.com/game-1/league-<id>/JOIN``), checked against the board:
 
 ========================================  ============================================
-``SELECTED <team> <player> <slot> [m]``    A pick: the team, ESPN's player id (team
-                                           defenses are negative, ``-16008``), the
-                                           lineup slot it was filed under, and on the
-                                           user's own picks their SWID.
+``SELECTED <team> <player> <n> [m]``       A pick: the team, ESPN's player id (team
+                                           defenses are negative, ``-16008``), a small
+                                           number (1 to 16; every D/ST had 8, so it
+                                           is not ESPN's lineup slot id; not read),
+                                           and on the user's own picks their SWID.
 ``SELECTING <team> <millis>``              That team is on the clock (the pick timer,
                                            ``30000``). Sent right after each pick.
 ``CLOCK <phase> <millis> [team]``          A clock tick every five seconds: phase ``0``
                                            counts down to the start, ``6`` is a pick
                                            clock with the team on it.
-``STATE <n>``                              ``1`` once the draft is running.
+``STATE <n>``                              ``1`` once the draft is running, ``2``
+                                           when it is over (then ``CLOCK 4`` ticks).
 ``AUTODRAFT <team> <true|false>``          Autopick for a team (the user's own on join).
 ``AUTOSUGGEST <player>``                   ESPN's suggestion to *this* user. Not a pick.
 ``INIT <base64> <#...>``                   The room's state on join, then 2,048 ``#``.

@@ -1,9 +1,9 @@
 """Synthetic ESPN leagues and players for tests.
 
-Nothing here is a recording: the cloud can't reach ESPN, and no ESPN draft has been
-captured yet. The shapes follow ESPN's read API as the open-source projects that use
-it describe it (see ``tests/fixtures/espn/README.md``). Replace them with recordings
-from a real mock draft when there is one.
+Built in code, following ESPN's read API as the open-source projects that use it
+describe it; a real mock draft confirmed the shapes the tests rely on (see
+``tests/fixtures/espn/README.md``). One real draft room's lines are recorded there and
+replayed by ``test_espn_recorded_mock.py``.
 """
 
 from __future__ import annotations
