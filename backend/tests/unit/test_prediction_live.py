@@ -259,6 +259,21 @@ def test_with_two_picks_left_there_is_no_pick_after_the_following_one() -> None:
     assert all(p.p_following is not None and p.p_after is None for p in report.players)
 
 
+def test_a_team_with_no_picks_left_still_counts_the_picks_to_come() -> None:
+    context = context_for(rounds=2)
+    engine = engine_with(context, [f"p{i:03d}" for i in range(5)])  # m4 picked 4 and 5
+    report = predictor().predict(engine, "m4", rng=rng())
+    assert (report.next_pick_no, report.following_pick_no, report.after_pick_no) == (
+        None,
+        None,
+        None,
+    )
+    assert report.picks_before_next == 3  # picks 6, 7 and 8
+    assert sorted(o.picks_before_next for o in report.opponents) == [1, 1, 1]
+    assert report.runs == 0
+    assert all(p.p_next == 1.0 and p.p_following is None for p in report.players)
+
+
 def test_likely_picks_for_the_team_on_the_clock() -> None:
     context = context_for()
     engine = engine_with(context, ["p000", "p001", "p002"])

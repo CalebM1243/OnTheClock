@@ -726,8 +726,10 @@ def _turns(
     """The remaining picks around team ``me``'s next three turns: the other teams'
     picks (team, pick number) before its next pick, between that and the following
     one, and between the following one and the one after; then the team's own pick
-    numbers (fewer than three near the end of the draft). A window that leads to no
-    pick of the team's is empty: there is no later turn to predict for."""
+    numbers (fewer than three near the end of the draft). A later window that leads
+    to no pick of the team's is empty: there is no later turn to predict for. The
+    first window is kept even then (every pick still to come, for a team that has
+    none left): the report counts the picks before the next turn from it."""
     windows: tuple[list[tuple[int, int]], ...] = ([], [], [])
     mine: list[int] = []
     for upcoming in engine.remaining_picks():
@@ -738,7 +740,7 @@ def _turns(
                 break
         else:
             windows[len(mine)].append((team, upcoming.pick_no))
-    for window in windows[len(mine) :]:
+    for window in windows[max(1, len(mine)) :]:
         window.clear()
     return windows[0], windows[1], windows[2], mine
 
