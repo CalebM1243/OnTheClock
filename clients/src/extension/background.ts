@@ -1,4 +1,11 @@
 /** The background service worker: glue between `chrome` and `DraftRelay`. */
+import {
+  DEV_BUILD_FILE,
+  DEV_RELOAD_ALARM,
+  DEV_RELOAD_KEY,
+  DEV_RELOAD_MINUTES,
+  DevReloader,
+} from "./dev-reload";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
@@ -40,6 +47,48 @@ const espn = new EspnRelay({
 
 const ESPN_DRAFT_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/draft/;
 
+/** The build id the build baked in: a string in a development build, null in a
+ * store build (see dev-reload.ts and scripts/build-extension.mjs). */
+declare const __OTC_DEV_BUILD__: string | null;
+
+/** The draft pages connected now: a development build reloads only when there are none. */
+const draftPages = new Set<chrome.runtime.Port>();
+
+const devReload = new DevReloader({
+  builtAs: __OTC_DEV_BUILD__,
+  readBuildFile: async () => {
+    const answer = await fetch(chrome.runtime.getURL(DEV_BUILD_FILE), { cache: "no-store" });
+    return answer.ok ? answer.text() : null;
+  },
+  busy: () => draftPages.size > 0,
+  lastReloadFor: async () => {
+    const kept = await chrome.storage.local.get(DEV_RELOAD_KEY);
+    const value: unknown = kept[DEV_RELOAD_KEY];
+    return typeof value === "string" ? value : null;
+  },
+  rememberReloadFor: (buildId) => chrome.storage.local.set({ [DEV_RELOAD_KEY]: buildId }),
+  reload: () => chrome.runtime.reload(),
+  log: (text) => console.warn(`OnTheClock: ${text}`),
+});
+
+if (__OTC_DEV_BUILD__ !== null) {
+  // The alarm wakes the worker to look even while no page needs it.
+  void chrome.alarms.create(DEV_RELOAD_ALARM, { periodInMinutes: DEV_RELOAD_MINUTES });
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === DEV_RELOAD_ALARM) void devReload.check();
+  });
+  void devReload.check();
+}
+
+/** Keep count of a draft page's link; once the last one closes, a waiting reload goes. */
+function track(port: chrome.runtime.Port): void {
+  draftPages.add(port);
+  port.onDisconnect.addListener(() => {
+    draftPages.delete(port);
+    if (devReload.enabled && draftPages.size === 0) void devReload.check();
+  });
+}
+
 chrome.runtime.onConnect.addListener((port) => {
   // Only this extension's own content scripts, running in a tab.
   if (port.sender?.id !== chrome.runtime.id || !port.sender.tab) {
@@ -52,6 +101,7 @@ chrome.runtime.onConnect.addListener((port) => {
       port.disconnect();
       return;
     }
+    track(port);
     espn.connected(port);
     port.onMessage.addListener((message: unknown) => espn.received(port, message));
     port.onDisconnect.addListener(() => espn.disconnected(port));
@@ -61,6 +111,7 @@ chrome.runtime.onConnect.addListener((port) => {
     port.disconnect();
     return;
   }
+  track(port);
   relay.connected(port);
   port.onMessage.addListener((message: unknown) => relay.received(port, message));
   port.onDisconnect.addListener(() => relay.disconnected(port));
