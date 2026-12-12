@@ -56,7 +56,7 @@ from ontheclock.domain.events import (
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
-from ontheclock.prediction.dataset import DatasetConfig
+from ontheclock.prediction.dataset import MAX_ROUNDS, DatasetConfig
 from ontheclock.prediction.live import (
     AvailabilityReport,
     PredictionUnavailableError,
@@ -142,6 +142,8 @@ PROFILE_CALLS_PER_MINUTE = 600
 
 
 async def _crawl(args: argparse.Namespace) -> CrawlStats:
+    if args.max_rounds < 0:
+        raise SystemExit("--max-rounds must be 0 (no limit) or more")
     limiter = RateLimiter(args.per_minute)
     http = httpx.AsyncClient(
         timeout=10.0,
@@ -173,6 +175,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 league_kinds=frozenset(kinds),
                 min_teams=args.min_teams,
                 max_teams=args.max_teams,
+                max_rounds=args.max_rounds or None,
             ),
             limits=CrawlLimits(
                 max_drafts=args.max_drafts,
@@ -652,6 +655,13 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     )
     crawl.add_argument("--min-teams", type=int, default=8)
     crawl.add_argument("--max-teams", type=int, default=16)
+    crawl.add_argument(
+        "--max-rounds",
+        type=int,
+        default=MAX_ROUNDS,
+        help=f"skip deeper boards before reading them (default {MAX_ROUNDS}, what training "
+        "uses; 0 keeps every depth)",
+    )
     crawl.add_argument("--include-mocks", action="store_true")
     crawl.add_argument("--include-dynasty", action="store_true")
     crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")

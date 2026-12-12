@@ -57,11 +57,12 @@ from pathlib import Path
 
 import numpy as np
 
-from ontheclock.domain.enums import Platform, Presence
+from ontheclock.domain.enums import DraftType, Platform, Presence
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import (
+    AUCTION_NOT_PREDICTED,
     TEAM_RANGE,
     AvailabilityReport,
     LivePredictor,
@@ -604,6 +605,9 @@ class PredictionService:
         engine = session.engine
         if manager_id not in engine.context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
+        if engine.context.settings.draft_type is DraftType.AUCTION:
+            # Said here, before a worker is asked: an auction has no order of picks.
+            raise PredictionUnavailableError(AUCTION_NOT_PREDICTED)
         draft = self._draft(session)
         if self._history is not None and draft.history is None:
             draft.history = no_history(engine.context, "past drafts are still being read")

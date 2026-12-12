@@ -122,7 +122,17 @@ def test_auction_league_has_no_order_and_a_budget() -> None:
     context, _ = context_of(draft_type="AUCTION")
     assert context.settings.draft_type is DraftType.AUCTION
     assert context.settings.auction_budget == 200
-    assert context.slot_to_manager_id == {}
+    # The columns follow ESPN's (nomination) order and carry no pick order: they say
+    # which team is which, the way the clients name a team.
+    assert [context.slot_to_manager_id[s] for s in range(1, 11)] == [str(t) for t in PICK_ORDER]
+    assert context.manager("11").draft_slot == 3
+    assert not context.has_pick_order
+
+
+def test_an_auction_with_no_nomination_order_yet_names_its_teams_by_id() -> None:
+    context, _ = context_of(draft_type="AUCTION", pick_order=[])
+    ids = sorted(int(manager_id) for manager_id in context.slot_to_manager_id.values())
+    assert [int(context.slot_to_manager_id[s]) for s in range(1, 11)] == ids
     assert not context.has_pick_order
 
 

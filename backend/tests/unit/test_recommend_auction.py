@@ -1,0 +1,371 @@
+"""Auction advice: the room's likely prices, what a player is worth to a team, the most
+to bid and who to put up.
+
+Most tests use two teams with a $100 budget and a lineup of QB, RB, WR and one bench
+spot, and four players at each position (the same board as ``test_recommend_live``).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.events import PickMade
+from ontheclock.domain.models import DraftContext, Keeper
+from ontheclock.engine import DraftEngine
+from ontheclock.engine.state import TeamState
+from ontheclock.recommend.auction import (
+    AUCTION_OPTIONS,
+    NOMINATIONS,
+    PRICE_DECAY,
+    AuctionUnavailableError,
+    advise_auction,
+    advise_auction_team,
+    money_shares,
+    spare,
+)
+from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.recommend.team import Asset, TeamModel
+from ontheclock.valuation.replacement import ReplacementLevels
+from ontheclock.valuation.value import Baseline
+from tests.factories import make_context, make_pick, make_player
+
+QB, RB, WR, K = Position.QB, Position.RB, Position.WR, Position.K
+LINEUP = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH]
+POINTS = {
+    "q1": 300.0, "q2": 280.0, "q3": 250.0, "q4": 240.0,
+    "r1": 200.0, "r2": 180.0, "r3": 150.0, "r4": 100.0,
+    "w1": 190.0, "w2": 170.0, "w3": 140.0, "w4": 90.0,
+}  # fmt: skip
+POSITION = {"q": QB, "r": RB, "w": WR, "k": K}
+BASELINES = [
+    Baseline(
+        player_id=f"sleeper:{pid}",
+        name=pid.upper(),
+        position=POSITION[pid[0]],
+        points=pts,
+        nfl_team="KC" if pid == "q1" else None,
+    )
+    for pid, pts in POINTS.items()
+]
+ADP = {
+    f"sleeper:{pid}": float(rank)
+    for rank, pid in enumerate(sorted(POINTS, key=lambda p: -POINTS[p]), start=1)
+}
+"""The room drafts by points: the best player first."""
+FIXTURES = Path(__file__).parent.parent / "fixtures" / "auction"
+
+
+def auction(**overrides: Any) -> DraftContext:
+    overrides.setdefault("lineup", LINEUP)
+    return make_context(
+        teams=2,
+        rounds=len(overrides["lineup"]),
+        draft_type=DraftType.AUCTION,
+        budget=100,
+        **overrides,
+    )
+
+
+def sold(context: DraftContext, *sales: tuple[str, str, int | None]) -> DraftEngine:
+    """An engine on ``context`` with these sales made, in order: (player, team, price)."""
+    engine = DraftEngine(context)
+    for pick_no, (player_id, manager_id, amount) in enumerate(sales, start=1):
+        player = make_player(player_id, POSITION.get(player_id[0]))
+        pick = make_pick(context, pick_no, player, manager_id=manager_id, amount=amount)
+        engine.apply(PickMade(pick=pick))
+    return engine
+
+
+def asset(player_id: str, points: float, position: Position = RB) -> Asset:
+    return Asset(player_id=player_id, name=player_id, position=position, points=points)
+
+
+# ------------------------------------------------------------------- the room's prices
+
+
+def test_the_spare_money_is_shared_out_by_draft_position() -> None:
+    players = [asset("a", 200.0), asset("b", 150.0), asset("c", 100.0)]
+    shares = money_shares(players, {"a": 1.0, "b": 2.0, "gone": 0.5}, pool=2)
+    scale = PRICE_DECAY * 2
+    first, second = math.exp(-1 / scale), math.exp(-2 / scale)
+    # Over the players still unsold only; one on no ADP list has no share.
+    assert shares == pytest.approx({"a": first / (first + second), "b": second / (first + second)})
+    assert money_shares(players, {}, pool=2) == {}
+
+
+@pytest.mark.parametrize("auction_no", [0, 1])
+def test_the_prices_match_what_real_auction_rooms_paid(auction_no: int) -> None:
+    """Two published expert auctions: each player's winning bid against his draft
+    position on Sleeper's list for the format (see the fixture's ``about``)."""
+    data = json.loads((FIXTURES / "cbs_salary_cap.json").read_text())["auctions"][auction_no]
+    rows = data["players"]
+    players = [asset(str(n), 0.0) for n in range(len(rows))]
+    adp = {str(n): adp for n, (adp, _, _) in enumerate(rows)}
+    shares = money_shares(players, adp, pool=data["teams"] * data["spots"])
+    spent = data["spent"] - data["sold"]  # above $1 a player
+    price = {key: 1 + spent * share for key, share in shares.items()}
+    # Within the drafted part of the list, players not bought count as $1.
+    errors = [
+        price[str(n)] - max(bid, 1)
+        for n, (adp_value, _, bid) in enumerate(rows)
+        if adp_value <= 250
+    ]
+    assert math.sqrt(sum(e * e for e in errors) / len(errors)) < 2.25  # of a $100 budget
+    defenses = [price[str(n)] for n, (_, position, _) in enumerate(rows) if position == "DEF"]
+    assert all(one < 2.0 for one in defenses)
+
+
+def test_late_picks_go_for_a_dollar_or_two_and_the_first_for_about_a_quarter_budget() -> None:
+    """A 12-team league of 15-player rosters with $200 each, before anyone is sold."""
+    players = [asset(str(n), 0.0) for n in range(1, 301)]
+    shares = money_shares(players, {str(n): float(n) for n in range(1, 301)}, pool=12 * 15)
+    price = {key: 1 + 12 * (200 - 15) * share for key, share in shares.items()}
+    assert 45 <= price["1"] <= 65
+    assert price["150"] <= 2.5  # where kickers and defenses go
+    assert price["200"] < 1.5
+    assert list(price.values()) == sorted(price.values(), reverse=True)
+
+
+def test_prices_fall_when_the_room_overspends_and_rise_when_it_holds_back() -> None:
+    context = auction()
+    dear = sold(context, ("r1", "m1", 90), ("q1", "m2", 60))
+    cheap = sold(context, ("r1", "m1", 20), ("q1", "m2", 10))
+    expensive, *_ = advise_auction(dear, "m1", BASELINES, adp=ADP)
+    bargain, *_ = advise_auction(cheap, "m1", BASELINES, adp=ADP)
+    assert expensive.room_money < bargain.room_money
+    price = {o.player_id: o.price for o in expensive.options}
+    for option in bargain.options:
+        assert option.price >= price[option.player_id]
+    assert any(option.price > price[option.player_id] for option in bargain.options)
+
+
+# ------------------------------------------------------------------ worth to a team
+
+
+def test_an_empty_team_in_an_even_room_is_worth_what_its_starters_cost_in_points() -> None:
+    advice, levels, unknown, stray = advise_auction(
+        DraftEngine(auction()), "m1", BASELINES, adp=ADP
+    )
+    assert (unknown, stray) == ((), 0)
+    assert (advice.budget_left, advice.spots_left, advice.max_bid) == (100, 4, 97)
+    assert advice.room_money == 2 * (100 - 4)
+    # The NFL team comes from the projections, for the panel.
+    teams = {o.player_id: o.nfl_team for o in advice.options}
+    assert (teams["sleeper:q1"], teams["sleeper:q2"]) == ("KC", None)
+    # Everyone has as much money per spot as the room: the team's price of a point is
+    # the room's.
+    assert advice.my_dollars_per_point == advice.dollars_per_point > 0
+    worth = {o.player_id: o for o in advice.options}
+    # The replacement back (r3, 150) is worth his $1 and nothing more to a starting
+    # slot; r1 adds 50 points over him.
+    assert levels.of(RB) == 150.0
+    assert worth["sleeper:r1"].gain >= 50.0
+    assert worth["sleeper:r1"].worth >= round(1 + advice.dollars_per_point * 50)
+    assert worth["sleeper:q1"].worth > worth["sleeper:q2"].worth > worth["sleeper:q3"].worth
+    ranked = [o.worth for o in advice.options]
+    assert ranked == sorted(ranked, reverse=True)
+
+
+def test_a_team_with_more_money_per_spot_pays_more_per_point() -> None:
+    engine = sold(auction(), ("r1", "m1", 80), ("q1", "m2", 5))
+    rich, *_ = advise_auction(engine, "m2", BASELINES, adp=ADP)
+    poor, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    # Each team's price of a point is a room's with its money per spot; the price it
+    # has to beat is set by the other's.
+    assert rich.my_dollars_per_point == poor.dollars_per_point
+    assert poor.my_dollars_per_point == rich.dollars_per_point
+    assert rich.my_dollars_per_point > poor.my_dollars_per_point
+    # The same receiver fills each team's open WR slot, so he is worth more to the
+    # team with the money.
+    worth = {o.player_id: o.worth for o in rich.options}
+    for option in poor.options:
+        if option.player_id == "sleeper:w1":
+            assert option.worth < worth["sleeper:w1"]
+
+
+def test_a_bench_player_is_worth_little_once_the_lineup_is_full() -> None:
+    engine = sold(auction(), ("q1", "m1", 30), ("r1", "m1", 30), ("w1", "m1", 30))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.spots_left == 1
+    worth = {o.player_id: o for o in advice.options}
+    before, *_ = advise_auction(DraftEngine(auction()), "m1", BASELINES, adp=ADP)
+    starter = {o.player_id: o.worth for o in before.options}
+    # r2 would start on an empty team; behind r1 he is a backup.
+    assert worth["sleeper:r2"].worth < starter["sleeper:r2"]
+    assert worth["sleeper:r2"].worth <= advice.max_bid
+
+
+def test_with_no_spot_to_spare_only_a_player_for_an_open_slot_is_worth_anything() -> None:
+    # One spot left and the QB slot open: anyone but a passer leaves it empty.
+    engine = sold(auction(), ("r1", "m1", 30), ("w1", "m1", 30), ("r2", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.spots_left == 1
+    by_position: dict[Position, list[int]] = {}
+    for option in advice.options:
+        assert option.position is not None
+        by_position.setdefault(option.position, []).append(option.bid_up_to)
+    # Every passer is worth the $1 the slot costs at least, even one a later sale could
+    # better; nobody else is worth a bid.
+    assert by_position[QB]
+    assert min(by_position[QB]) >= 1
+    assert set(by_position[RB] + by_position[WR]) == {0}
+    assert all(option.position is QB for option in advice.nominate)
+
+
+def test_only_players_the_team_could_keep_are_put_up() -> None:
+    # Whoever puts a player up bids $1 for him: only players worth that much to the team.
+    engine = sold(auction(), ("r1", "m1", 30), ("w1", "m1", 30), ("r2", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.nominate
+    worthless = {o.player_id for o in advice.options if o.worth == 0}
+    assert worthless
+    assert all(o.player_id not in worthless and o.worth >= 1 for o in advice.nominate)
+
+
+def test_a_kicker_drafted_late_goes_for_a_dollar_however_many_points_he_brings() -> None:
+    lineup = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.K, RosterSlot.BENCH]
+    kickers = [
+        Baseline(player_id=f"sleeper:k{n}", name=f"K{n}", position=K, points=points)
+        for n, points in enumerate((150.0, 140.0, 130.0), start=1)
+    ]
+    late = {f"sleeper:k{n}": 150.0 + n for n in (1, 2, 3)}
+    advice, *_ = advise_auction(
+        DraftEngine(auction(lineup=lineup)), "m1", [*BASELINES, *kickers], adp={**ADP, **late}
+    )
+    price = {o.player_id: o.price for o in advice.options}
+    assert price["sleeper:k1"] == price["sleeper:k3"] == 1
+
+
+def test_a_teammate_with_no_projection_counts_at_replacement_and_is_named() -> None:
+    nowhere = Baseline(player_id="sleeper:x1", name="X1", position=None, points=500.0)
+    engine = sold(auction(), ("r9", "m1", 10))
+    advice, levels, unknown, _ = advise_auction(engine, "m1", [*BASELINES, nowhere], adp=ADP)
+    assert unknown == ("Player r9",)
+    # He holds the RB slot at the replacement level: r1 adds less than to an empty
+    # team, and more than over the replacement alone (r9 moves to the bench).
+    worth = {o.player_id: o for o in advice.options}
+    empty, *_ = advise_auction(DraftEngine(auction()), "m1", BASELINES, adp=ADP)
+    alone = {o.player_id: o.gain for o in empty.options}
+    assert POINTS["r1"] - levels.of(RB) < worth["sleeper:r1"].gain < alone["sleeper:r1"]
+    # A player with no position plays nowhere: he is not offered.
+    assert "sleeper:x1" not in worth
+
+
+# --------------------------------------------------------------- bids and nominations
+
+
+def test_the_most_to_bid_is_never_more_than_the_team_can_bid() -> None:
+    engine = sold(auction(), ("q1", "m1", 95))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    # $5 left and 3 spots to fill: $3 at most for the next player.
+    assert (advice.budget_left, advice.spots_left, advice.max_bid) == (5, 3, 3)
+    assert all(o.bid_up_to == min(o.worth, 3) for o in advice.options)
+    # Its few dollars a spot are worth little against the other team's money.
+    assert advice.my_dollars_per_point < advice.dollars_per_point
+    # A team with all the money left: its worth runs past what it can bid.
+    rich = sold(auction(), ("q1", "m1", 1), ("r1", "m1", 1), ("q2", "m2", 40))
+    advice, *_ = advise_auction(rich, "m1", BASELINES, adp=ADP)
+    assert advice.max_bid == 97
+    assert all(o.bid_up_to == min(o.worth, 97) for o in advice.options)
+
+
+def test_no_player_goes_for_more_than_another_team_can_bid() -> None:
+    # m2 has $3 left for three spots: it can bid $1 at most, so whatever m1 wants it
+    # gets for $1 (and the panel says the others can bid no more).
+    engine = sold(auction(), ("q1", "m1", 20), ("q2", "m2", 97))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.others_max_bid == 1
+    assert {o.price for o in advice.options} == {1}
+    assert advice.nominate == ()  # nothing drains a team with no money
+    assert advice.dollars_per_point == 0.0  # the others have no money above $1
+    # This team's money still buys points: it values players as a room of teams as
+    # rich as itself would.
+    assert advice.my_dollars_per_point > 0
+    worth = {o.player_id: o.worth for o in advice.options}
+    assert worth["sleeper:r1"] > 1
+
+
+def test_a_full_roster_has_nothing_to_buy() -> None:
+    engine = sold(auction(), ("q1", "m1", 40), ("r1", "m1", 30), ("w1", "m1", 20), ("q2", "m1", 10))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert (advice.spots_left, advice.max_bid, advice.options, advice.nominate) == (0, 0, (), ())
+    assert advice.my_dollars_per_point == 0.0
+
+
+def test_players_the_room_wants_more_than_the_team_are_the_ones_to_put_up() -> None:
+    # m1 has its passer; the other passers are only bench cover to it, and m2 still
+    # needs one: put them up and m2 pays for one.
+    engine = sold(auction(), ("q1", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.nominate
+    assert len(advice.nominate) <= NOMINATIONS
+    for option in advice.nominate:
+        assert option.price >= 3
+        assert option.price > option.worth
+    gaps = [o.worth - o.price for o in advice.nominate]
+    assert gaps == sorted(gaps)
+    assert advice.nominate[0].position is QB
+
+
+def test_sales_the_board_has_no_price_for_are_counted() -> None:
+    context = auction(keepers=(Keeper(manager_id="m2", player_platform_id="w4"),))
+    engine = sold(context, ("r1", "m1", 40), ("q1", "m2", None))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert advice.prices_missing == 1  # q1's price; the kept player is not a sale
+
+
+def test_options_are_cut_to_the_most_worth_to_the_team() -> None:
+    many = [
+        Baseline(player_id=f"sleeper:w{n}", name=f"W{n}", position=WR, points=200.0 - n)
+        for n in range(10, 120)
+    ]
+    advice, *_ = advise_auction(DraftEngine(auction()), "m1", [*BASELINES, *many], adp=ADP)
+    assert len(advice.options) == AUCTION_OPTIONS
+
+
+# ---------------------------------------------------------------------- refusals
+
+
+def test_what_cannot_be_advised_on_says_why() -> None:
+    snake = DraftEngine(make_context(teams=2, rounds=4, lineup=LINEUP))
+    with pytest.raises(AuctionUnavailableError, match="not an auction"):
+        advise_auction(snake, "m1", BASELINES, adp=ADP)
+    with pytest.raises(AuctionUnavailableError, match="no ADP list"):
+        advise_auction(DraftEngine(auction()), "m1", BASELINES, adp={})
+    with pytest.raises(KeyError, match="no manager 'm9'"):
+        advise_auction(DraftEngine(auction()), "m9", BASELINES, adp=ADP)
+    nobody = TeamState(
+        manager_id="m1", entries=(), position_counts={}, open_slots={}, open_starters=3,
+        roster_spots_left=4,
+    )  # fmt: skip
+    model = TeamModel(auction().roster, ReplacementLevels(points={}, starters={}))
+    assert spare(nobody) == 0  # no budget known
+    with pytest.raises(AuctionUnavailableError, match="budget"):
+        advise_auction_team(model, model.levels, [], [], [nobody], nobody, adp=ADP, pool=8)
+
+
+# ------------------------------------------------------------- through advise_draft
+
+
+def test_advise_draft_answers_an_auction_with_its_sheet_and_no_pick() -> None:
+    engine = sold(auction(), ("r1", "m2", 50))
+    result = advise_draft(engine, "m1", BASELINES, adp=ADP)
+    assert result.auction is not None
+    assert (result.on_the_clock, result.pick_no, result.following_pick_no) == (False, None, None)
+    assert (result.odds_engine_version, result.advice.options) == (None, ())
+    assert result.replacement[RB] > 0
+    assert result.auction.options[0].player_id != "sleeper:r1"  # sold
+    sent = result.model_dump(mode="json")
+    assert set(sent["auction"]) >= {"budgetLeft", "maxBid", "options", "nominate", "pricesMissing"}
+    assert set(sent["auction"]["options"][0]) == {
+        "playerId", "name", "position", "nflTeam", "points", "gain", "worth", "price", "bidUpTo"
+    }  # fmt: skip
+    # Without an ADP list there is nothing to price the players by.
+    with pytest.raises(AdviceUnavailableError, match="no ADP list"):
+        advise_draft(engine, "m1", BASELINES)

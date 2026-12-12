@@ -272,7 +272,10 @@ class TestAuction:
         assert ctx.settings.draft_type is DraftType.AUCTION
         assert ctx.settings.auction_budget == 200
         assert ctx.settings.nomination_timer_seconds == 30
-        assert ctx.slot_to_manager_id == {}
+        # The columns carry no pick order, but they say which team is which.
+        assert ctx.slot_to_manager_id == {slot: str(slot) for slot in range(1, 11)}
+        assert ctx.manager("4").draft_slot == 4
+        assert not ctx.has_pick_order
         assert not ctx.has_pick_order
         assert ctx.scoring.passing_td_points == 6.0
 
@@ -446,6 +449,26 @@ def test_a_bench_the_draft_does_list_is_kept_and_only_missing_spots_are_added() 
     # Fewer rounds than slots (keepers fill the rest): nothing is taken away.
     short = _mock_roster(12, slots_bn=5)
     assert (short.count(RosterSlot.BENCH), short.size) == (5, 15)
+
+
+def test_a_slot_count_no_draft_has_is_refused_before_the_roster_is_built() -> None:
+    # A count like this once asked for a list of that many slots: gigabytes, or the
+    # server's memory, before anything said no.
+    with pytest.raises(UnexpectedPayloadError, match=r"lists 1000000000000000 WR slots"):
+        _mock_roster(15, slots_wr=10**15)
+    with pytest.raises(UnexpectedPayloadError, match=r"lists 101 BN slots"):
+        _mock_roster(15, slots_bn=101)
+    assert _mock_roster(15, slots_bn=90).size == 100  # the longest roster there can be
+
+
+def test_a_league_roster_longer_than_any_draft_is_refused() -> None:
+    league = load_sleeper("league_snake_3rr", "league")
+    draft = SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft"))
+    league["roster_positions"] = ["QB"] + ["BN"] * 100 + ["IR"] * 5  # IR is not drafted
+    with pytest.raises(UnexpectedPayloadError, match="lists 101 roster spots"):
+        map_roster(SleeperLeague.model_validate(league), draft.settings)
+    league["roster_positions"] = ["QB"] + ["BN"] * 99 + ["IR"] * 5
+    assert map_roster(SleeperLeague.model_validate(league), draft.settings).size == 100
 
 
 def test_extra_rounds_become_bench_spots() -> None:

@@ -1291,6 +1291,7 @@
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
    },
+   "auction": null,
    "draftId": "d1",
    "engineVersion": 0,
    "findingsWithoutAPlayer": 0,
@@ -2585,6 +2586,7 @@
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
    },
+   "auction": null,
    "draftId": "d1",
    "engineVersion": 1,
    "findingsWithoutAPlayer": 0,
@@ -3923,6 +3925,7 @@
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
    },
+   "auction": null,
    "draftId": "d1",
    "engineVersion": 2,
    "findingsWithoutAPlayer": 0,

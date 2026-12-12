@@ -531,3 +531,136 @@ async def test_logs_and_stop_reason_have_no_raw_ids(
     assert "<id>" in text
     for raw in U:
         assert raw not in text
+
+
+# ------------------------------------------------- board size, order, scoring table
+
+
+async def test_a_wrong_size_in_the_users_list_costs_no_call(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """When the list carries a draft's settings, a board of the wrong size or depth is
+    dropped from the list alone."""
+    deep = add_draft(fake_sleeper, "deep", U[0:4], league_id="L-a", rounds=25)
+    big = add_draft(fake_sleeper, "big", U[0:4], league_id="L-b")
+    normal = add_draft(fake_sleeper, "normal", U[0:4], league_id="L-c")
+    list_drafts(fake_sleeper, U[0], "2026", [deep, big, normal])
+    listed = fake_sleeper.responses[f"/user/{U[0]}/drafts/nfl/2026"]
+    listed[0]["settings"] = {"teams": 4, "rounds": 25}
+    listed[1]["settings"] = {"teams": "40", "rounds": 2}  # numbers may come as text
+    listed[2]["settings"] = {"teams": 4, "rounds": 2, "slots_qb": 1}
+    flt = CrawlFilter(seasons=("2026",), max_rounds=22)
+    out: list[CorpusDraft] = []
+    stats = await crawler(client, crawl_filter=flt).run([U[0]], out.append)
+    assert stats.skipped["deep board"] == 1
+    assert stats.skipped["team count"] == 1
+    assert calls_about(fake_sleeper, "deep", "L-a") == []
+    assert calls_about(fake_sleeper, "big", "L-b") == []
+    assert [d.draft_hash for d in out] == [HASH("normal")]
+    assert (stats.listed_drafts, stats.listed_with_size) == (3, 3)
+    assert "Board size in the list for 3 of 3 listed drafts" in stats.summary()
+
+
+async def test_odd_settings_in_the_list_read_as_not_given(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    draft = add_draft(fake_sleeper, "d", U[0:4], league_id="L-a")
+    list_drafts(fake_sleeper, U[0], "2026", [draft])
+    listed = fake_sleeper.responses[f"/user/{U[0]}/drafts/nfl/2026"]
+    listed[0]["settings"] = {"teams": "many", "rounds": None}
+    out: list[CorpusDraft] = []
+    stats = await crawler(client).run([U[0]], out.append)
+    assert len(out) == 1
+    assert (stats.listed_drafts, stats.listed_with_size) == (1, 0)
+    assert stats.skipped["bad list entry"] == 0
+
+
+async def test_a_deep_board_not_in_the_list_costs_one_call(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    deep = add_draft(fake_sleeper, "deep", U[0:4], league_id="L-a", rounds=25)
+    list_drafts(fake_sleeper, U[0], "2026", [deep])  # the list carries no settings
+    flt = CrawlFilter(seasons=("2026",), max_rounds=22)
+    stats = await crawler(client, crawl_filter=flt).run([U[0]], lambda d: None)
+    assert stats.skipped["deep board"] == 1
+    assert calls_about(fake_sleeper, "deep", "L-a") == ["/draft/deep"]
+
+
+async def test_deep_boards_are_kept_without_a_round_limit(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    deep = add_draft(fake_sleeper, "deep", U[0:4], league_id="L-a", rounds=25)
+    list_drafts(fake_sleeper, U[0], "2026", [deep])
+    out: list[CorpusDraft] = []
+    await crawler(client).run([U[0]], out.append)  # CrawlFilter's default: no limit
+    assert [d.rounds for d in out] == [25]
+
+
+async def test_a_rookie_draft_is_dropped_before_its_league_is_read(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """Fewer rounds than starting slots: a dynasty league's rookie draft. The first real
+    crawl spent two calls on each of about 5,000 dynasty drafts."""
+    rookie = add_draft(fake_sleeper, "rookie", U[0:4], league_id="L-a", rounds=3)
+    fake_sleeper.responses["/draft/rookie"]["settings"].update(
+        {"slots_qb": 1, "slots_rb": 2, "slots_wr": 2, "slots_te": 1, "slots_bn": 5}
+    )
+    list_drafts(fake_sleeper, U[0], "2026", [rookie])
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    assert stats.skipped["fewer rounds than starters"] == 1
+    assert calls_about(fake_sleeper, "rookie", "L-a") == ["/draft/rookie"]
+    assert stats.users_queued == 4
+
+
+async def test_managers_of_kept_drafts_are_visited_first(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """U1 is in a dynasty draft with U5 to U7, listed first, and in a redraft with U2 to
+    U4. U2 to U4 are visited before U5 to U7; nobody is left out."""
+    dyn_users = [U[0], U[4], U[5], U[6]]
+    red_users = [U[0], U[1], U[2], U[3]]
+    dyn = add_draft(fake_sleeper, "dyn", dyn_users, league_id="L-d", league_kind=2)
+    red = add_draft(fake_sleeper, "red", red_users, league_id="L-r")
+    list_drafts(fake_sleeper, U[0], "2026", [dyn, red])
+    for u in red_users[1:]:
+        list_drafts(fake_sleeper, u, "2026", [red])
+    for u in dyn_users[1:]:
+        list_drafts(fake_sleeper, u, "2026", [dyn])
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    visited = [c.split("/")[2] for c in fake_sleeper.calls if c.startswith("/user/")]
+    assert visited == [U[0], *red_users[1:], *dyn_users[1:]]
+    assert stats.users_set_back == 3
+    assert stats.stop_reason == "no more users to visit"
+
+
+async def test_the_leagues_scoring_table_is_kept(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    build_graph(fake_sleeper)
+    fake_sleeper.responses["/league/L-secret-1"]["scoring_settings"] = {
+        "rec": 0.5,
+        "pass_td": 6.0,
+    }
+    out: dict[str, CorpusDraft] = {}
+    flt = CrawlFilter(seasons=("2026",), include_mocks=True)
+    await crawler(client, crawl_filter=flt).run([U[0]], lambda d: out.__setitem__(d.draft_hash, d))
+    d1 = out[str(HASH("D1"))]
+    assert d1.scoring_table == {"rec": 0.5, "pass_td": 6.0}
+    assert d1.ppr == 0.5
+    assert out[str(HASH("M1"))].scoring_table is None  # a mock has only its label
+    assert CorpusDraft.model_validate_json(d1.model_dump_json()) == d1
+
+
+async def test_summary_gives_the_yield_per_thousand_calls(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    build_graph(fake_sleeper)
+    stats = await crawler(client).run([U[0]], lambda d: None)
+    expected = round(1000 * stats.drafts_written / stats.calls)
+    assert f"({expected} drafts per 1,000)" in stats.summary()
+    assert CrawlStats().summary().count("(0 drafts per 1,000)") == 1
+
+
+def test_round_limit_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="max_rounds"):
+        CrawlFilter(seasons=("2026",), max_rounds=0)

@@ -19,6 +19,18 @@ model expects people to: every pick is one draw from the same simulation the odd
 from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
 (`--opponents adp`). `--seats all` has every seat follow the advice.
 
+**Auctions** (`sanity/auction.py`, leagues with `auction=True`, $200 a team) are held
+instead of drafted. The advice seat bids as a person following the panel would: up to
+the advice's most to bid on the player up, if he is among the 30 options the panel is
+sent, and nothing on anyone else; it puts up the advice's first player to nominate,
+else the one worth most to it. The other seats value each player at the room's price
+(the price model the advice uses) times a log-normal factor of their own (sd 0.25),
+bid only on players their roster has a use for (the auto-drafter's guard rails:
+kickers and defenses only for the last spots, two quarterbacks in a one-QB league),
+and put up the best player by ADP that fits them. A sale goes to the highest bid at
+$1 over the second; the one who puts a player up opens at $1, ties go to him, then in
+seat order. No odds: auctions have none.
+
 * **Projections:** a Sleeper season projections payload (`--projections`, never
   committed), or a made-up board (`--synthetic`, what CI uses). The made-up board's
   point curves are Sleeper's 2025 season projections at fixed position ranks, and its
@@ -30,7 +42,7 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
   own); outside the boards it was trained on, the advice gets no odds, as live.
   Without `--models`, the untrained *autopick* style (the room's ranking with roster
   sense, kickers and defenses late) on the payload's own ADP list.
-* **Grids:** `quick` (11 leagues that between them vary every setting: 10/12/14 teams,
+* **Grids:** `quick` (12 leagues that between them vary every setting: 10/12/14 teams,
   1-QB/superflex/2-QB, PPR/half/standard, TE premium, keepers, no kicker, two flexes,
   one Sleeper mock read through the Sleeper adapter from the settings a real mock
   carries (starting slots, no bench count, no league: a live mock read that way once
@@ -40,7 +52,9 @@ from (`--opponents model`), or the backtest's best-by-ADP auto-drafter
   table in Sleeper's stat keys, D/ST points from their own column), bench 5 to 10)
   and `full` (every mix of size, lineup, scoring and bench 5/7/9, plus the odd
   settings for each size, and for each size two ESPN leagues: the default one and an
-  OP (superflex) half-PPR league with a TE premium and a keeper per team: 108 leagues).
+  OP (superflex) half-PPR league with a TE premium and a keeper per team, and two
+  auctions: one-QB PPR and superflex half-PPR: 114 leagues). The quick grid has a
+  12-team one-QB PPR auction too.
 
 ## What fails
 
@@ -57,8 +71,32 @@ Per advised team (`sanity/checks.py`):
 | the advice raised an error or gave no option | absurd |
 | one kicker or defense over its slots | odd, limit 10% |
 | a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn | odd, limit 5% |
-| quarterbacks two over the starters in 1-QB (3), three over with two starting (5); tight ends two over | odd, limit 10% |
+| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over | odd, limit 10% |
 | a bench of three or more with no RB or WR | odd, limit 10% |
+| auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
+| auction: more than $20 of $200 left unspent | odd, limit 10% |
+
+In an auction the order players are bought in says little (a kicker can go for $1 at
+any time), so the "first third" and "first half" checks are left out there, and what
+a kicker or defense cost stands in for them.
+
+On a real board, a fifth (2025) to a third (2026) of one-QB auction teams (12 teams,
+PPR, bench of 6) end with a third quarterback, bought for $1 or $2 near the end. That
+was the check being wrong, not the advice, so a one-QB auction team whose cheapest
+quarterback cost $2 or less is no longer "QB +2" (`Limits.cheap_qb`; a dearer third
+stays odd and a fourth stays absurd). 160 auctions per season were run twice:
+once as the advice bids, and once with quarterbacks struck from the advice seat's
+panel after its second. The teams that had kept a third quarterback scored less on
+the real weeks when held to two:
+
+* 2025 board, 29 teams, 17 weeks: 15 points less with waiver lineups, 33 with
+  projected lineups, 29 in best ball.
+* 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
+  projected lineups; best ball came out even.
+
+Late in an auction a third quarterback at $1 is cheap cover for byes and injuries, and
+the $1 back or receiver bought in his place did less on the real weeks. A fourth
+quarterback (absurd) came up on 3 of the 320 teams: too few to say either way.
 
 **Absurd** findings fail the league on any one occurrence: Caleb's bar for three
 kickers or defenses is "like 1 in a million". **Odd** findings can be right now and
@@ -70,7 +108,7 @@ with twenty bench spots a third kicker can be the best use of a late pick.
 
 Leagues are a few drafts each, so the same test also runs over **every advised team
 of the run** for each odd kind: one league can't show that 30% of teams carry a second
-kicker, the whole grid (72 teams in CI) can, from about 21%.
+kicker, the whole grid (96 teams in CI) can, from about 19%.
 
 With two quarterbacks starting, a third and fourth are the usual bye and injury cover
 (24 of the 32 NFL starters are on rosters), so four is not flagged (decided 12-11).
@@ -133,7 +171,7 @@ and on the real 2025 one.
 # What CI runs (about a minute on four cores):
 uv run ontheclock sanity run --synthetic --drafts 8 --workers 4
 
-# On real projections and the trained model (a few minutes per 10 drafts x 108 leagues
+# On real projections and the trained model (a few minutes per 10 drafts x 114 leagues
 # on 8 workers):
 uv run ontheclock sanity run --projections <season-projections.json> \
     --models <models-dir> --grid full --drafts 10 --workers 8 --out sanity.json

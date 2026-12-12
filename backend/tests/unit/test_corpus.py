@@ -13,8 +13,10 @@ from ontheclock.adapters.sleeper.corpus import to_corpus_draft
 from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.prediction.corpus import (
+    CORPUS_VERSION,
     CorpusDraft,
     CorpusPick,
+    CorpusTooNewError,
     CorpusWriter,
     UserHasher,
     read_draft_hashes,
@@ -80,6 +82,38 @@ class TestCorpusDraft:
         assert read_draft_hashes(tmp_path) == {"a"}
         with pytest.raises(ValueError, match=r"x.jsonl.gz:3"):
             list(read_drafts(tmp_path, skip_invalid=False))
+
+    def test_skipped_lines_are_counted_in_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        path = tmp_path / "x.jsonl.gz"
+        with gzip.open(path, "wt") as fh:
+            fh.write(make_draft("a").model_dump_json() + "\n{not json}\n[1]\n")
+        assert [d.draft_hash for d in read_drafts(tmp_path)] == ["a"]
+        assert "skipped 2 drafts that could not be read" in caplog.text
+
+    def test_a_corpus_from_newer_code_fails_loudly(self, tmp_path: Path) -> None:
+        """Newer code may add fields this code rejects; skipping every line would look
+        like an empty corpus, so it says to update instead."""
+        newer = json.loads(make_draft("a").model_dump_json())
+        newer["version"] = CORPUS_VERSION + 1
+        newer["a_field_from_the_future"] = 1
+        with gzip.open(tmp_path / "x.jsonl.gz", "wt") as fh:
+            fh.write(json.dumps(newer) + "\n")
+        with pytest.raises(CorpusTooNewError, match="newer OnTheClock"):
+            list(read_drafts(tmp_path))
+
+    def test_new_drafts_carry_the_current_version_and_old_ones_still_read(
+        self, tmp_path: Path
+    ) -> None:
+        assert make_draft("a").version == CORPUS_VERSION == 2
+        old = json.loads(make_draft("old").model_dump_json())
+        old["version"] = 1
+        del old["scoring_table"]
+        with gzip.open(tmp_path / "x.jsonl.gz", "wt") as fh:
+            fh.write(json.dumps(old) + "\n")
+        (read,) = read_drafts(tmp_path)
+        assert (read.version, read.scoring_table) == (1, None)
 
     def test_resume_after_a_hard_kill(self, tmp_path: Path) -> None:
         """A run killed without closing its shard (os._exit) leaves an unterminated gzip

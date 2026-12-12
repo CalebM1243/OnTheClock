@@ -59,6 +59,13 @@ def left_out(
 ) -> str | None:
     """Why ``draft`` can't be replayed, or ``None`` if it can. ``weeks``: the first and
     last ISO week (``2025-W34``) a draft may start in."""
+    return _league_left_out(draft, include_mocks, weeks) or _board_left_out(draft)
+
+
+def _league_left_out(
+    draft: CorpusDraft, include_mocks: bool, weeks: tuple[str, str] | None
+) -> str | None:
+    """Why the draft's settings rule it out, if they do."""
     if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR):
         return "not a snake or linear draft"
     if draft.is_mock and not include_mocks:
@@ -80,6 +87,11 @@ def left_out(
             return "start week unknown"
         if not weeks[0] <= draft.start_week <= weeks[1]:
             return "outside the weeks asked for"
+    return None
+
+
+def _board_left_out(draft: CorpusDraft) -> str | None:
+    """Why the picks made rule the draft out, if they do."""
     if any(pick.is_keeper for pick in draft.picks):
         return "kept players"
     numbers = [pick.pick_no for pick in draft.picks]

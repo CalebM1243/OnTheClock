@@ -286,7 +286,8 @@ class DraftContext(DomainModel):
     managers: tuple[Manager, ...]
     slot_to_manager_id: dict[int, str] = Field(default_factory=dict)
     """Board column -> original ``Manager.platform_id``. Empty until the order is set
-    (Sleeper randomizes it shortly before the draft), and empty for auctions."""
+    (Sleeper randomizes it shortly before the draft). An auction has columns too, which
+    carry no pick order (see :attr:`has_pick_order`) but say which team is which."""
     traded_picks: tuple[TradedPick, ...] = ()
     roster: RosterRequirements
     scoring: ScoringSettings

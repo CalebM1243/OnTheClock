@@ -28,7 +28,7 @@ from ontheclock.adapters.sleeper.projections import (
     position_of,
 )
 from ontheclock.domain.enums import DraftType, LeagueKind, Position
-from ontheclock.prediction.adp import compute_adp
+from ontheclock.prediction.adp import AdpAccumulator
 from ontheclock.prediction.corpus import CorpusDraft
 
 NO_ADP = NOT_LISTED
@@ -68,7 +68,9 @@ def adp_agreement(
     ``min_drafts`` drafts are left out (too noisy to read)."""
     if top < MIN_PLAYERS:
         raise ValueError(f"top must be at least {MIN_PLAYERS}")
-    by_week: dict[str, list[CorpusDraft]] = defaultdict(list)
+    # One running ADP per week, not the drafts themselves: a big corpus holds thousands
+    # of one season's drafts, at about 250 kB each once read.
+    by_week: dict[str, AdpAccumulator] = defaultdict(AdpAccumulator)
     for draft in drafts:
         if (
             draft.season == season
@@ -79,13 +81,13 @@ def adp_agreement(
             and draft.is_complete
             and not any(pick.is_keeper for pick in draft.picks)
         ):
-            by_week[draft.start_week].append(draft)
+            by_week[draft.start_week].add(draft)
     out: list[WeekAgreement] = []
     for week in sorted(by_week):
         group = by_week[week]
-        if len(group) < min_drafts:
+        if group.drafts < min_drafts:
             continue
-        table = compute_adp(group)
+        table = group.table(min_share=0.05)
         pairs = [(e.adp, adp[e.player_id]) for e in table.entries[:top] if e.player_id in adp]
         if len(pairs) < MIN_PLAYERS:
             continue
@@ -94,7 +96,7 @@ def adp_agreement(
         out.append(
             WeekAgreement(
                 week=week,
-                drafts=len(group),
+                drafts=group.drafts,
                 players=len(pairs),
                 spearman=round(float(spearmanr(ours, theirs).statistic), 4),
                 mean_gap=round(sum(abs(a - b) for a, b in pairs) / len(pairs), 2),

@@ -317,8 +317,13 @@ def build_context(
         raise UnexpectedPayloadError(f"an ESPN roster of {rounds} players can't be drafted")
     order = [team_id for team_id in draft.pick_order if any(t.id == team_id for t in teams)]
     slot_map: dict[int, str] = {}
-    if draft_type is not DraftType.AUCTION and len(order) == len(teams) == len(set(order)):
+    if len(order) == len(teams) == len(set(order)):
         slot_map = {slot: str(team_id) for slot, team_id in enumerate(order, start=1)}
+    elif draft_type is DraftType.AUCTION:
+        # An auction's columns carry no pick order, only who is who (the clients name
+        # a team by its column): with no nomination order yet, by team id.
+        ids = sorted(t.id for t in teams)
+        slot_map = {slot: str(team_id) for slot, team_id in enumerate(ids, start=1)}
     slot_of = {manager_id: slot for slot, manager_id in slot_map.items()}
     managers = tuple(
         Manager(

@@ -6,7 +6,7 @@ import { buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { LivePanel } from "../src/ui/LivePanel";
 import { Panel, Pill, chanceLevel, type PanelProps } from "../src/ui/Panel";
-import { NOW, demo, demoState } from "./helpers";
+import { NOW, auctionState, demo, demoState } from "./helpers";
 
 afterEach(cleanup);
 
@@ -146,6 +146,33 @@ describe("Panel", () => {
     const [live] = demoMessages(demo({ picksMade: 31 }));
     const { container } = show(reduce(demoState(), { kind: "message", message: live }));
     expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
+  });
+
+  it("shows an auction's value sheet, what to nominate and each team's budget", () => {
+    show(auctionState());
+    const budget = screen.getByLabelText("Your budget");
+    expect(within(budget).getByText("$112 left · 13 spots to fill")).toBeTruthy();
+    expect(within(budget).getByText("$100")).toBeTruthy();
+    expect(within(budget).getByText("most anyone else can bid")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Worth to you" });
+    expect(within(table).getAllByRole("row")).toHaveLength(4); // a heading and three players
+    const first = within(table).getAllByRole("row")[1]!;
+    expect(within(first).getByText("Player a1")).toBeTruthy();
+    expect(within(first).getByText("KC · likely a bargain")).toBeTruthy();
+    expect(within(first).getByText("$60")).toBeTruthy(); // the most to bid
+    expect(within(first).getByText("$48")).toBeTruthy(); // the likely price
+    const nominate = screen.getByLabelText("Players to nominate");
+    expect(within(nominate).getByText("Player a2 · likely $35, worth $30 to you")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
+    expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
+  });
+
+  it("has no who-lasts tab in an auction, and shows advice for a remembered one", () => {
+    show(auctionState(), 7, { initialTab: "odds" });
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Advice", "Opponents"]);
+    expect(screen.getByRole("tab", { name: "Advice" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText("Your budget")).toBeTruthy();
   });
 
   it("shows the server's reason when there is no advice or no prediction", () => {

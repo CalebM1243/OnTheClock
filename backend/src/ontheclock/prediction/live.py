@@ -189,6 +189,9 @@ class AvailabilityReport(DomainModel):
 TEAM_RANGE = (MIN_TEAMS, MAX_TEAMS)
 
 
+AUCTION_NOT_PREDICTED = "auction drafts are not predicted yet"
+
+
 def check_predictable(
     context: DraftContext,
     *,
@@ -199,7 +202,7 @@ def check_predictable(
     ``max_rounds`` is the deepest board the models were fitted on and ``team_range`` the
     smallest and largest league (``None``: no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
-        raise PredictionUnavailableError("auction drafts are not predicted yet")
+        raise PredictionUnavailableError(AUCTION_NOT_PREDICTED)
     # The models were fitted on redraft and keeper drafts of offensive players. For
     # anything else they would give confident numbers about a draft they know nothing
     # of, so say so instead (the same rules as the training corpus).

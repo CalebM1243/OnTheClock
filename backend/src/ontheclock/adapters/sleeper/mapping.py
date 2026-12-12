@@ -33,6 +33,7 @@ from ontheclock.domain.enums import (
     RosterSlot,
 )
 from ontheclock.domain.models import (
+    MAX_ROUNDS,
     DraftContext,
     DraftPick,
     DraftSettings,
@@ -150,14 +151,28 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
         reserve += (league.settings.reserve_slots or 0) + (league.settings.taxi_slots or 0)
     else:
         for key, slot in _SETTINGS_SLOTS:
-            slots.extend([slot] * (getattr(settings, key) or 0))
+            count = getattr(settings, key) or 0
+            if count > MAX_ROUNDS:  # checked before a list that long is made
+                raise UnexpectedPayloadError(f"draft lists {count} {slot.value} slots")
+            slots.extend([slot] * count)
     if not slots:
         raise UnexpectedPayloadError("draft has no roster positions")
+    if len(slots) > MAX_ROUNDS:
+        # Longer than the longest draft there can be, so not a real roster; and the
+        # advice works through every starting spot of every team.
+        raise UnexpectedPayloadError(f"draft lists {len(slots)} roster spots")
     # A draft with more rounds than the slots listed (a mock lists no bench): the rest
     # of the picks sit on the bench.
     return RosterRequirements.from_slot_list(
         slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
     ).for_rounds(settings.rounds)
+
+
+def starting_slots(settings: SleeperDraftSettings) -> int | None:
+    """How many starting (non-bench) slots a draft's own settings list, or ``None`` if
+    they list none (the slots are then only known from the league)."""
+    starters = sum(getattr(settings, key) or 0 for key, slot in _SETTINGS_SLOTS if slot.is_starter)
+    return starters or None
 
 
 def map_position_limits(settings: SleeperDraftSettings) -> dict[Position, int]:
@@ -266,14 +281,13 @@ def map_managers(
     ]
     # Mock order is "set" once Sleeper has assigned at least one user a slot.
     slot_map = {slot: str(slot) for slot in range(1, teams + 1)} if order else {}
-    if draft.type == "auction":
-        slot_map = {}
     return tuple(managers), slot_map
 
 
 def roster_slot_items(draft: SleeperDraft) -> Iterable[tuple[int, int]]:
-    if draft.type == "auction":
-        return ()
+    """The draft's board columns and the rosters in them. An auction has columns too
+    (its nomination order): they carry no pick order, but they are how a team is
+    named, in the draft room and by the clients."""
     return (
         (slot, roster_id)
         for slot, roster_id in sorted((draft.slot_to_roster_id or {}).items())

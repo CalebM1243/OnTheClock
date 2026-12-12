@@ -21,6 +21,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.models import PickModel
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.sanity.auction import run_auction
 from ontheclock.sanity.checks import ODD_KINDS, SPARE, Limits, judge
 from ontheclock.sanity.leagues import Grid, League
 from ontheclock.sanity.simulate import Board, DraftResult, Opponents, World, run_draft
@@ -144,6 +145,10 @@ Job = tuple[World, int, list[int], Opponents, float]
 
 def _draft(job: Job) -> DraftResult:
     world, seed, seats, opponents, timeout = job
+    if world.league.auction:  # the room bids by its prices: ``opponents`` is for drafts
+        return run_auction(
+            world, seed=seed, advice_seats=seats, deadline=time.monotonic() + timeout
+        )
     return run_draft(
         world,
         seed=seed,

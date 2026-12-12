@@ -219,8 +219,9 @@ def _run(args: argparse.Namespace) -> int:
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
-    drafts = list(read_drafts(args.corpus))
-    book = AdpBook.build(drafts, DatasetConfig())
+    # Two passes over the files instead of a list: a crawled corpus takes about 250 kB
+    # of memory per draft once read, and only one season's drafts are replayed.
+    book = AdpBook.build(read_drafts(args.corpus), DatasetConfig())
     model = max_rounds = team_range = split = None
     if args.models is not None:
         model = load_model(args.models / "archetypes.json")
@@ -253,7 +254,9 @@ def _run(args: argparse.Namespace) -> int:
             print(f"  {done}/{total} drafts", file=sys.stderr, flush=True)
 
     try:
-        report = run_backtest(drafts, data, config, workers=args.workers, progress=progress)
+        report = run_backtest(
+            read_drafts(args.corpus), data, config, workers=args.workers, progress=progress
+        )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if args.out is not None:

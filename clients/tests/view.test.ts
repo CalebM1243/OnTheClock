@@ -10,7 +10,7 @@ import {
   reasonsFor,
 } from "../src/core/view";
 import { demoMessages, demoSnapshot } from "../src/demo/scenario";
-import { AT, NOW, demo, demoState } from "./helpers";
+import { AT, NOW, auctionOption, auctionState, demo, demoState } from "./helpers";
 
 function withLive(state: DraftState, change: (live: any) => void): DraftState {
   const live = structuredClone(state.live);
@@ -315,8 +315,8 @@ describe("buildView: what can be missing or wrong", () => {
       7,
       NOW,
     );
-    expect(auction.clock?.mode).toBe("noOrder");
-    expect(auction.notices[0]).toMatch(/^Auction drafts are followed/);
+    expect(auction.clock).toMatchObject({ mode: "noOrder", sub: "30 players bought" });
+    expect(auction.notices[0]).toMatch(/^An auction has no pick order/);
     expect(
       clock((live) => {
         live.snapshot.onTheClock.managerId = "m8";
@@ -629,5 +629,66 @@ describe("buildView: the research, teams and picks the server adds", () => {
       picks: seenLater.picks.map((pick) => ({ ...pick, pickedAt: null })),
     };
     expect(estimateSecondsLeft(untimed, start + 40_000)).toBe(80);
+  });
+});
+
+describe("buildView: an auction", () => {
+  it("shows the value sheet in place of a best pick", () => {
+    const view = buildView(auctionState(), 7, NOW);
+    expect(view.advice).toMatchObject({ status: "ready", title: "Worth to you", best: null });
+    expect(view.advice.others).toEqual([]);
+    const sheet = view.advice.auction!;
+    expect(sheet).toMatchObject({ budget: "$112 left · 13 spots to fill", maxBid: 100 });
+    expect(sheet.othersMaxBid).toBe(128);
+    expect(sheet.rows.map((row) => [row.name, row.worth, row.price, row.bargain])).toEqual([
+      ["Player a1", 60, 48, true],
+      ["Player a2", 30, 35, false],
+      ["Player a3", 5, 1, true],
+    ]);
+    expect(sheet.rows[0]!.nflTeam).toBe("KC");
+    expect(sheet.nominate.map((row) => row.name)).toEqual(["Player a2"]);
+    expect(view.advice.notes[0]).toMatch(/^Worth to you comes from the projections/);
+    // No "ranked by today's value" note: an auction is not ranked for a pick.
+    expect(view.advice.notes.join(" ")).not.toMatch(/today's value/);
+  });
+
+  it("says when the board lacks sale prices, when the roster is full and when nobody is left", () => {
+    const missing = buildView(auctionState({ pricesMissing: 2 }), 7, NOW).advice;
+    expect(missing.notes).toContain(
+      "The board has no price for 2 sales: budgets look fuller than they are, so prices run high.",
+    );
+    const one = buildView(auctionState({ pricesMissing: 1, spotsLeft: 1 }), 7, NOW).advice;
+    expect(one.notes[1]).toMatch(/no price for 1 sale:/);
+    expect(one.auction!.budget).toBe("$112 left · 1 spot to fill");
+    expect(buildView(auctionState({ spotsLeft: 0 }), 7, NOW).advice).toMatchObject({
+      status: "none",
+      reason: "Your roster is full.",
+      auction: null,
+    });
+    expect(buildView(auctionState({ options: [] }), 7, NOW).advice).toMatchObject({
+      status: "none",
+      reason: "No players left to buy.",
+    });
+    const stale = buildView(auctionState({ options: [auctionOption("a9", 1, 1)] }), 7, NOW);
+    expect(stale.advice.fresh).toBe(true);
+  });
+
+  it("shows each other team's budget instead of its next pick", () => {
+    const state = auctionState();
+    const live = structuredClone(state.live!) as any;
+    Object.assign(
+      live.snapshot.teams.find((t: any) => t.managerId === "m3"),
+      {
+        rosterSpotsLeft: 0,
+      },
+    );
+    const view = buildView({ ...state, live }, 7, NOW);
+    const rows = new Map(view.opponents.rows.map((row) => [row.managerId, row]));
+    expect(rows.get("m1")!.budget).toBe("$140 left · bids up to $128");
+    expect(rows.get("m3")!.budget).toBe("$140 left · roster full");
+    expect(view.opponents.note).toBe("An auction has no pick order, so there are no likely picks.");
+    // Not an auction: no budget, and the usual note.
+    const snake = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    expect(snake.opponents.rows.every((row) => row.budget === null)).toBe(true);
   });
 });

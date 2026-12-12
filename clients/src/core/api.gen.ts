@@ -11,6 +11,31 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AuctionAdvice {
+  readonly budgetLeft: number;
+  readonly dollarsPerPoint: number;
+  readonly maxBid: number;
+  readonly myDollarsPerPoint: number;
+  readonly nominate: readonly AuctionOption[];
+  readonly options: readonly AuctionOption[];
+  readonly othersMaxBid: number;
+  readonly pricesMissing: number;
+  readonly roomMoney: number;
+  readonly spotsLeft: number;
+}
+
+export interface AuctionOption {
+  readonly bidUpTo: number;
+  readonly gain: number;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: Position | null;
+  readonly price: number;
+  readonly worth: number;
+}
+
 export interface AvailabilityReport {
   readonly adpKey: string;
   readonly afterPickNo: number | null;
@@ -38,6 +63,7 @@ export interface AvailabilityReport {
 
 export interface DraftAdvice {
   readonly advice: Advice;
+  readonly auction: AuctionAdvice | null;
   readonly draftId: string;
   readonly engineVersion: number;
   readonly findingsWithoutAPlayer: number;
