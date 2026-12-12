@@ -488,7 +488,8 @@ def test_an_adopted_switching_model_is_saved_next_to_the_same_styles_without(
     assert archetypes.switching is not None
     assert archetypes.name == "archetypes"
     # The same styles and shares: only the rates differ.
-    np.testing.assert_array_equal(archetypes.log_prior, fixed.log_prior)
+    # (The copy normalises the shares again, which can move the last digit.)
+    np.testing.assert_allclose(archetypes.log_prior, fixed.log_prior, rtol=0, atol=1e-12)
     assert archetypes.components == fixed.components
     info = result.info["switching"]
     assert Switching.from_dict(info["final"]) == archetypes.switching
