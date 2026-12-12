@@ -138,6 +138,13 @@ COMMANDS: dict[str, CommandSpec] = {
             "include-mocks": FLAG,
         },
     ),
+    "predict auctions": CommandSpec(
+        argv=("predict", "auctions"),
+        required=frozenset({"corpus", "out"}),
+        default_hours=1,
+        max_hours=3,
+        options={"corpus": PATH_IN, "out": PATH_OUT},
+    ),
     "predict history": CommandSpec(
         argv=("predict", "history"),
         required=frozenset({"corpus", "models"}),

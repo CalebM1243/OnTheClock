@@ -395,3 +395,8 @@ def test_cli_run_once(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "runner stopped: queue empty. 1 failed." in out
     log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
     assert "no corpus shards" in log  # the real `predict stats` ran, on an empty folder
+
+
+def test_auctions_can_be_queued(data: Path) -> None:
+    p = planned(data, command="predict auctions", args={"corpus": "sleeper", "out": "a.json"})
+    assert p.argv[:2] == ("predict", "auctions")

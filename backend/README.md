@@ -316,6 +316,10 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
 
 `ontheclock jobs run` lets a Claude session queue a free job (training, a crawl, a
 backtest, a corpus report) on your PC without you or another session typing it in.
+Only a session that has been given write access to `data\jobs` on the PC (a folder
+grant) can drop a job there. A cloud session without that grant still asks the PC
+session to queue it, but no longer has to dictate the command.
+
 Start it once, from the repo root, in its own window:
 
 ```powershell
@@ -337,7 +341,7 @@ file would run and with what arguments.
 
 What keeps it safe:
 
-* **Allowlist.** Only `predict train|stats|formats|history`, `backtest run|adp-check`,
+* **Allowlist.** Only `predict train|stats|formats|history|auctions`, `backtest run|adp-check`,
   `sanity run` and `sleeper crawl`, each with the options listed in
   `src/ontheclock/jobs/spec.py` and bounds on every value. Nothing that costs money
   (`research`), changes a server (`admin`) or deploys. No shell: values are passed as
