@@ -42,6 +42,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     ProjectionsUnavailableError,
+    ServedAdvice,
     seasons_with_projections,
 )
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
@@ -578,6 +579,25 @@ async def test_requests_at_once_share_one_calculation(hold: Hold) -> None:
         assert all(answer is answers[0] for answer in answers)
         assert (service.calculations, sleeper.calls) == (1, ["2027"])
         assert service.pending() == 0
+    finally:
+        await service.close()
+
+
+async def test_a_request_just_as_the_calculation_ends_takes_its_result() -> None:
+    # A new request every turn of the loop, none of them waiting before it asks: one
+    # of them lands in the turn after the calculation finished and before its result
+    # is kept. It must get that result, not start the same calculation again.
+    followed, sleeper = Followed(), Sleeper()
+    service = service_with(sleeper)
+    try:
+        first = asyncio.create_task(service.advice(followed.session, "m1"))
+        asking: list[asyncio.Task[ServedAdvice]] = []
+        while not first.done() or len(asking) < 5:
+            asking.append(asyncio.create_task(service.advice(followed.session, "m1")))
+            await asyncio.sleep(0)
+        answers = await asyncio.gather(first, *asking)
+        assert all(answer is answers[0] for answer in answers)
+        assert (service.calculations, service.pending()) == (1, 0)
     finally:
         await service.close()
 
