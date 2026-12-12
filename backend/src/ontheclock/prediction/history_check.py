@@ -326,6 +326,7 @@ def run_history_check(
     used: Counter[str] = Counter()
     picks_scored = early_scored = managers_with_history = managers_total = 0
     counts: list[tuple[float, float]] = []
+    confirming: list[bool] = []
     for target_hash, target in targets.items():
         scored = held_out.get(target_hash)
         table = book.table_for(scored) if scored is not None else None
@@ -353,6 +354,7 @@ def run_history_check(
         picks_scored += n
         early_scored += n_early
         counts.append((float(n), float(n_early)))
+        confirming.append(hash_uniform(scored, "history-confirm") >= 0.5)
         for name, (nll, early_nll) in sums.items():
             tally = tallies[name]
             tally.nll += nll
@@ -394,7 +396,7 @@ def run_history_check(
             row["helps"] = bool(row["delta"] < 0 and (math.isnan(high) or high < 0))
         rows[name] = row
 
-    verdict = _verdict(tallies, rows, n_all, config)
+    verdict = _verdict(tallies, rows, n_all, np.asarray(confirming, dtype=bool), config)
     info: dict[str, Any] = {
         "model": model.name,
         "test_season": split.test_season,
@@ -428,47 +430,69 @@ def _verdict(
     tallies: Mapping[str, _Tally],
     rows: dict[str, dict[str, Any]],
     picks: Array,
+    confirming: NDArray[np.bool_],
     config: HistoryCheckConfig,
 ) -> str:
     helping = {name: row for name, row in rows.items() if row.get("helps")}
-    if helping:
-        best = min(helping, key=lambda name: helping[name]["log_loss"])
-        verdict = (
-            f"History helps: '{best}' has the lowest log-loss, and its whole 95% interval "
-            "is below zero."
-        )
-        verdict += _against_current(best, tallies, rows, picks, config)
-    else:
-        verdict = (
+    if not helping:
+        return (
             "No reliable gain from history on these drafts: keep starting every manager "
             "from the population shares, or collect more drafts and check again."
         )
-    return verdict
+    best = min(helping, key=lambda name: helping[name]["log_loss"])
+    return (
+        f"History helps: '{best}' has the lowest log-loss, and its whole 95% interval "
+        "is below zero." + _against_current(tallies, rows, picks, confirming, config)
+    )
+
+
+MIN_HALF = 2
+"""Drafts each half needs for the best variant to be held against the current weights."""
 
 
 def _against_current(
-    best: str,
     tallies: Mapping[str, _Tally],
     rows: dict[str, dict[str, Any]],
     picks: Array,
+    confirming: NDArray[np.bool_],
     config: HistoryCheckConfig,
 ) -> str:
-    """Holds the best variant against the weights as they are: the same picks under
-    both, so the difference is paired draft by draft. Writes it on the best's row and
-    returns the sentence for the verdict ("" if there is nothing to compare)."""
+    """Whether other weights would beat the weights as they are, as a sentence for the
+    verdict ("" if the weights as they are were not tried).
+
+    The best of many variants looks better than it is on the drafts it was chosen on.
+    So the drafts are in two halves (by draft id): the variant with the lowest log-loss
+    on the choosing half is held against the current weights on the confirming half
+    only, the same picks under both, paired draft by draft. The result is written on
+    the chosen variant's row."""
     current = config.current
-    if current is None or best == current:
+    if current is None:
         return ""
-    mine = np.asarray([d[0] for d in tallies[best].per_draft])
-    theirs = np.asarray([d[0] for d in tallies[current].per_draft])
-    delta = rows[best]["log_loss"] - rows[current]["log_loss"]
-    low, high = bootstrap_interval(mine - theirs, picks, picks, config.seed + 1000)
-    rows[best]["vs_current"] = delta
-    rows[best]["vs_current_ci95"] = [low, high]
+    choosing = ~confirming
+    if min(int(choosing.sum()), int(confirming.sum())) < MIN_HALF:
+        return " Too few drafts to hold other weights against the weights as they are."
+    sums = {
+        name: np.asarray([d[0] for d in tally.per_draft])
+        for name, tally in tallies.items()
+        if name != NO_HISTORY
+    }
+    chosen = min(sums, key=lambda name: float(sums[name][choosing].sum()))
+    how = (
+        f"On {int(choosing.sum())} of the drafts, the best of the {len(sums)} ways to use "
+        f"history is '{chosen}'"
+    )
+    if chosen == current:
+        return f" {how}, the weights as they are: keep them."
+    diff, n = (sums[chosen] - sums[current])[confirming], picks[confirming]
+    delta = float(diff.sum() / n.sum())
+    low, high = bootstrap_interval(diff, n, n, config.seed + 1000)
+    rows[chosen]["vs_current"] = delta
+    rows[chosen]["vs_current_ci95"] = [low, high]
+    rows[chosen]["vs_current_drafts"] = int(confirming.sum())
     better = delta < 0 and not math.isnan(high) and high < 0
     return (
-        f" Against the weights as they are ('{current}') it is {delta:+.4f} "
-        f"(95% interval {low:+.4f} to {high:+.4f}): "
+        f" {how}. On the other {int(confirming.sum())} drafts it is {delta:+.4f} against "
+        f"the weights as they are ('{current}'), 95% interval {low:+.4f} to {high:+.4f}: "
         + ("a reliable gain." if better else "not a reliable gain, keep the weights.")
     )
 

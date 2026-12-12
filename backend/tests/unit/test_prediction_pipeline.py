@@ -515,6 +515,11 @@ def test_history_command_tries_the_scales_and_caps_it_is_given(
         ["--scales", "1,-2"],
         ["--scales", "nan"],
         ["--caps", "inf"],
+        ["--caps", "1"],
+        ["--caps", "0.5,1.5"],
+        ["--caps", "-0.1"],
+        ["--scales", "0"],
+        ["--scales", "inf"],
         ["--scales", "1,2,3,4,5,6,7,8,9"],
     ],
 )
@@ -524,18 +529,6 @@ def test_history_command_refuses_numbers_it_cannot_try(tmp_path: Path, flags: li
             ["predict", "history", "--corpus", str(tmp_path), "--models", str(tmp_path), *flags]
         )
     assert exit_info.value.code == 2
-
-
-def test_history_command_says_when_a_cap_is_out_of_range(
-    corpus: Path, trained: tuple[Path, str]
-) -> None:
-    out, _ = trained
-    with pytest.raises(SystemExit, match=r"cannot check history: caps must be in \[0, 1\)"):
-        cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(out),
-                  "--caps", "1"])  # fmt: skip
-    with pytest.raises(SystemExit, match="cannot check history: scales must be positive"):
-        cli.main(["predict", "history", "--corpus", str(corpus), "--models", str(out),
-                  "--scales", "0"])  # fmt: skip
 
 
 def test_history_command_explains_what_is_missing(corpus: Path, tmp_path: Path) -> None:

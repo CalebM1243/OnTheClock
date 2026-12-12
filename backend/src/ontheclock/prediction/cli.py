@@ -77,10 +77,22 @@ def _floats(text: str) -> tuple[float, ...]:
         values = tuple(float(part) for part in text.split(","))
     except ValueError:
         raise argparse.ArgumentTypeError("expected numbers like 0.5,1,2") from None
-    if not all(math.isfinite(value) and value >= 0 for value in values):
-        raise argparse.ArgumentTypeError("each number must be 0 or more")
     if len(values) > MAX_TRIED:
         raise argparse.ArgumentTypeError(f"at most {MAX_TRIED} numbers")
+    return values
+
+
+def _scales(text: str) -> tuple[float, ...]:
+    values = _floats(text)
+    if not all(math.isfinite(value) and value > 0 for value in values):
+        raise argparse.ArgumentTypeError("each scale must be above 0")
+    return values
+
+
+def _caps(text: str) -> tuple[float, ...]:
+    values = _floats(text)
+    if not all(0 <= value < 1 for value in values):
+        raise argparse.ArgumentTypeError("each cap must be at least 0 and below 1")
     return values
 
 
@@ -199,13 +211,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     history.add_argument("--max-drafts", type=_positive, default=200, help="held-out drafts")
     history.add_argument(
         "--scales",
-        type=_floats,
+        type=_scales,
         default=HistoryCheckConfig().scales,
         help="multiples of the weights to try, e.g. 0.5,1,2,3,4",
     )
     history.add_argument(
         "--caps",
-        type=_floats,
+        type=_caps,
         default=(),
         help="other caps on history's total pull to try with every scale, e.g. 0.75,0.9",
     )

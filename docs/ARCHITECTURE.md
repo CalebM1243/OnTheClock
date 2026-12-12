@@ -2232,7 +2232,10 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   weights was the best tried and the largest tried; `--scales` and `--caps` try
   others (a higher cap matters from there on: one draft from the same league reaches
   the cap of 0.6 at twice the weights), and the verdict holds the best against the
-  weights as they are, pick for pick, so the weights change only on a reliable gain.
+  weights as they are. The best of many variants looks better than it is on the drafts
+  it was chosen on, so the held-out drafts are in two halves by draft id: the best is
+  chosen on one and held against the current weights on the other, pick for pick. The
+  weights change only on a reliable gain there.
 * Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of
   earlier seasons; the history reader falls back to roster owners when it is missing.
 * What `/user/<id>/drafts/nfl/<season>` really lists per draft (the profile reader needs
