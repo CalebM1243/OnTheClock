@@ -34,7 +34,7 @@ jobs:
   check:
     name: lint, type-check, test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
@@ -50,7 +50,9 @@ jobs:
       - name: Type-check
         run: uv run mypy
       - name: Test
-        timeout-minutes: 5
+        # Measured about 200 s on this runner (2,632 tests, 12-12); one run on a slow
+        # runner passed 5 minutes. A hung test is still stopped by its own 30 s limit.
+        timeout-minutes: 8
         # On every core; a test file stays on one worker (what its tests share is built once).
         run: uv run pytest -n auto --dist loadfile --cov --cov-report=term --cov-fail-under=90
 
@@ -70,10 +72,8 @@ jobs:
         run: uv sync --locked
       - name: Simulated drafts (quick grid, made-up board)
         timeout-minutes: 10
-        # REPORT-ONLY until the pick advice passes (PR 58's fix): the advice on main
-        # fails this check, and a check red on every PR teaches everyone to ignore red.
-        # The PR whose advice passes removes this line, and from then on it blocks.
-        continue-on-error: true
+        # Blocking: a failed league or grid-wide test fails the job. The drafts are
+        # seeded, so the same code gives the same report.
         run: |
           set -o pipefail
           uv run ontheclock sanity run --synthetic --grid quick --drafts 8 --workers 4 \

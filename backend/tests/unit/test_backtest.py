@@ -48,9 +48,14 @@ from ontheclock.domain.models import PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.pipeline import Split
+from ontheclock.recommend.live import LIVE_ADVICE
 from ontheclock.recommend.picks import AdviceSettings
 from tests import backtest_helpers as h
 from tests.prediction_helpers import follower
+
+LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
+"""The live advice with a narrow look ahead: a replayed draft asks for advice at every
+pick of the seat, and the live width would bring these tests near their time limit."""
 
 RB, WR, QB, TE, K, DEF = (
     Position.RB,
@@ -357,7 +362,7 @@ def test_advice_drafter_takes_the_first_option_and_falls_back_without_one() -> N
 def test_a_run_compares_every_strategy_seat_by_seat() -> None:
     drafts = [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")]
     config = BacktestConfig(
-        weeks=("2025-W34", "2025-W36"), seats_per_draft=2, runs=40, bootstrap=200
+        weeks=("2025-W34", "2025-W36"), seats_per_draft=2, runs=40, bootstrap=200, advice=LIGHT
     )
     report = run_backtest(drafts, season(model=True), config)
     assert report.strategies == (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
@@ -387,7 +392,9 @@ def test_a_run_compares_every_strategy_seat_by_seat() -> None:
 
 
 def test_without_a_model_the_advice_with_odds_is_left_out() -> None:
-    report = run_backtest([*h.adp_drafts(), h.draft()], season(), BacktestConfig(bootstrap=0))
+    report = run_backtest(
+        [*h.adp_drafts(), h.draft()], season(), BacktestConfig(bootstrap=0, advice=LIGHT)
+    )
     assert ADVICE not in report.strategies
     assert report.overall is not None
     assert all(c.low is None for c in report.overall.comparisons)
@@ -398,7 +405,9 @@ def test_without_a_model_the_advice_with_odds_is_left_out() -> None:
 def test_drafts_of_another_season_or_without_earlier_adp_are_not_replayed() -> None:
     drafts = [h.draft(draft_hash="early", week="2025-W30"), h.draft(season="2024")]
     report = run_backtest(
-        [*h.adp_drafts(), *drafts], season(), BacktestConfig(weeks=("2025-W30", "2025-W30"))
+        [*h.adp_drafts(), *drafts],
+        season(),
+        BacktestConfig(weeks=("2025-W30", "2025-W30"), advice=LIGHT),
     )
     assert report.drafts_seen == 33
     assert report.left_out["no ADP from earlier weeks"] == 1
@@ -420,7 +429,7 @@ def test_max_drafts_and_unpredictable_boards_are_counted() -> None:
     data = season(model=True)
     data.team_range = (6, 12)  # the model knows nothing of 4-team leagues
     report = run_backtest(
-        drafts, data, BacktestConfig(max_drafts=1, weeks=("2025-W35", "2025-W35"))
+        drafts, data, BacktestConfig(max_drafts=1, weeks=("2025-W35", "2025-W35"), advice=LIGHT)
     )
     assert report.left_out["outside what the pick model was fitted on"] == 2
     report = run_backtest(
@@ -435,7 +444,7 @@ def test_max_drafts_and_unpredictable_boards_are_counted() -> None:
 @pytest.mark.timeout(120)
 def test_worker_processes_give_the_same_report() -> None:
     drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"t{i}") for i in range(3))]
-    config = BacktestConfig(strategies=(ADVICE_NO_ODDS, ADP), bootstrap=50)
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS, ADP), bootstrap=50, advice=LIGHT)
     one = run_backtest(drafts, season(), config)
     many = run_backtest(drafts, season(), config, workers=2)
     assert many.seats == one.seats
@@ -755,14 +764,14 @@ def test_the_seat_is_placed_against_the_real_other_teams() -> None:
 def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
     data = season(model=True)
     data.split = Split(test_season="2026", by_hash=False, test_share=0.2)  # 2025 = training
-    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig())
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert report.left_out == {
         "the pick model was trained on it": 1,
         "no ADP from earlier weeks": 32,
     }
     # A season after the model's test season: never seen in training, so replayed.
     data.split = Split(test_season="2024", by_hash=False, test_share=0.2)
-    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig())
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert "the pick model was trained on it" not in report.left_out
     assert report.drafts_used == 1
     data.split = None

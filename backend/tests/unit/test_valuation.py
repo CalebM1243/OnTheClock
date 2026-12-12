@@ -3,6 +3,7 @@ checks against consensus. All arithmetic; the numbers in these tests are worked 
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any
 
@@ -23,9 +24,11 @@ from ontheclock.valuation.combine import (
 from ontheclock.valuation.findings import Criterion, Finding
 from ontheclock.valuation.replacement import (
     MAX_SLOTS,
+    OUTCOME_SPREAD,
     Demand,
     ReplacementLevels,
     bench_shares,
+    expected_over,
     replacement_levels,
 )
 from ontheclock.valuation.value import (
@@ -39,6 +42,7 @@ from ontheclock.valuation.value import (
 )
 
 QB, RB, WR, TE, K = Position.QB, Position.RB, Position.WR, Position.TE, Position.K
+DEF = Position.DEF
 DAY = date(2027, 8, 20)
 
 
@@ -866,3 +870,63 @@ def test_lists_that_name_a_player_twice_are_refused() -> None:
 def test_check_settings_are_checked(settings: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match=r"must be|needs at least"):
         CheckSettings(**settings)
+
+
+# ------------------------------------------------------------------ the wire
+
+
+def test_the_expected_amount_over_a_bar() -> None:
+    # Sure things: all of the lead, or nothing.
+    assert expected_over(120.0, 0.0, 100.0) == 20.0
+    assert expected_over(80.0, 0.0, 100.0) == 0.0
+    # Level with the bar: half the time over it, by 0.8 of a deviation on average.
+    assert expected_over(100.0, 10.0, 100.0) == pytest.approx(10.0 / math.sqrt(2 * math.pi))
+    # Far over it the chance of falling short hardly counts; far under, nothing is left.
+    assert expected_over(200.0, 10.0, 100.0) == pytest.approx(100.0)
+    assert expected_over(0.0, 10.0, 100.0) == pytest.approx(0.0, abs=1e-12)
+    # More spread is worth more to a player under the bar.
+    assert expected_over(90.0, 30.0, 100.0) > expected_over(90.0, 10.0, 100.0) > 0
+
+
+def test_the_wire_holds_the_surprise_starters_that_no_bench_does() -> None:
+    """Two teams, one defense and one back each, two bench spots that go to backs.
+    Eight defenses within a few points of each other are left over and nobody benches
+    one; the backs nobody rosters are far below the ones who start."""
+    pool = [(DEF, 100.0 - n) for n in range(10)]
+    pool += [(RB, points) for points in (250.0, 240.0, 200.0, 180.0, 80.0, 60.0, 50.0)]
+    demand = Demand({RosterSlot.DEF: 2, RosterSlot.RB: 2}, bench=2, bench_shares={RB: 1.0})
+    levels = replacement_levels(pool, demand, bench_filled=0)
+    assert levels.points == {DEF: 98.0, RB: 200.0}
+    assert levels.waiver == {DEF: 98.0, RB: 80.0}
+    assert levels.spread == {DEF: OUTCOME_SPREAD[DEF], RB: OUTCOME_SPREAD[RB]}
+    # Every defense that ends above the bar is on the wire: no bench holds one.
+    assert levels.wire_access[DEF] == 1.0
+
+    def rises(points: float) -> float:
+        z = (points - 200.0) / (OUTCOME_SPREAD[RB] * points)
+        return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+    # The two backs the open bench spots take against the three left free, who would
+    # need the season of their lives.
+    free = rises(80.0) + rises(60.0) + rises(50.0)
+    to_bench = rises(200.0) + rises(180.0)
+    assert levels.wire_access[RB] == pytest.approx(free / (free + to_bench))
+    assert levels.wire_access[RB] < 0.01
+    # Benches already filled hold surprise starters too: an even chance each.
+    later = replacement_levels(pool, demand, bench_filled=2)
+    assert later.wire_access[RB] == pytest.approx(free / (free + to_bench + 0.5 * 2))
+    assert later.wire_access[DEF] == 1.0
+    # The caller's own spread, and a position it leaves out.
+    sure = replacement_levels(pool, demand, bench_filled=0, spread={DEF: 0.0})
+    assert sure.wire_access == {DEF: 0.0}  # nobody under the bar ends over it
+    # Without the filled bench spots there is nothing to say, as before.
+    bare = replacement_levels(pool, demand)
+    assert (bare.wire_access, bare.spread) == ({}, {})
+    for bad in (-1, 10_001):
+        with pytest.raises(ValueError, match="bench_filled"):
+            replacement_levels(pool, demand, bench_filled=bad)
+
+
+def test_the_measured_spread_covers_every_drafted_position() -> None:
+    assert set(OUTCOME_SPREAD) == {QB, RB, WR, TE, K, DEF}
+    assert all(0.1 < share < 0.7 for share in OUTCOME_SPREAD.values())

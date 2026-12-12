@@ -1386,8 +1386,11 @@ and findings. The server brings them from the projection source and serves the r
   their risk-adjusted points; an open starting slot at the replacement level while the
   team has a pick left to spend on it, and at the waiver level when it has not; a bench
   player at what he adds over the waiver level times the chance he is needed (the chance
-  that enough of the starters he covers are out at once, with 15% of the season missed
-  per starter), plus his upside. The lineup is found exactly for any mix of flex slots,
+  that enough of the starters he covers are out at once) as far as the wire would not
+  have covered it, plus his upside, plus his **breakout** (below). A roster has only so many bench spots: players past that
+  number will be let go to seat the starters the lineup still needs, so the ones worth
+  least count for nothing (a third quarterback taken with the last pick while the
+  kicker slot is open adds nothing). The lineup is found exactly for any mix of flex slots,
   and so is the use of the last picks: when the team has fewer picks left than open
   slots, who starts, which slots get the picks and which are left to the waiver wire
   is solved as one assignment (a pick goes where nobody on the team can cover, not
@@ -1397,21 +1400,126 @@ and findings. The server brings them from the projection source and serves the r
   difference to the starter he displaces to a team that has one, and a backup's share
   to a team that is set. With one pick left, taking a backup leaves the kicker slot to
   the waiver wire, and that cost is in the number.
+* **Breakout and the wire.** Seasons land far from their projections. For players who
+  played at least eight games in 2024 and 2025, the standard deviation of (points per
+  game x 17 - projected) / projected was 0.14 to 0.37 by position (`OUTCOME_SPREAD`;
+  per game, so that an injury is not counted as upside). So a bench player is also
+  worth the chance that his season ends above a starter he could replace: the
+  expected amount by which it does (`expected_over`), times how much of that a team
+  can act on (`breakout_capture`, 0.3, a judgement), and only as far as the waiver
+  wire would not have had a starter anyway. A slot can be bettered once: the bench
+  players, best first, each aim at the weakest slot they can fill that none before
+  them aims at, so a second spare quarterback in a one-quarterback lineup has no
+  breakout to count.
+* **Wire access** (`ReplacementLevels.wire_access`) is that last part: of the players
+  outside the starters who can be expected to finish above the replacement level, the
+  share that sits on the wire, not on a bench. Each such player counts by his chance
+  of finishing above it; a player already on a bench counts as an even chance. It is
+  worked out from the board, the same way for every position, and it cuts both the
+  breakout and the cover for an absent starter. It comes out at 1 for kickers and
+  defenses (nobody benches one, so every surprise is on the wire) and near 0.15 for
+  running backs (benches hold nearly everyone who might break out). On the 2024 and
+  2025 results the real shares were about 0.3 for quarterbacks, 0.4 for backs, 0.25
+  for receivers, 0.5 for tight ends, 0.75 for kickers and 1 for defenses. So a spare
+  defense is worth nothing and a deep back is worth his chance, with no rule about
+  either position: a league that benched kickers would change the number.
+* **Measured and left out** (`ABSENCE`, `LEAD_KEPT`). Two tables measured on 2024 and
+  2025 are in the code and not in the live advice, because replays of real drafts
+  said they cost points (see "What the replays decided" below). `ABSENCE` is the share
+  of a season a starter misses by position (a bye plus the games projected starters
+  missed: tight ends a quarter, defenses a bye only). With it, quarterback, receiver
+  and tight end backups were worth more and their starters less, and teams ended
+  with more of those backups and weaker starters; the live advice keeps one rate for
+  every position (`TeamSettings.absence_rate`, 0.15). `LEAD_KEPT` shrinks a kicker's
+  projected lead to 0.55 of itself (the slope of actual on projected kicker points,
+  fifty kicker-seasons, a wide range). With it the kicker was taken later and was a
+  weaker one, about 20 points a season at that slot.
 * **Wait or take** (`picks.py`). Each option's score is what he adds now plus what the
-  team can expect to add with its following pick if he is taken: every other player's
-  worth on the roster as it would then be, weighted by the chance he is still there and
-  every better one is gone. A kicker who adds slightly more than a backup today ranks
-  below him if the kicker will almost surely last and the back will not. Position limits
+  team can expect to add with its following picks if he is taken, up to eight of them
+  (`AdviceSettings.ahead`). Turn by turn: every other player's worth on the roster as
+  it would then stand, weighted by the chance he is still there and every better one
+  is gone; the roster for the turn after adds the player who carries most of that
+  expectation. A player's chance of lasting k turns is his chance of lasting one,
+  k times over. A point from a later turn counts for 0.95 of a point today per turn
+  waited (`LATER_WEIGHT`, a judgement: the later turns rest on rougher odds). Played
+  out this far, players who are sure to last wait however many
+  of them there are: a defense and a kicker that add more today than a backup back
+  rank below him as long as both will be there later and he will not. (One pick deep,
+  the kicker filled the next pick and the defense went first.) Position limits
   rule players out, now and in the look ahead. They are the limits the pick prediction
   held teams to, and like there a limit any team has gone past is dropped for everyone.
-* **Live** (`live.py`). `advise_draft(engine, manager, baselines, findings, report)`
+* **The better of two first.** Of two players of one position, taking the one who
+  adds less today first cannot come out ahead when he is also at least as likely to
+  last: the same two can be had in the other order, with the better one safe and the
+  second one likelier. The look ahead is an approximation that can say otherwise: it
+  counts a player who is sure to last as the fallback of every later turn until he is
+  the likeliest pick of one, so "the third best defense now, the best one later" can
+  score a fraction above "the best one now", and following it ends with two
+  defenses. An option that scores above such a better player is given that player's
+  score, and of equal scores the one who adds more today goes first.
+* **Near ties** (`TOO_CLOSE`, one season point). In the last rounds everything left
+  adds a fraction of a point, and by score alone whoever is 0.2 ahead is taken: with
+  one quarterback starting, often a third quarterback (both ahead of him out in the
+  same week) before a sixth back. On the 2025 board that was eleven seats of twelve
+  in a 12-team, 15-round league, and a fourth quarterback in three of twelve with a
+  nine-man bench. Two changes to the value itself did not separate those picks (a bar
+  that rises with every bench player aiming at a slot; the wider spread measured on
+  backups alone): by the model they are a wash. So scores less than a point apart
+  are not told apart. Of bench options that close, the one whose position's bench
+  would be **least crowded** goes first, then the one who adds more today. A first
+  backup at a position is never crowded. A further one is as crowded as the bench
+  players the team would then have at the position, per starter it has in the
+  position's own slots (a flex is covered by any position's spare), as far as the
+  wire would not replace one (`1 - wire access`): with one quarterback slot a third
+  quarterback is 2 for 1 and comes after a fourth spare back (4 for 2), and a spare
+  kicker comes after everyone. Of starters that close, the one who adds more today
+  goes first. Starters and bench options are settled apart, so within the margin a
+  bench option may come out ahead of a starter who scores a fraction more (and the
+  other way round); except when the team has no more picks than open starting slots:
+  then the starter goes first, so that no slot is left to the waiver wire for a
+  fraction of a point. The scores shown stay as they are. This is a tie-break, not a
+  rule about positions: one formula for every position, no count is capped, and no
+  option moves past one that scores a point or more above it (a third quarterback
+  still comes where he is worth more than that: every seat of a 12-team league with a
+  nine-man bench).
+* **What the replays decided.** 247 real late-August 2025 drafts, the advice in one
+  seat without pick odds, the season scored three ways: weekly best ball; each
+  week's lineup set from the preseason projections, no hindsight; and the same with
+  an empty slot filled by the best undrafted player who played ("wire"). Against the
+  advice before this work:
+  * with `ABSENCE` and `LEAD_KEPT` in, the new value model was behind: -4, -17 and
+    -24 points a team [-38, -11];
+  * with both out it is level or ahead: +11 [-2, +23], +11 [0, +22] and -1 [-9, +7];
+    with every new setting off it is the old advice again (+1, +1, +1), so nothing
+    outside the settings moves points;
+  * the first two tie-breaks (whoever more lineup slots can take; the least crowded
+    bench with a first backup counted like any other) lost 34 and 21 points as best
+    ball, the second also 11 with projected lineups: they passed over backup
+    quarterbacks, and
+    one team in nine ended with a single one. The rule above is level with score
+    alone where teams have a wire (+0.6 [-2.9, +4.5]; +2 with projected lineups, -8
+    [-17, +1] as best ball, which pays a third quarterback's best weeks without
+    anyone starting him) and leaves 1% of teams with one quarterback.
+  The settings were chosen on those 247 drafts and then run once on 589 others (1,178
+  seats). There the live advice is ahead of the advice before this work by 16 points
+  a team [10, 23] as best ball, 18 [13, 24] with projected lineups and 3 [-1, +7]
+  with a wire; ahead of the real managers in the same seats by 70, 59 and 32 [20, 44]
+  (better in 56% of seats with a wire); and holds as many kickers and defenses as
+  they do (0.36 and 0.42 a team, many leagues having neither slot).
+  These replays rank by what a player adds today, so they say nothing about the look
+  ahead; a replay with pick odds needs a pick model that has not seen 2025.
+* **Live** (`live.py`). The live advice uses `LIVE_TEAM` and `LIVE_ADVICE` (the
+  later-turn weight and the near-tie margin); the plain defaults
+  of `TeamSettings` and `AdviceSettings` leave them out. `advise_draft(engine, manager, baselines, findings, report)`
   builds all of it from a followed draft and an availability report. Before the team's
   turn it also gives each option's chance of being the best one left when the turn
   comes.
 
 Limits of this first version, on purpose:
 
-* The look ahead is one pick deep.
+* The look ahead knows the odds for one turn only and compounds them for later ones.
+  Turns alternate between short and long waits in a snake draft, so this is rough.
+  It follows one likely line of picks, not every line.
 * "Every better option is gone" multiplies single-player chances as if they were
   independent. They are not quite (one back going early makes the next one last
   longer). The simulation could give the exact figure; it does not return it yet.
@@ -1420,12 +1528,24 @@ Limits of this first version, on purpose:
   are refused outright.
 * A teammate with no projection is counted at his position's replacement level and
   named in the result.
-* One advice takes about 20 ms with the default settings (about 80 ms late in a draft,
-  when picks are short and every lineup is an assignment), and seconds with the look
-  ahead turned all the way up (200 options against 200). Whatever serves it must run it
-  off the event loop, as the prediction service does, or cap those settings.
-* The bench split, the 15% absence rate and the bench's upside factor are first
-  guesses, to be tuned with everything else once past projections and results are in.
+* One advice takes about 0.3 s with the default settings on a full board (565
+  players, eight turns ahead), and no more with the look ahead turned all the way up:
+  the turns are cut so that options x players x turns stays within
+  `MAX_LOOK_AHEAD_WORK`. Whatever serves it must run it off the event loop, as the
+  prediction service does.
+* The bench split, the bench's upside factor, the share of a breakout a team can act
+  on and the number of turns looked ahead are first guesses, to be tuned with the
+  backtest; so are the later-turn weight and the near-tie margin. Not modelled: the
+  wire's weekly choice of matchup, which makes a streamed defense or quarterback better
+  than its season line (there is no weekly data here), and outcomes that are not
+  bell-shaped (a deep back's season is more often far above his projection than a
+  normal curve says).
+* Whole drafts are played out in the tests (`test_recommend_whole_draft.py`, with
+  the live settings and a narrower look ahead for speed): from every seat of 8 x 13
+  and 12 x 15 leagues and three seats each of 10 x 14, 10 x 16 and 12 x 18, the
+  roster ends with one kicker and one defense, neither before round 9, at most two
+  quarterbacks and two tight ends, and a full lineup. The sanity checker
+  (`ontheclock sanity run`) plays many more league shapes.
 
 **What each option carries for showing why** (for the panel): `nflTeam` (from the
 projections, the freshest source of a player's team) and `findings`, at most three of

@@ -144,6 +144,47 @@ class Demand:
         return spots
 
 
+OUTCOME_SPREAD: Mapping[Position, float] = {
+    Position.QB: 0.14,
+    Position.RB: 0.37,
+    Position.WR: 0.27,
+    Position.TE: 0.27,
+    Position.K: 0.23,
+    Position.DEF: 0.26,
+}
+"""How far a season's scoring rate lands from its projection, by position: the
+standard deviation of (actual - projected) / projected, with the actual points taken
+per game played and scaled to seventeen games. Games missed are left out on purpose:
+they are counted on their own (the team model's absence rate), and in a symmetric
+spread an injury would come back as upside. Measured on the 2024 and 2025 seasons
+(preseason season projections against season results; the players projected inside
+two and a half times a ten-team league's starters at each position who played eight
+games or more, 45 to 112 player-seasons each; results scaled to the projections'
+level). 2025 alone, the season whose projections are shown to be a preseason view,
+gives the same numbers to within 0.03. The numbers are for those players together:
+taken apart, the ones projected to start spread less and the backups more (backs 0.20
+and 0.44, receivers 0.22 and 0.29, tight ends 0.23 and 0.27, quarterbacks 0.13 and
+0.15, kickers 0.22 and 0.21, defenses 0.20 and 0.28)."""
+
+MAX_WIRE_PLAYERS = 80
+"""How many of the best players left on the wire are asked whether they might break
+out; the ones after them are too far down to matter."""
+
+
+def expected_over(mean: float, spread: float, bar: float) -> float:
+    """Expected amount by which an outcome with this mean and standard deviation ends
+    above ``bar`` (0 when it ends below): the worth of the chance, not of the mean."""
+    if spread <= 0:
+        return max(0.0, mean - bar)
+    z = (mean - bar) / spread
+    density = math.exp(-0.5 * z * z) / math.sqrt(2 * math.pi)
+    return spread * density + (mean - bar) * _chance_over(z)
+
+
+def _chance_over(z: float) -> float:
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2)))
+
+
 @dataclass(frozen=True)
 class ReplacementLevels:
     points: Mapping[Position, float]
@@ -156,6 +197,16 @@ class ReplacementLevels:
     bench, and never above it."""
     benched: Mapping[Position, int] = field(default_factory=dict)
     """How many players of each position the open bench spots take."""
+    wire_access: Mapping[Position, float] = field(default_factory=dict)
+    """Per position, the share of the season's surprise starters that the waiver wire
+    will hold: of the players who do not start anywhere and can be expected to finish
+    above the replacement level, the part that nobody rosters. 1 where the league
+    benches nobody (kickers and defenses: every one that rises is free to anyone),
+    near 0 where benches hold everyone who might (running backs). Empty unless the
+    levels were made with ``bench_filled``."""
+    spread: Mapping[Position, float] = field(default_factory=dict)
+    """The outcome spread the wire access was worked out with (see
+    :data:`OUTCOME_SPREAD`). Empty with ``wire_access``."""
 
     def of(self, position: Position | None) -> float:
         """Replacement points for ``position``; 0 for a position nobody plays."""
@@ -212,7 +263,11 @@ def _starters(by_position: Mapping[Position, Sequence[float]], demand: Demand) -
 
 
 def replacement_levels(
-    pool: Iterable[tuple[Position | None, float]], demand: Demand
+    pool: Iterable[tuple[Position | None, float]],
+    demand: Demand,
+    *,
+    bench_filled: int | None = None,
+    spread: Mapping[Position, float] | None = None,
 ) -> ReplacementLevels:
     """Replacement level per position for the players in ``pool`` (position, points).
 
@@ -220,7 +275,16 @@ def replacement_levels(
     there is worth a starter's pick. If every player left at a position would start,
     the last of them is the replacement. The waiver level is found the same way,
     after the position's share of the open bench spots.
+
+    With ``bench_filled`` (how many bench spots the league's teams have already
+    filled; 0 before a draft) the result also says what share of the surprise starters
+    at each position the wire will hold (``wire_access``), from how far seasons land
+    from projections (``spread``, :data:`OUTCOME_SPREAD` unless given). The filled
+    spots are split between positions like the open ones, and a player already on a
+    bench is taken to be about as good as the replacement level: an even chance.
     """
+    if bench_filled is not None and not 0 <= bench_filled <= MAX_SLOTS:
+        raise ValueError(f"bench_filled must be between 0 and {MAX_SLOTS}")
     by_position: dict[Position, list[float]] = {}
     for position, points in pool:
         if position is not None:
@@ -237,9 +301,33 @@ def replacement_levels(
         position: values[min(taken[position] + benched.get(position, 0), len(values) - 1)]
         for position, values in by_position.items()
     }
+    access: dict[Position, float] = {}
+    used: dict[Position, float] = {}
+    if bench_filled is not None:
+        shares = OUTCOME_SPREAD if spread is None else spread
+        filled = Demand({}, bench=bench_filled, bench_shares=demand.bench_shares)
+        on_benches = filled.bench_by_position(by_position)
+        for position, values in by_position.items():
+            share = shares.get(position)
+            if share is None or not math.isfinite(share) or share < 0:
+                continue
+            bar = levels[position]
+
+            def rises(points: float, share: float = share, bar: float = bar) -> float:
+                deviation = share * abs(points)
+                return _chance_over((points - bar) / deviation) if deviation > 0 else 0.0
+
+            first_free = taken[position] + benched.get(position, 0)
+            to_bench = sum(rises(points) for points in values[taken[position] : first_free])
+            free = sum(rises(points) for points in values[first_free:][:MAX_WIRE_PLAYERS])
+            rostered = to_bench + 0.5 * on_benches.get(position, 0)
+            access[position] = free / (free + rostered) if free + rostered > 0 else 0.0
+            used[position] = share
     return ReplacementLevels(
         points=levels,
         starters={p: taken[p] for p in by_position},
         waiver=waiver,
         benched={p: benched.get(p, 0) for p in by_position},
+        wire_access=access,
+        spread=used,
     )

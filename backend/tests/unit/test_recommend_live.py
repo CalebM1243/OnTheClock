@@ -20,8 +20,13 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
-from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
-from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.recommend.live import (
+    LIVE_ADVICE,
+    LIVE_TEAM,
+    AdviceUnavailableError,
+    advise_draft,
+)
+from ontheclock.recommend.picks import LATER_WEIGHT, TOO_CLOSE, AdviceSettings
 from ontheclock.recommend.team import Role, TeamSettings
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.value import Baseline
@@ -40,6 +45,9 @@ BASELINES = [
     for pid, pts in POINTS.items()
 ]
 BACKUP = 1 - math.exp(-0.15)  # every position has one slot
+PLAIN = TeamSettings(breakout_capture=0.0, count_wire=False)
+BY_SCORE = AdviceSettings()  # (the live advice's own weigh later turns and settle ties)
+"""For the numbers worked by hand: one absence rate, and no worth for a breakout."""
 
 
 def context_for(**overrides: Any) -> DraftContext:
@@ -88,7 +96,7 @@ def report_for(
 
 def test_the_board_as_it_stands_sets_the_levels_and_the_options() -> None:
     engine = drafted(context_for(), "r1", "q1", "w1")
-    result = advise_draft(engine, "m1", BASELINES)
+    result = advise_draft(engine, "m1", BASELINES, team=PLAIN, settings=BY_SCORE)
     assert (result.draft_id, result.manager_id, result.engine_version) == (
         "d1", "m1", engine.version
     )  # fmt: skip
@@ -129,7 +137,14 @@ def test_predictions_bring_the_look_ahead_and_the_chances() -> None:
     # m1 is on the clock, so everyone is there now whatever the report's first number
     # says; the second number is the chance of lasting to m1's following pick.
     odds = {"q2": (0.3, 1.0), "w2": (0.3, 0.1), "r2": (0.3, 0.5), "q3": (0.3, 1.0)}
-    result = advise_draft(engine, "m1", BASELINES, report=report_for(engine, "m1", odds))
+    result = advise_draft(
+        engine,
+        "m1",
+        BASELINES,
+        report=report_for(engine, "m1", odds),
+        team=PLAIN,
+        settings=AdviceSettings(ahead=1),
+    )
     assert result.odds_engine_version == engine.version
     advice = result.advice
     assert advice.looked_ahead
@@ -186,7 +201,7 @@ def test_a_teammate_without_a_projection_counts_as_replacement_level_and_is_name
     assert result.roster_without_projection == ()
     engine.apply(PickMade(pick=make_pick(context, 2, make_player("q1", QB))))
     engine.apply(PickMade(pick=make_pick(context, 3, make_player("w1", WR))))
-    result = advise_draft(engine, "m1", BASELINES)
+    result = advise_draft(engine, "m1", BASELINES, team=PLAIN, settings=BY_SCORE)
     assert result.roster_without_projection == ("Player zz",)
     # Nobody has taken a known back, so the best two start and the third is the level
     # the unknown one is counted at. The best back left would start over him.
@@ -220,7 +235,9 @@ def test_findings_change_the_numbers_and_strays_are_counted() -> None:
 
 def test_the_teams_own_settings_reach_the_numbers() -> None:
     engine = drafted(context_for(), "r1", "q1", "w1")
-    never_out = advise_draft(engine, "m1", BASELINES, team=TeamSettings(absence_rate=0.0))
+    never_out = advise_draft(
+        engine, "m1", BASELINES, team=TeamSettings(absence_rate=0.0, breakout_capture=0.0)
+    )
     worth = {option.player_id: option.team_value for option in never_out.advice.options}
     assert worth["sleeper:r2"] == 0.0  # a backup nobody will ever need
     short = advise_draft(engine, "m1", BASELINES, settings=AdviceSettings(show=2))
@@ -454,3 +471,21 @@ def test_option_findings_read_in_camel_case_for_the_clients() -> None:
             "links": ["https://example.com"],
         }
     ]
+
+
+def test_the_live_advice_counts_breakouts_and_measured_absences() -> None:
+    """Without settings of the caller's, the advice knows how easily the wire yields
+    a starter at each position and how often each position is out."""
+    engine = drafted(context_for(), "r1", "q1", "w1")
+    plain = advise_draft(engine, "m1", BASELINES, team=PLAIN, settings=BY_SCORE)
+    live = advise_draft(engine, "m1", BASELINES)
+    before = {option.player_id: option.team_value for option in plain.advice.options}
+    after = {option.player_id: option.team_value for option in live.advice.options}
+    # A backup back is worth more for the season he might have, a starter the same.
+    assert after["sleeper:r2"] > before["sleeper:r2"]
+    assert after["sleeper:q2"] == before["sleeper:q2"]
+    # Its own settings: later turns weighed and near ties settled. The measured
+    # absence and kept-lead tables are left out: they cost points in the replays.
+    assert AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE) == LIVE_ADVICE
+    assert (LATER_WEIGHT, TOO_CLOSE) == (0.95, 1.0)
+    assert TeamSettings() == LIVE_TEAM

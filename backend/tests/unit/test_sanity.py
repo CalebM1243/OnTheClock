@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.prediction.features import Weights, group_feature_index
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.prediction.models import LogitMixture, autopick_init
+from ontheclock.recommend.live import LIVE_ADVICE
 from ontheclock.sanity.checks import Limits, judge
 from ontheclock.sanity.leagues import League, full_grid, quick_grid
 from ontheclock.sanity.run import SanityConfig, _grid_odd, _league_report, render, run_sanity
@@ -37,6 +39,10 @@ from ontheclock.sanity.simulate import (
 from ontheclock.sanity.synthetic import synthetic_payload, synthetic_rows
 
 SMALL = League(teams=4, lineup="1qb", scoring="ppr", bench=2)
+LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
+"""The live advice with a narrow look ahead: these tests are about the checker's own
+workings (the CI sanity job drafts with the live settings), and the live look ahead
+makes a simulated draft several times the work."""
 
 
 @pytest.fixture(scope="module")
@@ -45,6 +51,7 @@ def board() -> Board:
 
 
 def world(board: Board, league: League = SMALL, **kwargs: object) -> World:
+    kwargs.setdefault("settings", LIGHT)
     return World(
         league=league,
         baselines=board.baselines(league),
@@ -432,7 +439,9 @@ def test_a_run_reports_every_league_and_fails_on_findings(board: Board) -> None:
 
     grid = Grid("tiny", (SMALL, League(teams=4, lineup="sf", bench=2)))
     config = SanityConfig(drafts=2, runs=30)
-    report = run_sanity(board, grid, config, model=autopick_model(), projections="synthetic")
+    report = run_sanity(
+        board, grid, config, model=autopick_model(), projections="synthetic", settings=LIGHT
+    )
     assert [one.league for one in report.leagues] == [SMALL.name, "4t-sf-ppr-bn2"]
     for one in report.leagues:
         assert one.drafts == 2
@@ -449,7 +458,9 @@ def test_a_run_reports_every_league_and_fails_on_findings(board: Board) -> None:
     assert report.model == "autopick"
     assert not report.stopped_early
     # Same seed, same drafts.
-    again = run_sanity(board, grid, config, model=autopick_model(), projections="synthetic")
+    again = run_sanity(
+        board, grid, config, model=autopick_model(), projections="synthetic", settings=LIGHT
+    )
     assert again.leagues[0].count_spread == report.leagues[0].count_spread
 
 
@@ -459,8 +470,8 @@ def test_a_run_in_worker_processes_gives_the_same_report(board: Board) -> None:
 
     grid = Grid("tiny", (SMALL,))
     config = SanityConfig(drafts=2, runs=30)
-    here = run_sanity(board, grid, config, model=autopick_model())
-    there = run_sanity(board, grid, config, model=autopick_model(), workers=2)
+    here = run_sanity(board, grid, config, model=autopick_model(), settings=LIGHT)
+    there = run_sanity(board, grid, config, model=autopick_model(), settings=LIGHT, workers=2)
     assert there.leagues[0].count_spread == here.leagues[0].count_spread
 
 

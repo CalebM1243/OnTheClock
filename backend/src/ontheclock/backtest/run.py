@@ -110,7 +110,8 @@ class BacktestConfig:
     team: TeamSettings | None = None
     """The advice's team settings (``None``: what the live advice uses)."""
     advice: AdviceSettings | None = None
-    """The advice's settings (``None``: the defaults)."""
+    """The advice's settings (``None``: the live ones). Tests pass a narrow look ahead
+    here: the live one makes a replayed draft several times the work."""
 
     def __post_init__(self) -> None:
         if self.lineups not in LINEUPS:

@@ -76,15 +76,16 @@ quarterback or tight end besides, so one more of each is not flagged (a third QB
 1-QB with ten bench spots, taken with the last two picks, is ordinary). And a kicker
 or defense counts as early up to round 8 at most, however deep the draft: the market
 takes the first kicker around pick 100, so round 10 of 20 is not early (set 12-12 by
-judgment, after PR 58 at f311d81 failed only the 20-round league on those two; put to
-Caleb for his word).
+judgment, after PR 58 at f311d81 failed only the 20-round league on those two; Caleb
+kept both on 12-12: fewer rules, and let the value calculation decide).
 
 Exit status 0 when every league and the grid-wide tests pass, 1 otherwise.
 
-**CI is report-only for now.** The advice on main fails this check (the 3 K / 3 DEF
-bug, and PR 58's first version hoards quarterbacks), so the CI step has
-`continue-on-error: true` and prints its report in the job summary. The PR whose advice
-passes removes that line, and from then on the check blocks.
+**CI blocks on it.** The step fails the job when a league or a grid-wide test fails,
+and prints its report in the job summary either way. It was report-only
+(`continue-on-error: true`) until the advice passed, which it has since PR 58: one
+kicker and one defense in every advised team of the quick grid, on the made-up board
+and on the real 2025 one.
 
 ## Running it
 
