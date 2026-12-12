@@ -735,15 +735,17 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
 }
 
 /** Everyone already drafted, under both names the server uses for a player: our key
- * (`sleeper:<id>`, in the advice and the picks) and the id inside it, bare (the
- * reports). Not the pick's `platformId`: on ESPN that is ESPN's own id, which the
+ * (`sleeper:<id>`, in the advice and the picks) and, for a Sleeper key, the id inside
+ * it, bare (the reports). Not the pick's `platformId`: on ESPN that is ESPN's own id, which the
  * reports don't use, and which can equal some other player's Sleeper id. */
 export function takenPlayers(snapshot: DraftSnapshot): Set<string> {
   const taken = new Set<string>();
   for (const pick of snapshot.picks) {
     const key = pick.player.playerKey;
     taken.add(key);
-    taken.add(key.split(":")[1] ?? key);
+    // Only a Sleeper key holds an id the reports use. An ESPN player we couldn't match
+    // (`espn:<id>`) is in no report, and his bare ESPN id could be another player's.
+    if (key.startsWith("sleeper:")) taken.add(key.slice("sleeper:".length));
   }
   return taken;
 }

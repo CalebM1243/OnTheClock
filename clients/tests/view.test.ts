@@ -894,3 +894,36 @@ describe("buildView: a stale answer that the picks since have emptied", () => {
     );
   });
 });
+
+describe("buildView: an ESPN player the server couldn't match", () => {
+  it("drops him by his key only, never by his bare ESPN id", () => {
+    const state = demoState({ picksMade: 29 });
+    const other = state.report!.players[0]!;
+    const otherBare = other.playerId.replace("sleeper:", "");
+    const espn = withLive(state, (live) => {
+      live.snapshot.version = 30;
+      live.snapshot.context.platform = "espn";
+      live.snapshot.picks.push({
+        ...live.snapshot.picks[0],
+        pickNo: 30,
+        // Unmatched: keyed by ESPN's id, which equals another player's Sleeper id.
+        player: {
+          ...live.snapshot.picks[0].player,
+          playerKey: `espn:${otherBare}`,
+          platformId: otherBare,
+        },
+      });
+    });
+    const bare = {
+      ...espn,
+      report: {
+        ...espn.report!,
+        players: espn.report!.players.map((player) => ({
+          ...player,
+          playerId: player.playerId.replace("sleeper:", ""),
+        })),
+      },
+    };
+    expect(buildView(bare, 7, NOW).odds.rows.map((row) => row.playerId)).toContain(otherBare);
+  });
+});
