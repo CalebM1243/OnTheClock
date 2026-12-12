@@ -14,6 +14,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -21,6 +22,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -1304,6 +1306,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -1311,6 +1314,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -1368,6 +1372,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -2552,6 +2557,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -2559,6 +2565,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -2616,6 +2623,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -2644,6 +2652,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null

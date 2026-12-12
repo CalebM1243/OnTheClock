@@ -991,6 +991,17 @@
       ],
       "title": "Draftslot"
      },
+     "hasAccount": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasaccount"
+     },
      "platformId": {
       "title": "Platformid",
       "type": "string"

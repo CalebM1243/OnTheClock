@@ -421,7 +421,11 @@ class LivePredictor:
         posteriors: dict[int, Array] = {}
         if isinstance(model, LogitMixture):
             for manager_id, team in teams.items():
-                prior = np.asarray(priors.get(manager_id, model.log_prior), dtype=np.float64)
+                # A seat the platform says no account holds starts as such seats do.
+                empty = context.manager(manager_id).has_account is False
+                prior = np.asarray(
+                    priors.get(manager_id, model.shares_for(empty_seat=empty)), dtype=np.float64
+                )
                 if prior.shape != model.log_prior.shape:
                     raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
                 posteriors[team] = model.start(prior)

@@ -314,7 +314,9 @@ def _evaluate_draft(
         universe.index[p.player_id]: p.pick_no for p in draft.picks if p.player_id in universe.index
     }
     posteriors: dict[str, dict[int, Array]] = {
-        name: {t: m.start() for t in range(spec.teams)}
+        name: {
+            t: m.start(empty_seat=draft.team_managers.get(t + 1) is None) for t in range(spec.teams)
+        }
         for name, m in models.items()
         if isinstance(m, LogitMixture)
     }

@@ -25,6 +25,7 @@ export const BATCH = 500;
 export const HEARTBEAT_MS = 30_000;
 export const FLUSH_DELAY_MS = 400;
 const MAX_START_CHARS = 2_000_000;
+const REFUSED_TOKEN = "The server refused the access token.";
 
 export interface Room {
   readonly leagueId: string;
@@ -336,8 +337,7 @@ export class EspnRelay {
       return;
     }
     if (reply !== null && [400, 401, 403, 413, 422].includes(reply.status)) {
-      const detail =
-        reply.status === 401 ? "The server refused the access token." : await detailOf(reply);
+      const detail = reply.status === 401 ? REFUSED_TOKEN : await detailOf(reply);
       this.tell(port, { kind: "espnProblem", detail, fatal: true });
       return;
     }
@@ -363,46 +363,56 @@ export class EspnRelay {
     });
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
-    if (reply !== null && reply.status === 200) {
-      capture.sent = Math.min(capture.lines.length, capture.sent + batch.length);
-      capture.failures = 0;
-      capture.restarts = 0;
-      const more = capture.sent < capture.lines.length;
-      this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
-      return;
-    }
-    if (reply !== null && (reply.status === 404 || reply.status === 403)) {
-      // The feed was ended (the server restarted, or it was quiet too long): start
-      // a new one and send it everything again.
-      capture.restarts += 1;
-      capture.feed = null;
-      if (capture.restarts > this.maxRestarts) {
-        this.tell(port, {
-          kind: "espnProblem",
-          detail: "The server keeps ending this draft's feed; reload the page to try again.",
-          fatal: true,
-        });
+    this.sentLines(port, capture, reply, batch.length);
+  }
+
+  /** What follows the server's answer (or none) to a batch of `count` lines. */
+  private sentLines(port: CapturePort, capture: Capture, reply: Reply | null, count: number): void {
+    const status = reply?.status;
+    switch (status) {
+      case 200: {
+        capture.sent = Math.min(capture.lines.length, capture.sent + count);
+        capture.failures = 0;
+        capture.restarts = 0;
+        const more = capture.sent < capture.lines.length;
+        this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
         return;
       }
-      void this.begin(port, capture);
-      return;
+      case 404:
+      case 403:
+        // The feed was ended (the server restarted, or it was quiet too long): start
+        // a new one and send it everything again.
+        this.restart(port, capture);
+        return;
+      case 413:
+      case 422:
+        // A batch the server can't take would block every line after it.
+        this.deps.log?.(`ESPN lines refused (${String(status)}); skipped`);
+        capture.sent = Math.min(capture.lines.length, capture.sent + count);
+        this.schedule(port, capture, 0);
+        return;
+      case 401:
+        this.tell(port, { kind: "espnProblem", detail: REFUSED_TOKEN, fatal: true });
+        return;
+      default:
+        this.failed(port, capture, reply, () => void this.flush(port, capture));
     }
-    if (reply !== null && (reply.status === 413 || reply.status === 422)) {
-      // A batch the server can't take would block every line after it.
-      this.deps.log?.(`ESPN lines refused (${reply.status}); skipped`);
-      capture.sent = Math.min(capture.lines.length, capture.sent + batch.length);
-      this.schedule(port, capture, 0);
-      return;
-    }
-    if (reply !== null && reply.status === 401) {
+  }
+
+  /** A new feed for the same page, which is sent every line again; past
+   * `maxRestarts` in a row, the page is told to reload instead. */
+  private restart(port: CapturePort, capture: Capture): void {
+    capture.restarts += 1;
+    capture.feed = null;
+    if (capture.restarts > this.maxRestarts) {
       this.tell(port, {
         kind: "espnProblem",
-        detail: "The server refused the access token.",
+        detail: "The server keeps ending this draft's feed; reload the page to try again.",
         fatal: true,
       });
       return;
     }
-    this.failed(port, capture, reply, () => void this.flush(port, capture));
+    void this.begin(port, capture);
   }
 
   private failed(

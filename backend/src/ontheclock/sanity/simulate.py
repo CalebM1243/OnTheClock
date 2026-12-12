@@ -29,8 +29,8 @@ from ontheclock.backtest.replay import Drafter, Ranking, player_key
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Platform, Position
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import DraftPick, Keeper, PlayerRef
-from ontheclock.engine import DraftEngine
+from ontheclock.domain.models import DraftContext, DraftPick, Keeper, PlayerRef
+from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.prediction.adp import MIN_SD, REFERENCE_TEAMS, AdpEntry, AdpTable
 from ontheclock.prediction.live import LivePredictor, LiveState, PredictionUnavailableError
 from ontheclock.prediction.models import LogitMixture, PickModel, autopick_init
@@ -304,15 +304,8 @@ def run_draft(
     keepers = keepers_for(world, rng)
     context = league.context(f"sanity-{league.name}-{seed}", keepers)
     engine = DraftEngine(context, player_pool=world.players.values())
-    predictor = world.predictor()
-    odds_used = world.odds
-    if odds_used:
-        try:
-            predictor.rebuild(engine)
-        except PredictionUnavailableError:
-            odds_used = False  # as live: no odds, advice ranks by today's value
-    ranking = world.ranking()
-    fallback = AdpDrafter(ranking, world.players)
+    predictor, odds_used = _predictor_for(world, engine)
+    fallback = AdpDrafter(world.ranking(), world.players)
     advisers = {
         seat: AdviceDrafter(
             world.baselines,
@@ -324,21 +317,8 @@ def run_draft(
         )
         for seat in advice_seats
     }
-    opponent: Drafter
-    if opponents == "model":
-        opponent = ModelDrafter(
-            LivePredictor(world.model, world.adp, runs=1, max_rounds=None, team_range=None),
-            world.players,
-            rng,
-        )
-    else:
-        opponent = fallback
-    seats = {seat: SeatResult(seat=seat) for seat in advice_seats}
-    for keeper in keepers:
-        seat = int(keeper.manager_id.removeprefix("m"))
-        if seat in seats:
-            seats[seat].picks.append((keeper.round or 0, world.players[keeper.player_platform_id]))
-            seats[seat].keepers += 1
+    opponent = _opponent(world, opponents, fallback, rng)
+    seats = _seats_with_keepers(world, advice_seats, keepers)
     taken = {k.player_platform_id for k in keepers}
     while (clock := engine.on_the_clock()) is not None:
         if deadline is not None and time.monotonic() > deadline:
@@ -347,34 +327,11 @@ def run_draft(
             break
         seat = int(clock.manager_id.removeprefix("m"))
         drafter: Drafter = advisers.get(seat, opponent)
-        try:
-            player = drafter.choose(engine, clock.manager_id)
-        except Exception as error:
-            if seat in seats:
-                seats[seat].error = f"pick {clock.pick_no}: {type(error).__name__}: {error}"
-            player = fallback.choose(engine, clock.manager_id)
-        if player.platform_id in taken:
-            if seat in seats:
-                seats[seat].error = f"pick {clock.pick_no}: {player.name} was already taken"
-            player = fallback.choose(engine, clock.manager_id)
+        player = _choose(drafter, fallback, engine, clock, seats.get(seat), taken)
         taken.add(player.platform_id)
         if seat in seats:
             seats[seat].picks.append((clock.round, player))
-        engine.apply(
-            PickMade(
-                pick=DraftPick(
-                    platform=Platform.SLEEPER,
-                    draft_id=context.draft_id,
-                    pick_no=clock.pick_no,
-                    round=clock.round,
-                    round_pick=clock.round_pick,
-                    draft_slot=clock.slot,
-                    manager=context.manager(clock.manager_id),
-                    player=player,
-                    observed_at=_SEEN,
-                )
-            )
-        )
+        engine.apply(_pick_made(context, clock, player))
     for seat, adviser in advisers.items():
         seats[seat].fell_back = adviser.fell_back
     return DraftResult(
@@ -383,4 +340,84 @@ def run_draft(
         seats=seats,
         seconds=time.monotonic() - started,
         odds_used=odds_used,
+    )
+
+
+def _predictor_for(world: World, engine: DraftEngine) -> tuple[LivePredictor, bool]:
+    """The pick model's predictor for this draft, and whether the advice gets its odds:
+    as live, a draft the model can't predict gets none, and the advice ranks by today's
+    value."""
+    predictor = world.predictor()
+    if not world.odds:
+        return predictor, False
+    try:
+        predictor.rebuild(engine)
+    except PredictionUnavailableError:
+        return predictor, False
+    return predictor, True
+
+
+def _opponent(
+    world: World, opponents: Opponents, fallback: AdpDrafter, rng: np.random.Generator
+) -> Drafter:
+    """Who drafts for the other seats: the pick model, or best by ADP."""
+    if opponents == "model":
+        return ModelDrafter(
+            LivePredictor(world.model, world.adp, runs=1, max_rounds=None, team_range=None),
+            world.players,
+            rng,
+        )
+    return fallback
+
+
+def _seats_with_keepers(
+    world: World, advice_seats: Sequence[int], keepers: Sequence[Keeper]
+) -> dict[int, SeatResult]:
+    """A result for each advice seat, holding its keepers already."""
+    seats = {seat: SeatResult(seat=seat) for seat in advice_seats}
+    for keeper in keepers:
+        seat = int(keeper.manager_id.removeprefix("m"))
+        if seat in seats:
+            seats[seat].picks.append((keeper.round or 0, world.players[keeper.player_platform_id]))
+            seats[seat].keepers += 1
+    return seats
+
+
+def _choose(
+    drafter: Drafter,
+    fallback: AdpDrafter,
+    engine: DraftEngine,
+    clock: UpcomingPick,
+    result: SeatResult | None,
+    taken: set[str],
+) -> PlayerRef:
+    """The drafter's player, or the fallback's when the drafter fails or names a player
+    already taken. ``result``: the advice seat's, which records why."""
+    try:
+        player = drafter.choose(engine, clock.manager_id)
+    except Exception as error:
+        if result is not None:
+            result.error = f"pick {clock.pick_no}: {type(error).__name__}: {error}"
+        player = fallback.choose(engine, clock.manager_id)
+    if player.platform_id in taken:
+        if result is not None:
+            result.error = f"pick {clock.pick_no}: {player.name} was already taken"
+        player = fallback.choose(engine, clock.manager_id)
+    return player
+
+
+def _pick_made(context: DraftContext, clock: UpcomingPick, player: PlayerRef) -> PickMade:
+    """The event of ``player`` taken at the pick on the clock."""
+    return PickMade(
+        pick=DraftPick(
+            platform=Platform.SLEEPER,
+            draft_id=context.draft_id,
+            pick_no=clock.pick_no,
+            round=clock.round,
+            round_pick=clock.round_pick,
+            draft_slot=clock.slot,
+            manager=context.manager(clock.manager_id),
+            player=player,
+            observed_at=_SEEN,
+        )
     )
