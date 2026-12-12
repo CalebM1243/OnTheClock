@@ -193,6 +193,7 @@ export interface LiveDraft {
 export interface Manager {
   readonly displayName: string | null;
   readonly draftSlot: number | null;
+  readonly hasAccount: boolean | null;
   readonly platformId: string;
   readonly teamName: string | null;
   readonly userId: string | null;
@@ -217,6 +218,7 @@ export interface OpponentOutlook {
   readonly autopickProbability: number | null;
   readonly managerId: string;
   readonly picksBeforeNext: number;
+  readonly presence: Presence;
   readonly styleProbabilities: readonly number[];
 }
 
@@ -283,6 +285,13 @@ export interface PlayerRef {
  */
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
+
+/**
+ * What the user says about who is making a team's picks, over the model's own
+ * reading of them.
+ */
+export const Presence_VALUES = ["auto", "autopick", "present"] as const;
+export type Presence = (typeof Presence_VALUES)[number];
 
 /**
  * Where the baselines behind an advice came from.
@@ -357,6 +366,21 @@ export const RosterSlot_VALUES = [
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
 
 /**
+ * What has been said about the draft's teams; teams left to the model are not
+ * listed.
+ */
+export interface SaidPresence {
+  readonly teams: readonly TeamPresence[];
+}
+
+/**
+ * Who is making a team's picks, as the user sees it.
+ */
+export interface SayPresence {
+  readonly presence: Presence;
+}
+
+/**
  * League scoring. `raw` keeps every platform key; the named fields are the ones
  * that move player value the most and that every platform can provide.
  */
@@ -373,6 +397,11 @@ export interface ServedAdvice {
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
+}
+
+export interface TeamPresence {
+  readonly presence: Presence;
+  readonly slot: number;
 }
 
 export interface TeamState {

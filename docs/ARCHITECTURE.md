@@ -504,8 +504,53 @@ drafts too. `--no-switching` skips all of it. The report's "autopick check" line
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
 
-Not done yet: evidence from how fast a pick came in, a manual present/away override in
-the overlay, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
+**The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
+what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
+`PUT .../drafts/{id}/presence?slot=N` (Sleeper) and `PUT .../feeds/{id}/presence?slot=N`
+(ESPN) with `{"presence": "autopick"}` say so for one team. `autopick` puts the whole
+belief on "never there"; `present` rules autopick out and keeps what the picks said about
+his style; `auto` takes the word back. It is applied on top of the belief each time a
+report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
+underneath and comes back the moment the word is withdrawn. It works with today's
+one-style models too. The prediction service keeps the words by draft: a Sleeper draft
+by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
+feed id that is made anew each time the room is opened (so a page reload keeps the
+words, and two people following the same league's draft share them; an ESPN mock with no
+league id keeps them by feed and loses them on a reload). They are in memory only: a
+server restart forgets them. A new word stops a simulation that is under way and tells
+everyone watching. The report for the board is then worked out again, and the advice
+with it: a report is "current" only if it was worked out at this version of the board
+and from what is known now (`PredictionService.is_current`), so `/advice` answers on
+the old report once more while it starts the new one, and the channel sends the new
+report and, right after, advice built on it, without waiting for its five-second tick.
+The same holds when the managers' past drafts finish being read. Each opponent in the
+report carries `presence`. The word holds for everyone watching that draft on this
+server, which is fine while accounts are invite-only. The overlay has no button for it
+yet.
+
+**Seats nobody holds.** Some seats have no account behind them at all: the CPU seats of
+a Sleeper mock (every seat not in the mock's `draft_order`), or a league team with no
+owner. The platform says so before the first pick (`Manager.has_account`: true, false,
+or `None` where it does not say, as on ESPN today), and such a seat is far more likely
+to be on autopick than a seat somebody holds. How much more is learned, not
+assumed: training fits one number, the share of seats without an account that are on
+autopick for the whole draft (`prediction/seats.py`; with the styles held fixed, by
+maximum likelihood over those seats' picks, needing at least 30 of them). For example,
+if the fitted share came out at 0.9 in a model whose autopick style holds 5% of all
+seats, a CPU seat would start at 90% autopick where any other seat starts at 5%, so its
+first-round pick is predicted off the default list from the start instead of after two
+or three picks have given it away. It is only where the seat
+starts: a seat without an account that then picks like a person is read as one within
+a pick or two, a manager's own draft history wins over the seat, and the user's word
+wins over both. The share is kept only if it predicts the held-back validation picks
+better with the whole 95% interval above zero, resampling whole drafts, the same rule
+as for switching, and it is fitted before the switching rates so those start from it.
+It is saved in the model as `empty_seat_autopick`; a model without it (every model
+trained before this) treats all seats alike. `--no-empty-seats` skips it; the training
+report has it under `info.empty_seats`.
+
+Not done yet: evidence from how fast a pick came in, the overlay's button for the
+user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.
 
 **Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the

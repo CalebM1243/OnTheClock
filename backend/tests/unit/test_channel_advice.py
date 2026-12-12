@@ -18,7 +18,8 @@ from typing import Any, cast
 import pytest
 
 from ontheclock.adapters.errors import PlatformUnavailableError
-from ontheclock.api.channel import BAD_HELLO, GOING_DOWN
+from ontheclock.api.channel import BAD_HELLO, GOING_DOWN, ChannelLimits
+from ontheclock.domain import Presence
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions.advice import (
@@ -98,9 +99,14 @@ class Advised(Room):
     research findings with ``research=True``)."""
 
     def __init__(
-        self, *, odds: Odds | None = None, models: bool = True, research: bool = False
+        self,
+        *,
+        odds: Odds | None = None,
+        models: bool = True,
+        research: bool = False,
+        limits: ChannelLimits = QUICK,
     ) -> None:
-        super().__init__(models=models)
+        super().__init__(models=models, limits=limits)
         self.sleeper = Sleeper()
         self.clock = Clock()
         self.store = ProjectionStore(self.sleeper.fetch, ADVICE, clock=self.clock)
@@ -470,6 +476,74 @@ async def test_odds_that_come_while_advice_is_worked_out_are_used_at_once() -> N
         await socket.until(lambda: len(socket.of("advice")) == 2, "no advice on the new odds")
         assert odds_versions(socket) == [(0, None), (0, 0)]
         assert len(adviser.calls) == 2
+    finally:
+        await room.close()
+
+
+async def test_the_users_word_on_a_team_brings_new_odds_and_new_advice_at_once() -> None:
+    """The user says a team is on autopick. The board has not moved, so the new report
+    carries the same board version as the one the advice sent was worked out on: the
+    channel still sends the report and then the advice built on it, without waiting
+    for its tick (and the same when the managers' past drafts have been read)."""
+    room = Advised(limits=replace(QUICK, tick_seconds=60.0))  # no tick within the test
+    try:
+        socket = room.connect(HELLO)
+        await socket.until(lambda: settled(socket), "no advice on the board's odds")
+        await asyncio.sleep(0.2)
+        reports, advice = len(socket.of("availability")), len(socket.of("advice"))
+        session, engine = await room.world.hub.engine("d1")
+        room.service.set_presence(session, "m1", Presence.AUTOPICK)
+        await socket.until(
+            lambda: len(socket.of("availability")) > reports, "no report with the word"
+        )
+        await socket.until(lambda: len(socket.of("advice")) > advice, "no advice on it")
+        assert socket.of("availability")[-1]["report"]["engineVersion"] == engine.version
+        assert odds_versions(socket)[-1] == (engine.version, engine.version)
+        # Once: the report and the advice are not then sent round and round.
+        await asyncio.sleep(0.3)
+        assert len(socket.of("availability")) == reports + 1
+        assert len(socket.of("advice")) == advice + 1
+    finally:
+        await room.close()
+
+
+async def test_a_word_said_while_advice_is_worked_out_is_in_the_advice_that_follows() -> None:
+    """The advice under way was started on the report from before the word. The new
+    report is sent first; when the advice comes back the channel asks again at once
+    (once), although both reports are for the same board."""
+    room = Room(limits=replace(QUICK, tick_seconds=60.0))  # no tick within the test
+    try:
+        served = await real_advice(0)
+
+        def on_odds() -> ServedAdvice:  # a new answer every time, on the board's odds
+            odds = served.advice.model_copy(update={"odds_engine_version": 0})
+            return served.model_copy(update={"advice": odds})
+
+        adviser = Adviser(*(on_odds() for _ in range(6))).into(room)
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("availability") and socket.of("advice"))
+        await asyncio.sleep(0.2)
+        assert len(adviser.calls) == 1
+        # Advice is asked for again (the word outdates it) and held ...
+        adviser.gate.clear()
+        session, _engine = await room.world.hub.engine("d1")
+        room.service.set_presence(session, "m1", Presence.AUTOPICK)
+        await socket.until(lambda: len(socket.of("availability")) == 2, "no new report")
+        if len(adviser.calls) == 1:
+            # ... or was not yet asked for when the report came: then that one ask,
+            # made after the report, is all it takes.
+            adviser.gate.set()
+            await socket.until(lambda: len(socket.of("advice")) == 2, "no new advice")
+            expected = 2
+        else:
+            # ... while the second word's report comes in under it.
+            room.service.set_presence(session, "m1", Presence.PRESENT)
+            await socket.until(lambda: len(socket.of("availability")) == 3, "no new report")
+            adviser.gate.set()
+            await socket.until(lambda: len(socket.of("advice")) == 3, "not asked again")
+            expected = 3
+        await asyncio.sleep(0.3)
+        assert len(adviser.calls) == expected
     finally:
         await room.close()
 

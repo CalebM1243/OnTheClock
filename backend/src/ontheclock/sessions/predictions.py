@@ -57,7 +57,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ontheclock.domain.enums import Platform
+from ontheclock.domain.enums import Platform, Presence
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.dataset import AdpBook
@@ -252,6 +252,10 @@ def _seed(draft_id: str, manager_id: str, version: int) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
+PRESENCE_DRAFTS_KEPT = 4
+"""What users said about managers is kept for this many times ``max_drafts`` drafts
+(the least recently changed go first): a few words per draft, and a feed dropped as
+idle mid-draft must not forget them."""
 _NOT_FOLLOWED = "the draft is over or no longer followed, so its past drafts were not read"
 
 
@@ -286,7 +290,8 @@ class _Draft:
     reading: asyncio.Task[None] | None = None
     """The read of this draft's past drafts, once it has been started."""
     generation: int = 0
-    """Goes up when ``priors`` change; a report worked out before that is not kept."""
+    """Goes up when ``priors`` or what the user said about a manager change; a report
+    worked out before that is not kept."""
 
 
 class PredictionService:
@@ -312,6 +317,7 @@ class PredictionService:
         self._jobs: set[_Job] = set()
         self._reading_turn = asyncio.Semaphore(1)
         self._by_client: Counter[str] = Counter()
+        self._presence: OrderedDict[str, dict[str, Presence]] = OrderedDict()
         self._closed = False
         self.simulations = 0
         """How many simulations have been started (for tests and logs)."""
@@ -382,11 +388,80 @@ class PredictionService:
             priors = {}
             report = no_history(context, f"past drafts could not be used ({type(exc).__name__})")
         draft.priors, draft.history = priors, report
-        # What was worked out without them is not served any more.
+        self._outdate(draft)
+
+    @staticmethod
+    def _outdate(draft: _Draft) -> None:
+        """What the draft's reports were worked out from has changed: they are not
+        served as the board's report any more (still good as a recent one)."""
         draft.generation += 1
         draft.earlier = {**draft.earlier, **draft.reports}
         draft.reports.clear()
         draft.session.notify()  # whoever is watching the draft can ask for the new one
+
+    # ------------------------------------------------- the user's word on a manager
+
+    @staticmethod
+    def _said_for(session: DraftSession) -> str:
+        """What the words about a draft are kept under. A Sleeper draft has one id for
+        good. An ESPN draft is followed under a feed id that is made anew each time the
+        room is opened (a reload of the page, a second person in the same league), so
+        its words go by league and season: there is one draft of a league in a season."""
+        context = session.engine.context
+        if context.platform is Platform.ESPN and context.league_id:
+            return f"espn:{context.league_id}:{context.season}"
+        return session.draft_id
+
+    def presence(self, session: DraftSession) -> Mapping[str, Presence]:
+        """What has been said about the managers of this session's draft (those left to
+        the model are not listed)."""
+        return dict(self._presence.get(self._said_for(session), {}))
+
+    def set_presence(
+        self, session: DraftSession, manager_id: str, presence: Presence
+    ) -> Mapping[str, Presence]:
+        """Say who is picking for ``manager_id`` (``AUTO`` takes the word back), for
+        everyone watching this draft. Reports worked out before are outdated and a
+        simulation still running is stopped. Kept by the draft (see :meth:`_said_for`),
+        so it outlives a restart of the draft's feed. Returns what now holds for the
+        draft; raises ``KeyError`` for a manager not in it."""
+        if manager_id not in session.engine.context.slot_to_manager_id.values():
+            raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
+        key = self._said_for(session)
+        said = dict(self._presence.get(key, {}))
+        before = said.get(manager_id, Presence.AUTO)
+        if presence is Presence.AUTO:
+            said.pop(manager_id, None)
+        else:
+            said[manager_id] = presence
+        if said:
+            self._presence[key] = said
+            self._presence.move_to_end(key)
+            while len(self._presence) > self.limits.max_drafts * PRESENCE_DRAFTS_KEPT:
+                self._presence.popitem(last=False)
+        else:
+            self._presence.pop(key, None)
+        if before is not presence:
+            # Every feed of the draft that is being predicted (an ESPN draft can have
+            # one per person watching it).
+            for draft in self._drafts.values():
+                if self._said_for(draft.session) == key:
+                    for job in draft.running.values():
+                        job.stop.set()  # its answer would be for the old word
+                    self._outdate(draft)
+        return dict(said)
+
+    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
+        """Whether ``report`` is the one kept for the board as it is now: worked out at
+        this version of the board and from what is known now (the past drafts read, the
+        words said). A report :meth:`recent` gives can fail either way."""
+        draft = self._drafts.get(session.draft_id)
+        return (
+            draft is not None
+            and draft.session is session
+            and report.engine_version == session.engine.version
+            and any(kept is report for kept in draft.reports.values())
+        )
 
     def __len__(self) -> int:
         return len(self._drafts)
@@ -552,9 +627,17 @@ class PredictionService:
             engine = draft.session.engine.copy()
             job.version = engine.version
             generation, priors, history = draft.generation, draft.priors, draft.history
+            said = self.presence(draft.session)
             started = time.monotonic()
             work = self._pool.submit(
-                self._work, predictor_for, engine, manager_id, priors, history, job.stop.is_set
+                self._work,
+                predictor_for,
+                engine,
+                manager_id,
+                priors,
+                history,
+                job.stop.is_set,
+                said,
             )
         except BaseException:
             self._free.release()
@@ -595,6 +678,7 @@ class PredictionService:
         priors: Mapping[str, Array],
         history: HistoryReport | None,
         stop: Callable[[], bool] | None = None,
+        presence: Mapping[str, Presence] | None = None,
     ) -> AvailabilityReport:
         """On a worker thread. Touches nothing but its own copy of the engine (the
         starting styles are never changed once they exist, only replaced)."""
@@ -607,6 +691,7 @@ class PredictionService:
             priors=priors,
             history=history,
             stop=stop,
+            presence=presence,
         )
 
     async def close(self) -> None:

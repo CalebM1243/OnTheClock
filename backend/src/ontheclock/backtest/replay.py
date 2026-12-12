@@ -111,7 +111,13 @@ def context_for(draft: CorpusDraft) -> DraftContext:
             reversal_round=draft.reversal_round,
         ),
         managers=tuple(
-            Manager(platform_id=manager_id(slot), draft_slot=slot) for slot in range(1, teams + 1)
+            Manager(
+                platform_id=manager_id(slot),
+                draft_slot=slot,
+                # Known before the first pick, as live: whether an account held the seat.
+                has_account=draft.team_managers.get(slot) is not None,
+            )
+            for slot in range(1, teams + 1)
         ),
         slot_to_manager_id={slot: manager_id(slot) for slot in range(1, teams + 1)},
         roster=RosterRequirements(

@@ -33,6 +33,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import log_ndtr
 
+from ontheclock.domain.enums import Presence
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
     FA,
@@ -50,6 +51,7 @@ from ontheclock.prediction.features import (
 )
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.switching import ACCOUNT, NO_ACCOUNT, Switching
+from ontheclock.prediction.switching import held as switching_held
 from ontheclock.prediction.switching import start as switching_start
 from ontheclock.prediction.switching import step as switching_step
 from ontheclock.prediction.switching import weights as switching_weights
@@ -114,12 +116,21 @@ class LogitMixture:
     switching: Switching | None = None
     """Fitted rates of leaving for autopick and coming back, pick by pick. ``None``: a
     manager keeps one style (autopick included) for the whole draft."""
+    empty_seat_autopick: float | None = None
+    """Fitted share of seats no account holds that are on autopick for the whole draft
+    (the platform fills an empty team, a mock's CPU seats). Such a seat starts from
+    this instead of the autopick share of all seats. ``None``: seats start alike."""
 
     def __post_init__(self) -> None:
         if not self.components:
             raise ValueError("need at least one component")
         if self.switching is not None and self.autopick is None:
             raise ValueError("switching needs the autopick style")
+        if self.empty_seat_autopick is not None:
+            if self.autopick is None:
+                raise ValueError("the empty-seat share needs the autopick style")
+            if not 0.0 < self.empty_seat_autopick < 1.0:
+                raise ValueError("the empty-seat share must be strictly between 0 and 1")
         expected = len(self.components) + int(self.autopick is not None)
         self.log_prior = np.asarray(self.log_prior, dtype=np.float64)
         if self.log_prior.shape != (expected,):
@@ -182,20 +193,58 @@ class LogitMixture:
 
     # ---------------------------------------------------------------- beliefs
 
-    def start(self, log_prior: Array | None = None) -> Array:
+    def start(self, log_prior: Array | None = None, *, empty_seat: bool = False) -> Array:
         """The belief about a manager before his first pick. ``log_prior``: his own
         starting log-probabilities over the components (from past drafts); the
-        population shares if not given."""
-        prior = self.log_prior if log_prior is None else np.asarray(log_prior, dtype=np.float64)
+        population shares if not given, or for a seat no account holds
+        (``empty_seat``) the shares of such seats (:meth:`shares_for`)."""
+        prior = (
+            self.shares_for(empty_seat=empty_seat)
+            if log_prior is None
+            else np.asarray(log_prior, dtype=np.float64)
+        )
         if prior.shape != self.log_prior.shape:
             raise ValueError(f"a prior needs {self.log_prior.shape[0]} entries")
         prior = prior - logsumexp(prior)
         return prior if self.switching is None else switching_start(prior, self.switching)
 
+    def shares_for(self, *, empty_seat: bool) -> Array:
+        """Log-shares of the components for a seat: everybody's, or for a seat no
+        account holds (when that share was fitted) autopick at the fitted share and
+        the styles in their usual proportions in what is left."""
+        share = self.empty_seat_autopick
+        if not empty_seat or share is None:
+            return self.log_prior
+        styles = self.log_prior[:-1] - logsumexp(self.log_prior[:-1])
+        return np.concatenate([styles + np.log1p(-share), [np.log(share)]])
+
     def weights(self, belief: Array) -> Array:
         """(K (+1),) log-probability that each component (autopick last) makes the
         manager's next pick."""
         return belief if self.switching is None else switching_weights(belief)
+
+    def hold(self, belief: Array, presence: Presence) -> Array:
+        """``belief`` as the user's word about the manager leaves it: on autopick for
+        sure, at the keyboard for sure, or (``AUTO``) as it was. A model without the
+        autopick style has nothing to hold. The belief the picks built is not lost:
+        this is applied on top of it each time, so taking the word back restores it."""
+        if presence is Presence.AUTO or self.autopick is None:
+            return belief
+        if self.switching is not None:
+            out = switching_held(belief, present=presence is Presence.PRESENT)
+        else:
+            out = np.full_like(belief, -np.inf)
+            if presence is Presence.PRESENT:
+                total = logsumexp(belief[:-1])
+                out[:-1] = belief[:-1] - total if np.isfinite(total) else -np.inf
+            else:
+                out[-1] = 0.0
+        if np.isfinite(out).any():
+            return out
+        # His picks left his own styles no weight at all: start them from the shares.
+        styles = self.log_prior[:-1] - logsumexp(self.log_prior[:-1])
+        out[: styles.shape[0]] = styles
+        return out
 
     def update(
         self,
@@ -238,6 +287,7 @@ class LogitMixture:
             "autopick": None if self.autopick is None else self.autopick.vector().tolist(),
             "meta": self.meta,
             "switching": None if self.switching is None else self.switching.to_dict(),
+            "empty_seat_autopick": self.empty_seat_autopick,
             "availability_calibration": (
                 None
                 if self.availability_calibration is None
@@ -264,6 +314,9 @@ class LogitMixture:
                 None if correction is None else AvailabilityCalibration.from_dict(correction)
             ),
             switching=None if switching is None else Switching.from_dict(switching),
+            empty_seat_autopick=(
+                None if (share := data.get("empty_seat_autopick")) is None else float(share)
+            ),
         )
 
 

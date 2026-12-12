@@ -26,6 +26,18 @@ class DraftStatus(StrEnum):
     COMPLETE = "complete"
 
 
+class Presence(StrEnum):
+    """What the user says about who is making a team's picks, over the model's own
+    reading of them."""
+
+    AUTO = "auto"
+    """Nothing said: the model judges from the team's picks."""
+    AUTOPICK = "autopick"
+    """The platform is picking for this team (an empty seat, a manager who left)."""
+    PRESENT = "present"
+    """The manager is at the keyboard, however list-like his picks look."""
+
+
 class LeagueKind(StrEnum):
     REDRAFT = "redraft"
     KEEPER = "keeper"
