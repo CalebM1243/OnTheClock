@@ -79,6 +79,8 @@ class AuctionOption(DomainModel):
     player_id: str
     name: str
     position: Position | None
+    nfl_team: str | None = None
+    """His NFL team, as the projections list it."""
     points: float
     """Projected season points (after research findings)."""
     gain: float
@@ -325,7 +327,7 @@ def advise_auction(
     missing = sum(
         1 for pick in snapshot.picks if pick.auction_amount is None and not pick.is_keeper
     )
-    advice = advise_auction_team(
+    sheet = advise_auction_team(
         TeamModel(context.roster, levels, team),
         levels,
         mine,
@@ -336,4 +338,14 @@ def advise_auction(
         pool=context.settings.teams * context.roster.size,
         prices_missing=missing,
     )
-    return advice, levels, tuple(unknown), stray
+
+    def with_team(option: AuctionOption) -> AuctionOption:
+        return option.model_copy(update={"nfl_team": available[option.player_id].baseline.nfl_team})
+
+    sheet = sheet.model_copy(
+        update={
+            "options": tuple(map(with_team, sheet.options)),
+            "nominate": tuple(map(with_team, sheet.nominate)),
+        }
+    )
+    return sheet, levels, tuple(unknown), stray

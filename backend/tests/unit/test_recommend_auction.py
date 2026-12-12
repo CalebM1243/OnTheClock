@@ -44,7 +44,13 @@ POINTS = {
 }  # fmt: skip
 POSITION = {"q": QB, "r": RB, "w": WR, "k": K}
 BASELINES = [
-    Baseline(player_id=f"sleeper:{pid}", name=pid.upper(), position=POSITION[pid[0]], points=pts)
+    Baseline(
+        player_id=f"sleeper:{pid}",
+        name=pid.upper(),
+        position=POSITION[pid[0]],
+        points=pts,
+        nfl_team="KC" if pid == "q1" else None,
+    )
     for pid, pts in POINTS.items()
 ]
 ADP = {
@@ -149,6 +155,9 @@ def test_an_empty_team_in_an_even_room_is_worth_what_its_starters_cost_in_points
     assert (unknown, stray) == ((), 0)
     assert (advice.budget_left, advice.spots_left, advice.max_bid) == (100, 4, 97)
     assert advice.room_money == 2 * (100 - 4)
+    # The NFL team comes from the projections, for the panel.
+    teams = {o.player_id: o.nfl_team for o in advice.options}
+    assert (teams["sleeper:q1"], teams["sleeper:q2"]) == ("KC", None)
     # Everyone has as much money per spot as the room: the team's price of a point is
     # the room's.
     assert advice.my_dollars_per_point == advice.dollars_per_point > 0
@@ -328,7 +337,7 @@ def test_advise_draft_answers_an_auction_with_its_sheet_and_no_pick() -> None:
     sent = result.model_dump(mode="json")
     assert set(sent["auction"]) >= {"budgetLeft", "maxBid", "options", "nominate", "pricesMissing"}
     assert set(sent["auction"]["options"][0]) == {
-        "playerId", "name", "position", "points", "gain", "worth", "price", "bidUpTo"
+        "playerId", "name", "position", "nflTeam", "points", "gain", "worth", "price", "bidUpTo"
     }  # fmt: skip
     # Without an ADP list there is nothing to price the players by.
     with pytest.raises(AdviceUnavailableError, match="no ADP list"):

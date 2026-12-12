@@ -28,6 +28,7 @@ export interface AuctionOption {
   readonly bidUpTo: number;
   readonly gain: number;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly playerId: string;
   readonly points: number;
   readonly position: Position | null;
