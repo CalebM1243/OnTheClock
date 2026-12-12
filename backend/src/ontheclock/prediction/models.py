@@ -33,6 +33,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import log_ndtr
 
+from ontheclock.domain.enums import Presence
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
     FA,
@@ -50,6 +51,7 @@ from ontheclock.prediction.features import (
 )
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.switching import ACCOUNT, NO_ACCOUNT, Switching
+from ontheclock.prediction.switching import held as switching_held
 from ontheclock.prediction.switching import start as switching_start
 from ontheclock.prediction.switching import step as switching_step
 from ontheclock.prediction.switching import weights as switching_weights
@@ -196,6 +198,29 @@ class LogitMixture:
         """(K (+1),) log-probability that each component (autopick last) makes the
         manager's next pick."""
         return belief if self.switching is None else switching_weights(belief)
+
+    def hold(self, belief: Array, presence: Presence) -> Array:
+        """``belief`` as the user's word about the manager leaves it: on autopick for
+        sure, at the keyboard for sure, or (``AUTO``) as it was. A model without the
+        autopick style has nothing to hold. The belief the picks built is not lost:
+        this is applied on top of it each time, so taking the word back restores it."""
+        if presence is Presence.AUTO or self.autopick is None:
+            return belief
+        if self.switching is not None:
+            out = switching_held(belief, present=presence is Presence.PRESENT)
+        else:
+            out = np.full_like(belief, -np.inf)
+            if presence is Presence.PRESENT:
+                total = logsumexp(belief[:-1])
+                out[:-1] = belief[:-1] - total if np.isfinite(total) else -np.inf
+            else:
+                out[-1] = 0.0
+        if np.isfinite(out).any():
+            return out
+        # His picks left his own styles no weight at all: start them from the shares.
+        styles = self.log_prior[:-1] - logsumexp(self.log_prior[:-1])
+        out[: styles.shape[0]] = styles
+        return out
 
     def update(
         self,

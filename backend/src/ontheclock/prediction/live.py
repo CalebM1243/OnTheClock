@@ -37,7 +37,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
@@ -128,6 +128,10 @@ class OpponentOutlook(DomainModel):
     """Chance this team's next pick is made off the list, if the model has that style.
     With switching rates it moves pick by pick: a manager who walks away mid-draft
     shows up within a pick or two, and so does one who comes back."""
+    presence: Presence = Presence.AUTO
+    """What the user said about this team (see :class:`Presence`). Anything but
+    ``auto`` overrides the model's reading: the probabilities above then show the
+    user's word, not the picks."""
 
 
 class AvailabilityReport(DomainModel):
@@ -496,8 +500,13 @@ class LivePredictor:
         priors: Mapping[str, Array] | None = None,
         history: HistoryReport | None = None,
         stop: Callable[[], bool] | None = None,
+        presence: Mapping[str, Presence] | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
+
+        ``presence``: what the user said about who is picking for a manager id, over
+        what the model reads from the picks (see :meth:`LogitMixture.hold`). Managers
+        not named, and ids not in this draft, are left to the model.
 
         ``priors`` gives starting log-probabilities over draft styles per manager id
         (from :func:`ontheclock.prediction.priors.starting_points`); managers without
@@ -513,7 +522,9 @@ class LivePredictor:
         if manager_id not in teams:
             raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
         me = teams[manager_id]
-        state, posteriors = live.state, live.log_posteriors
+        state = live.state
+        said = {teams[m]: word for m, word in (presence or {}).items() if m in teams}
+        posteriors = self._held(live.log_posteriors, said)
 
         # Remaining picks, split at this manager's next two turns.
         first: list[tuple[int, int]] = []  # other teams' picks before my next pick
@@ -597,7 +608,7 @@ class LivePredictor:
             picks_before_next=len(first),
             picks_before_following=len(first) + len(second) if following_pick_no else None,
             players=players,
-            opponents=self._opponents(teams, me, first, posteriors),
+            opponents=self._opponents(teams, me, first, posteriors, said),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
@@ -606,12 +617,25 @@ class LivePredictor:
             history=history,
         )
 
+    def _held(
+        self, posteriors: Mapping[int, Array], said: Mapping[int, Presence]
+    ) -> Mapping[int, Array]:
+        """The beliefs with the user's word about a team put over the model's own."""
+        model = self.model
+        if not said or not isinstance(model, LogitMixture):
+            return posteriors
+        return {
+            team: model.hold(belief, said.get(team, Presence.AUTO))
+            for team, belief in posteriors.items()
+        }
+
     def _opponents(
         self,
         teams: Mapping[str, int],
         me: int,
         first: list[tuple[int, int]],
         posteriors: Mapping[int, Array],
+        said: Mapping[int, Presence],
     ) -> tuple[OpponentOutlook, ...]:
         model = self.model
         has_autopick = isinstance(model, LogitMixture) and model.autopick is not None
@@ -630,6 +654,7 @@ class LivePredictor:
                     picks_before_next=sum(1 for t, _ in first if t == team),
                     style_probabilities=tuple(round(float(p), 4) for p in probs),
                     autopick_probability=round(float(probs[-1]), 4) if has_autopick else None,
+                    presence=said.get(team, Presence.AUTO),
                 )
             )
         return tuple(out)

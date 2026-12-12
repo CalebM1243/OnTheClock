@@ -170,6 +170,24 @@ def weights(belief: Array) -> Array:
     return np.concatenate([belief[..., :k], off_the_list[..., None]], axis=-1)
 
 
+def held(belief: Array, *, present: bool) -> Array:
+    """``belief`` with the manager known to be at the keyboard (``present``) or known
+    to be on autopick. Present keeps what his picks said about his style, whichever
+    cell it sat in; if they left no style any weight, the result has none either (the
+    caller falls back on the shares). On autopick, everything goes to "never there":
+    the user said so, and it holds until he says otherwise."""
+    k = _styles(belief)
+    out = np.full_like(belief, -np.inf)
+    if present:
+        with np.errstate(invalid="ignore"):
+            style = np.logaddexp(belief[:k], belief[k : 2 * k])
+        total = logsumexp(style)
+        out[:k] = style - total if np.isfinite(total) else -np.inf
+    else:
+        out[-1] = 0.0
+    return out
+
+
 def away_probability(belief: Array) -> float:
     """Chance the platform makes the manager's next pick (away or never there)."""
     return float(np.exp(logsumexp(belief[_styles(belief) :]) - logsumexp(belief)))
