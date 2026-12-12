@@ -47,12 +47,13 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any
 
 from pydantic import BeforeValidator, Field, TypeAdapter
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.sleeper.schemas import LooseInt, OptionalSleeperId, SleeperId, SleeperModel
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel, ScoringSettings
@@ -391,7 +392,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
     return ProjectionBoard(
         season=_most_common(row.season for row in rows),
         source=_most_common(row.company for row in rows),
-        as_of=_from_ms(max(updated)) if updated else None,
+        as_of=from_epoch_ms(max(updated)) if updated else None,
         baselines=tuple(sorted(baselines.values(), key=lambda one: (-one.points, one.player_id))),
         rows=len(rows),
         without_projection=without,
@@ -420,13 +421,6 @@ def _paid_as_long_kick(
 def _most_common(values: Iterable[str | None]) -> str | None:
     counts = Counter(value for value in values if value)
     return counts.most_common(1)[0][0] if counts else None
-
-
-def _from_ms(value: int) -> datetime | None:
-    try:
-        return datetime.fromtimestamp(value / 1000, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
 
 
 # --------------------------------------------------------------------------- check

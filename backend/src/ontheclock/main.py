@@ -81,15 +81,6 @@ def create_app(
             max_wait_seconds=settings.sleeper_max_wait_seconds,
         )
 
-        def client_with(limit: Limiter) -> SleeperClient:
-            return SleeperClient(
-                base_url=settings.sleeper_base_url,
-                projections_url=settings.sleeper_projections_url,
-                timeout_seconds=settings.sleeper_timeout_seconds,
-                backoff_seconds=settings.sleeper_retry_backoff_seconds,
-                limiter=limit,
-            )
-
         # Reading a draft's past drafts is up to about 130 calls in no hurry. It waits
         # its turn at a limiter of its own, at half the background share and with no
         # time limit on the wait, so it neither fails for queueing nor crowds out
@@ -99,9 +90,9 @@ def create_app(
         )
 
         async with (
-            client_with(limiter) as live,
-            client_with(LimiterChain(background, limiter)) as client,
-            client_with(LimiterChain(patient, background, limiter)) as reader,
+            _sleeper_client(settings, limiter) as live,
+            _sleeper_client(settings, LimiterChain(background, limiter)) as client,
+            _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -113,60 +104,9 @@ def create_app(
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
             )
-            store = (
-                ModelStore(settings.models_dir, runs=settings.prediction_runs)
-                if settings.models_dir is not None
-                else None
-            )
-            history = None
-            exclusions = settings.profile_exclusions_file
-            if store is not None and exclusions is not None and settings.history_seasons > 0:
-                history = SleeperHistory(
-                    reader,
-                    store.loaded,
-                    HistorySettings(
-                        exclusions_file=exclusions,
-                        salt_file=settings.profile_salt_file,
-                        seasons=settings.history_seasons,
-                    ),
-                )
-            advice_limits = AdviceLimits(
-                timeout_seconds=settings.advice_timeout_seconds,
-                per_client=settings.advice_per_client,
-                projections_ttl_seconds=settings.advice_projections_hours * 3600,
-            )
-            # One call every few hours, from the share that is not live polling.
-            projections = (
-                ProjectionStore(client.get_season_projections, advice_limits)
-                if settings.advice_projections == "sleeper"
-                else None
-            )
-            predictions = PredictionService(
-                store.predictor_for if store is not None else None,
-                PredictionLimits(
-                    runs=settings.prediction_runs,
-                    workers=settings.prediction_workers,
-                    timeout_seconds=settings.prediction_timeout_seconds,
-                    max_drafts=2 * settings.live_drafts_limit,
-                    per_client=settings.prediction_per_client,
-                    history_timeout_seconds=settings.history_timeout_seconds,
-                ),
-                history=history,
-                room_list=SleeperRoomList(projections)
-                if projections is not None and settings.prediction_room_list
-                else None,
-            )
-            advice = AdviceService(
-                projections,
-                predictions,
-                advice_limits,
-                findings=FindingsSource(
-                    settings.research_dir,
-                    FindingsLimits(max_age_days=settings.research_max_age_days),
-                )
-                if settings.research_dir is not None
-                else None,
-            )
+            projections = _projection_store(settings, client)
+            predictions = _prediction_service(settings, reader, projections)
+            advice = _advice_service(settings, projections, predictions)
             app.state.advice = advice
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
@@ -177,11 +117,7 @@ def create_app(
                 hub,
                 predictions,
                 app.state.gate,
-                ChannelLimits(
-                    max_connections=settings.channel_connections,
-                    per_client=settings.channel_connections_per_client,
-                    per_account=settings.channel_connections_per_account,
-                ),
+                _channel_limits(settings),
                 advice=advice,
                 drafts=app.state.draft_allowance,
             )
@@ -260,6 +196,102 @@ def create_app(
     return app
 
 
+def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:
+    """A Sleeper client that waits its turn at ``limit``."""
+    return SleeperClient(
+        base_url=settings.sleeper_base_url,
+        projections_url=settings.sleeper_projections_url,
+        timeout_seconds=settings.sleeper_timeout_seconds,
+        backoff_seconds=settings.sleeper_retry_backoff_seconds,
+        limiter=limit,
+    )
+
+
+def _advice_limits(settings: Settings) -> AdviceLimits:
+    return AdviceLimits(
+        timeout_seconds=settings.advice_timeout_seconds,
+        per_client=settings.advice_per_client,
+        projections_ttl_seconds=settings.advice_projections_hours * 3600,
+    )
+
+
+def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionStore | None:
+    """Sleeper's season projections (when set), held for the advice and for the draft
+    room's own list: one call every few hours, from the share that is not live polling
+    (``client`` uses the background share)."""
+    if settings.advice_projections != "sleeper":
+        return None
+    return ProjectionStore(client.get_season_projections, _advice_limits(settings))
+
+
+def _prediction_service(
+    settings: Settings, reader: SleeperClient, projections: ProjectionStore | None
+) -> PredictionService:
+    """Pick predictions from the models folder (none without one), starting each manager
+    from the league's past drafts when the exclusion list is set; ``reader`` is the
+    client with the patient limiter, for reading past drafts. The draft room's own
+    list is read from ``projections`` (unless turned off)."""
+    store = (
+        ModelStore(settings.models_dir, runs=settings.prediction_runs)
+        if settings.models_dir is not None
+        else None
+    )
+    history = None
+    exclusions = settings.profile_exclusions_file
+    if store is not None and exclusions is not None and settings.history_seasons > 0:
+        history = SleeperHistory(
+            reader,
+            store.loaded,
+            HistorySettings(
+                exclusions_file=exclusions,
+                salt_file=settings.profile_salt_file,
+                seasons=settings.history_seasons,
+            ),
+        )
+    return PredictionService(
+        store.predictor_for if store is not None else None,
+        PredictionLimits(
+            runs=settings.prediction_runs,
+            workers=settings.prediction_workers,
+            timeout_seconds=settings.prediction_timeout_seconds,
+            max_drafts=2 * settings.live_drafts_limit,
+            per_client=settings.prediction_per_client,
+            history_timeout_seconds=settings.history_timeout_seconds,
+        ),
+        history=history,
+        room_list=SleeperRoomList(projections)
+        if projections is not None and settings.prediction_room_list
+        else None,
+    )
+
+
+def _advice_service(
+    settings: Settings, projections: ProjectionStore | None, predictions: PredictionService
+) -> AdviceService:
+    """Pick advice from Sleeper's projections (when held) and the research folder's
+    checked findings (when there is one)."""
+    return AdviceService(
+        projections,
+        predictions,
+        _advice_limits(settings),
+        findings=FindingsSource(
+            settings.research_dir,
+            FindingsLimits(max_age_days=settings.research_max_age_days),
+        )
+        if settings.research_dir is not None
+        else None,
+    )
+
+
+def _channel_limits(settings: Settings) -> ChannelLimits:
+    """Live channel limits, the same for Sleeper and ESPN drafts."""
+    return ChannelLimits(
+        max_connections=settings.channel_connections,
+        per_client=settings.channel_connections_per_client,
+        per_account=settings.channel_connections_per_account,
+    )
+
+
 def espn_parts(
     settings: Settings,
     client: SleeperClient,
@@ -298,16 +330,7 @@ def espn_parts(
         ),
     )
     channels = channels_for(
-        hub,
-        predictions,
-        gate,
-        ChannelLimits(
-            max_connections=settings.channel_connections,
-            per_client=settings.channel_connections_per_client,
-            per_account=settings.channel_connections_per_account,
-        ),
-        advice=advice,
-        drafts=drafts,
+        hub, predictions, gate, _channel_limits(settings), advice=advice, drafts=drafts
     )
     players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
     return feeds, hub, channels, players

@@ -354,8 +354,65 @@ def check_board(
     moved = _moved(plain, ours, settings.mover_spots)
     before = _spots(plain, consensus)
 
+    failures = _market_failures(ours, moved, researched, alone, settings, max_agreement_drop)
+    positions = _positions(ours)
+    for position, change in positions.items():
+        failures += change.leans(position)
+    edge = {finding.player_id for finding in mine if _is_extreme(finding)}
+    extreme = tuple(player.name for player in players if player.player_id in edge)
+    if len(extreme) > MAX_EXTREME_SHARE * len(consensus):
+        failures.append(
+            f"{len(extreme)} of {len(consensus)} players "
+            f"({len(extreme) / len(consensus):.0%}) have a finding near the edge of what a "
+            f"finding may say; at most {MAX_EXTREME_SHARE:.0%} may"
+        )
+    if mine and researched.correlation is None:
+        failures.append(
+            "the findings cannot be checked against the market: " + "; ".join(researched.failures)
+        )
+    elif mine and len(ours) < MIN_JUDGED_PLAYERS:
+        # In place of the failures above: on a short list they measure the list.
+        failures = [
+            f"the board has {len(ours)} players, and findings are judged on "
+            f"{MIN_JUDGED_PLAYERS} or more: on a short list one player changing places "
+            "moves every measure. Check them on the board they will be used on"
+        ]
+    return BoardCheck(
+        adp_key=adp_key,
+        scoring=form.label,
+        teams=teams,
+        players=len(consensus),
+        findings=len(mine),
+        players_with_findings=len({finding.player_id for finding in mine}),
+        findings_about_others=len(everything) - len(mine),
+        without_projection=tuple(
+            player.name for player in players if player.player_id not in valued
+        ),
+        researched=researched,
+        projections_alone=alone,
+        moved=moved,
+        positions=positions,
+        extreme=extreme,
+        stale_left_out=stale_left_out,
+        disputed_left_out=disputed_left_out,
+        spots_before={mover.player_id: before[mover.player_id] for mover in researched.movers},
+        failures=tuple(failures),
+        notes=tuple(_notes(alone, researched)),
+    )
+
+
+def _market_failures(
+    ours: Sequence[PlayerValue],
+    moved: Sequence[Moved],
+    researched: ConsensusCheck,
+    alone: ConsensusCheck,
+    settings: CheckSettings,
+    max_agreement_drop: float,
+) -> list[str]:
+    """What the findings did to the board against the market, past its limits: too
+    many players moved far on our board, agreement with the market fallen too far, too
+    many players newly far from it."""
     failures: list[str] = []
-    notes: list[str] = []
     share = len(moved) / len(ours) if ours else 0.0
     if share > settings.max_mover_share:
         failures.append(
@@ -379,64 +436,26 @@ def check_board(
             f"{len(researched.movers)} with them); at most {MAX_NEWLY_FAR_SHARE:.0%} of the "
             f"{len(ours)} players may be added"
         )
-    positions = _positions(ours)
-    for position, change in positions.items():
-        failures += change.leans(position)
-    edge = {finding.player_id for finding in mine if _is_extreme(finding)}
-    extreme = tuple(player.name for player in players if player.player_id in edge)
-    if len(extreme) > MAX_EXTREME_SHARE * len(consensus):
-        failures.append(
-            f"{len(extreme)} of {len(consensus)} players "
-            f"({len(extreme) / len(consensus):.0%}) have a finding near the edge of what a "
-            f"finding may say; at most {MAX_EXTREME_SHARE:.0%} may"
-        )
-    if mine and researched.correlation is None:
-        failures.append(
-            "the findings cannot be checked against the market: " + "; ".join(researched.failures)
-        )
-    elif mine and len(ours) < MIN_JUDGED_PLAYERS:
-        # In place of the failures above: on a short list they measure the list.
-        failures = [
-            f"the board has {len(ours)} players, and findings are judged on "
-            f"{MIN_JUDGED_PLAYERS} or more: on a short list one player changing places "
-            "moves every measure. Check them on the board they will be used on"
-        ]
+    return failures
+
+
+def _notes(alone: ConsensusCheck, researched: ConsensusCheck) -> list[str]:
+    """Why a board that fails the market check is noted, not failed."""
     if not alone.passed:
-        notes.append(
+        return [
             "the projections alone do not pass the market check ("
             + "; ".join(alone.failures)
             + "). The findings did not cause that: look at the projections, the lineup "
             "assumed and the value settings."
-        )
-    elif not researched.passed:
-        notes.append(
+        ]
+    if not researched.passed:
+        return [
             "with the findings the board does not pass the market check ("
             + "; ".join(researched.failures)
             + "). The projections alone were close to that line already; what the "
             "findings changed is judged by the limits above."
-        )
-    return BoardCheck(
-        adp_key=adp_key,
-        scoring=form.label,
-        teams=teams,
-        players=len(consensus),
-        findings=len(mine),
-        players_with_findings=len({finding.player_id for finding in mine}),
-        findings_about_others=len(everything) - len(mine),
-        without_projection=tuple(
-            player.name for player in players if player.player_id not in valued
-        ),
-        researched=researched,
-        projections_alone=alone,
-        moved=moved,
-        positions=positions,
-        extreme=extreme,
-        stale_left_out=stale_left_out,
-        disputed_left_out=disputed_left_out,
-        spots_before={mover.player_id: before[mover.player_id] for mover in researched.movers},
-        failures=tuple(failures),
-        notes=tuple(notes),
-    )
+        ]
+    return []
 
 
 def current_findings(store: ResearchStore, season: str) -> tuple[list[Finding], int, int]:
@@ -503,11 +522,41 @@ def _listed(lines: list[str], limit: int = MAX_LISTED) -> list[str]:
 def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> str:
     """The check, for a person."""
     settings = settings or CheckSettings()
-    researched, alone = check.researched, check.projections_alone
     lines = [
         f"research check: the top {check.players} players by {check.adp_key}, in a "
         f"{check.teams}-team {check.scoring} league with the usual lineup",
+        *_describe_findings(check),
+        *_describe_market(check, settings),
+        *_describe_positions(check),
     ]
+    if check.extreme:
+        lines.append(
+            f"with a finding near the edge of its range: {len(check.extreme)} of "
+            f"{check.players} players (at most {MAX_EXTREME_SHARE:.0%} may): "
+            + ", ".join(check.extreme[:10])
+            + (", ..." if len(check.extreme) > 10 else "")
+        )
+    researched = check.researched
+    for position, (ours, market) in researched.position_mix.items():
+        lines.append(
+            f"top {min(settings.top, researched.players)} by position, {position.value}: "
+            f"ours {ours}, market {market}"
+        )
+    lines += [f"warning: {warning}" for warning in researched.warnings]
+    lines += [f"note: {note}" for note in check.notes]
+    if check.passed and check.findings:
+        lines.append("PASSED: the findings may be used")
+    elif check.passed:
+        lines.append("PASSED: there is nothing here to refuse")
+    else:
+        lines += [f"FAILED: {failure}" for failure in check.failures]
+        lines.append("  do not use these findings until the players above are understood")
+    return "\n".join(lines)
+
+
+def _describe_findings(check: BoardCheck) -> list[str]:
+    """Which findings were read, and which were left out and why."""
+    lines: list[str] = []
     if check.findings:
         lines.append(
             f"findings in the cache: {check.findings} about {check.players_with_findings} "
@@ -537,19 +586,24 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
             + (", ..." if len(check.without_projection) > 10 else "")
             + ")"
         )
+    return lines
 
-    def agreement(one: ConsensusCheck) -> str:
-        return "not measurable" if one.correlation is None else f"{one.correlation:.2f}"
 
-    lines.append(
-        f"rank agreement with the market: {agreement(researched)} "
-        f"(projections alone: {agreement(alone)}; the floor is {settings.min_correlation:.2f})"
-    )
-    lines.append(
+def _agreement(one: ConsensusCheck) -> str:
+    return "not measurable" if one.correlation is None else f"{one.correlation:.2f}"
+
+
+def _describe_market(check: BoardCheck, settings: CheckSettings) -> list[str]:
+    """Agreement with the market, the players the findings moved on our board, and
+    those far from the market."""
+    researched, alone = check.researched, check.projections_alone
+    lines = [
+        f"rank agreement with the market: {_agreement(researched)} "
+        f"(projections alone: {_agreement(alone)}; the floor is {settings.min_correlation:.2f})",
         f"moved more than {settings.mover_spots} spots by the findings: {len(check.moved)} of "
         f"{researched.players} ({check.moved_share:.0%}; at most "
-        f"{settings.max_mover_share:.0%} may be)"
-    )
+        f"{settings.max_mover_share:.0%} may be)",
+    ]
     moved_lines: list[str] = []
     for one in check.moved:
         moved_lines.append(
@@ -574,46 +628,28 @@ def describe_check(check: BoardCheck, settings: CheckSettings | None = None) -> 
             for mover in far
         ]
     )
-    if check.findings and check.positions:
-        lines.append(
-            "what the findings do to a position's players on average (points; games "
-            "missed; extra spread; upside):"
-        )
-        lines += [
+    return lines
+
+
+def _describe_positions(check: BoardCheck) -> list[str]:
+    """What the findings do to each position's players, taken together."""
+    if not (check.findings and check.positions):
+        return []
+    return [
+        "what the findings do to a position's players on average (points; games "
+        "missed; extra spread; upside):",
+        *(
             f"  {position:<3} {change.points:+.0%}; {change.games_missed:.1f}; "
             f"{change.spread:.0%}; {change.upside:.0%}   (points up by more than "
             f"{LEAN_MOVE:.0%}: {change.raised:.0%} of {change.players}, down: "
             f"{change.lowered:.0%}, missing more than {GAMES_ALLOWANCE:g} games: "
             f"{change.short:.0%})"
             for position, change in check.positions.items()
-        ]
-        lines.append(
-            f"  at most {MAX_POSITION_LEAN:.0%} either way; {GAMES_ALLOWANCE:g} games; "
-            f"{MAX_TYPICAL_SPREAD:.0%}; {MAX_TYPICAL_UPSIDE:.0%}; and "
-            f"{MAX_ONE_WAY_SHARE:.0%} of a position moved one way"
-        )
-    if check.extreme:
-        lines.append(
-            f"with a finding near the edge of its range: {len(check.extreme)} of "
-            f"{check.players} players (at most {MAX_EXTREME_SHARE:.0%} may): "
-            + ", ".join(check.extreme[:10])
-            + (", ..." if len(check.extreme) > 10 else "")
-        )
-    for position, (ours, market) in researched.position_mix.items():
-        lines.append(
-            f"top {min(settings.top, researched.players)} by position, {position.value}: "
-            f"ours {ours}, market {market}"
-        )
-    lines += [f"warning: {warning}" for warning in researched.warnings]
-    lines += [f"note: {note}" for note in check.notes]
-    if check.passed and check.findings:
-        lines.append("PASSED: the findings may be used")
-    elif check.passed:
-        lines.append("PASSED: there is nothing here to refuse")
-    else:
-        lines += [f"FAILED: {failure}" for failure in check.failures]
-        lines.append("  do not use these findings until the players above are understood")
-    return "\n".join(lines)
+        ),
+        f"  at most {MAX_POSITION_LEAN:.0%} either way; {GAMES_ALLOWANCE:g} games; "
+        f"{MAX_TYPICAL_SPREAD:.0%}; {MAX_TYPICAL_UPSIDE:.0%}; and "
+        f"{MAX_ONE_WAY_SHARE:.0%} of a position moved one way",
+    ]
 
 
 __all__ = [

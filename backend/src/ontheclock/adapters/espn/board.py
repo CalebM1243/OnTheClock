@@ -298,11 +298,15 @@ class PickTracker:
             if pick_no in self.picks:
                 continue
             pick = self._pick(pick_no, team_id, player_id, observed_at, is_keeper=True)
-            if pick.player.player_key in self._pick_of_player:
-                continue
-            self._store(pick)
-            events.append(PickMade(pick=pick))
+            self._add_unless_placed(pick, events)
         return events
+
+    def _add_unless_placed(self, pick: DraftPick, events: list[DraftEvent]) -> None:
+        """Store ``pick`` and report it, unless its player is on the board already."""
+        if pick.player.player_key in self._pick_of_player:
+            return
+        self._store(pick)
+        events.append(PickMade(pick=pick))
 
     # ------------------------------------------------------------------- INIT
 
@@ -315,58 +319,49 @@ class PickTracker:
             wanted[record.pick_no] = (record.team_id, record.player_id)
         if not wanted:
             return []
-        # The first pick that differs from what we have (a pick we never heard counts:
-        # it shifts nothing, but a player we placed elsewhere must move to it).
-        first_change: int | None = None
-        for pick_no in sorted(wanted):
-            team_id, player_id = wanted[pick_no]
-            have = self.picks.get(pick_no)
-            if have is None:
-                elsewhere = any(
-                    p.player.platform_id == str(player_id) and n != pick_no
-                    for n, p in self.picks.items()
-                )
-                if elsewhere:
-                    first_change = pick_no
-                    break
-                continue
-            if have.player.platform_id != str(player_id) or have.manager.platform_id != str(
-                team_id
-            ):
-                first_change = pick_no
-                break
         events: list[DraftEvent] = []
-        if first_change is not None:
-            kept = {n: p for n, p in self.picks.items() if n < first_change}
-            later = {n: p for n, p in self.picks.items() if n >= first_change}
-            self.picks = kept
-            self._pick_of_player = {p.player.player_key: n for n, p in kept.items()}
-            events.append(PicksInvalidated(from_pick_no=first_change))
-            # The picks INIT names, then any of ours past its end that are still free.
-            for pick_no in sorted(n for n in wanted if n >= first_change):
-                team_id, player_id = wanted[pick_no]
-                pick = self._pick(pick_no, team_id, player_id, observed_at)
-                if pick.player.player_key in self._pick_of_player:
-                    continue
-                self._store(pick)
-                events.append(PickMade(pick=pick))
-            for pick_no, pick in sorted(later.items()):
-                if pick_no in wanted or pick_no in self.picks:
-                    continue
-                if pick.player.player_key in self._pick_of_player:
-                    continue
-                self._store(pick)
-                events.append(PickMade(pick=pick))
-        else:
+        first_change = self._first_change(wanted)
+        if first_change is None:
             for pick_no in sorted(wanted):
                 if pick_no in self.picks:
                     continue
                 team_id, player_id = wanted[pick_no]
-                pick = self._pick(pick_no, team_id, player_id, observed_at)
-                if pick.player.player_key in self._pick_of_player:
-                    continue
-                self._store(pick)
-                events.append(PickMade(pick=pick))
+                self._add_unless_placed(
+                    self._pick(pick_no, team_id, player_id, observed_at), events
+                )
+        else:
+            later = {n: p for n, p in self.picks.items() if n >= first_change}
+            self.picks = {n: p for n, p in self.picks.items() if n < first_change}
+            self._pick_of_player = {p.player.player_key: n for n, p in self.picks.items()}
+            events.append(PicksInvalidated(from_pick_no=first_change))
+            # The picks INIT names, then any of ours past its end that are still free.
+            for pick_no in sorted(n for n in wanted if n >= first_change):
+                team_id, player_id = wanted[pick_no]
+                self._add_unless_placed(
+                    self._pick(pick_no, team_id, player_id, observed_at), events
+                )
+            for pick_no, pick in sorted(later.items()):
+                if pick_no not in wanted and pick_no not in self.picks:
+                    self._add_unless_placed(pick, events)
         self._cursor = max(self._cursor, max(wanted))
         self.stats.picks = len(self.picks)
         return events
+
+    def _first_change(self, wanted: dict[int, tuple[int, int]]) -> int | None:
+        """The first pick of ``wanted`` (pick number: team id, player id) that differs
+        from the board. A pick we never heard counts only if its player is placed at
+        another pick: it shifts nothing, but that player must move to it."""
+        for pick_no in sorted(wanted):
+            team_id, player_id = wanted[pick_no]
+            have = self.picks.get(pick_no)
+            if have is None:
+                if any(
+                    p.player.platform_id == str(player_id) and n != pick_no
+                    for n, p in self.picks.items()
+                ):
+                    return pick_no
+            elif have.player.platform_id != str(player_id) or (
+                have.manager.platform_id != str(team_id)
+            ):
+                return pick_no
+        return None

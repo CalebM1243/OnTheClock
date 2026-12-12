@@ -332,8 +332,8 @@ The server uses the same projections for its pick advice when it is told to (see
 ## What player research would cost
 
 Research (models reading about each player and writing findings) costs money per call.
-The tests never call a model (they use a fake API), and no paid call has been made yet.
-The cost is worked out before the first one:
+The tests never call a model (they use a fake API). Paid runs so far have been trials
+of three to ten players; the cost of a run is worked out before it starts:
 
 ```bash
 uv run ontheclock sleeper projections 2027 --save data/projections-2027.json
@@ -746,7 +746,8 @@ src/ontheclock/
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
-  cli.py             `ontheclock` command
+  cli.py             `ontheclock` command: wires in each command group's own module
+  sleeper_cli.py     `ontheclock sleeper ...` (watch, record, crawl, predict, projections...)
 tests/
   unit/              fast tests, no network (Sleeper is mocked with respx)
   live/              opt-in tests against the real Sleeper API

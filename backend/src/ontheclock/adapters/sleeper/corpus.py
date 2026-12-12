@@ -7,8 +7,9 @@ hasher first (see :mod:`ontheclock.prediction.corpus`).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.sleeper.mapping import (
     map_draft_type,
     map_league_kind,
@@ -35,11 +36,8 @@ def _started(epoch_ms: int | None, season: str) -> datetime | None:
     """When the draft started (UTC), or ``None`` if unknown or not believable: a time
     outside the season's year or its neighbours (e.g. a timestamp sent in seconds, which
     reads as 1970) would silently put the draft in the wrong week."""
-    if not epoch_ms:
-        return None
-    try:
-        started = datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
-    except (OverflowError, OSError, ValueError):
+    started = from_epoch_ms(epoch_ms)
+    if started is None:
         return None
     if season.isdigit() and abs(started.year - int(season)) > 1:
         return None
