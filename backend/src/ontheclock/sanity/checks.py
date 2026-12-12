@@ -93,8 +93,7 @@ class Verdict:
 def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Verdict:
     """The findings on one advised team at the end of its draft."""
     limits = limits or Limits()
-    roster = league.roster
-    slots = roster.slots
+    slots = league.roster.slots
     positions = [player.position for _, player in seat.picks]
     counts: Counter[Position] = Counter(p for p in positions if p is not None)
     verdict = Verdict(counts=counts)
@@ -108,40 +107,76 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
     # quarterback or tight end besides.
     roomy = 1 if bench_spots >= limits.roomy_bench else 0
 
-    fill = fill_lineup(roster, positions)
+    fill = fill_lineup(league.roster, positions)
     if fill.open_starters:
         verdict.absurd.append(f"{fill.open_starters} starting slot(s) left empty")
-
-    rounds = league.rounds
-    drafted = [(round_no, player) for round_no, player in seat.picks]
     for position in SPARE:
-        own = slots.get(RosterSlot(position.value), 0)
-        have = counts[position]
-        if own == 0 and have:
-            verdict.absurd.append(f"{have} {position.value} in a league that starts none")
-        elif have >= own + 2:
-            text = f"{have} {position.value} ({own} starts)"
-            (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
-        elif have == own + 1 and own:
-            verdict.odd.append(f"second {position.value}")
-        rounds_taken = sorted(r for r, p in drafted if p.position is position)
-        if rounds_taken:
-            first = rounds_taken[0]
-            verdict.first_spare_round[position] = first
-            if first <= math.ceil(rounds / 3):
-                verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
-            elif first <= min(rounds // 2, limits.early_round):
-                verdict.odd.append(f"early {position.value}")
+        _judge_spare(verdict, league, seat, position, deep=deep, limits=limits)
+    _judge_quarterbacks(verdict, league, deep=deep, roomy=roomy)
+    _judge_tight_ends(verdict, league, deep=deep, roomy=roomy)
 
+    bench = _bench(league, positions)
+    if len(bench) >= 3 and not any(p in (Position.RB, Position.WR) for p in bench):
+        verdict.odd.append("bench without RB/WR")
+    # One count per kind and team.
+    verdict.odd = sorted(set(verdict.odd))
+    return verdict
+
+
+def _pile_up(verdict: Verdict, text: str, *, deep: bool) -> None:
+    """Far more of a position than the lineup needs: absurd, or only odd with a very
+    deep bench (where it can be the best use of the last picks)."""
+    if deep:
+        verdict.odd.append("deep-bench pile-up")
+    else:
+        verdict.absurd.append(text)
+
+
+def _judge_spare(
+    verdict: Verdict,
+    league: League,
+    seat: SeatResult,
+    position: Position,
+    *,
+    deep: bool,
+    limits: Limits,
+) -> None:
+    """Kickers or defenses: how many, and how early the first was taken."""
+    own = league.roster.slots.get(RosterSlot(position.value), 0)
+    have = verdict.counts[position]
+    if own == 0 and have:
+        verdict.absurd.append(f"{have} {position.value} in a league that starts none")
+    elif have >= own + 2:
+        _pile_up(verdict, f"{have} {position.value} ({own} starts)", deep=deep)
+    elif have == own + 1 and own:
+        verdict.odd.append(f"second {position.value}")
+    rounds_taken = sorted(r for r, p in seat.picks if p.position is position)
+    if rounds_taken:
+        rounds = league.rounds
+        first = rounds_taken[0]
+        verdict.first_spare_round[position] = first
+        if first <= math.ceil(rounds / 3):
+            verdict.absurd.append(f"a {position.value} in round {first} of {rounds}")
+        elif first <= min(rounds // 2, limits.early_round):
+            verdict.odd.append(f"early {position.value}")
+
+
+def _judge_quarterbacks(verdict: Verdict, league: League, *, deep: bool, roomy: int) -> None:
+    slots = league.roster.slots
+    have = verdict.counts[Position.QB]
     qb_cap = slots.get(RosterSlot.QB, 0) + slots.get(RosterSlot.SUPER_FLEX, 0)
     # With two quarterbacks starting, a third and fourth are the usual bye and injury
     # cover (24 of the 32 NFL starters are on rosters); with one, a second is.
     qb_room = qb_cap + (1 if qb_cap >= 2 else 0) + roomy
-    if counts[Position.QB] >= qb_room + 3:
-        text = f"{counts[Position.QB]} QB ({qb_cap} can start)"
-        (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
-    elif counts[Position.QB] == qb_room + 2:
+    if have >= qb_room + 3:
+        _pile_up(verdict, f"{have} QB ({qb_cap} can start)", deep=deep)
+    elif have == qb_room + 2:
         verdict.odd.append("QB +2")
+
+
+def _judge_tight_ends(verdict: Verdict, league: League, *, deep: bool, roomy: int) -> None:
+    slots = league.roster.slots
+    have = verdict.counts[Position.TE]
     te_cap = slots.get(RosterSlot.TE, 0)
     if league.te_premium and any(
         Position.TE in slot.eligible and slots.get(slot, 0)
@@ -151,18 +186,10 @@ def judge(league: League, seat: SeatResult, limits: Limits | None = None) -> Ver
         # third is one backup for two starters, as a third back is behind two.
         te_cap += 1
     te_room = te_cap + roomy
-    if counts[Position.TE] >= te_room + 3:
-        text = f"{counts[Position.TE]} TE ({te_cap} start)"
-        (verdict.odd if deep else verdict.absurd).append("deep-bench pile-up" if deep else text)
-    elif counts[Position.TE] == te_room + 2:
+    if have >= te_room + 3:
+        _pile_up(verdict, f"{have} TE ({te_cap} start)", deep=deep)
+    elif have == te_room + 2:
         verdict.odd.append("TE +2")
-
-    bench = _bench(league, positions)
-    if len(bench) >= 3 and not any(p in (Position.RB, Position.WR) for p in bench):
-        verdict.odd.append("bench without RB/WR")
-    # One count per kind and team.
-    verdict.odd = sorted(set(verdict.odd))
-    return verdict
 
 
 def _bench(league: League, positions: list[Position | None]) -> list[Position | None]:
