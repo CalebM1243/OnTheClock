@@ -38,6 +38,8 @@ function New-Sandbox {
     $railway = @"
 #!/usr/bin/env bash
 echo "railway `$*" >> '$log'
+# Keep what an upload would have sent of the bundle, for the checks to read.
+if [ "`$1" = up ]; then rm -rf '$root/uploaded'; cp -r "`$2/deploy/bundle" '$root/uploaded'; fi
 case "`$1 `$2" in
   "--version "*) echo '$CliVersion' ;;
   "config plan")
@@ -168,6 +170,47 @@ Check "-SkipConfigCheck: no plan, uploads" { New-Sandbox -PlanExits 2 } @("-Skip
     if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
     if (Called $r "railway config *") { "checked the config although told to skip" }
     if (-not (Uploaded $r)) { "expected railway up" }
+}
+
+function Uploaded-File($Sandbox, [string]$name) {
+    $path = Join-Path $Sandbox.Root "uploaded/$name"
+    if (Test-Path $path) { (Get-Content $path -Raw) } else { $null }
+}
+
+# The bundle checks need the sandbox after the run, so they keep it themselves.
+function Check-Bundle {
+    param([string]$Name, [string[]]$Arguments, [scriptblock]$Expect)
+    $sandbox = New-Sandbox -PlanExits 0
+    try {
+        $models = Join-Path $sandbox.Root "models-x"
+        New-Item -ItemType Directory -Path $models | Out-Null
+        Set-Content (Join-Path $models "adp.json") "{}"
+        $result = Invoke-Deploy $sandbox ($Arguments | ForEach-Object { $_.Replace("MODELS", $models) })
+        $head = (git -C $sandbox.Repo rev-parse HEAD).Trim()
+        $problems = @(& $Expect $result $sandbox $head)
+        if ($problems.Count -gt 0) {
+            $failures.Add("$Name`n  " + ($problems -join "`n  ") + "`n  output: " + $result.Output)
+            Write-Host "FAIL $Name"
+        }
+        else { Write-Host "ok   $Name" }
+    }
+    finally { Remove-Item -Recurse -Force $sandbox.Root -ErrorAction SilentlyContinue }
+}
+
+Check-Bundle "with -Models: the bundle has the models, a MANIFEST and the commit" @("-Models", "MODELS") {
+    param($r, $s, $head)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if (-not (Test-Path (Join-Path $s.Root "uploaded/models/adp.json"))) { "the models were not uploaded" }
+    if ((Uploaded-File $s "MANIFEST") -ne "models`n") { "MANIFEST should list models alone: '$(Uploaded-File $s "MANIFEST")'" }
+    if ((Uploaded-File $s "commit") -ne "$head`n") { "commit file should hold the full commit id" }
+}
+
+Check-Bundle "code only: no MANIFEST (the server keeps its models), says so" @() {
+    param($r, $s, $head)
+    if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
+    if (Test-Path (Join-Path $s.Root "uploaded/MANIFEST")) { "a code-only deploy must not replace the kept bundle" }
+    if ((Uploaded-File $s "commit") -ne "$head`n") { "commit file should hold the full commit id" }
+    if ($r.Output -notmatch "code only") { "no warning that only the code is deployed" }
 }
 
 # Windows PowerShell 5.1 reads a file without a byte-order mark as the ANSI code page,

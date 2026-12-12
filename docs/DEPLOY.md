@@ -9,7 +9,10 @@ What you end up with:
 * one Railway service built from `backend/Dockerfile` (it also builds the dashboard),
   served at `https://<name>.up.railway.app`, with its settings kept in
   `.railway/railway.ts` (see [Railway settings](#railway-settings));
-* a small volume at `/data` that holds the accounts file;
+* a small volume at `/data` that holds the accounts file and the models the last deploy
+  from your PC brought;
+* automatic deploys of `main` after every merge whose checks all pass, once you add one
+  GitHub secret (see [Automatic deploys](#automatic-deploys)).
 * **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
   At first that is only you.
 
@@ -144,9 +147,74 @@ If PowerShell refuses to run scripts, allow your own for this window only:
 
 ### 8. Check it
 
-Open `https://<your domain>/healthz`. It should say `"status":"ok"` and
-`"environment":"production"`. Until step 9, every API call answers 401: the server is
-up, and closed.
+Open `https://<your domain>/healthz`. It should say `"status":"ok"`,
+`"environment":"production"`, `"models":"present"` and the commit you deployed. Until
+step 9, every API call answers 401: the server is up, and closed.
+
+### What a deploy brings along
+
+The models, research findings and exclusion list never go to GitHub, so only a deploy
+from your PC can bring them. The server **keeps what a PC deploy brought on its volume**
+(`/data/bundle`) and serves it after every deploy that brings none, such as the
+automatic ones:
+
+* `-Models`, `-Research` or `-Exclusions` given: the server uses exactly what this deploy
+  brought and replaces the kept copy **whole**. Leave `-Research` out and the server has
+  no research afterwards, even if an earlier deploy brought some.
+* none of them given: the script says "deploying the code only", and the server keeps
+  what it has.
+
+A variable set on the service (`ONTHECLOCK_MODELS_DIR`, ...) still wins over both.
+
+## Automatic deploys
+
+After a merge to `main`, GitHub deploys the new code by itself
+(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`):
+
+1. it waits until **every** check on the merged commit has passed (it deploys nothing
+   if one failed), and skips a commit when main has already moved on to newer server
+   code;
+2. it uploads that commit's code (no models) with the Railway CLI, the same way the
+   script on your PC does, and waits for Railway's build and health check;
+3. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
+   server loads its models at startup, so models this code can't read show as
+   `"unreadable"`);
+4. if the new server does not answer, or answers without the models the old one had,
+   it **rolls back** to the deployment that was live before and fails, so you see a red
+   run in **Actions**. If Railway's own health check already refused the new server, the
+   old one never stopped, and nothing needs rolling back.
+
+It is off until the `production` environment has the `RAILWAY_TOKEN` secret. To turn it on, once:
+
+1. **Deploy once from your PC with the models**, using a commit that has this section:
+   `.\deploy\railway-deploy.ps1 -Models data\models-<the newest one>`. That puts the
+   models on the volume. Without it the first automatic deploy rolls itself back (the
+   server it would replace has models, the new one would not).
+2. **Make a Railway project token.** In Railway, open the project, **Settings**,
+   **Tokens**. Name it `github-deploy`, pick the **production** environment, and
+   **Create**. Copy the token (it is shown once). A project token can only deploy and
+   read deployments in that one environment; it cannot see your account.
+3. **Add it to GitHub, in the `production` environment** (not as a repository secret:
+   those can be read by a workflow on any pushed branch). In the repository on GitHub:
+   **Settings**, **Environments**, **production** (if it is not listed yet: **New
+   environment**, name `production`, **Configure environment**). Under **Deployment
+   branches and tags** pick **Selected branches and tags**, **Add deployment branch or
+   tag rule**, type `main`, **Add rule**. Then under **Environment secrets**, **Add
+   environment secret**. Name: `RAILWAY_TOKEN`. Value: the token. **Add secret**.
+4. **Try it**: **Actions**, **deploy**, **Run workflow** (branch `main`). It deploys
+   main's newest commit and ends with "deployed commit ...". Each later merge that
+   changes the server does the same by itself.
+
+If the domain or the service's name ever changes, set the repository *variables*
+(**Settings**, **Secrets and variables**, **Actions**, **Variables** tab) `OTC_URL`
+(`https://<your domain>`) and `OTC_SERVICE`.
+
+To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
+delete the token). New models still go up the usual way: step 7 with `-Models`.
+
+**Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
+**...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
+stop that, turn automatic deploys off first.
 
 ## Railway settings
 
@@ -251,15 +319,21 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 * **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
   are not affected.
 * **Lost the volume**: every account is gone; create them again (new keys).
-* **Roll back**: in the service's **Deployments**, pick an earlier one, **Redeploy**.
+* **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
+  (or **Redeploy**).
+* **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
+  fix main first, nothing was deployed. "did not go live; the previous server is still
+  answering": the build or Railway's health check failed, the old server kept running.
+  "rolled back": the new server came up wrong (usually without models: deploy from the
+  PC with `-Models` once). "settings differ": run the PC script with `-ApplyConfig`,
+  then **Re-run jobs**.
 
-## Why deploy from the PC and not from GitHub
+## Why not Railway's own GitHub builds
 
-Railway can also build every push to GitHub. That is left off on purpose: the models
-and research findings are on your PC and stay out of the public repository, and the
-server is useless without the models. The script deploys exactly one commit plus those
-files. (Whether Railway's GitHub builds handle this repository's SHA-256 git format was
-never needed, so it is untested.)
+Railway can build every push to GitHub by itself. That stays off (the service has no
+source): it would build without waiting for the checks, without the `/healthz` check
+and rollback above, and (untested) may not handle this repository's SHA-256 git format.
+The deploy workflow uploads exactly one checked commit with the Railway CLI instead.
 
 ## Checked by CI
 
@@ -273,8 +347,14 @@ the Railway CLI and checks that it uploads only when the settings match, applies
 with `-ApplyConfig`, never applies a plan that removes or detaches anything, and stops
 on every failure before uploading.
 
+`deploy/tests/ci-deploy.tests.sh` runs the automatic deploy against a stand-in Railway
+CLI and a stand-in server, and checks that it uploads the code alone, skips a commit
+that is already live or older than the live one, rolls back a server that lost its
+models or does not answer, leaves alone an old server Railway kept running, and stops
+on bad settings before uploading.
+
 `deploy/smoke-test.sh` runs on every pull request against the built image, the way
 Railway runs it: production mode, a root-owned volume at `/data`, the server running as
 an unprivileged user, the API closed without keys, an account created through the admin
 API and still valid after a restart, the dashboard served with its security policy,
-and no API docs exposed.
+no API docs exposed, and a PC deploy's models kept on the volume for a code-only deploy.

@@ -6,6 +6,7 @@ place the app reads them. Example: ``ONTHECLOCK_LOG_LEVEL=DEBUG``.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -17,6 +18,8 @@ from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.prediction.simulate import MAX_RUNS
+
+_COMMIT = re.compile(r"[0-9a-f]{7,64}")
 
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
@@ -54,6 +57,11 @@ class Settings(BaseSettings):
     models_dir: Path | None = None
     """The folder ``ontheclock predict train --out`` wrote. Without it the server
     follows drafts but answers that predictions are not set up."""
+    deployed_commit: str | None = None
+    """The git commit this server was deployed from, which ``/healthz`` reports so a
+    deploy can tell that the new server is the one answering. The image's entrypoint
+    sets it from the deploy bundle (docs/DEPLOY.md); anything but a hex commit id is
+    ignored."""
     prediction_runs: int = Field(default=3000, ge=100, le=MAX_RUNS)
     """Simulated drafts per availability report (about a second for 5,000)."""
     prediction_workers: int = Field(default=2, ge=1, le=16)
@@ -153,6 +161,15 @@ class Settings(BaseSettings):
         if isinstance(text, str):
             return text.strip() or None
         return value
+
+    @field_validator("deployed_commit", mode="before")
+    @classmethod
+    def _commit_or_nothing(cls, value: object) -> object:
+        """Only a git commit id (7 to 64 hex digits; this repository uses SHA-256) is
+        kept: the value is shown to anyone, and a wrong one must not stop the server."""
+        if isinstance(value, str) and _COMMIT.fullmatch(value.strip().lower()):
+            return value.strip().lower()
+        return None
 
     @field_validator(
         "models_dir",

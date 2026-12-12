@@ -8,7 +8,9 @@ public).
 Copies the code at the current commit (git archive, so uncommitted edits are left out)
 to a temporary folder, adds the bundle (models, research, the profile exclusion list)
 under deploy\bundle, and uploads that folder with `railway up`. Railway builds
-backend\Dockerfile from it. The temporary folder is deleted afterwards.
+backend\Dockerfile from it. The temporary folder is deleted afterwards. The server
+keeps the bundle on its volume, so the automatic deploys from CI (code only, see
+deploy\ci-deploy.sh) keep serving these models until the next deploy from here.
 
 Before uploading, it checks that the service's settings (Dockerfile path, health check,
 restart policy, ...) match .railway\railway.ts with `railway config plan`. Railway
@@ -30,9 +32,11 @@ folder, `railway link` (pick the project and the service). See docs\DEPLOY.md.
 #>
 [CmdletBinding()]
 param(
-    # Folder written by `ontheclock predict train --out`. Without it the server has no predictions.
+    # Folder written by `ontheclock predict train --out`. Without it (and without -Research
+    # and -Exclusions) only the code is deployed: the server keeps the models it has.
     [string]$Models,
-    # Folder a research run filled. Without it advice uses the projections alone.
+    # Folder a research run filled. A deploy that brings any of -Models, -Research and
+    # -Exclusions replaces all three on the server: leave one out and the server has none.
     [string]$Research,
     # The list `ontheclock sleeper exclude` writes. Past drafts are read only when it is set.
     [string]$Exclusions,
@@ -134,6 +138,7 @@ try {
         Assert-ServiceMatchesConfig
     }
     $commit = (git rev-parse --short HEAD).Trim()
+    $fullCommit = (git rev-parse HEAD).Trim()
     if (git status --porcelain --untracked-files=no) {
         Write-Warning "You have uncommitted changes. They are NOT deployed: only commit $commit is."
     }
@@ -149,6 +154,8 @@ try {
         Remove-Item $archive
 
         $bundle = Join-Path $staging "deploy\bundle"
+        New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+        $brought = [System.Collections.Generic.List[string]]::new()
         foreach ($item in @(
                 @{ Path = $Models; Name = "models"; Folder = $true },
                 @{ Path = $Research; Name = "research"; Folder = $true },
@@ -159,7 +166,21 @@ try {
             if (-not $item.Folder -and -not (Test-Path $source -PathType Leaf)) { throw "$($item.Path) is not a file" }
             Copy-Item -Recurse -Path $source -Destination (Join-Path $bundle $item.Name)
             Write-Host "bundle: $($item.Name) <- $source"
+            $brought.Add($item.Name)
         }
+        # The server keeps a bundle that has a MANIFEST on its volume, replacing the one
+        # it kept before, and serves it after deploys that bring none (the automatic
+        # deploys from CI). Without -Models, -Research or -Exclusions this is such a
+        # deploy too: the server keeps what it has. docs\DEPLOY.md, "What a deploy
+        # brings along".
+        if ($brought.Count -gt 0) {
+            [IO.File]::WriteAllText((Join-Path $bundle "MANIFEST"), (($brought -join "`n") + "`n"))
+        }
+        else {
+            Write-Warning "No -Models, -Research or -Exclusions: deploying the code only. The server keeps the models and findings the last deploy with them left on its volume."
+        }
+        # /healthz shows it, so a deploy can tell the new server is the one answering.
+        [IO.File]::WriteAllText((Join-Path $bundle "commit"), "$fullCommit`n")
         $size = (Get-ChildItem $staging -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
         $target = if ($Service) { "service '$Service'" } else { "the linked service" }
         Write-Host ("Uploading commit {0} ({1:N1} MB) to {2}..." -f $commit, $size, $target)

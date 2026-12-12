@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from ontheclock import __version__
 from ontheclock.accounts import AccountStore
@@ -25,7 +27,11 @@ from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionSt
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
-from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
+from ontheclock.sessions.predictions import (
+    ModelStore,
+    PredictionLimits,
+    PredictionService,
+)
 from ontheclock.sessions.room_list import SleeperRoomList
 
 BACKGROUND_BURST = 20
@@ -105,7 +111,7 @@ def create_app(
                 feed_scope=redacting_logs,
             )
             projections = _projection_store(settings, client)
-            predictions = _prediction_service(settings, reader, projections)
+            predictions = await _predictions(app, settings, reader, projections)
             advice = _advice_service(settings, projections, predictions)
             app.state.advice = advice
             app.state.sleeper_client = client
@@ -188,12 +194,87 @@ def create_app(
     if settings.dashboard_dir is not None:
         web.mount_dashboard(app, settings.dashboard_dir)
 
-    @app.get("/healthz", tags=["ops"])
-    async def healthz() -> dict[str, str]:
-        """Liveness probe for Railway / Docker."""
-        return {"status": "ok", "version": __version__, "environment": settings.environment}
+    _add_healthz(app, settings)
 
     return app
+
+
+def _add_healthz(app: FastAPI, settings: Settings) -> None:
+    """The liveness probe, which also tells a deploy which commit answers and whether
+    it has its models."""
+    # "present", "missing" or "unreadable" once a deployed server has read its models
+    # at startup; None: not read yet (/healthz then looks for the files).
+    app.state.models_status = None
+
+    @app.get("/healthz", tags=["ops"])
+    async def healthz(request: Request) -> dict[str, str]:
+        """Liveness probe for Railway / Docker."""
+        return {
+            "status": "ok",
+            "version": __version__,
+            "environment": settings.environment,
+            # For the deploy's own check (deploy/ci-deploy.sh): is the new server the
+            # one answering, and did it find its models. Both are public facts (the
+            # repository is public); no path is shown.
+            "commit": settings.deployed_commit or "unknown",
+            "models": request.app.state.models_status
+            or ("present" if _models_present(settings.models_dir) else "missing"),
+        }
+
+
+async def _predictions(
+    app: FastAPI, settings: Settings, reader: SleeperClient, projections: ProjectionStore | None
+) -> PredictionService:
+    """The prediction service. A deployed server reads its models now, not at the first
+    prediction: code and models are deployed separately (docs/DEPLOY.md), and the
+    deploy's check (/healthz) must see a models folder this code can't read."""
+    store = _model_store(settings)
+    if settings.environment == "production" or settings.deployed_commit:
+        app.state.models_status = await _check_models(store, settings.models_dir)
+    return _prediction_service(settings, reader, projections, store)
+
+
+MODEL_FILES = ("archetypes.json", "adp.json")
+"""What :class:`ModelStore` (its default model) reads from the models folder."""
+
+
+def _models_present(models_dir: Path | None) -> bool:
+    """Whether the models folder has the files predictions load (a cheap look, no
+    parsing: a folder that can't be parsed still shows up as failed predictions)."""
+    if models_dir is None:
+        return False
+    return all((models_dir / name).is_file() for name in MODEL_FILES)
+
+
+MODEL_CHECK_SECONDS = 60.0
+"""How long startup waits for the models to load (about a second for the real ones);
+Railway's health check allows 120 s for the whole start."""
+
+
+async def _check_models(store: ModelStore | None, models_dir: Path | None) -> str:
+    """Loads the models once, off the event loop: "present" if they load, "missing"
+    without the files, "unreadable" if they don't load. The loaded models stay in
+    ``store`` for the predictions. Never raises: a server without models still serves
+    everything else."""
+    if store is None or not _models_present(models_dir):
+        return "missing"
+    try:
+        await asyncio.wait_for(asyncio.to_thread(store.loaded), MODEL_CHECK_SECONDS)
+    except Exception as exc:  # a boundary: any bad file means "unreadable"
+        # A wrong-shaped file can raise anything (AttributeError for a list, ...); a
+        # server that can't read its models must still start and say so.
+        logging.getLogger(__name__).warning(
+            "the models folder could not be read at startup (%s)", type(exc).__name__
+        )
+        return "unreadable"
+    return "present"
+
+
+def _model_store(settings: Settings) -> ModelStore | None:
+    """The models folder's store (none without a folder)."""
+    if settings.models_dir is None:
+        return None
+    return ModelStore(settings.models_dir, runs=settings.prediction_runs)
 
 
 def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:
@@ -225,17 +306,15 @@ def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionSt
 
 
 def _prediction_service(
-    settings: Settings, reader: SleeperClient, projections: ProjectionStore | None
+    settings: Settings,
+    reader: SleeperClient,
+    projections: ProjectionStore | None,
+    store: ModelStore | None,
 ) -> PredictionService:
     """Pick predictions from the models folder (none without one), starting each manager
     from the league's past drafts when the exclusion list is set; ``reader`` is the
     client with the patient limiter, for reading past drafts. The draft room's own
     list is read from ``projections`` (unless turned off)."""
-    store = (
-        ModelStore(settings.models_dir, runs=settings.prediction_runs)
-        if settings.models_dir is not None
-        else None
-    )
     history = None
     exclusions = settings.profile_exclusions_file
     if store is not None and exclusions is not None and settings.history_seasons > 0:
