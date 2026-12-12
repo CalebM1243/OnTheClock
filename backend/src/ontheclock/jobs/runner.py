@@ -1,0 +1,373 @@
+"""Run queued jobs on the owner's PC, one at a time.
+
+Folders, all under ``<data>/jobs/``:
+
+* ``queue/``: job files (``*.json``, see :mod:`ontheclock.jobs.spec`) waiting to run,
+  taken oldest first. A file is only taken once it has stopped changing (a copy still
+  being written is left for the next look).
+* ``running/``: the one job running now. A job found here at start-up was running when
+  the runner stopped, and is moved to ``failed/``.
+* ``done/``, ``failed/``, ``rejected/``: where each job file ends up.
+* ``results/<id>/``: ``output.log`` (everything the command printed), ``job.json`` and
+  ``result.json`` (status, exit code, times, reason). Reports the command writes go
+  where its ``out`` option says, inside the data folder.
+
+**Guards.** A job runs only once enough memory is free (``min_free_start``) and is
+stopped if free memory stays below ``min_free_run`` for three checks in a row, so a
+big job can't push the PC into swapping while it is in use. Every job has a time limit
+(its command's default, or less), and the whole process tree is stopped when it is
+hit. The runner itself ends after ``max_hours``, or when a ``STOP`` file appears in
+``jobs/`` (after the job that is running finishes), or with ``once`` when the queue
+is empty. Only one runner can hold the folder at a time. Commands run at normal
+priority with no shell, no console input, and the data folder as working directory.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import IO, Any
+
+from ontheclock.jobs.memory import free_bytes
+from ontheclock.jobs.spec import JobRejectedError, PlannedJob, parse_job, plan
+
+log = logging.getLogger(__name__)
+
+GB = 1024**3
+DEFAULT_PROGRAM: tuple[str, ...] = (sys.executable, "-m", "ontheclock.cli")
+LOW_MEMORY_CHECKS = 3
+"""Checks in a row below ``min_free_run`` before a job is stopped (one dip is fine)."""
+SETTLE_S = 5.0
+"""A queued file must be this old (unchanged) before it is taken."""
+KILL_GRACE_S = 10.0
+
+
+class RunnerBusyError(RuntimeError):
+    """Another runner holds the jobs folder."""
+
+
+@dataclass(slots=True)
+class JobResult:
+    id: str
+    status: str
+    """``done``, ``failed``, ``rejected``, ``timeout``, ``low memory`` or ``interrupted``."""
+    reason: str = ""
+    exit_code: int | None = None
+    started: str | None = None
+    ended: str | None = None
+    minutes: float | None = None
+    command: str = ""
+    args: list[str] = field(default_factory=list)
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "id": self.id,
+                "status": self.status,
+                "reason": self.reason,
+                "exit_code": self.exit_code,
+                "started": self.started,
+                "ended": self.ended,
+                "minutes": self.minutes,
+                "command": self.command,
+                "args": self.args,
+            },
+            indent=1,
+        )
+
+
+@dataclass(slots=True)
+class RunnerSummary:
+    results: list[JobResult] = field(default_factory=list)
+    stop_reason: str = ""
+
+    def text(self) -> str:
+        counts: dict[str, int] = {}
+        for result in self.results:
+            counts[result.status] = counts.get(result.status, 0) + 1
+        done = ", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "no jobs"
+        return f"runner stopped: {self.stop_reason}. {done}."
+
+
+class JobRunner:
+    def __init__(
+        self,
+        data_root: Path,
+        *,
+        program: Sequence[str] = DEFAULT_PROGRAM,
+        min_free_start: float = 2.0 * GB,
+        min_free_run: float = 0.75 * GB,
+        poll_s: float = 30.0,
+        check_s: float = 15.0,
+        settle_s: float = SETTLE_S,
+        free_memory: Callable[[], int | None] = free_bytes,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+        wall_time: Callable[[], float] = time.time,
+    ) -> None:
+        if not data_root.is_dir():
+            raise ValueError(f"no data folder at {data_root}")
+        if min_free_run > min_free_start:
+            raise ValueError("min_free_run must not be above min_free_start")
+        self.root = data_root.resolve()
+        self.jobs = self.root / "jobs"
+        self.program = tuple(program)
+        self.min_free_start = min_free_start
+        self.min_free_run = min_free_run
+        self.poll_s = poll_s
+        self.check_s = check_s
+        self.settle_s = settle_s
+        self._free = free_memory
+        self._clock = clock
+        self._sleep = sleep
+        self._wall = wall_time
+        self._waiting_logged = False
+
+    # ---------------------------------------------------------------- folders
+
+    def folder(self, name: str) -> Path:
+        return self.jobs / name
+
+    def _ensure_folders(self) -> None:
+        for name in ("queue", "running", "done", "failed", "rejected", "results"):
+            self.folder(name).mkdir(parents=True, exist_ok=True)
+
+    # ------------------------------------------------------------------- loop
+
+    def run(self, *, max_hours: float, once: bool = False) -> RunnerSummary:
+        if not 0 < max_hours <= 24 * 7:
+            raise ValueError("max_hours must be above 0 and at most a week")
+        self._ensure_folders()
+        summary = RunnerSummary()
+        deadline = self._clock() + max_hours * 3600
+        with _exclusive(self.jobs / "runner.lock"):
+            self._recover()
+            while True:
+                if (self.jobs / "STOP").exists():
+                    summary.stop_reason = "STOP file"
+                    break
+                if self._clock() >= deadline:
+                    summary.stop_reason = f"ran for {max_hours:g} hours"
+                    break
+                path = self._next_job()
+                if path is None:
+                    if once:
+                        summary.stop_reason = "queue empty"
+                        break
+                    self._sleep(self.poll_s)
+                    continue
+                if not self._memory_ok(self.min_free_start):
+                    if once:
+                        summary.stop_reason = "not enough free memory to start a job"
+                        break
+                    self._sleep(self.poll_s)
+                    continue
+                self._waiting_logged = False
+                summary.results.append(self.run_one(path))
+        log.info("%s", summary.text())
+        return summary
+
+    def _next_job(self) -> Path | None:
+        now = self._wall()
+        ready = []
+        for path in self.folder("queue").glob("*.json"):
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+            if now - mtime >= self.settle_s:
+                ready.append((mtime, path.name, path))
+        return min(ready)[2] if ready else None
+
+    def _memory_ok(self, needed: float) -> bool:
+        free = self._free()
+        if free is None or free >= needed:
+            return True
+        if not self._waiting_logged:
+            log.info("waiting for memory: %.1f GB free, need %.1f", free / GB, needed / GB)
+            self._waiting_logged = True
+        return False
+
+    def _recover(self) -> None:
+        for path in self.folder("running").glob("*.json"):
+            job_id = path.stem
+            result = JobResult(job_id, "interrupted", "the runner stopped while it was running")
+            self._finish(path, result, "failed")
+
+    # -------------------------------------------------------------- one job
+
+    def run_one(self, path: Path) -> JobResult:
+        """Validate and run one queued job file, and file it away."""
+        try:
+            job = parse_job(path.read_text(encoding="utf-8"))
+            planned = plan(job, self.root)
+            results = self.folder("results") / job.id
+            if results.exists() or (self.folder("running") / path.name).exists():
+                raise JobRejectedError(f"a job with id {job.id!r} already ran")
+        except (JobRejectedError, OSError, UnicodeDecodeError) as exc:
+            result = JobResult(path.stem, "rejected", str(exc))
+            self._finish(path, result, "rejected", results_dir=self._reject_dir(path))
+            log.warning("rejected %s: %s", path.name, exc)
+            return result
+        running = self.folder("running") / f"{job.id}.json"
+        shutil.move(str(path), running)
+        results.mkdir(parents=True)
+        (results / "job.json").write_text(job.model_dump_json(indent=1), encoding="utf-8")
+        result = self._execute(planned, results)
+        self._finish(running, result, "done" if result.status == "done" else "failed", results)
+        log.info("job %s: %s %s", job.id, result.status, result.reason)
+        return result
+
+    def _reject_dir(self, path: Path) -> Path:
+        name = path.stem if path.stem else "job"
+        candidate = self.folder("results") / f"rejected-{name}"
+        n = 1
+        while candidate.exists():
+            n += 1
+            candidate = self.folder("results") / f"rejected-{name}-{n}"
+        return candidate
+
+    def _execute(self, planned: PlannedJob, results: Path) -> JobResult:
+        job = planned.job
+        argv = [*self.program, *planned.argv]
+        result = JobResult(job.id, "failed", command=job.command, args=list(planned.argv))
+        started_at = self._clock()
+        result.started = _now()
+        limit = started_at + planned.timeout_s
+        with (results / "output.log").open("w", encoding="utf-8") as out:
+            out.write(f"$ ontheclock {' '.join(planned.argv)}\n")
+            out.flush()
+            try:
+                process = _launch(argv, cwd=self.root, out=out)
+            except OSError as exc:
+                result.reason = f"could not start: {exc}"
+                result.ended = _now()
+                return result
+            result.status, result.reason = self._watch(process, limit)
+            result.exit_code = process.returncode
+        result.ended = _now()
+        result.minutes = round((self._clock() - started_at) / 60, 1)
+        if result.status == "done" and result.exit_code != 0:
+            result.status = "failed"
+            result.reason = f"exit code {result.exit_code}"
+        return result
+
+    def _watch(self, process: subprocess.Popen[bytes], limit: float) -> tuple[str, str]:
+        low = 0
+        while True:
+            try:
+                process.wait(timeout=self.check_s)
+                return "done", ""
+            except subprocess.TimeoutExpired:
+                pass
+            if self._clock() >= limit:
+                _stop_tree(process)
+                return "timeout", "ran past its time limit and was stopped"
+            free = self._free()
+            low = low + 1 if free is not None and free < self.min_free_run else 0
+            if low >= LOW_MEMORY_CHECKS:
+                _stop_tree(process)
+                return "low memory", (
+                    f"stopped: free memory stayed under {self.min_free_run / GB:.1f} GB"
+                )
+
+    def _finish(
+        self, job_file: Path, result: JobResult, folder: str, results_dir: Path | None = None
+    ) -> None:
+        if results_dir is not None:
+            results_dir.mkdir(parents=True, exist_ok=True)
+            (results_dir / "result.json").write_text(result.to_json(), encoding="utf-8")
+        target = self.folder(folder) / job_file.name
+        n = 1
+        while target.exists():
+            n += 1
+            target = self.folder(folder) / f"{job_file.stem}-{n}{job_file.suffix}"
+        try:
+            shutil.move(str(job_file), target)
+        except OSError as exc:  # pragma: no cover - a file someone else just removed
+            log.warning("could not move %s: %s", job_file.name, exc)
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _launch(argv: Sequence[str], *, cwd: Path, out: IO[str]) -> subprocess.Popen[bytes]:
+    """Start the command with no shell, no input, at normal priority, in its own
+    process group (so a stop reaches its worker processes too)."""
+    extra: dict[str, Any] = {}
+    if sys.platform == "win32":  # pragma: no cover - Windows only
+        extra["creationflags"] = (
+            subprocess.NORMAL_PRIORITY_CLASS | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+    else:
+        extra["start_new_session"] = True
+    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    return subprocess.Popen(  # noqa: S603 - fixed program, allowlisted arguments, no shell
+        list(argv),
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        env=env,
+        **extra,
+    )
+
+
+def _stop_tree(process: subprocess.Popen[bytes]) -> None:
+    """Stop the job and every process it started."""
+    if process.poll() is not None:
+        return
+    if sys.platform == "win32":  # pragma: no cover - Windows only
+        subprocess.run(  # noqa: S603 - fixed system tool
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607
+            check=False,
+            capture_output=True,
+            timeout=60,
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=KILL_GRACE_S)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+    try:
+        process.wait(timeout=KILL_GRACE_S)
+    except subprocess.TimeoutExpired:  # pragma: no cover - a process that won't die
+        process.kill()
+        process.wait(timeout=KILL_GRACE_S)
+
+
+@contextmanager
+def _exclusive(lock_path: Path) -> Iterator[None]:
+    """Hold an OS lock on ``lock_path`` (released by the OS if the runner dies)."""
+    handle = lock_path.open("a+")
+    try:
+        try:
+            if sys.platform == "win32":  # pragma: no cover - Windows only
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RunnerBusyError(f"another runner is using {lock_path.parent}") from exc
+        yield
+    finally:
+        handle.close()
