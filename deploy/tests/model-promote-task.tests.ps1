@@ -135,3 +135,4 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 Write-Output "all model promote task checks passed"
+exit 0

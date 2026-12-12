@@ -69,3 +69,4 @@ try {
 
 if ($failures -gt 0) { Write-Output "$failures check(s) failed"; exit 1 }
 Write-Output "all setup-pc checks passed"
+exit 0
