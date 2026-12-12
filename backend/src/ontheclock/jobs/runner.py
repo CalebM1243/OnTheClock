@@ -32,7 +32,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -213,7 +213,7 @@ class JobRunner:
             job = parse_job(path.read_text(encoding="utf-8"))
             planned = plan(job, self.root)
             results = self.folder("results") / job.id
-            if results.exists() or (self.folder("running") / path.name).exists():
+            if results.exists() or (self.folder("running") / f"{job.id}.json").exists():
                 raise JobRejectedError(f"a job with id {job.id!r} already ran")
         except (JobRejectedError, OSError, UnicodeDecodeError) as exc:
             result = JobResult(path.stem, "rejected", str(exc))
@@ -313,7 +313,7 @@ def _launch(argv: Sequence[str], *, cwd: Path, out: IO[str]) -> subprocess.Popen
         )
     else:
         extra["start_new_session"] = True
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    env = {**job_environment(os.environ), "PYTHONUNBUFFERED": "1"}
     return subprocess.Popen(  # noqa: S603 - fixed program, allowlisted arguments, no shell
         list(argv),
         cwd=cwd,
@@ -323,6 +323,22 @@ def _launch(argv: Sequence[str], *, cwd: Path, out: IO[str]) -> subprocess.Popen
         env=env,
         **extra,
     )
+
+
+SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+SECRET_PREFIXES = ("RAILWAY_", "ANTHROPIC_")
+
+
+def job_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """The runner's environment without anything that looks like a credential: no
+    queued command needs one, and the runner may be started in a window where the
+    owner set a research key."""
+    return {
+        name: value
+        for name, value in environ.items()
+        if not name.upper().startswith(SECRET_PREFIXES)
+        and not any(word in name.upper() for word in SECRET_WORDS)
+    }
 
 
 def _stop_tree(process: subprocess.Popen[bytes]) -> None:

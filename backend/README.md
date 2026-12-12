@@ -348,7 +348,7 @@ What keeps it safe:
   arguments, never interpreted. The crawl can't go above 600 calls a minute or change
   the salt that hashes account ids.
 * **Paths** are relative to `data\` and must stay inside it (no `..`, drive letters or
-  links leading out). Inputs must exist; outputs (`out`) must be new, so a job can never
+  links leading out), and never point into `data\jobs\` itself. Inputs must exist; outputs (`out`) must be new, so a job can never
   overwrite a model folder. The crawl's `out` may be an existing corpus (it only adds a
   shard).
 * **Guards.** A job starts only with 2 GB free (`--min-free-gb`) and is stopped, with
@@ -356,7 +356,9 @@ What keeps it safe:
   it passes its time limit. The runner stops after 24 hours (`--max-hours`), or after
   the running job when a file named `STOP` appears in `data\jobs\`. Only one runner
   can run at a time; a job that was running when the runner died is filed as failed.
-* Jobs run at normal priority with `data\` as their working folder.
+* Jobs run at normal priority with `data\` as their working folder, and without any
+  environment variable that looks like a key, token or password (`ANTHROPIC_*`,
+  `RAILWAY_*`, `*TOKEN*`...).
 
 ## Projected points in a league's scoring
 

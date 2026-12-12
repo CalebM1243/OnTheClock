@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from ontheclock import cli
-from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, _exclusive
+from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, _exclusive, job_environment
 from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
@@ -59,11 +59,11 @@ class TestPlan:
         root = data.resolve()
         assert p.argv == (
             "predict", "train",
-            "--archetypes", "12,24",
-            "--corpus", str(root / "sleeper"),
-            "--em-rounds", "60",
+            "--archetypes=12,24",
+            f"--corpus={root / 'sleeper'}",
+            "--em-rounds=60",
             "--no-switching",
-            "--out", str(root / "models-new"),
+            f"--out={root / 'models-new'}",
         )  # fmt: skip
         assert p.timeout_s == 4 * 3600
         assert p.outputs == (root / "models-new",)
@@ -122,6 +122,40 @@ class TestPlan:
         with pytest.raises(JobRejectedError, match="outside the data folder"):
             planned(data, args={"corpus": "sneaky", "out": "m"})
 
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("predict train", {"corpus": "sleeper", "out": "jobs/STOP"}),
+            ("predict train", {"corpus": "sleeper", "out": "jobs/queue/next.json"}),
+            ("predict train", {"corpus": "sleeper", "out": "jobs"}),
+            ("predict train", {"corpus": "jobs/queue", "out": "m"}),
+            ("predict train", {"corpus": "Jobs/../jobs/queue", "out": "m"}),
+            (
+                "sleeper crawl",
+                {"seed": ["a"], "season": ["2026"], "out": "jobs/queue", "max-hours": 1},
+            ),
+        ],
+    )
+    def test_no_job_reads_or_writes_the_queues_own_folder(
+        self, data: Path, command: str, args: dict[str, Any]
+    ) -> None:
+        (data / "jobs" / "queue").mkdir(parents=True)
+        with pytest.raises(JobRejectedError):
+            planned(data, command=command, args=args)
+
+    @posix_only
+    def test_a_link_into_the_queue_folder_is_refused(self, data: Path) -> None:
+        (data / "jobs" / "queue").mkdir(parents=True)
+        (data / "innocent").symlink_to(data / "jobs" / "queue")
+        with pytest.raises(JobRejectedError, match="into the jobs folder"):
+            planned(data, args={"corpus": "innocent", "out": "m"})
+
+    def test_text_values_cannot_look_like_options(self, data: Path) -> None:
+        with pytest.raises(JobRejectedError, match="allowed form"):
+            planned(data, command="sanity run", args={"league": "--synthetic"})
+        p = planned(data, command="sanity run", args={"league": "12t-1qb"})
+        assert "--league=12t-1qb" in p.argv
+
     def test_backslash_paths_work_too(self, data: Path) -> None:
         (data / "models-a" / "inner").mkdir()
         p = planned(data, args={"corpus": "sleeper", "out": "models-a\\inner\\new"})
@@ -140,7 +174,10 @@ class TestPlan:
             },
         )
         assert p.argv[:3] == ("-v", "sleeper", "crawl")
-        assert p.argv.count("--season") == 2
+        assert [a for a in p.argv if a.startswith("--season")] == [
+            "--season=2025",
+            "--season=2026",
+        ]
         assert p.timeout_s == 10.5 * 3600  # the crawl's own limit plus half an hour
 
     @pytest.mark.parametrize(
@@ -186,7 +223,8 @@ import json, os, subprocess, sys, time
 args = sys.argv[1:]
 print("ARGS " + json.dumps(args), flush=True)
 def value(name):
-    return args[args.index(name) + 1] if name in args else None
+    found = [a.split("=", 1)[1] for a in args if a.startswith(name + "=")]
+    return found[0] if found else None
 if value("--seed") is not None:
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     with open(os.path.join(os.getcwd(), "grandchild.pid"), "w") as fh:
@@ -373,6 +411,36 @@ def _alive(pid: int) -> bool:
 
 
 # ---------------------------------------------------------------------------- CLI
+
+
+def test_secrets_are_not_passed_to_jobs() -> None:
+    env = job_environment(
+        {
+            "PATH": "/bin",
+            "ANTHROPIC_API_KEY": "sk",
+            "ONTHECLOCK_API_TOKEN": "t",
+            "ONTHECLOCK_ADMIN_TOKEN": "t",
+            "RAILWAY_TOKEN": "t",
+            "railway_project_id": "p",
+            "GH_TOKEN": "t",
+            "MY_PASSWORD": "p",
+            "ONTHECLOCK_CORPUS_SALT": "kept",
+        }
+    )
+    assert env == {"PATH": "/bin", "ONTHECLOCK_CORPUS_SALT": "kept"}
+
+
+@posix_only
+def test_the_job_gets_no_key(
+    data: Path, program: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret")
+    script = data.parent / "env_probe.py"
+    script.write_text("import os; print('KEY=' + os.environ.get('ANTHROPIC_API_KEY', 'none'))")
+    queue(data, "j1.json", job())
+    runner(data, (sys.executable, str(script))).run(max_hours=1, once=True)
+    log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
+    assert "KEY=none" in log
 
 
 def test_cli_check(data: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

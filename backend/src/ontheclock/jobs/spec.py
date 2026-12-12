@@ -37,6 +37,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 OptKind = Literal["int", "float", "text", "choice", "flag", "path_in", "path_out", "path_dir"]
 
+JOBS_FOLDER = "jobs"
+"""The runner's own folder under the data folder; no job may read or write there."""
 JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 MAX_JOB_BYTES = 16_384
 
@@ -175,7 +177,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "last-week": _int(1, 18),
             "weeks": _text(r"20\d{2}-W\d{2}:20\d{2}-W\d{2}"),
             "models": PATH_IN,
-            "strategies": _text(r"[a-z-]{1,20}(,[a-z-]{1,20}){0,5}"),
+            "strategies": _text(r"[a-z][a-z-]{0,19}(,[a-z][a-z-]{0,19}){0,5}"),
             "seats": _int(1, 32),
             "max-drafts": _int(1, 1_000_000),
             "include-mocks": FLAG,
@@ -210,9 +212,9 @@ COMMANDS: dict[str, CommandSpec] = {
             "projections": PATH_IN,
             "synthetic": FLAG,
             "models": PATH_IN,
-            "model": _text(r"[A-Za-z0-9_.-]{1,60}\.json"),
+            "model": _text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\.json"),
             "grid": _choice("full", "quick"),
-            "league": _text(r"[A-Za-z0-9_-]{1,40}"),
+            "league": _text(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}"),
             "drafts": _int(1, 10_000),
             "seats": _choice("one", "all"),
             "opponents": _choice("model", "adp"),
@@ -315,7 +317,7 @@ def plan(job: Job, root: Path) -> PlannedJob:
             text, path = _value(name, opt, one, root)
             if path is not None and opt.kind in ("path_out", "path_dir"):
                 outputs.append(path)
-            argv += [f"--{name}", text]
+            argv.append(f"--{name}={text}")
     if len(set(outputs)) != len(outputs):
         raise JobRejectedError("two outputs name the same path")
     return PlannedJob(job, tuple(argv), _timeout_s(job, spec), tuple(outputs))
@@ -392,6 +394,11 @@ def inside(root: Path, relative: str, name: str = "path") -> Path:
     resolved = path.resolve()
     if resolved != root and root not in resolved.parents:
         raise JobRejectedError(f"{name} leads outside the data folder")
+    jobs = root / JOBS_FOLDER
+    if resolved == jobs or jobs in resolved.parents:
+        # The queue's own folder: a job must not stop the runner, queue another job or
+        # read a file someone planted next to the queue.
+        raise JobRejectedError(f"{name} may not point into the {JOBS_FOLDER} folder")
     return resolved
 
 
