@@ -80,6 +80,23 @@ In an auction the order players are bought in says little (a kicker can go for $
 any time), so the "first third" and "first half" checks are left out there, and what
 a kicker or defense cost stands in for them.
 
+On a real board, a fifth (2025) to a third (2026) of one-QB auction teams (12 teams,
+PPR, bench of 6) end with a third quarterback, bought for $1 or $2 near the end, so a
+real-board auction run can fail on "QB +2" while the made-up board CI uses passes.
+There the check is wrong, not the advice. 160 auctions per season were run twice:
+once as the advice bids, and once with quarterbacks struck from the advice seat's
+panel after its second. The teams that had kept a third quarterback scored less on
+the real weeks when held to two:
+
+* 2025 board, 29 teams, 17 weeks: 15 points less with waiver lineups, 33 with
+  projected lineups, 29 in best ball.
+* 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
+  projected lineups; best ball came out even.
+
+Late in an auction a third quarterback at $1 is cheap cover for byes and injuries, and
+the $1 back or receiver bought in his place did less on the real weeks. A fourth
+quarterback (absurd) came up on 3 of the 320 teams: too few to say either way.
+
 **Absurd** findings fail the league on any one occurrence: Caleb's bar for three
 kickers or defenses is "like 1 in a million". **Odd** findings can be right now and
 then (a second defense when the value says so), so a league fails only when the share
