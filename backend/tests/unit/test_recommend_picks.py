@@ -407,29 +407,48 @@ def test_advice_settings_are_checked(settings: dict[str, Any]) -> None:
 
 
 def test_scores_too_close_to_tell_apart_go_to_the_player_of_surer_use() -> None:
-    """A lineup with a flex and a full team but for its bench: a back can take two
-    slots, a kicker one. A spare kicker who adds half a point more than a spare back
-    is not a better pick for that; a player who would start is, over both."""
+    """A lineup with a flex, and a team that starts two backs and a kicker. Of two
+    bench options a fraction of a point apart, the one whose position's bench would
+    be less crowded for its starters goes first; a player who would start goes before
+    both when the pick is needed for his slot."""
     lineup = RosterRequirements.from_slot_list(
-        [RosterSlot.RB, RosterSlot.FLEX, RosterSlot.K, *[RosterSlot.BENCH] * 2]
+        [RosterSlot.RB, RosterSlot.FLEX, RosterSlot.K, *[RosterSlot.BENCH] * 4]
     )
     flexed = TeamModel(lineup, LEVELS)
     mine = [*MINE, asset("rb0", RB, 140.0), asset("k0", K, 140.0)]
     cover = 1 - math.exp(-0.15)  # the kicker's one slot
     both = 1 - math.exp(-0.2)  # the back's own slot and his third of the flex
-    back = Candidate(asset("rb2", RB, 80.0))  # 10 over the waiver level
-    kicker = Candidate(asset("k1", K, 118.0 + 10.5 * both / cover))  # worth 0.5 x cover more
-    by_score = advise(flexed, mine, [back, kicker], spots=5)
+    back = Candidate(asset("rb2", RB, 73.0))  # 3 over the waiver level
+    kicker = Candidate(asset("k1", K, 118.0 + (both * 3.0 + 0.05) / cover))
+    by_score = advise(flexed, mine, [back, kicker], spots=7)
     assert [option.player_id for option in by_score.options] == ["k1", "rb2"]
     scores = [option.score for option in by_score.options]
-    assert scores == pytest.approx([both * 10.5, both * 10.0])
+    assert scores == pytest.approx([both * 3.0 + 0.05, both * 3.0])
     near = AdviceSettings(too_close=1.0)
-    settled = advise(flexed, mine, [back, kicker], spots=5, settings=near)
+    # The first spare back: 1 for 2 starters. The first spare kicker: 1 for 1.
+    settled = advise(flexed, mine, [back, kicker], spots=7, settings=near)
     assert [option.player_id for option in settled.options] == ["rb2", "k1"]
     assert [option.score for option in settled.options] == scores[::-1]  # as they are
     # A margin they are not within leaves them by score.
-    edge = advise(flexed, mine, [back, kicker], spots=5, settings=AdviceSettings(too_close=0.05))
+    edge = advise(flexed, mine, [back, kicker], spots=7, settings=AdviceSettings(too_close=0.02))
     assert [option.player_id for option in edge.options] == ["k1", "rb2"]
+    # With two spare backs already, a third is 3 for 2 starters: now the kicker, who
+    # adds nothing over the waiver level, goes before a back who adds a shade more.
+    crowded = [*mine, asset("rb5", RB, 100.0), asset("rb6", RB, 95.0)]
+    level = Candidate(asset("k5", K, 118.0))
+    assert [o.player_id for o in advise(flexed, crowded, [back, level], spots=7).options] == [
+        "rb2",
+        "k5",
+    ]
+    turned = advise(flexed, crowded, [back, level], spots=7, settings=near)
+    assert [option.player_id for option in turned.options] == ["k5", "rb2"]
+    # Unless the wire always has a kicker: then no bench kicker is ever the less
+    # crowded choice.
+    streamed = ReplacementLevels(
+        points=LEVELS.points, starters={}, waiver=LEVELS.waiver, wire_access={K: 1.0}
+    )
+    wired = advise(TeamModel(lineup, streamed), crowded, [back, level], spots=7, settings=near)
+    assert [option.player_id for option in wired.options] == ["rb2", "k5"]
     # A player who would start keeps his place by score while the team has picks to
     # spare: here three picks for one open slot.
     open_team = [*MINE, asset("rb0", RB, 140.0)]
@@ -481,11 +500,13 @@ def test_ties_are_settled_place_by_place_and_never_across_the_look_ahead() -> No
         (4.9, 1),
     ]
     assert _with_ties_settled([], 1.0, looked=lambda n: True, of_use=use) == []
-    # One of another group passes nobody and is passed by nobody.
+    # Near ties are settled within a group: one of another group is passed over.
     groups = {0: (0, (1.0,)), 1: (1, (9.0,)), 2: (0, (3.0,))}
-    assert (
-        _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=groups.__getitem__) == scored
-    )
+    assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=groups.__getitem__) == [
+        (4.5, 2),
+        (5.0, 0),
+        (4.9, 1),
+    ]
     apart = {0: (1, (1.0,)), 1: (0, (2.0,)), 2: (0, (3.0,))}
     assert _with_ties_settled(scored, 1.0, looked=lambda n: True, of_use=apart.__getitem__) == [
         (5.0, 0),

@@ -1447,17 +1447,22 @@ and findings. The server brings them from the projection source and serves the r
   held teams to, and like there a limit any team has gone past is dropped for everyone.
 * **Near ties** (`TOO_CLOSE`). Scores less than one season point apart are not told
   apart: the projections behind them cannot resolve a point over seventeen weeks. Of
-  bench options that close, the one whom more of the lineup's slots can take goes
-  first (a back or receiver before a third quarterback: there are more ways for him to
-  end up of use than the numbers count). Of starters that close, and of bench options
-  that as many slots can take, the one who adds more today goes first (so the better
-  of two kickers is not left for "next time" on the strength of a rounding). A starter
-  and a bench option keep their order by score, except when the team has no more picks
-  than open starting slots: then the starter goes first, so that no slot is left to
-  the waiver wire for a fraction of a point. The scores shown stay as they are.
-  Without this the last picks of a draft, where everything left is worth a fraction
-  of a point, went to whoever was 0.2 ahead: a third quarterback in nine seats of
-  twelve on the 2025 board.
+  bench options that close, the one whose position's bench would be **least
+  crowded** goes first: its bench players, him included, per starter the team has
+  there, as far as the wire would not replace one (`1 - wire access`). With one
+  quarterback and three backs starting, a backup quarterback (1 for 1) goes before a
+  fourth spare back (4 for 3), a third quarterback (2 for 1) after nearly everyone,
+  and a spare kicker after everyone (the wire replaces a kicker). Then the one who
+  adds more today. Of starters that close, the one who adds more today goes first (so
+  the better of two kickers is not left for "next time" on the strength of a
+  rounding). A starter and a bench option keep their order by score, except when the
+  team has no more picks than open starting slots: then the starter goes first, so
+  that no slot is left to the waiver wire for a fraction of a point. The scores shown
+  stay as they are. Without this the last picks of a draft, where everything left is
+  worth a fraction of a point, went to whoever was 0.2 ahead: a third quarterback in
+  nine seats of twelve on the 2025 board. A first version preferred whoever more
+  lineup slots could take; it kept passing over the backup quarterback, and replayed
+  on 247 real 2025 drafts scored as weekly best ball it cost about 34 points a team.
 * **Live** (`live.py`). The live advice uses `LIVE_TEAM` and `LIVE_ADVICE` (the
   measured tables, the later-turn weight and the near-tie margin); the plain defaults
   of `TeamSettings` and `AdviceSettings` leave them out. `advise_draft(engine, manager, baselines, findings, report)`

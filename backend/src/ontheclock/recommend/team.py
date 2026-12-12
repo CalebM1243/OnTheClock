@@ -427,7 +427,7 @@ class TeamModel:
                 if over > 0:
                     needed = chance_needed(self._expected_out.get(asset.position, 0.0), depth)
                     # (As far as the wire would not have had a starter that week.)
-                    worth += needed * over * self._scarce(asset.position)
+                    worth += needed * over * self.scarce(asset.position)
                 for bar, slot_no in bars:
                     if slot_no not in aimed_at and asset.position in slots[slot_no].eligible:
                         aimed_at.add(slot_no)
@@ -452,10 +452,6 @@ class TeamModel:
                 record[0][assets[n].player_id] = Place(Role.BENCH, worth, depth=place)
         return total
 
-    def slots_taking(self, position: Position | None) -> int:
-        """How many of the lineup's starting slots a player at ``position`` can take."""
-        return len(self._slots_for.get(position, ())) if position is not None else 0
-
     def _kept(self, position: Position, score: float) -> float:
         """A starter's score with only as much of his lead over the replacement level
         as projected leads at his position have held (``TeamSettings.lead_kept``)."""
@@ -463,7 +459,7 @@ class TeamModel:
         level = self.levels.of(position)
         return score if kept == 1.0 or score <= level else level + kept * (score - level)
 
-    def _scarce(self, position: Position) -> float:
+    def scarce(self, position: Position) -> float:
         """The share of a position's surprise starters that the wire will not hold
         (1 when the levels say nothing about the wire)."""
         if not self.settings.count_wire:
@@ -480,7 +476,7 @@ class TeamModel:
         share = self.levels.spread.get(position)
         if share is None:
             return 0.0
-        scarce = self._scarce(position)
+        scarce = self.scarce(position)
         if scarce <= 0:
             return 0.0
         chance = expected_over(asset.points, share * abs(asset.points), bar)

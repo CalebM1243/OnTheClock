@@ -32,6 +32,7 @@ value alone; the advice says so.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -44,15 +45,16 @@ from ontheclock.recommend.team import Asset, Role, TeamModel
 MAX_CANDIDATES = 5_000
 MAX_AHEAD = 8
 MAX_LOOK_AHEAD_WORK = 40_000
+"""The most player valuations one turn of the look ahead may cost times the turns
+played out: ``consider`` x ``look_at`` x turns stays within it (one turn always is
+played)."""
 MAX_TOO_CLOSE = 25.0
+"""The widest ``AdviceSettings.too_close`` accepted, in season points."""
 LATER_WEIGHT = 0.95
 """The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
 TOO_CLOSE = 1.0
 """The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
 less than the projections behind the scores can tell apart."""
-"""The most player valuations one turn of the look ahead may cost times the turns
-played out: ``consider`` x ``look_at`` x turns stays within it (one turn always is
-played)."""
 
 
 @dataclass(frozen=True)
@@ -107,14 +109,16 @@ class AdviceSettings:
 
     too_close: float = 0.0
     """Scores nearer than this many season points are not told apart. Of bench
-    options that close, the one that more of the lineup's slots can take goes first
-    (there are more ways for him to end up of use than the numbers count); of
-    starters that close, and of bench options that as many slots can take, the one
-    who adds more today (a point today is surer than one from a later turn). A
-    starter and a bench option keep their order by score, except when the team has
-    no more picks than open starting slots: then the starter goes first, so that no
-    slot is left to the waiver wire for a fraction of a point. 0 ranks by score
-    alone; the live advice uses :data:`TOO_CLOSE`."""
+    options that close, the one whose position's bench would be least crowded goes
+    first: its bench players, him included, per starter the team has there, as far
+    as the wire would not replace one (a backup quarterback before a third spare
+    receiver, a third quarterback after nearly everyone, a spare kicker after
+    everyone); then the one who adds more today. Of starters that close, the one who
+    adds more today (a point today is surer than one from a later turn). A starter
+    and a bench option keep their order by score, except when the team has no more
+    picks than open starting slots: then the starter goes first, so that no slot is
+    left to the waiver wire for a fraction of a point. 0 ranks by score alone; the
+    live advice uses :data:`TOO_CLOSE`."""
 
     def __post_init__(self) -> None:
         if not 0 <= self.later_weight <= 1:  # (also refuses NaN)
@@ -231,6 +235,9 @@ def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | N
     return expected, likeliest
 
 
+_ANY, _STARTER, _BENCH = range(3)  # (the groups near ties are settled within)
+
+
 def _with_ties_settled(
     scored: Sequence[tuple[float, int]],
     too_close: float,
@@ -239,11 +246,11 @@ def _with_ties_settled(
     of_use: Callable[[int], tuple[int, tuple[float, ...]]],
 ) -> list[tuple[float, int]]:
     """``scored`` (best first) with near ties settled. ``of_use`` gives an option's
-    group and its standing in it. Every place in turn goes, among the options left
-    that follow the best one left with scores within ``too_close`` of it, as far as
-    they are of its group, to the one that stands highest (the best score among
-    equals). An option of another group ends the run: it passes nobody and nobody
-    passes it. Options with a look ahead are never mixed with the others."""
+    group and its standing in it. Every place in turn goes, among the best option left
+    and the options of its group whose scores are within ``too_close`` of its score,
+    to the one that stands highest (the best score among equals). Options of other
+    groups are passed over: they keep their order among themselves. Options with a
+    look ahead are never mixed with the others."""
     left = list(scored)
     out: list[tuple[float, int]] = []
     while left:
@@ -252,10 +259,10 @@ def _with_ties_settled(
         group, most = of_use(head)
         for at in range(1, len(left)):
             score, n = left[at]
-            other, standing = of_use(n)
-            if top - score >= too_close or looked(n) != looked(head) or other != group:
+            if top - score >= too_close or looked(n) != looked(head):
                 break
-            if standing > most:
+            other, standing = of_use(n)
+            if other == group and standing > most:
                 pick, most = at, standing
         out.append(left.pop(pick))
     return out
@@ -415,13 +422,23 @@ def advise(
     # a slot to the waiver wire.
     must_start = spots - len(mine) <= len(now.open_slots) + len(now.unfilled_slots)
 
+    position_of = {asset.player_id: asset.position for asset in mine}
+
     def of_use(n: int) -> tuple[int, tuple[float, ...]]:
         asset = allowed[n].asset
-        starts = after_taking[n].places[asset.player_id].role is Role.STARTER
-        slots = 0 if starts else model.slots_taking(asset.position)
-        if must_start:
-            return 0, (float(starts), slots, team_value[n])
-        return int(starts), (slots, team_value[n])
+        places = after_taking[n].places
+        if places[asset.player_id].role is Role.STARTER:
+            return (_ANY if must_start else _STARTER), (1.0, 0.0, team_value[n])
+        # How crowded his position's bench would be: its bench players, him included,
+        # per starter of the team's there, as far as the wire would not replace one.
+        benched, starting = 1, 0
+        for player_id, place in places.items():
+            if position_of.get(player_id) == asset.position:
+                benched += place.role is Role.BENCH
+                starting += place.role is Role.STARTER
+        backed_up = starting * model.scarce(asset.position) if asset.position is not None else 0.0
+        crowding = benched / backed_up if backed_up > 0 else math.inf
+        return (_ANY if must_start else _BENCH), (0.0, -crowding, team_value[n])
 
     if settings.too_close > 0:
         scored = _with_ties_settled(

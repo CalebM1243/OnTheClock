@@ -514,8 +514,13 @@ def test_a_starters_lead_counts_as_far_as_such_leads_have_held() -> None:
     low = [asset("rb1", RB, 95.0), asset("wr1", WR, 120.0)]
     assert model.lineup(low, spots=2).places["rb1"].worth == 95.0
     assert LEAD_KEPT == {K: 0.55}
-    assert model.slots_taking(RB) == 2  # its own slot and the flex
-    assert (model.slots_taking(QB), model.slots_taking(None)) == (0, 0)
+    # How far the wire would not replace a player there: all the way where the
+    # levels say nothing, a tenth less for backs here, not at all for receivers.
+    assert model.scarce(RB) == 1.0
+    wired = TeamModel(SMALL, WIRE)
+    assert wired.scarce(RB) == pytest.approx(0.9)
+    assert wired.scarce(WR) == 0.0
+    assert TeamModel(SMALL, WIRE, TeamSettings(count_wire=False)).scarce(WR) == 1.0
 
 
 def test_absences_can_be_given_per_position() -> None:
