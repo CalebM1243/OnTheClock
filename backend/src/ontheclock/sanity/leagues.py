@@ -11,6 +11,8 @@ import itertools
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from ontheclock.adapters.sleeper.mapping import build_context
+from ontheclock.adapters.sleeper.schemas import SleeperDraft
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import (
     DraftContext,
@@ -44,6 +46,11 @@ class League:
     """Whether the lineup has a kicker slot (some leagues play without one)."""
     flex: int = 1
     season: str = "2025"
+    as_mock: bool = False
+    """The draft reaches the advice the way a Sleeper mock draft does: no league, and
+    the lineup and scoring read from the draft's own settings by the Sleeper adapter.
+    A mock lists its starting slots and no bench (a live one was once read as a team
+    of ten starters and nothing else, and ended with six quarterbacks)."""
 
     def __post_init__(self) -> None:
         if not 2 <= self.teams <= MAX_TEAMS:
@@ -58,6 +65,8 @@ class League:
             raise ValueError("te_premium must be in 0..2")
         if self.lineup not in ("1qb", "sf", "2qb") or self.scoring not in PPR:
             raise ValueError("unknown lineup or scoring")
+        if self.as_mock and (self.keepers or self.te_premium):
+            raise ValueError("a mock draft has no keepers and no league scoring")
 
     @property
     def name(self) -> str:
@@ -70,6 +79,8 @@ class League:
             parts.append("noK")
         if self.flex != 1:
             parts.append(f"flex{self.flex}")
+        if self.as_mock:
+            parts.append("mock")
         return "-".join(parts)
 
     @property
@@ -113,12 +124,40 @@ class League:
             return "adp_2qb"
         return {"ppr": "adp_ppr", "half": "adp_half_ppr", "std": "adp_std"}[self.scoring]
 
+    def mock_draft(self, draft_id: str) -> SleeperDraft:
+        """This league as the draft Sleeper serves for a mock: the settings a real one
+        carried (starting slots only; no ``slots_bn``, no league)."""
+        roster = self.roster
+        slots = {
+            f"slots_{slot.value.lower()}": n
+            for slot, n in roster.slots.items()
+            if slot is not RosterSlot.BENCH
+        }
+        label = "2qb" if self.lineup != "1qb" else LABEL[self.scoring]
+        return SleeperDraft.model_validate(
+            {
+                "draft_id": draft_id,
+                "league_id": None,
+                "type": "snake",
+                "status": "drafting",
+                "season": self.season,
+                "sport": "nfl",
+                "settings": {"teams": self.teams, "rounds": self.rounds, **slots},
+                "metadata": {"scoring_type": label, "name": ""},
+            }
+        )
+
     def context(self, draft_id: str, keepers: tuple[Keeper, ...] = ()) -> DraftContext:
         teams = self.teams
+        roster, scoring = self.roster, self.scoring_settings
+        league_id: str | None = f"sanity-{self.name}"
+        if self.as_mock:
+            read = build_context(self.mock_draft(draft_id))
+            roster, scoring, league_id = read.roster, read.scoring, None
         return DraftContext(
             platform=Platform.SLEEPER,
             draft_id=draft_id,
-            league_id=f"sanity-{self.name}",
+            league_id=league_id,
             season=self.season,
             league_kind=LeagueKind.KEEPER if self.keepers else LeagueKind.REDRAFT,
             status=DraftStatus.DRAFTING,
@@ -128,8 +167,8 @@ class League:
                 for slot in range(1, teams + 1)
             ),
             slot_to_manager_id={slot: manager_id(slot) for slot in range(1, teams + 1)},
-            roster=self.roster,
-            scoring=self.scoring_settings,
+            roster=roster,
+            scoring=scoring,
             keepers=keepers,
         )
 
@@ -156,6 +195,8 @@ def quick_grid(season: str = "2025") -> Grid:
         League(10, "1qb", "ppr", bench=7, keepers=2),
         League(12, "1qb", "ppr", bench=6, kicker=False),
         League(12, "1qb", "half", bench=10, flex=2),
+        # A Sleeper mock as it really arrives (the one that went wrong live).
+        League(10, "1qb", "std", bench=5, flex=2, as_mock=True),
     )
     return Grid("quick", tuple(_with_season(league, season) for league in leagues))
 

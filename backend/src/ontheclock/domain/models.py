@@ -208,6 +208,18 @@ class RosterRequirements(DomainModel):
     def count(self, slot: RosterSlot) -> int:
         return self.slots.get(slot, 0)
 
+    def for_rounds(self, rounds: int) -> RosterRequirements:
+        """These slots for a draft of ``rounds`` rounds: when the draft has more rounds
+        than the slots listed, the rest are bench spots. A Sleeper mock draft lists its
+        starting slots and no bench at all; read as it stands, the team has nowhere to
+        put its last picks and every one of them looks like a spare."""
+        extra = rounds - self.size
+        if extra <= 0:
+            return self
+        slots = dict(self.slots)
+        slots[RosterSlot.BENCH] = slots.get(RosterSlot.BENCH, 0) + extra
+        return self.model_copy(update={"slots": slots})
+
 
 class ScoringSettings(DomainModel):
     """League scoring. ``raw`` keeps every platform key; the named fields are the ones

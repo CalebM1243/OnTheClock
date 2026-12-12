@@ -10,9 +10,10 @@ import pytest
 from pydantic import TypeAdapter
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
-from ontheclock.adapters.sleeper.mapping import build_context, map_picks
+from ontheclock.adapters.sleeper.mapping import build_context, map_picks, map_roster
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
+    SleeperDraftSettings,
     SleeperLeague,
     SleeperPick,
     SleeperRoster,
@@ -25,6 +26,7 @@ from ontheclock.domain import (
     DraftType,
     LeagueKind,
     Position,
+    RosterRequirements,
     RosterSlot,
 )
 from tests.conftest import FIXED_NOW, load_sleeper
@@ -374,3 +376,41 @@ def test_ids_and_numbers_are_coerced() -> None:
     assert parsed.draft_id == "1180000000000000303"
     assert parsed.roster_id == 3
     assert parsed.metadata.amount == 62
+
+
+MOCK_SLOTS = {
+    "slots_qb": 1, "slots_rb": 2, "slots_wr": 2, "slots_te": 1,
+    "slots_flex": 2, "slots_k": 1, "slots_def": 1,
+}  # fmt: skip
+"""What a Sleeper mock draft lists: its starters, and no bench at all."""
+
+
+def _mock_roster(rounds: int, **slots: int) -> RosterRequirements:
+    settings = SleeperDraftSettings.model_validate(
+        {"teams": 10, "rounds": rounds} | MOCK_SLOTS | slots
+    )
+    return map_roster(None, settings)
+
+
+def test_a_mock_that_lists_no_bench_gets_one_for_the_rounds_past_its_starters() -> None:
+    roster = _mock_roster(15)
+    assert roster.starters == 10
+    assert roster.count(RosterSlot.BENCH) == 5
+    assert roster.size == 15
+
+
+def test_a_bench_the_draft_does_list_is_kept_and_only_missing_spots_are_added() -> None:
+    assert _mock_roster(15, slots_bn=5).count(RosterSlot.BENCH) == 5
+    assert _mock_roster(16, slots_bn=5).count(RosterSlot.BENCH) == 6
+    # Fewer rounds than slots (keepers fill the rest): nothing is taken away.
+    short = _mock_roster(12, slots_bn=5)
+    assert (short.count(RosterSlot.BENCH), short.size) == (5, 15)
+
+
+def test_extra_rounds_become_bench_spots() -> None:
+    lineup = RosterRequirements(slots={RosterSlot.QB: 1, RosterSlot.RB: 2})
+    assert lineup.for_rounds(3) is lineup
+    assert lineup.for_rounds(2) is lineup
+    padded = lineup.for_rounds(5)
+    assert padded.slots == {RosterSlot.QB: 1, RosterSlot.RB: 2, RosterSlot.BENCH: 2}
+    assert lineup.slots == {RosterSlot.QB: 1, RosterSlot.RB: 2}  # (the original is untouched)
