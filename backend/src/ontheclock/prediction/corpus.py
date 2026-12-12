@@ -34,7 +34,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 
-CORPUS_VERSION = 1
+CORPUS_VERSION = 2
+"""Version written into every new draft. 2 added ``scoring_table``. Reading a draft of
+a newer version than this code knows fails with :class:`CorpusTooNewError` instead of
+skipping it: a corpus written by newer code needs newer code to read it."""
+
+
+class CorpusTooNewError(ValueError):
+    """A corpus line was written by a newer version of this code."""
+
 
 log = logging.getLogger(__name__)
 
@@ -261,12 +269,31 @@ def read_drafts(path: Path, *, skip_invalid: bool = True) -> Iterator[CorpusDraf
     """Stream drafts from a corpus (directory or single shard). Bad lines are skipped
     (or raise)."""
     for shard in shard_files(path):
+        skipped = 0
         for line_no, line in _lines(shard):
             try:
-                yield CorpusDraft.model_validate_json(line)
+                draft = CorpusDraft.model_validate_json(line)
             except ValueError as exc:
+                if (version := _version_of(line)) is not None and version > CORPUS_VERSION:
+                    raise CorpusTooNewError(
+                        f"{shard} was written by a newer OnTheClock (corpus version "
+                        f"{version}; this code reads up to {CORPUS_VERSION}): update the code"
+                    ) from exc
                 if not skip_invalid:
                     raise ValueError(f"{shard}:{line_no}: {exc}") from exc
+                skipped += 1
+                continue
+            yield draft
+        if skipped:
+            log.warning("%s: skipped %d drafts that could not be read", shard, skipped)
+
+
+def _version_of(line: str) -> int | None:
+    try:
+        version = json.loads(line).get("version")
+    except (ValueError, AttributeError):
+        return None
+    return version if isinstance(version, int) else None
 
 
 def read_draft_hashes(path: Path) -> set[str]:
