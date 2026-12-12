@@ -207,8 +207,9 @@ class LogitMixture:
 
         ``account_known``: whether the platform recorded an account for the pick
         (``None``: it doesn't say). Only a model with switching rates that use the flag
-        reads it. A pick every component calls impossible carries no information and
-        leaves the belief unchanged (rather than turning it into NaN).
+        reads it. A pick every component calls impossible carries no information about
+        the style (rather than turning the belief into NaN); with switching rates the
+        present/away move still applies.
         """
         if self.switching is not None:
             flag = (

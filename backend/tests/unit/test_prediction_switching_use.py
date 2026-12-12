@@ -28,7 +28,12 @@ from ontheclock.engine import DraftEngine
 from ontheclock.prediction import pipeline
 from ontheclock.prediction.corpus import CorpusDraft, write_drafts
 from ontheclock.prediction.dataset import AdpBook, spec_for, universe_for
-from ontheclock.prediction.evaluate import EvalConfig, evaluate, format_report
+from ontheclock.prediction.evaluate import (
+    EvalConfig,
+    bootstrap_interval,
+    evaluate,
+    format_report,
+)
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.prediction.models import LogitMixture, load_model
@@ -321,6 +326,27 @@ def test_examples_carry_the_account_flag_of_each_pick() -> None:
         replace(examples, account_known=examples.account_known[:-1])
 
 
+def test_examples_know_which_draft_each_manager_sat_in() -> None:
+    prepared = _prepared()[:3]
+    examples = build_examples(prepared, choice_set=40)
+    assert examples.unit_draft is not None
+    assert examples.n_units == 3 * TEAMS
+    assert examples.unit_draft.tolist() == [d for d in range(3) for _ in range(TEAMS)]
+    # A unit's picks all come from its draft, in the order the drafts were given.
+    per_draft = np.bincount(examples.unit_draft[examples.unit])
+    assert per_draft.sum() == examples.n
+    assert all(
+        0 < n <= draft.total_picks for n, (draft, _, _) in zip(per_draft, prepared, strict=True)
+    )
+    # A subset keeps each remaining manager's draft.
+    rows = examples.unit_draft[examples.unit] != 1
+    sub = examples.subset(rows)
+    assert sub.unit_draft is not None
+    assert sub.unit_draft.tolist() == [d for d in (0, 2) for _ in range(TEAMS)]
+    with pytest.raises(ValueError, match="inconsistent shapes"):
+        replace(examples, unit_draft=examples.unit_draft[:-1])
+
+
 # ---------------------------------------------------------------- the evaluation
 
 
@@ -420,6 +446,7 @@ def test_the_pipeline_reports_what_it_tried_and_only_adopts_a_clear_gain(
     assert info["flags_used"] is fit.uses_flags
     scores = info["validation_log_lik"]
     assert set(scores) == {"fixed", "switching", "switching_flags_hidden"}
+    assert 1 < info["validation_drafts"] <= 48
     assert info["validation_gain"] == pytest.approx(scores["switching"] - scores["fixed"])
     low, high = info["validation_gain_ci95"]
     assert low <= info["validation_gain"] <= high
@@ -510,23 +537,28 @@ def test_switching_needs_the_autopick_style() -> None:
     assert list(result.models) == ["baseline", "choice", "archetypes"]
 
 
+ONE_ROOM = [0.5, -0.02, -0.02, -0.02, -0.02, -0.02]
+"""A gain that comes from a single draft: better on average, and clear of chance if
+its eight managers are counted as eight separate proofs, which they are not."""
+
+
 @pytest.mark.parametrize(
     ("gains", "adopted"),
     [
-        ([0.02, 0.03, 0.01, 0.02, 0.04, 0.02], True),  # every manager is predicted better
+        ([0.02, 0.03, 0.01, 0.02, 0.04, 0.02], True),  # every draft is predicted better
         ([-0.02, -0.03, -0.01, -0.02, -0.04, -0.02], False),
-        ([0.9, -0.2, -0.2, -0.1, -0.2, -0.1], False),  # better on average, thanks to one
+        (ONE_ROOM, False),
         ([0.0] * 6, False),
     ],
 )
 def test_switching_is_adopted_only_when_the_gain_is_clear_of_chance(
     monkeypatch: pytest.MonkeyPatch, gains: list[float], adopted: bool
 ) -> None:
-    """The rule on its own: the scores of the validation picks are given (each
-    manager's picks gain the same over one style per draft), the verdict is checked."""
-    examples = build_examples(_prepared()[:2], choice_set=40)
-    units = np.arange(examples.n_units) % len(gains)
-    gain = np.asarray(gains)[units][examples.unit]
+    """The rule on its own: the scores of the validation picks are given (every pick
+    of a draft gains the same over one style per draft), the verdict is checked."""
+    examples = build_examples(_prepared()[: len(gains)], choice_set=40)
+    assert examples.unit_draft is not None
+    gain = np.asarray(gains)[examples.unit_draft][examples.unit]
     fitted = SwitchingFit(RATES, log_likelihood=-3.0, flagged=70, converged=True)
     monkeypatch.setattr(pipeline, "_switching_fit", lambda model, ex: fitted)
 
@@ -544,6 +576,7 @@ def test_switching_is_adopted_only_when_the_gain_is_clear_of_chance(
     assert info["selection_fit"] == RATES.to_dict()
     assert info["picks_without_account"] == 70
     assert info["flags_used"] is True
+    assert info["validation_drafts"] == len(gains)
     assert info["validation_log_lik"]["fixed"] == pytest.approx(-3.0)
     assert info["validation_gain"] == pytest.approx(float(gain.mean()))
     assert info["validation_log_lik"]["switching_flags_hidden"] == pytest.approx(
@@ -551,6 +584,22 @@ def test_switching_is_adopted_only_when_the_gain_is_clear_of_chance(
     )
     low, high = info["validation_gain_ci95"]
     assert low <= info["validation_gain"] <= high
+    if gains is ONE_ROOM:
+        # Resampling managers one by one would have adopted it.
+        assert info["validation_gain"] > 0 > low
+        picks = np.bincount(examples.unit).astype(np.float64)
+        by_manager = np.bincount(examples.unit, weights=gain)
+        assert bootstrap_interval(by_manager, picks, picks, 0)[0] > 0
+
+
+def test_the_interval_treats_each_manager_as_a_draft_when_drafts_are_not_known(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    examples = replace(build_examples(_prepared()[:2], choice_set=40), unit_draft=None)
+    fitted = SwitchingFit(RATES, log_likelihood=-3.0, flagged=70, converged=True)
+    monkeypatch.setattr(pipeline, "_switching_fit", lambda model, ex: fitted)
+    info = pipeline._try_switching(_trained_styles(), examples, examples, 0)
+    assert info["validation_drafts"] == examples.n_units
 
 
 # --------------------------------------------------------------- the command line

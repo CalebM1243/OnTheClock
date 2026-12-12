@@ -496,7 +496,8 @@ numbers, each inside bounds. With `leave` and `away_at_start` at zero this is ex
 the one-style model, which lets the two be compared on the same picks: training fits
 the rates on the fitting part, scores the validation part's picks both ways, and adopts
 switching **only if** the gain per pick is positive with its whole 95% interval above
-zero (resampling managers). If adopted, the rates are refitted on all training picks,
+zero (resampling whole drafts, since the managers of one room share its list and its
+empty seats). If adopted, the rates are refitted on all training picks,
 the model saved as `archetypes` carries them, and the same styles without them are
 saved and scored as `archetypes_fixed`, so the report shows the gain on the held-out
 drafts too. `--no-switching` skips all of it. The report's "autopick check" line reads

@@ -524,8 +524,8 @@ def _try_switching(
     per draft, switching as it runs live, and switching with the account flags hidden.
 
     Switching is adopted only if, as it runs live, it predicts those picks better by
-    more than resampling the validation units can explain (the whole 95% interval of
-    the gain per pick above zero; with a single unit, the plain gain)."""
+    more than resampling the validation drafts can explain (the whole 95% interval of
+    the gain per pick above zero; with a single draft, the plain gain)."""
     fit = _switching_fit(candidate, fit_ex)
     log_probs = chosen_log_probs(val_ex, candidate.all_components)
     sequences = Sequences.of(val_ex.unit, val_ex.n_units)
@@ -540,9 +540,14 @@ def _try_switching(
     fixed = score(FIXED, False)
     live = score(fit.switching, True)
     gain = float(live.mean() - fixed.mean())
-    picks = np.bincount(val_ex.unit, minlength=val_ex.n_units).astype(np.float64)
-    per_unit = np.bincount(val_ex.unit, weights=live - fixed, minlength=val_ex.n_units)
-    low, high = bootstrap_interval(per_unit, picks, picks, seed)
+    # Whole drafts are resampled, as when models are compared: the managers of one room
+    # share its list, its empty seats and what its flags mean, so they move together.
+    rooms = np.arange(val_ex.n_units) if val_ex.unit_draft is None else val_ex.unit_draft
+    _, room = np.unique(rooms, return_inverse=True)
+    of_pick = room[val_ex.unit]
+    picks = np.bincount(of_pick).astype(np.float64)
+    per_draft = np.bincount(of_pick, weights=live - fixed)
+    low, high = bootstrap_interval(per_draft, picks, picks, seed)
     info: dict[str, Any] = {
         "selection_fit": fit.switching.to_dict(),
         "selection_converged": fit.converged,
@@ -555,6 +560,7 @@ def _try_switching(
         },
         "validation_gain": gain,
         "validation_gain_ci95": [low, high],
+        "validation_drafts": len(picks),
         "adopted": bool(gain > 0 and (math.isnan(low) or low > 0)),
     }
     log.info(
