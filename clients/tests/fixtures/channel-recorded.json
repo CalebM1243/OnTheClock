@@ -631,7 +631,7 @@
       "value": 15.480705882352936
      },
      {
-      "behindBest": 4.495307156692036,
+      "behindBest": 7.069100629959621,
       "depth": 1,
       "findings": [],
       "name": "Player 11",
@@ -644,14 +644,14 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 10.9853987256609,
+      "score": 8.411605252393315,
       "slot": null,
       "stays": null,
-      "teamValue": 10.9853987256609,
+      "teamValue": 8.411605252393315,
       "value": -14.519294117647064
      },
      {
-      "behindBest": 8.732770220155771,
+      "behindBest": 10.448632535667514,
       "depth": 1,
       "findings": [],
       "name": "Player 14",
@@ -664,14 +664,14 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 6.747935662197165,
+      "score": 5.032073346685422,
       "slot": null,
       "stays": null,
-      "teamValue": 6.747935662197165,
+      "teamValue": 5.032073346685422,
       "value": -29.519294117647064
      },
      {
-      "behindBest": 12.296276674671219,
+      "behindBest": 13.154207832427062,
       "depth": 1,
       "findings": [],
       "name": "Player 17",
@@ -684,10 +684,10 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 3.184429207681717,
+      "score": 2.326498049925874,
       "slot": null,
       "stays": null,
-      "teamValue": 3.184429207681717,
+      "teamValue": 2.326498049925874,
       "value": -44.519294117647064
      },
      {
@@ -1877,7 +1877,7 @@
       "value": 15.480705882352936
      },
      {
-      "behindBest": 7.719424432869516,
+      "behindBest": 9.368875699645457,
       "depth": 1,
       "findings": [],
       "name": "Player 11",
@@ -1890,14 +1890,14 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 7.76128144948342,
+      "score": 6.111830182707479,
       "slot": null,
       "stays": null,
-      "teamValue": 7.76128144948342,
+      "teamValue": 6.111830182707479,
       "value": -14.519294117647064
      },
      {
-      "behindBest": 11.79287995127578,
+      "behindBest": 12.61760558466375,
       "depth": 1,
       "findings": [],
       "name": "Player 14",
@@ -1910,10 +1910,10 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 3.687825931077157,
+      "score": 2.8631002976891864,
       "slot": null,
       "stays": null,
-      "teamValue": 3.687825931077157,
+      "teamValue": 2.8631002976891864,
       "value": -29.519294117647064
      },
      {
@@ -3165,7 +3165,7 @@
       "value": 15.480705882352936
      },
      {
-      "behindBest": 10.897944990166991,
+      "behindBest": 11.6595849685404,
       "depth": 1,
       "findings": [],
       "name": "Player 11",
@@ -3178,10 +3178,10 @@
       "position": "QB",
       "replaces": null,
       "role": "bench",
-      "score": 4.582760892185945,
+      "score": 3.8211209138125355,
       "slot": null,
       "stays": null,
-      "teamValue": 4.582760892185945,
+      "teamValue": 3.8211209138125355,
       "value": -14.519294117647064
      },
      {

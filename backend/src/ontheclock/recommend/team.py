@@ -89,7 +89,15 @@ ABSENCE: Mapping[Position, float] = {
 """The share of a fantasy season a starter misses, by position: one bye week in
 seventeen, plus the games the players projected to start in a ten-team league missed
 in 2024 and 2025 (quarterbacks 0.16, backs 0.12, receivers 0.18, tight ends 0.20,
-kickers 0.12; a defense never misses a game)."""
+kickers 0.12; a defense never misses a game).
+
+A measurement the live advice does not use. Replayed on 247 real 2025 drafts, the
+advice with this table scored below the advice with one rate for every position
+(``TeamSettings.absence_rate``) however the season was scored: the table makes
+quarterback, receiver and tight end backups worth more and their starters less, and
+teams ended with more of those backups and weaker starters. A season projection
+already expects some games missed, which may be why counting them again in full
+costs points."""
 
 
 LEAD_KEPT: Mapping[Position, float] = {Position.K: 0.55}
@@ -100,7 +108,12 @@ times a ten-team league's starters, the slope of actual points on projected poin
 quarterbacks, 1.20 for backs, 1.11 for receivers, 0.99 for tight ends, 1.14 for
 defenses and 0.55 for kickers. A slope of 1 or more means a projected lead held in
 full; only the kickers' did not. Fifty kicker-seasons: the 90% range is -0.66 to
-1.56, so this is the best single figure, not a firm one."""
+1.56, so this is the best single figure, not a firm one.
+
+A measurement the live advice does not use. Replayed on 247 real 2025 drafts, a
+kicker valued at 0.55 of his lead was taken later and was a weaker one: the kicker
+slot scored about 20 points less over the season, and the advice as a whole did
+better counting every lead in full."""
 
 
 @dataclass(frozen=True)

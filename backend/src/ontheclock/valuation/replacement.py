@@ -155,7 +155,7 @@ OUTCOME_SPREAD: Mapping[Position, float] = {
 """How far a season's scoring rate lands from its projection, by position: the
 standard deviation of (actual - projected) / projected, with the actual points taken
 per game played and scaled to seventeen games. Games missed are left out on purpose:
-they are counted on their own (``ABSENCE`` in the team model), and in a symmetric
+they are counted on their own (the team model's absence rate), and in a symmetric
 spread an injury would come back as upside. Measured on the 2024 and 2025 seasons
 (preseason season projections against season results; the players projected inside
 two and a half times a ten-team league's starters at each position who played eight

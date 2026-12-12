@@ -52,6 +52,11 @@ MAX_TOO_CLOSE = 25.0
 """The widest ``AdviceSettings.too_close`` accepted, in season points."""
 LATER_WEIGHT = 0.95
 """The live advice's ``AdviceSettings.later_weight`` (a judgement, not a measurement)."""
+TOO_CLOSE = 1.0
+"""The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
+less than the projections behind the scores can tell apart. Replayed on 247 real 2025
+drafts with a waiver wire to fill empty slots, settling such near ties scored level
+with going by score alone (+0.6 points a team [-2.9, +4.5])."""
 
 
 @dataclass(frozen=True)
@@ -120,7 +125,7 @@ class AdviceSettings:
     starter goes first, so that no slot is left to the waiver wire for a fraction of
     a point. This is a tie-break, not a rule about positions: one formula for every
     position, and no option moves past one that scores ``too_close`` or more above
-    it. 0 ranks by score alone, and that is what the live advice does: see "Near
+    it. 0 ranks by score alone; the live advice uses :data:`TOO_CLOSE`. See "Near
     ties" in docs/ARCHITECTURE.md for what the replays said."""
 
     def __post_init__(self) -> None:

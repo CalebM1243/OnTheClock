@@ -27,6 +27,7 @@ from ontheclock.recommend.picks import (
     MAX_FINDING_LINKS,
     MAX_LINK_LENGTH,
     MAX_OPTION_FINDINGS,
+    TOO_CLOSE,
     Advice,
     AdviceSettings,
     Candidate,
@@ -34,16 +35,18 @@ from ontheclock.recommend.picks import (
     OptionFinding,
     advise,
 )
-from ontheclock.recommend.team import ABSENCE, LEAD_KEPT, Asset, TeamModel, TeamSettings
+from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand, replacement_levels
 from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
-LIVE_TEAM = TeamSettings(absence=ABSENCE, lead_kept=LEAD_KEPT)
-"""The team settings of the live advice: the measured absences and kept leads."""
-LIVE_ADVICE = AdviceSettings(later_weight=LATER_WEIGHT)
-"""The advice settings of the live advice."""
+LIVE_TEAM = TeamSettings()
+"""The team settings of the live advice: the defaults. (The measured tables
+``ABSENCE`` and ``LEAD_KEPT`` cost points when replayed on real drafts and are left
+out; see their notes.)"""
+LIVE_ADVICE = AdviceSettings(later_weight=LATER_WEIGHT, too_close=TOO_CLOSE)
+"""The advice settings of the live advice: later turns weighed, near ties settled."""
 
 
 class AdviceUnavailableError(Exception):
