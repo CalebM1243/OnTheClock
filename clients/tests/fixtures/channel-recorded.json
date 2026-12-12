@@ -14,6 +14,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -21,6 +22,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -195,6 +197,7 @@
      "autopickProbability": null,
      "managerId": "m1",
      "picksBeforeNext": 1,
+     "presence": "auto",
      "styleProbabilities": [
       0.5,
       0.5
@@ -1303,6 +1306,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -1310,6 +1314,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -1359,6 +1364,7 @@
    },
    "picks": [
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 1,
@@ -1366,6 +1372,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -1470,6 +1477,7 @@
      "autopickProbability": null,
      "managerId": "m1",
      "picksBeforeNext": 0,
+     "presence": "auto",
      "styleProbabilities": [
       0.5,
       0.5
@@ -2549,6 +2557,7 @@
      {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -2556,6 +2565,7 @@
      {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -2605,6 +2615,7 @@
    },
    "picks": [
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 1,
@@ -2612,6 +2623,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 1,
+      "hasAccount": null,
       "platformId": "m1",
       "teamName": null,
       "userId": null
@@ -2632,6 +2644,7 @@
      "roundPick": 1
     },
     {
+     "accountRecorded": null,
      "auctionAmount": null,
      "draftId": "d1",
      "draftSlot": 2,
@@ -2639,6 +2652,7 @@
      "manager": {
       "displayName": null,
       "draftSlot": 2,
+      "hasAccount": null,
       "platformId": "m2",
       "teamName": null,
       "userId": null
@@ -2758,6 +2772,7 @@
      "autopickProbability": null,
      "managerId": "m1",
      "picksBeforeNext": 0,
+     "presence": "auto",
      "styleProbabilities": [
       0.5,
       0.5

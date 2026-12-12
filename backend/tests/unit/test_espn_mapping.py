@@ -17,6 +17,7 @@ from ontheclock.adapters.espn.schemas import EspnLeague, EspnScoringItem
 from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext
+from ontheclock.sanity.espn_scoring import standard_mock_items
 from tests.espn_helpers import PICK_ORDER, espn_league
 
 
@@ -219,28 +220,10 @@ def test_teams_and_defenses() -> None:
     assert defense_team(4429795) is None
 
 
-# ESPN's standard mock-league scoring, as a real mock room listed it (December 2026):
-# statId:points, and a D/ST value after a slash (``pointsOverrides["16"]``).
-REAL_MOCK_SCORING = (
-    "20:-2 72:-2 85:-1 89:0/5 90:0/4 91:0/3 92:0/1 95:0/2 96:0/2 97:0/2 98:0/2 99:0/1 "
-    "123:0/-1 124:0/-3 125:0/-5 128:0/5 129:0/3 130:0/2 132:0/-1 133:0/-3 134:0/-5 "
-    "135:0/-6 136:0/-7 3:0.04 24:0.1 42:0.1 53:1 86:1 209:1/1 19:2 26:2 44:2 206:2/2 80:3 "
-    "4:4 77:4 198:5 25:6 43:6 63:6 93:6/6 101:6/6 102:6/6 103:6/6 104:6/6 201:6"
-)
-
-
 def real_mock_items() -> list[EspnScoringItem]:
-    items = []
-    for word in REAL_MOCK_SCORING.split():
-        stat, _, rest = word.partition(":")
-        points, _, defense = rest.partition("/")
-        overrides = {"16": float(defense)} if defense else {}
-        items.append(
-            EspnScoringItem.model_validate(
-                {"statId": int(stat), "points": float(points), "pointsOverrides": overrides}
-            )
-        )
-    return items
+    """ESPN's standard mock-league scoring, as a real mock room listed it (December
+    2026); kept with the sanity checker's ESPN league, which scores with it."""
+    return standard_mock_items()
 
 
 def test_defense_scoring_comes_from_the_d_st_override() -> None:

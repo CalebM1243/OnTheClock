@@ -417,7 +417,15 @@ describe("reasonsFor", () => {
 
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
-      "80% to still be there at your next pick (5.02), but he is the best value now.",
+      "80% to still be there at your next pick (5.02), but still the best value now.",
+    );
+    // A best pick sure to last (a defense at 97%, say) is not a bug: nothing is in a
+    // hurry, so the panel says the order barely matters.
+    expect(reasonsFor({ ...option, stays: 0.97 }, undefined, true, "5.02", null)[0]).toBe(
+      "97% to still be there at your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
+    );
+    expect(reasonsFor({ ...option, stays: 0.896 }, undefined, true, null, null)[0]).toBe(
+      "90% to still be there at your next pick. Nothing better is at risk before then, so the order barely matters.",
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
       "50% to still be there at your next pick: about a coin flip.",

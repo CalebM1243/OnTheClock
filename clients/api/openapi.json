@@ -429,6 +429,17 @@
     "additionalProperties": false,
     "description": "One pick, in the format every adapter emits.\n\nFor auctions ``pick_no`` is the order players were won, and ``round`` /\n``round_pick`` / ``draft_slot`` are whatever the platform reports (they carry no\nmeaning for pick order).",
     "properties": {
+     "accountRecorded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accountrecorded"
+     },
      "auctionAmount": {
       "anyOf": [
        {
@@ -980,6 +991,17 @@
       ],
       "title": "Draftslot"
      },
+     "hasAccount": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasaccount"
+     },
      "platformId": {
       "title": "Platformid",
       "type": "string"
@@ -1116,6 +1138,10 @@
      "picksBeforeNext": {
       "title": "Picksbeforenext",
       "type": "integer"
+     },
+     "presence": {
+      "$ref": "#/components/schemas/Presence",
+      "default": "auto"
      },
      "styleProbabilities": {
       "items": {
@@ -1493,6 +1519,16 @@
     "title": "Position",
     "type": "string"
    },
+   "Presence": {
+    "description": "What the user says about who is making a team's picks, over the model's own\nreading of them.",
+    "enum": [
+     "auto",
+     "autopick",
+     "present"
+    ],
+    "title": "Presence",
+    "type": "string"
+   },
    "ProjectionsUsed": {
     "additionalProperties": false,
     "description": "Where the baselines behind an advice came from.",
@@ -1749,6 +1785,38 @@
     "title": "RosterSlot",
     "type": "string"
    },
+   "SaidPresence": {
+    "additionalProperties": false,
+    "description": "What has been said about the draft's teams; teams left to the model are not\nlisted.",
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamPresence"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams"
+    ],
+    "title": "SaidPresence",
+    "type": "object"
+   },
+   "SayPresence": {
+    "additionalProperties": false,
+    "description": "Who is making a team's picks, as the user sees it.",
+    "properties": {
+     "presence": {
+      "$ref": "#/components/schemas/Presence"
+     }
+    },
+    "required": [
+     "presence"
+    ],
+    "title": "SayPresence",
+    "type": "object"
+   },
    "ScoringSettings": {
     "additionalProperties": false,
     "description": "League scoring. ``raw`` keeps every platform key; the named fields are the ones\nthat move player value the most and that every platform can provide.",
@@ -1826,6 +1894,24 @@
      "projections"
     ],
     "title": "ServedAdvice",
+    "type": "object"
+   },
+   "TeamPresence": {
+    "additionalProperties": false,
+    "properties": {
+     "presence": {
+      "$ref": "#/components/schemas/Presence"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "slot",
+     "presence"
+    ],
+    "title": "TeamPresence",
     "type": "object"
    },
    "TeamState": {
@@ -2221,6 +2307,73 @@
     ]
    }
   },
+  "/api/v1/espn/feeds/{feed_id}/presence": {
+   "put": {
+    "description": "Who is making a team's picks in a followed ESPN draft, as the user sees it (the\nsame as Sleeper's ``/presence``).",
+    "operationId": "feed_presence_api_v1_espn_feeds__feed_id__presence_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^espn-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The column of the team the word is about.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The column of the team the word is about.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SayPresence"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaidPresence"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Feed Presence",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
   "/api/v1/sleeper/drafts/{draft_id}/advice": {
    "get": {
     "description": "Who the team in ``slot`` should take at its next pick: every player left, by\nwhat he adds to this team now plus what the team can expect from its following\npick if he is taken. It uses projected season points in the league's own scoring\nand, when the draft can be predicted, the chances from ``/availability``. Without\nthem players are ranked by what they add today and ``noOddsBecause`` says why.",
@@ -2570,6 +2723,73 @@
      }
     },
     "summary": "Draft Picks",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/presence": {
+   "put": {
+    "description": "Tell the predictions who is making a team's picks, over what they read from the\npicks themselves: a seat you can see is on autopick, or a manager you know is\nthere. It holds for everyone watching this draft until it is set back to ``auto``;\nthe next ``/availability`` and ``/advice`` (and the channel, by itself) reflect it.",
+    "operationId": "draft_presence_api_v1_sleeper_drafts__draft_id__presence_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The column of the team the word is about.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The column of the team the word is about.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SayPresence"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaidPresence"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Presence",
     "tags": [
      "sleeper"
     ]

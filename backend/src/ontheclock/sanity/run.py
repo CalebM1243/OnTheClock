@@ -9,17 +9,14 @@ from __future__ import annotations
 import statistics
 import time
 import zlib
-from collections import Counter, deque
+from collections import Counter
 from collections.abc import Callable, Sequence
-from concurrent.futures import Future, ProcessPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from scipy.stats import binom
 
-from ontheclock.backtest.run import _stop_now
 from ontheclock.domain.enums import Position
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.models import PickModel
@@ -27,6 +24,7 @@ from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sanity.checks import ODD_KINDS, SPARE, Limits, judge
 from ontheclock.sanity.leagues import Grid, League
 from ontheclock.sanity.simulate import Board, DraftResult, Opponents, World, run_draft
+from ontheclock.workers import run_jobs
 
 Seats = Literal["one", "all"]
 MAX_DRAFTS = 1_000
@@ -208,41 +206,26 @@ def run_sanity(
         return config.time_budget_s is not None and time.monotonic() - start > config.time_budget_s
 
     results: list[DraftResult] = []
-    started = 0
-    if workers == 0:
-        for job in jobs:
-            if out_of_time():
-                break
-            started += 1
-            results.append(_draft(job))
-            if progress is not None:
-                progress(len(results), len(jobs))
-    else:
-        pool = ProcessPoolExecutor(max_workers=workers)
-        try:
-            waiting: deque[Future[DraftResult]] = deque()
-            queue = iter(jobs)
-            while True:
-                while len(waiting) < 2 * workers and not out_of_time():
-                    one = next(queue, None)
-                    if one is None:
-                        break
-                    waiting.append(pool.submit(_draft, one))
-                    started += 1
-                if not waiting:
-                    break
-                try:
-                    results.append(waiting.popleft().result(timeout=draft_timeout_s + 30))
-                except FutureTimeout as exc:
-                    raise SanityTimeoutError(
-                        f"a draft took over {draft_timeout_s:.0f} s; the run is stuck"
-                    ) from exc
-                if progress is not None:
-                    progress(len(results), len(jobs))
-        except BaseException:
-            _stop_now(pool)
-            raise
-        pool.shutdown(wait=True)
+
+    def take(result: DraftResult) -> None:
+        results.append(result)
+        if progress is not None:
+            progress(len(results), len(jobs))
+
+    def stuck() -> SanityTimeoutError:
+        return SanityTimeoutError(f"a draft took over {draft_timeout_s:.0f} s; the run is stuck")
+
+    # A draft past its deadline stops itself and comes back marked as timed out (see
+    # _draft); the wait for a result is longer, so only a worker that is stuck trips it.
+    started = run_jobs(
+        jobs,
+        take,
+        here=_draft,
+        workers=workers,
+        wait_s=draft_timeout_s + 30,
+        stuck=stuck,
+        out_of_time=out_of_time,
+    )
 
     leagues = tuple(
         _league_report(league, [r for r in results if r.league == league], config.limits)

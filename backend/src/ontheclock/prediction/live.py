@@ -37,7 +37,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable
@@ -122,9 +122,16 @@ class OpponentOutlook(DomainModel):
     picks_before_next: int
     """How many picks this team makes before the manager's next pick."""
     style_probabilities: tuple[float, ...]
-    """Current probability of each draft style (empty for models without styles)."""
+    """Probability that each draft style makes this team's next pick (empty for models
+    without styles)."""
     autopick_probability: float | None = None
-    """Chance this team is drafting straight off the list, if the model has that style."""
+    """Chance this team's next pick is made off the list, if the model has that style.
+    With switching rates it moves pick by pick: a manager who walks away mid-draft
+    shows up within a pick or two, and so does one who comes back."""
+    presence: Presence = Presence.AUTO
+    """What the user said about this team (see :class:`Presence`). Anything but
+    ``auto`` overrides the model's reading: the probabilities above then show the
+    user's word, not the picks."""
 
 
 class AvailabilityReport(DomainModel):
@@ -321,8 +328,8 @@ class LiveState:
     state: BatchState
     """After every pick made so far."""
     log_posteriors: dict[int, Array]
-    """Team index -> log-probability of each draft style given its picks (empty for
-    models without styles)."""
+    """Team index -> the model's belief about the team given its picks (see
+    :meth:`LogitMixture.start`; empty for models without styles)."""
     unknown_players_drafted: int
 
 
@@ -414,10 +421,14 @@ class LivePredictor:
         posteriors: dict[int, Array] = {}
         if isinstance(model, LogitMixture):
             for manager_id, team in teams.items():
-                prior = np.asarray(priors.get(manager_id, model.log_prior), dtype=np.float64)
+                # A seat the platform says no account holds starts as such seats do.
+                empty = context.manager(manager_id).has_account is False
+                prior = np.asarray(
+                    priors.get(manager_id, model.shares_for(empty_seat=empty)), dtype=np.float64
+                )
                 if prior.shape != model.log_prior.shape:
                     raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
-                posteriors[team] = prior - np.logaddexp.reduce(prior)
+                posteriors[team] = model.start(prior)
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
@@ -476,7 +487,9 @@ class LivePredictor:
         model = self.model
         if index >= 0 and isinstance(model, LogitMixture):
             per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
-            posteriors[owner] = model.update(posteriors[owner], per_style[:, 0, index])
+            posteriors[owner] = model.update(
+                posteriors[owner], per_style[:, 0, index], account_known=_account_known(pick)
+            )
         state.apply(owner, index, group_of(pick.player.position))
         return int(index < 0)
 
@@ -491,8 +504,13 @@ class LivePredictor:
         priors: Mapping[str, Array] | None = None,
         history: HistoryReport | None = None,
         stop: Callable[[], bool] | None = None,
+        presence: Mapping[str, Presence] | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next two picks.
+
+        ``presence``: what the user said about who is picking for a manager id, over
+        what the model reads from the picks (see :meth:`LogitMixture.hold`). Managers
+        not named, and ids not in this draft, are left to the model.
 
         ``priors`` gives starting log-probabilities over draft styles per manager id
         (from :func:`ontheclock.prediction.priors.starting_points`); managers without
@@ -508,7 +526,9 @@ class LivePredictor:
         if manager_id not in teams:
             raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
         me = teams[manager_id]
-        state, posteriors = live.state, live.log_posteriors
+        state = live.state
+        said = {teams[m]: word for m, word in (presence or {}).items() if m in teams}
+        posteriors = self._held(live.log_posteriors, said)
 
         # Remaining picks, split at this manager's next two turns.
         first: list[tuple[int, int]] = []  # other teams' picks before my next pick
@@ -592,7 +612,7 @@ class LivePredictor:
             picks_before_next=len(first),
             picks_before_following=len(first) + len(second) if following_pick_no else None,
             players=players,
-            opponents=self._opponents(teams, me, first, posteriors),
+            opponents=self._opponents(teams, me, first, posteriors, said),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
@@ -601,25 +621,44 @@ class LivePredictor:
             history=history,
         )
 
+    def _held(
+        self, posteriors: Mapping[int, Array], said: Mapping[int, Presence]
+    ) -> Mapping[int, Array]:
+        """The beliefs with the user's word about a team put over the model's own."""
+        model = self.model
+        if not said or not isinstance(model, LogitMixture):
+            return posteriors
+        return {
+            team: model.hold(belief, said.get(team, Presence.AUTO))
+            for team, belief in posteriors.items()
+        }
+
     def _opponents(
         self,
         teams: Mapping[str, int],
         me: int,
         first: list[tuple[int, int]],
         posteriors: Mapping[int, Array],
+        said: Mapping[int, Presence],
     ) -> tuple[OpponentOutlook, ...]:
-        has_autopick = isinstance(self.model, LogitMixture) and self.model.autopick is not None
+        model = self.model
+        has_autopick = isinstance(model, LogitMixture) and model.autopick is not None
         out = []
         for manager_id, team in sorted(teams.items(), key=lambda item: item[1]):
             if team == me:
                 continue
-            probs = np.exp(posteriors[team]) if team in posteriors else np.zeros(0)
+            probs = (
+                np.exp(model.weights(posteriors[team]))
+                if isinstance(model, LogitMixture) and team in posteriors
+                else np.zeros(0)
+            )
             out.append(
                 OpponentOutlook(
                     manager_id=manager_id,
                     picks_before_next=sum(1 for t, _ in first if t == team),
                     style_probabilities=tuple(round(float(p), 4) for p in probs),
                     autopick_probability=round(float(probs[-1]), 4) if has_autopick else None,
+                    presence=said.get(team, Presence.AUTO),
                 )
             )
         return tuple(out)
@@ -655,6 +694,12 @@ class LivePredictor:
             for j in top
             if np.isfinite(log_p[j])
         )
+
+
+def _account_known(pick: DraftPick) -> bool | None:
+    """Whether the platform recorded an account for the pick, where it says (the
+    corpus the switching rates were fitted on reads the same Sleeper field)."""
+    return pick.account_recorded
 
 
 def _upcoming(

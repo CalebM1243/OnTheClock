@@ -148,6 +148,7 @@ function manager(slot: number): Manager {
   return {
     platformId: `m${slot}`,
     userId: null,
+    hasAccount: null,
     displayName: null,
     teamName: TEAM_NAMES[slot - 1] ?? null,
     draftSlot: slot,
@@ -220,53 +221,15 @@ export function demoSnapshot(options: DemoOptions): DraftSnapshot {
       isKeeper: false,
       auctionAmount: null,
       pickedByUserId: null,
+      accountRecorded: null,
       observedAt: options.lastPickAt,
       // Sleeper times only its latest pick.
       pickedAt: pickNo === picksMade ? options.lastPickAt : null,
     };
   });
-  const teams: TeamState[] = [];
-  for (let slot = 1; slot <= DEMO_TEAMS; slot += 1) {
-    const mine = picks.filter((pick) => pick.draftSlot === slot);
-    const counts: Partial<Record<Position, number>> = {};
-    for (const pick of mine) {
-      const position = pick.player.position;
-      if (position !== null) counts[position] = (counts[position] ?? 0) + 1;
-    }
-    const open: Partial<Record<RosterSlot, number>> = { ...LINEUP };
-    let flex = 0;
-    for (const position of ["QB", "RB", "WR", "TE"] as const) {
-      const have = counts[position] ?? 0;
-      const starters = LINEUP[position] ?? 0;
-      open[position] = Math.max(0, starters - have);
-      if (position !== "QB") flex += Math.max(0, have - starters);
-    }
-    open.FLEX = Math.max(0, (LINEUP.FLEX ?? 0) - flex);
-    const stillOpen = Object.fromEntries(Object.entries(open).filter(([, count]) => count > 0));
-    teams.push({
-      managerId: `m${slot}`,
-      entries: mine.map((pick) => ({
-        player: pick.player,
-        pickNo: pick.pickNo,
-        isKeeper: false,
-        auctionAmount: null,
-      })),
-      positionCounts: counts,
-      openSlots: stillOpen,
-      openStarters: Object.entries(stillOpen).reduce(
-        (sum, [k, n]) => sum + (k === "BN" ? 0 : (n ?? 0)),
-        0,
-      ),
-      rosterSpotsLeft: ROUNDS - mine.length,
-      budgetSpent: null,
-      budgetLeft: null,
-      maxBid: null,
-    });
-  }
+  const teams = Array.from({ length: DEMO_TEAMS }, (_, i) => demoTeam(i + 1, picks));
   const upNo = picksMade + 1;
   const up = slotOf(upNo);
-  const slotToManagerId: Record<string, string> = {};
-  for (let slot = 1; slot <= DEMO_TEAMS; slot += 1) slotToManagerId[String(slot)] = `m${slot}`;
   return {
     version: options.version ?? picksMade,
     status: "drafting",
@@ -292,37 +255,83 @@ export function demoSnapshot(options: DemoOptions): DraftSnapshot {
     picksMade,
     picksLeft: DEMO_TEAMS * ROUNDS - picksMade,
     anomalies: [],
-    context: {
-      platform: "sleeper",
-      draftId: DEMO_DRAFT_ID,
-      leagueId: "1000000000000000002",
-      leagueName: "Demo League",
-      season: "2027",
-      leagueKind: "redraft",
-      status: "drafting",
-      settings: {
-        draftType: "snake",
-        teams: DEMO_TEAMS,
-        rounds: ROUNDS,
-        pickTimerSeconds: 90,
-        reversalRound: 0,
-        auctionBudget: null,
-        nominationTimerSeconds: null,
-      },
-      managers: Array.from({ length: DEMO_TEAMS }, (_, i) => manager(i + 1)),
-      slotToManagerId,
-      tradedPicks: [],
-      roster: { slots: LINEUP, reserveSlots: 0, positionLimits: {} },
-      scoring: {
-        raw: {},
-        pointsPerReception: 0.5,
-        passingTdPoints: 4,
-        teReceptionBonus: 0,
-        platformLabel: "half_ppr",
-      },
-      keepers: [],
-      startTime: null,
+    context: demoContext(),
+  };
+}
+
+/** One team's roster after `picks`: what it holds and which slots are still open. */
+function demoTeam(slot: number, picks: readonly DraftPick[]): TeamState {
+  const mine = picks.filter((pick) => pick.draftSlot === slot);
+  const counts: Partial<Record<Position, number>> = {};
+  for (const pick of mine) {
+    const position = pick.player.position;
+    if (position !== null) counts[position] = (counts[position] ?? 0) + 1;
+  }
+  const open: Partial<Record<RosterSlot, number>> = { ...LINEUP };
+  let flex = 0;
+  for (const position of ["QB", "RB", "WR", "TE"] as const) {
+    const have = counts[position] ?? 0;
+    const starters = LINEUP[position] ?? 0;
+    open[position] = Math.max(0, starters - have);
+    if (position !== "QB") flex += Math.max(0, have - starters);
+  }
+  open.FLEX = Math.max(0, (LINEUP.FLEX ?? 0) - flex);
+  const stillOpen = Object.fromEntries(Object.entries(open).filter(([, count]) => count > 0));
+  return {
+    managerId: `m${slot}`,
+    entries: mine.map((pick) => ({
+      player: pick.player,
+      pickNo: pick.pickNo,
+      isKeeper: false,
+      auctionAmount: null,
+    })),
+    positionCounts: counts,
+    openSlots: stillOpen,
+    openStarters: Object.entries(stillOpen).reduce(
+      (sum, [k, n]) => sum + (k === "BN" ? 0 : (n ?? 0)),
+      0,
+    ),
+    rosterSpotsLeft: ROUNDS - mine.length,
+    budgetSpent: null,
+    budgetLeft: null,
+    maxBid: null,
+  };
+}
+
+/** The demo league's settings, as the server reads a Sleeper league. */
+function demoContext(): DraftSnapshot["context"] {
+  const slotToManagerId: Record<string, string> = {};
+  for (let slot = 1; slot <= DEMO_TEAMS; slot += 1) slotToManagerId[String(slot)] = `m${slot}`;
+  return {
+    platform: "sleeper",
+    draftId: DEMO_DRAFT_ID,
+    leagueId: "1000000000000000002",
+    leagueName: "Demo League",
+    season: "2027",
+    leagueKind: "redraft",
+    status: "drafting",
+    settings: {
+      draftType: "snake",
+      teams: DEMO_TEAMS,
+      rounds: ROUNDS,
+      pickTimerSeconds: 90,
+      reversalRound: 0,
+      auctionBudget: null,
+      nominationTimerSeconds: null,
     },
+    managers: Array.from({ length: DEMO_TEAMS }, (_, i) => manager(i + 1)),
+    slotToManagerId,
+    tradedPicks: [],
+    roster: { slots: LINEUP, reserveSlots: 0, positionLimits: {} },
+    scoring: {
+      raw: {},
+      pointsPerReception: 0.5,
+      passingTdPoints: 4,
+      teReceptionBonus: 0,
+      platformLabel: "half_ppr",
+    },
+    keepers: [],
+    startTime: null,
   };
 }
 
@@ -395,6 +404,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
         picksBeforeNext: s % 3,
         styleProbabilities: [0.5, 0.5],
         autopickProbability: s === 9 ? 0.86 : 0.04,
+        presence: "auto" as const,
       })),
     currentPickLikely: likely,
     upcomingPicks,

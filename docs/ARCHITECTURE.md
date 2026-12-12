@@ -21,8 +21,8 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
 | Shape | Hosted backend + thin clients | Research and prediction are heavy and shared across users; clients should only capture picks and display results. Keeps the door open to a public release. |
 | Backend | Python 3.13, FastAPI, Pydantic v2, uv | Best ecosystem for the modelling and LLM-agent work; async fits polling and websockets. |
 | Live updates | Websockets from backend to clients | Picks and recommendations change every few seconds during a draft. |
-| Storage | Postgres (players, research cache, draft history); Redis optional | One relational store is enough at this scale; Redis only if pub/sub or caching needs it. |
-| Background work | Job queue for research agents | Research runs for minutes and must not block the request path. |
+| Storage | No database server: accounts in SQLite on the service's volume, live sessions in memory, and the trained models and checked research findings as files made on the operator's PC and shipped with each deploy (see Deployment) | One process with one volume needs nothing more. The first plan was Postgres (players, research cache, draft history) with Redis optional; it comes back if the service needs several replicas or keeps users' own data. |
+| Background work | Research runs are a command (`ontheclock research run`) the owner starts on their PC, with a spending cap; the server only reads the checked findings. Simulations and advice run in worker pools inside the server process, off the event loop | Research costs real money, so it runs only when the owner says so; that needs no job queue (the first plan). Live work must not block the request path, which the pools see to. |
 | Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone). One package, Preact | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. Preact because the panel is injected into someone else's page: the whole content script is about 55 KB. |
 | Hosting | Railway, one service from `backend/Dockerfile`, deployed from the operator's PC, accounts in SQLite on a volume (see Deployment) | Simple managed hosting on the free plan; Docker keeps it portable. |
 | Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty is read but out of scope for v1. |
@@ -48,10 +48,11 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
             │   sleeper (polls API)              │   ├─ prediction       │
             │   espn (ingests frames)            │   └─ recommendation   │
             │                                    ▼                       │
-            │                         research jobs (queue) ──► LLMs     │
+            │                         research runs (capped) ──► LLMs    │
             └───────────────┬──────────────────────────────────────────┘
                             ▼
-                Postgres: players, research cache, draft history
+      accounts: SQLite on a volume; models and research findings: files
+      shipped with each deploy (no database server)
 ```
 
 ### Domain model (Built): `backend/src/ontheclock/domain`
@@ -194,7 +195,8 @@ and then at the process-wide one (`LimiterChain`). That slower limiter lets 20 c
 together after a quiet spell, since one lookup is a handful of calls; over a minute the
 share still holds, and the process-wide limiter spaces every call whatever its source.
 
-**ESPN (Built against synthetic frames; not yet tried in a real ESPN draft).** ESPN
+**ESPN (Built; checked in a real ESPN mock draft in December 2026, now a recorded replay
+in CI; not yet in a private league, with keepers or in an auction).** ESPN
 publishes picks only after the draft ends, so the extension captures them in the draft
 room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
 `WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
@@ -457,9 +459,107 @@ player.
   general-purpose optimizer's. (The first version used L-BFGS, which ran out of steps
   before it finished and took most of a 155-minute training run.)
 
+**Autopick that switches on and off** (`switching.py`; built, and used by a trained
+model only when training shows it helps). One style per manager for the whole draft
+cannot describe the manager who drafts six rounds by hand and then walks away: his hand
+picks rule the autopick style out, and it takes a dozen list picks to bring it back.
+So at each of his picks a manager is one of three things:
+
+* *present*: he picks by his own style (one of the K learned ones, the same all draft);
+* *away*: he has a style, but the platform picks for him right now, by the autopick
+  style. After each pick a present manager leaves with chance `leave`, and an away one
+  comes back with chance `back`. A share `away_at_start` is away at the first pick (the
+  late arrivals);
+* *never there*: the seat is on autopick for the whole draft (an empty seat the
+  platform fills). This is the old autopick style, and it does not come back.
+
+What is kept per manager is the probability of each of these at his next pick, and one
+exact Bayes step updates it after each pick. A worked example with one style: a manager
+is 70% present, 20% away, 10% never there, and takes the very top of the list, which
+the autopick would take 9 times in 10 and his own style 1 time in 10. That pick is
+0.7 x 0.1 from present against 0.2 x 0.9 and 0.1 x 0.9 from the other two, so he is now
+21% present, 53% away and 26% never there; then present and away each move once by
+`leave` and `back`. A clear hand pick the pick after swings it straight back to
+"present" (and rules "never there" out for good), where the one-style model needed many
+picks. "Never there" is kept apart from "away" on purpose: a room with empty seats and
+with managers who step out for two rounds has both, and a single rate of coming back
+fitted on such a room lands in between and predicts worse than no switching at all.
+
+A platform may also say whether an account made a pick. Sleeper leaves `picked_by`
+empty on some picks; the adapter passes that on as `DraftPick.account_recorded` (None
+on ESPN and on simulated drafts, where nothing is said). It is a second clue with its
+own three fitted odds: how often a pick carries no account when the manager is never
+there, away, present. Fitted equal, the flag says nothing; with fewer than 50 such
+picks in the fitting drafts it is not used, and no single flag may count for more than
+a factor of 99 (a draft entered by hand afterwards has flags that mean something else).
+
+The rates are fitted by maximum likelihood with the styles held fixed, three to six
+numbers, each inside bounds. With `leave` and `away_at_start` at zero this is exactly
+the one-style model, which lets the two be compared on the same picks: training fits
+the rates on the fitting part, scores the validation part's picks both ways, and adopts
+switching **only if** the gain per pick is positive with its whole 95% interval above
+zero (resampling whole drafts, since the managers of one room share its list and its
+empty seats). If adopted, the rates are refitted on all training picks,
+the model saved as `archetypes` carries them, and the same styles without them are
+saved and scored as `archetypes_fixed`, so the report shows the gain on the held-out
+drafts too. `--no-switching` skips all of it. The report's "autopick check" line reads
+the belief against the flags: the average chance the model gave to "the platform makes
+this pick" just before picks without an account and before picks with one.
+
+**The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
+what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
+`PUT .../drafts/{id}/presence?slot=N` (Sleeper) and `PUT .../feeds/{id}/presence?slot=N`
+(ESPN) with `{"presence": "autopick"}` say so for one team. `autopick` puts the whole
+belief on "never there"; `present` rules autopick out and keeps what the picks said about
+his style; `auto` takes the word back. It is applied on top of the belief each time a
+report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
+underneath and comes back the moment the word is withdrawn. It works with today's
+one-style models too. The prediction service keeps the words by draft: a Sleeper draft
+by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
+feed id that is made anew each time the room is opened (so a page reload keeps the
+words, and two people following the same league's draft share them; an ESPN mock with no
+league id keeps them by feed and loses them on a reload). They are in memory only: a
+server restart forgets them. A new word stops a simulation that is under way and tells
+everyone watching. The report for the board is then worked out again, and the advice
+with it: a report is "current" only if it was worked out at this version of the board
+and from what is known now (`PredictionService.is_current`), so `/advice` answers on
+the old report once more while it starts the new one, and the channel sends the new
+report and, right after, advice built on it, without waiting for its five-second tick.
+The same holds when the managers' past drafts finish being read. Each opponent in the
+report carries `presence`. The word holds for everyone watching that draft on this
+server, which is fine while accounts are invite-only. The overlay has no button for it
+yet.
+
+**Seats nobody holds.** Some seats have no account behind them at all: the CPU seats of
+a Sleeper mock (every seat not in the mock's `draft_order`), or a league team with no
+owner. The platform says so before the first pick (`Manager.has_account`: true, false,
+or `None` where it does not say, as on ESPN today), and such a seat is far more likely
+to be on autopick than a seat somebody holds. How much more is learned, not
+assumed: training fits one number, the share of seats without an account that are on
+autopick for the whole draft (`prediction/seats.py`; with the styles held fixed, by
+maximum likelihood over those seats' picks, needing at least 30 of them). For example,
+if the fitted share came out at 0.9 in a model whose autopick style holds 5% of all
+seats, a CPU seat would start at 90% autopick where any other seat starts at 5%, so its
+first-round pick is predicted off the default list from the start instead of after two
+or three picks have given it away. It is only where the seat
+starts: a seat without an account that then picks like a person is read as one within
+a pick or two, a manager's own draft history wins over the seat, and the user's word
+wins over both. The share is kept only if it predicts the held-back validation picks
+better with the whole 95% interval above zero, resampling whole drafts, the same rule
+as for switching, and it is fitted before the switching rates so those start from it.
+It is saved in the model as `empty_seat_autopick`; a model without it (every model
+trained before this) treats all seats alike. `--no-empty-seats` skips it; the training
+report has it under `info.empty_seats`.
+
+Not done yet: evidence from how fast a pick came in, the overlay's button for the
+user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
+it, live models are the one-style kind and behave as before.
+
 **Availability** (`simulate.py`) is a Monte Carlo simulation of every pick up to the
 user's next turn, thousands of runs at once as NumPy arrays (`state.py`). Each opponent's
-style is drawn once per run from their current probabilities and kept for the run.
+style is drawn once per run from their current probabilities and kept for the run. With
+switching rates the draw is of present, away or never there with a style, and within a
+run a manager may leave or come back between his picks at the fitted rates.
 
 **The availability correction** (`calibration.py`). On the first clean run over real
 drafts (54,735 held-out picks of 2026) the simulated odds were right at the top and too
@@ -578,6 +678,15 @@ league smaller or larger than the models were fitted on (8 to 16 teams; `report.
 records the sizes like the round limit), a board deeper than they were fitted on, or
 reception scoring out of range is refused with the reason, not predicted from a model
 that never saw one.
+
+**Mock drafts list no bench.** A Sleeper mock's settings name its starting slots only,
+so shards crawled before the adapter learned this hold nine or ten slots for a
+fifteen-round draft. Read as stored, every team looks full once its starters are picked,
+for the rest of the draft. Whatever reads a stored draft's roster spots (the training
+spec, the backtest's replayed league) therefore goes through `CorpusDraft.lineup`, which
+counts the rounds past the listed slots as bench spots, the same way a live draft is
+read. Readers that only look at starting slots (the defensive-player check, the count of
+starters, lineup scoring) stay on `roster_slots`. No re-crawl is needed.
 
 **Keepers** are known before the first pick, so a replayed draft starts with every kept
 player off the board and on their team's roster, and a keeper's slot is nobody's
@@ -800,16 +909,17 @@ What this does not do: rookies of the new season are in neither table (they coun
 as unknown players when drafted), and players who changed teams keep last season's
 numbers. It is for trying the product and for early mocks, not for a real draft.
 
-### Research runs (plan, cost cap, cache, runner, model client, prompts and run command Built; no paid call made yet): `backend/src/ontheclock/research`
+### Research runs (plan, cost cap, cache, runner, model client, prompts and run command Built; small paid runs made, no full pass yet): `backend/src/ontheclock/research`
 
 A research run fills the cache of findings that player value reads. It costs real
 money, so the part that decides what is called, what it may cost and what is kept is
 built and tested with **no model behind it**. A run is handed a `ModelClient`; the
 tests hand it a scripted one. The client that talks to a real model and the prompts
 are built too (below) and tested against a fake API, and so is the command that
-starts a run. **No paid call has been made, and nothing is spent until the owner says
-so:** the command spends only when it is given `--spend` and a cap, on the machine and
-the account of whoever runs it.
+starts a run. **Nothing is spent until the owner says so:** the command spends only
+when it is given `--spend` and a cap, on the machine and the account of whoever runs
+it. The first paid runs (a three-player pilot and a few small runs, December 2026)
+were started that way from the owner's PC; a full pass waits for preseason news.
 
 * **Three tiers** (the design's): one *gathering* call per player (the cheapest model,
   with web search) writes a source pack; *judges* read the pack and return one finding
@@ -1645,7 +1755,8 @@ draft. It is the same shape of service as the predictions:
 
 * **Off unless asked for.** `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper` turns it on. The
   projection endpoint is outside Sleeper's published API, so a server never calls it
-  on its own, and the owner has not yet confirmed the source.
+  on its own. The owner chose it as the baseline in December 2026 (research findings
+  adjust it), and the deployed server turns it on.
 * **Projections are read rarely** (`ProjectionStore`): once per season, kept for six
   hours, one read at a time however many requests wait for it. A failed refresh keeps
   the payload already held and is not retried for a minute; with nothing held the
@@ -1799,17 +1910,26 @@ response shape can therefore not change without the clients' type-check seeing i
 ## Repository layout
 
 ```
-backend/            Python service (this is where everything lives today)
-  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/, research/, recommend/, api/, main.py, config.py, cli.py
-  tests/            unit/ (no network), live/ (opt-in), fixtures/
+backend/            Python service
+  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/,
+                    research/, recommend/, api/, backtest/, sanity/; main.py, config.py,
+                    accounts.py, privacy.py, workers.py (the process pool the backtest
+                    and sanity check share); cli.py with sleeper_cli.py and admin_cli.py
+  tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;
+                    real mock drafts among them)
   Dockerfile
-docs/               architecture and design notes
+docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SNAPSHOTS.md
 clients/            TypeScript: the browser extension (overlay) and the dashboard page
-  src/              core/ (types, channel, state, view), ui/ (the panel), extension/, demo/
+  src/              core/ (types, channel, state, view), ui/ (the panel), extension/,
+                    dashboard/, demo/
   tests/            Vitest; fixtures/ holds messages recorded from the backend's channel
   api/              the backend's OpenAPI document the types are generated from
-.github/workflows/  CI: backend (lint, type-check, tests, Docker build) and clients
-                    (format, lint, type-check, tests, build, contract with the backend)
+deploy/             deploy and snapshot scripts for the operator's PC, smoke test, bundle/
+.railway/           Railway settings as code
+.github/workflows/  CI: backend (lint, type-check, tests, real-draft replay on one CPU,
+                    sanity grid, Docker build and smoke test, Railway settings) and clients
+                    (format, lint, type-check, tests, build, browser tests, contract with
+                    the backend)
 ```
 
 ## Testing strategy
@@ -1817,9 +1937,14 @@ clients/            TypeScript: the browser extension (overlay) and the dashboar
 * **Unit tests** run the real code paths with HTTP mocked by `respx`: the Sleeper client,
   mapping, and the polling loop, driven by a fake clock so a whole draft (catch-up, new
   picks, undo, pause, trades, outages, completion) runs in milliseconds.
-* **Fixtures** are Sleeper JSON responses, one folder per scenario. The current set is
-  synthetic because the build environment cannot reach Sleeper; `ontheclock sleeper
-  record` replaces them with recordings of real drafts.
+* **Fixtures** are Sleeper JSON responses, one folder per scenario, and ESPN draft-room
+  recordings. Most are synthetic because the build environment cannot reach Sleeper or
+  ESPN; some are real mock drafts (ids replaced), and `ontheclock sleeper record` adds
+  more recordings of real drafts.
+* **Real-draft replay** (`pytest -m replay`, its own CI job pinned to one CPU as on
+  Railway's free plan): the real Sleeper and ESPN mocks replayed through the whole
+  server (feed, channel, pick odds, advice), failing on a silly team or on advice slower
+  than its time budget.
 * **Live tests** (`tests/live`, opt-in) check the adapter against a real draft.
 * **Clients** (`clients/tests`): unit tests with fake sockets, timers, ports and
   storage, so reconnects, back-off and giving up run in milliseconds; panel tests
@@ -1837,6 +1962,10 @@ clients/            TypeScript: the browser extension (overlay) and the dashboar
   what a file's tests share is built once). Tests must therefore pass in any order and
   on a busy machine: a wait in a test is for a condition, with a generous bound, never
   for an amount of time that "should be enough".
+* **Function size** (`backend/tests/unit/test_function_size.py`,
+  `clients/tests/function-size.test.ts`): no function past a complexity of 15, nor past
+  50 statements (backend) or 80 lines (clients). The functions already past a limit in
+  December 2026 are listed with their size then, which may shrink but never grow.
 
 ## API access (Built): `backend/src/ontheclock/api/security.py`
 
@@ -1848,8 +1977,8 @@ is never open and unlimited:
   production the API answers 503 until a token is set, so a fresh deploy is closed, not
   open. A token left blank counts as none, and production refuses to start with one
   shorter than 32 characters (wrong guesses are not slowed by the per-client limit, so
-  the token has to be long). `/healthz` needs no token. This is one shared token for now; per-user accounts
-  come with the overlay and dashboard.
+  the token has to be long). `/healthz` needs no token. Invite-only accounts with their
+  own keys are built too (see Deployment); this shared token remains for the operator.
 * **Per-client limit.** 240 requests a minute per client address (a token bucket; 429
   with `Retry-After`). It was 60 before the live endpoints; a client following a draft
   asks for the board every second or two and for predictions after each pick. Lookups
@@ -1917,8 +2046,10 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Auction field names: `settings.budget` for the budget and `metadata.amount` for the
   price.
 * How keepers appear in a Sleeper draft's picks (`is_keeper` and the round they occupy).
-* Whether `picked_by` is empty for autopicks, which prediction wants to know (autopick is
-  its own archetype).
+* How often `picked_by` is empty on autopicks. Seen so far: a mock's CPU picks carry none;
+  in the league corpus only about 1.6% of picks carry none. The prediction does not
+  assume an answer: it fits how much the flag says (see "Autopick that switches on and
+  off").
 * Position limits: that `enforce_position_limits` and `position_limit_<position>` in a
   draft's settings mean what we take them to mean, whether kept players count towards
   a limit (not counted until a recorded keeper draft settles it), and what a limit of 0
@@ -1928,14 +2059,15 @@ These need a check against real Sleeper drafts (run a mock and use the live test
   Sleeper payloads, not from Sleeper's API documentation. `predict stats` on a new
   crawl shows how many drafts kept to their limits and how many broke them, which
   answers most of this.
-* ESPN, all of it unverified until a real ESPN mock draft is watched: the draft room's
-  line formats (above all `INIT`'s layout and what `CLOCK` means), the draft page's
-  address, whether the content script may read ESPN's API with the page's login,
-  `mDraftDetail` for keepers and traded picks, auction lines, and how many of ESPN's
-  players Sleeper's `espn_id` covers.
-* Whether Sleeper's projections stay the baseline source. They are built (see
-  "Projection source") but come from an endpoint Sleeper does not publish, and the
-  owner has not yet confirmed the choice. The alternatives: a consensus of public
+* ESPN, still unchecked: a private league (the content script reading ESPN's API with
+  the page's login there), `mDraftDetail` for keepers and traded picks, and auction
+  lines. A real mock draft (December 2026) settled the rest: the draft page's address,
+  `INIT`'s layout and the pick lines, and the player match (Sleeper's `espn_id` covers
+  only about a third of drafted players, so name and position match the rest: 191 of
+  192 in that draft).
+* What stands in if Sleeper's projections go away. The owner chose them as the
+  baseline (December 2026), but they come from an endpoint Sleeper does not publish
+  (see "Projection source"). The alternatives: a consensus of public
   projections, or points implied by ADP from past seasons. For ESPN leagues, ESPN's
   league API is believed to carry season projections in the league's scoring; that has
   not been checked.

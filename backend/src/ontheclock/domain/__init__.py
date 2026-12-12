@@ -10,6 +10,7 @@ from ontheclock.domain.enums import (
     LeagueKind,
     Platform,
     Position,
+    Presence,
     RosterSlot,
 )
 from ontheclock.domain.models import (
@@ -38,6 +39,7 @@ __all__ = [
     "Platform",
     "PlayerRef",
     "Position",
+    "Presence",
     "RosterRequirements",
     "RosterSlot",
     "ScoringSettings",

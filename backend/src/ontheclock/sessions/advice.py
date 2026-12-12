@@ -343,6 +343,11 @@ def _looked_at(done: asyncio.Task[Payload]) -> None:
         done.exception()
 
 
+def _succeeded(done: asyncio.Task[ServedAdvice]) -> bool:
+    """Whether a finished calculation has advice to give (not cancelled, no error)."""
+    return not done.cancelled() and done.exception() is None
+
+
 async def _result_of(work: Future[ServedAdvice]) -> ServedAdvice:
     return await asyncio.wrap_future(work)
 
@@ -453,7 +458,10 @@ class AdviceService:
         no_odds_because: str | None = None
         if report is None:
             report, no_odds_because = await self._odds(session, manager_id, client)
-        elif report.engine_version != session.engine.version:
+        elif not self._predictions.is_current(session, report):
+            # From an older board, or from before the past drafts were read or the
+            # user said who is picking for a team: good to advise on now, and the
+            # report that replaces it is started.
             self._refresh(session, manager_id, client)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
@@ -472,9 +480,12 @@ class AdviceService:
             self._kept.move_to_end(key)
             return kept.served
         job = self._running.get(key)
+        # A job that has just finished stays listed, and its result is not kept yet,
+        # until its done-callback runs one turn of the loop later. A request that lands
+        # in that turn takes the result instead of working the same advice out again.
         if (
             job is None
-            or job.task.done()
+            or (job.task.done() and not _succeeded(job.task))
             or (job.version, job.stamp) != (version, stamp)
             or job.report is not report
         ):

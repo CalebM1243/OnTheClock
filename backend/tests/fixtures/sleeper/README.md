@@ -9,6 +9,7 @@ HTTP layer, so the whole adapter (HTTP client, parsing, mapping, polling) runs f
 | `mock_linear` | 8-team **linear mock draft** with no league (no users/rosters, `slot_to_roster_id: null`, `roster_id: null` on picks), complete. A DEF pick and a free agent. |
 | `league_auction` | 10-team **auction** league, 12 players won, `metadata.amount` as strings. |
 | `mock_real_10x15` | A **real** Sleeper mock draft (Dec 2026, season 2027): 10 teams, 15 rounds, standard scoring, starting slots and **no bench** listed, CPU picks with an empty `picked_by`. Account and draft ids replaced with made-up ones; player metadata cut to name, position and team. `projections_2026.json` is a slice of Sleeper's real 2026 season projections (the drafted players and anyone likely to be), each row cut to `pts_std` and `adp_std`. Replayed through the whole server by `tests/unit/test_replay_real_mock.py`. |
+| `mock_real_10x15_slot9` | A second real Sleeper mock of the same shape (Dec 2026), drafted from slot 9 (two picks close together at the turn), cut the same way. Replayed by the same test. |
 
 ## The others are synthetic
 

@@ -26,14 +26,16 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock.prediction.archetypes import fit_archetypes, mixture_log_likelihood
 from ontheclock.prediction.calibration import (
@@ -59,21 +61,40 @@ from ontheclock.prediction.dataset import (
 from ontheclock.prediction.evaluate import (
     EvalConfig,
     ModelScore,
+    bootstrap_interval,
     compare,
     correction_effect,
     evaluate,
     format_report,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
+from ontheclock.prediction.seats import (
+    fit_empty_seat_share,
+    unit_log_likelihood,
+    unit_priors,
+)
+from ontheclock.prediction.switching import (
+    FIXED,
+    Sequences,
+    Switching,
+    SwitchingFit,
+    fit_switching,
+    flags_of,
+    forward,
+)
 from ontheclock.prediction.training import (
+    Examples,
     Prepared,
     build_examples,
+    chosen_log_probs,
     fit_adp_noise,
     fit_logit,
     replay,
 )
 
 log = logging.getLogger(__name__)
+
+Array = NDArray[np.float64]
 
 Source = Callable[[], Iterable[CorpusDraft]]
 
@@ -95,6 +116,14 @@ class PipelineConfig:
     em_select_iter: int = 10
     """EM rounds when comparing values of K (the chosen K is then refitted in full)."""
     autopick: bool = True
+    switching: bool = True
+    """Fit the rates of leaving for autopick and coming back pick by pick, and use
+    them if they predict the validation picks better than one style per draft (needs
+    ``autopick``)."""
+    empty_seats: bool = True
+    """Fit where seats no account holds start (their share on autopick for the whole
+    draft), and use it if it predicts the validation picks better (needs
+    ``autopick``)."""
     baseline_picks: int = 600
     baseline_sim_drafts: int = 20
     """Training drafts used to fit the baseline's simulation spread."""
@@ -356,6 +385,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     # The starting point for the K comparison must not have seen the validation units.
     select_init = fit_logit(fit_ex)
     k_scores: dict[int, float] = {}
+    fitted_on_fit: dict[int, LogitMixture] = {}
     for k in config.archetype_ks:
         candidate, _ = fit_archetypes(
             fit_ex,
@@ -366,6 +396,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             init=select_init,
         )
         k_scores[k] = mixture_log_likelihood(val_ex, candidate)
+        fitted_on_fit[k] = candidate
         log.info("archetypes K=%d: validation log-lik %.5f", k, k_scores[k])
     best_k = max(k_scores, key=lambda k: k_scores[k])
     archetypes, trace = fit_archetypes(
@@ -377,9 +408,17 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         init=choice_weights,
     )
     archetypes.name = "archetypes"
+    # 3b. What is known about autopick beyond a style: seats nobody holds, and managers
+    # who leave and come back. Each is kept only if it predicts the validation units'
+    # picks better.
+    seats_info, switching_info, fixed = _autopick_extras(
+        archetypes, fitted_on_fit[best_k], examples, (fit_ex, val_ex), config
+    )
 
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
+    if fixed is not None:
+        mixtures["archetypes_fixed"] = fixed
     bands: dict[str, list[dict[str, float | int | bool]]] = {}
     if calibration_prep:
         settings = EvalConfig(
@@ -405,12 +444,17 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "choice": choice,
         "archetypes": archetypes,
     }
+    if fixed is not None:
+        models["archetypes_fixed"] = fixed
     scores = evaluate(models, test_prep, config.eval)
     # Models are compared as simulated, like for like (the baseline has no correction).
     comparisons = [
         compare(scores, "choice", "baseline", seed=config.seed),
         compare(scores, "archetypes", "choice", seed=config.seed),
     ]
+    if fixed is not None:
+        # The same styles with and without switching, on the held-out drafts.
+        comparisons.append(compare(scores, "archetypes", "archetypes_fixed", seed=config.seed))
     corrections = [
         effect
         for name in mixtures
@@ -459,9 +503,171 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "em_converged": trace.converged,
         "archetype_shares": archetypes.shares.round(4).tolist(),
         "autopick_share": float(archetypes.shares[-1]) if config.autopick else None,
+        "empty_seats": seats_info,
+        "switching": switching_info,
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info, corrections)
+
+
+def _autopick_extras(
+    archetypes: LogitMixture,
+    candidate: LogitMixture,
+    examples: Examples,
+    parts: tuple[Examples, Examples],
+    config: PipelineConfig,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, LogitMixture | None]:
+    """Try the starting share of seats nobody holds, then switching, each judged with
+    ``candidate`` (the styles that never saw the validation units, ``parts`` being the
+    fitting and validation units) and, if adopted, fitted for ``archetypes`` on all
+    of ``examples``. Returns what was tried for the report, and ``archetypes`` as it
+    was before switching if switching was adopted."""
+    if not config.autopick:
+        return None, None, None
+    fit_ex, val_ex = parts
+    seats_info: dict[str, Any] | None = None
+    if config.empty_seats:
+        seats_info = _try_empty_seats(candidate, fit_ex, val_ex, config.seed)
+        if seats_info["adopted"]:
+            candidate = replace(candidate, empty_seat_autopick=seats_info["selection_share"])
+            final_share, _ = _empty_seat_share(archetypes, examples)
+            archetypes.empty_seat_autopick = final_share
+            seats_info["final_share"] = final_share
+    switching_info: dict[str, Any] | None = None
+    fixed: LogitMixture | None = None
+    if config.switching:
+        switching_info = _try_switching(candidate, fit_ex, val_ex, config.seed)
+        if switching_info["adopted"]:
+            final = _switching_fit(archetypes, examples)
+            fixed = replace(archetypes, name="archetypes_fixed")
+            archetypes.switching = final.switching
+            switching_info["final"] = final.switching.to_dict()
+            switching_info["final_converged"] = final.converged
+    return seats_info, switching_info, fixed
+
+
+def _starts(model: LogitMixture, ex: Examples) -> Array:
+    """Where each unit of ``ex`` starts under ``model`` (one row for all, or one each
+    when the model has a share for the seats nobody holds)."""
+    return unit_priors(model.log_prior, model.empty_seat_autopick, ex.unit_empty)
+
+
+def _by_draft(ex: Examples, per_pick: Array, seed: int) -> tuple[float, float, int]:
+    """95% interval of the mean of ``per_pick``, resampling whole drafts, and how many
+    drafts there were. Whole drafts, as when models are compared: the managers of one
+    room share its list, its empty seats and what its flags mean, so they move
+    together."""
+    rooms = np.arange(ex.n_units) if ex.unit_draft is None else ex.unit_draft
+    _, room = np.unique(rooms, return_inverse=True)
+    of_pick = room[ex.unit]
+    picks = np.bincount(of_pick).astype(np.float64)
+    per_draft = np.bincount(of_pick, weights=per_pick)
+    low, high = bootstrap_interval(per_draft, picks, picks, seed)
+    return low, high, len(picks)
+
+
+def _empty_seat_share(model: LogitMixture, ex: Examples) -> tuple[float | None, int]:
+    """The share for ``model``'s styles on ``ex``, and the seats it was fitted on."""
+    if ex.unit_empty is None:
+        return None, 0
+    per_unit = unit_log_likelihood(chosen_log_probs(ex, model.all_components), ex.unit, ex.n_units)
+    return fit_empty_seat_share(per_unit, ex.unit_empty, model.log_prior)
+
+
+def _try_empty_seats(
+    candidate: LogitMixture, fit_ex: Examples, val_ex: Examples, seed: int
+) -> dict[str, Any]:
+    """Fit the share of autopick among seats nobody holds on the fitting units and
+    score the validation units' picks with every seat starting alike, and with those
+    seats starting from the share. Adopted on the same rule as switching: the gain per
+    pick above zero with its whole 95% interval (resampling drafts)."""
+    share, seats = _empty_seat_share(candidate, fit_ex)
+    info: dict[str, Any] = {"seats_without_account": seats, "adopted": False}
+    if share is None:
+        return info
+    log_probs = chosen_log_probs(val_ex, candidate.all_components)
+    sequences = Sequences.of(val_ex.unit, val_ex.n_units)
+    alike = forward(log_probs, sequences, candidate.log_prior, FIXED).pick_log_prob
+    starts = unit_priors(candidate.log_prior, share, val_ex.unit_empty)
+    apart = forward(log_probs, sequences, starts, FIXED).pick_log_prob
+    gain = float(apart.mean() - alike.mean())
+    low, high, drafts = _by_draft(val_ex, apart - alike, seed)
+    info |= {
+        "selection_share": share,
+        "validation_seats": 0 if val_ex.unit_empty is None else int(val_ex.unit_empty.sum()),
+        "validation_gain": gain,
+        "validation_gain_ci95": [low, high],
+        "validation_drafts": drafts,
+        "adopted": bool(gain > 0 and (math.isnan(low) or low > 0)),
+    }
+    log.info(
+        "empty seats: %d of them, %.3f on autopick; validation gain %+.5f per pick (%s)",
+        seats,
+        share,
+        gain,
+        "adopted" if info["adopted"] else "not adopted",
+    )
+    return info
+
+
+def _switching_fit(model: LogitMixture, ex: Examples) -> SwitchingFit:
+    """The switching rates for ``model``'s styles on ``ex``."""
+    return fit_switching(
+        chosen_log_probs(ex, model.all_components),
+        Sequences.of(ex.unit, ex.n_units),
+        _starts(model, ex),
+        flags_of(ex.account_known),
+    )
+
+
+def _try_switching(
+    candidate: LogitMixture, fit_ex: Examples, val_ex: Examples, seed: int
+) -> dict[str, Any]:
+    """Fit the rates on the fitting units with ``candidate``'s styles (which never saw
+    the validation units) and score the validation units' picks three ways: one style
+    per draft, switching as it runs live, and switching with the account flags hidden.
+
+    Switching is adopted only if, as it runs live, it predicts those picks better by
+    more than resampling the validation drafts can explain (the whole 95% interval of
+    the gain per pick above zero; with a single draft, the plain gain)."""
+    fit = _switching_fit(candidate, fit_ex)
+    log_probs = chosen_log_probs(val_ex, candidate.all_components)
+    sequences = Sequences.of(val_ex.unit, val_ex.n_units)
+    flags = flags_of(val_ex.account_known)
+
+    starts = _starts(candidate, val_ex)
+
+    def score(switching: Switching, with_flags: bool) -> Array:
+        result = forward(log_probs, sequences, starts, switching, flags if with_flags else None)
+        return result.pick_log_prob
+
+    fixed = score(FIXED, False)
+    live = score(fit.switching, True)
+    gain = float(live.mean() - fixed.mean())
+    low, high, drafts = _by_draft(val_ex, live - fixed, seed)
+    info: dict[str, Any] = {
+        "selection_fit": fit.switching.to_dict(),
+        "selection_converged": fit.converged,
+        "picks_without_account": fit.flagged,
+        "flags_used": fit.switching.uses_flags,
+        "validation_log_lik": {
+            "fixed": float(fixed.mean()),
+            "switching": float(live.mean()),
+            "switching_flags_hidden": float(score(fit.switching, False).mean()),
+        },
+        "validation_gain": gain,
+        "validation_gain_ci95": [low, high],
+        "validation_drafts": drafts,
+        "adopted": bool(gain > 0 and (math.isnan(low) or low > 0)),
+    }
+    log.info(
+        "switching: leave %.4f, back %.4f; validation gain %+.5f per pick (%s)",
+        fit.switching.leave,
+        fit.switching.back,
+        gain,
+        "adopted" if info["adopted"] else "not adopted",
+    )
+    return info
 
 
 BASELINE_SIM_SCALES = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)

@@ -17,7 +17,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from ontheclock import cli
+from ontheclock import cli, sleeper_cli
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperDraftSource
 from ontheclock.adapters.sleeper import client as client_module
@@ -604,7 +604,7 @@ def test_the_command_explains_what_went_wrong(
         cli.main(["sleeper", "projections", "2027", "--from-file", str(tmp_path / "none.json")])
     file = tmp_path / "p.json"
     file.write_text(json.dumps(ROWS))
-    monkeypatch.setattr(cli, "MAX_PROJECTION_FILE_BYTES", 10)
+    monkeypatch.setattr(sleeper_cli, "MAX_PROJECTION_FILE_BYTES", 10)
     with pytest.raises(SystemExit, match="too large"):
         cli.main(["sleeper", "projections", "2027", "--from-file", str(file)])
     monkeypatch.undo()

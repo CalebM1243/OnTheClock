@@ -87,6 +87,16 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         help="training drafts set aside to correct the availability odds (0: no correction)",
     )
     parser.add_argument("--no-autopick", action="store_true")
+    parser.add_argument(
+        "--no-switching",
+        action="store_true",
+        help="keep one style per manager for the whole draft (no pick-by-pick autopick)",
+    )
+    parser.add_argument(
+        "--no-empty-seats",
+        action="store_true",
+        help="start seats no account holds like every other seat",
+    )
     parser.add_argument("--seed", type=int, default=0)
 
 
@@ -167,6 +177,8 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         em_max_iter=args.em_rounds,
         calibration_drafts=args.calibration_drafts,
         autopick=not args.no_autopick,
+        switching=not args.no_switching,
+        empty_seats=not args.no_empty_seats,
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
     )

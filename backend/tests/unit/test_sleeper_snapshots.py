@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
-from ontheclock import cli
+from ontheclock import cli, sleeper_cli
 from ontheclock.adapters.sleeper import snapshots
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.adapters.sleeper.snapshots import (
@@ -421,7 +421,7 @@ def test_the_command_keeps_a_copy_and_lists_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(cli, "_snapshot_now", lambda: JULY)
+    monkeypatch.setattr(sleeper_cli, "_snapshot_now", lambda: JULY)
     seen = serve(fake_sleeper, payload())
     out = tmp_path / "snapshots"
     assert cli.main(["sleeper", "snapshot", "--out", str(out)]) == 0
@@ -449,7 +449,7 @@ def test_the_command_respects_the_window_and_reports_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     december = datetime(2026, 12, 12, 5, 0, tzinfo=UTC)
-    monkeypatch.setattr(cli, "_snapshot_now", lambda: december)
+    monkeypatch.setattr(sleeper_cli, "_snapshot_now", lambda: december)
     seen = serve(fake_sleeper, {"error": "moved"})
     out = tmp_path / "snapshots"
     assert cli.main(["sleeper", "snapshot", "--out", str(out), "--season", "2027"]) == 0
@@ -470,7 +470,7 @@ def test_the_command_notes_a_cut_off_manifest_line(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(cli, "_snapshot_now", lambda: JULY)
+    monkeypatch.setattr(sleeper_cli, "_snapshot_now", lambda: JULY)
     serve(fake_sleeper, payload())
     out = tmp_path / "snapshots"
     out.mkdir()
