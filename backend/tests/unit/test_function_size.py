@@ -31,10 +31,8 @@ WHAT = {"C901": "complexity", "PLR0915": "statements"}
 
 KNOWN: dict[str, dict[str, int]] = {
     "adapters/espn/board.py::PickTracker._init": {"C901": 17},
-    "adapters/espn/frames.py::_search": {"C901": 16},
     "adapters/espn/frames.py::parse_line": {"C901": 17},
     "adapters/sleeper/profiles.py::_Run.go": {"C901": 17},
-    "backtest/replay.py::left_out": {"C901": 16},
     "backtest/run.py::run_backtest": {"C901": 22, "PLR0915": 74},
     "cli.py::main": {"C901": 16, "PLR0915": 74},
     "main.py::create_app": {"PLR0915": 75},
@@ -50,8 +48,6 @@ KNOWN: dict[str, dict[str, int]] = {
     "recommend/picks.py::advise": {"C901": 28, "PLR0915": 87},
     "recommend/team.py::TeamModel._fill": {"C901": 36, "PLR0915": 94},
     "research/check.py::check_board": {"PLR0915": 51},
-    "research/plan.py::ResearchSettings.__post_init__": {"C901": 16},
-    "research/run.py::_Run.call": {"PLR0915": 52},
     "sanity/checks.py::judge": {"C901": 17, "PLR0915": 56},
     "sanity/run.py::run_sanity": {"C901": 17},
     "sanity/simulate.py::run_draft": {"C901": 16, "PLR0915": 51},
