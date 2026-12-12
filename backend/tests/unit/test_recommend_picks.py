@@ -20,7 +20,6 @@ from ontheclock.domain.models import RosterRequirements
 from ontheclock.recommend import picks as picks_module
 from ontheclock.recommend.picks import (
     MAX_AHEAD,
-    MAX_CASES,
     MAX_LOOK_AHEAD_WORK,
     MAX_TOO_CLOSE,
     Advice,
@@ -413,20 +412,43 @@ def test_the_ways_a_turn_can_go_are_the_positions_it_may_take() -> None:
     _, _, chosen = _taken(pairs)
     assert chosen == pytest.approx([1.0, 0.8, 0.04, 0.4, 0.0])
     # A back 0.2 + 0.4 (the second one is the likelier), the defense 0.36, the kicker
-    # 0.04: too rare to follow on its own, so the other two share the whole.
-    cases = _cases(pairs, positions, chosen)
-    assert [at for at, _ in cases] == [1, 3]
-    assert [share for _, share in cases] == pytest.approx([0.6 / 0.96, 0.36 / 0.96])
-    # The likeliest way is always followed, however unlikely, and nothing is none.
-    assert _cases([(5.0, 0.05)], [K], [1.0]) == [(0, 1.0)]
+    # 0.04. In the back's case the first back was the one taken one time in three.
+    backs, defense, kicker = _cases(pairs, positions, chosen)
+    assert (backs.taken, defense.taken, kicker.taken) == (1, 3, 2)
+    assert (backs.share, defense.share, kicker.share) == pytest.approx((0.6, 0.36, 0.04))
+    assert backs.others == pytest.approx({0: 0.2 / 0.6})
+    assert defense.others == kicker.others == {}
+    # A way too rare to follow is counted as the ones that are followed.
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(picks_module, "MIN_CASE", 0.1)
+    backs, defense = _cases(pairs, positions, chosen)
+    monkey.undo()
+    assert (backs.share, defense.share) == pytest.approx((0.6 / 0.96, 0.36 / 0.96))
+    # The likeliest position is always followed, however unlikely; nothing is none.
+    only, nobody = _cases([(5.0, 0.001)], [K], [1.0])
+    assert (only.taken, nobody.taken) == (0, None)
+    assert (only.share, nobody.share) == pytest.approx((0.001, 0.999))
     assert _cases([(-1.0, 1.0)], [K], [0.0]) == []
-    many = _cases(
-        [(6.0 - n, 0.3) for n in range(5)],
-        [RB, K, DEF, QB, None],
-        _taken([(6.0 - n, 0.3) for n in range(5)])[2],
-    )
-    assert len(many) == MAX_CASES
-    assert sum(share for _, share in many) == pytest.approx(1.0)
+    spread = [(6.0 - n, 0.3) for n in range(5)]
+    many = _cases(spread, [RB, K, DEF, QB, None], _taken(spread)[2])
+    assert [case.taken for case in many] == [0, 1, 2, None]  # MAX_CASES and nobody
+    assert sum(case.share for case in many) == pytest.approx(1.0)
+
+
+def test_finding_nobody_there_is_a_way_of_its_own() -> None:
+    """Two players the team wants, each there half the time: one time in four it
+    finds neither, and that share stays apart instead of being counted as a pick."""
+    pairs = [(9.0, 0.5), (4.0, 0.5)]
+    back, kicker, nobody = _cases(pairs, [RB, K], _taken(pairs)[2])
+    assert (back.share, kicker.share, nobody.share) == pytest.approx((0.5, 0.25, 0.25))
+    assert nobody.taken is None
+    # The team is one back short of a starter; he is there half the time now and
+    # never again. After the defense, half the time the back, half the time nothing.
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    candidates = [Candidate(DEFENSE, 1.0, 1.0), Candidate(BACK_130, 1.0, 0.5, p_after=0.0)]
+    advice = advise(model, MINE, candidates, spots=6)
+    defense = next(option for option in advice.options if option.player_id == "d1")
+    assert defense.next_best == pytest.approx(0.5 * FIRST_BACKUP)
 
 
 def test_an_open_spot_is_not_counted_again_when_the_urgent_turn_may_have_filled_it() -> None:

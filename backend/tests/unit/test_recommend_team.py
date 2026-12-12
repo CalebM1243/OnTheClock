@@ -567,12 +567,13 @@ def test_a_bench_holds_only_so_many_and_the_rest_are_let_go(model: TeamModel) ->
 
 
 def test_a_team_is_worth_the_same_in_whatever_order_its_players_are_given() -> None:
-    """Players who tie are seated by player id, not by where they stand in the list:
-    the look ahead values a set of players once and reuses it for every order."""
+    """Players who tie (as starters, on the bench, or for the last bench spot) are
+    told apart by player id, not by where they stand in the list: the look ahead
+    values a set of players once and reuses it for every order."""
     rng = np.random.default_rng(7)
     slots = RosterRequirements.from_slot_list(
         [RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE,
-         RosterSlot.FLEX, RosterSlot.SUPER_FLEX, *[RosterSlot.BENCH] * 5]
+         RosterSlot.FLEX, RosterSlot.SUPER_FLEX, *[RosterSlot.BENCH] * 4]
     )  # fmt: skip
     positions = [QB, RB, WR, TE]
     levels = ReplacementLevels(
@@ -580,12 +581,27 @@ def test_a_team_is_worth_the_same_in_whatever_order_its_players_are_given() -> N
         starters={},
         waiver={QB: 20.0, RB: 12.0, WR: 12.0, TE: 6.0},
     )
-    model = TeamModel(slots, levels)
-    for _ in range(300):
-        # Whole numbers in a narrow range, so that ties are common.
+    models = [
+        TeamModel(slots, levels),
+        TeamModel(
+            slots,
+            levels,
+            TeamSettings(risk_aversion=0.3, upside_appetite=0.2, bench_upside_appetite=0.5),
+        ),
+    ]
+    for trial in range(600):
+        model = models[trial % 2]
+        # Whole numbers in a narrow range, so that ties are common; the same points
+        # with another spread or upside tie in one place and not in another.
         team = [
-            asset(f"p{n}", positions[int(rng.integers(0, 4))], float(rng.integers(18, 24)))
-            for n in range(int(rng.integers(2, 12)))
+            asset(
+                f"p{n}",
+                positions[int(rng.integers(0, 4))],
+                float(rng.integers(18, 24)),
+                spread=float(rng.choice([0.0, 2.0])),
+                upside=float(rng.choice([0.0, 3.0])),
+            )
+            for n in range(int(rng.integers(2, 15)))
         ]
         spots = len(team) + int(rng.integers(0, 3))
         given = model.strength(team, spots)

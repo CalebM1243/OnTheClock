@@ -426,6 +426,7 @@ class TeamModel:
             (n for n in range(len(assets)) if n not in starting),
             key=lambda n: (
                 -(assets[n].points - settings.risk_aversion * assets[n].spread),
+                assets[n].player_id,
                 n,
             ),
         )
@@ -454,7 +455,12 @@ class TeamModel:
         # wire, so the ones worth least count for nothing.
         surplus = len(benched) - max(self._bench_spots, spots - len(slots))
         let_go = (
-            {n for _, n, _ in sorted(benched, key=lambda one: (one[0], -one[1]))[:surplus]}
+            {
+                n
+                for _, n, _ in sorted(
+                    benched, key=lambda one: (one[0], assets[one[1]].player_id, -one[1])
+                )[:surplus]
+            }
             if surplus > 0
             else set()
         )

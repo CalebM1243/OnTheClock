@@ -74,7 +74,7 @@ later."""
 MAX_CASES = 3
 """How many ways a turn played by urgency can go that the look ahead follows each on
 its own (:func:`_cases`)."""
-MIN_CASE = 0.1
+MIN_CASE = 0.02
 """The chance such a way needs to be followed on its own."""
 TOO_CLOSE = 1.0
 """The live advice's ``AdviceSettings.too_close``: a point over a whole season is far
@@ -425,31 +425,65 @@ class _Strengths:
         return known
 
 
+@dataclass(frozen=True)
+class _Case:
+    """One way a turn can go: the team takes a player of one position, or nobody."""
+
+    taken: int | None
+    """The player of that position most likely to be the one (an index into the
+    turn's pairs): he stands for it on the roster. ``None``: nobody was there."""
+    share: float
+    """The chance the turn goes this way."""
+    others: Mapping[int, float]
+    """For the other players of that position: the chance that he was the one taken,
+    given that one of them was."""
+
+
 def _cases(
     pairs: Sequence[tuple[float, float]],
     positions: Sequence[Position | None],
     chosen: Sequence[float],
-) -> list[tuple[int, float]]:
-    """The ways a turn can go that are worth following on their own: for each
-    position the team may end up taking (``chosen`` as :func:`_taken` gives it), the
-    player of it most likely to be the one, and the chance it is that position.
+) -> list[_Case]:
+    """The ways a turn can go that are worth following on their own: one for each
+    position the team may end up taking (``chosen`` as :func:`_taken` gives it), and
+    one for finding nobody there that it wants.
 
-    At most :data:`MAX_CASES` of them, the likeliest first, each with at least
-    :data:`MIN_CASE` of the chance (the likeliest always); their chances are scaled
-    to add up to 1, so the rarer ways are counted as these."""
+    At most :data:`MAX_CASES` positions, the likeliest first, and each way only with
+    at least :data:`MIN_CASE` of the chance (the likeliest position always). The
+    chances of the ways left out are shared among those kept, so the shares add up
+    to 1."""
+    taken = [there * chosen[at] for at, (_, there) in enumerate(pairs)]
     chance_of: dict[Position | None, float] = {}
-    lead: dict[Position | None, tuple[float, int]] = {}
-    for at, ((_, there), position) in enumerate(zip(pairs, positions, strict=True)):
-        taken = there * chosen[at]
-        if taken <= 0:
+    lead: dict[Position | None, int] = {}
+    for at, position in enumerate(positions):
+        if taken[at] <= 0:
             continue
-        chance_of[position] = chance_of.get(position, 0.0) + taken
-        if position not in lead or taken > lead[position][0]:
-            lead[position] = (taken, at)
+        chance_of[position] = chance_of.get(position, 0.0) + taken[at]
+        if position not in lead or taken[at] > taken[lead[position]]:
+            lead[position] = at
+    if not chance_of:
+        return []
     ranked = sorted(chance_of, key=lambda position: -chance_of[position])
     kept = [p for p in ranked[:MAX_CASES] if chance_of[p] >= MIN_CASE] or ranked[:1]
-    whole = sum(chance_of[p] for p in kept)
-    return [(lead[p][1], chance_of[p] / whole) for p in kept]
+    nobody = max(0.0, 1.0 - sum(chance_of.values()))
+    if nobody < MIN_CASE:
+        nobody = 0.0
+    scale = (1.0 - nobody) / sum(chance_of[p] for p in kept)
+    cases = [
+        _Case(
+            lead[p],
+            chance_of[p] * scale,
+            {
+                at: taken[at] / chance_of[p]
+                for at, position in enumerate(positions)
+                if position == p and at != lead[p] and taken[at] > 0
+            },
+        )
+        for p in kept
+    ]
+    if nobody:
+        cases.append(_Case(None, nobody, {}))
+    return cases
 
 
 @dataclass(frozen=True)
@@ -515,13 +549,24 @@ class _LaterTurns:
             return total  # (nothing left worth a pick: nor will there be a turn later)
         if urgent:
             positions = [self.allowed[m].asset.position for m in who]
-            for at, share in _cases(pairs, positions, chosen):
+            wanted = frozenset(m for m, taken in zip(who, chosen, strict=True) if taken > 0)
+            for case in _cases(pairs, positions, chosen):
+                if case.taken is None:  # (None of those it would take was there.)
+                    total += case.share * self.worth(
+                        turn + 1, roster, left, gone | wanted, passed_on
+                    )
+                    continue
                 # He was taken, so everyone the team would have taken before him was
-                # not there, and will not be.
-                ahead = frozenset(
-                    m for m, taken in zip(who, chosen, strict=True) if taken > chosen[at]
+                # not there, and will not be. Another of his position may have been
+                # the one taken in his place: he is there later only if not.
+                first = chosen[case.taken]
+                ahead = frozenset(m for m, taken in zip(who, chosen, strict=True) if taken > first)
+                later = dict(passed_on)
+                for at, instead in case.others.items():
+                    later[who[at]] = later.get(who[at], 1.0) * (1.0 - instead)
+                total += case.share * self._after(
+                    turn, roster, left, gone | ahead, later, who[case.taken]
                 )
-                total += share * self._after(turn, roster, left, gone | ahead, passed_on, who[at])
             return total
         # A player is on the board at a later turn only if the team itself did not
         # take him at this one.
