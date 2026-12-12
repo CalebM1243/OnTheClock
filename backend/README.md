@@ -320,7 +320,26 @@ Only a session that has been given write access to `data\jobs` on the PC (a fold
 grant) can drop a job there. A cloud session without that grant still asks the PC
 session to queue it, but no longer has to dictate the command.
 
-Start it once, from the repo root, in its own window:
+Set it up once, from the repo root (no admin rights; Windows PowerShell):
+
+```powershell
+.\deploy\job-runner-task.ps1 -Action Register
+```
+
+That registers a scheduled task, "OnTheClock job runner", that runs at sign-in and
+every 15 minutes while you are signed in. When no runner is running, it brings its own
+copy of the code (a git worktree in `%LOCALAPPDATA%\OnTheClock\job-runner`, never your
+working copy) to `origin/main`, installs the backend there when the dependencies
+changed (uv if installed, else pip pinned to `uv.lock`), and starts
+`ontheclock jobs run --data <repo>\data --max-hours 1`. The runner only stops between
+jobs, so new code on main reaches the queue within about an hour without cutting a
+job short. Log: `data\logs\job-runner.log`. `-Action Status` shows the task, the
+copy's commit, the queue and the last log lines; `-Action Unregister -RemoveCheckout`
+removes it all. To pause the queue, create `data\jobs\STOP` (delete it to resume).
+`ontheclock jobs status --data data` says whether a runner is running (exit 3) and
+what waits.
+
+To run one by hand instead, in its own window:
 
 ```powershell
 backend\.venv\Scripts\ontheclock.exe jobs run --data data

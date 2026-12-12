@@ -1,0 +1,413 @@
+<#
+.SYNOPSIS
+Sets up, once, a Windows task that keeps the PC job queue running on the latest main:
+nobody has to pull or restart the runner by hand.
+
+.DESCRIPTION
+The job queue (backend README, "Queuing jobs on your PC") runs jobs that threads drop
+into data\jobs\queue. This script registers a scheduled task that, at sign-in and then
+every -EveryMinutes minutes:
+
+  1. does nothing if a runner already holds data\jobs (a runner started by hand counts),
+     or if data\jobs\STOP exists;
+  2. otherwise brings its own copy of the code (-Checkout, a git worktree of this
+     clone, never your working copy) to -Remote/-Branch, discarding nothing of yours;
+  3. installs the backend into that copy's own .venv when the dependencies changed
+     (uv if it is installed, else pip pinned to uv.lock), and checks that it starts;
+  4. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`.
+
+The runner only stops between jobs, so a job is never cut short to update; with the
+default -RunnerHours 1 a merge to main reaches the queue within about an hour of the
+runner's next free moment. Everything is logged to data\logs\job-runner.log.
+
+Nothing is paid for and no admin rights are needed. The task runs as you, only while
+you are signed in, one at a time, with no secrets (the runner also strips key-like
+environment variables from every job). To pause the queue, create data\jobs\STOP;
+delete it to resume.
+
+.EXAMPLE
+.\deploy\job-runner-task.ps1                       # show what would be set up (changes nothing)
+.\deploy\job-runner-task.ps1 -Action Register      # set it up and start it (run once)
+.\deploy\job-runner-task.ps1 -Action Status        # is it running, on which commit, last log lines
+.\deploy\job-runner-task.ps1 -Action Unregister    # remove the task (add -RemoveCheckout to delete the copy)
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet("Show", "Register", "Unregister", "Status", "Tick")]
+    [string]$Action = "Show",
+    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
+    [string]$Checkout = "",
+    [ValidateRange(0.01, 24)]
+    [double]$RunnerHours = 1,
+    [ValidateRange(5, 60)]
+    [int]$EveryMinutes = 15,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._/-]*$')]
+    [string]$Remote = "origin",
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._/-]*$')]
+    [string]$Branch = "main",
+    [string]$Git = "",
+    [string]$Python = "",
+    [string]$TaskName = "OnTheClock job runner",
+    [switch]$NoStart,
+    [switch]$RemoveCheckout
+)
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+function Test-OnWindows {
+    # Windows PowerShell 5.1 (Desktop) has no $IsWindows, and StrictMode throws on
+    # reading it, so the edition is tested first and $IsWindows only read on Core.
+    if ($PSVersionTable.PSEdition -ne "Core") { return $true }
+    return [bool]$IsWindows
+}
+
+function Assert-Windows {
+    if (-not (Test-OnWindows)) {
+        throw "Scheduled tasks need Windows; use -Action Show to see what would be registered."
+    }
+}
+
+$script:Echo = $false
+$RepoRoot = $RepoRoot.TrimEnd("\", "/")
+if (-not $Checkout) {
+    if ($env:LOCALAPPDATA) {
+        $Checkout = Join-Path $env:LOCALAPPDATA "OnTheClock\job-runner"
+    } else {
+        $Checkout = Join-Path $HOME ".ontheclock/job-runner"
+    }
+}
+# A path ending in a backslash would escape the closing quote of a quoted argument.
+$Checkout = $Checkout.TrimEnd("\", "/")
+$Data = Join-Path $RepoRoot "data"
+$Logs = Join-Path $Data "logs"
+$Log = Join-Path $Logs "job-runner.log"
+$Backend = Join-Path $Checkout "backend"
+$Venv = Join-Path $Backend ".venv"
+if (Test-OnWindows) {
+    $VenvPython = Join-Path $Venv "Scripts\python.exe"
+} else {
+    $VenvPython = Join-Path $Venv "bin/python"
+}
+$Stamp = Join-Path $Venv "ontheclock-install.txt"
+$FetchRef = "refs/ontheclock/job-runner"
+$MaxLogBytes = 5MB
+$Invariant = [Globalization.CultureInfo]::InvariantCulture
+$Hours = $RunnerHours.ToString($Invariant)
+
+# ------------------------------------------------------------------ helpers
+
+function Write-Log([string]$text) {
+    New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+    $line = "{0} {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text
+    Add-Content -Path $Log -Value $line -Encoding UTF8
+    if ($script:Echo) { Write-Host $text }
+}
+
+function Format-Argument([string]$value) {
+    if (Test-OnWindows) { return '"' + $value + '"' }
+    return "'" + $value.Replace("'", "'\''") + "'"
+}
+
+function Invoke-Logged {
+    # Runs a program with everything it prints appended to the log, through cmd.exe (sh
+    # elsewhere): Windows PowerShell turns a native program's stderr into errors, which
+    # with ErrorActionPreference Stop would end the script on git's progress lines.
+    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [switch]$Quiet)
+    New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+    $target = $Log
+    if ($Quiet) { if (Test-OnWindows) { $target = "NUL" } else { $target = "/dev/null" } }
+    $words = @(Format-Argument $Program) + @($Arguments | ForEach-Object { Format-Argument $_ })
+    $line = ($words -join " ") + " >> " + (Format-Argument $target) + " 2>&1"
+    if (Test-OnWindows) {
+        # Started directly, so that no PowerShell version re-quotes the command line.
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = Join-Path $env:SystemRoot "System32\cmd.exe"
+        $start.Arguments = '/d /s /c "' + $line + '"'
+        $start.WorkingDirectory = $WorkDir
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $process = [Diagnostics.Process]::Start($start)
+        $process.WaitForExit()
+        return $process.ExitCode
+    }
+    Push-Location $WorkDir
+    try {
+        & /bin/sh -c $line
+        return $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+}
+
+function Find-Git {
+    if ($Git) {
+        if (-not (Test-Path $Git)) { throw "-Git $Git does not exist." }
+        return $Git
+    }
+    $found = Get-Command git -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    $candidates = @()
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($base) { $candidates += (Join-Path $base "Git\cmd\git.exe") }
+    }
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe") }
+    $vswhere = ""
+    if (${env:ProgramFiles(x86)}) { $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe" }
+    if ($vswhere -and (Test-Path $vswhere)) {
+        foreach ($vs in @(& $vswhere -all -property installationPath)) {
+            $candidates += (Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\Git\cmd\git.exe")
+        }
+    }
+    foreach ($candidate in $candidates) { if (Test-Path $candidate) { return $candidate } }
+    throw "git was not found on PATH, in Program Files or in Visual Studio; pass -Git <path to git.exe>."
+}
+
+function Find-Uv {
+    $found = Get-Command uv -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    foreach ($candidate in @((Join-Path $HOME ".local\bin\uv.exe"), (Join-Path $HOME ".cargo\bin\uv.exe"))) {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Test-PythonVersion([string]$program) {
+    $ok = & $program -c "import sys; print(sys.version_info >= (3, 13))" 2>$null
+    return ($LASTEXITCODE -eq 0 -and "$ok".Trim() -eq "True")
+}
+
+function Find-BasePython {
+    # A Python 3.13+ to make the venv from: -Python, then the backend venv of this clone
+    # (its base Python is used), then python on PATH (not the Microsoft Store stub).
+    $candidates = @()
+    if ($Python) { $candidates += $Python }
+    $candidates += (Join-Path $RepoRoot "backend\.venv\Scripts\python.exe")
+    $candidates += (Join-Path $RepoRoot "backend/.venv/bin/python")
+    foreach ($name in @("python", "python3")) {
+        $found = Get-Command $name -ErrorAction SilentlyContinue
+        if ($found -and $found.Source -notmatch "WindowsApps") { $candidates += $found.Source }
+    }
+    foreach ($candidate in $candidates) {
+        if ((Test-Path $candidate) -and (Test-PythonVersion $candidate)) { return $candidate }
+    }
+    throw "No Python 3.13 or newer was found (and uv is not installed); pass -Python <path to python.exe>."
+}
+
+function Get-RunnerState {
+    # 0: no runner holds data\jobs; 3: one does; anything else: the venv can't tell.
+    if (-not (Test-Path $VenvPython)) { return -1 }
+    return (Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "status", "--data", $Data) -Quiet)
+}
+
+function Get-CheckoutCommit([string]$gitExe) {
+    if (-not (Test-Path (Join-Path $Checkout ".git"))) { return "(no copy yet)" }
+    $commit = & $gitExe -C $Checkout log -1 --format="%h %cs %s" 2>$null
+    return "$commit"
+}
+
+# ------------------------------------------------------------------ steps
+
+function Update-Checkout([string]$gitExe) {
+    $refspec = "+${Branch}:$FetchRef"
+    if (-not (Test-Path (Join-Path $Checkout ".git"))) {
+        if ((Test-Path $Checkout) -and @(Get-ChildItem -Force $Checkout).Count -gt 0) {
+            throw "$Checkout exists and is not a runner copy; move it away or pass -Checkout."
+        }
+        Write-Log "creating the runner copy at $Checkout"
+        if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "fetch", "--quiet", $Remote, $refspec)) -ne 0) {
+            throw "git fetch $Remote $Branch failed (see $Log)."
+        }
+        New-Item -ItemType Directory -Force -Path (Split-Path $Checkout -Parent) | Out-Null
+        if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "worktree", "add", "--detach", $Checkout, $FetchRef)) -ne 0) {
+            throw "git worktree add failed (see $Log)."
+        }
+        return
+    }
+    if ((Invoke-Logged $gitExe @("-C", $Checkout, "fetch", "--quiet", $Remote, $refspec)) -ne 0) {
+        throw "git fetch $Remote $Branch failed (see $Log)."
+    }
+    # The copy is the task's own: anything changed in it is put back.
+    if ((Invoke-Logged $gitExe @("-C", $Checkout, "checkout", "--quiet", "--force", "--detach", $FetchRef)) -ne 0) {
+        throw "git checkout of $Remote/$Branch failed (see $Log)."
+    }
+}
+
+function Get-InstallStamp {
+    $parts = foreach ($name in @("pyproject.toml", "uv.lock")) {
+        (Get-FileHash -Algorithm SHA256 -Path (Join-Path $Backend $name)).Hash
+    }
+    return ($parts -join " ")
+}
+
+function Update-Venv {
+    $want = Get-InstallStamp
+    if ((Test-Path $VenvPython) -and (Test-Path $Stamp) -and ((Get-Content -Raw $Stamp).Trim() -eq $want)) {
+        return
+    }
+    $uv = Find-Uv
+    if ($uv) {
+        Write-Log "installing the backend with uv (dependencies changed or first run)"
+        if ((Invoke-Logged $uv @("sync", "--frozen", "--no-dev") -WorkDir $Backend) -ne 0) {
+            throw "uv sync failed (see $Log)."
+        }
+    } else {
+        Write-Log "installing the backend with pip, pinned to uv.lock (dependencies changed or first run)"
+        if (-not (Test-Path $VenvPython)) {
+            $base = Find-BasePython
+            if ((Invoke-Logged $base @("-m", "venv", $Venv)) -ne 0) { throw "python -m venv failed (see $Log)." }
+        }
+        $pins = Join-Path $Venv "constraints.txt"
+        $helper = Join-Path (Join-Path $Checkout "deploy") "lock-constraints.py"
+        if ((Invoke-Logged $VenvPython @("-I", $helper, (Join-Path $Backend "uv.lock")) -Quiet) -ne 0) {
+            throw "could not read backend\uv.lock."
+        }
+        $lines = & $VenvPython -I $helper (Join-Path $Backend "uv.lock")
+        Set-Content -Path $pins -Value $lines -Encoding ASCII
+        $pip = @("-I", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-c", $pins, "-e", $Backend)
+        if ((Invoke-Logged $VenvPython $pip) -ne 0) { throw "pip install failed (see $Log)." }
+    }
+    Set-Content -Path $Stamp -Value $want -Encoding ASCII
+}
+
+function Limit-Log {
+    if ((Test-Path $Log) -and (Get-Item $Log).Length -gt $MaxLogBytes) {
+        Move-Item -Force $Log "$Log.1"
+    }
+}
+
+function Update-Runner([string]$gitExe) {
+    Update-Checkout $gitExe
+    Update-Venv
+    $state = Get-RunnerState
+    if ($state -ne 0 -and $state -ne 3) {
+        throw "the installed backend does not start (``ontheclock jobs status`` exited $state; see $Log)."
+    }
+    return $state
+}
+
+function Invoke-Tick {
+    if (-not (Test-Path $Data)) { throw "no data folder at $Data" }
+    # Quiet when there is nothing to do: this runs every few minutes.
+    if ((Get-RunnerState) -eq 3) { return }
+    if (Test-Path (Join-Path (Join-Path $Data "jobs") "STOP")) { return }
+    $gitExe = Find-Git
+    try {
+        $state = Update-Runner $gitExe
+    } catch {
+        Write-Log "update failed: $($_.Exception.Message)"
+        throw
+    }
+    if ($state -eq 3) {
+        Write-Log "another runner holds data\jobs; this one starts later"
+        return
+    }
+    Limit-Log
+    Write-Log "starting the runner on $(Get-CheckoutCommit $gitExe), for up to $Hours h between jobs"
+    $code = Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data
+    Write-Log "runner exited with code $code"
+    exit $code
+}
+
+function Get-TaskArguments {
+    $script = Join-Path (Join-Path $Checkout "deploy") "job-runner-task.ps1"
+    $words = @(
+        "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-File", "`"$script`"",
+        "-Action", "Tick", "-RepoRoot", "`"$RepoRoot`"", "-Checkout", "`"$Checkout`"",
+        "-RunnerHours", $Hours, "-Remote", $Remote, "-Branch", $Branch
+    )
+    if ($Git) { $words += @("-Git", "`"$Git`"") }
+    if ($Python) { $words += @("-Python", "`"$Python`"") }
+    return ($words -join " ")
+}
+
+# ------------------------------------------------------------------ actions
+
+switch ($Action) {
+    "Show" {
+        Write-Output "Task:     $TaskName"
+        Write-Output "Runs:     at sign-in and every $EveryMinutes minutes, as $([Environment]::UserName), while signed in"
+        Write-Output "Does:     if no runner holds $Data\jobs: update $Checkout to $Remote/$Branch,"
+        Write-Output "          install the backend there if its dependencies changed, then"
+        Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
+        Write-Output "Command:  powershell.exe $(Get-TaskArguments)"
+        Write-Output "Log:      $Log"
+        Write-Output "Nothing was changed. Use -Action Register to set it up."
+    }
+    "Register" {
+        Assert-Windows
+        if (-not (Test-Path (Join-Path $RepoRoot ".git"))) { throw "$RepoRoot is not a git clone; pass -RepoRoot." }
+        if (-not (Test-Path $Data)) { throw "no data folder at $Data" }
+        $gitExe = Find-Git
+        $script:Echo = $true
+        Write-Output "Setting up the runner copy at $Checkout (the first time installs the backend: a few minutes)."
+        $null = Update-Runner $gitExe
+        $script:Echo = $false
+        $taskAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument (Get-TaskArguments) -WorkingDirectory $Data
+        $atLogOn = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
+        $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $EveryMinutes)
+        $settings = New-ScheduledTaskSettingsSet `
+            -StartWhenAvailable `
+            -MultipleInstances IgnoreNew `
+            -ExecutionTimeLimit (New-TimeSpan -Hours ([Math]::Ceiling($RunnerHours) + 16)) `
+            -AllowStartIfOnBatteries `
+            -DontStopIfGoingOnBatteries `
+            -DontStopOnIdleEnd
+        $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+        Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger @($atLogOn, $repeat) `
+            -Settings $settings -Principal $principal -Force | Out-Null
+        Write-Output "Registered '$TaskName' on $(Get-CheckoutCommit $gitExe)."
+        if (-not $NoStart) {
+            Start-ScheduledTask -TaskName $TaskName
+            Write-Output "Started it. If a runner you started by hand is still running, the task waits for it to end."
+        }
+        Write-Output "Check on it with: .\deploy\job-runner-task.ps1 -Action Status"
+    }
+    "Unregister" {
+        Assert-Windows
+        if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+            Write-Output "Removed '$TaskName'. A runner it started finishes its current job and stops within $Hours h."
+        } else {
+            Write-Output "No task named '$TaskName'; nothing to remove."
+        }
+        if ($RemoveCheckout -and (Test-Path (Join-Path $Checkout ".git"))) {
+            if ((Get-RunnerState) -eq 3) {
+                Write-Output "A runner is still running; the copy at $Checkout is kept. Run this again once it has stopped."
+            } else {
+                $gitExe = Find-Git
+                if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "worktree", "remove", "--force", $Checkout)) -ne 0) {
+                    throw "git worktree remove failed (see $Log)."
+                }
+                $null = Invoke-Logged $gitExe @("-C", $RepoRoot, "update-ref", "-d", $FetchRef)
+                Write-Output "Removed the runner copy at $Checkout."
+            }
+        }
+    }
+    "Status" {
+        if (Test-OnWindows) {
+            $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+            if ($task) {
+                $info = $task | Get-ScheduledTaskInfo
+                Write-Output "Task:     $($task.State); last run $($info.LastRunTime) (result $($info.LastTaskResult)); next $($info.NextRunTime)"
+            } else {
+                Write-Output "Task:     not registered (use -Action Register)"
+            }
+        }
+        $gitExe = $null
+        try { $gitExe = Find-Git } catch { Write-Output "Git:      $($_.Exception.Message)" }
+        if ($gitExe) { Write-Output "Copy:     $Checkout at $(Get-CheckoutCommit $gitExe)" }
+        if (Test-Path $VenvPython) {
+            Write-Output "Queue:"
+            & $VenvPython -I -m ontheclock.cli jobs status --data $Data | ForEach-Object { Write-Output "          $_" }
+        } else {
+            Write-Output "Queue:    the runner copy has no backend installed yet"
+        }
+        if (Test-Path $Log) {
+            Write-Output "Log ($Log), last lines:"
+            Get-Content -Tail 15 $Log | ForEach-Object { Write-Output "          $_" }
+        }
+    }
+    "Tick" {
+        Invoke-Tick
+    }
+}
