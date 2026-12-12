@@ -115,7 +115,7 @@ def context_for(draft: CorpusDraft) -> DraftContext:
         ),
         slot_to_manager_id={slot: manager_id(slot) for slot in range(1, teams + 1)},
         roster=RosterRequirements(
-            slots=dict(draft.roster_slots), position_limits=dict(draft.position_limits or {})
+            slots=draft.lineup, position_limits=dict(draft.position_limits or {})
         ),
         scoring=ScoringSettings(
             points_per_reception=draft.ppr,

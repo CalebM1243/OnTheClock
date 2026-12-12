@@ -275,7 +275,7 @@ def spec_for(draft: CorpusDraft) -> DraftSpec:
     spec = DraftSpec.build(
         teams=draft.teams,
         rounds=draft.rounds,
-        roster_slots=draft.roster_slots,
+        roster_slots=draft.lineup,
         draft_type=draft.draft_type,
         reversal_round=draft.reversal_round,
         order=order,
