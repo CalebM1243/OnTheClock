@@ -52,7 +52,7 @@ from tests.espn_replay import (
     replay_app,
     snake_team,
 )
-from tests.replay_helpers import by_adp, receive, summary, verdict
+from tests.replay_helpers import Turn, by_adp, receive, summary, verdict
 
 RECORDING: dict[str, Any] = json.loads(
     (FOLDER / "mock-12-team-ppr-2026-12.json").read_text(encoding="utf-8")
@@ -102,7 +102,7 @@ def replay_api(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iterator[TestCli
 @pytest.mark.replay
 @pytest.mark.timeout(300)
 def test_a_real_espn_mock_draft_gets_sane_advice_in_time_at_every_turn(
-    replay_api: TestClient,
+    replay_api: TestClient, turn_log: list[Turn]
 ) -> None:
     real = real_picks()
     assert len(real) == TEAMS * ROUNDS
@@ -132,7 +132,9 @@ def test_a_real_espn_mock_draft_gets_sane_advice_in_time_at_every_turn(
     order = [key for key in (f"sleeper:{r['player_id']}" for r in rows) if key in to_espn]
     with replay_api.websocket_connect(f"{FEEDS}/{body['feedId']}/channel") as socket:
         socket.send_json({"slot": MINE, "top": 3, "advice": True, "adviceTop": 3})
-        replay = EspnReplay(socket, replay_api, body["feedId"], body["writeKey"], to_espn)
+        replay = EspnReplay(
+            socket, replay_api, body["feedId"], body["writeKey"], to_espn, turns=turn_log
+        )
         receive(socket, lambda m: m["type"] == "live", time.monotonic() + 30, "board")
         lines = ["STATE 1"]
         board: dict[str, Any] | None = None

@@ -49,7 +49,7 @@ from tests.espn_replay import (
     snake_pick,
     snake_team,
 )
-from tests.replay_helpers import NO_ADP, by_adp, receive, summary, verdict
+from tests.replay_helpers import NO_ADP, Turn, by_adp, receive, summary, verdict
 
 LEAGUE = League(10, "sf", "half", bench=6, te_premium=1.0, keepers=1, as_espn=True)
 TEAMS, ROUNDS = LEAGUE.teams, LEAGUE.rounds
@@ -124,7 +124,7 @@ def replay_api(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> Iterator[TestCli
 @pytest.mark.replay
 @pytest.mark.timeout(180)  # about 12 s on one CPU
 def test_an_espn_superflex_keeper_league_gets_sane_advice_in_time_at_every_turn(
-    replay_api: TestClient,
+    replay_api: TestClient, turn_log: list[Turn]
 ) -> None:
     rows = load("projections_2026.json")
     to_espn = espn_ids()
@@ -163,7 +163,9 @@ def test_an_espn_superflex_keeper_league_gets_sane_advice_in_time_at_every_turn(
     rng = np.random.default_rng(SEED)
     with replay_api.websocket_connect(f"{FEEDS}/{body['feedId']}/channel") as socket:
         socket.send_json({"slot": MINE, "top": 3, "advice": True, "adviceTop": 3})
-        replay = EspnReplay(socket, replay_api, body["feedId"], body["writeKey"], to_espn)
+        replay = EspnReplay(
+            socket, replay_api, body["feedId"], body["writeKey"], to_espn, turns=turn_log
+        )
         board = receive(
             socket,
             lambda m: m["type"] == "live" and len(m["snapshot"]["picks"]) == len(kept),
