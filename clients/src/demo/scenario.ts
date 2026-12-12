@@ -382,12 +382,15 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     managerId: `m${slot}`,
     modelName: "demo",
     adpKey: "2027/half_ppr",
+    roomListUsed: false,
     runs: 3000,
     onTheClock,
     nextPickNo: next,
     followingPickNo: following,
     picksBeforeNext: next === null ? 0 : next - picksMade - 1,
     picksBeforeFollowing: following === null ? null : following - picksMade - 2,
+    afterPickNo: null,
+    picksBeforeAfter: null,
     players: left.map((player) => ({
       playerId: player.id,
       name: player.name,
@@ -396,6 +399,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
       adp: player.adp + 0.4,
       pNext: onTheClock ? 1 : chanceThere(player.adp, next),
       pFollowing: following === null ? null : chanceThere(player.adp, following),
+      pAfter: null,
     })),
     opponents: Array.from({ length: DEMO_TEAMS }, (_, i) => i + 1)
       .filter((s) => s !== slot)

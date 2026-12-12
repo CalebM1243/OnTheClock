@@ -349,20 +349,15 @@ def _search(raw: bytes, league_id: int | None, typed_only: bool) -> tuple[InitPi
             lone = (1, 1)
             if lone > best[0]:
                 best = (lone, (InitPick(1, first[0], first[2]),))
+        elif league_id is not None and not _league_before(raw, offset, league_id):
+            continue  # a known league's picks are preceded by its id
+        anchor = _league_word(raw, offset) if league_id is None else league_id
         for stride in range(_MIN_STRIDE, _MAX_STRIDE + 1):
             second = _record(raw, offset + stride)
             if second is None or second[1] != 2:
                 continue
             if typed and not _typed(raw, offset + stride, league_id or 0):
                 continue
-            if typed:
-                anchor: int | None = league_id
-            elif league_id is not None:
-                if not _league_before(raw, offset, league_id):
-                    continue  # a known league's picks are preceded by its id
-                anchor = league_id
-            else:
-                anchor = _league_word(raw, offset)
             run = _run(raw, offset, stride, anchor, typed, _MAX_READS - reads)
             reads += len(run)
             if not typed and len(run) < 2:

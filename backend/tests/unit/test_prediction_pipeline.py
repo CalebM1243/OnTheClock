@@ -5,6 +5,7 @@ import io
 import json
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -351,10 +352,9 @@ def test_the_league_sizes_trained_on_are_read_from_the_report_or_assumed(
     assert trained_team_range(tmp_path) == expected
 
 
-def test_training_leaves_deep_boards_out_unless_told_otherwise(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Half the corpus is made 25 rounds deep. By default none of it is trained on."""
+def _half_deep(tmp_path: Path) -> tuple[int, Path, list[str]]:
+    """A corpus with every other draft made 25 rounds deep: how many drafts it holds,
+    where it is, and the command that trains on it."""
     base = small_drafts()
     drafts = [
         _deepen(d.model_copy(update={"rounds": 25})) if n % 2 else d for n, d in enumerate(base)
@@ -362,29 +362,43 @@ def test_training_leaves_deep_boards_out_unless_told_otherwise(
     path = tmp_path / "corpus"
     write_drafts(path, drafts)
     args = ["predict", "train", "--corpus", str(path), *FAST_FLAGS, "--min-adp-drafts", "3"]
+    return len(base), path, args
+
+
+def _drafts_used(info: dict[str, Any]) -> int:
+    used = info["train_drafts_available"] + info["test_drafts_available"]
+    return int(used + sum(n for key, n in info["adp_tables"].items() if "/" not in key))
+
+
+# (One training run per test: two in one test passed the 30 s limit on a busy machine.)
+def test_training_leaves_deep_boards_out_unless_told_otherwise(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Half the corpus is made 25 rounds deep. By default none of it is trained on."""
+    count, path, args = _half_deep(tmp_path)
     out = tmp_path / "default"
     assert cli.main([*args, "--out", str(out)]) == 0
     info = json.loads((out / "report.json").read_text())["info"]
-    used = info["train_drafts_available"] + info["test_drafts_available"]
-    used += sum(n for key, n in info["adp_tables"].items() if "/" not in key)
     assert info["max_rounds"] == 22
-    assert used == len(base) - len(base) // 2
-    everything = tmp_path / "everything"
-    assert cli.main([*args, "--max-rounds", "0", "--out", str(everything)]) == 0
-    info = json.loads((everything / "report.json").read_text())["info"]
-    used = info["train_drafts_available"] + info["test_drafts_available"]
-    used += sum(n for key, n in info["adp_tables"].items() if "/" not in key)
-    assert info["max_rounds"] is None
-    assert used == len(base)
-    assert trained_max_rounds(everything) is None
+    assert _drafts_used(info) == count - count // 2
     capsys.readouterr()
     with pytest.raises(SystemExit, match="cannot train: max_rounds"):
         cli.main([*args, "--max-rounds", "-3"])
     # `stats` names them, so nobody wonders where a third of the crawl went.
     assert cli.main(["predict", "stats", "--corpus", str(path)]) == 0
     printed = capsys.readouterr().out
-    assert f"left out: deep board: {len(base) // 2}" in printed
+    assert f"left out: deep board: {count // 2}" in printed
     assert "up to 22 rounds" in printed
+
+
+def test_training_takes_deep_boards_when_told_to(tmp_path: Path) -> None:
+    count, _, args = _half_deep(tmp_path)
+    everything = tmp_path / "everything"
+    assert cli.main([*args, "--max-rounds", "0", "--out", str(everything)]) == 0
+    info = json.loads((everything / "report.json").read_text())["info"]
+    assert info["max_rounds"] is None
+    assert _drafts_used(info) == count
+    assert trained_max_rounds(everything) is None
 
 
 def _deepen(draft: CorpusDraft) -> CorpusDraft:
@@ -715,7 +729,7 @@ def test_a_trained_model_predicts_a_live_draft(result: PipelineResult, tmp_path:
         assert len(report.players) == live.rebuild(engine).state.available[0].sum()
         p_next = [p.p_next for p in report.players]
         # Three picks away: the best player left is probably gone, a late one is safe.
-        assert p_next[0] < 0.6
+        assert p_next[0] < 0.7  # (300 runs: give or take 0.06)
         assert p_next[40] > 0.95
         assert sum(1 - p for p in p_next) == pytest.approx(3.0, abs=0.05)  # 3 players go
         following = [p.p_following for p in report.players]

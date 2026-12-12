@@ -22,13 +22,15 @@ async def stop_tasks(*tasks: asyncio.Task[Any] | None) -> None:
     """
     live = [task for task in tasks if task is not None]
     for task in live:
-        task.add_done_callback(_looked_at)
+        task.add_done_callback(looked_at)
         task.cancel()
     if live:
         await asyncio.wait(live)
 
 
-def _looked_at(task: asyncio.Task[Any]) -> None:
-    """However a stopped task ended, the loop has nothing to report as lost."""
+def looked_at(task: asyncio.Task[Any]) -> None:
+    """Mark a finished task's outcome as seen, so that a failure nobody waited for is not
+    reported by the loop as lost (or logged twice). As a done-callback on a task whose
+    result is shared or dropped: whoever needs the result awaits the task and gets it."""
     if not task.cancelled():
         task.exception()

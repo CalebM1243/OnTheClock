@@ -100,6 +100,31 @@ def test_crawl_writes_a_corpus_and_resumes(
     assert len(list(out.iterdir())) == 2  # one shard per run
 
 
+def test_crawl_round_limit(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Boards deeper than training uses are skipped by default; 0 keeps every depth."""
+    from tests.sleeper_graph import add_draft, list_drafts, user_id
+
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    users = [user_id(n) for n in range(1, 9)]
+    deep = add_draft(fake_sleeper, "deep", users, rounds=23)
+    list_drafts(fake_sleeper, users[0], "2026", [deep])
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": users[0], "username": "seeduser"}
+    base = ["sleeper", "crawl", "--seed", "seeduser", "--season", "2026",
+            "--salt-file", str(tmp_path / "salt"), "--per-minute", "900",
+            "--max-hours", "0.01"]  # fmt: skip
+    assert cli.main([*base, "--out", str(tmp_path / "a")]) == 0
+    assert "0 drafts written" in capsys.readouterr().out
+    assert cli.main([*base, "--out", str(tmp_path / "b"), "--max-rounds", "0"]) == 0
+    assert "1 drafts written" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--max-rounds"):
+        cli.main([*base, "--out", str(tmp_path / "c"), "--max-rounds", "-1"])
+
+
 def test_crawl_unknown_seed(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
     args = ["sleeper", "crawl", "--seed", "nobody", "--season", "2026",
             "--out", str(tmp_path / "c"), "--salt-file", str(tmp_path / "salt")]  # fmt: skip

@@ -23,19 +23,7 @@ type Rule = "complexity" | "max-lines-per-function";
 
 const LIMITS: Record<Rule, number> = { complexity: 15, "max-lines-per-function": 80 };
 
-const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {
-  "src/core/messages.ts::encodeHello": { complexity: 18 },
-  "src/core/view.ts::adviceView": { complexity: 29, "max-lines-per-function": 102 },
-  "src/core/view.ts::buildView": { complexity: 25 },
-  "src/core/view.ts::clockView": { complexity: 23 },
-  "src/core/view.ts::connectionView": { complexity: 17 },
-  "src/core/view.ts::opponentsView": { complexity: 28 },
-  "src/dashboard/app.tsx::App": { "max-lines-per-function": 91 },
-  "src/dashboard/app.tsx::loadRemembered": { complexity: 16 },
-  "src/extension/espn-relay.ts::flush": { complexity: 20 },
-  "src/extension/espn-relay.ts::readCaptureMessage": { complexity: 23 },
-  "src/ui/Panel.tsx::Panel": { complexity: 31, "max-lines-per-function": 155 },
-};
+const KNOWN: Readonly<Record<string, Partial<Record<Rule, number>>>> = {};
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -93,13 +81,13 @@ function found(results: readonly ESLint.LintResult[]): Found {
 }
 
 /** What breaks the limits, one line each. */
-function tooLarge(measured: Found): string[] {
+function tooLarge(measured: Found, knownSizes: typeof KNOWN = KNOWN): string[] {
   const problems: string[] = [];
   for (const key of Object.keys(measured).sort()) {
     for (const rule of Object.keys(LIMITS) as Rule[]) {
       const value = measured[key]?.[rule];
       if (value === undefined) continue;
-      const known = KNOWN[key]?.[rule];
+      const known = knownSizes[key]?.[rule];
       const allowed = known ?? LIMITS[rule];
       if (value <= allowed) continue;
       const what = rule === "complexity" ? "complexity" : "lines";
@@ -165,9 +153,13 @@ describe("function size", () => {
   }, 60_000);
 
   it("lets a known function shrink but not grow", () => {
-    const key = "src/ui/Panel.tsx::Panel";
-    expect(tooLarge({ [key]: { complexity: 31, "max-lines-per-function": 10 } })).toEqual([]);
-    expect(tooLarge({ [key]: { complexity: 32 } })).toEqual([
+    // A made-up entry: a real one goes once its function is split, and this must not.
+    const key = "src/old.ts::big";
+    const known = { [key]: { complexity: 31 } };
+    expect(tooLarge({ [key]: { complexity: 31, "max-lines-per-function": 10 } }, known)).toEqual(
+      [],
+    );
+    expect(tooLarge({ [key]: { complexity: 32 } }, known)).toEqual([
       `${key}: complexity 32, it was 31: it may not grow`,
     ]);
   });

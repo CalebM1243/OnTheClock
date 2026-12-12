@@ -257,9 +257,13 @@ export class ChannelClient {
     this.set({ phase: "stopped", reason: "stopped", detail: "" });
   }
 
-  private set(status: ChannelStatus): void {
+  /** Say the new status. False when the listener moved the client on from inside the
+   * call (the extension stops it there when the page it reports to has gone): the
+   * caller must then leave things as the listener left them. */
+  private set(status: ChannelStatus): boolean {
     this.current = status;
     this.options.onStatus(status);
+    return this.current === status;
   }
 
   /** Let go of the socket and any timer without reacting to what they do next. */
@@ -281,7 +285,7 @@ export class ChannelClient {
   private open(): void {
     this.heard = false;
     this.takesHints = false;
-    this.set({ phase: "connecting", attempt: this.failures + 1 });
+    if (!this.set({ phase: "connecting", attempt: this.failures + 1 })) return;
     let socket: SocketLike;
     try {
       const create = this.options.createSocket ?? ((url) => new WebSocket(url) as SocketLike);
@@ -324,7 +328,7 @@ export class ChannelClient {
         this.heardAt = this.timers.now();
         if (this.timer !== null) this.timers.clear(this.timer);
         this.timer = null;
-        this.set({ phase: "open" });
+        if (!this.set({ phase: "open" })) return;
       }
       if (result.message.type === "live") this.takesHints = result.message.takesHints === true;
       this.options.onMessage(result.message);
@@ -367,7 +371,13 @@ export class ChannelClient {
     // Between 75% and 125% of the base.
     const jitter = Math.min(Math.max(this.random(), 0), 1);
     const wait = Math.round(base * (0.75 + 0.5 * jitter));
-    this.set({ phase: "waiting", attempt: this.failures + 1, retryInMs: wait, why: reason });
+    const status: ChannelStatus = {
+      phase: "waiting",
+      attempt: this.failures + 1,
+      retryInMs: wait,
+      why: reason,
+    };
+    if (!this.set(status)) return;
     this.timer = this.timers.set(() => {
       this.timer = null;
       this.open();

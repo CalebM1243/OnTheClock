@@ -26,6 +26,7 @@ from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import HistorySettings, SleeperHistory
 from ontheclock.sessions.predictions import ModelStore, PredictionLimits, PredictionService
+from ontheclock.sessions.room_list import SleeperRoomList
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -103,8 +104,9 @@ def create_app(
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
             )
-            predictions = _prediction_service(settings, reader)
-            advice = _advice_service(settings, client, predictions)
+            projections = _projection_store(settings, client)
+            predictions = _prediction_service(settings, reader, projections)
+            advice = _advice_service(settings, projections, predictions)
             app.state.advice = advice
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
@@ -205,10 +207,30 @@ def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:
     )
 
 
-def _prediction_service(settings: Settings, reader: SleeperClient) -> PredictionService:
+def _advice_limits(settings: Settings) -> AdviceLimits:
+    return AdviceLimits(
+        timeout_seconds=settings.advice_timeout_seconds,
+        per_client=settings.advice_per_client,
+        projections_ttl_seconds=settings.advice_projections_hours * 3600,
+    )
+
+
+def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionStore | None:
+    """Sleeper's season projections (when set), held for the advice and for the draft
+    room's own list: one call every few hours, from the share that is not live polling
+    (``client`` uses the background share)."""
+    if settings.advice_projections != "sleeper":
+        return None
+    return ProjectionStore(client.get_season_projections, _advice_limits(settings))
+
+
+def _prediction_service(
+    settings: Settings, reader: SleeperClient, projections: ProjectionStore | None
+) -> PredictionService:
     """Pick predictions from the models folder (none without one), starting each manager
     from the league's past drafts when the exclusion list is set; ``reader`` is the
-    client with the patient limiter, for reading past drafts."""
+    client with the patient limiter, for reading past drafts. The draft room's own
+    list is read from ``projections`` (unless turned off)."""
     store = (
         ModelStore(settings.models_dir, runs=settings.prediction_runs)
         if settings.models_dir is not None
@@ -237,26 +259,21 @@ def _prediction_service(settings: Settings, reader: SleeperClient) -> Prediction
             history_timeout_seconds=settings.history_timeout_seconds,
         ),
         history=history,
+        room_list=SleeperRoomList(projections)
+        if projections is not None and settings.prediction_room_list
+        else None,
     )
 
 
 def _advice_service(
-    settings: Settings, client: SleeperClient, predictions: PredictionService
+    settings: Settings, projections: ProjectionStore | None, predictions: PredictionService
 ) -> AdviceService:
-    """Pick advice from Sleeper's projections (when set) and the research folder's
-    checked findings (when there is one); ``client`` uses the background share."""
-    advice_limits = AdviceLimits(
-        timeout_seconds=settings.advice_timeout_seconds,
-        per_client=settings.advice_per_client,
-        projections_ttl_seconds=settings.advice_projections_hours * 3600,
-    )
+    """Pick advice from Sleeper's projections (when held) and the research folder's
+    checked findings (when there is one)."""
     return AdviceService(
-        # One call every few hours, from the share that is not live polling.
-        ProjectionStore(client.get_season_projections, advice_limits)
-        if settings.advice_projections == "sleeper"
-        else None,
+        projections,
         predictions,
-        advice_limits,
+        _advice_limits(settings),
         findings=FindingsSource(
             settings.research_dir,
             FindingsLimits(max_age_days=settings.research_max_age_days),

@@ -44,6 +44,7 @@ from ontheclock.sessions.advice import (
     ProjectionStore,
     ProjectionsUnavailableError,
     ServedAdvice,
+    auction_list,
     seasons_with_projections,
 )
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
@@ -842,6 +843,35 @@ async def test_an_auction_is_priced_by_draft_position_and_asks_for_no_odds() -> 
         assert served.top(len(options)) is served
     finally:
         await service.close()
+
+
+@pytest.mark.parametrize(
+    ("ppr", "lineup", "field"),
+    [
+        (1.0, [RosterSlot.QB, RosterSlot.BENCH], "adp_ppr"),
+        (0.5, [RosterSlot.QB, RosterSlot.BENCH], "adp_half_ppr"),
+        (0.0, [RosterSlot.QB, RosterSlot.BENCH], "adp_std"),
+        (1.0, [RosterSlot.QB, RosterSlot.SUPER_FLEX], "adp_2qb"),
+        (0.0, [RosterSlot.QB, RosterSlot.QB], "adp_2qb"),  # two quarterbacks
+    ],
+)
+def test_an_auction_is_priced_by_the_list_the_room_shows_for_its_format(
+    ppr: float, lineup: list[RosterSlot], field: str
+) -> None:
+    context = make_context(
+        draft_type=DraftType.AUCTION,
+        lineup=lineup,
+        scoring=ScoringSettings(points_per_reception=ppr),
+    )
+    rows = STAT_ROWS.validate_python(
+        [
+            {"player_id": "1", "stats": {field: 3.5, "pts_std": 200.0}},
+            {"player_id": "2", "stats": {field: 999.0}},  # nobody drafts him
+            {"player_id": "3", "stats": {"adp_dynasty": 7.0}},  # on another list only
+        ]
+    )
+    assert auction_list(context, rows) == {"sleeper:1": 3.5}
+    assert auction_list(make_context(lineup=lineup), rows) is None  # not an auction
 
 
 async def test_an_auction_with_no_draft_positions_has_no_advice() -> None:

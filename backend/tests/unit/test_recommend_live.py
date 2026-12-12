@@ -64,7 +64,10 @@ def drafted(context: DraftContext, *player_ids: str) -> DraftEngine:
 
 
 def report_for(
-    engine: DraftEngine, manager_id: str, odds: Mapping[str, tuple[float, float | None]]
+    engine: DraftEngine,
+    manager_id: str,
+    odds: Mapping[str, tuple[float, float | None]],
+    after: Mapping[str, float] | None = None,
 ) -> AvailabilityReport:
     turn = engine.picks_until_next_turn(manager_id)
     return AvailabilityReport(
@@ -87,6 +90,7 @@ def report_for(
                 adp=1.0,
                 p_next=p_next,
                 p_following=p_following,
+                p_after=(after or {}).get(player_id),
             )
             for player_id, (p_next, p_following) in odds.items()
         ),
@@ -164,6 +168,42 @@ def test_predictions_bring_the_look_ahead_and_the_chances() -> None:
     assert advice.options[0].player_id == "sleeper:w2"
     # A player the predictions do not list is taken to last.
     assert by_id["sleeper:w4"].stays is None
+
+
+def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
+    """m2 is on the clock at pick 2 and picks again at 3: nobody can be lost in
+    between, so every player "lasts" to the following pick. What waiting costs is who
+    is gone at pick 6, after the pair, and the first of the two is advised by that."""
+    engine = drafted(context_for(), "r1")
+    odds = {pid: (1.0, 1.0) for pid in POINTS if pid != "r1"}
+    # The receivers go fast; everyone else will still be there.
+    after = {pid: 0.2 if pid[0] == "w" else 1.0 for pid in odds} | {"r2": 0.5}
+    paired = report_for(engine, "m2", odds, after).model_copy(
+        update={
+            "following_pick_no": 3,
+            "picks_before_following": 0,
+            "after_pick_no": 6,
+            "picks_before_after": 2,
+        }
+    )
+    assert paired.on_the_clock
+    result = advise_draft(engine, "m2", BASELINES, report=paired, team=PLAIN, settings=BY_SCORE)
+    by_id = {option.player_id: option for option in result.advice.options}
+    assert [by_id[f"sleeper:{pid}"].stays for pid in ("q1", "w1", "r2", "q2")] == [
+        1.0, 0.2, 0.5, 1.0
+    ]  # fmt: skip
+    # The receiver and the passer add the same today (both start); the receiver is
+    # the one who would be gone.
+    assert by_id["sleeper:w1"].team_value == by_id["sleeper:q1"].team_value
+    assert result.advice.options[0].player_id == "sleeper:w1"
+    # With a wait before the following pick, the report's chances for it are used.
+    apart = paired.model_copy(update={"picks_before_following": 1})
+    result = advise_draft(engine, "m2", BASELINES, report=apart, team=PLAIN, settings=BY_SCORE)
+    assert {option.stays for option in result.advice.options} <= {1.0, None}
+    # And with no pick after the pair there is nothing to wait for.
+    last = paired.model_copy(update={"after_pick_no": None, "picks_before_after": None})
+    result = advise_draft(engine, "m2", BASELINES, report=last, team=PLAIN, settings=BY_SCORE)
+    assert {option.stays for option in result.advice.options} <= {1.0, None}
 
 
 def test_before_the_turn_the_chances_of_being_there_are_the_reports() -> None:

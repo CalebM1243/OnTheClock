@@ -203,6 +203,38 @@ class SleeperStatRow(SleeperModel):
 STAT_ROWS: TypeAdapter[list[SleeperStatRow]] = TypeAdapter(list[SleeperStatRow])
 
 
+# ----------------------------------------------------------- the draft room's list
+
+NOT_LISTED = 999.0
+"""What the payload gives as the draft position of a player nobody drafts."""
+
+LIST_FIELDS: dict[str, str] = {
+    "ppr": "adp_ppr",
+    "half": "adp_half_ppr",
+    "std": "adp_std",
+    "ppr-sf": "adp_2qb",
+    "half-sf": "adp_2qb",
+    "std-sf": "adp_2qb",
+}
+"""The payload's draft-position field per scoring format (the buckets of
+:func:`ontheclock.prediction.corpus.scoring_bucket`). Every row carries the platform's
+current draft positions, whichever season the payload is for. They are the order a
+Sleeper draft room lists the players in for that format, and so the order its autopick
+drafts in: in two real mock drafts (December 2026) 85% of the computer's picks other
+than kickers and defenses were among the first five still on the list."""
+
+
+def listed_places(rows: Iterable[SleeperStatRow], field: str) -> dict[str, float]:
+    """Each player's place on the platform's list ``field`` (lower is earlier), by
+    player id, for the players the list places at all."""
+    places: dict[str, float] = {}
+    for row in rows:
+        value = row.stats.get(field)
+        if value is not None and 0 < value < NOT_LISTED:
+            places[row.player_id] = value
+    return places
+
+
 # ------------------------------------------------------------------------- scoring
 
 
@@ -389,40 +421,6 @@ def _paid_as_long_kick(
 def _most_common(values: Iterable[str | None]) -> str | None:
     counts = Counter(value for value in values if value)
     return counts.most_common(1)[0][0] if counts else None
-
-
-# ---------------------------------------------------------------------------- adp
-
-
-NO_ADP = 999.0
-"""What Sleeper's ADP lists give a player nobody drafts."""
-
-
-def adp_stat(points_per_reception: float, superflex: bool) -> str:
-    """The payload's ADP list for a league's format: Sleeper's 2QB list for superflex and
-    two-quarterback lineups, else the list for its reception scoring (the same
-    thresholds as ``prediction.corpus.scoring_bucket``)."""
-    if superflex:
-        return "adp_2qb"
-    if points_per_reception >= 0.75:
-        return "adp_ppr"
-    if points_per_reception >= 0.25:
-        return "adp_half_ppr"
-    return "adp_std"
-
-
-def season_adp(rows: Iterable[SleeperStatRow], stat: str) -> dict[str, float]:
-    """Each player's draft position on the payload's ADP list ``stat`` (see
-    :func:`adp_stat`), by player key as the baselines name players. Players nobody
-    drafts are left out."""
-    found: dict[str, float] = {}
-    for row in rows:
-        value = row.stats.get(stat)
-        if value is None or not 0 < value < NO_ADP:
-            continue
-        key = f"sleeper:{row.player_id}"
-        found[key] = min(value, found.get(key, value))
-    return found
 
 
 # --------------------------------------------------------------------------- check

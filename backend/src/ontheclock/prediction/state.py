@@ -304,12 +304,27 @@ class BatchState:
             allowed[stuck] = self.available[stuck]
         return allowed
 
-    def ranks(self, among: NDArray[np.bool_] | None = None) -> NDArray[np.int64]:
+    def ranks(
+        self, among: NDArray[np.bool_] | None = None, order: NDArray[np.int64] | None = None
+    ) -> NDArray[np.int64]:
         """(runs, size) rank of each player among the available ones (1 = best ADP),
         or among ``among`` (the players a team may take, from :meth:`open_to`).
-        Meaningless for players outside that set."""
-        mask = self.available if among is None else among
+        ``order``: rank by this ordering of the players instead of by ADP (see
+        :func:`ranks_among`). Meaningless for players outside that set."""
+        return ranks_among(self.available if among is None else among, order)
+
+
+def ranks_among(
+    mask: NDArray[np.bool_], order: NDArray[np.int64] | None = None
+) -> NDArray[np.int64]:
+    """(runs, size) each player's rank among the players ``mask`` marks, counting from
+    1 in index order (the universe is sorted by ADP), or in ``order``: a permutation
+    of the indices, best first (:attr:`Universe.list_order`)."""
+    if order is None:
         return np.cumsum(mask, axis=1, dtype=np.int64)
+    ranks = np.empty(mask.shape, dtype=np.int64)
+    ranks[:, order] = np.cumsum(mask[:, order], axis=1, dtype=np.int64)
+    return ranks
 
 
 _ARRAYS = (
