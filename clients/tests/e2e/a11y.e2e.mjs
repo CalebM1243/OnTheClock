@@ -1,0 +1,192 @@
+// Accessibility of the panel and the phone page, in a real Chromium: every state of
+// the demo panel on every tab, on a desktop and on a phone, and the dashboard's own
+// pages, checked against WCAG 2.1 A and AA (and axe's best practices) with axe-core.
+// Then each control's size: at least 24 by 24 px (WCAG 2.2's minimum), 40 px high on
+// a touch screen where the panel promises finger-sized targets.
+//
+//   npm run build:demo && npm run build:dashboard && node tests/e2e/a11y.e2e.mjs
+//
+// Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
+// a limit, and the whole run is stopped after three minutes.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const axeSource = readFileSync(
+    createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+    "utf8",
+);
+const WAIT = 15_000;
+const STATES = [
+    "mine",
+    "waiting",
+    "picker",
+    "connecting",
+    "offline",
+    "noadvice",
+    "stale",
+    "auction",
+    "noorder",
+];
+const TABS = ["advice", "odds", "opponents"];
+const TYPES = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+};
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after three minutes, giving up");
+    process.exit(2);
+}, 180_000);
+
+function check(ok, what) {
+    if (!ok) throw new Error(`e2e: ${what}`);
+    console.log(`ok: ${what}`);
+}
+
+/** A folder served as it is, with index.html for any path that is no file. */
+function serve(folder) {
+    const server = createServer((request, response) => {
+        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        let file = join(folder, path);
+        if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
+            file = join(folder, path.endsWith("/") ? path : "", "index.html");
+        if (!existsSync(file)) file = join(folder, "index.html");
+        response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
+        response.end(readFileSync(file));
+    });
+    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+const DESKTOP = { viewport: { width: 1440, height: 900 } };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+/** axe's findings on `url` (within `selector`, or the whole page), as lines. */
+async function audit(browser, url, device, selector) {
+    const page = await browser.newPage(device);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.goto(url);
+        await page.waitForTimeout(250);
+        await page.addScriptTag({ content: axeSource });
+        const result = await page.evaluate(
+            (scope) =>
+                globalThis.axe.run(scope ? document.querySelector(scope) : document, {
+                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+                }),
+            selector,
+        );
+        const found = result.violations.flatMap((violation) =>
+            violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
+        );
+        const small = await page.evaluate(
+            ({ scope, touch }) =>
+                [
+                    ...document.querySelectorAll(
+                        `${scope ?? "body"} :is(button, a, select, summary, input)`,
+                    ),
+                ]
+                    .map((element) => [element, element.getBoundingClientRect()])
+                    .filter(([, box]) => box.width > 0)
+                    .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
+                    .map(
+                        ([element, box]) =>
+                            `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 24)}" is ${Math.round(box.width)}x${Math.round(box.height)}`,
+                    ),
+            { scope: selector, touch: device === PHONE },
+        );
+        return [...found, ...small.map((line) => `target-size: ${line}`)];
+    } finally {
+        await page.close();
+    }
+}
+
+async function main() {
+    for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
+        check(existsSync(join(root, built)), `${built} has been built`);
+    const demo = await serve(join(root, "dist/demo"));
+    const dashboard = await serve(join(root, "dist/dashboard"));
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    try {
+        const problems = [];
+        let screens = 0;
+        for (const state of STATES)
+            for (const tab of TABS)
+                for (const [name, device] of [
+                    ["desktop", DESKTOP],
+                    ["phone", PHONE],
+                ]) {
+                    const url = `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&frozen=1`;
+                    for (const line of await audit(browser, url, device, "#overlay"))
+                        problems.push(`${state}/${tab}/${name}: ${line}`);
+                    screens += 1;
+                }
+        for (const path of ["/", "/stats/"])
+            for (const [name, device] of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
+                for (const line of await audit(browser, url, device, null))
+                    problems.push(`dashboard ${path} ${name}: ${line}`);
+                screens += 1;
+            }
+        // A stale answer says so even when scrolled to the bottom: the "Updating" line
+        // stays in view (it is the only cue; fading the rows failed contrast).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const page = await browser.newPage(device);
+            await page.goto(
+                `http://127.0.0.1:${demo.address().port}/index.html?state=stale&tab=advice&frozen=1`,
+            );
+            await page.locator(".otc-updating").waitFor();
+            const seen = await page.evaluate(async () => {
+                const body = document.querySelector(".otc-body");
+                const scrolls = body.scrollHeight > body.clientHeight + 100;
+                body.scrollTop = body.scrollHeight;
+                await new Promise((resolve) => globalThis.requestAnimationFrame(() => resolve()));
+                const line = document.querySelector(".otc-updating").getBoundingClientRect();
+                const box = body.getBoundingClientRect();
+                const top = document.elementFromPoint(line.left + 40, line.top + line.height / 2);
+                return {
+                    scrolls,
+                    inside: line.top >= box.top - 1 && line.bottom <= box.bottom + 1,
+                    onTop: top?.closest(".otc-updating") !== null,
+                };
+            });
+            check(
+                seen.scrolls && seen.inside && seen.onTop,
+                `${name}: the Updating line stays in view over scrolled stale advice (${JSON.stringify(seen)})`,
+            );
+            await page.close();
+        }
+        check(
+            problems.length === 0,
+            `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+        );
+    } finally {
+        await browser.close();
+        demo.close();
+        dashboard.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

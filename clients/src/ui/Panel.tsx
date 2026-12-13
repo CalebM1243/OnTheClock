@@ -9,8 +9,8 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useState } from "preact/hooks";
+import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
+import { useId, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
@@ -87,18 +87,16 @@ export function chanceLevel(chance: number): "low" | "mid" | "high" {
 function Chance({ chance, label }: { readonly chance: number | null; readonly label: string }) {
   if (chance === null) {
     return (
-      <span class="otc-dash" aria-label={`${label}: unknown`}>
-        –
+      <span class="otc-dash">
+        <span aria-hidden="true">–</span>
+        <span class="otc-sr">{`${label}: unknown`}</span>
       </span>
     );
   }
   const width = `${Math.round(Math.min(1, Math.max(0, chance)) * 100)}%`;
   return (
-    <span
-      class="otc-chance"
-      data-level={chanceLevel(chance)}
-      aria-label={`${label}: ${percent(chance)}`}
-    >
+    <span class="otc-chance" data-level={chanceLevel(chance)}>
+      <span class="otc-sr">{`${label}: ${percent(chance)}`}</span>
       <span class="otc-bar" aria-hidden="true">
         <i style={{ width }} />
       </span>
@@ -173,6 +171,7 @@ function Clock({ clock }: { readonly clock: ClockView }) {
           class="otc-clock-time display num"
           data-low={low ? "true" : "false"}
           title="Estimated from when the last pick was seen"
+          role="timer"
           aria-label={`About ${clock.secondsLeft} seconds left`}
         >
           {clockText(clock.secondsLeft)}
@@ -239,7 +238,9 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
         aria-label="Other options"
       >
         <div class="otc-row-head otc-label" role="row">
-          <span role="columnheader" aria-label="Rank" />
+          <span role="columnheader">
+            <span class="otc-sr">Rank</span>
+          </span>
           <span role="columnheader">Other options</span>
           <span role="columnheader" class="otc-right">
             vs best
@@ -357,6 +358,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           <span
             class="otc-card-role num"
             data-low={String(low)}
+            role="timer"
             aria-label={`About ${block.secondsLeft} seconds left`}
           >
             {clockText(block.secondsLeft)} left
@@ -605,7 +607,7 @@ function Opponent({
 function LikelyChips({ likely }: { readonly likely: readonly LikelyView[] }) {
   if (likely.length === 0) return null;
   return (
-    <div class="otc-chips" aria-label="Likeliest picks">
+    <div class="otc-chips" role="group" aria-label="Likeliest picks">
       {likely.map((one) => (
         <span
           class="otc-chip num"
@@ -719,14 +721,16 @@ function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const ids = `otc${useId()}`;
   const tabs = tabsFor(view);
   // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
+  const hasTabs = view.hasBoard && !needsTeam;
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
   return (
-    <div class="otc" data-testid="otc-panel">
+    <section class="otc" data-testid="otc-panel" aria-label="OnTheClock">
       <Header
         connection={view.connection}
         onOpenSettings={props.onOpenSettings}
@@ -737,9 +741,9 @@ export function Panel(props: PanelProps): JSX.Element {
 
       <Notices view={view} onRetry={props.onRetry} />
 
-      {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
+      {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
-      <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
+      <div class="otc-body" {...bodyRole(ids, hasTabs ? tab : null)} data-stale={String(stale)}>
         {stale ? (
           <div class="otc-updating" role="status">
             <span class="otc-spinner" data-size="small" aria-hidden="true" />
@@ -759,8 +763,21 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.me !== null ? (
         <TeamFooter me={view.me} teams={view.teams} onChooseSlot={props.onChooseSlot} />
       ) : null}
-    </div>
+    </section>
   );
+}
+
+/** The body's part on the page: the panel of the chosen tab (`tab`), or with no tabs a
+ * plain named region. It scrolls, so a keyboard can reach it (tabIndex 0). */
+function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement> {
+  return tab === null
+    ? { role: "region", "aria-label": "Draft status", tabIndex: 0 }
+    : {
+        role: "tabpanel",
+        id: `${ids}-panel`,
+        "aria-labelledby": `${ids}-tab-${tab}`,
+        tabIndex: 0,
+      };
 }
 
 /** What the panel's body shows: the wait for the first board, the team picker, or a tab.
@@ -887,23 +904,56 @@ function Tabs(props: {
   readonly tabs: readonly { readonly id: TabId; readonly label: string }[];
   readonly tab: TabId;
   readonly onChoose: (tab: TabId) => void;
+  /** The panel's id prefix: tab `x` is `${ids}-tab-x`, the panel `${ids}-panel`. */
+  readonly ids: string;
 }) {
+  const { tabs, tab, ids } = props;
+  /** The arrow keys move between tabs (and choose), as a tab list's do. */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const at = tabs.findIndex((item) => item.id === tab);
+    const to = tabKey(event.key, at, tabs.length);
+    if (to === null) return;
+    event.preventDefault();
+    const next = tabs[to];
+    if (next === undefined) return;
+    props.onChoose(next.id);
+    const list = event.currentTarget as HTMLElement | null;
+    list?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+  };
   return (
-    <div class="otc-tabs" role="tablist" aria-label="Views">
-      {props.tabs.map((item) => (
-        <button
-          type="button"
-          role="tab"
-          class="otc-tab"
-          key={item.id}
-          aria-selected={props.tab === item.id ? "true" : "false"}
-          onClick={() => props.onChoose(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
+    <div class="otc-tabs" role="tablist" aria-label="Views" onKeyDown={onKeyDown}>
+      {tabs.map((item) => {
+        const on = tab === item.id;
+        return (
+          <button
+            type="button"
+            role="tab"
+            class="otc-tab"
+            key={item.id}
+            id={`${ids}-tab-${item.id}`}
+            data-tab={item.id}
+            aria-selected={on ? "true" : "false"}
+            aria-controls={`${ids}-panel`}
+            tabIndex={on ? 0 : -1}
+            onClick={() => props.onChoose(item.id)}
+          >
+            {item.label}
+          </button>
+        );
+      })}
     </div>
   );
+}
+
+/** Where a key moves the choice in a list of `count` tabs from `at`; null for a key
+ * that doesn't move it. */
+export function tabKey(key: string, at: number, count: number): number | null {
+  if (count === 0) return null;
+  if (key === "ArrowRight") return (at + 1) % count;
+  if (key === "ArrowLeft") return (at - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
 }
 
 /** Before the first board: try again, or go to the settings, when either can help. */
