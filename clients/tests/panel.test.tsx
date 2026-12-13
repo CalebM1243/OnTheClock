@@ -460,3 +460,42 @@ describe("Panel: research and the picks before yours", () => {
     expect(screen.queryByRole("region", { name: "Picks before yours" })).toBeNull();
   });
 });
+
+describe("Panel: keyboard and screen readers", () => {
+  it("moves between tabs with the arrow keys, Home and End, as a tab list does", () => {
+    show(demoState());
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    const panel = screen.getByRole("tabpanel");
+    expect(tabs[0]!.getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe(tabs[0]!.id);
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    let now = screen.getAllByRole("tab");
+    expect(now[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(now[1]);
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(now[1]!.id);
+    fireEvent.keyDown(now[1]!, { key: "End" });
+    now = screen.getAllByRole("tab");
+    expect(now[2]!.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(now[2]!, { key: "ArrowRight" });
+    expect(screen.getAllByRole("tab")[0]!.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(screen.getAllByRole("tab")[0]!, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("tab")[2]!.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(screen.getAllByRole("tab")[2]!, { key: "Home" });
+    expect(screen.getAllByRole("tab")[0]!.getAttribute("aria-selected")).toBe("true");
+    // Other keys leave the choice alone.
+    fireEvent.keyDown(screen.getAllByRole("tab")[0]!, { key: "a" });
+    expect(screen.getAllByRole("tab")[0]!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("reads each chance out as text, and lets a keyboard reach the scrolling body", () => {
+    show(demoState());
+    const table = screen.getByRole("table", { name: "Other options" });
+    expect(within(table).getByText("Rank").className).toBe("otc-sr");
+    expect(within(table).getAllByText(/^There at 4\.06: \d+%$/).length).toBeGreaterThan(3);
+    expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");
+    // The panel is one named region, not a second banner on the draft page.
+    expect(screen.getByRole("region", { name: "OnTheClock" })).toBeTruthy();
+  });
+});

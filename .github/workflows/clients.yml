@@ -78,9 +78,9 @@ jobs:
           sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
             | xargs -r sudo rm -f || true
           npx playwright-core install --with-deps chromium
-      - name: Build the extension and the dashboard
+      - name: Build the extension, the dashboard and the demo
         timeout-minutes: 3
-        run: npm run build:extension && npm run build:dashboard
+        run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
         timeout-minutes: 4
         run: npm run test:e2e
