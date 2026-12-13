@@ -1,13 +1,13 @@
 /**
  * What the live channel sends (`WS /api/v1/sleeper/drafts/{id}/channel`), and what a
  * client sends: the hello, then only pick hints (see `ChannelClient.pickSeen`). The bodies are the REST bodies of `/live`,
- * `/availability` and `/advice`, typed in `api.gen.ts`.
+ * `/availability`, `/advice` and `/block`, typed in `api.gen.ts`.
  *
  * Everything that arrives is checked before the rest of the client sees it. The
  * check is of shape, not of meaning: enough that the code which reads a message
  * can't trip over a missing list or a string where an object should be.
  */
-import type { AvailabilityReport, LiveDraft, ServedAdvice } from "./api.gen";
+import type { AuctionBlockNow, AvailabilityReport, LiveDraft, ServedAdvice } from "./api.gen";
 
 export interface Hello {
   readonly token?: string;
@@ -40,8 +40,16 @@ export interface AdviceUnavailableMessage {
   readonly detail: string;
 }
 
+/** In a Sleeper auction: who is up for bids, as the server's feed last read it. */
+export type BlockMessage = AuctionBlockNow & { readonly type: "block" };
+
 export type ChannelMessage =
-  LiveMessage | AvailabilityMessage | UnavailableMessage | AdviceMessage | AdviceUnavailableMessage;
+  | LiveMessage
+  | AvailabilityMessage
+  | UnavailableMessage
+  | AdviceMessage
+  | AdviceUnavailableMessage
+  | BlockMessage;
 
 export type ParseResult =
   | { readonly ok: true; readonly message: ChannelMessage }
@@ -307,6 +315,66 @@ function checkAdvice(problems: string[], message: Json): void {
   });
 }
 
+function isTime(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
+function checkBlock(problems: string[], value: Json): void {
+  need(problems, isNullOr(value.at, isTime), "at");
+  need(problems, isTime(value.sentAt), "sentAt");
+  const block = value.block;
+  if (block === null) return;
+  if (!isObject(block)) {
+    problems.push("block");
+    return;
+  }
+  need(problems, isText(block.platformId), "block.platformId");
+  need(problems, isText(block.playerKey), "block.playerKey");
+  need(problems, isCount(block.bid), "block.bid");
+  need(problems, isNullOr(block.bidderSlot, isCount), "block.bidderSlot");
+  need(problems, isNullOr(block.nominatorSlot, isCount), "block.nominatorSlot");
+  need(problems, isNullOr(block.endsAt, isTime), "block.endsAt");
+}
+
+function checkLive(problems: string[], value: Json): void {
+  need(
+    problems,
+    value.feed === "following" || value.feed === "finished" || value.feed === "stopped",
+    "feed",
+  );
+  need(problems, isNullOr(value.feedError, isText), "feedError");
+  need(
+    problems,
+    isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
+    "takesHints",
+  );
+  checkSnapshot(problems, value.snapshot);
+}
+
+/** Check a message's body by its type. False for a type this client doesn't know. */
+function checkBody(problems: string[], type: string, value: Json): boolean {
+  switch (type) {
+    case "live":
+      checkLive(problems, value);
+      return true;
+    case "availability":
+      checkReport(problems, value.report);
+      return true;
+    case "advice":
+      checkAdvice(problems, value);
+      return true;
+    case "unavailable":
+    case "adviceUnavailable":
+      need(problems, isText(value.detail), "detail");
+      return true;
+    case "block":
+      checkBlock(problems, value);
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** Read one message off the channel. Never throws. */
 export function parseMessage(text: unknown): ParseResult {
   if (typeof text !== "string") return { ok: false, problem: "not a text message" };
@@ -321,34 +389,7 @@ export function parseMessage(text: unknown): ParseResult {
   const type = value.type;
   if (typeof type !== "string") return { ok: false, problem: "no type" };
   const problems: string[] = [];
-  switch (type) {
-    case "live":
-      need(
-        problems,
-        value.feed === "following" || value.feed === "finished" || value.feed === "stopped",
-        "feed",
-      );
-      need(problems, isNullOr(value.feedError, isText), "feedError");
-      need(
-        problems,
-        isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
-        "takesHints",
-      );
-      checkSnapshot(problems, value.snapshot);
-      break;
-    case "availability":
-      checkReport(problems, value.report);
-      break;
-    case "advice":
-      checkAdvice(problems, value);
-      break;
-    case "unavailable":
-    case "adviceUnavailable":
-      need(problems, isText(value.detail), "detail");
-      break;
-    default:
-      return { ok: false, unknownType: type.slice(0, 40) };
-  }
+  if (!checkBody(problems, type, value)) return { ok: false, unknownType: type.slice(0, 40) };
   if (problems.length > 0) {
     const shown = problems.slice(0, 3).join("; ");
     const more = problems.length > 3 ? ` (+${problems.length - 3} more)` : "";

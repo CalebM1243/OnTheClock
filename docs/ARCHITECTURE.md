@@ -161,12 +161,22 @@ draft with every change (`draft_updated`, `draft_updated_by_nomination`,
 the next nomination. In mocks the bid timer does not restart on a bid. The extension
 reads it in the page (`clients/src/core/auction-block.ts`, posted by `sleeper-tap.ts`),
 seeds it once from the public API when the panel opens, and shows that player's worth
-and most-to-bid from the value sheet at the top of the auction view. The server is not
-involved, so the phone dashboard doesn't show it yet; the server could read the same
-`metadata` on its draft polls if it should. `timer_end_at` is Sleeper's clock, so the
+and most-to-bid from the value sheet at the top of the auction view. The server reads
+it too, for the phone page: while an auction runs, `SleeperDraftSource` reads the
+*draft* every 2 s in place of the picks and sends each change as an
+`AuctionBlockChanged` event, which the engine ignores (no version, no new predictions)
+and the `DraftSession` keeps as `block`; the channel sends it as a `block` message. The
+picks are read only when the draft's `last_picked` says a player sold (one more read if
+Sleeper's picks answer doesn't have him yet) and at each 30 s refresh, so an auction
+costs about one call a sale more than before (measured on a simulated ten-minute
+auction: 34.6 calls a minute before, 34.7 to 38.7 with a sale every 60 to 10 s). Those
+sale reads come out of the hint allowance, and an auction takes no hints (the page's
+socket talks about every bid and hover, which would spend it), so the most a draft can
+cost a minute is unchanged. `timer_end_at` is Sleeper's clock, so the
 panel counts down on it: each socket frame's arrival less its `last_action_at` gives how
 far the computer's clock runs ahead (the smallest of the last five, which counts the trip
 least), and a fast or slow PC clock neither hides the card early nor skews the count.
+The phone does the same with the server's `sentAt` in place of `last_action_at`.
 
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
@@ -421,7 +431,9 @@ again. The server reads them **once per followed draft**:
 client, and the server sends the `/live` body (`type: "live"`), the `/availability`
 body for one team (`type: "availability"`, or `"unavailable"` with the reason) and, for
 a client whose hello asks for it, the `/advice` body (`type: "advice"`, or
-`"adviceUnavailable"` with the reason) whenever they change. `backend/README.md` has
+`"adviceUnavailable"` with the reason) whenever they change; in a Sleeper auction also
+who is up for bids (`type: "block"`, from `DraftSession.block`, which wakes its own
+`wait_block_changed` and so never asks for new predictions). `backend/README.md` has
 the protocol and the close codes. How it is built:
 
 * **It adds no work of its own.** A connection watches the hub's session

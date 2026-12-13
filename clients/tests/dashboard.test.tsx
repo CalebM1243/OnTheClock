@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelOptions } from "../src/core/channel";
 import type { FetchLike } from "../src/core/presence";
-import { demoMessages } from "../src/demo/scenario";
+import { demoAuctionMessages, demoMessages } from "../src/demo/scenario";
 import {
   App,
   OPTIONS_PER_ADVICE,
@@ -206,6 +206,45 @@ describe("the dashboard", () => {
     // The token is nowhere on the page.
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(document.querySelector(`[value="${TOKEN}"]`)).toBeNull();
+  });
+
+  it("shows the player on the block in an auction, as the server tells it", async () => {
+    const { clients, last } = show();
+    await follow("123");
+    last().feed({ slot: null });
+    fireEvent.click(await screen.findByText("Which team is yours?"));
+    fireEvent.click(document.querySelectorAll(".otc-picker button")[6] as HTMLButtonElement);
+    await waitFor(() => expect(clients).toHaveLength(2));
+    last().options.onStatus({ phase: "open" });
+    const messages = demoAuctionMessages(demo({ slot: 7 }));
+    for (const message of messages) last().options.onMessage(message);
+    await screen.findByText("Worth to you");
+    expect(screen.queryByLabelText("On the block")).toBeNull();
+    const top = messages[1].advice.auction!.options[0]!;
+    const now = Date.now();
+    const said = (block: object | null) =>
+      last().options.onMessage({
+        type: "block",
+        block: block as never,
+        at: new Date(now - 1_000).toISOString(),
+        sentAt: new Date(now).toISOString(),
+      });
+    said({
+      platformId: top.playerId.replace("sleeper:", ""),
+      playerKey: top.playerId,
+      bid: 4,
+      bidderSlot: 3,
+      nominatorSlot: 3,
+      endsAt: new Date(now + 30_000).toISOString(),
+    });
+    const card = await screen.findByLabelText("On the block");
+    expect(card.textContent).toContain(top.name);
+    expect(card.textContent).toContain("High bid $4 by");
+    // (The panel last ticked a moment before the word came.)
+    expect(card.textContent).toMatch(/0:(29|30|31) left/);
+    // Sold: nobody is up until the next nomination.
+    said(null);
+    await waitFor(() => expect(screen.queryByLabelText("On the block")).toBeNull());
   });
 
   it("passes on 'Try again', and goes back to the form from the settings button", async () => {

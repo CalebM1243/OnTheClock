@@ -120,6 +120,8 @@ export function channelProblems(message: Record<string, unknown>): string[] {
     case "unavailable":
     case "adviceUnavailable":
       return typeof body.detail === "string" && Object.keys(body).length === 1 ? [] : ["detail"];
+    case "block":
+      return problemsWith(body, "AuctionBlockNow");
     default:
       return [`unknown type ${String(type)}`];
   }
