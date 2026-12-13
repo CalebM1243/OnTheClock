@@ -125,11 +125,26 @@ function Player(props: {
   );
 }
 
-function Empty(props: { readonly busy?: boolean; readonly children: ComponentChildren }) {
+/** Nothing to list yet: a mark (a spinner while waiting), the reason, and any buttons
+ * that can help, kept together in the middle of the body. */
+function Empty(props: {
+  readonly busy?: boolean;
+  readonly children: ComponentChildren;
+  readonly actions?: ComponentChildren;
+}) {
   return (
-    <div class="otc-empty" role="status">
-      {props.busy ? <div class="otc-spinner" aria-hidden="true" /> : null}
-      <div>{props.children}</div>
+    <div class="otc-empty">
+      {props.busy ? (
+        <div class="otc-spinner" aria-hidden="true" />
+      ) : (
+        <span class="otc-empty-mark" aria-hidden="true">
+          <Logo size={20} />
+        </span>
+      )}
+      <div class="otc-empty-text" role="status">
+        {props.children}
+      </div>
+      {props.actions ?? null}
     </div>
   );
 }
@@ -214,12 +229,23 @@ function Findings({ findings }: { readonly findings: readonly FindingView[] }) {
   );
 }
 
-/** An option's findings, folded away until asked for. */
-function RowFindings({ findings }: { readonly findings: readonly FindingView[] }) {
+/** An option's findings, folded away until asked for. The best pick's fold names
+ * what the research looked at, so the list below it stays in view. */
+function RowFindings({
+  findings,
+  named,
+}: {
+  readonly findings: readonly FindingView[];
+  readonly named?: boolean;
+}) {
   if (findings.length === 0) return null;
   return (
-    <details class="otc-why">
-      <summary>Research ({findings.length})</summary>
+    <details class="otc-why" data-named={named ? "true" : "false"}>
+      <summary>
+        {named
+          ? `Research: ${findings.map((finding) => finding.criterion).join(" · ")}`
+          : `Research (${findings.length})`}
+      </summary>
       <Findings findings={findings} />
     </details>
   );
@@ -261,7 +287,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.behind === null ? "–" : row.behind === 0 ? "0" : `-${points(row.behind)}`}
+              {row.behind === null ? "–" : row.behind === 0 ? "0" : `${MINUS}${points(row.behind)}`}
             </span>
             {label === null ? null : (
               <span role="cell">
@@ -410,7 +436,10 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
   );
 }
 
-function AdviceTab({ advice }: { readonly advice: AdviceView }) {
+/** A true minus sign: a hyphen sits too low and too short beside figures. */
+const MINUS = "\u2212";
+
+function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
     return <AuctionSheet sheet={advice.auction} notes={advice.notes} />;
   }
@@ -425,7 +454,7 @@ function AdviceTab({ advice }: { readonly advice: AdviceView }) {
   const best = advice.best;
   return (
     <div class="otc-fade">
-      <section class="otc-card" aria-label={advice.title}>
+      <section class="otc-card" data-mine={mine ? "true" : "false"} aria-label={advice.title}>
         <div class="otc-card-top">
           <span class="otc-label">{advice.title}</span>
           <span class="otc-card-role">{best.role}</span>
@@ -452,7 +481,7 @@ function AdviceTab({ advice }: { readonly advice: AdviceView }) {
             </li>
           ))}
         </ul>
-        <Findings findings={best.findings} />
+        <RowFindings findings={best.findings} named />
       </section>
       <OptionRows rows={advice.others} label={advice.oddsLabel} />
       <Notes notes={advice.notes} />
@@ -564,16 +593,20 @@ function PresenceControl({
 
 function Opponent({
   row,
+  picks,
   busy,
   onSay,
 }: {
   readonly row: OpponentRow;
+  /** This team's picks before the person's next turn, with who it will likely take. */
+  readonly picks: readonly UpcomingView[];
   readonly busy: boolean;
   readonly onSay: SayPresence | null;
 }) {
   return (
     <article
       class="otc-opp"
+      aria-label={row.name}
       data-clock={row.onTheClock ? "true" : "false"}
       data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
     >
@@ -600,6 +633,12 @@ function Opponent({
       </div>
       {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
       <LikelyChips likely={row.likely} />
+      {picks.map((pick) => (
+        <div class="otc-opp-likely" key={pick.pickNo}>
+          {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
+          <LikelyChips likely={pick.likely} />
+        </div>
+      ))}
     </article>
   );
 }
@@ -610,38 +649,14 @@ function LikelyChips({ likely }: { readonly likely: readonly LikelyView[] }) {
     <div class="otc-chips" role="group" aria-label="Likeliest picks">
       {likely.map((one) => (
         <span
-          class="otc-chip num"
+          class="otc-chip"
           key={one.playerId}
           title={[one.position, one.nflTeam].filter(Boolean).join(" · ")}
         >
-          {one.name} {percent(one.chance)}
+          {one.name} <b class="num">{percent(one.chance)}</b>
         </span>
       ))}
     </div>
-  );
-}
-
-function UpcomingPicks({ upcoming }: { readonly upcoming: readonly UpcomingView[] }) {
-  if (upcoming.length === 0) return null;
-  return (
-    <section class="otc-upcoming" aria-label="Picks before yours">
-      <span class="otc-label">
-        {upcoming.length === 1
-          ? "The pick before yours"
-          : `The ${upcoming.length} picks before yours`}
-      </span>
-      {upcoming.map((pick) => (
-        <div class="otc-up" data-clock={pick.onTheClock ? "true" : "false"} key={pick.pickNo}>
-          <div class="otc-opp-top">
-            <span class="otc-opp-name" title={pick.team}>
-              {pick.team}
-            </span>
-            <span class="otc-opp-pick num">{pick.pick}</span>
-          </div>
-          <LikelyChips likely={pick.likely} />
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -661,7 +676,6 @@ function OpponentsTab({
   const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
   return (
     <div class="otc-fade">
-      <UpcomingPicks upcoming={opponents.upcoming} />
       {hasMe && before.length > 0 ? (
         <span class="otc-label">
           {before.length === 1
@@ -675,13 +689,19 @@ function OpponentsTab({
         </div>
       ) : null}
       {before.map((row) => (
-        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
+        <Opponent
+          row={row}
+          picks={opponents.upcoming.filter((pick) => pick.managerId === row.managerId)}
+          key={row.managerId}
+          busy={busy}
+          onSay={onSay}
+        />
       ))}
       {hasMe && before.length > 0 && after.length > 0 ? (
         <span class="otc-divider otc-label">After your next turn</span>
       ) : null}
       {after.map((row) => (
-        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
+        <Opponent row={row} picks={[]} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
     </div>
@@ -750,9 +770,10 @@ export function Panel(props: PanelProps): JSX.Element {
             Updating for the latest pick…
           </div>
         ) : null}
-        {bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)}
-        {view.hasBoard ? null : (
-          <StartActions
+        {view.hasBoard ? (
+          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)
+        ) : (
+          <Start
             connection={view.connection}
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
@@ -780,7 +801,7 @@ function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement
       };
 }
 
-/** What the panel's body shows: the wait for the first board, the team picker, or a tab.
+/** What the panel's body shows once there is a board: the team picker, or a tab.
  * (A plain call, not a component: the tab's own component is the body's first child,
  * so switching tabs starts the new one afresh, as it always has.) */
 function bodyFor(
@@ -790,16 +811,10 @@ function bodyFor(
   onChooseSlot: (slot: number) => void,
   onSayPresence: SayPresence | undefined,
 ): JSX.Element {
-  const connection = view.connection;
-  if (!view.hasBoard) {
-    return connection.tone === "problem" || connection.tone === "ended" ? (
-      <Empty>{connection.detail ?? connection.label}</Empty>
-    ) : (
-      <Empty busy>Connecting to the draft…</Empty>
-    );
-  }
   if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
-  if (tab === "advice") return <AdviceTab advice={view.advice} />;
+  if (tab === "advice") {
+    return <AdviceTab advice={view.advice} mine={view.clock?.mode === "mine"} />;
+  }
   if (tab === "odds") return <OddsTab odds={view.odds} />;
   return (
     <OpponentsTab
@@ -956,28 +971,34 @@ export function tabKey(key: string, at: number, count: number): number | null {
   return null;
 }
 
-/** Before the first board: try again, or go to the settings, when either can help. */
-function StartActions(props: {
+/** Before the first board: the wait for it, or what went wrong, with the buttons
+ * (try again, the settings) that can help right under it. */
+function Start(props: {
   readonly connection: ConnectionView;
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
 }) {
   const { connection } = props;
-  if (!connection.canRetry && !connection.needsSettings) return null;
-  return (
-    <div class="otc-empty" style={{ margin: "0 auto", padding: 0, flexDirection: "row" }}>
-      {connection.canRetry ? (
-        <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
-          Try again
-        </button>
-      ) : null}
-      {connection.needsSettings && props.onOpenSettings ? (
-        <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
-          Open settings
-        </button>
-      ) : null}
-    </div>
-  );
+  if (connection.tone !== "problem" && connection.tone !== "ended") {
+    return <Empty busy>Connecting to the draft…</Empty>;
+  }
+  const settings = connection.needsSettings && props.onOpenSettings;
+  const actions =
+    connection.canRetry || settings ? (
+      <div class="otc-empty-actions">
+        {connection.canRetry ? (
+          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+            Try again
+          </button>
+        ) : null}
+        {settings ? (
+          <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+            Open settings
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+  return <Empty actions={actions}>{connection.detail ?? connection.label}</Empty>;
 }
 
 /** What the person's team still needs, and the choice of team. */
