@@ -93,7 +93,10 @@ fi
 # --- 2. the service's settings ------------------------------------------------------
 if [ "$config_check" = 1 ]; then
     set +e
-    timeout 180 "$railway" config plan --detailed-exit-code
+    # The railway SDK checks the CLI's version by running "$_ --version", and under
+    # timeout $_ would be timeout itself, so the plan always failed. env sets it.
+    railway_path="$(command -v "$railway" || echo "$railway")"
+    timeout 180 env _="$railway_path" "$railway_path" config plan --detailed-exit-code
     plan=$?
     set -e
     case "$plan" in
