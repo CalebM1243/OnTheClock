@@ -187,6 +187,11 @@ def format_report(report: BacktestReport) -> str:
         f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
+    if report.league_tables:
+        lines.append(
+            f"League scoring: {report.league_tables} of {report.drafts_used} drafts by"
+            " their league's own points per stat, the rest standard (4 per passing TD)."
+        )
     if report.model_held_out is not None:
         lines.append(
             f"Pick model: replayed only drafts its training held out ({report.model_held_out})."

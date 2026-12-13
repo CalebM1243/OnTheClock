@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter, OrderedDict, defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -39,6 +39,7 @@ from ontheclock.backtest.replay import (
 )
 from ontheclock.backtest.scoring import (
     WireWeeks,
+    league_scoring,
     points_by_player,
     ranks,
     team_points,
@@ -46,7 +47,7 @@ from ontheclock.backtest.scoring import (
 )
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import PlayerRef, ScoringSettings
+from ontheclock.domain.models import PlayerRef
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
@@ -211,10 +212,37 @@ class BacktestReport(ReportModel):
     """Seat picks the advice had no option for (the ADP drafter made them)."""
     seal_opened: bool = False
     """Whether this run replayed the sealed final-test drafts (and only those)."""
+    league_tables: int = 0
+    """Replayed drafts scored by their league's own table of points per stat (the
+    corpus keeps one since version 2); the rest by standard scoring with their points
+    per reception and TE premium (4 points a passing touchdown)."""
     overall: GroupResult | None
     by_bucket: dict[str, GroupResult]
     by_seat_third: dict[str, GroupResult]
     seats: tuple[SeatResult, ...]
+
+
+ScoringKey = tuple[float, float, tuple[tuple[str, float], ...]]
+
+MAX_SCORINGS = 16
+"""League scorings whose points a :class:`SeasonData` keeps at once. Leagues with their
+own tables can number in the thousands; rebuilding one is fast next to a replay."""
+
+
+def _scoring_key(ppr: float, te: float, table: Mapping[str, float] | None) -> ScoringKey:
+    return (ppr, te, tuple(sorted((table or {}).items())))
+
+
+def _remember[T](cache: OrderedDict[ScoringKey, T], key: ScoringKey, make: Callable[[], T]) -> T:
+    """``cache[key]``, made by ``make`` if missing; the least recently used entry goes
+    once the cache holds more than :data:`MAX_SCORINGS`."""
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    value = cache[key] = make()
+    while len(cache) > MAX_SCORINGS:
+        cache.popitem(last=False)
+    return value
 
 
 @dataclass
@@ -233,17 +261,23 @@ class SeasonData:
     split: Split | None = None
     """Which drafts the pick model was trained on (from its report.json). Required with
     a model: a draft it was trained on is not replayed."""
-    _baselines: dict[tuple[float, float], tuple[Baseline, ...]] = field(default_factory=dict)
-    _actual: dict[tuple[float, float], tuple[dict[str, float], ...]] = field(default_factory=dict)
+    _baselines: OrderedDict[ScoringKey, tuple[Baseline, ...]] = field(default_factory=OrderedDict)
+    _actual: OrderedDict[ScoringKey, tuple[dict[str, float], ...]] = field(
+        default_factory=OrderedDict
+    )
     _players: dict[str, PlayerRef] | None = None
-    _wire: dict[tuple[float, float], WireWeeks] = field(default_factory=dict)
+    _wire: OrderedDict[ScoringKey, WireWeeks] = field(default_factory=OrderedDict)
 
-    def baselines(self, ppr: float, te: float) -> tuple[Baseline, ...]:
-        key = (ppr, te)
-        if key not in self._baselines:
-            scoring = ScoringSettings(points_per_reception=ppr, te_reception_bonus=te)
-            self._baselines[key] = season_baselines(self.projections, scoring).baselines
-        return self._baselines[key]
+    def baselines(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> tuple[Baseline, ...]:
+        """Every player's projection in a league's scoring: its own ``table`` of points
+        per stat where the corpus kept one, else standard with ``ppr`` and ``te``."""
+        return _remember(
+            self._baselines,
+            _scoring_key(ppr, te, table),
+            lambda: season_baselines(self.projections, league_scoring(ppr, te, table)).baselines,
+        )
 
     @property
     def scoring(self) -> str:
@@ -262,29 +296,32 @@ class SeasonData:
             )
         return f"weekly best ball, {len(self.weekly)} weeks"
 
-    def actual(self, ppr: float, te: float) -> tuple[dict[str, float], ...]:
-        """Actual points per player id: one table per week, or one for the season."""
-        key = (ppr, te)
-        if key not in self._actual:
-            if self.weekly:
-                self._actual[key] = tuple(
-                    week_points(rows, ppr=ppr, te_premium=te) for rows in self.weekly
-                )
-            else:
-                self._actual[key] = (points_by_player(self.stats, ppr=ppr, te_premium=te),)
-        return self._actual[key]
+    def actual(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> tuple[dict[str, float], ...]:
+        """Actual points per player id in a league's scoring (as :meth:`baselines`):
+        one table per week, or one for the season."""
+        scoring = league_scoring(ppr, te, table)
 
-    def wire(self, ppr: float, te: float) -> WireWeeks:
+        def make() -> tuple[dict[str, float], ...]:
+            if self.weekly:
+                return tuple(week_points(rows, ppr=ppr, scoring=scoring) for rows in self.weekly)
+            return (points_by_player(self.stats, ppr=ppr, scoring=scoring),)
+
+        return _remember(self._actual, _scoring_key(ppr, te, table), make)
+
+    def wire(self, ppr: float, te: float, table: Mapping[str, float] | None = None) -> WireWeeks:
         """Every week's players by position, best projection first (no one taken)."""
-        key = (ppr, te)
-        if key not in self._wire:
+
+        def make() -> WireWeeks:
             projected = {
                 one.player_id.removeprefix("sleeper:"): one.points
-                for one in self.baselines(ppr, te)
+                for one in self.baselines(ppr, te, table)
             }
             positions = {p: one.position for p, one in self.players().items()}
-            self._wire[key] = WireWeeks.build(self.actual(ppr, te), positions, projected)
-        return self._wire[key]
+            return WireWeeks.build(self.actual(ppr, te, table), positions, projected)
+
+        return _remember(self._wire, _scoring_key(ppr, te, table), make)
 
     def players(self) -> dict[str, PlayerRef]:
         """Every projected player with a position, by Sleeper id."""
@@ -405,7 +442,7 @@ def _drafter(
             team_range=data.team_range,
         )
     advice = AdviceDrafter(
-        data.baselines(draft.ppr, draft.te_premium),
+        data.baselines(draft.ppr, draft.te_premium, draft.scoring_table),
         players,
         adp,
         predictor=predictor,
@@ -425,6 +462,15 @@ def _usable(
     predicts = ADVICE in config.strategies and data.model is not None
     if predicts and data.split is None:
         raise ValueError("a pick model needs its split (which drafts it was trained on)")
+    if predicts and config.open_seal and data.split is not None:
+        split = data.split
+        if split.by_hash or split.test_season > data.season:
+            raise ValueError(
+                "the sealed drafts need a pick model that never trained on their season"
+                f" (this one held out {split.test_season}"
+                + (" by draft id" if split.by_hash else "")
+                + f"; train one on seasons before {data.season})"
+            )
     for draft in drafts:
         if draft.season != data.season:
             continue
@@ -468,8 +514,8 @@ def replay_draft(
     if table is None:
         raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
     players = data.players()
-    baselines = data.baselines(draft.ppr, draft.te_premium)
-    weeks = data.actual(draft.ppr, draft.te_premium)
+    baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
+    weeks = data.actual(draft.ppr, draft.te_premium, draft.scoring_table)
     ranking = ranking_from(
         (entry.player_id for entry in table.entries),
         players,
@@ -483,7 +529,7 @@ def replay_draft(
     if config.lineups in ("projected", "wire") and data.weekly:
         projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
         if config.lineups == "wire":
-            wire = data.wire(draft.ppr, draft.te_premium).with_taken(
+            wire = data.wire(draft.ppr, draft.te_premium, draft.scoring_table).with_taken(
                 frozenset(pick.player_id for pick in draft.picks)
             )
 
@@ -636,6 +682,7 @@ def run_backtest(
     if stopped:
         reasons["time budget ran out"] += len(usable) - started
 
+    tabled = {draft.draft_hash for draft in usable if draft.scoring_table}
     by_bucket: dict[str, list[SeatResult]] = defaultdict(list)
     by_third: dict[str, list[SeatResult]] = defaultdict(list)
     for row in rows:
@@ -662,6 +709,7 @@ def run_backtest(
         seconds=round(clock() - start, 1),
         advice_fell_back=fell_back,
         seal_opened=config.open_seal,
+        league_tables=len({row.draft for row in rows} & tabled),
         overall=_group(rows, strategies, config) if rows else None,
         by_bucket={
             key: _group(group, strategies, config) for key, group in sorted(by_bucket.items())
