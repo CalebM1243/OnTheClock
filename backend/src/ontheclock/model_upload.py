@@ -15,6 +15,7 @@ serialises uploads and rollbacks with a lock.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import shutil
 import threading
@@ -24,6 +25,8 @@ from pathlib import Path
 from typing import IO
 
 from ontheclock.sessions.predictions import ModelStore
+
+log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 """The zip as sent (a real models folder zips to about 1 MB)."""
@@ -146,6 +149,31 @@ class ModelSwapper:
         self.live = live
         self.store = store
         self._lock = threading.Lock()
+        self._recover()
+
+    @property
+    def _spare(self) -> Path:
+        return self.live.with_name(self.live.name + ".swap")
+
+    def _recover(self) -> None:
+        """Finishes or undoes a swap that a stop cut short, before anything is served.
+        Uploads and rollbacks rename folders one at a time, so a stop between two renames
+        can leave no live folder (or no folder to roll back to) though both copies exist."""
+        try:
+            if not self.live.exists():
+                if self._spare.is_dir():  # mid-rollback: the target is ready, finish it
+                    self._spare.rename(self.live)
+                elif self._prev.is_dir():  # mid-upload: go back to what was live
+                    self._prev.rename(self.live)
+                else:
+                    return
+                log.warning("models: put back %s after an interrupted swap", self.live)
+            elif self._spare.is_dir() and not self._prev.exists():
+                self._spare.rename(self._prev)  # a rollback stopped before its first swap
+                log.warning("models: put back %s after an interrupted rollback", self._prev)
+            self.store.reset()
+        except OSError as exc:
+            log.warning("models: could not repair an interrupted swap (%s)", exc)
 
     @property
     def _new(self) -> Path:
@@ -184,7 +212,7 @@ class ModelSwapper:
             if not self._prev.is_dir():
                 raise UploadRejectedError("there is no earlier models folder to go back to")
             check_loads(self._prev)
-            spare = self.live.with_name(self.live.name + ".swap")
+            spare = self._spare
             shutil.rmtree(spare, ignore_errors=True)
             self._prev.rename(spare)
             self._swap_in(spare)

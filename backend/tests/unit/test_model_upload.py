@@ -162,6 +162,42 @@ def test_a_rollback_puts_the_replaced_folder_back_and_can_be_undone(
     assert swapper.rollback().digest == second  # the rollback is undone the same way
 
 
+@pytest.mark.parametrize("stop", ["mid-upload", "mid-rollback", "rollback-start"])
+def test_a_swap_cut_short_by_a_stop_is_repaired_at_start(
+    tmp_path: Path, live: Path, stop: str
+) -> None:
+    first = folder_digest(live)[1]
+    ModelSwapper(live, ModelStore(live)).upload(zip_of(write_models(tmp_path / "pc" / "m", 2.0)))
+    second = folder_digest(live)[1]
+    prev, spare = live.with_name("models.prev"), live.with_name("models.swap")
+    if stop == "mid-upload":  # live -> prev done, new -> live not: go back to prev
+        live.rename(live.with_name("models.new"))
+        expect_live, expect_prev = first, None
+    elif stop == "mid-rollback":  # prev -> swap and live -> prev done: finish it
+        prev.rename(spare)
+        live.rename(prev)
+        expect_live, expect_prev = first, second
+    else:  # prev -> swap done only: put the spare back as prev
+        prev.rename(spare)
+        expect_live, expect_prev = second, first
+    store = ModelStore(live)
+    swapper = ModelSwapper(live, store)
+    assert folder_digest(live)[1] == expect_live
+    assert store.loaded()  # predictions work again without a rollback call
+    if expect_prev is None:
+        assert not prev.exists()
+    else:
+        assert folder_digest(prev)[1] == expect_prev
+    assert not spare.exists()
+    assert swapper.info() is not None
+
+
+def test_nothing_to_repair_leaves_a_fresh_volume_alone(tmp_path: Path) -> None:
+    live = tmp_path / "data" / "bundle" / "models"
+    ModelSwapper(live, ModelStore(live))
+    assert not live.parent.exists() or not any(live.parent.iterdir())
+
+
 def test_the_first_upload_creates_the_folder(tmp_path: Path) -> None:
     live = tmp_path / "data" / "bundle" / "models"  # a fresh volume: nothing yet
     swapper = ModelSwapper(live, ModelStore(live))
