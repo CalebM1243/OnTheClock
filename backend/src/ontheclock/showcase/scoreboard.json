@@ -1,55 +1,55 @@
 {
-  "updated": "2026-12-12",
-  "commit": "6eb7e0e",
+  "updated": "2026-12-13",
+  "commit": "e7de469",
   "edge": {
-    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats.",
+    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points in each league's own scoring, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats.",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
         "season": "2025",
         "scope": "test part, weeks 1-17",
         "weeks": 17,
-        "drafts": 466,
-        "seats": 932,
+        "drafts": 1500,
+        "seats": 1500,
         "withOdds": {
-          "value": 70,
-          "low": 56,
-          "high": 84
+          "value": 89,
+          "low": 79,
+          "high": 100
         },
         "withoutOdds": {
-          "value": 32,
-          "low": 20,
-          "high": 44
+          "value": 66,
+          "low": 55,
+          "high": 76
         },
-        "betterSeat": 0.64,
-        "firstPlaceAdvice": 0.147,
-        "firstPlaceManager": 0.085
+        "betterSeat": 0.67,
+        "firstPlaceAdvice": 0.15,
+        "firstPlaceManager": 0.075
       },
       {
         "season": "2026",
-        "scope": "all drafts, weeks 1-13",
+        "scope": "test part, weeks 1-13",
         "weeks": 13,
-        "drafts": 627,
-        "seats": 1254,
+        "drafts": 1500,
+        "seats": 1500,
         "withOdds": {
-          "value": 43,
-          "low": 34,
-          "high": 53
+          "value": 53,
+          "low": 44,
+          "high": 62
         },
         "withoutOdds": {
-          "value": 34,
-          "low": 25,
-          "high": 43
+          "value": 62,
+          "low": 54,
+          "high": 71
         },
-        "betterSeat": 0.6,
-        "firstPlaceAdvice": 0.11,
-        "firstPlaceManager": 0.096
+        "betterSeat": 0.62,
+        "firstPlaceAdvice": 0.127,
+        "firstPlaceManager": 0.087
       }
     ],
     "notes": [
-      "2026 is still being played: 13 of 17 weeks, about +56 over a full season at the same rate.",
-      "2026 drafts were never used to tune the advice, so that row is out of sample.",
-      "Odds are the pick model's guesses of who the other managers take; it was trained on 2024 drafts only, before either season tested.",
+      "1,500 drafts per season, chosen by draft id before any result, from a crawl of 99,430 Sleeper drafts. Drafts used to tune the advice, and a sealed set kept for final tests, are left out.",
+      "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. No 2026 draft was ever used to tune the advice.",
+      "Odds are the pick model's guesses of who the other managers take, from a model that never saw the season tested. They helped in 2025 and cost about 10 points in 2026; the advice without them is the steady part.",
       "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
     ]
   },
