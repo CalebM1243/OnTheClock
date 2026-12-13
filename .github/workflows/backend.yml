@@ -196,6 +196,39 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/snapshot-task.tests.ps1
+      - name: The job runner task script parses
+        shell: pwsh
+        run: |
+          foreach ($file in "deploy/job-runner-task.ps1", "deploy/tests/job-runner-task.windows.tests.ps1") {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors; exit 1 }
+          }
+      - name: The job runner task script shows before it changes anything
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/job-runner-task.tests.ps1
+
+  job-runner-windows:
+    # The PC job queue's scheduled task, for real, under Windows PowerShell 5.1 (what
+    # the task runs): runner copy, backend install, one queued job, a busy queue left
+    # alone, and the task registered and removed.
+    name: PC job runner task on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Set up the runner, run a job, stand aside, register and remove the task
+        shell: powershell
+        timeout-minutes: 15
+        run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.event.pull_request.head.sha || github.sha }}"
 
   railway-config:
     name: Railway settings (.railway/railway.ts)

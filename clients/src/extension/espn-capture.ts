@@ -15,6 +15,9 @@ import {
   leagueUrl,
   playersForServer,
   playersUrl,
+  rankingsFrom,
+  rankingsUrl,
+  RANKINGS_FILTER,
   type DraftRoom,
 } from "../core/espn";
 import { BATCH, MAX_LINES, type CaptureToWorker, type WorkerToCapture } from "./espn-relay";
@@ -182,12 +185,19 @@ export class EspnCapture {
       // The server matches players by Sleeper's record of ESPN ids without it.
       players = [];
     }
+    let rankings: unknown;
+    try {
+      rankings = await this.readJson(rankingsUrl(room), { "X-Fantasy-Filter": RANKINGS_FILTER });
+    } catch {
+      // Predictions fall back on the models' own order without ESPN's ranking.
+      rankings = null;
+    }
     if (this.dead) return;
     this.start = {
       kind: "espnStart",
       room,
       league: leagueForServer(league),
-      players: playersForServer(players),
+      players: playersForServer(players, rankingsFrom(rankings)),
     };
     this.say(this.start);
   }
