@@ -51,6 +51,10 @@ try {
     Check ($reads.Count -eq 1 -and $reads[0].Line.Trim() -eq 'return [bool]$IsWindows') "the script reads `$IsWindows only behind the edition test"
     $text = Get-Content -Raw $script
     Check (-not ($text -match '\?\?|&&|\|\|')) "no PowerShell 7-only operators (the task runs Windows PowerShell 5.1)"
+    # The runner holds the file its output goes to for hours; Register's own steps must
+    # still be able to log (a held job-runner.log made every git fetch "fail").
+    $runLine = @(Select-String -Path $script -Pattern '"jobs", "run"' | Where-Object { $_.Line -match 'Invoke-Logged' })
+    Check ($runLine.Count -eq 1 -and $runLine[0].Line -match '-LogFile \$RunLog') "the runner's output goes to its own log, not job-runner.log"
 
     if ($PSVersionTable.PSEdition -eq "Core" -and -not $IsWindows) {
         foreach ($action in "Register", "Unregister") {
@@ -103,6 +107,18 @@ try {
     $failed = $false
     try { Set-ExtensionFolder $built $target } catch { $failed = $true }
     Check ($failed -and (Get-Content (Join-Path $target "manifest.json")) -eq "newer") "a leftover .old is restored, never deleted, when the folder is missing"
+
+    # Test-LogWritable, taken from the script: a log another program holds is noticed.
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Test-LogWritable" }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+    $Log = Join-Path $root "held.log"
+    Check (Test-LogWritable) "a missing log counts as writable"
+    Set-Content $Log "x"
+    Check (Test-LogWritable) "a free log is writable"
+    if ($PSVersionTable.PSEdition -ne "Core" -or $IsWindows) {
+        $held = [IO.File]::Open($Log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+        try { Check (-not (Test-LogWritable)) "a log another program appends to is not" } finally { $held.Dispose() }
+    }
 
     $python = Get-Command python3 -ErrorAction SilentlyContinue
     if ($python) {
