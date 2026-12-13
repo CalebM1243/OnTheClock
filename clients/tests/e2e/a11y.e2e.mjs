@@ -154,7 +154,7 @@ async function main() {
                 const body = document.querySelector(".otc-body");
                 const scrolls = body.scrollHeight > body.clientHeight + 100;
                 body.scrollTop = body.scrollHeight;
-                await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+                await new Promise((resolve) => globalThis.requestAnimationFrame(() => resolve()));
                 const line = document.querySelector(".otc-updating").getBoundingClientRect();
                 const box = body.getBoundingClientRect();
                 const top = document.elementFromPoint(line.left + 40, line.top + line.height / 2);
