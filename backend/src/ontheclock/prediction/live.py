@@ -608,7 +608,7 @@ class LivePredictor:
         next_pick_no = my_picks[0] if my_picks else None
         following_pick_no = my_picks[1] if len(my_picks) > 1 else None
         after_pick_no = my_picks[2] if len(my_picks) > 2 else None
-        ahead = [*first, *second, *third]
+        own, ahead = _with_own_picks((first, second, third), me, my_picks)
 
         correction = (
             self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
@@ -626,15 +626,21 @@ class LivePredictor:
                 runs=self.runs,
                 rng=rng,
                 log_posteriors=posteriors,
-                checkpoints=[len(first), len(first) + len(second)],
-                count_picks=len(first),
+                checkpoints=[len(first), len(first) + len(own[:1]) + len(second)],
+                count_picks=len(ahead),
                 stop=stop,
             )
-            picked = result.picked
             if result.at_checkpoints is None:  # pragma: no cover - requested just above
                 raise RuntimeError("simulation returned no checkpoint")
+            # No pick left to simulate (the team's last pick is all that remains): none counted.
+            counted = np.zeros((0, universe.size)) if result.picked is None else result.picked
+            picked = counted[: len(first)]
             # Still there after the first window, after the second, and at the end.
-            there = [*result.at_checkpoints, result.p_available]
+            there = _not_taken_by_me(
+                [*result.at_checkpoints, result.p_available],
+                counted[own],
+                (len(second), len(second) + len(third)),
+            )
             if correction is not None:
                 there = _corrected(there, (first, second, third), correction, universe, spec)
             p_next = there[0]
@@ -787,6 +793,57 @@ def _turns(
     for window in windows[max(1, len(mine)) :]:
         window.clear()
     return windows[0], windows[1], windows[2], mine
+
+
+def _with_own_picks(
+    windows: tuple[list[tuple[int, int]], ...], me: int, my_picks: Sequence[int]
+) -> tuple[list[int], list[tuple[int, int]]]:
+    """The picks to simulate, the team's own among them: the other teams' ``windows``
+    in order with team ``me``'s pick put between one window and the next, for each of
+    its picks that has a later turn behind it. Returns where its own picks sit in that
+    list, and the list.
+
+    The team's own pick takes a player off the board like anyone's, and the pick of
+    another team that would have gone to him goes to somebody else. Left out, every
+    other player looks safer than he is at the turns after it (measured on real
+    drafts: said to last 70% of the time, lasted 61%)."""
+    own: list[int] = []
+    ahead: list[tuple[int, int]] = []
+    for turn, window in enumerate(windows):
+        ahead.extend(window)
+        if turn + 1 < min(len(my_picks), len(windows)):
+            own.append(len(ahead))
+            ahead.append((me, my_picks[turn]))
+    return own, ahead
+
+
+SURELY_MINE = 1e-9
+"""A player the team's own simulated pick takes in all but this share of the runs has
+no runs of his own to read."""
+
+
+def _not_taken_by_me(
+    there: Sequence[Array], mine: Array, others: Sequence[int]
+) -> list[Array]:
+    """``there`` (the share of runs each player is left in after each window) as the
+    chance he is left *if this team does not take him itself*: the question the odds
+    answer. ``mine``: per own pick simulated, the share of runs it took each player
+    (one row before the second window, one before the third; fewer near the end).
+    ``others``: how many picks the other teams make in the second and third window.
+
+    A player this team takes in every run has no run to read. He is the one everybody
+    wants, so once another team picks he is taken to be gone; until one does he is as
+    safe as at the turn before."""
+    out = [np.asarray(there[0])]
+    took = np.zeros_like(out[0])
+    for turn, odds in enumerate(there[1:]):
+        if turn < len(mine):
+            took = took + mine[turn]
+        left = 1.0 - took
+        unread = np.zeros_like(odds) if others[turn] else out[-1]
+        given = np.where(left > SURELY_MINE, odds / np.maximum(left, SURELY_MINE), unread)
+        out.append(np.minimum(given, out[-1]))
+    return out
 
 
 def _corrected(
