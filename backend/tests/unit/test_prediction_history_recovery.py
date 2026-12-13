@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 
+import numpy as np
 import pytest
 
 from ontheclock.prediction.corpus import CorpusDraft
@@ -13,8 +14,11 @@ from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_
 from ontheclock.prediction.history_recovery import (
     BANDS,
     GROUPS,
+    JUDGED_PICKS,
     DraftRecovery,
     _Cell,
+    _count,
+    _Team,
     band_of,
     report_lines,
     summarise,
@@ -105,6 +109,35 @@ def test_without_the_weights_as_they_are_there_is_no_breakdown(
     result = run_history_check(lambda: drafts, model, config)
     assert result.recovery == {}
     assert "went against" not in result.report()
+
+
+def test_exactly_the_first_two_picks_decide_the_group_and_are_never_scored() -> None:
+    assert JUDGED_PICKS == 2
+    out = DraftRecovery()
+    team = _Team(history=np.zeros(1), none=np.zeros(1))
+    # (round, log p from history, log p from none): history is worse on picks 1 and 2
+    # together (-3 vs -2), better on pick 3 alone.
+    picks = [(1, -1.0, -1.0), (2, -2.0, -1.0), (3, -0.5, -4.0), (5, -1.0, -2.0)]
+    for round_no, log_h, log_n in picks[:1]:
+        _count(out, team, round_no, log_h, log_n)
+    assert team.group is None  # one pick decides nothing
+    assert out.managers == {}
+    for round_no, log_h, log_n in picks[1:]:
+        _count(out, team, round_no, log_h, log_n)
+    assert team.group == AGAINST
+    assert out.managers == {AGAINST: 1}
+    # Only picks three and four are scored, each in its band; picks one and two never.
+    assert out.cells[(AGAINST, "rounds 3-4")] == _Cell(history=0.5, none=4.0, picks=1)
+    assert out.cells[(AGAINST, "rounds 5-8")] == _Cell(history=1.0, none=2.0, picks=1)
+    assert sum(cell.picks for cell in out.cells.values()) == len(picks) - JUDGED_PICKS
+
+
+def test_a_tie_on_the_first_two_picks_is_with_history() -> None:
+    out = DraftRecovery()
+    team = _Team(history=np.zeros(1), none=np.zeros(1))
+    for round_no in (1, 2):
+        _count(out, team, round_no, -1.0, -1.0)
+    assert team.group == WITH
 
 
 def test_bands() -> None:

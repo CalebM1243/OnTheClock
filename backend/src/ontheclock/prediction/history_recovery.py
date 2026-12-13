@@ -129,7 +129,8 @@ def _count(out: DraftRecovery, team: _Team, round_no: int, log_h: float, log_n: 
             out.managers[team.group] = out.managers.get(team.group, 0) + 1
         return
     band = band_of(round_no)
-    if team.group is None or band is None:  # pragma: no cover - judged before round 3
+    if team.group is None or band is None:  # pragma: no cover
+        # Unreachable: a team is judged on its first two picks, so before round 3.
         return
     cell = out.cells.setdefault((team.group, band), _Cell())
     cell.history -= log_h
