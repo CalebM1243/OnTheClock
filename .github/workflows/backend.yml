@@ -226,9 +226,11 @@ jobs:
         with:
           python-version: "3.13"
       - name: Set up the runner, run a job, stand aside, register and remove the task
+        # github.sha is the commit this job checked out (on a PR, the merge with main),
+        # so the runner copy holds the code that would land, not an older PR head.
         shell: powershell
         timeout-minutes: 15
-        run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.event.pull_request.head.sha || github.sha }}"
+        run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.sha }}"
 
   railway-config:
     name: Railway settings (.railway/railway.ts)
