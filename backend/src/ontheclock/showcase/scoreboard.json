@@ -141,7 +141,7 @@
       "id": "auction-prices",
       "value": "~$2",
       "title": "Auction price error per player",
-      "detail": "Predicted auction prices against two published 12-team expert auctions (348 players sold), on a $100 budget. Real Sleeper redraft auctions (207 rooms) agree with the same curve.",
+      "detail": "Predicted auction prices against two published 12-team expert auctions (348 players sold), on a $100 budget. Real Sleeper redraft auctions (2,724 rooms) agree with the same curve.",
       "source": "docs/ARCHITECTURE.md",
       "quote": "348 players sold, against Sleeper's ADP): within about $2 a player on a $100 budget"
     },
