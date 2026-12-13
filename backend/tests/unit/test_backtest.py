@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ontheclock import cli
+from ontheclock import cli, sealed
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.backtest import run as run_module
 from ontheclock.backtest.adp_check import adp_agreement, payload_adp
@@ -57,14 +57,14 @@ LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
 """The live advice with a narrow look ahead: a replayed draft asks for advice at every
 pick of the seat, and the live width would bring these tests near their time limit."""
 
-LIVE_SEAL_SHARE = run_module.SEAL_SHARE
+LIVE_SEAL_SHARE = sealed.SEAL_SHARE
 
 
 @pytest.fixture(autouse=True)
 def _no_seal(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every made-up draft open: the seal is a hash draw, so it would quietly leave
     some helper drafts out of tests about other things. The seal's own tests set it."""
-    monkeypatch.setattr(run_module, "SEAL_SHARE", 0.0)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 0.0)
 
 
 RB, WR, QB, TE, K, DEF = (
@@ -944,28 +944,28 @@ def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() ->
 def test_sealed_drafts_are_left_out_unless_the_seal_is_opened(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(run_module, "SEAL_SHARE", LIVE_SEAL_SHARE)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", LIVE_SEAL_SHARE)
     drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"s{i}") for i in range(40))]
     ours = {d.draft_hash for d in drafts[len(h.adp_drafts()) :]}
-    sealed = {d for d in ours if run_module.is_sealed(h.draft(draft_hash=d))}
-    assert 0 < len(sealed) < len(ours)
+    shut = {d for d in ours if sealed.is_sealed(h.draft(draft_hash=d))}
+    assert 0 < len(shut) < len(ours)
     config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
     every = run_backtest(drafts, season(), config)
     tune = run_backtest(drafts, season(), replace(config, part="tune"))
     test = run_backtest(drafts, season(), replace(config, part="test"))
     opened = run_backtest(drafts, season(), replace(config, open_seal=True))
     seen = {row.draft for row in every.seats}
-    assert seen == ours - sealed
-    assert every.left_out["sealed for the final test"] == len(sealed)
+    assert seen == ours - shut
+    assert every.left_out["sealed for the final test"] == len(shut)
     assert not every.seal_opened
-    assert {row.draft for row in opened.seats} == sealed
+    assert {row.draft for row in opened.seats} == shut
     assert opened.seal_opened
-    assert opened.left_out["not sealed"] == len(ours - sealed)
+    assert opened.left_out["not sealed"] == len(ours - shut)
     parts = [{row.draft for row in r.seats} for r in (tune, test, opened)]
     assert set().union(*parts) == ours
     assert sum(len(p) for p in parts) == len(ours)
     # No tune-part draft is ever sealed: tuning keeps its share whatever the seal takes.
-    assert not parts[0] & sealed
+    assert not parts[0] & shut
     with pytest.raises(ValueError, match="seal"):
         BacktestConfig(part="test", open_seal=True)
 
@@ -982,8 +982,8 @@ def test_the_command_line_opens_the_seal_only_when_asked(
     assert cli.main(base) == 0
     assert "SEALED" not in capsys.readouterr().out
     # Every draft counts as sealed here, except the tune part's, which never is.
-    monkeypatch.setattr(run_module, "SEAL_SHARE", 1.0)
-    monkeypatch.setattr(run_module, "TUNE_SHARE", 0.0)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 1.0)
+    monkeypatch.setattr(sealed, "TUNE_SHARE", 0.0)
     assert cli.main([*base, "--open-seal"]) == 0
     out = capsys.readouterr().out
     assert "2 drafts replayed" in out

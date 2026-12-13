@@ -55,6 +55,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.recommend.team import TeamSettings
+from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.valuation.value import Baseline
 from ontheclock.workers import run_jobs
 
@@ -67,10 +68,6 @@ ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
 
 MAX_SEATS = 20
-TUNE_SHARE = 0.3
-SEAL_SHARE = 0.35
-"""The share of the drafts outside the tune part that is sealed: kept for the final
-test of a major decision (see :func:`is_sealed`). About a quarter of all drafts."""
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
 DRAFT_TIMEOUT_S = 1_800.0
@@ -107,8 +104,9 @@ class BacktestConfig:
     on the roster can fill goes to the best free agent by projection who played)."""
     part: str | None = None
     """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
-    the draft id (:data:`TUNE_SHARE` tune). Choose the advice's settings on the tune
-    part and report on the test part, so the result isn't fitted to its own drafts."""
+    the draft id (:data:`ontheclock.sealed.TUNE_SHARE` tune). Choose the advice's
+    settings on the tune part and report on the test part, so the result isn't fitted
+    to its own drafts."""
     team: TeamSettings | None = None
     """The advice's team settings (``None``: what the live advice uses)."""
     advice: AdviceSettings | None = None
@@ -418,20 +416,6 @@ def _drafter(
     return advice, advice
 
 
-def _in_tune_part(draft: CorpusDraft) -> bool:
-    return _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
-
-
-def is_sealed(draft: CorpusDraft) -> bool:
-    """Whether ``draft`` is in the sealed final-test set: outside the tune part, and in
-    a fixed :data:`SEAL_SHARE` slice of the rest chosen by a hash of the draft id (so a
-    draft is sealed or not for good, whatever corpus or run it is in). Routine runs
-    never replay it, so a result on it is fresh when a major decision needs one."""
-    if _in_tune_part(draft):
-        return False
-    return _seed(0, f"seal:{draft.draft_hash}") / 2**64 < SEAL_SHARE
-
-
 def _usable(
     drafts: Iterable[CorpusDraft], data: SeasonData, config: BacktestConfig
 ) -> tuple[list[CorpusDraft], int, Counter[str]]:
@@ -461,7 +445,7 @@ def _usable(
         if reason is None and is_sealed(draft) != config.open_seal:
             reason = "sealed for the final test" if not config.open_seal else "not sealed"
         if reason is None and config.part is not None:
-            tune = _in_tune_part(draft)
+            tune = in_tune_part(draft)
             if tune != (config.part == "tune"):
                 reason = f"in the {'tune' if tune else 'test'} part"
         if reason is None:
