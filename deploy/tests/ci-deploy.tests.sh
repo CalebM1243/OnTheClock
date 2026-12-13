@@ -61,9 +61,10 @@ done
 # answers after "up"; "none" for nothing, "old" to keep the old answer), list.
 cat >"$work/railway" <<SH
 #!/usr/bin/env bash
+invoked_as="\$_"
 echo "railway \$*" >>"$state/calls"
 case "\$1 \$2" in
-  "config plan") echo "Plan: (stand-in)"; exit "\$(cat "$state/plan-exit")" ;;
+  "config plan") echo "\$invoked_as" >"$state/plan-underscore"; echo "Plan: (stand-in)"; exit "\$(cat "$state/plan-exit")" ;;
   "deployment list") cat "$state/list"; exit 0 ;;
   "api "*) cp "$state/before-health" "$state/health"; echo '{"data":{"deploymentRollback":true}}'; exit 0 ;;
 esac
@@ -137,6 +138,13 @@ grep -q -- "--ci --service OnTheClock" "$state/calls" || p+=("upload must wait f
 [ ! -e "$state/uploaded/MANIFEST" ] || p+=("a CI deploy must not bring a MANIFEST (it would replace the kept models)")
 [ ! -e "$state/uploaded/models" ] || p+=("a CI deploy brings no models")
 check "healthy deploy: uploads the code only, checks /healthz, no rollback" "${p[@]}"
+
+# The railway SDK runs "$_ --version" to check the CLI; under timeout, $_ would be
+# timeout itself (a real deploy log showed "could not check the service's settings").
+p=()
+[ "$(cat "$state/plan-underscore" 2>/dev/null)" = "$work/railway" ] ||
+    p+=("config plan saw \$_='$(cat "$state/plan-underscore" 2>/dev/null)', expected the railway CLI's path")
+check "settings check: the CLI sees itself in \$_ (the SDK's version check)" "${p[@]}"
 
 scenario "$(h "$c2" present)" "$(h NEW present)"
 run "$c2"
