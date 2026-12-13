@@ -157,12 +157,14 @@ def delete_account(name: NamePath, store: Store, request: Request) -> Response:
     """Delete an account, and the league drafts it imported."""
     try:
         account = store.get(name)
-        imports: ImportStore | None = request.app.state.imports
-        if imports is not None:
-            imports.delete_account(str(account.id))
         store.delete(name)
     except AccountError as exc:
         raise _http(exc) from exc
+    # After the account: a feed it starts in between (its key still worked) can't leave
+    # drafts behind that no one could list or delete.
+    imports: ImportStore | None = request.app.state.imports
+    if imports is not None:
+        imports.delete_account(str(account.id))
     return Response(status_code=204)
 
 

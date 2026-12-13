@@ -240,6 +240,27 @@ def test_deleting_an_account_deletes_its_imports(
         assert api.get(ADMIN_IMPORTS, headers=admin_headers()).text == ""
 
 
+def test_drafts_kept_while_an_account_is_deleted_are_deleted_too(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with imports_api(tmp_path) as api:
+        new_account(api)
+        accounts = api.app.state.accounts  # type: ignore[attr-defined]
+        imports: ImportStore = api.app.state.imports  # type: ignore[attr-defined]
+        account_id = str(accounts.get("caleb").id)
+        delete = accounts.delete
+
+        def delete_while_a_feed_starts(name: str) -> None:
+            # A feed start by the account lands while it is being deleted.
+            imports.add(account_id, "espn", LEAGUE, [draft()])
+            delete(name)
+
+        monkeypatch.setattr(accounts, "delete", delete_while_a_feed_starts)
+        gone = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
+        assert gone.status_code == 204
+        assert len(imports) == 0
+
+
 def test_excluded_managers_are_stored_as_unknown(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
