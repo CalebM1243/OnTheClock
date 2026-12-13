@@ -212,7 +212,10 @@ class ModelStore:
                     raise PredictionsNotSetUpError(
                         "the server's models folder has no adp.json"
                     ) from None
-                except (OSError, ValueError, KeyError, TypeError) as exc:
+                except Exception as exc:  # a boundary: any bad file means "unreadable"
+                    # A wrong-shaped file raises anything (AttributeError for a list in
+                    # archetypes.json or adp.json); it must not escape as a server error,
+                    # nor be parsed again on every request.
                     log.warning("the models folder could not be read (%s)", type(exc).__name__)
                     self._failed_at = self._clock()
                     raise unreadable from None

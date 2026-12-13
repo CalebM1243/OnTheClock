@@ -6,7 +6,7 @@ Folders, all under ``<data>/jobs/``:
   taken oldest first. A file is only taken once it has stopped changing (a copy still
   being written is left for the next look).
 * ``running/``: the one job running now. A job found here at start-up was running when
-  the runner stopped, and is moved to ``failed/``.
+  the runner stopped, and is moved to ``failed/`` with an ``interrupted`` result.
 * ``done/``, ``failed/``, ``rejected/``: where each job file ends up.
 * ``results/<id>/``: ``output.log`` (everything the command printed), ``job.json`` and
   ``result.json`` (status, exit code, times, reason). Reports the command writes go
@@ -18,8 +18,15 @@ big job can't push the PC into swapping while it is in use. Every job has a time
 (its command's default, or less), and the whole process tree is stopped when it is
 hit. The runner itself ends after ``max_hours``, or when a ``STOP`` file appears in
 ``jobs/`` (after the job that is running finishes), or with ``once`` when the queue
-is empty. Only one runner can hold the folder at a time. Commands run at normal
-priority with no shell, no console input, and the data folder as working directory.
+is empty. Stopping the runner itself (Ctrl+C) stops the job it is running too, and
+files it as ``interrupted``. Only one runner can hold the folder at a time. Commands
+run at normal priority with no shell, no console input, and the data folder as working
+directory.
+
+**One job never stops the queue.** A job whose files can't be written (a full disk) is
+failed and the runner goes on; a job file another program holds open (a virus scanner
+on Windows) is passed over for :data:`HELD_RETRY_S`, or until it changes, while the
+jobs behind it run.
 """
 
 from __future__ import annotations
@@ -51,6 +58,9 @@ LOW_MEMORY_CHECKS = 3
 SETTLE_S = 5.0
 """A queued file must be this old (unchanged) before it is taken."""
 KILL_GRACE_S = 10.0
+HELD_RETRY_S = 300.0
+"""A job file that could not be taken (another program holds it) is passed over for
+this long, or until it changes, so the jobs behind it still run."""
 
 
 class RunnerBusyError(RuntimeError):
@@ -133,6 +143,8 @@ class JobRunner:
         self._sleep = sleep
         self._wall = wall_time
         self._waiting_logged = False
+        # Job files that could not be taken: name -> (modified time, look again at).
+        self._held: dict[str, tuple[float | None, float]] = {}
 
     # ---------------------------------------------------------------- folders
 
@@ -174,21 +186,44 @@ class JobRunner:
                     self._sleep(self.poll_s)
                     continue
                 self._waiting_logged = False
-                summary.results.append(self.run_one(path))
+                result = self.run_one(path)
+                if result is not None:  # None: held by another program, passed over
+                    summary.results.append(result)
         log.info("%s", summary.text())
         return summary
 
     def _next_job(self) -> Path | None:
         now = self._wall()
         ready = []
+        names = set()
         for path in self.folder("queue").glob("*.json"):
             try:
                 mtime = path.stat().st_mtime
             except OSError:
                 continue
-            if now - mtime >= self.settle_s:
+            names.add(path.name)
+            if now - mtime >= self.settle_s and not self._is_held(path.name, mtime):
                 ready.append((mtime, path.name, path))
+        self._held = {name: held for name, held in self._held.items() if name in names}
         return min(ready)[2] if ready else None
+
+    def _is_held(self, name: str, mtime: float) -> bool:
+        held = self._held.get(name)
+        return held is not None and held[0] == mtime and self._clock() < held[1]
+
+    def _hold(self, path: Path, why: str) -> None:
+        """Pass over a job file that could not be taken or filed away, for a while."""
+        try:
+            mtime: float | None = path.stat().st_mtime
+        except OSError:
+            mtime = None
+        if path.name not in self._held:  # once per file, not on every look
+            log.warning(
+                "could not %s; will look again in %g minutes or once it changes",
+                why,
+                HELD_RETRY_S / 60,
+            )
+        self._held[path.name] = (mtime, self._clock() + HELD_RETRY_S)
 
     def _memory_ok(self, needed: float) -> bool:
         free = self._free()
@@ -201,14 +236,21 @@ class JobRunner:
 
     def _recover(self) -> None:
         for path in self.folder("running").glob("*.json"):
-            job_id = path.stem
-            result = JobResult(job_id, "interrupted", "the runner stopped while it was running")
-            self._finish(path, result, "failed")
+            results = self.folder("results") / path.stem
+            kept = _status_in(results / "result.json")
+            if kept is None:
+                result = JobResult(
+                    path.stem, "interrupted", "the runner stopped while it was running"
+                )
+                self._finish(path, result, "failed", results)
+            else:  # it had ended and was written up; only the filing away was missed
+                self._file(path, "done" if kept == "done" else "failed")
 
     # -------------------------------------------------------------- one job
 
-    def run_one(self, path: Path) -> JobResult:
-        """Validate and run one queued job file, and file it away."""
+    def run_one(self, path: Path) -> JobResult | None:
+        """Validate and run one queued job file, and file it away. ``None`` when the file
+        could not be taken (another program holds it): it stays in the queue."""
         try:
             job = parse_job(path.read_text(encoding="utf-8"))
             planned = plan(job, self.root)
@@ -217,14 +259,30 @@ class JobRunner:
                 raise JobRejectedError(f"a job with id {job.id!r} already ran")
         except (JobRejectedError, OSError, UnicodeDecodeError) as exc:
             result = JobResult(path.stem, "rejected", str(exc))
-            self._finish(path, result, "rejected", results_dir=self._reject_dir(path))
             log.warning("rejected %s: %s", path.name, exc)
+            if not self._finish(path, result, "rejected", self._reject_dir(path)):
+                self._hold(path, f"file away rejected {path.name}")
+                return None
             return result
         running = self.folder("running") / f"{job.id}.json"
-        shutil.move(str(path), running)
-        results.mkdir(parents=True)
-        (results / "job.json").write_text(job.model_dump_json(indent=1), encoding="utf-8")
-        result = self._execute(planned, results)
+        try:
+            shutil.move(str(path), running)
+        except OSError as exc:
+            self._hold(path, f"take {path.name} ({exc})")
+            return None
+        self._held.pop(path.name, None)
+        try:
+            results.mkdir(parents=True)
+            (results / "job.json").write_text(job.model_dump_json(indent=1), encoding="utf-8")
+            result = self._execute(planned, results)
+        except OSError as exc:  # a full disk, say: this job failed, the queue goes on
+            result = JobResult(job.id, "failed", f"could not keep its files: {exc}")
+            result.command, result.args = job.command, list(planned.argv)
+        except BaseException:  # Ctrl+C: the job was stopped with the runner; say so
+            stopped = JobResult(job.id, "interrupted", "the runner was stopped while it ran")
+            stopped.command, stopped.args = job.command, list(planned.argv)
+            self._finish(running, stopped, "failed", results)
+            raise
         self._finish(running, result, "done" if result.status == "done" else "failed", results)
         log.info("job %s: %s %s", job.id, result.status, result.reason)
         return result
@@ -254,7 +312,11 @@ class JobRunner:
                 result.reason = f"could not start: {exc}"
                 result.ended = _now()
                 return result
-            result.status, result.reason = self._watch(process, limit)
+            try:
+                result.status, result.reason = self._watch(process, limit)
+            except BaseException:  # Ctrl+C reaches only the runner: the job has its own
+                _stop_tree(process)  # process group and would go on, outside every guard
+                raise
             result.exit_code = process.returncode
         result.ended = _now()
         result.minutes = round((self._clock() - started_at) / 60, 1)
@@ -282,12 +344,17 @@ class JobRunner:
                     f"stopped: free memory stayed under {self.min_free_run / GB:.1f} GB"
                 )
 
-    def _finish(
-        self, job_file: Path, result: JobResult, folder: str, results_dir: Path | None = None
-    ) -> None:
-        if results_dir is not None:
+    def _finish(self, job_file: Path, result: JobResult, folder: str, results_dir: Path) -> bool:
+        """Write ``result.json``, then move the job file into ``folder``. Never raises;
+        False if the job file could not be moved."""
+        try:
             results_dir.mkdir(parents=True, exist_ok=True)
             (results_dir / "result.json").write_text(result.to_json(), encoding="utf-8")
+        except OSError as exc:
+            log.warning("could not write the result of %s: %s", result.id, exc)
+        return self._file(job_file, folder)
+
+    def _file(self, job_file: Path, folder: str) -> bool:
         target = self.folder(folder) / job_file.name
         n = 1
         while target.exists():
@@ -295,8 +362,19 @@ class JobRunner:
             target = self.folder(folder) / f"{job_file.stem}-{n}{job_file.suffix}"
         try:
             shutil.move(str(job_file), target)
-        except OSError as exc:  # pragma: no cover - a file someone else just removed
+        except OSError as exc:
             log.warning("could not move %s: %s", job_file.name, exc)
+            return False
+        return True
+
+
+def _status_in(result_file: Path) -> str | None:
+    """The status a ``result.json`` holds, or None if there is none to read."""
+    try:
+        status = json.loads(result_file.read_text(encoding="utf-8")).get("status")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return status if isinstance(status, str) else None
 
 
 def _now() -> str:

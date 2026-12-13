@@ -40,7 +40,7 @@ from pydantic import Field
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
-from ontheclock.prediction.adp import AdpTable
+from ontheclock.prediction.adp import AdpTable, RoomList, fill_from_list
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.dataset import (
@@ -170,6 +170,10 @@ class AvailabilityReport(DomainModel):
     is this manager's turn, or they have no picks left)."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
+    players_from_list: int = 0
+    """Players predicted with a place taken from the draft room's list because the ADP
+    table doesn't have them (next season's rookies, for a draft that stands in last
+    season's table; see :func:`~ontheclock.prediction.adp.fill_from_list`)."""
     position_limits: dict[Position, int] = Field(default_factory=dict)
     """The position limits this prediction held every team to: a team that has this
     many players of a position is given no chance of taking another. Empty when the
@@ -294,6 +298,23 @@ def _latest_earlier(book: AdpBook, season: str, bucket: str) -> AdpTable | None:
     return None
 
 
+REFRESH_STAND_IN = 1.0
+"""How far a stand-in table (an earlier season's, see :func:`adp_for`) moves to the
+room's list: all the way. Measured on 240 real 2025 drafts predicted with the 2024
+table (docs/ROOM_LIST_ADP.md)."""
+REFRESH_SAME_SEASON = 0.5
+"""How far the draft's own season's table moves to the room's list: half way (the
+same measurement, with the 2025 table as it stood the week before each draft)."""
+
+
+def _is_stand_in(table: AdpTable, season: str | None) -> bool:
+    """True if ``table`` is an earlier season's than ``season`` (its key starts with
+    the season it covers, e.g. ``2026/ppr``)."""
+    if season is None:
+        return False
+    return table.key.split("/", 1)[0].split("@", 1)[0] != season
+
+
 def load_predictor(
     models_dir: Path,
     context: DraftContext,
@@ -371,6 +392,7 @@ class LivePredictor:
             raise ValueError("the ADP table is empty")
         self.model = model
         self.adp = adp
+        self._known = frozenset(e.player_id for e in adp.entries)
         self.runs = runs
         self.likely_picks = likely_picks
         self.max_rounds = max_rounds
@@ -379,11 +401,29 @@ class LivePredictor:
 
     # ------------------------------------------------------------------ set-up
 
+    def table_for(
+        self, room_list: Mapping[str, float] | None = None, season: str | None = None
+    ) -> AdpTable:
+        """The ADP table brought up to date by the room's list (see
+        :func:`~ontheclock.prediction.adp.fill_from_list`): the players it lacks are
+        added (next season's rookies, for a draft that stands in last season's table),
+        and every player's ADP moves towards the list's order, all the way for a
+        stand-in table from an earlier season than the draft's ``season``
+        (:data:`REFRESH_STAND_IN`), part of the way for the season's own
+        (:data:`REFRESH_SAME_SEASON`). Only a :class:`RoomList` names its players; with
+        anything else, the table as it is."""
+        if not isinstance(room_list, RoomList) or not room_list.players:
+            return self.adp
+        refresh = REFRESH_STAND_IN if _is_stand_in(self.adp, season) else REFRESH_SAME_SEASON
+        # Worked out at every prediction: under a millisecond on a 1,500-player table.
+        return fill_from_list(self.adp, room_list.players, refresh=refresh)
+
     def _universe(
         self, context: DraftContext, room_list: Mapping[str, float] | None = None
     ) -> Universe:
-        size = universe_size_for(context.settings.total_picks, len(self.adp.entries))
-        universe = Universe.from_adp(self.adp, size=size)
+        table = self.table_for(room_list, context.season)
+        size = universe_size_for(context.settings.total_picks, len(table.entries))
+        universe = Universe.from_adp(table, size=size)
         return universe.with_list(room_list) if room_list else universe
 
     @staticmethod
@@ -637,6 +677,7 @@ class LivePredictor:
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
             upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
+            players_from_list=sum(pid not in self._known for pid in universe.player_ids),
             position_limits=spec.position_limits,
             odds_corrected=correction is not None and next_pick_no is not None,
             history=history,

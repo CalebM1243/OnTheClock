@@ -610,6 +610,7 @@
      "position": "TE"
     }
    ],
+   "playersFromList": 0,
    "positionLimits": {},
    "roomListUsed": false,
    "runs": 200,
@@ -1934,6 +1935,7 @@
      "position": "TE"
     }
    ],
+   "playersFromList": 0,
    "positionLimits": {},
    "roomListUsed": false,
    "runs": 200,
@@ -3273,6 +3275,7 @@
      "position": "TE"
     }
    ],
+   "playersFromList": 0,
    "positionLimits": {},
    "roomListUsed": false,
    "runs": 200,
@@ -3492,7 +3495,7 @@
      },
      {
       "behindBest": 15.480705882352936,
-      "depth": 2,
+      "depth": 1,
       "findings": [],
       "name": "Player 0",
       "nextBest": null,

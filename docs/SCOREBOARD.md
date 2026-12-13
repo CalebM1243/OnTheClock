@@ -4,6 +4,11 @@ The numbers that say whether OnTheClock helps, in one place. Update this page in
 same PR as any change that moves them, and say which commit and which drafts each
 number comes from. How the backtest stays fair: [BACKTEST.md](BACKTEST.md).
 
+The stats page (`/app/stats/` on the server) shows these numbers from
+[`backend/src/ontheclock/showcase/scoreboard.json`](../backend/src/ontheclock/showcase/scoreboard.json).
+Change that file in the same PR as this page: `tests/unit/test_showcase.py` fails when
+the two disagree.
+
 Last updated 2026-12-12, main at 6eb7e0e (advice of PR 58 and later).
 
 ## Advice edge: points per season over the real manager

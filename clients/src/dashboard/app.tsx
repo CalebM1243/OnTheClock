@@ -21,68 +21,12 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
+import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 
-/** The least of `localStorage` that is used; tests pass their own. */
-export interface TextStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export { loadRemembered, saveRemembered, type Remembered, type TextStore };
 
-export interface Remembered {
-  readonly token: string;
-  readonly draftId: string | null;
-  readonly slots: Readonly<Record<string, number>>;
-}
-
-const KEY = "ontheclock.dashboard.v1";
-const MAX_DRAFTS = 50;
 export const PLAYERS_PER_REPORT = 150;
 export const OPTIONS_PER_ADVICE = 40;
-
-/** Read what was remembered. Anything that is not what we wrote is dropped: local
- * storage can hold whatever an earlier version, or anyone at this browser, put there. */
-export function loadRemembered(store: TextStore): Remembered {
-  const empty: Remembered = { token: "", draftId: null, slots: {} };
-  let raw: unknown;
-  try {
-    raw = JSON.parse(store.getItem(KEY) ?? "null");
-  } catch {
-    return empty;
-  }
-  if (typeof raw !== "object" || raw === null) return empty;
-  const value = raw as Record<string, unknown>;
-  return {
-    token: typeof value.token === "string" && value.token.length <= 512 ? value.token : "",
-    draftId: typeof value.draftId === "string" ? draftIdFromInput(value.draftId) : null,
-    slots: rememberedSlots(value.slots),
-  };
-}
-
-/** The team chosen per draft, as remembered: only real draft ids and board columns. */
-function rememberedSlots(raw: unknown): Record<string, number> {
-  const slots: Record<string, number> = {};
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return slots;
-  for (const [draftId, slot] of Object.entries(raw)) {
-    if (
-      draftIdFromInput(draftId) === draftId &&
-      Number.isInteger(slot) &&
-      slot >= 1 &&
-      slot <= 64
-    ) {
-      slots[draftId] = slot as number;
-    }
-  }
-  return slots;
-}
-
-export function saveRemembered(store: TextStore, remembered: Remembered): void {
-  const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
-  try {
-    store.setItem(KEY, JSON.stringify({ ...remembered, slots }));
-  } catch {
-    // Private browsing or a full store: the page works, it just forgets.
-  }
-}
 
 export interface ClientLike {
   start(): void;

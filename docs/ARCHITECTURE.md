@@ -196,7 +196,9 @@ together after a quiet spell, since one lookup is a handful of calls; over a min
 share still holds, and the process-wide limiter spaces every call whatever its source.
 
 **ESPN (Built; checked in a real ESPN mock draft in December 2026, now a recorded replay
-in CI; not yet in a private league, with keepers or in an auction).** ESPN
+in CI. A private league's read checked in December 2026: refused without a login (401),
+read with the page's login. Keepers built against ESPN's documented rules and synthetic
+rooms; not yet seen in a real keeper room or an auction).** ESPN
 publishes picks only after the draft ends, so the extension captures them in the draft
 room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
 `WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
@@ -223,6 +225,20 @@ degraded until `INIT` fills it); `source.py` is the `DraftSource` the hub follow
 after 90 s of silence is degraded, 30 minutes of silence or 12 hours in all. A feed is
 in memory only: after a server restart the worker starts a new one and sends every line
 again.
+
+**The room's board is the order.** A real room's `INIT` lists every pick of the board,
+made or not, with the team that owns it. When that table reads cleanly and covers the
+whole board, `board.py` takes it as the draft's order (a new `ContextLoaded`; how it
+differs from the snake is kept as traded picks). That is how three things the league
+JSON may not show are followed: ESPN's keeper rounds, which do not snake (by default
+keepers fill the first rounds, each in board order: ESPN's "Keeper Leagues" help page),
+traded picks, and an order ESPN sets only when the draft starts (`orderType`
+`DRAFT_START`, seen in a real private league). With no order and no such table, the
+first round's picks give the columns. Players on that board before the draft starts,
+and any past its first empty pick, are keepers (`isKeeper`): on their team, off the
+pool, their picks skipped when counting turns. Kept players the league lists
+(`keeper`/`reservedForKeeper` picks in `mDraftDetail`) are placed too, with their
+`bidAmount` as the price in an auction.
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
@@ -2228,7 +2244,14 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 * Whether the season projections endpoint already has the coming season's numbers
   before draft season (it was tried in December, for the season in progress).
 * Whether a manager's past drafts improve predictions at all, and at what weight
-  (`ontheclock predict history` on the first real corpus).
+  (`ontheclock predict history` on the first real corpus). On that corpus twice the
+  weights was the best tried and the largest tried; `--scales` and `--caps` try
+  others (a higher cap matters from there on: one draft from the same league reaches
+  the cap of 0.6 at twice the weights), and the verdict holds the best against the
+  weights as they are. The best of many variants looks better than it is on the drafts
+  it was chosen on, so the held-out drafts are in two halves by draft id: the best is
+  chosen on one and held against the current weights on the other, pick for pick. The
+  weights change only on a reliable gain there.
 * Whether Sleeper keeps `draft_order` (account per slot) on finished league drafts of
   earlier seasons; the history reader falls back to roster owners when it is missing.
 * What `/user/<id>/drafts/nfl/<season>` really lists per draft (the profile reader needs

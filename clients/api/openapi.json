@@ -321,6 +321,11 @@
       "title": "Players",
       "type": "array"
      },
+     "playersFromList": {
+      "default": 0,
+      "title": "Playersfromlist",
+      "type": "integer"
+     },
      "positionLimits": {
       "additionalProperties": {
        "type": "integer"
@@ -879,6 +884,109 @@
     "title": "DraftType",
     "type": "string"
    },
+   "Edge": {
+    "additionalProperties": false,
+    "properties": {
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/EdgeRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "rows"
+    ],
+    "title": "Edge",
+    "type": "object"
+   },
+   "EdgeRow": {
+    "additionalProperties": false,
+    "properties": {
+     "betterSeat": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Betterseat",
+      "type": "number"
+     },
+     "drafts": {
+      "minimum": 1.0,
+      "title": "Drafts",
+      "type": "integer"
+     },
+     "firstPlaceAdvice": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Firstplaceadvice",
+      "type": "number"
+     },
+     "firstPlaceManager": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Firstplacemanager",
+      "type": "number"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "weeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Weeks",
+      "type": "integer"
+     },
+     "withOdds": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "withoutOdds": {
+      "$ref": "#/components/schemas/Interval"
+     }
+    },
+    "required": [
+     "season",
+     "scope",
+     "weeks",
+     "drafts",
+     "seats",
+     "withOdds",
+     "withoutOdds",
+     "betterSeat",
+     "firstPlaceAdvice",
+     "firstPlaceManager"
+    ],
+    "title": "EdgeRow",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -955,6 +1063,47 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "Highlight": {
+    "additionalProperties": false,
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "id": {
+      "pattern": "^[a-z0-9-]{1,40}$",
+      "title": "Id",
+      "type": "string"
+     },
+     "quote": {
+      "title": "Quote",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 16,
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "value",
+     "title",
+     "detail",
+     "source",
+     "quote"
+    ],
+    "title": "Highlight",
+    "type": "object"
+   },
    "HistoryReport": {
     "additionalProperties": false,
     "description": "What history was found and used, so a wrong join is visible before the draft.",
@@ -1007,6 +1156,31 @@
      "draftsUsed"
     ],
     "title": "HistoryReport",
+    "type": "object"
+   },
+   "Interval": {
+    "additionalProperties": false,
+    "description": "A measured value with its 95% interval.",
+    "properties": {
+     "high": {
+      "title": "High",
+      "type": "number"
+     },
+     "low": {
+      "title": "Low",
+      "type": "number"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "value",
+     "low",
+     "high"
+    ],
+    "title": "Interval",
     "type": "object"
    },
    "Keeper": {
@@ -1702,6 +1876,113 @@
     "title": "Position",
     "type": "string"
    },
+   "Prediction": {
+    "additionalProperties": false,
+    "properties": {
+     "baselineName": {
+      "title": "Baselinename",
+      "type": "string"
+     },
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "modelName": {
+      "title": "Modelname",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/PredictionRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "modelName",
+     "baselineName",
+     "rows"
+    ],
+    "title": "Prediction",
+    "type": "object"
+   },
+   "PredictionRow": {
+    "additionalProperties": false,
+    "properties": {
+     "baseline": {
+      "$ref": "#/components/schemas/PredictionScores"
+     },
+     "model": {
+      "$ref": "#/components/schemas/PredictionScores"
+     },
+     "picks": {
+      "minimum": 1.0,
+      "title": "Picks",
+      "type": "integer"
+     },
+     "testedOn": {
+      "title": "Testedon",
+      "type": "string"
+     },
+     "trainedOn": {
+      "title": "Trainedon",
+      "type": "string"
+     }
+    },
+    "required": [
+     "testedOn",
+     "trainedOn",
+     "picks",
+     "model",
+     "baseline"
+    ],
+    "title": "PredictionRow",
+    "type": "object"
+   },
+   "PredictionScores": {
+    "additionalProperties": false,
+    "properties": {
+     "brier": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Brier",
+      "type": "number"
+     },
+     "logLoss": {
+      "exclusiveMinimum": 0.0,
+      "title": "Logloss",
+      "type": "number"
+     },
+     "top1": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Top1",
+      "type": "number"
+     },
+     "top5": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Top5",
+      "type": "number"
+     }
+    },
+    "required": [
+     "logLoss",
+     "top1",
+     "top5",
+     "brier"
+    ],
+    "title": "PredictionScores",
+    "type": "object"
+   },
    "Presence": {
     "description": "What the user says about who is making a team's picks, over the model's own\nreading of them.",
     "enum": [
@@ -2000,6 +2281,48 @@
     "title": "SayPresence",
     "type": "object"
    },
+   "Scoreboard": {
+    "additionalProperties": false,
+    "description": "What ``GET /api/v1/stats`` answers.",
+    "properties": {
+     "commit": {
+      "pattern": "^[0-9a-f]{7,64}$",
+      "title": "Commit",
+      "type": "string"
+     },
+     "edge": {
+      "$ref": "#/components/schemas/Edge"
+     },
+     "highlights": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Highlight"
+      },
+      "title": "Highlights",
+      "type": "array"
+     },
+     "prediction": {
+      "$ref": "#/components/schemas/Prediction"
+     },
+     "speed": {
+      "$ref": "#/components/schemas/Speed"
+     },
+     "updated": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Updated",
+      "type": "string"
+     }
+    },
+    "required": [
+     "updated",
+     "commit",
+     "edge",
+     "prediction",
+     "speed"
+    ],
+    "title": "Scoreboard",
+    "type": "object"
+   },
    "ScoringSettings": {
     "additionalProperties": false,
     "description": "League scoring. ``raw`` keeps every platform key; the named fields are the ones\nthat move player value the most and that every platform can provide.",
@@ -2077,6 +2400,83 @@
      "projections"
     ],
     "title": "ServedAdvice",
+    "type": "object"
+   },
+   "Speed": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetFirstSeconds": {
+      "exclusiveMinimum": 0.0,
+      "title": "Budgetfirstseconds",
+      "type": "number"
+     },
+     "budgetOwnOddsSeconds": {
+      "exclusiveMinimum": 0.0,
+      "title": "Budgetownoddsseconds",
+      "type": "number"
+     },
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "measured": {
+      "title": "Measured",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/SpeedRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "budgetFirstSeconds",
+     "budgetOwnOddsSeconds",
+     "measured",
+     "rows"
+    ],
+    "title": "Speed",
+    "type": "object"
+   },
+   "SpeedRow": {
+    "additionalProperties": false,
+    "properties": {
+     "replay": {
+      "title": "Replay",
+      "type": "string"
+     },
+     "slowest": {
+      "exclusiveMinimum": 0.0,
+      "title": "Slowest",
+      "type": "number"
+     },
+     "slowestOwnOdds": {
+      "exclusiveMinimum": 0.0,
+      "title": "Slowestownodds",
+      "type": "number"
+     },
+     "turns": {
+      "minimum": 1.0,
+      "title": "Turns",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "replay",
+     "turns",
+     "slowest",
+     "slowestOwnOdds"
+    ],
+    "title": "SpeedRow",
     "type": "object"
    },
    "TeamPresence": {
@@ -3018,6 +3418,28 @@
     "summary": "League Draft Context",
     "tags": [
      "sleeper"
+    ]
+   }
+  },
+  "/api/v1/stats": {
+   "get": {
+    "description": "The scoreboard's headline numbers, each with what it means and its source.",
+    "operationId": "stats_api_v1_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Scoreboard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Stats",
+    "tags": [
+     "stats"
     ]
    }
   },

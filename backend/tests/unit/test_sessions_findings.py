@@ -486,8 +486,14 @@ async def test_findings_read_before_stand_in_for_a_slow_read(tmp_path: Path, hol
     keep_findings(store, finding(10, 0.02))
     findings = source(tmp_path, clock, wait_seconds=0.05)
     hold.gate.set()
-    first = await findings.researched(SEASON, rows, 1)
+    # (On a busy machine even a read nothing holds can take longer than the wait.)
+    for _ in range(2000):
+        first = await findings.researched(SEASON, rows, 1)
+        if first.summary.used:
+            break
+        await asyncio.sleep(0.005)
     assert first.summary.used
+    assert findings.reads == 1
     keep_findings(store, finding(30, -0.02))  # a new run finished
     hold.gate.clear()
     clock.now += 601  # time to read again, and this read hangs
@@ -506,6 +512,50 @@ async def test_findings_read_before_stand_in_for_a_slow_read(tmp_path: Path, hol
             break
         await asyncio.sleep(0.005)
     assert len(answer.findings) == 2
+
+
+async def test_a_read_that_just_finished_does_not_stand_in_for_the_next(
+    tmp_path: Path, hold: Hold
+) -> None:
+    # A read is cleared away a moment after it finishes (seen on a busy machine: the
+    # request below then found the finished read, took it for one still running and
+    # started none). A request in that moment, for findings due to be read again,
+    # starts a read of its own, and the old read's clearing away must not take the new
+    # read's place with it (a third request would then start another beside it).
+    clock, rows = Clock(), board(60)
+    keep_findings(ResearchStore(tmp_path), finding(10, 0.02))
+    findings = source(tmp_path, clock, wait_seconds=60)
+    hold.gate.set()
+    first = await asyncio.wait_for(findings.researched(SEASON, rows, 1), 10)
+    assert first.summary.used
+    assert findings._reading == {}
+
+    async def finished() -> Researched:
+        return first
+
+    old = asyncio.create_task(finished())
+    await old
+    findings._reading[(SEASON, 1)] = (old, clock.now)  # that moment
+    hold.gate.clear()
+    hold.started.clear()
+    clock.now += 601
+    second = asyncio.create_task(findings.researched(SEASON, rows, 1))
+    await hold.wait_started()
+    assert findings.reads == 2
+    findings._cleared((SEASON, 1), old)  # the old read is cleared away only now
+    assert len(findings._reading) == 1
+    third = asyncio.create_task(findings.researched(SEASON, rows, 1))
+    await asyncio.sleep(0.05)
+    assert findings.reads == 2  # the third waits for the second's read
+    hold.gate.set()
+    assert (await asyncio.wait_for(second, 10)).summary.used
+    assert (await asyncio.wait_for(third, 10)).summary.used
+    assert findings.reads == 2
+    for _ in range(500):
+        if not findings._reading:
+            break
+        await asyncio.sleep(0.005)
+    assert findings._reading == {}
 
 
 async def test_reads_that_do_not_come_back_are_not_given_more_threads(

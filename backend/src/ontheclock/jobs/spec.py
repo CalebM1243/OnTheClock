@@ -7,7 +7,9 @@ that command allows, with a value of the right kind and inside its bounds; every
 is relative to the data folder and must stay inside it. Nothing here runs a shell, so
 no value is ever interpreted as a command. Commands that spend money (``research``),
 change a server (``admin``) or deploy are not on the list, and the crawl cannot change
-the salt that hashes account ids or go faster than 600 calls a minute.
+the salt that hashes account ids or go faster than 600 calls a minute. A backtest can't
+open the sealed final-test drafts (``--open-seal``): that is a once-only decision for
+the owner, run by hand.
 
 A job file looks like::
 
@@ -27,6 +29,7 @@ list.
 from __future__ import annotations
 
 import math
+import ntpath
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -93,6 +96,8 @@ PATH_OUT = Opt("path_out")
 SEASON = _text(r"20\d{2}")
 SEED = _int(0, 2**31 - 1)
 WORKERS = _int(0, 16)
+NUMBERS = _text(r"\d{1,2}(\.\d{1,3})?(,\d{1,2}(\.\d{1,3})?){0,7}")
+"""Up to eight plain numbers with commas between (the command checks their range)."""
 
 COMMANDS: dict[str, CommandSpec] = {
     "predict train": CommandSpec(
@@ -118,6 +123,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "no-switching": FLAG,
             "no-empty-seats": FLAG,
             "seed": SEED,
+            "workers": WORKERS,
         },
     ),
     "predict stats": CommandSpec(
@@ -158,6 +164,8 @@ COMMANDS: dict[str, CommandSpec] = {
             "include-mocks": FLAG,
             "min-adp-drafts": _int(1, 100_000),
             "max-drafts": _int(1, 1_000_000),
+            "scales": NUMBERS,
+            "caps": NUMBERS,
             "out": PATH_OUT,
             "seed": SEED,
         },
@@ -281,8 +289,13 @@ def parse_job(text: str) -> Job:
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first["loc"]) or "job"
         raise JobRejectedError(f"not a job file: {where}: {first['msg']}") from None
-    if not JOB_ID.match(job.id):
-        raise JobRejectedError("id must be 1-64 letters, digits, '.', '_' or '-'")
+    # The id names files on the PC (running/<id>.json, results/<id>/), so it must also
+    # be a name Windows keeps: not a device such as NUL or COM1, no trailing dot.
+    if not JOB_ID.match(job.id) or ntpath.isreserved(job.id):
+        raise JobRejectedError(
+            "id must be 1-64 letters, digits, '.', '_' or '-', not end in '.', and not be"
+            " a Windows device name (CON, NUL, COM1...)"
+        )
     return job
 
 
@@ -388,8 +401,9 @@ def inside(root: Path, relative: str, name: str = "path") -> Path:
     parts = _parts(relative)
     if not parts or not all(SAFE_PART.match(part) for part in parts):
         raise JobRejectedError(f"{name} must be a plain path inside the data folder")
-    if any(part.strip(" .") == "" or part.endswith((".", " ")) for part in parts):
-        raise JobRejectedError(f"{name} must be a plain path inside the data folder")
+    if any(ntpath.isreserved(part) for part in parts):
+        # A trailing dot or space (Windows drops it), or a device name such as NUL.
+        raise JobRejectedError(f"{name} has a part Windows can't use as a file name")
     path = root.joinpath(*parts)
     resolved = path.resolve()
     if resolved != root and root not in resolved.parents:

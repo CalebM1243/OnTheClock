@@ -62,14 +62,15 @@ jobs:
           --cov --cov-report=term --cov-fail-under=90
 
   replay:
-    # Real Sleeper (two) and ESPN mock drafts (ids replaced), and an ESPN superflex keeper
-    # league drafted around real players, through the whole server: feed, channel, pick
+    # Real Sleeper (two) and ESPN mock drafts (ids replaced), and two ESPN keeper leagues
+    # (superflex; ESPN's default keeper rounds read from the room's board) drafted around
+    # real players, through the whole server: feed, channel, pick
     # odds, advice. Fails on a silly team or on advice slower than the budget. Each
     # replay's time to advice at every turn goes to the run's summary page, passed or not.
     # Pinned to one CPU, as the server runs on Railway's free plan.
     name: real draft replay, timed
     runs-on: ubuntu-latest
-    timeout-minutes: 19
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
@@ -79,9 +80,9 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Replay (one CPU)
-        # About 2 minutes for all four on one CPU. Each test stops itself (4, 4, 5 and
-        # 3 min) and says which turn was slow; the step's own limit is above them all.
-        timeout-minutes: 17
+        # About 2.5 minutes for all five on one CPU. Each test stops itself (4, 4, 5, 3
+        # and 3 min) and says which turn was slow; the step's own limit is above them all.
+        timeout-minutes: 21
         env:
           # Seconds from the pick before the turn reaching the server to advice
           # for the turn, and to advice on that board's own odds. About 1 s and 1.5 s

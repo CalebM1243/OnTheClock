@@ -110,6 +110,11 @@ Optional, for predictions that use managers' past drafts: deploy with `-Exclusio
 %USERPROFILE%\.ontheclock\profile_salt>`. Without both, the server predicts from the
 draft alone.
 
+The stats page (`<server>/app/stats/`) asks for an access key like everything else.
+To show it to anyone, add `ONTHECLOCK_STATS_PUBLIC=true`: that opens only its data
+(`/api/v1/stats`, the checked-in scoreboard numbers), nothing about accounts or drafts.
+Remove the variable to close it again.
+
 ### 6. Give it an address
 
 Service **Settings**, **Networking**, **Generate Domain**. You get something like

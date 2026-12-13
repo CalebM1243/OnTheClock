@@ -367,10 +367,14 @@ def build_context(
     return context, unmapped
 
 
-def keeper_picks(league: EspnLeague) -> list[tuple[int, int, int]]:
-    """``(pick number, team id, player id)`` for board picks ESPN already lists with a
-    player before the draft has started: kept players (unverified)."""
-    out: list[tuple[int, int, int]] = []
+def keeper_picks(league: EspnLeague) -> list[tuple[int, int, int, int]]:
+    """``(pick number, team id, player id, price)`` for board picks ESPN lists as kept
+    (``keeper`` or ``reservedForKeeper``) with a player. ``price`` is the pick's
+    ``bidAmount`` (a keeper's salary in an auction; 0 when none). A real private league
+    (December 2026, after its draft) lists every pick with ``keeper: false``; how a
+    keeper league lists its keepers before the draft is unverified, so the room's own
+    board (INIT) is read for them too (see ``board.PickTracker``)."""
+    out: list[tuple[int, int, int, int]] = []
     for pick in _board_picks(league):
         if (
             pick.overall_pick_number is not None
@@ -379,5 +383,12 @@ def keeper_picks(league: EspnLeague) -> list[tuple[int, int, int]]:
             and (pick.player_id > 0 or pick.player_id < -1)
             and (pick.keeper or pick.reserved_for_keeper)
         ):
-            out.append((pick.overall_pick_number, pick.team_id, pick.player_id))
+            out.append(
+                (
+                    pick.overall_pick_number,
+                    pick.team_id,
+                    pick.player_id,
+                    max(0, pick.bid_amount or 0),
+                )
+            )
     return sorted(out)
