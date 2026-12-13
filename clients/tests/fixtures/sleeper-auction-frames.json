@@ -1,0 +1,644 @@
+{
+  "about": "Recorded from Sleeper's draft page socket (wss://gateway.sleeper.com/socket/websocket) in a 10-team PPR auction mock, December 2026. The person was team 1; teams 2-10 were Sleeper's CPU teams. Ids replaced: draft 1000000000000000001, the person's user 100000000000000001. Chat and notification frames left out; each draft frame is a whole draft, as sent.",
+  "draftId": "1000000000000000001",
+  "frames": [
+    {
+      "receivedAt": 1797120522037,
+      "note": "heartbeat reply",
+      "frame": [
+        null,
+        "15",
+        "phoenix",
+        "phx_reply",
+        {
+          "response": {},
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120570298,
+      "note": "draft started: no one up yet",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "name": "",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120570155,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120571256,
+      "note": "team 1 (the person) to nominate",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:11:01.168451Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "nominating_user_id": "100000000000000001",
+            "nominating_slot": "1",
+            "name": "",
+            "last_action_at": "1797120571168",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120570155,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120583754,
+      "note": "team 1 hovers a player before nominating: still no one up",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_hover",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:11:01.168451Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "nominating_user_id": "100000000000000001",
+            "nominating_slot": "1",
+            "name": "",
+            "last_action_at": "1797120583719",
+            "hovered_player_id": "9221",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120570155,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120587927,
+      "note": "team 1 puts up 9221 at $1",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_nomination",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:11:17.835634Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "offering_user_id": "100000000000000001",
+            "offering_slot": "1",
+            "nominating_user_id": "100000000000000001",
+            "nominating_slot": "1",
+            "nominated_player_id": "9221",
+            "name": "",
+            "last_action_at": "1797120587835",
+            "hovered_player_id": "9221",
+            "highest_offer": "1",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120570155,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120677442,
+      "note": "9221 sold to team 1 for $1",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "player_picked",
+        {
+          "reactions": null,
+          "player_id": "9221",
+          "picked_by": "100000000000000001",
+          "pick_no": 1,
+          "metadata": {
+            "years_exp": "3",
+            "team_changed_at": "",
+            "team_abbr": "",
+            "team": "DET",
+            "status": "Active",
+            "sport": "nfl",
+            "slot": "1",
+            "position": "RB",
+            "player_id": "9221",
+            "number": "0",
+            "news_updated": "1797090051771",
+            "last_name": "Gibbs",
+            "injury_status": "Questionable",
+            "first_name": "Jahmyr",
+            "amount": "1"
+          },
+          "is_keeper": null,
+          "draft_id": "1000000000000000001"
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120677511,
+      "note": "after the sale: team 2 to nominate, no one up",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_pick",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:12:47.282349Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "nominating_slot": "2",
+            "name": "",
+            "last_action_at": "1797120677282",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120677278,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120678421,
+      "note": "team 2 (CPU) puts up 4034 at $1",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_nomination",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0,
+            "afk_rounds_2": 1
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:12:48.330089Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "offering_user_id": "",
+            "offering_slot": "2",
+            "nominating_slot": "2",
+            "nominated_player_id": "4034",
+            "name": "",
+            "last_action_at": "1797120678330",
+            "highest_offer": "1",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120677278,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120697538,
+      "note": "team 1 bids $3 on 4034",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "new_draft_offer",
+        {
+          "user_id": "100000000000000001",
+          "time": 1797120697504,
+          "slot": 1,
+          "player_id": "4034",
+          "pick_no": 2,
+          "draft_id": "1000000000000000001",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120697597,
+      "note": "team 1 now holds 4034 at $3",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_offer",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0,
+            "afk_rounds_2": 1
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:12:48.330089Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "offering_user_id": "100000000000000001",
+            "offering_slot": "1",
+            "nominating_slot": "2",
+            "nominated_player_id": "4034",
+            "name": "",
+            "last_action_at": "1797120697507",
+            "highest_offer": "3",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120677278,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    },
+    {
+      "receivedAt": 1797120769513,
+      "note": "4034 sold; team 3 (CPU) puts up 9509 at $1",
+      "frame": [
+        null,
+        null,
+        "draft:1000000000000000001",
+        "draft_updated_by_nomination",
+        {
+          "type": "auction",
+          "status": "drafting",
+          "start_time": 1797120570155,
+          "sport": "nfl",
+          "settings": {
+            "teams": 10,
+            "slots_wr": 2,
+            "slots_te": 1,
+            "slots_rb": 2,
+            "slots_qb": 1,
+            "slots_k": 1,
+            "slots_flex": 2,
+            "slots_def": 1,
+            "rounds": 15,
+            "reversal_round": 0,
+            "player_type": 0,
+            "pick_timer": 90,
+            "nomination_timer": 90,
+            "cpu_autopick": 1,
+            "budget": 200,
+            "autostart": 0,
+            "autopause_start_time": 240,
+            "autopause_end_time": 960,
+            "autopause_enabled": 0,
+            "alpha_sort": 0,
+            "afk_rounds_3": 1,
+            "afk_rounds_2": 1
+          },
+          "season_type": "regular",
+          "season": "2027",
+          "metadata": {
+            "timer_end_at": "2026-12-13T00:14:19.415176Z",
+            "show_team_names": "0",
+            "scoring_type": "ppr",
+            "offering_user_id": "",
+            "offering_slot": "3",
+            "nominating_slot": "3",
+            "nominated_player_id": "9509",
+            "name": "",
+            "last_action_at": "1797120769415",
+            "highest_offer": "1",
+            "description": ""
+          },
+          "league_id": null,
+          "last_picked": 1797120768369,
+          "last_message_time": 1797120491637,
+          "last_message_id": "1000000000000000001",
+          "draft_order": {
+            "100000000000000001": 1
+          },
+          "draft_id": "1000000000000000001",
+          "creators": [
+            "100000000000000001"
+          ],
+          "created": 1797120491637
+        }
+      ]
+    }
+  ],
+  "apiDraft": {
+    "note": "GET /v1/draft/<id> while 9221 was up (only its metadata was recorded; the rest is the socket's draft at that moment, which it matched)",
+    "draft": {
+      "type": "auction",
+      "status": "drafting",
+      "start_time": 1797120570155,
+      "sport": "nfl",
+      "settings": {
+        "teams": 10,
+        "slots_wr": 2,
+        "slots_te": 1,
+        "slots_rb": 2,
+        "slots_qb": 1,
+        "slots_k": 1,
+        "slots_flex": 2,
+        "slots_def": 1,
+        "rounds": 15,
+        "reversal_round": 0,
+        "player_type": 0,
+        "pick_timer": 90,
+        "nomination_timer": 90,
+        "cpu_autopick": 1,
+        "budget": 200,
+        "autostart": 0,
+        "autopause_start_time": 240,
+        "autopause_end_time": 960,
+        "autopause_enabled": 0,
+        "alpha_sort": 0
+      },
+      "season_type": "regular",
+      "season": "2027",
+      "metadata": {
+        "description": "",
+        "highest_offer": "1",
+        "hovered_player_id": "9221",
+        "last_action_at": "1797120587835",
+        "name": "",
+        "nominated_player_id": "9221",
+        "nominating_slot": "1",
+        "nominating_user_id": "100000000000000001",
+        "offering_slot": "1",
+        "offering_user_id": "100000000000000001",
+        "scoring_type": "ppr",
+        "show_team_names": "0",
+        "timer_end_at": "2026-12-13T00:11:17.835634Z"
+      },
+      "league_id": null,
+      "last_picked": 1797120570155,
+      "last_message_time": 1797120491637,
+      "last_message_id": "1000000000000000001",
+      "draft_order": {
+        "100000000000000001": 1
+      },
+      "draft_id": "1000000000000000001",
+      "creators": [
+        "100000000000000001"
+      ],
+      "created": 1797120491637
+    }
+  }
+}

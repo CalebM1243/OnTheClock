@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SLEEPER_BLOCK, readBlockMessage } from "../src/core/auction-block";
 import {
   MAX_HINT_SCAN_CHARS,
   SLEEPER_PICK_SEEN,
@@ -7,6 +8,7 @@ import {
   readPickSeen,
 } from "../src/core/sleeper";
 import { HINT_GAP_MS, installSleeperTap } from "../src/extension/sleeper-tap";
+import recorded from "./fixtures/sleeper-auction-frames.json";
 
 const DRAFT = "1180000000000000101";
 const PAGE = `https://sleeper.com/draft/nfl/${DRAFT}`;
@@ -141,5 +143,51 @@ describe("installSleeperTap", () => {
     } as unknown as typeof WebSocket;
     installSleeperTap(broken);
     expect(() => broken.open()).not.toThrow();
+  });
+});
+
+describe("installSleeperTap in an auction", () => {
+  const recording = recorded as { draftId: string; frames: { note: string; frame: unknown[] }[] };
+  const text = (note: string): string =>
+    JSON.stringify(recording.frames.find((entry) => entry.note === note)!.frame);
+
+  it("passes on the block from the recorded frames, and nothing of the rest", () => {
+    const page = new Page();
+    page.location.href = `https://sleeper.com/draft/nfl/${recording.draftId}`;
+    installSleeperTap(page, () => page.now);
+    const socket = page.open();
+    socket.hear(text("heartbeat reply"));
+    socket.hear(text("team 1 bids $3 on 4034"));
+    expect(page.posted.filter((post) => readBlockMessage(post.message) !== null)).toEqual([]);
+    socket.hear(text("team 1 now holds 4034 at $3"));
+    const blocks = page.posted.filter((post) => readBlockMessage(post.message) !== null);
+    expect(blocks).toEqual([
+      {
+        origin: "https://sleeper.com",
+        message: {
+          kind: SLEEPER_BLOCK,
+          draftId: recording.draftId,
+          news: {
+            block: {
+              playerId: "4034",
+              bid: 3,
+              bidderSlot: 1,
+              nominatorSlot: 2,
+              endsAt: Date.parse("2026-12-13T00:12:48.330Z"),
+            },
+            at: 1797120697507,
+          },
+        },
+      },
+    ]);
+    // No user ids or names cross the page: only the block's own fields.
+    expect(JSON.stringify(blocks)).not.toContain("100000000000000001");
+  });
+
+  it("tells nothing about a draft the page doesn't show", () => {
+    const page = new Page();
+    installSleeperTap(page, () => page.now);
+    page.open().hear(text("team 1 now holds 4034 at $3"));
+    expect(page.posted.filter((post) => readBlockMessage(post.message) !== null)).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ import type {
   LikelyView,
   MyTeamView,
   OddsView,
+  OnBlockView,
   OpponentRow,
   OpponentsView,
   OptionRow,
@@ -345,10 +346,45 @@ function Nominate({ rows }: { readonly rows: readonly AuctionRow[] }) {
   );
 }
 
+/** The player up for bids, first: the moment the advice matters most. */
+function OnBlock({ block }: { readonly block: OnBlockView }) {
+  const low = block.secondsLeft !== null && block.secondsLeft <= 10;
+  return (
+    <section class="otc-card otc-block" aria-label="On the block" data-verdict={block.verdict}>
+      <div class="otc-card-top">
+        <span class="otc-label">On the block</span>
+        {block.secondsLeft === null ? null : (
+          <span
+            class="otc-card-role num"
+            data-low={String(low)}
+            aria-label={`About ${block.secondsLeft} seconds left`}
+          >
+            {clockText(block.secondsLeft)} left
+          </span>
+        )}
+      </div>
+      <div class="otc-best">
+        <Pos position={block.position} big />
+        <div class="otc-best-main">
+          <span class="otc-best-name display">{block.name ?? "Not on your sheet"}</span>
+          <span class="otc-best-meta num">
+            {[block.nflTeam, `High bid ${block.bidLine}`].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+      </div>
+      <div class="otc-block-verdict">
+        <b class="display num">{block.headline}</b>
+        <span>{block.detail}</span>
+      </div>
+    </section>
+  );
+}
+
 function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: readonly string[] }) {
   const { sheet } = props;
   return (
     <div class="otc-fade">
+      {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
       <section class="otc-card" aria-label="Your budget">
         <div class="otc-card-top">
           <span class="otc-label">Your budget</span>

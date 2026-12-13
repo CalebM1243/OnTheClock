@@ -150,6 +150,21 @@ one a second per connection; past that they are ignored, and the regular polling
 on. Since the board still comes only from Sleeper's API, a hint can make it quicker but
 never wrong, and nothing from the page reaches the server.
 
+The player on the block (auctions; recorded from a live Sleeper auction mock, December
+2026): Sleeper's draft object carries the current nomination in `metadata`:
+`nominated_player_id`, `highest_offer`, `offering_slot` (the high bidder's board
+column), `nominating_slot`, `timer_end_at` and `last_action_at`, all strings. The page's
+socket (Phoenix frames `[join_ref, ref, "draft:<id>", event, draft]`) sends the whole
+draft with every change (`draft_updated`, `draft_updated_by_nomination`,
+`draft_updated_by_offer`, `draft_updated_by_pick`, `draft_updated_by_hover`), and
+`GET /v1/draft/<id>` returns the same metadata. After a sale it names no player until
+the next nomination. In mocks the bid timer does not restart on a bid. The extension
+reads it in the page (`clients/src/core/auction-block.ts`, posted by `sleeper-tap.ts`),
+seeds it once from the public API when the panel opens, and shows that player's worth
+and most-to-bid from the value sheet at the top of the auction view. The server is not
+involved, so the phone dashboard doesn't show it yet; the server could read the same
+`metadata` on its draft polls if it should.
+
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
 means 7 drafts followed at once. League, users and rosters load once per draft. Failures

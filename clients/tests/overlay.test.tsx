@@ -1,7 +1,8 @@
-import { waitFor } from "@testing-library/preact";
+import { fireEvent, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { demoMessages } from "../src/demo/scenario";
+import type { BlockNews } from "../src/core/auction-block";
+import { demoAuctionMessages, demoMessages } from "../src/demo/scenario";
 import {
   HOST_ID,
   MAX_PORT_FAILURES,
@@ -480,5 +481,102 @@ describe("Overlay", () => {
     r.storage.fail = true;
     await r.start();
     expect(r.port.said.at(-1)).toMatchObject({ slot: 4 });
+  });
+});
+
+describe("Overlay: the player on the block in a Sleeper auction", () => {
+  /** Feeds the demo auction for team `slot`; gives the sheet's top player. */
+  function feedAuction(r: Rig, slot = 7): { id: string; name: string } {
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    const messages = demoAuctionMessages(demo({ slot }));
+    for (const message of messages) r.port.send({ kind: "message", message });
+    const top = messages[1].advice.auction!.options[0]!;
+    return { id: top.playerId.replace("sleeper:", ""), name: top.name };
+  }
+
+  function up(playerId: string, bid = 2, at = 10): BlockNews {
+    return { block: { playerId, bid, bidderSlot: 3, nominatorSlot: 3, endsAt: null }, at };
+  }
+
+  function card(r: Rig): string | null {
+    return r.overlay.panel?.querySelector('[aria-label="On the block"]')?.textContent ?? null;
+  }
+
+  it("shows the block the page tells, for the draft it shows and no other", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    r.overlay.block("123", up("1")); // not started: nothing to show it in
+    await r.start();
+    const top = feedAuction(r);
+    await r.see("Worth to you");
+    r.overlay.block("999", up(top.id));
+    await settle();
+    expect(card(r)).toBeNull();
+    r.overlay.block("123", up(top.id));
+    await waitFor(() => expect(card(r)).toContain(top.name));
+    expect(card(r)).toContain("High bid $2 by");
+    r.overlay.block("123", { block: null, at: 11 });
+    await waitFor(() => expect(card(r)).toBeNull());
+  });
+
+  it("reads the block from Sleeper's API when it opens, and a later word from the page wins", async () => {
+    const asked: string[] = [];
+    let answer: (draft: unknown) => void = () => undefined;
+    extraDeps = {
+      readDraft: (draftId) => {
+        asked.push(draftId);
+        return new Promise((resolve) => (answer = resolve));
+      },
+    };
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    expect(asked).toEqual(["123"]);
+    const top = feedAuction(r);
+    await r.see("Worth to you");
+    answer({
+      draft_id: "123",
+      type: "auction",
+      status: "drafting",
+      metadata: {
+        nominated_player_id: top.id,
+        highest_offer: "4",
+        offering_slot: "3",
+        last_action_at: "50",
+      },
+    });
+    await waitFor(() => expect(card(r)).toContain("High bid $4 by"));
+    // An answer for an older moment, after the page's newer word, is left out.
+    r.overlay.block("123", { block: null, at: 60 });
+    await waitFor(() => expect(card(r)).toBeNull());
+  });
+
+  it("does without the API when it fails, and keeps the block across a change of team", async () => {
+    extraDeps = { readDraft: () => Promise.reject(new Error("offline")) };
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const top = feedAuction(r);
+    r.overlay.block("123", up(top.id));
+    await waitFor(() => expect(card(r)).toContain(top.name));
+    const select = r.overlay.panel!.querySelector("select")!;
+    select.value = "3";
+    fireEvent.change(select);
+    await settle();
+    expect(r.port.said.at(-1)).toEqual({ kind: "watch", draftId: "123", slot: 3 });
+    // The advice was team 7's and is gone; the block is the draft's and stays.
+    feedAuction(r, 3);
+    await waitFor(() => expect(card(r)).toContain(top.name));
+  });
+
+  it("shows no block over a snake draft's advice", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await r.see("You're on the clock");
+    r.overlay.block("123", up("1"));
+    await settle();
+    expect(card(r)).toBeNull();
   });
 });

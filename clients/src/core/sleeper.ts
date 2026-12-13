@@ -36,17 +36,23 @@ export const MAX_HINT_SCAN_CHARS = 64_000;
  * the picks from Sleeper's API, and a wrong guess costs one extra read.
  */
 export function mentionsPick(data: unknown, draftId: string): boolean {
+  const text = socketText(data);
+  if (text === null || draftId === "") return false;
+  return text.includes(draftId) && /pick/i.test(text);
+}
+
+/** A socket message as text: null for anything else, or past `MAX_HINT_SCAN_CHARS`. */
+export function socketText(data: unknown): string | null {
   let text: string;
   if (typeof data === "string") {
     text = data;
   } else if (data instanceof ArrayBuffer) {
-    if (data.byteLength > MAX_HINT_SCAN_CHARS) return false;
+    if (data.byteLength > MAX_HINT_SCAN_CHARS) return null;
     text = new TextDecoder().decode(data);
   } else {
-    return false;
+    return null;
   }
-  if (text.length > MAX_HINT_SCAN_CHARS || draftId === "") return false;
-  return text.includes(draftId) && /pick/i.test(text);
+  return text.length > MAX_HINT_SCAN_CHARS ? null : text;
 }
 
 /** The draft a message from the page tap is about, if it is the tap's hint. */

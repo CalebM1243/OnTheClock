@@ -10,7 +10,13 @@ import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
 import { PANEL_CSS } from "../ui/styles";
-import { DEMO_PLAYERS, DEMO_TEAMS, demoAuctionMessages, demoMessages } from "./scenario";
+import {
+  DEMO_PLAYERS,
+  DEMO_TEAMS,
+  demoAuctionBlock,
+  demoAuctionMessages,
+  demoMessages,
+} from "./scenario";
 
 const params = new URLSearchParams(location.search);
 const state = params.get("state") ?? "mine";
@@ -29,8 +35,9 @@ function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
   if (state === "auction") {
-    for (const message of demoAuctionMessages(options))
-      store.dispatch({ kind: "message", message });
+    const messages = demoAuctionMessages(options);
+    for (const message of messages) store.dispatch({ kind: "message", message });
+    store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
     return;
   }
   const [live, availability, advice] = demoMessages(options);

@@ -78,13 +78,16 @@ src/core/            no browser, no framework: everything here is plain function
   state.ts           the last board, predictions and advice, folded from messages
   view.ts            state -> what the panel shows (every word and number is decided here)
   format.ts          pick labels, percentages, names
+  auction-block.ts   Sleeper auctions: the player on the block, read from the page's socket
+                     or Sleeper's public API, every field checked
 src/ui/              the panel (Preact) and its stylesheet; renders a view, decides nothing
 src/extension/       Manifest V3 extension
   background.ts      service worker: holds the server address, the token and the websocket
   relay.ts           ...its logic, without chrome
   content.ts         content script on sleeper.com
   overlay.tsx        ...its logic: finds the draft in the address, mounts the panel in a shadow root
-  sleeper-tap.ts     Sleeper, in the page itself: hears a pick on the page's socket, asks the server to look now
+  sleeper-tap.ts     Sleeper, in the page itself: hears a pick on the page's socket, asks the server to look
+                     now; in an auction, passes on the player on the block
   espn-tap.ts        ESPN, in the page itself: listens to the draft room's socket, passes on draft lines
   espn-capture.ts    ESPN content script logic: reads the league, collects the lines, talks to the worker
   espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it
@@ -114,6 +117,13 @@ Things that are deliberate:
 - **The page can't restyle the panel or reach into it** (a closed shadow root,
   `all: initial`): its script can neither read the panel nor press its buttons. The
   panel adds one element to the page.
+- **In a Sleeper auction, the player on the block comes from the page, not the server.**
+  Sleeper's draft names him (with the high bid, the bidder's board column and when
+  bidding ends) in its `metadata`, which the page's socket sends with every change. The
+  tap passes on just those fields, no user ids; the content script checks each one.
+  The panel also reads the draft once from Sleeper's public API when it opens (no
+  cookies), since the socket only sends changes. The card is dropped 5 seconds after
+  Sleeper's end of bidding, or once the board shows the player sold.
 - **A content script can't read the token.** The address and token are in
   `chrome.storage.local`, which the worker closes to content scripts
   (`TRUSTED_CONTEXTS`); what the panel remembers (your team per draft, folded or not)

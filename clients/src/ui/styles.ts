@@ -116,6 +116,14 @@ export const PANEL_CSS = `
 .otc-budget b { font-weight: 700; font-size: 21px; color: var(--accent); }
 .otc-budget div + div b { color: var(--soft); }
 .otc-budget span { font-size: 11px; color: var(--muted); }
+.otc-block[data-verdict="bid"] { background: var(--accent-bg); border-color: var(--accent-line); }
+.otc-block[data-verdict="bid"] .otc-card-top .otc-label { color: var(--accent); }
+.otc-block .otc-card-role[data-low="true"] { color: var(--low); }
+.otc-block-verdict { display: flex; flex-direction: column; gap: 2px; }
+.otc-block-verdict b { font-weight: 700; font-size: 21px; color: var(--soft); }
+.otc-block[data-verdict="bid"] .otc-block-verdict b { color: var(--accent); }
+.otc-block[data-verdict="lead"] .otc-block-verdict b { color: #3dd6a3; }
+.otc-block-verdict span { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .otc-nominate { display: flex; flex-direction: column; gap: 8px; padding: 0 10px; }
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }

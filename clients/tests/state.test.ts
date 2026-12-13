@@ -14,6 +14,24 @@ describe("reduce", () => {
     expect(state.connection).toEqual({ phase: "open" });
   });
 
+  it("keeps the latest word on an auction's block, whichever way it came", () => {
+    const up = { playerId: "4034", bid: 3, bidderSlot: 1, nominatorSlot: 2, endsAt: 9 };
+    const base = demoState();
+    const raised = reduce(base, { kind: "block", news: { block: up, at: 200 } });
+    expect(raised.block).toEqual({ block: up, at: 200 });
+    // An older copy (the API's answer, slower than the socket) changes nothing.
+    const late = { block: { ...up, bid: 1, bidderSlot: 2 }, at: 100 };
+    expect(reduce(raised, { kind: "block", news: late })).toBe(raised);
+    const sold = reduce(raised, { kind: "block", news: { block: null, at: 300 } });
+    expect(sold.block).toEqual({ block: null, at: 300 });
+    // The same moment told twice is taken (the two copies agree).
+    expect(reduce(sold, { kind: "block", news: { block: null, at: 300 } }).block!.at).toBe(300);
+    expect(reduce(sold, { kind: "reset" }).block).toBeNull();
+    // The board and the advice are left as they were.
+    expect(raised.live).toBe(base.live);
+    expect(raised.advice).toBe(base.advice);
+  });
+
   it("a new board keeps the old predictions until new ones arrive", () => {
     const before = demoState();
     const [live] = demoMessages(demo({ picksMade: 31 }));

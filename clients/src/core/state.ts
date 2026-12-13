@@ -5,6 +5,7 @@
  * built in a test.
  */
 import type { AvailabilityReport, Presence, ServedAdvice, TeamPresence } from "./api.gen";
+import type { BlockNews } from "./auction-block";
 import type { ChannelStatus } from "./channel";
 import type { ChannelMessage, LiveMessage } from "./messages";
 
@@ -30,6 +31,9 @@ export interface DraftState {
   readonly saying: number | null;
   /** Why the last word did not reach the server. */
   readonly sayProblem: string | null;
+  /** In an auction, the player up for bids as the draft page last told it (Sleeper
+   * only: read from the page, not from the server); null until it has said. */
+  readonly block: BlockNews | null;
 }
 
 export const EMPTY_STATE: DraftState = {
@@ -43,6 +47,7 @@ export const EMPTY_STATE: DraftState = {
   saidAt: null,
   saying: null,
   sayProblem: null,
+  block: null,
 };
 
 export type StateEvent =
@@ -54,7 +59,9 @@ export type StateEvent =
   | { readonly kind: "saying"; readonly slot: number }
   /** The server took it: `teams` is everything said about this draft's teams. */
   | { readonly kind: "said"; readonly teams: readonly TeamPresence[] }
-  | { readonly kind: "sayFailed"; readonly detail: string };
+  | { readonly kind: "sayFailed"; readonly detail: string }
+  /** What the draft page says about the auction's block. */
+  | { readonly kind: "block"; readonly news: BlockNews };
 
 export function reduce(state: DraftState, event: StateEvent): DraftState {
   switch (event.kind) {
@@ -80,6 +87,11 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
       };
     case "sayFailed":
       return { ...state, saying: null, sayProblem: event.detail };
+    case "block":
+      // The page's socket and Sleeper's API both tell it; an older copy arriving
+      // late must not bring back a player who has since sold.
+      if (state.block !== null && event.news.at < state.block.at) return state;
+      return { ...state, block: event.news };
   }
 }
 

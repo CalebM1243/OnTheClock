@@ -1,15 +1,21 @@
 /**
  * Runs in the Sleeper page itself, before Sleeper's scripts, and listens to the
- * page's own sockets for news of a pick. It only listens: it never sends on a socket,
- * never opens one, and passes nothing of what it hears on. When a message names the
- * draft the page shows and mentions a pick, it posts a bare hint (the draft's id) to
- * the extension's content script, which asks the server to read the picks now
- * instead of at its next poll. The picks themselves still come from Sleeper's API.
+ * page's own sockets. It only listens: it never sends on a socket and never opens
+ * one. It passes two things on to the extension's content script, and nothing else
+ * of what it hears:
+ *
+ * - When a message names the draft the page shows and mentions a pick, a bare hint
+ *   (the draft's id), so the content script asks the server to read the picks now
+ *   instead of at its next poll. The picks themselves still come from Sleeper's API.
+ * - In an auction, the player on the block (Sleeper's player id, the high bid, the
+ *   board columns of the bidder and the nominator, and when bidding ends), read from
+ *   the copy of the draft the socket sends with every change. No user ids or names.
  *
  * Why so early, and in the page: Sleeper's code may keep a reference to `WebSocket`
  * when it loads; installed first, that reference is ours. Sleeper is a single-page
  * app, so this runs on every Sleeper page and looks at the address each time.
  */
+import { blockFromFrame, SLEEPER_BLOCK, type BlockMessage } from "../core/auction-block";
 import { draftIdFromUrl, mentionsPick, SLEEPER_PICK_SEEN } from "../core/sleeper";
 
 /** Hints closer together than this are one hint: a pick can arrive in a few messages. */
@@ -30,7 +36,13 @@ export function installSleeperTap(win: TapWindow, now: () => number = () => Date
 
   const heard = (data: unknown): void => {
     const draftId = draftIdFromUrl(win.location.href);
-    if (draftId === null || !mentionsPick(data, draftId)) return;
+    if (draftId === null) return;
+    const news = blockFromFrame(data, draftId);
+    if (news !== null) {
+      const message: BlockMessage = { kind: SLEEPER_BLOCK, draftId, news };
+      win.postMessage(message, win.location.origin);
+    }
+    if (!mentionsPick(data, draftId)) return;
     const at = now();
     if (draftId === lastDraft && at - lastAt < HINT_GAP_MS) return;
     lastAt = at;
