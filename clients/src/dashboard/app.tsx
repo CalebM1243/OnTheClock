@@ -214,7 +214,7 @@ export function App(props: AppProps): JSX.Element {
         draftId,
         hello: helloFor(remembered.token, slot),
         onStatus: (status) => store.dispatch({ kind: "status", status }),
-        onMessage: (message) => store.dispatch({ kind: "message", message }),
+        onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
       },
       props.createClient,
     );

@@ -95,10 +95,20 @@ def _slot_map(value: Any) -> Any:
     return readable
 
 
+def _text_or_nothing(value: Any) -> str | None:
+    """Text as given (a number id as text); a blank or anything else as nothing."""
+    value = _blank_to_none(value)
+    return value if isinstance(value, str) else None
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
 LooseInt = Annotated[int | None, BeforeValidator(_to_int_or_none)]
+LenientInt = Annotated[int | None, BeforeValidator(_whole_number)]
+"""A whole number, or nothing for anything else: for fields that must never stop a
+draft from being read."""
+LenientText = Annotated[str | None, BeforeValidator(_text_or_nothing)]
 
 
 class SleeperModel(BaseModel):
@@ -201,6 +211,22 @@ class SleeperDraftMetadata(SleeperModel):
     scoring_type: str | None = None
     """e.g. ``std``, ``half_ppr``, ``ppr``, ``2qb``, ``idp``, ``dynasty_ppr``."""
     name: str | None = None
+    # Auctions: who is up for bids (recorded from a live auction mock, December 2026;
+    # Sleeper sends the numbers as strings). Read leniently: an odd value here must
+    # not stop the draft from being read, it only means nothing is known of the block.
+    nominated_player_id: LenientText = None
+    """The player up for bids; absent or blank between a sale and the next one."""
+    highest_offer: LenientInt = None
+    """The high bid, in dollars."""
+    offering_slot: LenientInt = None
+    """The draft slot of the team holding the high bid."""
+    nominating_slot: LenientInt = None
+    """The draft slot of the team that put him up (or is to put someone up)."""
+    timer_end_at: LenientText = None
+    """When bidding ends, ISO 8601 UTC."""
+    last_action_at: LenientInt = None
+    """When the last thing happened in the room (a nomination, a bid, a sale, a
+    hover), Unix epoch milliseconds."""
 
 
 class SleeperDraft(SleeperModel):

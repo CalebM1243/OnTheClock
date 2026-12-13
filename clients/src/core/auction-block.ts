@@ -13,6 +13,7 @@
  * All of it comes from a page or the network, so every field is checked, and
  * anything unexpected reads as "nothing known" rather than as a wrong number.
  */
+import type { AuctionBlockNow } from "./api.gen";
 import { DRAFT_ID } from "./channel";
 import { socketText } from "./sleeper";
 
@@ -36,6 +37,28 @@ export interface BlockNews {
   /** Sleeper's time for the action that left the block so (epoch ms, 0 when it gave
    * none). News arrives from two places, so the later of two wins. */
   readonly at: number;
+}
+
+/** The server's word on the block (the channel's `block` message, or `/block`),
+ * which it reads from the same draft every couple of seconds: for the phone page, and
+ * in the extension behind the page's own quicker word. */
+export function blockFromServer(now: AuctionBlockNow): BlockNews {
+  const at = now.at === null ? 0 : Date.parse(now.at);
+  const { block } = now;
+  const endsAt = block === null || block.endsAt === null ? null : Date.parse(block.endsAt);
+  return {
+    block:
+      block === null
+        ? null
+        : {
+            playerId: block.platformId,
+            bid: block.bid,
+            bidderSlot: block.bidderSlot,
+            nominatorSlot: block.nominatorSlot,
+            endsAt: endsAt !== null && Number.isFinite(endsAt) ? endsAt : null,
+          },
+    at: Number.isFinite(at) ? at : 0,
+  };
 }
 
 /** What the Sleeper page tap posts to the content script when the page's socket has

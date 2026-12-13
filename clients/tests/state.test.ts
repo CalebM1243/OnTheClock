@@ -81,6 +81,43 @@ describe("reduce", () => {
     expect(reduce(fixed, { kind: "reset" })).toBe(EMPTY_STATE);
   });
 
+  it("takes the server's word on the block, behind the page's own, and its clock", () => {
+    const base = demoState();
+    const block = {
+      platformId: "4034",
+      playerKey: "sleeper:4034",
+      bid: 3,
+      bidderSlot: 1,
+      nominatorSlot: 2,
+      endsAt: "2026-12-13T00:12:48.330Z",
+    };
+    const at = "2026-12-13T00:12:18.000Z";
+    const sentAt = "2026-12-13T00:12:20.000Z";
+    const server = { type: "block" as const, block, at, sentAt };
+    // Heard on a phone whose clock is 40 s fast, 0.25 s after the server sent it.
+    const heardAt = Date.parse(sentAt) + 40_250;
+    const told = reduce(base, { kind: "message", message: server, heardAt });
+    expect(told.block).toEqual({
+      block: {
+        playerId: "4034",
+        bid: 3,
+        bidderSlot: 1,
+        nominatorSlot: 2,
+        endsAt: Date.parse(block.endsAt),
+      },
+      at: Date.parse(at),
+    });
+    expect(aheadOfSleeper(told)).toBe(40_250);
+    // The page's socket said something later: the server's older word doesn't undo it.
+    const sold = reduce(told, { kind: "block", news: { block: null, at: Date.parse(at) + 5_000 } });
+    expect(reduce(sold, { kind: "message", message: server, heardAt }).block).toBe(sold.block);
+    // Without a moment heard, nothing is learned of the clocks.
+    expect(reduce(base, { kind: "message", message: server }).sleeperLag).toEqual([]);
+    // Nobody up, with no time from Sleeper.
+    const nobody = reduce(base, { kind: "message", message: { ...server, block: null, at: null } });
+    expect(nobody.block).toEqual({ block: null, at: 0 });
+  });
+
   it("a new board keeps the old predictions until new ones arrive", () => {
     const before = demoState();
     const [live] = demoMessages(demo({ picksMade: 31 }));

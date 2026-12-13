@@ -17,8 +17,19 @@ yet, read again after ``FOLLOW_UP_SECONDS``. What a hint can cost is capped:
 a hint past that is ignored and the regular polling carries on. The picks still come
 only from Sleeper, so a hint can make the board quicker but never wrong.
 
-That is at most about 54 calls a minute per live draft, far below Sleeper's
-1,000/min/IP limit.
+**Auctions.** Who is up for bids, the high bid and who holds it are in the draft's
+``metadata``, not in the picks, so while an auction is running the *draft* is read
+every ``picks_seconds`` instead of the picks, and each change is sent as an
+:class:`AuctionBlockChanged`. The picks are read only when the draft's ``last_picked``
+says a player has been sold since they were last read (once more on the next read if
+the sale isn't on Sleeper's picks answer yet), and at every regular refresh (an undo
+shows up there). Those sale reads are paid from the hint allowance, and an auction
+takes no hints: the draft page's socket talks about every bid and hover, so its hints
+would spend the allowance a sale needs, and the draft read every ``picks_seconds``
+already says when a player sold.
+
+That is at most about 54 calls a minute per live draft, snake or auction, far below
+Sleeper's 1,000/min/IP limit.
 
 The loop always ends. It stops when the draft completes, when the consumer stops
 iterating or the task is cancelled, after ``give_up_after_failures`` failed polls in a
@@ -45,7 +56,7 @@ from ontheclock.adapters.errors import (
     WatchTimeoutError,
 )
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.mapping import build_context, map_pick
+from ontheclock.adapters.sleeper.mapping import build_context, map_block, map_pick
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperLeague,
@@ -53,8 +64,9 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperRoster,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.events import (
+    AuctionBlock,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -79,7 +91,8 @@ class PollingConfig:
     idle_seconds: float = 15.0
     nudged_polls_per_minute: float = 20.0
     """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
-    (follow-up reads included). 0 turns the hints off."""
+    (follow-up reads included); in an auction, the picks reads after a sale. 0 turns
+    the hints off (and leaves an auction's sales to the regular refresh)."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -105,9 +118,12 @@ class PollingConfig:
     def calls_per_minute(self) -> float:
         """The most calls following one draft can cost a minute. While drafting: the
         picks every ``picks_seconds``, the draft with its traded picks every
-        ``draft_seconds``, and a picks read per hint. Before the draft starts or while
-        it is paused: the draft and traded picks every ``idle_seconds``, and those two
-        per hint. League data is read once. This takes the dearer of the two."""
+        ``draft_seconds``, and a picks read per hint. (An auction reads the draft
+        instead of the picks every ``picks_seconds``, and the picks at each regular
+        refresh and after a sale from the same allowance as the hints: the same sum.)
+        Before the draft starts or while it is paused: the draft and traded picks every
+        ``idle_seconds``, and those two per hint. League data is read once. This takes
+        the dearer of the two."""
         hints = self.nudged_polls_per_minute
         drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds + hints
         waiting = 2 * 60 / self.idle_seconds + 2 * hints
@@ -158,6 +174,11 @@ class SleeperDraftSource:
         self._tokens_at = monotonic()
         self._last_tick_at = -math.inf
         self._follow_ups: list[float] = []
+        # Auctions (see _tick): the block last sent, and the draft's last_picked as of
+        # the last picks read that had every sale (with the reads made since it moved).
+        self._block: AuctionBlock | None = None
+        self._picks_mark: int | None = None
+        self._picks_tries = 0
 
     @property
     def draft_id(self) -> str:
@@ -289,6 +310,7 @@ class SleeperDraftSource:
         self._empty_polls = 0
         self._polled = False
         self._synced.clear()
+        self._block, self._picks_mark, self._picks_tries = None, None, 0
         self._next_draft_check = self._monotonic() + self._config.draft_seconds
         yield ContextLoaded(context=context)
 
@@ -342,10 +364,13 @@ class SleeperDraftSource:
     def look_now(self) -> bool:
         """A hint that a pick was just made (the draft page heard it): read the picks
         now instead of at the next regular poll. True if the hint was taken; False
-        when the stream isn't running, the draft is over, or the hint budget
-        (``nudged_polls_per_minute``) is spent, and polling carries on as usual."""
+        when the stream isn't running, the draft is over, it is an auction (whose
+        draft is read every ``picks_seconds`` anyway, see :meth:`_tick`), or the hint
+        budget (``nudged_polls_per_minute``) is spent, and polling carries on as usual."""
         context = self._context
         if context is None or context.status is DraftStatus.COMPLETE:
+            return False
+        if context.settings.draft_type is DraftType.AUCTION:
             return False
         if self._wake.is_set():
             return True  # a read is already coming
@@ -410,20 +435,64 @@ class SleeperDraftSource:
         base = self._interval()
         return float(min(base * 2 ** (failures - 1), self._config.max_backoff_seconds))
 
+    @property
+    def _is_auction(self) -> bool:
+        return self._live_context.settings.draft_type is DraftType.AUCTION
+
     async def _tick(self) -> bool:
-        """One polling step. Appends events to ``self._pending``; True when finished."""
+        """One polling step. Appends events to ``self._pending``; True when finished.
+
+        In an auction the draft is read every time, for who is up for bids, and the
+        picks only when :meth:`_picks_due` says so."""
         status = self._live_context.status
-
-        refresh_due = self._monotonic() >= self._next_draft_check
-        if status is not DraftStatus.DRAFTING or refresh_due:
-            await self._refresh_context()
+        refreshed = status is not DraftStatus.DRAFTING or (
+            self._monotonic() >= self._next_draft_check
+        )
+        draft: SleeperDraft | None = None
+        if refreshed:
+            draft = await self._refresh_context()
             status = self._live_context.status
+        elif self._is_auction:
+            draft = await self._client.get_draft(self._draft_id, fresh=True)
+        if draft is not None and self._is_auction:
+            self._note_block(draft)
 
-        if status in (DraftStatus.DRAFTING, DraftStatus.COMPLETE):
-            await self._poll_picks()
+        if status is DraftStatus.COMPLETE or (
+            status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed)
+        ):
+            changed = await self._poll_picks()
+            if draft is not None and self._is_auction:
+                self._picks_read(draft, changed)
         return status is DraftStatus.COMPLETE
 
-    async def _refresh_context(self) -> None:
+    def _note_block(self, draft: SleeperDraft) -> None:
+        news = map_block(draft)
+        if news.block != self._block:
+            self._block = news.block
+            self._pending.append(news)
+
+    def _picks_due(self, draft: SleeperDraft | None, refreshed: bool) -> bool:
+        """Whether this tick reads the picks: always, but in an auction. There: on the
+        stream's first read and at every regular refresh, and when the draft says a
+        player has been sold since the picks last had every sale, paid from the hint
+        allowance (so an auction costs no more a minute than a snake)."""
+        if draft is None or not self._is_auction or refreshed or not self._polled:
+            return True
+        return draft.last_picked != self._picks_mark and self._take_token()
+
+    def _picks_read(self, draft: SleeperDraft, changed: bool) -> None:
+        """An auction's picks were just read, with ``draft`` read before them. The sale
+        the draft told of is in once the board changed, or after a second read (Sleeper's
+        picks answer can lag its draft answer by a moment; the regular refresh catches
+        anything later still)."""
+        if draft.last_picked == self._picks_mark:
+            return
+        self._picks_tries += 1
+        if changed or self._picks_tries >= SALE_READS:
+            self._picks_mark, self._picks_tries = draft.last_picked, 0
+
+    async def _refresh_context(self) -> SleeperDraft:
+        """Read the draft (and its traded picks) again; returns the draft read."""
         old = self._live_context
         draft = await self._client.get_draft(self._draft_id, fresh=True)
         new = await self._context_for(draft)
@@ -434,8 +503,15 @@ class SleeperDraftSource:
         if new.status is not old.status:
             log.info("draft %s: %s -> %s", self._draft_id, old.status, new.status)
             self._pending.append(StatusChanged(previous=old.status, current=new.status))
+        return draft
 
-    async def _poll_picks(self) -> None:
+    async def _poll_picks(self) -> bool:
+        """Read the picks. True if the board changed (a pick made, undone or changed)."""
+        held = len(self._pending)
+        await self._read_picks()
+        return any(isinstance(e, PickMade | PicksInvalidated) for e in self._pending[held:])
+
+    async def _read_picks(self) -> None:
         raw = await self._client.get_draft_picks(self._draft_id, fresh=True)
         # A board that had picks and is suddenly empty is more often a glitch than a
         # reset. Believe it only when the next poll says so too.
@@ -535,6 +611,8 @@ FOLLOW_UP_SECONDS = (0.6, 1.2)
 """After a hinted read that found nothing new, read again after these waits in turn:
 Sleeper's picks answer may lag its own page by a moment."""
 MAX_NUDGED_POLLS_PER_MINUTE = 120.0
+SALE_READS = 2
+"""Picks reads an auction spends on one sale the draft told of, at most."""
 _STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
 
 

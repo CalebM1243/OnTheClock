@@ -132,6 +132,113 @@
     "title": "AuctionAdvice",
     "type": "object"
    },
+   "AuctionBlock": {
+    "additionalProperties": false,
+    "description": "The player up for bids in an auction, as the platform last said.",
+    "properties": {
+     "bid": {
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "title": "Bid",
+      "type": "integer"
+     },
+     "bidderSlot": {
+      "anyOf": [
+       {
+        "maximum": 64.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bidderslot"
+     },
+     "endsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Endsat"
+     },
+     "nominatorSlot": {
+      "anyOf": [
+       {
+        "maximum": 64.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominatorslot"
+     },
+     "platformId": {
+      "maxLength": 12,
+      "minLength": 1,
+      "title": "Platformid",
+      "type": "string"
+     },
+     "playerKey": {
+      "title": "Playerkey",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platformId",
+     "playerKey",
+     "bid"
+    ],
+    "title": "AuctionBlock",
+    "type": "object"
+   },
+   "AuctionBlockNow": {
+    "additionalProperties": false,
+    "description": "Who is up for bids in a Sleeper auction, as the draft's feed last read it.",
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "block": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionBlock"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sentAt": {
+      "format": "date-time",
+      "title": "Sentat",
+      "type": "string"
+     }
+    },
+    "required": [
+     "block",
+     "at",
+     "sentAt"
+    ],
+    "title": "AuctionBlockNow",
+    "type": "object"
+   },
    "AuctionOption": {
     "additionalProperties": false,
     "properties": {
@@ -3150,6 +3257,50 @@
      }
     },
     "summary": "Draft Availability",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/block": {
+   "get": {
+    "description": "In an auction: who is up for bids, the high bid and which team holds it, from the\nfeed everyone watching this draft shares (it reads an auction's draft every couple\nof seconds). Starts the feed like ``/live``. The live channel sends the same body\nas each change comes in (``type: \"block\"``).",
+    "operationId": "auction_block_api_v1_sleeper_drafts__draft_id__block_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuctionBlockNow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Auction Block",
     "tags": [
      "sleeper"
     ]
