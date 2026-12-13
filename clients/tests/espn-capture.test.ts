@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EspnCapture,
+  HISTORY_BUDGET_MS,
   READ_TIMEOUT_MS,
   type CapturePortLike,
   type CaptureWindow,
@@ -103,6 +104,8 @@ class Rig {
   changes = 0;
   invalidated = false;
   clock = 0;
+  /** Reads whose URL has this in it never answer; they fail when aborted. */
+  hangs: string | null = null;
   readonly capture: EspnCapture;
 
   constructor(href = PAGE) {
@@ -118,6 +121,11 @@ class Rig {
       window: this.win,
       fetch: (url, init) => {
         this.reads.push({ url, init });
+        if (this.hangs !== null && url.includes(this.hangs)) {
+          return new Promise((_, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          });
+        }
         const past = Object.keys(this.answers).find(
           (key) => key.startsWith("/") && url.includes(key),
         );
@@ -142,7 +150,7 @@ class Rig {
       clearTimeout: (handle) => this.timers.clear(handle),
       onChange: () => (this.changes += 1),
       digest: (text) => Promise.resolve(fakeDigest(text)),
-      now: () => this.clock,
+      now: () => this.timers.time + this.clock,
     });
   }
 
@@ -400,6 +408,39 @@ describe("EspnCapture", () => {
       expect(rig.reads.some((r) => r.url.includes("/2025/") || r.url.includes("/2024/"))).toBe(
         false,
       );
+    });
+
+    it("cuts each read to the budget left, so the start waits at most the budget", async () => {
+      const rig = rigWithPast();
+      rig.hangs = "/seasons/2026/"; // the newest past season never answers
+      rig.capture.begin();
+      await settle();
+      expect(rig.port.said).toHaveLength(0); // still waiting on 2026
+      const [first] = rig.reads.filter((r) => r.url.includes("/seasons/2026/"));
+      expect(first).toBeDefined();
+      await rig.tick(HISTORY_BUDGET_MS - 1);
+      expect(rig.port.said).toHaveLength(0);
+      await rig.tick(1); // the budget is spent: 2026's read is cut off there
+      await settle();
+      expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", history: [] });
+      // Nothing past the budget was started.
+      expect(rig.reads.filter((r) => /\/seasons\/202[3-6]\//.test(r.url))).toHaveLength(1);
+    });
+
+    it("gives a later season only the time that is left", async () => {
+      const rig = rigWithPast();
+      rig.hangs = "/seasons/2025/";
+      rig.answers["/seasons/2026/players"] = () => {
+        rig.clock += 4_000; // 2026 took four seconds
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+      };
+      rig.capture.begin();
+      await settle();
+      expect(rig.port.said).toHaveLength(0); // waiting on 2025
+      await rig.tick(HISTORY_BUDGET_MS - 4_000);
+      await settle();
+      expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", history: [{ season: "2026" }] });
+      expect(rig.reads.some((r) => r.url.includes("/seasons/2024/"))).toBe(false);
     });
 
     it("sends no history for a league in its first season", async () => {

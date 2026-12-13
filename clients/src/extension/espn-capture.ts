@@ -67,10 +67,10 @@ export interface CaptureDeps {
 
 export const READ_TIMEOUT_MS = 15_000;
 export const READ_TRIES = 3;
-/** Past seasons are a bonus: one try each, and none started after this long, so the
- * feed never waits long for them. */
-export const HISTORY_TIMEOUT_MS = 5_000;
-export const HISTORY_BUDGET_MS = 10_000;
+/** Past seasons are a bonus, and every feed start (a reload mid-draft too) waits for
+ * them: one try per read, and all of them together within this budget. A read that
+ * would run past it is cut to what is left. */
+export const HISTORY_BUDGET_MS = 6_000;
 type Json = Record<string, unknown>;
 const MAX_PORT_FAILURES = 10;
 const FLUSH_MS = 250;
@@ -236,20 +236,22 @@ export class EspnCapture {
    */
   private async readHistory(room: DraftRoom, league: unknown, digest: Digest): Promise<Json[]> {
     const now = this.deps.now ?? Date.now;
-    const began = now();
+    const deadline = now() + HISTORY_BUDGET_MS;
+    const read = (url: string, headers: Record<string, string> = {}): Promise<unknown> => {
+      const left = deadline - now();
+      if (left <= 0) return Promise.reject(new Error("out of time"));
+      return this.readJson(url, headers, 1, left);
+    };
     const out: Json[] = [];
     for (const season of pastSeasons(league, room.season)) {
-      if (this.dead || now() - began > HISTORY_BUDGET_MS) break;
+      if (this.dead || now() >= deadline) break;
       try {
-        const past = await this.readJson(pastLeagueUrl(room, season), {}, 1, HISTORY_TIMEOUT_MS);
+        const past = await read(pastLeagueUrl(room, season));
         const ids = draftedIds(past);
         if (ids.length === 0) continue;
-        const players = await this.readJson(
-          pastPlayersUrl(season),
-          { "X-Fantasy-Filter": pastPlayersFilter(ids) },
-          1,
-          HISTORY_TIMEOUT_MS,
-        ).catch(() => []);
+        const players = await read(pastPlayersUrl(season), {
+          "X-Fantasy-Filter": pastPlayersFilter(ids),
+        }).catch(() => []);
         const keys = await ownerKeys(past, room.leagueId, digest);
         out.push(pastSeasonForServer(season, past, players, keys));
       } catch {

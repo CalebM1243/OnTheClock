@@ -274,7 +274,7 @@ matched by **owner key**, a SHA-256 of the league id and the team's primary owne
 to 32 hex digits, made in the page: ESPN account ids never leave it. The server turns
 each season into a corpus draft (`adapters/espn/history.py`) and `EspnHistory` replays
 them into starting styles with the same weights and caps as Sleeper's league history.
-Past reads are one try each with a 10-second budget, so they never hold up the feed.
+Past reads are one try each, all within a 6-second budget (a read is cut to the time left), so a feed start, a mid-draft reload included, waits at most 6 s for them.
 There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board and auction advice (ESPN's live lines carry no sale
 prices that we know of yet, so every budget there looks full: the advice counts the
 missing prices).
