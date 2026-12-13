@@ -269,6 +269,7 @@ export interface Manager {
 
 export interface ManagerStart {
   readonly draftsUsed: number;
+  readonly habits: readonly string[];
   readonly managerId: string;
   readonly matched: boolean;
   readonly picksUsed: number;

@@ -150,6 +150,8 @@ export const PANEL_CSS = `
 .otc-opp-name { font-size: 14px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .otc-opp-pick { font-size: 12px; color: var(--muted); flex-shrink: 0; }
 .otc-opp-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.otc-opp-habits { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
+.otc-opp-habits li::before { content: "• "; }
 .otc-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #262e39; color: var(--soft); }
 .otc-badge[data-kind="clock"] { background: var(--accent-bg); color: var(--accent); }
 .otc-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-soft); }

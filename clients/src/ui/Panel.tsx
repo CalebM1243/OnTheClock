@@ -596,6 +596,13 @@ function Opponent({
           </span>
         ) : null}
       </div>
+      {row.habits.length > 0 ? (
+        <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
+          {row.habits.map((habit) => (
+            <li key={habit}>{habit}</li>
+          ))}
+        </ul>
+      ) : null}
       {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
       <LikelyChips likely={row.likely} />
     </article>

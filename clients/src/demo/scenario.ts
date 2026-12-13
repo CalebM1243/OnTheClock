@@ -417,9 +417,39 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     playersFromList: 0,
     positionLimits: {},
     oddsCorrected: true,
-    history: null,
+    history: DEMO_HISTORY,
   };
 }
+
+/** Two leaguemates the demo league has seen before. */
+const DEMO_HISTORY: AvailabilityReport["history"] = {
+  managersTotal: DEMO_TEAMS,
+  managersMatched: 2,
+  draftsUsed: 2,
+  otherLeagueDrafts: 0,
+  seasons: ["2026", "2025"],
+  notes: [],
+  managers: [
+    {
+      managerId: "m3",
+      matched: true,
+      draftsUsed: 2,
+      picksUsed: 30,
+      weight: 0.45,
+      styleProbabilities: [],
+      habits: ["Takes a QB early: 2 of 2 past drafts", "Starts WR-heavy: 1 of 2 past drafts"],
+    },
+    {
+      managerId: "m9",
+      matched: true,
+      draftsUsed: 1,
+      picksUsed: 15,
+      weight: 0.3,
+      styleProbabilities: [],
+      habits: ["Reaches for players: 1 of 1 past draft"],
+    },
+  ],
+};
 
 /** Where the demo's numbers come from: made up, with research on two players. */
 const DEMO_PROJECTIONS: ServedAdvice["projections"] = {

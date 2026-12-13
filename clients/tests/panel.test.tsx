@@ -61,6 +61,38 @@ describe("Panel", () => {
     expect(screen.getByText("After your next turn")).toBeTruthy();
   });
 
+  it("lists an opponent's habits from past drafts under their name", () => {
+    const state = demoState();
+    const first = buildView(state, 7, NOW).opponents.rows[0]!;
+    const report = {
+      ...state.report!,
+      history: {
+        managersTotal: 12,
+        managersMatched: 1,
+        draftsUsed: 1,
+        otherLeagueDrafts: 0,
+        seasons: ["2026"],
+        notes: [],
+        managers: [
+          {
+            managerId: first.managerId,
+            matched: true,
+            draftsUsed: 1,
+            picksUsed: 15,
+            weight: 0.3,
+            styleProbabilities: [],
+            habits: ["Takes a QB early: 1 of 1 past draft"],
+          },
+        ],
+      },
+    };
+    show({ ...state, report });
+    fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
+    const list = screen.getByRole("list", { name: `${first.name} in past drafts` });
+    expect(within(list).getByText("Takes a QB early: 1 of 1 past draft")).toBeTruthy();
+    expect(screen.getAllByRole("list", { name: / in past drafts$/ })).toHaveLength(1);
+  });
+
   it("can start on a given view, and hides the column that says nothing", () => {
     show(demoState(), 7, { initialTab: "odds" });
     const odds = screen.getByRole("table", { name: "Chance each player is still available" });

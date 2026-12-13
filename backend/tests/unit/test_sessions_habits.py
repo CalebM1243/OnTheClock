@@ -1,0 +1,171 @@
+"""Leaguemates' habits in words, from their past drafts."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from ontheclock.adapters.espn.history import EspnPastSeason, past_drafts
+from ontheclock.adapters.espn.mapping import build_context
+from ontheclock.adapters.espn.players import SleeperIndex
+from ontheclock.adapters.espn.schemas import EspnLeague
+from ontheclock.domain.enums import Position
+from ontheclock.prediction.corpus import CorpusPick
+from ontheclock.prediction.priors import HistoryReport, ManagerStart
+from ontheclock.sessions.habits import _Draft, habits_of, with_habits
+from ontheclock.sessions.history import EspnHistory, HistorySettings
+from ontheclock.sessions.predictions import ModelStore
+from tests.espn_helpers import PICK_ORDER, espn_league, espn_past_season, owner_key
+from tests.prediction_helpers import add_adp_season, write_sleeper_models
+from tests.unit.test_espn_history import Feeds, sleeper_index_payload
+
+QB, RB, WR, TE, K, DEF = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K,
+                          Position.DEF)  # fmt: skip
+
+
+def draft(
+    positions: list[Position],
+    *,
+    teams: int = 10,
+    superflex: bool = False,
+    adp: dict[str, float] | None = None,
+    slot: int = 1,
+) -> _Draft:
+    """One manager's picks, one a round, from ``slot`` of a snake draft."""
+    picks = []
+    for round_no, position in enumerate(positions, start=1):
+        column = slot if round_no % 2 else teams + 1 - slot
+        number = (round_no - 1) * teams + column
+        picks.append(
+            CorpusPick(
+                pick_no=number,
+                round=round_no,
+                team=slot,
+                player_id=f"p{round_no}",
+                position=position,
+            )  # fmt: skip
+        )
+    return _Draft(tuple(picks), len(positions), teams, superflex, adp or {})
+
+
+BALANCED = [RB, WR, WR, RB, QB, TE, WR, RB, WR, RB, WR, QB, TE, RB, K, DEF]
+
+
+def test_a_balanced_draft_shows_no_habit() -> None:
+    assert habits_of([draft(BALANCED)]) == ()
+
+
+def test_early_qb_and_te_are_named_with_their_count() -> None:
+    early = [QB, TE, *BALANCED[2:]]
+    assert habits_of([draft(early), draft(early)]) == (
+        "Takes a QB early: 2 of 2 past drafts",
+        "Takes a TE early: 2 of 2 past drafts",
+    )
+    # Half the drafts is enough, and one draft says so.
+    assert habits_of([draft(early), draft(BALANCED)])[0] == "Takes a QB early: 1 of 2 past drafts"
+    assert habits_of([draft(early)])[0] == "Takes a QB early: 1 of 1 past draft"
+    # Less than half is not a habit.
+    assert habits_of([draft(early), draft(BALANCED), draft(BALANCED)]) == ()
+
+
+def test_superflex_qbs_are_no_habit() -> None:
+    early = [QB, QB, *BALANCED[2:]]
+    assert habits_of([draft(early, superflex=True)]) == ()
+
+
+def test_waiting_on_qb() -> None:
+    late = [RB, WR, WR, RB, TE, WR, RB, WR, QB, RB, WR, RB, TE, QB, K, DEF]
+    assert habits_of([draft(late)]) == ("Waits on QB: 1 of 1 past draft",)
+    # A board too short to tell says nothing.
+    assert habits_of([draft(late[:8])]) == ()
+
+
+def test_opening_runs() -> None:
+    rb = [RB, RB, RB, WR, QB, *BALANCED[5:]]
+    wr = [WR, WR, WR, WR, QB, *BALANCED[5:]]
+    assert habits_of([draft(rb)]) == ("Starts RB-heavy: 1 of 1 past draft",)
+    assert habits_of([draft(wr)]) == ("Starts WR-heavy: 1 of 1 past draft",)
+
+
+def test_an_early_kicker() -> None:
+    kicker = [*BALANCED[:9], K, *BALANCED[10:14], WR, DEF]
+    assert habits_of([draft(kicker)]) == ("Takes a K or D/ST early: 1 of 1 past draft",)
+
+
+def test_reaches_against_adp() -> None:
+    picks = draft(BALANCED)
+    # Every one of rounds 1-8 taken 20 picks (two rounds) before its ADP, or on time.
+    reach = {p.player_id: p.pick_no + 20.0 for p in picks.picks}
+    on_time = {p.player_id: float(p.pick_no) for p in picks.picks}
+    assert habits_of([draft(BALANCED, adp=reach)]) == ("Reaches for players: 1 of 1 past draft",)
+    assert habits_of([draft(BALANCED, adp=on_time)]) == ()
+
+
+def test_at_most_three_habits_most_consistent_first() -> None:
+    lots = [QB, TE, K, *BALANCED[3:]]
+    one = draft(lots)
+    two = draft([QB, *BALANCED[1:]])
+    out = habits_of([one, two])
+    assert out[0] == "Takes a QB early: 2 of 2 past drafts"
+    assert len(out) <= 3
+
+
+# ------------------------------------------------------------------ in the report
+
+
+@pytest.fixture
+def models_dir(tmp_path: Path) -> Path:
+    folder = write_sleeper_models(tmp_path / "models")
+    add_adp_season(folder, "2026/ppr")
+    add_adp_season(folder, "2027/ppr")
+    return folder
+
+
+def test_matched_managers_get_their_habits_and_excluded_ones_do_not(
+    models_dir: Path, tmp_path: Path
+) -> None:
+    season = espn_past_season("2026")
+    # Every past player is a QB: everyone took a QB in round 1.
+    for player in season["players"]:
+        player["defaultPositionId"] = 1
+    index = SleeperIndex.from_payload(
+        {pid: {**info, "position": "QB"} for pid, info in sleeper_index_payload().items()}
+    )
+    drafts, _ = past_drafts(
+        [EspnPastSeason.model_validate(season)], index, league_id="1", current_season="2027"
+    )
+    league = EspnLeague.model_validate(espn_league(owner_keys=True))
+    context, _ = build_context(league, draft_id="espn-feed", league_id="1", season="2027")
+    report = HistoryReport(
+        managers_total=10,
+        managers_matched=10,
+        drafts_used=1,
+        managers=tuple(ManagerStart(manager_id=str(t), matched=True) for t in PICK_ORDER),
+    )
+    shown = with_habits(report, context, drafts, None, exclude={owner_key(5)})
+    by_team = {m.manager_id: m.habits for m in shown.managers}
+    assert by_team["2"] == ("Takes a QB early: 1 of 1 past draft",)
+    assert by_team["5"] == ()  # asked to be left out
+
+
+def test_the_espn_reader_adds_habits(models_dir: Path, tmp_path: Path) -> None:
+    index = SleeperIndex.from_payload(sleeper_index_payload())
+    drafts, _ = past_drafts(
+        [EspnPastSeason.model_validate(espn_past_season("2026"))],
+        index,
+        league_id="1",
+        current_season="2027",
+    )
+    league = EspnLeague.model_validate(espn_league(owner_keys=True))
+    context, _ = build_context(league, draft_id="espn-feed", league_id="1", season="2027")
+    settings = HistorySettings(exclusions_file=tmp_path / "ex", salt_file=tmp_path / "salt")
+    source = EspnHistory(Feeds(drafts), ModelStore(models_dir, runs=200).loaded, settings)
+    _, report = asyncio.run(source(context))
+    # The test players are all wide receivers in the Sleeper list, so nobody took a QB.
+    for manager in report.managers:
+        assert manager.habits == (
+            "Waits on QB: 1 of 1 past draft",
+            "Starts WR-heavy: 1 of 1 past draft",
+        )

@@ -1387,6 +1387,14 @@
       "title": "Draftsused",
       "type": "integer"
      },
+     "habits": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Habits",
+      "type": "array"
+     },
      "managerId": {
       "title": "Managerid",
       "type": "string"
