@@ -380,7 +380,7 @@ def test_a_job_past_its_time_limit_is_stopped_with_its_children(
     assert result.status == "timeout"
     assert time.monotonic() - started < 25
     grandchild = int((data / "grandchild.pid").read_text())
-    assert not _alive(grandchild)
+    assert _gone(grandchild)
 
 
 @posix_only
@@ -477,7 +477,7 @@ def test_stopping_the_runner_stops_the_job_it_is_running(
     with pytest.raises(KeyboardInterrupt):
         runner(data, program, free_memory=free_memory).run(max_hours=1)
     assert time.monotonic() - started < 25
-    assert not _alive(int(grandchild.read_text()))
+    assert _gone(int(grandchild.read_text()))
     assert result_of(data, "j1")["status"] == "interrupted"
     assert (data / "jobs" / "failed" / "j1.json").exists()
     assert not list((data / "jobs" / "running").iterdir())
@@ -604,6 +604,17 @@ def _alive(pid: int) -> bool:
     # A killed child of an exited parent may linger as a zombie until reaped.
     stat = Path(f"/proc/{pid}/stat")
     return not (stat.exists() and stat.read_text().split()[2] == "Z")
+
+
+def _gone(pid: int, within_s: float = 3.0) -> bool:
+    """Whether ``pid`` dies within ``within_s``: a SIGKILL sent to a group returns before
+    every process in it has died, so a check right after the stop can still see one."""
+    deadline = time.monotonic() + within_s
+    while _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.02)
+    return True
 
 
 # ---------------------------------------------------------------------------- CLI
