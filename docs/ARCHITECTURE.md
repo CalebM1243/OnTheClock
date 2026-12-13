@@ -706,7 +706,12 @@ real drafts is not known yet**: the next retrain's "by how overdue" line will sa
 **Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.
 `dataset.py` keeps the roles apart: half the drafts (by id hash) only produce ADP; the
-other half is used to fit and test, with the latest season held out. Each draft gets the
+other half is used to fit and test, with the latest season held out. The sealed
+final-test drafts (`ontheclock/sealed.py`, docs/BACKTEST.md) have no role at all:
+`predict train` neither fits nor scores them and counts them in its report, the split
+its `report.json` records says so (`sealed_out`; a report without it is from before),
+and `predict history` neither scores them nor reads them as anyone's earlier draft.
+Each draft gets the
 ADP as it stood before its own week (built from ADP drafts of earlier ISO weeks, which
 the corpus records as `start_week`), so a draft is never scored with what later drafts
 did, the same as live; a draft held before enough ADP drafts exist is left out and

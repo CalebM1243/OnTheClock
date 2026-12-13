@@ -7,14 +7,18 @@ fitting and simulating in tests takes well under the per-test timeout.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.prediction import history_check as history_check_module
+from ontheclock.prediction import pipeline as pipeline_module
 from ontheclock.prediction.adp import AdpEntry, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, spec_for, universe_for
@@ -150,11 +154,27 @@ def small_examples(count: int = 36, seed: int = 5, choice_set: int = 40) -> Exam
     return build_examples(small_prepared(count, seed), choice_set=choice_set)
 
 
+@contextmanager
+def nothing_sealed() -> Iterator[None]:
+    """Inside, training and the history check take no draft for sealed. For tests that
+    count their made-up drafts one by one or compare runs with the shared models; what
+    the seal does has tests of its own, which run outside this."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pipeline_module, "is_sealed", lambda _draft: False)
+        patch.setattr(history_check_module, "is_sealed", lambda _draft: False)
+        yield
+
+
 @cache
 def fast_pipeline() -> PipelineResult:
     """The whole training pipeline on :func:`small_drafts`, with settings small enough
-    for tests (a few seconds). Cached: every test module shares the one run."""
-    return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
+    for tests (a few seconds). Cached: every test module shares the one run.
+
+    The seal takes none of these drafts: they are made up, there are only 36 of them,
+    and the tests that share the models were written around all of them. What the seal
+    does to a run has tests of its own (test_prediction_pipeline.py)."""
+    with nothing_sealed():
+        return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
 
 
 # ---------------------------------------------------- hand-made tables and models
