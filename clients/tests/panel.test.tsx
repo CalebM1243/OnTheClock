@@ -479,6 +479,28 @@ describe("Panel: research and the picks before yours", () => {
     expect(later.querySelector(".otc-chip")).toBeNull();
   });
 
+  it("shows both picks on the card of a team that picks twice before yours", () => {
+    // Right after your own snake pick (3.07), slots 8-12 pick at the end of round 3
+    // and again at the start of round 4, before your 4.06.
+    const state = demoState({ picksMade: 31 });
+    show(state, 7, { initialTab: "opponents" });
+    const upcoming = buildView(state, 7, NOW).opponents.upcoming;
+    expect(upcoming.length).toBeGreaterThan(new Set(upcoming.map((p) => p.managerId)).size);
+    const cards = screen.getAllByRole("article");
+    const names = cards.map((card) => card.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(names.length); // one card per team
+    const twice = cards.find((card) => within(card).queryByText("At 3.08") !== null)!;
+    expect(within(twice).getByText("At 4.05")).toBeTruthy();
+    expect(twice.querySelectorAll(".otc-opp-likely")).toHaveLength(2);
+    // Every pick before yours is shown once, on its own team's card.
+    expect(document.querySelectorAll(".otc-opp-likely")).toHaveLength(upcoming.length);
+    for (const card of cards) {
+      const name = card.getAttribute("aria-label");
+      const mine = upcoming.filter((pick) => pick.team === name).length;
+      expect(card.querySelectorAll(".otc-opp-likely")).toHaveLength(mine);
+    }
+  });
+
   it("has no such list on your own turn", () => {
     show(demoState(), 7, { initialTab: "opponents" });
     expect(screen.queryByRole("region", { name: "Picks before yours" })).toBeNull();
