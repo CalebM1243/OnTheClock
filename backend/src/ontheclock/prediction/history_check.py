@@ -13,7 +13,9 @@ drafts:
    earlier season, or an earlier week of the same season);
 3. score that manager's picks twice with the same model and the same pick-by-pick
    update: starting from the population shares, and starting from the blend;
-4. compare the log-loss, with a 95% interval from resampling drafts in pairs.
+4. compare the log-loss, with a 95% interval from resampling drafts in pairs;
+5. for managers whose first two picks went against their history, show how fast the
+   history start recovers (:mod:`.history_recovery`).
 
 Only picks by managers who have earlier drafts are scored, because the two starts are
 identical for everyone else. Gains should show mostly in the first rounds: after that
@@ -55,6 +57,8 @@ from ontheclock.prediction.dataset import (
     universe_for,
 )
 from ontheclock.prediction.evaluate import bootstrap_interval
+from ontheclock.prediction.history_recovery import DraftRecovery, report_lines, summarise
+from ontheclock.prediction.history_recovery import score_draft as score_recovery
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture
 from ontheclock.prediction.pipeline import PipelineConfig, Source, Split, plan_split
 from ontheclock.prediction.priors import (
@@ -183,14 +187,30 @@ class _Tally:
     """Per held-out draft: (sum of -log p over all scored picks, over the early ones)."""
 
 
+def _add_sums(tallies: Mapping[str, _Tally], sums: Mapping[str, tuple[float, float]]) -> None:
+    for name, (nll, early_nll) in sums.items():
+        tally = tallies[name]
+        tally.nll += nll
+        tally.early_nll += early_nll
+        tally.per_draft.append((nll, early_nll))
+
+
 @dataclass
 class HistoryCheckResult:
     info: dict[str, Any]
     variants: dict[str, dict[str, Any]]
     verdict: str
+    recovery: dict[str, Any] = field(default_factory=dict)
+    """Managers whose first picks went against their history, and how fast the
+    prediction recovered (:mod:`.history_recovery`); empty without the x1 weights."""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"info": self.info, "variants": self.variants, "verdict": self.verdict}
+        return {
+            "info": self.info,
+            "variants": self.variants,
+            "verdict": self.verdict,
+            "recovery": self.recovery,
+        }
 
     def report(self) -> str:
         info = self.info
@@ -224,7 +244,7 @@ class HistoryCheckResult:
                 f"{interval(row['delta_ci95']):>20} {row['early_log_loss']:>12.4f} "
                 f"{row['early_delta']:>+9.4f} {interval(row['early_delta_ci95']):>20}"
             )
-        lines += ["", self.verdict]
+        lines += [*report_lines(self.recovery), "", self.verdict]
         return "\n".join(lines)
 
 
@@ -327,6 +347,7 @@ def run_history_check(
     picks_scored = early_scored = managers_with_history = managers_total = 0
     counts: list[tuple[float, float]] = []
     confirming: list[bool] = []
+    recovery: list[DraftRecovery | None] = []
     for target_hash, target in targets.items():
         scored = held_out.get(target_hash)
         table = book.table_for(scored) if scored is not None else None
@@ -355,11 +376,8 @@ def run_history_check(
         early_scored += n_early
         counts.append((float(n), float(n_early)))
         confirming.append(hash_uniform(scored, "history-confirm") >= 0.5)
-        for name, (nll, early_nll) in sums.items():
-            tally = tallies[name]
-            tally.nll += nll
-            tally.early_nll += early_nll
-            tally.per_draft.append((nll, early_nll))
+        _add_sums(tallies, sums)
+        recovery.append(score_recovery(model, scored, table, team_evidence, variants.get(CURRENT)))
     if picks_scored == 0:
         raise ValueError(
             "no picks to score: the earlier drafts of the held-out managers have no ADP "
@@ -423,7 +441,9 @@ def run_history_check(
         },
         "seconds": round(time.monotonic() - started, 1),
     }
-    return HistoryCheckResult(info=info, variants=rows, verdict=verdict)
+    return HistoryCheckResult(
+        info=info, variants=rows, verdict=verdict, recovery=summarise(recovery, config.seed)
+    )
 
 
 def _verdict(
