@@ -18,7 +18,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, channel, espn, sleeper, web
+from ontheclock.api import admin, channel, espn, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
@@ -189,6 +189,7 @@ def create_app(
     app.include_router(channel.router)
     app.include_router(espn.router)
     app.include_router(espn.channel_router)
+    stats.add_routes(app)
     if settings.admin_token is not None:
         app.include_router(admin.router)
     if settings.dashboard_dir is not None:

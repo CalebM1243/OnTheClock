@@ -196,7 +196,9 @@ together after a quiet spell, since one lookup is a handful of calls; over a min
 share still holds, and the process-wide limiter spaces every call whatever its source.
 
 **ESPN (Built; checked in a real ESPN mock draft in December 2026, now a recorded replay
-in CI; not yet in a private league, with keepers or in an auction).** ESPN
+in CI. A private league's read checked in December 2026: refused without a login (401),
+read with the page's login. Keepers built against ESPN's documented rules and synthetic
+rooms; not yet seen in a real keeper room or an auction).** ESPN
 publishes picks only after the draft ends, so the extension captures them in the draft
 room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
 `WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
@@ -223,6 +225,20 @@ degraded until `INIT` fills it); `source.py` is the `DraftSource` the hub follow
 after 90 s of silence is degraded, 30 minutes of silence or 12 hours in all. A feed is
 in memory only: after a server restart the worker starts a new one and sends every line
 again.
+
+**The room's board is the order.** A real room's `INIT` lists every pick of the board,
+made or not, with the team that owns it. When that table reads cleanly and covers the
+whole board, `board.py` takes it as the draft's order (a new `ContextLoaded`; how it
+differs from the snake is kept as traded picks). That is how three things the league
+JSON may not show are followed: ESPN's keeper rounds, which do not snake (by default
+keepers fill the first rounds, each in board order: ESPN's "Keeper Leagues" help page),
+traded picks, and an order ESPN sets only when the draft starts (`orderType`
+`DRAFT_START`, seen in a real private league). With no order and no such table, the
+first round's picks give the columns. Players on that board before the draft starts,
+and any past its first empty pick, are keepers (`isKeeper`): on their team, off the
+pool, their picks skipped when counting turns. Kept players the league lists
+(`keeper`/`reservedForKeeper` picks in `mDraftDetail`) are placed too, with their
+`bidAmount` as the price in an auction.
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
@@ -1809,9 +1825,20 @@ bid, and up to five players to nominate.
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
 * *Nominate*: players priced at $3 or more whose price is above their worth to the
-  team, the biggest gap first: put up, they take money from the others. Only players
-  worth $1 to the team at least: the one who puts a player up opens the bidding and
-  keeps him if nobody bids more.
+  team, the biggest gap first: put up, they take money from the others. The one who
+  puts a player up opens the bidding and keeps him at $1 if nobody bids more, in a
+  roster spot that the best player the room leaves at $1 could fill instead. So only a
+  player who adds at least as much to the team as that one is put up.
+  * Before (12-12), any player worth $1 to the team could be put up. Late in an
+    auction that was often a quarterback the team had no use for: nobody bid, and
+    about 1% of one-QB teams on the 2026 board ended with four quarterbacks (absurd).
+    Over 640 paired simulated auctions (one-QB and superflex, 2025 and 2026 boards)
+    absurd teams went from 7 to 1 and the team's own strength came out a little
+    higher in all four sets. On real weeks (waiver lineups) the change scored +27 and
+    −25 in one-QB leagues (2025, 2026) and +32 and −4 in superflex ones, each season
+    decided by a few players (Nix and Hubbard in 2026): no measured gain or loss.
+  * Tried first and dropped: putting up only players worth $2 or more. It kept one
+    absurd team in 160 and gave up more points on 2026's real weeks (−16).
 * No odds: an auction has no order of picks, and the pick model does not predict
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which

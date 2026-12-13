@@ -1,0 +1,157 @@
+{
+  "updated": "2026-12-12",
+  "commit": "6eb7e0e",
+  "edge": {
+    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats.",
+    "source": "docs/SCOREBOARD.md",
+    "rows": [
+      {
+        "season": "2025",
+        "scope": "test part, weeks 1-17",
+        "weeks": 17,
+        "drafts": 466,
+        "seats": 932,
+        "withOdds": {
+          "value": 70,
+          "low": 56,
+          "high": 84
+        },
+        "withoutOdds": {
+          "value": 32,
+          "low": 20,
+          "high": 44
+        },
+        "betterSeat": 0.64,
+        "firstPlaceAdvice": 0.147,
+        "firstPlaceManager": 0.085
+      },
+      {
+        "season": "2026",
+        "scope": "all drafts, weeks 1-13",
+        "weeks": 13,
+        "drafts": 627,
+        "seats": 1254,
+        "withOdds": {
+          "value": 43,
+          "low": 34,
+          "high": 53
+        },
+        "withoutOdds": {
+          "value": 34,
+          "low": 25,
+          "high": 43
+        },
+        "betterSeat": 0.6,
+        "firstPlaceAdvice": 0.11,
+        "firstPlaceManager": 0.096
+      }
+    ],
+    "notes": [
+      "2026 is still being played: 13 of 17 weeks, about +56 over a full season at the same rate.",
+      "2026 drafts were never used to tune the advice, so that row is out of sample.",
+      "Odds are the pick model's guesses of who the other managers take; it was trained on 2024 drafts only, before either season tested.",
+      "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
+    ]
+  },
+  "prediction": {
+    "meaning": "Every real pick of a season the model never saw, replayed: how likely the model thought the player who was really taken was (log-loss, lower is better), how often he was its first guess or among its first five, and the Brier score of \"is this player still there at my next pick\" (lower is better).",
+    "source": "docs/SCOREBOARD.md",
+    "rows": [
+      {
+        "testedOn": "2025",
+        "trainedOn": "2024",
+        "picks": 56306,
+        "model": {
+          "logLoss": 3.155,
+          "top1": 0.167,
+          "top5": 0.513,
+          "brier": 0.1176
+        },
+        "baseline": {
+          "logLoss": 4.044,
+          "top1": 0.099,
+          "top5": 0.327,
+          "brier": 0.1323
+        }
+      },
+      {
+        "testedOn": "2026",
+        "trainedOn": "2024-2025",
+        "picks": 54735,
+        "model": {
+          "logLoss": 3.195,
+          "top1": 0.167,
+          "top5": 0.507,
+          "brier": 0.1179
+        },
+        "baseline": {
+          "logLoss": 4.098,
+          "top1": 0.086,
+          "top5": 0.306,
+          "brier": 0.1317
+        }
+      }
+    ],
+    "baselineName": "ADP baseline",
+    "modelName": "Archetypes"
+  },
+  "speed": {
+    "meaning": "Timed replays of real mock drafts through the server, pinned to one CPU as on the host. Time counts from the pick before your turn reaching the server. CI fails if a replay passes its budget.",
+    "source": "docs/SCOREBOARD.md",
+    "budgetFirstSeconds": 6,
+    "budgetOwnOddsSeconds": 12,
+    "measured": "2026-12-12, one CPU core",
+    "rows": [
+      {
+        "replay": "Sleeper 10x15 mock, slot 3",
+        "turns": 15,
+        "slowest": 1.12,
+        "slowestOwnOdds": 1.68
+      },
+      {
+        "replay": "Sleeper 10x15 mock, slot 9",
+        "turns": 15,
+        "slowest": 1.04,
+        "slowestOwnOdds": 1.64
+      },
+      {
+        "replay": "ESPN mock",
+        "turns": 16,
+        "slowest": 0.99,
+        "slowestOwnOdds": 0.99
+      },
+      {
+        "replay": "ESPN superflex keeper",
+        "turns": 15,
+        "slowest": 0.95,
+        "slowestOwnOdds": 0.95
+      }
+    ]
+  },
+  "highlights": [
+    {
+      "id": "cpu-picks",
+      "value": "~85%",
+      "title": "Computer picks called within five",
+      "detail": "In two real Sleeper mock drafts, about 85% of the computer's picks (other than kickers and defenses) were among the first five players left on the room's own list, which the predictions now read.",
+      "source": "docs/ARCHITECTURE.md",
+      "quote": "about 85% of the computer's picks other than kickers and defenses were among the first five still on that list"
+    },
+    {
+      "id": "auction-prices",
+      "value": "~$2",
+      "title": "Auction price error per player",
+      "detail": "Predicted auction prices against two published 12-team expert auctions (348 players sold), on a $100 budget. Real Sleeper redraft auctions (207 rooms) agree with the same curve.",
+      "source": "docs/ARCHITECTURE.md",
+      "quote": "348 players sold, against Sleeper's ADP): within about $2 a player on a $100 budget"
+    },
+    {
+      "id": "sleeper-lag",
+      "value": "12 s → 0",
+      "title": "Sleeper picks show up at once",
+      "detail": "Sleeper's API is cached for 15 to 30 seconds. In a live mock, picks showed up 12 seconds late on a plain read and at once with the cache skipped, which is how the server reads live drafts now.",
+      "source": "backend/src/ontheclock/adapters/sleeper/client.py",
+      "quote": "showed up 12 s late on the plain URL and at once with this parameter"
+    }
+  ]
+}

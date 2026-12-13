@@ -274,10 +274,21 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
   );
 }
 
+/** A player who will likely sell for more than the most to bid on him: let him go. */
+export function letGo(row: AuctionRow): boolean {
+  return row.price > row.bidUpTo;
+}
+
 /** The line under a player: his team, and why the most to bid isn't simply the price. */
 function auctionSub(row: AuctionRow): string {
-  const capped = row.bidUpTo < row.worth ? `worth $${row.worth}, more than you can bid` : null;
-  return [row.nflTeam, row.bargain ? "likely a bargain" : null, capped].filter(Boolean).join(" · ");
+  const capped =
+    row.bidUpTo < row.worth && !letGo(row) ? `worth $${row.worth}, more than you can bid` : null;
+  const verdict = letGo(row)
+    ? `let go: likely over $${row.bidUpTo}`
+    : row.bargain
+      ? "likely a bargain"
+      : null;
+  return [row.nflTeam, verdict, capped].filter(Boolean).join(" · ");
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
@@ -295,7 +306,12 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
           </span>
         </div>
         {props.rows.slice(0, shown).map((row) => (
-          <div class="otc-row" role="row" key={row.playerId}>
+          <div
+            class="otc-row"
+            role="row"
+            key={row.playerId}
+            data-letgo={letGo(row) ? "true" : "false"}
+          >
             <span role="cell">
               <Player name={row.name} position={row.position} sub={auctionSub(row)} />
             </span>
@@ -688,6 +704,12 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
 
       <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
+        {stale ? (
+          <div class="otc-updating" role="status">
+            <span class="otc-spinner" data-size="small" aria-hidden="true" />
+            Updating for the latest pick…
+          </div>
+        ) : null}
         {bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)}
         {view.hasBoard ? null : (
           <StartActions

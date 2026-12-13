@@ -46,6 +46,7 @@ import re
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 
 MAX_LINE_CHARS = 262_144
 """Longest line read. An INIT for a 20-round, 16-team draft is well under 64 KB; this
@@ -115,6 +116,16 @@ class InitPick:
 
 
 @dataclass(frozen=True, slots=True)
+class BoardPick:
+    """One pick of the room's whole board: who owns it, and its player if made."""
+
+    pick_no: int
+    team_id: int
+    player_id: int | None
+    """``None`` for a pick not made yet."""
+
+
+@dataclass(frozen=True, slots=True)
 class Init:
     """The room's state on join. ``picks`` is empty when no pick table was found in
     it (a draft that has not started, or a layout we don't know)."""
@@ -123,6 +134,11 @@ class Init:
     untyped: bool = False
     """The league id was known but no record was typed as a pick, so the picks (if
     any) come from the older, looser search: ESPN's layout may have changed."""
+    board: tuple[BoardPick, ...] = ()
+    """Every pick of the board, made or not, in pick order, when the room's typed pick
+    table could be read whole (see :func:`read_board`); empty otherwise. It says who
+    owns each pick (after trades, and in ESPN's keeper rounds, which do not snake) and
+    holds picks made past the first empty one: kept players placed before the draft."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +197,8 @@ def parse_line(line: str, *, league_id: int | None = None) -> Frame:
         if not args:
             return Init(())
         picks, untyped = read_init(args[0], league_id=league_id)
-        return Init(picks, untyped)
+        board = read_board(args[0], league_id=league_id) if league_id is not None else ()
+        return Init(picks, untyped, board)
     read = _READERS.get(command)
     frame = read(args) if read is not None else None
     return frame if frame is not None else Unknown(command)
@@ -370,6 +387,49 @@ def _search(raw: bytes, league_id: int | None, typed_only: bool) -> tuple[InitPi
     return best[1]
 
 
+MAX_BOARD_PICKS = 64 * 100
+"""The most picks a board can have (64 teams, 100 rounds): bounds :func:`read_board`."""
+
+
+def read_board(blob: str, *, league_id: int) -> tuple[BoardPick, ...]:
+    """Every pick of the room's board, made or not, from an INIT; empty unless the
+    whole table reads cleanly.
+
+    Each typed pick record (``1, 3, league id, team, pick, player``) is read wherever
+    it is, a player of ``-1`` meaning a pick not made yet. The table is believed only
+    when its pick numbers are exactly 1 to N, each once, at one fixed distance apart
+    (as a real room sends them): anything else, and nothing is read from it. Bounded:
+    at most :data:`MAX_BOARD_PICKS` records."""
+    raw = _b64(blob)
+    marker = struct.pack(">iii", 1, _PICK_RECORD_TYPE, league_id)
+    rows: list[tuple[int, BoardPick]] = []
+    position = raw.find(marker)
+    while position >= 0:
+        if len(rows) >= MAX_BOARD_PICKS:
+            return ()
+        start = position + len(marker)
+        if start + 12 > len(raw):
+            break
+        team, pick_no, player = struct.unpack_from(">iii", raw, start)
+        if not 1 <= team <= MAX_TEAM_ID or not 1 <= pick_no <= MAX_BOARD_PICKS:
+            return ()
+        if player == -1:
+            rows.append((position, BoardPick(pick_no, team, None)))
+        elif is_player_id(player):
+            rows.append((position, BoardPick(pick_no, team, player)))
+        else:
+            return ()
+        position = raw.find(marker, start)
+    if not rows:
+        return ()
+    if [row.pick_no for _, row in rows] != list(range(1, len(rows) + 1)):
+        return ()
+    gaps = {b - a for (a, _), (b, _) in pairwise(rows)}
+    if len(gaps) > 1:
+        return ()
+    return tuple(row for _, row in rows)
+
+
 def _league_word(raw: bytes, position: int) -> int | None:
     """The word before a record, if it could be a league id (they are large)."""
     if position < 4:
@@ -419,11 +479,13 @@ def encode_init(
     board_size: int | None = None,
     my_team: int | None = None,
     slot: int = 20,
+    board_teams: list[int] | None = None,
 ) -> str:
     """An INIT payload holding ``picks`` (team id, player id) in the layout a real
     room sends: pick records ``1, 3, league, team, pick, player, slot``, ``stride``
-    bytes apart. ``board_size`` adds the picks not made yet (player ``-1``; their
-    teams cycle 1, 2, ...), as ESPN lists every pick on the board. ``my_team`` starts
+    bytes apart. ``board_size`` adds the picks not made yet (player ``-1``), as ESPN
+    lists every pick on the board: owned as ``board_teams`` says (the owner of every
+    pick of the board, made or not), else by a 12-team snake of teams 1 to 12. ``my_team`` starts
     the payload with the words a real room starts with (see :data:`_ROOM_HEAD`). For
     tests and the local replay tool; ESPN's real payload has more in it than this."""
     if stride < 28:
@@ -437,7 +499,10 @@ def encode_init(
         body += struct.pack(f">{len(words)}i", *words)
     rows = list(picks)
     if board_size is not None:
-        rows += [((n % 12) + 1, -1) for n in range(len(rows), board_size)]
+        owners = board_teams or [
+            (n % 12) + 1 if (n // 12) % 2 == 0 else 12 - (n % 12) for n in range(board_size)
+        ]
+        rows += [(owners[n], -1) for n in range(len(rows), board_size)]
     if rows:
         body += struct.pack(">i", len(rows))
     for number, (team, player) in enumerate(rows, start=1):

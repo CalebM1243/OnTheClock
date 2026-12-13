@@ -128,8 +128,9 @@ class AuctionAdvice(DomainModel):
     """Most worth to the team first."""
     nominate: tuple[AuctionOption, ...] = ()
     """Players the room will pay well for and the team has little use for: put up, they
-    take money from the others. Only players the team could use, since the one who puts
-    a player up opens the bidding at $1 and keeps him if nobody bids more."""
+    take money from the others. Only players who add as much to the team as the best
+    player the room leaves at $1, since the one who puts a player up opens the bidding
+    at $1 and keeps him, in that spot, if nobody bids more."""
 
 
 class AuctionUnavailableError(Exception):
@@ -264,11 +265,19 @@ def advise_auction_team(
                 )
             )
     ranked = sorted(valued, key=lambda o: (-o.worth, -o.gain, o.price, o.player_id))
+    # The one who puts a player up keeps him at the opening bid if nobody bids more.
+    # Stuck with him, the team has spent a roster spot on him that the best player the
+    # room leaves at $1 could have filled, so only a player who adds at least as much
+    # is put up.
+    spot = max((o.gain for o in valued if o.price <= MIN_AUCTION_BID), default=0.0)
     drains = sorted(
         (
             o
             for o in valued
-            if o.price >= NOMINATION_MIN_PRICE and o.worth >= MIN_AUCTION_BID and o.price > o.worth
+            if o.price >= NOMINATION_MIN_PRICE
+            and o.worth >= MIN_AUCTION_BID
+            and o.price > o.worth
+            and o.gain >= spot
         ),
         key=lambda o: (o.worth - o.price, -o.price, o.player_id),
     )

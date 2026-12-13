@@ -18,18 +18,33 @@ out, and it does no I/O. The rules:
   placed differently (``PicksInvalidated`` from the first difference, then the picks
   again). Picks after the end of an INIT are never removed on its word alone: a
   table we failed to read to the end looks the same as a short one.
+* **INIT's whole board is the room's order.** A real room's INIT lists every pick of
+  the board, made or not, with the team that owns it. When it reads cleanly and covers
+  the whole board, it replaces the order worked out from the league's settings (a new
+  ``ContextLoaded``): that is how traded picks, an order set only when the draft starts,
+  and ESPN's keeper rounds (which do not snake, see ESPN's "Keeper Leagues" help page)
+  are followed. Differences from the snake are kept as traded picks.
+* **Kept players are not picks anyone made.** In that board, a player at a pick after
+  the first empty one was placed before the draft: a keeper. Before the draft has
+  started, every player on it is one.
+* **No order yet** (the league was read before ESPN set it): once the first round's
+  picks are on the board, made by as many different teams as the league has, their
+  order is the board's columns.
 * **Auctions** have no pick order: picks are numbered in the order they are won. What
-  a player cost is not in any line seen so far.
+  a player cost is not in any line seen so far; a keeper's price comes from the
+  league (``bidAmount``).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from ontheclock.adapters.espn.frames import (
     Autodraft,
+    BoardPick,
     Clock,
     Frame,
     Ignored,
@@ -41,8 +56,9 @@ from ontheclock.adapters.espn.frames import (
     Unknown,
 )
 from ontheclock.adapters.espn.players import PlayerResolver
-from ontheclock.domain.enums import DraftStatus, DraftType, Platform
+from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.events import (
+    ContextLoaded,
     DraftEvent,
     PickMade,
     PicksInvalidated,
@@ -50,7 +66,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
-from ontheclock.domain.models import DraftContext, DraftPick, Manager
+from ontheclock.domain.models import DraftContext, DraftPick, Manager, TradedPick
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +88,10 @@ class FrameStats:
     unknown: dict[str, int] = field(default_factory=dict)
     refused: int = 0
     """Lines that carry account data and should never have been sent (``TOKEN``...)."""
+    boards: int = 0
+    """INITs whose whole board was read (the room's own pick order)."""
+    order_changes: int = 0
+    """Times the board's order replaced the one we had (a ``ContextLoaded``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +157,7 @@ class PickTracker:
                             self.context.draft_id,
                             len(frame.picks),
                         )
-                events += self._init(frame.picks, observed_at)
+                events += self._init_frame(frame, observed_at)
             case Selecting():
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
                 events += self._drafting()
@@ -155,6 +175,7 @@ class PickTracker:
                 unknown = self.stats.unknown
                 if frame.command in unknown or len(unknown) < MAX_UNKNOWN_KINDS:
                     unknown[frame.command] = unknown.get(frame.command, 0) + 1
+        events += self._learn_order()
         events += self._gaps()
         if self.complete and self.status is not DraftStatus.COMPLETE:
             events.append(self._status(DraftStatus.COMPLETE))
@@ -287,17 +308,22 @@ class PickTracker:
         self.picks[pick.pick_no] = pick
         self._pick_of_player[pick.player.player_key] = pick.pick_no
 
-    def keepers(self, kept: list[tuple[int, int, int]], observed_at: datetime) -> list[DraftEvent]:
+    def keepers(self, kept: Sequence[tuple[int, ...]], observed_at: datetime) -> list[DraftEvent]:
         """Kept players ESPN lists on the board before the draft: ``(pick number, team
-        id, player id)``."""
+        id, player id)``, and in an auction what the keeper costs as a fourth value."""
         events: list[DraftEvent] = []
         total = self.total_picks
-        for pick_no, team_id, player_id in kept:
-            if total is not None and pick_no > total:
+        auction = self.context.settings.draft_type is DraftType.AUCTION
+        for item in kept:
+            pick_no, team_id, player_id = item[0], item[1], item[2]
+            if pick_no < 1 or (total is not None and pick_no > total):
                 continue
             if pick_no in self.picks:
                 continue
             pick = self._pick(pick_no, team_id, player_id, observed_at, is_keeper=True)
+            amount = item[3] if len(item) > 3 else None
+            if auction and amount is not None and amount > 0:
+                pick = pick.model_copy(update={"auction_amount": amount})
             self._add_unless_placed(pick, events)
         return events
 
@@ -309,6 +335,72 @@ class PickTracker:
         events.append(PickMade(pick=pick))
 
     # ------------------------------------------------------------------- INIT
+
+    def _init_frame(self, frame: Init, observed_at: datetime) -> list[DraftEvent]:
+        board = frame.board if self._whole_board(frame.board) else ()
+        if not board:
+            return self._init(frame.picks, observed_at)
+        self.stats.boards += 1
+        events = self._adopt_order(board)
+        made = [(b.pick_no, b.team_id, b.player_id) for b in board if b.player_id is not None]
+        if self.status is DraftStatus.PRE_DRAFT and self.context.league_kind is LeagueKind.KEEPER:
+            # Nobody has picked yet: every player on the board was kept. (In a league
+            # with no keepers, players there mean the draft has started after all.)
+            return events + self.keepers(made, observed_at)
+        first_empty = next((b.pick_no for b in board if b.player_id is None), None)
+        events += self._init(frame.picks, observed_at)
+        if first_empty is not None:
+            events += self.keepers([m for m in made if m[0] > first_empty], observed_at)
+        return events
+
+    def _whole_board(self, board: tuple[BoardPick, ...]) -> bool:
+        total = self.total_picks
+        return total is not None and len(board) == total
+
+    def _adopt_order(self, board: tuple[BoardPick, ...]) -> list[DraftEvent]:
+        """Take the board's owners as the draft's order, if they differ from ours."""
+        context = self.context
+        owners = [str(b.team_id) for b in board]
+        known = {m.platform_id for m in context.managers}
+        if any(owner not in known for owner in owners):
+            return []
+        teams = context.settings.teams
+        slot_map = dict(context.slot_to_manager_id)
+        if not slot_map:
+            first = owners[:teams]
+            if len(set(first)) != teams:
+                return []  # a traded first-round pick: no way to tell the columns
+            slot_map = {slot: owner for slot, owner in enumerate(first, start=1)}
+        elif context.has_pick_order and all(
+            context.owner_of_pick(n) == owner for n, owner in enumerate(owners, start=1)
+        ):
+            return []
+        updated = _with_order(context, slot_map, owners)
+        if updated is None or updated == context:
+            return []
+        self.context = updated
+        self.stats.order_changes += 1
+        return [ContextLoaded(context=updated)]
+
+    def _learn_order(self) -> list[DraftEvent]:
+        """With no order known, the first round's picks give it, once they are all in."""
+        context = self.context
+        if context.slot_to_manager_id or context.settings.draft_type is DraftType.AUCTION:
+            return []
+        teams = context.settings.teams
+        first = [self.picks.get(n) for n in range(1, teams + 1)]
+        if any(pick is None or pick.is_keeper for pick in first):
+            return []
+        owners = [pick.manager.platform_id for pick in first if pick is not None]
+        known = {m.platform_id for m in context.managers}
+        if len(set(owners)) != teams or not set(owners) <= known:
+            return []
+        updated = _with_order(context, dict(enumerate(owners, start=1)), None)
+        if updated is None:
+            return []
+        self.context = updated
+        self.stats.order_changes += 1
+        return [ContextLoaded(context=updated)]
 
     def _init(self, picks: tuple[InitPick, ...], observed_at: datetime) -> list[DraftEvent]:
         total = self.total_picks
@@ -364,4 +456,50 @@ class PickTracker:
                 have.manager.platform_id != str(team_id)
             ):
                 return pick_no
+        return None
+
+
+def _with_order(
+    context: DraftContext, slot_map: dict[int, str], owners: list[str] | None
+) -> DraftContext | None:
+    """``context`` with these board columns and, if ``owners`` (the owner of every
+    pick, in order) is given, the picks that differ from the columns' order as traded
+    picks. ``None`` if that makes no valid context."""
+    try:
+        base = context.model_copy(
+            update={
+                "slot_to_manager_id": slot_map,
+                "traded_picks": () if owners is not None else context.traded_picks,
+                "managers": tuple(
+                    m.model_copy(
+                        update={
+                            "draft_slot": next(
+                                (s for s, o in slot_map.items() if o == m.platform_id), None
+                            )
+                        }
+                    )
+                    for m in context.managers
+                ),
+            }
+        )
+        if owners is None:
+            return base
+        traded: dict[tuple[int, str], str] = {}
+        for pick_no, owner in enumerate(owners, start=1):
+            position = base.position_of(pick_no)
+            original = slot_map[position.slot]
+            if owner != original:
+                if traded.get((position.round, original), owner) != owner:
+                    return None
+                traded[(position.round, original)] = owner
+        return base.model_copy(
+            update={
+                "traded_picks": tuple(
+                    TradedPick(round=rnd, original_manager_id=original, owner_manager_id=owner)
+                    for (rnd, original), owner in sorted(traded.items())
+                )
+            }
+        )
+    except ValueError:
+        log.warning("draft %s: the room's board order could not be used", context.draft_id)
         return None

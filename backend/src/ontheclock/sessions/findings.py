@@ -202,6 +202,11 @@ class FindingsSource:
         slow = standing_in or _nothing("the research is still being read")
         key = (season, rows_stamp)
         running = self._reading.get(key)
+        if running is not None and running[0].done():
+            # It finished this very moment and has not been cleared away yet: its
+            # answer was looked at above, so this request needs a read of its own.
+            del self._reading[key]
+            running = None
         if running is None:
             if len(self._reading) >= limits.max_seasons:
                 # Reads that do not come back: no more threads are given to them.
@@ -215,7 +220,7 @@ class FindingsSource:
                 self._read(season, rows, rows_stamp), name=f"findings-{season}"
             )
             self._reading[key] = (reading, now)
-            reading.add_done_callback(lambda _done: self._reading.pop(key, None))
+            reading.add_done_callback(lambda done: self._cleared(key, done))
             began = now
         else:
             reading, began = running
@@ -232,6 +237,12 @@ class FindingsSource:
             # The source was closed under the request: nothing is used.
             return _nothing("the server is shutting down")
         return reading.result()
+
+    def _cleared(self, key: tuple[str, int], done: asyncio.Task[Researched]) -> None:
+        """Forget a finished read, unless a newer read has taken its place."""
+        running = self._reading.get(key)
+        if running is not None and running[0] is done:
+            del self._reading[key]
 
     async def _read(
         self, season: str, rows: Sequence[SleeperStatRow], rows_stamp: int

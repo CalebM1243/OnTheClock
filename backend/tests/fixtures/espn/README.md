@@ -49,5 +49,12 @@ credentials works from the room's page), teams named by `name` (no `location` /
 returning about 2,700 players (all 32 D/STs, plus IDP, punters and head coaches).
 Without that filter it returns only 50.
 
+A private league (December 2026, after its draft) was read the same way: ESPN refused
+the read without a login (401) and answered it with the page's login. Its
+`draftDetail.picks` listed every pick with `teamId`, `playerId`, `keeper`,
+`reservedForKeeper`, `bidAmount`, `lineupSlotId` and `tradeLocked`; its draft settings
+had `orderType: "DRAFT_START"` and `keeperOrderType: "TRADITIONAL"`. Nothing of that
+league is kept here.
+
 This repository is public: check any new recording for personal details (SWID, member
 ids, names of private leagues) before committing it.

@@ -734,6 +734,35 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
   };
 }
 
+/** Everyone already drafted, under both names the server uses for a player: our key
+ * (`sleeper:<id>`, in the advice and the picks) and, for a Sleeper key, the id inside
+ * it, bare (the reports). Not the pick's `platformId`: on ESPN that is ESPN's own id, which the
+ * reports don't use, and which can equal some other player's Sleeper id. */
+export function takenPlayers(snapshot: DraftSnapshot): Set<string> {
+  const taken = new Set<string>();
+  for (const pick of snapshot.picks) {
+    const key = pick.player.playerKey;
+    taken.add(key);
+    // Only a Sleeper key holds an id the reports use. An ESPN player we couldn't match
+    // (`espn:<id>`) is in no report, and his bare ESPN id could be another player's.
+    if (key.startsWith("sleeper:")) taken.add(key.slice("sleeper:".length));
+  }
+  return taken;
+}
+
+const CATCHING_UP = "Working out your options…";
+
+/** Advice or a report worked out before the latest pick can still name the player
+ * that pick took. Until the new one comes, those players are left out: the panel
+ * must never offer a player who is gone. Fresh answers are passed through as they are. */
+function withoutTaken<T extends { readonly playerId: string }>(
+  rows: readonly T[],
+  fresh: boolean,
+  taken: ReadonlySet<string>,
+): readonly T[] {
+  return fresh ? rows : rows.filter((row) => !taken.has(row.playerId));
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -755,20 +784,39 @@ function auctionView(
   if (sheet.spotsLeft === 0) return noAdvice("none", "Your roster is full.", notes);
   if (sheet.options.length === 0) return noAdvice("none", "No players left to buy.", notes);
   const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
+  const fresh = served.advice.engineVersion === snapshot.version;
+  const taken = takenPlayers(snapshot);
+  const rows = withoutTaken(sheet.options, fresh, taken);
+  // Emptied only by the picks since: the new sheet is on its way.
+  if (rows.length === 0) return noAdvice("pending", CATCHING_UP, notes);
   return {
     ...noAdvice("none", "", notes),
     status: "ready",
     reason: null,
-    fresh: served.advice.engineVersion === snapshot.version,
+    fresh,
     title: "Worth to you",
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
-      rows: sheet.options.map((option) => auctionRow(option, nflTeams)),
-      nominate: sheet.nominate.map((option) => auctionRow(option, nflTeams)),
+      rows: rows.map((option) => auctionRow(option, nflTeams)),
+      nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
+        auctionRow(option, nflTeams),
+      ),
     },
   };
+}
+
+/** Options with "behind the best" measured from the first of them, which is the
+ * best that is left once taken players are dropped. */
+function rebased(options: readonly Option[]): readonly Option[] {
+  const base = options[0]?.behindBest ?? null;
+  if (base === null || base === 0) return options;
+  return options.map((option) => ({
+    ...option,
+    behindBest:
+      option.behindBest === null ? null : Math.round((option.behindBest - base) * 10) / 10,
+  }));
 }
 
 function adviceView(
@@ -787,7 +835,8 @@ function adviceView(
   if (sheet !== null) return auctionView(served, sheet, snapshot, nflTeams);
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
-  const options = draft.advice.options;
+  const fresh = draft.engineVersion === snapshot.version;
+  const options = rebased(withoutTaken(draft.advice.options, fresh, takenPlayers(snapshot)));
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
   const following = draft.followingPickNo === null ? null : pickLabel(draft.followingPickNo, teams);
@@ -795,6 +844,8 @@ function adviceView(
   const notes = adviceNotes(served);
   const first = options[0];
   if (first === undefined) {
+    // Emptied only by the picks since: the new advice is on its way.
+    if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
     const reason =
       draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
     return noAdvice("none", reason, notes);
@@ -804,7 +855,7 @@ function adviceView(
   return {
     status: "ready",
     reason: null,
-    fresh: draft.engineVersion === snapshot.version,
+    fresh,
     title: onTheClock
       ? "Best pick now"
       : mine === null
@@ -871,15 +922,17 @@ function oddsView(
   if (report.unknownPlayersDrafted > 0) {
     notes.push(`${report.unknownPlayersDrafted} drafted players are unknown to the model.`);
   }
+  const fresh = report.engineVersion === snapshot.version;
+  const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   return {
     status: "ready",
     reason: null,
-    fresh: report.engineVersion === snapshot.version,
+    fresh,
     showNext: !report.onTheClock,
     nextLabel: report.nextPickNo === null ? null : pickLabel(report.nextPickNo, teams),
     followingLabel:
       report.followingPickNo === null ? null : pickLabel(report.followingPickNo, teams),
-    rows: report.players.map((player) => ({
+    rows: players.map((player) => ({
       playerId: player.playerId,
       name: player.name,
       position: player.position,
@@ -1092,8 +1145,9 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   };
 }
 
-/** What the person should know about the board itself: that it may be behind, or
- * that there is nothing more to it than the picks. */
+/** What the person should know about the board itself: that it may be behind.
+ * (An auction's lack of pick odds needs no notice: it has no "who lasts" tab, and the
+ * notice cost a phone a third of its screen on every tab.) */
 function boardNotices(live: LiveMessage): string[] {
   const snapshot = live.snapshot;
   const notices: string[] = [];
@@ -1107,11 +1161,6 @@ function boardNotices(live: LiveMessage): string[] {
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
-  if (snapshot.context.settings.draftType === "auction") {
-    notices.push(
-      "An auction has no pick order: no pick odds, and the advice says what players are worth to you.",
-    );
-  }
   return notices;
 }
 
@@ -1123,23 +1172,50 @@ function myFollowingPickNo(state: DraftState, managerId: string | null): number 
   return mine(state.report)?.followingPickNo ?? mine(state.advice?.advice)?.followingPickNo ?? null;
 }
 
+/** Why there is no team to choose: the platform hasn't given the teams their places
+ * on the board yet (Sleeper can leave a draft's order unset until it starts). */
+function noOrderYet(snapshot: DraftSnapshot): string {
+  const platform = snapshot.context.platform === "espn" ? "ESPN" : "Sleeper";
+  return `${platform} hasn't set the draft order yet, so there is no team to choose. Your team list shows up here as soon as it does.`;
+}
+
+/** The advice and the odds, or, with no team to choose yet, why there are none. */
+function answers(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  hasTeams: boolean,
+  nflTeams: ReadonlyMap<string, string>,
+): Pick<PanelView, "advice" | "odds"> {
+  if (!hasTeams) {
+    const why = noOrderYet(snapshot);
+    return { advice: noAdvice("noTeam", why), odds: noOdds("noTeam", why) };
+  }
+  return {
+    advice: adviceView(state, snapshot, managerId, nflTeams),
+    odds: oddsView(state, snapshot, managerId, nflTeams),
+  };
+}
+
 export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
   const snapshot = state.live?.snapshot ?? null;
   const connection = connectionView(state.connection, snapshot !== null);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
+  const teams = teamChoices(snapshot);
   return {
     connection,
     hasBoard: true,
     league: snapshot.context.leagueName ?? null,
-    teams: teamChoices(snapshot),
+    teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
     slotProblem:
-      slot !== null && managerId === null ? `There is no team ${slot} in this draft.` : null,
+      slot !== null && managerId === null && teams.length > 0
+        ? `There is no team ${slot} in this draft.`
+        : null,
     clock: clockView(snapshot, managerId, nowMs),
-    advice: adviceView(state, snapshot, managerId, nflTeams),
-    odds: oddsView(state, snapshot, managerId, nflTeams),
+    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams),
     hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,
