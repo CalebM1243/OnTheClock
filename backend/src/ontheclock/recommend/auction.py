@@ -68,14 +68,20 @@ rosters (see the module docstring), in a one-QB league. Fitted to two 12-team $1
 auctions of experts at CBS (2024 half PPR, 15 players a team, defenses included; 2025
 PPR, 14) against Sleeper's ADP for each format: within about $2 a player (root mean
 square) on a $100 budget, defenses at $1 to $2. Fitted alone they give 0.203 and
-0.226. Real Sleeper one-QB redraft auctions agree: 0.224, 0.216 and 0.214 fitted to
-those of 2024, 2025 and 2026 (104 rooms, ``tests/fixtures/auction/sleeper_rooms.json``)."""
-SUPERFLEX_PRICE_DECAY = 0.26
+0.226. Real Sleeper one-QB redraft auctions agree (1,562 rooms of 2024 to 2026, each
+sale priced from the room as it stood just before it): fitted to those of 2024 and
+2025 it is still 0.215, within $5.81 of $200 a sale on 2026's rooms. Rooms have
+drifted toward their first players (0.22, 0.205 and 0.20 fitted to each season alone),
+but 2026's own best, 0.20, does only $0.22 better there, so it stays where the experts
+put it (the rooms' price curve is ``tests/fixtures/auction/sleeper_rooms.json``)."""
+SUPERFLEX_PRICE_DECAY = 0.24
 """The same in a superflex or two-QB league, where rooms spread their money flatter:
 the first players go for less and the middle of the list for more, as a second
-quarterback starts. Fitted to 103 real Sleeper superflex redraft auctions: 0.271,
-0.253 and 0.256 for those of 2024, 2025 and 2026. With the one-QB decay the first
-twelve players came out about $9 of $200 too dear."""
+quarterback starts. Fitted to 1,162 real Sleeper superflex redraft auctions: 0.24 for
+those of 2024 and 2025 together (0.24, 0.23 and 0.24 for each season alone). On
+2026's rooms it priced within $5.88 of $200 a sale, against $6.04 at 0.26 (fitted to
+103 rooms before) and $6.17 with the one-QB decay. At 0.26 the first 24 players came
+out about $3 of $200 too cheap."""
 AUCTION_OPTIONS = 60
 """Players listed, most worth to the team first: enough to find most players someone
 nominates."""
