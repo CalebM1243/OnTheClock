@@ -639,7 +639,7 @@ class LivePredictor:
             there = _not_taken_by_me(
                 [*result.at_checkpoints, result.p_available],
                 counted[own],
-                (len(second), len(second) + len(third)),
+                (len(second), len(third)),
             )
             if correction is not None:
                 there = _corrected(there, (first, second, third), correction, universe, spec)
@@ -677,7 +677,7 @@ class LivePredictor:
             picks_before_next=len(first),
             picks_before_following=len(first) + len(second) if following_pick_no else None,
             after_pick_no=after_pick_no,
-            picks_before_after=len(ahead) if after_pick_no else None,
+            picks_before_after=len(first) + len(second) + len(third) if after_pick_no else None,
             players=players,
             opponents=self._opponents(teams, me, first, posteriors, said),
             current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
@@ -818,31 +818,33 @@ def _with_own_picks(
 
 
 SURELY_MINE = 1e-9
-"""A player the team's own simulated pick takes in all but this share of the runs has
-no runs of his own to read."""
+"""A player the team's own simulated pick passes on in no more than this share of the
+runs has no runs of his own to read."""
 
 
 def _not_taken_by_me(
     there: Sequence[Array], mine: Array, others: Sequence[int]
 ) -> list[Array]:
     """``there`` (the share of runs each player is left in after each window) as the
-    chance he is left *if this team does not take him itself*: the question the odds
-    answer. ``mine``: per own pick simulated, the share of runs it took each player
-    (one row before the second window, one before the third; fewer near the end).
-    ``others``: how many picks the other teams make in the second and third window.
+    chance he is left *if this team passes on him at its own picks*: the question the
+    odds answer. ``mine``: per own pick simulated, the share of runs it took each
+    player (one row before the second window, one before the third; fewer near the
+    end). ``others``: how many picks the other teams make in the second window and in
+    the third.
 
-    A player this team takes in every run has no run to read. He is the one everybody
-    wants, so once another team picks he is taken to be gone; until one does he is as
-    safe as at the turn before."""
+    Turn by turn: his chance at the turn before, times the share of the runs in which
+    he was there at this team's pick and it took somebody else that he then lasted
+    the window in. A window nobody picks in loses nobody.
+
+    A player this team takes whenever he is there has no such run to read. He is the
+    one everybody wants, so once another team picks he is taken to be gone."""
     out = [np.asarray(there[0])]
-    took = np.zeros_like(out[0])
     for turn, odds in enumerate(there[1:]):
-        if turn < len(mine):
-            took = took + mine[turn]
-        left = 1.0 - took
-        unread = np.zeros_like(odds) if others[turn] else out[-1]
-        given = np.where(left > SURELY_MINE, odds / np.maximum(left, SURELY_MINE), unread)
-        out.append(np.minimum(given, out[-1]))
+        took = mine[turn] if turn < len(mine) else 0.0
+        passed = there[turn] - took  # there at this team's pick, and it passed on him
+        unread = np.zeros_like(odds) if others[turn] else np.ones_like(odds)
+        lasts = np.where(passed > SURELY_MINE, odds / np.maximum(passed, SURELY_MINE), unread)
+        out.append(out[-1] * np.minimum(lasts, 1.0))
     return out
 
 
