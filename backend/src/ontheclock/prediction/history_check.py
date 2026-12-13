@@ -66,6 +66,7 @@ from ontheclock.prediction.priors import (
     draft_evidence,
 )
 from ontheclock.prediction.training import replay
+from ontheclock.sealed import is_sealed
 
 Array = NDArray[np.float64]
 
@@ -143,6 +144,9 @@ class _Meta:
     model_half: bool
     test_draw: float
     sample_draw: float
+    sealed: bool
+    """In the sealed final-test set (:mod:`ontheclock.sealed`): never scored, and not
+    read as anyone's earlier draft either."""
 
     def earlier_than(self, other: _Meta) -> bool:
         if self.season != other.season:
@@ -165,6 +169,7 @@ def _meta(draft: CorpusDraft, config: DatasetConfig) -> _Meta:
         model_half=not is_adp_draft(draft, config.adp_share),
         test_draw=hash_uniform(draft, "test"),
         sample_draw=hash_uniform(draft, "history-check"),
+        sealed=is_sealed(draft),
     )
 
 
@@ -265,7 +270,7 @@ def run_history_check(
     # Held-out drafts with at least one manager who drafted earlier, and which earlier
     # drafts to read for whom.
     def earlier_drafts(target: _Meta, account: str) -> list[_Meta]:
-        found = [m for m in by_manager.get(account, []) if m.earlier_than(target)]
+        found = [m for m in by_manager.get(account, []) if m.earlier_than(target) and not m.sealed]
         found.sort(key=lambda m: (m.recency, m.draft_hash), reverse=True)
         return found[: config.max_evidence_per_manager]
 
@@ -274,6 +279,7 @@ def run_history_check(
             meta
             for meta in metas.values()
             if meta.model_half
+            and not meta.sealed
             and split.role_of(meta.season, meta.test_draw) == "test"
             and book.lookup(meta.season, meta.bucket, meta.week) is not None
             and any(account and earlier_drafts(meta, account) for account in meta.managers)
@@ -405,6 +411,7 @@ def run_history_check(
         if config.split is not None
         else "planned from this corpus",
         "usable_drafts": len(metas),
+        "sealed_drafts_left_out": sum(meta.sealed for meta in metas.values()),
         "held_out_drafts_with_history": len(candidates),
         "drafts_scored": len(counts),
         "managers_in_scored_drafts": managers_total,

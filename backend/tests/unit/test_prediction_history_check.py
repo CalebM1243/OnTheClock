@@ -28,8 +28,9 @@ from ontheclock.prediction.history_check import (
 )
 from ontheclock.prediction.models import LogitMixture
 from ontheclock.prediction.pipeline import Split
-from ontheclock.prediction.priors import EvidenceKind, PriorConfig
+from ontheclock.prediction.priors import EvidenceKind, PriorConfig, draft_evidence
 from ontheclock.prediction.synthetic import generate_drafts, make_world
+from ontheclock.sealed import is_sealed
 from tests.prediction_helpers import (
     ROUNDS,
     SMALL_DATASET,
@@ -173,7 +174,7 @@ def meta(
     bucket: str = "ppr",
     kind: LeagueKind = LeagueKind.REDRAFT,
 ) -> _Meta:
-    return _Meta(draft_hash, season, week, bucket, kind, managers, True, 0.0, 0.0)
+    return _Meta(draft_hash, season, week, bucket, kind, managers, True, 0.0, 0.0, False)
 
 
 def test_only_strictly_earlier_drafts_are_history() -> None:
@@ -462,6 +463,40 @@ def test_the_check_holds_the_best_against_the_weights_as_they_are(
     assert again.verdict == result.verdict
     without = run_history_check(lambda: drafts, model, replace(config, scales=(0.5, 4.0)))
     assert "weights as they are" not in without.verdict
+
+
+def test_sealed_drafts_are_neither_scored_nor_read_as_history(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sealed = {d.draft_hash for d in drafts if is_sealed(d)}
+    assert {d.season for d in drafts if d.draft_hash in sealed} == {"2025", "2026"}
+    scored: list[str] = []
+    read: list[str] = []
+    real_score, real_evidence = history_check._score_draft, draft_evidence
+
+    def score(model: Any, draft: CorpusDraft, *rest: Any) -> Any:
+        scored.append(draft.draft_hash)
+        return real_score(model, draft, *rest)
+
+    def evidence(model: Any, draft: CorpusDraft, *rest: Any, **named: Any) -> Any:
+        read.append(draft.draft_hash)
+        return real_evidence(model, draft, *rest, **named)
+
+    monkeypatch.setattr(history_check, "_score_draft", score)
+    monkeypatch.setattr(history_check, "draft_evidence", evidence)
+    result = run_history_check(lambda: drafts, model, replace(CONFIG, max_targets=10_000))
+    assert scored
+    assert read
+    assert not sealed & set(scored)
+    assert not sealed & set(read)
+    assert result.info["sealed_drafts_left_out"] == len(sealed)
+    # With nothing sealed, more drafts are scored: the seal is what left them out.
+    monkeypatch.setattr(history_check, "is_sealed", lambda _draft: False)
+    scored.clear()
+    open_run = run_history_check(lambda: drafts, model, replace(CONFIG, max_targets=10_000))
+    assert sealed & set(scored)
+    assert open_run.info["sealed_drafts_left_out"] == 0
+    assert open_run.info["drafts_scored"] > result.info["drafts_scored"]
 
 
 def test_a_model_with_one_style_has_nothing_to_check(drafts: tuple[CorpusDraft, ...]) -> None:

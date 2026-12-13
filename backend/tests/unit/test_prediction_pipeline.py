@@ -3,7 +3,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction import history_check as history_check_module
+from ontheclock.prediction import pipeline as pipeline_module
 from ontheclock.prediction.calibration import (
     LATE_FROM,
     MIN_LATE_POINTS,
@@ -36,6 +39,7 @@ from ontheclock.prediction.pipeline import (
     trained_team_range,
 )
 from ontheclock.prediction.synthetic import LINEUP, generate_drafts
+from ontheclock.sealed import is_sealed
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
     FAST_PIPELINE,
@@ -52,6 +56,23 @@ FAST = FAST_PIPELINE
 
 def _config(**changes: object) -> PipelineConfig:
     return PipelineConfig(**({f: getattr(FAST, f) for f in FAST.__dataclass_fields__} | changes))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def nothing_sealed() -> Iterator[None]:
+    """These tests count their made-up drafts one by one, so here the seal takes none of
+    them; what it does take is tested on its own (the tests named for the seal)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pipeline_module, "is_sealed", lambda _draft: False)
+        patch.setattr(history_check_module, "is_sealed", lambda _draft: False)
+        yield
+
+
+@pytest.fixture
+def seal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The seal as it is."""
+    monkeypatch.setattr(pipeline_module, "is_sealed", is_sealed)
+    monkeypatch.setattr(history_check_module, "is_sealed", is_sealed)
 
 
 @pytest.fixture(scope="module")
@@ -78,10 +99,16 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
     assert info["test_season"] == "2026"
     assert info["split"] == "earlier seasons"
-    assert info["split_plan"] == {"test_season": "2026", "by_hash": False, "test_share": 0.2}
+    assert info["split_plan"] == {
+        "test_season": "2026",
+        "by_hash": False,
+        "test_share": 0.2,
+        "sealed_out": True,
+    }
+    assert info["sealed_drafts_left_out"] == {"train": 0, "test": 0}  # (none sealed here)
     assert info["max_rounds"] == 22
     assert (info["min_teams"], info["max_teams"]) == (8, 16)
-    assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2)
+    assert Split.from_info(info) == Split("2026", by_hash=False, test_share=0.2, sealed_out=True)
     # One training-side draft in five (here: one draft) is set aside for the
     # availability correction and never fitted on.
     before_test = sum(d.season == "2025" for d in model_half)
@@ -636,7 +663,7 @@ def test_history_command_keeps_the_training_split_when_the_corpus_grows(
              "--min-adp-drafts", "5", *FAST_FLAGS]  # fmt: skip
     assert cli.main(train) == 0
     trained_with = Split.from_info(json.loads((out / "report.json").read_text())["info"])
-    assert trained_with == Split("2026", by_hash=True, test_share=0.2)
+    assert trained_with == Split("2026", by_hash=True, test_share=0.2, sealed_out=True)
 
     write_drafts(corpus, by_season["2025"])
     capsys.readouterr()
@@ -930,3 +957,69 @@ def test_the_train_command_refuses_a_negative_number_of_drafts_to_set_aside(
     with pytest.raises(SystemExit):
         cli.main(["predict", "demo", "--calibration-drafts", "-1", *FAST_FLAGS])
     assert "must be 0 or more" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------------ the seal
+
+
+def test_the_seal_keeps_its_drafts_out_of_fitting_and_scoring(seal: None) -> None:
+    drafts = small_drafts(80)
+    model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
+    sealed = [d for d in model_half if is_sealed(d)]
+    assert {d.season for d in sealed} == {"2025", "2026"}  # (or this checks nothing)
+    seen: list[str] = []
+    real = pipeline_module._prepare
+
+    def watched(chosen: Iterable[CorpusDraft], book: AdpBook) -> Any:
+        chosen = list(chosen)
+        seen.extend(d.draft_hash for d in chosen)
+        return real(chosen, book)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pipeline_module, "_prepare", watched)
+        result = run_pipeline(lambda: drafts, _config(calibration_drafts=2))
+    # Every draft that was fitted, set aside or scored went through there.
+    assert seen
+    assert not set(seen) & {d.draft_hash for d in sealed}
+    info = result.info
+    assert info["sealed_drafts_left_out"] == {
+        "train": sum(d.season == "2025" for d in sealed),
+        "test": sum(d.season == "2026" for d in sealed),
+    }
+    open_drafts = [d for d in model_half if not is_sealed(d)]
+    assert info["train_drafts_available"] == sum(d.season == "2025" for d in open_drafts)
+    assert info["test_drafts_available"] == sum(d.season == "2026" for d in open_drafts)
+    assert info["split_plan"]["sealed_out"] is True
+    assert result.report().splitlines()[-1] == (
+        "sealed final-test drafts left out, neither fitted nor scored: "
+        f"{info['sealed_drafts_left_out']['train']} on the training side, "
+        f"{info['sealed_drafts_left_out']['test']} held-out"
+    )
+
+
+def test_a_sealed_draft_has_no_role_in_a_run_that_left_it_out(seal: None) -> None:
+    drafts = small_drafts(80)
+    sealed = next(d for d in drafts if is_sealed(d) and d.season == "2025")
+    plain = next(d for d in drafts if not is_sealed(d) and d.season == "2025")
+    new = Split("2026", by_hash=False, test_share=0.2, sealed_out=True)
+    old = Split("2026", by_hash=False, test_share=0.2)
+    assert new.role(sealed) is None
+    assert new.role(plain) == "train"
+    # A model from before the seal reached training may have been fitted on it.
+    assert old.role(sealed) == "train"
+    assert new.role_of("2025", 0.5, sealed=True) is None
+    assert new.role_of("2025", 0.5) == "train"
+    by_hash = Split("2026", by_hash=True, test_share=0.2, sealed_out=True)
+    sealed_2026 = next(d for d in drafts if is_sealed(d) and d.season == "2026")
+    assert by_hash.role(sealed_2026) is None
+
+
+def test_reports_say_whether_the_seal_was_kept() -> None:
+    new = Split("2026", by_hash=False, test_share=0.2, sealed_out=True)
+    assert Split.from_info({"split_plan": new.to_dict()}) == new
+    # A report from before says nothing: its run did not leave the sealed drafts out.
+    before = {"split_plan": {"test_season": "2026", "by_hash": False, "test_share": 0.2}}
+    assert Split.from_info(before).sealed_out is False
+    with pytest.raises(ValueError, match="does not say which drafts were held out"):
+        Split.from_info({"split_plan": {**new.to_dict(), "sealed_out": "yes"}})
+    assert pipeline_module.plan_split(Counter({"2025": 3, "2026": 3}), PipelineConfig()).sealed_out
