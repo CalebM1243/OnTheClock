@@ -10,7 +10,7 @@ import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
 import { PANEL_CSS } from "../ui/styles";
-import { DEMO_PLAYERS, DEMO_TEAMS, demoMessages } from "./scenario";
+import { DEMO_PLAYERS, DEMO_TEAMS, demoAuctionMessages, demoMessages } from "./scenario";
 
 const params = new URLSearchParams(location.search);
 const state = params.get("state") ?? "mine";
@@ -21,14 +21,54 @@ const FROZEN_NOW = Date.parse("2027-08-28T18:00:38Z");
 const now = frozen ? () => FROZEN_NOW : Date.now;
 
 const store = new DraftStore();
-let slot: number | null = state === "picker" ? null : 7;
+let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
 let picksMade = state === "waiting" ? 26 : 30;
 let collapsed = false;
 
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
+  if (state === "auction") {
+    for (const message of demoAuctionMessages(options))
+      store.dispatch({ kind: "message", message });
+    return;
+  }
   const [live, availability, advice] = demoMessages(options);
+  if (state === "noorder") {
+    // Before the draft starts, Sleeper may not have set the order: no team has a column.
+    const snapshot = { ...live.snapshot, status: "pre_draft" as const, picks: [], picksMade: 0 };
+    snapshot.context = { ...snapshot.context, slotToManagerId: {} };
+    store.dispatch({ kind: "message", message: { ...live, snapshot } });
+    return;
+  }
+  if (state === "stale") {
+    // The pick before the person's turn has just landed and took the player the
+    // advice (worked out a pick earlier) says to take; new advice is still on its way.
+    const [, oldReport, oldAdvice] = demoMessages({ ...options, picksMade: picksMade - 1 });
+    const best = oldAdvice.advice.advice.options[0];
+    const picks = live.snapshot.picks.map((pick, i) =>
+      i === picksMade - 1 && best !== undefined
+        ? {
+            ...pick,
+            player: {
+              ...pick.player,
+              platformId: best.playerId.replace("sleeper:", ""),
+              playerKey: best.playerId,
+              name: best.name,
+              position: best.position,
+              nflTeam: best.nflTeam,
+            },
+          }
+        : pick,
+    );
+    store.dispatch({
+      kind: "message",
+      message: { ...live, snapshot: { ...live.snapshot, picks } },
+    });
+    store.dispatch({ kind: "message", message: oldReport });
+    store.dispatch({ kind: "message", message: oldAdvice });
+    return;
+  }
   store.dispatch({ kind: "message", message: live });
   if (slot === null) return;
   store.dispatch({ kind: "message", message: availability });

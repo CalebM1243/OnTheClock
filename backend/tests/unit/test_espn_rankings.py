@@ -21,8 +21,9 @@ from ontheclock.adapters.espn.rankings import (
 )
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
-from ontheclock.domain.enums import Platform, RosterSlot
+from ontheclock.domain.enums import Platform, Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements, ScoringSettings
+from ontheclock.prediction.adp import ListedPlayer, RoomList
 from ontheclock.sanity.espn_scoring import standard_mock_items
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions.room_list import MIN_LISTED, EspnRoomList, RoomLists
@@ -100,9 +101,15 @@ def test_places_are_by_sleeper_id_and_leave_out_who_cannot_be_matched() -> None:
     )
     players.append(EspnPlayer.model_validate({"id": -16008, "draftRanks": {"PPR": 5}}))
     places = room_places(players, resolver(players), PPR)
-    assert places == {"9221": 1.0, "6794": 2.0, "4983": 3.0, "DET": 5.0}
-    assert room_places(players, resolver(players), STANDARD) == {"9221": 2.0}
-    assert room_places(players, resolver(players), SUPERFLEX) == {}
+    assert dict(places) == {"9221": 1.0, "6794": 2.0, "4983": 3.0, "DET": 5.0}
+    assert [(p.player_id, p.name, p.position, p.nfl_team) for p in places.players] == [
+        ("9221", "Jahmyr Gibbs", Position.RB, "DET"),
+        ("6794", "Justin Jefferson", Position.WR, "MIN"),
+        ("4983", "D.J. Moore Jr.", Position.WR, "CHI"),
+        ("DET", "DET D/ST", Position.DEF, "DET"),
+    ]
+    assert dict(room_places(players, resolver(players), STANDARD)) == {"9221": 2.0}
+    assert len(room_places(players, resolver(players), SUPERFLEX)) == 0
 
 
 # --------------------------------------------------------------- feed and source
@@ -126,15 +133,15 @@ def test_a_feed_keeps_the_ranking_of_its_league_kind() -> None:
     feeds, feed_id = make_feed(players)
     feed = feeds.get(feed_id)
     assert feed is not None
-    assert feed.room_list == {"9221": 1.0, "6794": 2.0}
+    assert dict(feed.room_list) == {"9221": 1.0, "6794": 2.0}
     feeds, feed_id = make_feed(players, scoring=[{"statId": 53, "points": 0.0}])
     feed = feeds.get(feed_id)
     assert feed is not None
-    assert feed.room_list == {"9221": 9.0}
+    assert dict(feed.room_list) == {"9221": 9.0}
     feeds, feed_id = make_feed(ranked({}))
     feed = feeds.get(feed_id)
     assert feed is not None
-    assert feed.room_list == {}
+    assert len(feed.room_list) == 0
 
 
 async def test_the_espn_source_hands_over_a_feeds_list_of_enough_players() -> None:
@@ -144,7 +151,7 @@ async def test_the_espn_source_hands_over_a_feeds_list_of_enough_players() -> No
     context = feed.source.context
     source = EspnRoomList(lambda: feeds)
     assert await source(context) is None  # one player is no list
-    feed.room_list = {f"p{i}": float(i + 1) for i in range(MIN_LISTED)}
+    feed.room_list = RoomList(ListedPlayer(f"p{i}", float(i + 1)) for i in range(MIN_LISTED))
     assert await source(context) == feed.room_list
     assert await EspnRoomList(lambda: None)(context) is None
     other = context.model_copy(update={"draft_id": "espn-" + "f" * 32})
@@ -211,3 +218,5 @@ def test_an_espn_drafts_predictions_use_espns_ranking(
                 )["report"]
     assert reports["without"]["roomListUsed"] is False
     assert reports["with"]["roomListUsed"] is True
+    # The list names its players, so the ones the models' table lacks are added.
+    assert reports["without"]["playersFromList"] == 0

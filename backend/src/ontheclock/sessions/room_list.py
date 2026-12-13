@@ -12,6 +12,11 @@ For Sleeper the list comes with the season projections the pick advice already r
 platform no call of its own. For ESPN it is ESPN's own draft ranking for the league's
 kind, which the extension sends with the player list when it starts a feed
 (:mod:`ontheclock.adapters.espn.rankings`): no call of the server's either.
+
+The list also names its players, so the ones the models' ADP table has never seen
+(next season's rookies, in a draft that stands in last season's table) are predicted
+from their place on it instead of being left off the board
+(:func:`~ontheclock.prediction.adp.fill_from_list`).
 """
 
 from __future__ import annotations
@@ -20,9 +25,10 @@ import logging
 from collections.abc import Callable, Mapping
 
 from ontheclock.adapters.espn.source import EspnFeeds
-from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.prediction.adp import RoomList
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.sessions.advice import (
     ProjectionStore,
@@ -52,7 +58,7 @@ class SleeperRoomList:
         self._store = store
         self._seasons = seasons
 
-    async def __call__(self, context: DraftContext) -> Mapping[str, float] | None:
+    async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.SLEEPER:
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
@@ -68,9 +74,9 @@ class SleeperRoomList:
                 payload = await self._store.payload(season)
             except ProjectionsUnavailableError:
                 continue
-            places = listed_places(payload.rows, LIST_FIELDS[bucket])
-            if len(places) >= MIN_LISTED:
-                return places
+            listed = RoomList(listed_players(payload.rows, LIST_FIELDS[bucket]))
+            if len(listed) >= MIN_LISTED:
+                return listed
         log.info("draft %s: no list of the room's could be read", context.draft_id)
         return None
 
@@ -83,7 +89,7 @@ class EspnRoomList:
     def __init__(self, feeds: Callable[[], EspnFeeds | None]) -> None:
         self._feeds = feeds
 
-    async def __call__(self, context: DraftContext) -> Mapping[str, float] | None:
+    async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.ESPN:
             return None
         feeds = self._feeds()

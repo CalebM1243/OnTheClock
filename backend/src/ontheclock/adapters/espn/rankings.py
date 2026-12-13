@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from ontheclock.adapters.espn.players import PlayerResolver
 from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.domain.models import DraftContext
+from ontheclock.prediction.adp import ListedPlayer, RoomList
 
 PPR = "PPR"
 STANDARD = "STANDARD"
@@ -39,13 +40,13 @@ def rank_type(context: DraftContext) -> str:
     return STANDARD
 
 
-def room_places(
-    players: Iterable[EspnPlayer], resolver: PlayerResolver, kind: str
-) -> dict[str, float]:
-    """Each player's place on ESPN's ``kind`` ranking, by the id the pick models know
-    him by (his Sleeper id, a defense's team). Players matched to no Sleeper player
-    are left out: the models can't place them anyway."""
-    places: dict[str, float] = {}
+def room_places(players: Iterable[EspnPlayer], resolver: PlayerResolver, kind: str) -> RoomList:
+    """ESPN's ``kind`` ranking as a room list: each player's place, by the id the pick
+    models know him by (his Sleeper id, a defense's team), with his name, position and
+    team so the players the models' ADP table lacks can be added to it
+    (:func:`~ontheclock.prediction.adp.fill_from_list`). Players matched to no Sleeper
+    player are left out: the models can't place them anyway."""
+    best: dict[str, ListedPlayer] = {}
     for player in players:
         rank = player.draft_ranks.get(kind)
         if rank is None or not 1 <= rank <= MAX_PLACE:
@@ -54,6 +55,13 @@ def room_places(
         if not ref.player_key.startswith("sleeper:"):
             continue
         key = ref.player_key.removeprefix("sleeper:")
-        if key not in places or rank < places[key]:
-            places[key] = float(rank)
-    return places
+        if key in best and best[key].place <= rank:
+            continue
+        best[key] = ListedPlayer(
+            player_id=key,
+            place=float(rank),
+            name=ref.name,
+            position=ref.position,
+            nfl_team=ref.nfl_team,
+        )
+    return RoomList(sorted(best.values(), key=lambda p: (p.place, p.player_id)))

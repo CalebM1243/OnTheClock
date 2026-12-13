@@ -66,6 +66,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
 )
 from ontheclock.domain.models import DraftContext, DraftPick
+from ontheclock.prediction.adp import RoomList
 
 log = logging.getLogger(__name__)
 
@@ -325,7 +326,7 @@ class EspnFeed:
     league_key: tuple[str, str] = ("", "")
     """(league id, season): a client's new feed for the same league replaces its old
     one (a reload of the draft room)."""
-    room_list: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
+    room_list: RoomList = field(default_factory=lambda: RoomList(()), repr=False, compare=False)
     """ESPN's ranking for this league's kind (see :mod:`.rankings`): each player's
     place by the id the pick models know him by. Empty if the extension sent none."""
     owner: object | None = field(default=None, repr=False, compare=False)

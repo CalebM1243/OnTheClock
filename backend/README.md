@@ -348,14 +348,22 @@ What keeps it safe:
   arguments, never interpreted. The crawl can't go above 600 calls a minute or change
   the salt that hashes account ids.
 * **Paths** are relative to `data\` and must stay inside it (no `..`, drive letters or
-  links leading out), and never point into `data\jobs\` itself. Inputs must exist; outputs (`out`) must be new, so a job can never
+  links leading out), never point into `data\jobs\` itself, and never use a name Windows
+  keeps for a device (`NUL`, `CON`, `COM1`...), which goes for job ids too. Inputs must
+  exist; outputs (`out`) must be new, so a job can never
   overwrite a model folder. The crawl's `out` may be an existing corpus (it only adds a
   shard).
 * **Guards.** A job starts only with 2 GB free (`--min-free-gb`) and is stopped, with
   every process it started, if free memory stays under 0.75 GB (`--stop-below-gb`) or
   it passes its time limit. The runner stops after 24 hours (`--max-hours`), or after
-  the running job when a file named `STOP` appears in `data\jobs\`. Only one runner
-  can run at a time; a job that was running when the runner died is filed as failed.
+  the running job when a file named `STOP` appears in `data\jobs\`. Ctrl+C in the
+  runner's window stops the running job too (its `result.json` says `interrupted`).
+  Only one runner can run at a time; a job that was running when the runner died is
+  filed as failed, also with an `interrupted` result.
+* **One job never stops the queue.** A job whose files can't be written (a full disk)
+  is failed and the next one runs; a job file another program holds open (a virus
+  scanner) is passed over for 5 minutes, or until it changes, while the jobs behind it
+  run.
 * Jobs run at normal priority with `data\` as their working folder, and without any
   environment variable that looks like a key, token or password (`ANTHROPIC_*`,
   `RAILWAY_*`, `*TOKEN*`...).

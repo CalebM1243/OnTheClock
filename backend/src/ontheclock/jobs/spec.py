@@ -29,6 +29,7 @@ list.
 from __future__ import annotations
 
 import math
+import ntpath
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -288,8 +289,13 @@ def parse_job(text: str) -> Job:
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first["loc"]) or "job"
         raise JobRejectedError(f"not a job file: {where}: {first['msg']}") from None
-    if not JOB_ID.match(job.id):
-        raise JobRejectedError("id must be 1-64 letters, digits, '.', '_' or '-'")
+    # The id names files on the PC (running/<id>.json, results/<id>/), so it must also
+    # be a name Windows keeps: not a device such as NUL or COM1, no trailing dot.
+    if not JOB_ID.match(job.id) or ntpath.isreserved(job.id):
+        raise JobRejectedError(
+            "id must be 1-64 letters, digits, '.', '_' or '-', not end in '.', and not be"
+            " a Windows device name (CON, NUL, COM1...)"
+        )
     return job
 
 
@@ -395,8 +401,9 @@ def inside(root: Path, relative: str, name: str = "path") -> Path:
     parts = _parts(relative)
     if not parts or not all(SAFE_PART.match(part) for part in parts):
         raise JobRejectedError(f"{name} must be a plain path inside the data folder")
-    if any(part.strip(" .") == "" or part.endswith((".", " ")) for part in parts):
-        raise JobRejectedError(f"{name} must be a plain path inside the data folder")
+    if any(ntpath.isreserved(part) for part in parts):
+        # A trailing dot or space (Windows drops it), or a device name such as NUL.
+        raise JobRejectedError(f"{name} has a part Windows can't use as a file name")
     path = root.joinpath(*parts)
     resolved = path.resolve()
     if resolved != root and root not in resolved.parents:

@@ -62,6 +62,10 @@ const TYPES = {
     ".json": "application/json",
 };
 
+const DASHBOARD_CSP =
+    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src data:; " +
+    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
 /** Every file under `folder`, by the path it is served at. Read once, up front, so
  * a request can only ever name one of them. */
 function filesIn(folder, prefix = "/") {
@@ -83,7 +87,8 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string }} [options]
+ * @param {{ staticDir?: string, stats?: { body: unknown, token: string } }} [options]
+ *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
  * @returns the server (not yet listening), the hellos it has been sent, and what
  *   clients said after their hello
  */
@@ -95,8 +100,20 @@ export function standInServer(recorded, options = {}) {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const file = files.get(path === "/" ? "/index.html" : path);
         if (file !== undefined) {
-            response.writeHead(200, { "content-type": file.type, "cache-control": "no-store" });
+            // The backend's CSP for the dashboard (api/web.py), so a page that breaks it
+            // fails here as it would on the server.
+            response.writeHead(200, {
+                "content-type": file.type,
+                "cache-control": "no-store",
+                "content-security-policy": DASHBOARD_CSP,
+            });
             response.end(file.body);
+            return;
+        }
+        if (path === "/api/v1/stats" && options.stats !== undefined) {
+            const ok = request.headers.authorization === `Bearer ${options.stats.token}`;
+            response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });
+            response.end(JSON.stringify(ok ? options.stats.body : { detail: "no key" }));
             return;
         }
         response.writeHead(path === "/healthz" ? 200 : 404, {

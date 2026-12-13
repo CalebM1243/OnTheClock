@@ -50,10 +50,16 @@ points, 11 picks ahead):
 | Variant | Top-1 | Top-5 | Log-loss change | Availability Brier |
 | --- | --- | --- | --- | --- |
 | No list (before) | 15.6% | 46.4% | | 0.101 |
-| **ESPN's ranking as the room's list (this change)** | **24.5%** | **62.0%** | **-0.649 [-0.867, -0.437]** | **0.069** |
-| The same, with PR 132's table refresh at 0.5 | 23.4% | 67.7% | -0.670 [-0.847, -0.504] | 0.068 |
-| The same, with PR 132's table refresh at 1.0 | 32.3% | 73.4% | -0.822 [-1.022, -0.621] | 0.066 |
+| ESPN's ranking as the room's list, autopick style only | 24.5% | 62.0% | -0.649 [-0.867, -0.437] | 0.069 |
+| **The same, and the table refreshed half way (what a draft of the table's own season gets)** | **23.4%** | **67.7%** | **-0.670 [-0.847, -0.504]** | **0.068** |
+| **The same, refreshed all the way (what a 2027 draft on the 2026 table gets)** | **32.3%** | **73.4%** | **-0.822 [-1.022, -0.621]** | **0.066** |
+
+The list is a `RoomList` (players named), so ESPN drafts get the table refresh and the
+rookie fill of `prediction.adp.fill_from_list` as Sleeper drafts do; the last two rows
+are what the server does (`LivePredictor.table_for` picks the share by season).
 
 Caveats: one draft, mostly computer teams (who draft from ESPN's list), so the gain in
-a league of people is likely smaller; the interval is over picks, not drafts. The
-refresh rows need PR 132's `RoomList` (players named), not part of this change.
+a league of people is likely smaller; the interval is over picks, not drafts.
+`fill_from_list` reads places up to 240 (`FILL_MAX_PLACE`, where Sleeper's list turns
+into filler); ESPN's ranking is ordered to about 1,000, so for boards past 240 picks
+that cap is worth revisiting.

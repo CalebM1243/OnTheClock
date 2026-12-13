@@ -284,6 +284,23 @@ def test_only_players_the_team_could_keep_are_put_up() -> None:
     assert all(o.player_id not in worthless and o.worth >= 1 for o in advice.nominate)
 
 
+def test_nobody_is_put_up_who_adds_less_than_the_best_player_left_at_a_dollar() -> None:
+    # One spot left. The room would pay plenty for the spare passers, but if nobody
+    # bids, whoever put a player up keeps him at $1, in the spot a back the room leaves
+    # at $1 could fill. That back adds more than q3 or q4 would, so only q2 is put up
+    # of the three.
+    back = Baseline(player_id="sleeper:r9", name="R9", position=RB, points=160.0)
+    engine = sold(auction(), ("q1", "m1", 30), ("r1", "m1", 30), ("w1", "m1", 30))
+    advice, *_ = advise_auction(engine, "m1", [*BASELINES, back], adp={**ADP, "sleeper:r9": 99.0})
+    cheap = next(o for o in advice.options if o.player_id == "sleeper:r9")
+    assert cheap.price == 1
+    assert cheap.gain > 0
+    put_up = {o.player_id for o in advice.nominate}
+    assert "sleeper:q2" in put_up
+    assert put_up.isdisjoint({"sleeper:q3", "sleeper:q4"})
+    assert all(o.gain >= cheap.gain for o in advice.nominate)
+
+
 def test_a_kicker_drafted_late_goes_for_a_dollar_however_many_points_he_brings() -> None:
     lineup = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.K, RosterSlot.BENCH]
     kickers = [

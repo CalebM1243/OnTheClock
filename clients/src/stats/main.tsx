@@ -1,0 +1,22 @@
+/** The stats page: glue between the browser and `StatsApp`. */
+import { render } from "preact";
+
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { StatsApp } from "./StatsApp";
+import { STATS_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  // The dashboard's styles first for its setup form, then the page's own over them.
+  style.textContent = DASHBOARD_CSS + STATS_CSS;
+  document.head.append(style);
+  render(
+    <StatsApp
+      serverUrl={location.origin}
+      storage={localStorage}
+      fetch={(url, init) => fetch(url, init)}
+    />,
+    host,
+  );
+}

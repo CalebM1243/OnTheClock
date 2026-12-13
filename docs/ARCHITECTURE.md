@@ -1826,9 +1826,20 @@ bid, and up to five players to nominate.
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
 * *Nominate*: players priced at $3 or more whose price is above their worth to the
-  team, the biggest gap first: put up, they take money from the others. Only players
-  worth $1 to the team at least: the one who puts a player up opens the bidding and
-  keeps him if nobody bids more.
+  team, the biggest gap first: put up, they take money from the others. The one who
+  puts a player up opens the bidding and keeps him at $1 if nobody bids more, in a
+  roster spot that the best player the room leaves at $1 could fill instead. So only a
+  player who adds at least as much to the team as that one is put up.
+  * Before (12-12), any player worth $1 to the team could be put up. Late in an
+    auction that was often a quarterback the team had no use for: nobody bid, and
+    about 1% of one-QB teams on the 2026 board ended with four quarterbacks (absurd).
+    Over 640 paired simulated auctions (one-QB and superflex, 2025 and 2026 boards)
+    absurd teams went from 7 to 1 and the team's own strength came out a little
+    higher in all four sets. On real weeks (waiver lineups) the change scored +27 and
+    −25 in one-QB leagues (2025, 2026) and +32 and −4 in superflex ones, each season
+    decided by a few players (Nix and Hubbard in 2026): no measured gain or loss.
+  * Tried first and dropped: putting up only players worth $2 or more. It kept one
+    absurd team in 160 and gave up more points on 2026's real weeks (−16).
 * No odds: an auction has no order of picks, and the pick model does not predict
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which

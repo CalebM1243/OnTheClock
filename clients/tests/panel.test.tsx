@@ -6,7 +6,7 @@ import { buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { LivePanel } from "../src/ui/LivePanel";
 import { Panel, Pill, chanceLevel, type PanelProps } from "../src/ui/Panel";
-import { NOW, auctionState, demo, demoState } from "./helpers";
+import { NOW, auctionOption, auctionState, demo, demoState } from "./helpers";
 
 afterEach(cleanup);
 
@@ -165,6 +165,34 @@ describe("Panel", () => {
     expect(within(nominate).getByText("Player a2 · likely $35, worth $30 to you")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
+  });
+
+  it("marks a player who will likely sell above the most to bid: let him go", () => {
+    show(auctionState());
+    const rows = within(screen.getByRole("table", { name: "Worth to you" })).getAllByRole("row");
+    const a2 = rows[2]!;
+    expect(within(a2).getByText("let go: likely over $30")).toBeTruthy();
+    expect(a2.getAttribute("data-letgo")).toBe("true");
+    expect(rows[1]!.getAttribute("data-letgo")).toBe("false");
+    // A player whose worth the budget caps, but who still sells below it, is not let go.
+    cleanup();
+    show(auctionState({ options: [auctionOption("a4", 60, 20, 40)] }));
+    const capped = within(screen.getByRole("table", { name: "Worth to you" })).getAllByRole(
+      "row",
+    )[1]!;
+    expect(capped.getAttribute("data-letgo")).toBe("false");
+    expect(within(capped).getByText(/worth \$60, more than you can bid/)).toBeTruthy();
+  });
+
+  it("says it is updating while the advice is from before the latest pick", () => {
+    const state = demoState();
+    show(state);
+    expect(screen.queryByText("Updating for the latest pick…")).toBeNull();
+    const live = structuredClone(state.live!) as any;
+    live.snapshot.version = (live.snapshot.version as number) + 1;
+    cleanup();
+    show({ ...state, live });
+    expect(screen.getByText("Updating for the latest pick…")).toBeTruthy();
   });
 
   it("has no who-lasts tab in an auction, and shows advice for a remembered one", () => {
