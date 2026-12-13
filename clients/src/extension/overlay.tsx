@@ -53,6 +53,8 @@ export interface OverlayDeps {
   /** Sleeper's draft, read once when the panel opens: an auction's block until the
    * page's socket next says something (it only sends changes). */
   readonly readDraft?: (draftId: string) => Promise<unknown>;
+  /** The clock (epoch ms); `Date.now` unless a test sets it. */
+  readonly now?: () => number;
 }
 
 export const HOST_ID = "ontheclock-overlay";
@@ -117,7 +119,7 @@ export class Overlay {
    * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
   block(draftId: string, news: BlockNews): void {
     if (this.dead || draftId !== this.draftId) return;
-    this.store.dispatch({ kind: "block", news });
+    this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
   }
 
   /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
@@ -212,6 +214,7 @@ export class Overlay {
           onRetry={() => this.retry()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          {...(this.deps.now ? { now: this.deps.now } : {})}
         />
       </>,
       this.root,
@@ -223,9 +226,7 @@ export class Overlay {
     this.slot = slot;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
     // The predictions and advice held are another team's; the block is the draft's.
-    const block = this.store.state.block;
-    this.store.dispatch({ kind: "reset" });
-    if (block !== null) this.store.dispatch({ kind: "block", news: block });
+    this.store.dispatch({ kind: "otherTeam" });
     this.draw();
     this.say({ kind: "watch", draftId: this.draftId, slot });
   }

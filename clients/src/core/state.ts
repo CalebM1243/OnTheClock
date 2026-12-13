@@ -34,7 +34,15 @@ export interface DraftState {
   /** In an auction, the player up for bids as the draft page last told it (Sleeper
    * only: read from the page, not from the server); null until it has said. */
   readonly block: BlockNews | null;
+  /** How far this computer's clock runs ahead of Sleeper's (ms), one figure for each
+   * of the last few things the page's socket told: when it arrived less Sleeper's time
+   * for the action. Each figure also counts the trip, so the smallest is the best. */
+  readonly sleeperLag: readonly number[];
 }
+
+/** Socket news kept for the clock: enough that one late or stale frame doesn't
+ * decide it, few enough that a clock set right mid-draft soon shows. */
+export const SLEEPER_LAG_SAMPLES = 5;
 
 export const EMPTY_STATE: DraftState = {
   connection: { phase: "idle" },
@@ -48,25 +56,32 @@ export const EMPTY_STATE: DraftState = {
   saying: null,
   sayProblem: null,
   block: null,
+  sleeperLag: [],
 };
 
 export type StateEvent =
   | { readonly kind: "status"; readonly status: ChannelStatus }
   | { readonly kind: "message"; readonly message: ChannelMessage }
-  /** Forget the draft (another draft, another team). */
+  /** Forget the draft (another draft). */
   | { readonly kind: "reset" }
+  /** Forget the predictions and advice (another team): what the draft page said
+   * about the draft stays. */
+  | { readonly kind: "otherTeam" }
   /** The person's word on the team in `slot` is on its way. */
   | { readonly kind: "saying"; readonly slot: number }
   /** The server took it: `teams` is everything said about this draft's teams. */
   | { readonly kind: "said"; readonly teams: readonly TeamPresence[] }
   | { readonly kind: "sayFailed"; readonly detail: string }
-  /** What the draft page says about the auction's block. */
-  | { readonly kind: "block"; readonly news: BlockNews };
+  /** What the draft page says about the auction's block; `heardAt` (this clock)
+   * when the page's socket just told it, for how far apart the two clocks are. */
+  | { readonly kind: "block"; readonly news: BlockNews; readonly heardAt?: number };
 
 export function reduce(state: DraftState, event: StateEvent): DraftState {
   switch (event.kind) {
     case "reset":
       return EMPTY_STATE;
+    case "otherTeam":
+      return { ...EMPTY_STATE, block: state.block, sleeperLag: state.sleeperLag };
     case "status":
       return { ...state, connection: event.status };
     case "message":
@@ -88,11 +103,34 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
     case "sayFailed":
       return { ...state, saying: null, sayProblem: event.detail };
     case "block":
-      // The page's socket and Sleeper's API both tell it; an older copy arriving
-      // late must not bring back a player who has since sold.
-      if (state.block !== null && event.news.at < state.block.at) return state;
-      return { ...state, block: event.news };
+      return blockHeard(state, event.news, event.heardAt);
   }
+}
+
+function blockHeard(state: DraftState, news: BlockNews, heardAt: number | undefined): DraftState {
+  const sleeperLag = lagHeard(state.sleeperLag, news, heardAt);
+  // The page's socket and Sleeper's API both tell it; an older copy arriving late
+  // must not bring back a player who has since sold.
+  if (state.block !== null && news.at < state.block.at) {
+    return sleeperLag === state.sleeperLag ? state : { ...state, sleeperLag };
+  }
+  return { ...state, block: news, sleeperLag };
+}
+
+function lagHeard(
+  lag: readonly number[],
+  news: BlockNews,
+  heardAt: number | undefined,
+): readonly number[] {
+  if (heardAt === undefined || news.at <= 0) return lag;
+  return [...lag, heardAt - news.at].slice(-SLEEPER_LAG_SAMPLES);
+}
+
+/** How far this computer's clock runs ahead of Sleeper's (ms; less than 0 behind):
+ * 0 until the page's socket has told something. Sleeper's times (when bidding ends)
+ * are compared with this clock less it. */
+export function aheadOfSleeper(state: DraftState): number {
+  return state.sleeperLag.length === 0 ? 0 : Math.min(...state.sleeperLag);
 }
 
 function applyMessage(state: DraftState, message: ChannelMessage): DraftState {

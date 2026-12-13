@@ -35,7 +35,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { LiveMessage } from "./messages";
-import type { DraftState } from "./state";
+import { aheadOfSleeper, type DraftState } from "./state";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -862,11 +862,11 @@ function onSheet(
 function liveBlock(
   news: BlockNews | null,
   snapshot: DraftSnapshot,
-  nowMs: number,
+  sleeperNow: number,
 ): AuctionBlock | null {
   const block = news?.block ?? null;
   if (block === null) return null;
-  if (block.endsAt !== null && nowMs > block.endsAt + BLOCK_GRACE_MS) return null;
+  if (block.endsAt !== null && sleeperNow > block.endsAt + BLOCK_GRACE_MS) return null;
   const taken = takenPlayers(snapshot);
   if (taken.has(block.playerId) || taken.has(`sleeper:${block.playerId}`)) return null;
   return block;
@@ -888,9 +888,9 @@ function onBlockView(
   snapshot: DraftSnapshot,
   managerId: string,
   nflTeams: ReadonlyMap<string, string>,
-  nowMs: number,
+  sleeperNow: number,
 ): OnBlockView | null {
-  const block = liveBlock(news, snapshot, nowMs);
+  const block = liveBlock(news, snapshot, sleeperNow);
   if (block === null) return null;
   const mySlot = slotsByManager(snapshot.context).get(managerId) ?? null;
   const youLead = block.bidderSlot !== null && block.bidderSlot === mySlot;
@@ -898,7 +898,7 @@ function onBlockView(
   const maxBid = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
   const verdict =
     option === null ? offSheet(block, youLead, sheet) : onSheet(block, youLead, option, maxBid);
-  const left = block.endsAt === null ? null : Math.ceil((block.endsAt - nowMs) / 1000);
+  const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,
     ...blockPlayer(option, nflTeams),
@@ -915,7 +915,7 @@ function auctionView(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   nflTeams: ReadonlyMap<string, string>,
-  moment: { readonly block: BlockNews | null; readonly nowMs: number },
+  moment: { readonly block: BlockNews | null; readonly sleeperNow: number },
 ): AdviceView {
   const notes = [
     "Worth to you comes from the projections; likely prices from where players are drafted.",
@@ -955,7 +955,7 @@ function auctionView(
         snapshot,
         served.advice.managerId,
         nflTeams,
-        moment.nowMs,
+        moment.sleeperNow,
       ),
     },
   };
@@ -988,7 +988,10 @@ function adviceView(
   }
   const sheet = served.advice.auction ?? null;
   if (sheet !== null)
-    return auctionView(served, sheet, snapshot, nflTeams, { block: state.block, nowMs });
+    return auctionView(served, sheet, snapshot, nflTeams, {
+      block: state.block,
+      sleeperNow: nowMs - aheadOfSleeper(state),
+    });
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;

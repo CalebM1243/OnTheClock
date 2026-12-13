@@ -569,6 +569,30 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     await waitFor(() => expect(card(r)).toContain(top.name));
   });
 
+  it("counts down on Sleeper's clock when this computer's runs fast", async () => {
+    // This clock is 30 s ahead of Sleeper's; the page's word arrives 0.2 s after
+    // Sleeper's time for the bid, and bidding ends 25 s after it.
+    let clock = 1_000_030_200;
+    extraDeps = { now: () => clock };
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const top = feedAuction(r);
+    await r.see("Worth to you");
+    const block = {
+      playerId: top.id,
+      bid: 2,
+      bidderSlot: 3,
+      nominatorSlot: 3,
+      endsAt: 1_000_025_000,
+    };
+    r.overlay.block("123", { block, at: 1_000_000_000 });
+    await waitFor(() => expect(card(r)).toContain("0:25 left"));
+    // Bidding is still open by Sleeper's clock 20 s later, though this one is past it.
+    clock += 20_000;
+    await waitFor(() => expect(card(r)).toContain("0:05 left"), { timeout: 3_000 });
+  });
+
   it("shows no block over a snake draft's advice", async () => {
     const r = rig();
     r.storage.data = { slots: { "123": 7 } };

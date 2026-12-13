@@ -745,6 +745,26 @@ describe("buildView: the player on the block", () => {
     });
   });
 
+  it.each([-20_000, 0, 5_000, 16_000, 30_000])(
+    "counts on Sleeper's clock: this one %i ms off neither hides the card nor skews the count",
+    (skew) => {
+      // A bid just made at Sleeper's NOW, 10 s to raise; heard here 0.3 s later.
+      const block = {
+        playerId: "a1",
+        bid: 10,
+        bidderSlot: 3,
+        nominatorSlot: 3,
+        endsAt: NOW + 10_000,
+      };
+      const heardAt = NOW + skew + 300;
+      const state = reduce(auctionState(), { kind: "block", news: { block, at: NOW }, heardAt });
+      expect(onBlock(state, heardAt)).toMatchObject({ secondsLeft: 10, verdict: "bid" });
+      // It goes when bidding has ended, by Sleeper's clock, and not before.
+      expect(onBlock(state, heardAt + 10_000 + BLOCK_GRACE_MS)).not.toBeNull();
+      expect(onBlock(state, heardAt + 10_001 + BLOCK_GRACE_MS)).toBeNull();
+    },
+  );
+
   it("says to let him go once the bid reaches the most to bid", () => {
     expect(onBlock(up({ bid: 59 }))).toMatchObject({ verdict: "bid", headline: "Bid up to $60" });
     expect(onBlock(up({ bid: 60 }))).toMatchObject({

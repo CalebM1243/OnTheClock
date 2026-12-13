@@ -163,7 +163,10 @@ reads it in the page (`clients/src/core/auction-block.ts`, posted by `sleeper-ta
 seeds it once from the public API when the panel opens, and shows that player's worth
 and most-to-bid from the value sheet at the top of the auction view. The server is not
 involved, so the phone dashboard doesn't show it yet; the server could read the same
-`metadata` on its draft polls if it should.
+`metadata` on its draft polls if it should. `timer_end_at` is Sleeper's clock, so the
+panel counts down on it: each socket frame's arrival less its `last_action_at` gives how
+far the computer's clock runs ahead (the smallest of the last five, which counts the trip
+least), and a fast or slow PC clock neither hides the card early nor skews the count.
 
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
