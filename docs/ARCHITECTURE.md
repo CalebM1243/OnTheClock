@@ -258,9 +258,10 @@ pool, their picks skipped when counting turns. Kept players the league lists
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
 NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
-predicted). Predictions use Sleeper ADP for the league's scoring as a stand-in for
-ESPN's own pre-draft rankings, which drive ESPN's autodraft and the room's default list
-(not read yet). Advice uses Sleeper's projections with the league's ESPN scoring
+predicted). Predictions use Sleeper ADP for the league's scoring, with ESPN's own
+draft ranking for the league's kind (PPR, standard or superflex) as the room's list,
+the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
+rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
 translated to Sleeper stat keys (stats with no Sleeper equivalent are reported back as
 `scoringNotRead`). There is no history for ESPN leagues (no lookup of a member's past
 drafts), and auctions get the board and auction advice (ESPN's live lines carry no sale

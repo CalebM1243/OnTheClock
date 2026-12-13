@@ -224,6 +224,15 @@ class ModelStore:
                 log.info("prediction models loaded (%s)", self.model_name)
             return self._loaded
 
+    def reset(self) -> None:
+        """Forgets what was loaded: the next use reads the folder again (after its files
+        were replaced, see :mod:`ontheclock.model_upload`). Reports already worked out
+        stay until their draft's board changes."""
+        with self._lock:
+            self._loaded = None
+            self._failed_at = None
+            self._team_range = TEAM_RANGE
+
     def loaded(self) -> tuple[PickModel, AdpBook, int | None]:
         """The model, its ADP tables and the deepest board it was fitted on. Reads the
         folder the first time: call it off the event loop."""

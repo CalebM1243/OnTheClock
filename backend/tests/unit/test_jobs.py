@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from ontheclock import cli
+from ontheclock.jobs import cli as jobs_cli
 from ontheclock.jobs.runner import (
     GB,
     HELD_RETRY_S,
@@ -21,6 +22,7 @@ from ontheclock.jobs.runner import (
     RunnerBusyError,
     _exclusive,
     job_environment,
+    runner_busy,
 )
 from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
 
@@ -378,7 +380,7 @@ def test_a_job_past_its_time_limit_is_stopped_with_its_children(
     assert result.status == "timeout"
     assert time.monotonic() - started < 25
     grandchild = int((data / "grandchild.pid").read_text())
-    assert not _alive(grandchild)
+    assert _gone(grandchild)
 
 
 @posix_only
@@ -475,7 +477,7 @@ def test_stopping_the_runner_stops_the_job_it_is_running(
     with pytest.raises(KeyboardInterrupt):
         runner(data, program, free_memory=free_memory).run(max_hours=1)
     assert time.monotonic() - started < 25
-    assert not _alive(int(grandchild.read_text()))
+    assert _gone(int(grandchild.read_text()))
     assert result_of(data, "j1")["status"] == "interrupted"
     assert (data / "jobs" / "failed" / "j1.json").exists()
     assert not list((data / "jobs" / "running").iterdir())
@@ -604,6 +606,17 @@ def _alive(pid: int) -> bool:
     return not (stat.exists() and stat.read_text().split()[2] == "Z")
 
 
+def _gone(pid: int, within_s: float = 3.0) -> bool:
+    """Whether ``pid`` dies within ``within_s``: a SIGKILL sent to a group returns before
+    every process in it has died, so a check right after the stop can still see one."""
+    deadline = time.monotonic() + within_s
+    while _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
 # ---------------------------------------------------------------------------- CLI
 
 
@@ -657,6 +670,33 @@ def test_cli_run_once(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "runner stopped: queue empty. 1 failed." in out
     log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
     assert "no corpus shards" in log  # the real `predict stats` ran, on an empty folder
+
+
+def test_status_with_no_runner_ever(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["jobs", "status", "--data", str(data)]) == 0
+    out = capsys.readouterr().out
+    assert "runner: not running" in out
+    assert "queued: 0" in out
+    assert not (data / "jobs").exists()  # looking creates nothing
+
+
+def test_status_sees_a_running_runner(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    queue(data, "j1.json", job())
+    queue(data, "j2.json", job(id="j2"))
+    (data / "jobs" / "running").mkdir()
+    (data / "jobs" / "running" / "j0.json").write_text(job(id="j0"))
+    (data / "jobs" / "STOP").touch()
+    with _exclusive(data / "jobs" / "runner.lock"):
+        assert runner_busy(data)
+        assert cli.main(["jobs", "status", "--data", str(data)]) == jobs_cli.BUSY_EXIT
+    out = capsys.readouterr().out
+    assert "runner: running" in out
+    assert "running job: j0" in out
+    assert "queued: 2" in out
+    assert "STOP file present" in out
+    # Once the runner has let go, the lock file left behind does not read as busy.
+    assert not runner_busy(data)
+    assert cli.main(["jobs", "status", "--data", str(data)]) == 0
 
 
 def test_auctions_can_be_queued(data: Path) -> None:

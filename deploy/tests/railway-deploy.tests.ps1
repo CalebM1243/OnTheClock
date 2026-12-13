@@ -203,12 +203,14 @@ Check-Bundle "with -Models: the bundle has the models, a MANIFEST and the commit
     if (-not (Test-Path (Join-Path $s.Root "uploaded/models/adp.json"))) { "the models were not uploaded" }
     if ((Uploaded-File $s "MANIFEST") -ne "models`n") { "MANIFEST should list models alone: '$(Uploaded-File $s "MANIFEST")'" }
     if ((Uploaded-File $s "commit") -ne "$head`n") { "commit file should hold the full commit id" }
+    if ((Uploaded-File $s "DEPLOY_ID") -notmatch '^\d{8}T\d{6}-[0-9a-f]{32}\n$') { "DEPLOY_ID should be a time and a random id" }
 }
 
 Check-Bundle "code only: no MANIFEST (the server keeps its models), says so" @() {
     param($r, $s, $head)
     if ($r.Exit -ne 0) { "exit $($r.Exit), expected 0" }
     if (Test-Path (Join-Path $s.Root "uploaded/MANIFEST")) { "a code-only deploy must not replace the kept bundle" }
+    if (Test-Path (Join-Path $s.Root "uploaded/DEPLOY_ID")) { "a code-only deploy has no DEPLOY_ID" }
     if ((Uploaded-File $s "commit") -ne "$head`n") { "commit file should hold the full commit id" }
     if ($r.Output -notmatch "code only") { "no warning that only the code is deployed" }
 }

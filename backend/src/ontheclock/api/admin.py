@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from pydantic import SecretStr
 
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Gate, bearer, limit_client
@@ -28,10 +29,20 @@ NamePath = Annotated[
 
 
 def require_admin(request: Request) -> None:
-    settings = request.app.state.settings
-    expected = settings.admin_token.get_secret_value() if settings.admin_token else ""
-    sent = (bearer(request) or "").strip()
-    if expected and sent and secrets.compare_digest(sent.encode(), expected.encode()):
+    require_token(request, request.app.state.settings.admin_token)
+
+
+def require_token(request: Request, *accepted: SecretStr | None) -> None:
+    """Lets the request in if it sends one of the ``accepted`` tokens (compared in
+    constant time); otherwise 401, or 429 past a few wrong ones a minute per address."""
+    sent = (bearer(request) or "").strip().encode()
+    matched = False
+    for token in accepted:
+        expected = token.get_secret_value().encode() if token is not None else b""
+        # Every token is compared, so the time taken says nothing about which one.
+        if expected and sent and secrets.compare_digest(sent, expected):
+            matched = True
+    if matched:
         return
     gate: Gate = request.app.state.gate
     address = request.client.host if request.client else "unknown"
