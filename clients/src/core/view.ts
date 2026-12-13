@@ -214,6 +214,8 @@ export interface UpcomingView {
   /** "3.08". */
   readonly pick: string;
   readonly team: string;
+  /** The team's manager: the panel shows the pick on that team's card. */
+  readonly managerId: string;
   readonly onTheClock: boolean;
   readonly likely: readonly LikelyView[];
 }
@@ -1149,6 +1151,7 @@ function upcomingViews(
     pickNo: pick.pickNo,
     pick: pickLabel(pick.pickNo, teams),
     team: managerName(names.get(pick.managerId), pick.teamSlot),
+    managerId: pick.managerId,
     onTheClock: snapshot.onTheClock?.pickNo === pick.pickNo,
     likely: likelyViews(pick.likely, nflTeams),
   }));

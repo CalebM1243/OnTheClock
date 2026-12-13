@@ -21,6 +21,12 @@ function show(state: DraftState, slot: number | null = 7, extra: Partial<PanelPr
   return { ...result, ...handlers };
 }
 
+/** A likely-pick chip by its whole text (the chance is in its own element). */
+function chip(text: string) {
+  return (_: string, element: Element | null): boolean =>
+    element?.classList.contains("otc-chip") === true && element.textContent === text;
+}
+
 describe("Panel", () => {
   it("shows the best pick, its reasons and the other options when on the clock", () => {
     show(demoState());
@@ -33,6 +39,10 @@ describe("Panel", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(13); // a heading and twelve options
     expect(within(table).getByText("Kyren Williams")).toBeTruthy();
     expect(within(table).getByText("There at 4.06")).toBeTruthy();
+    // Points behind the best carry a true minus sign, not a hyphen.
+    expect(within(table).getByText("\u221211")).toBeTruthy();
+    // On your own turn the best pick is marked as the one to take now.
+    expect(card.getAttribute("data-mine")).toBe("true");
     expect(screen.getByText("Need QB, 2 RB, TE, 2 FLEX, K, DEF")).toBeTruthy();
     expect(screen.getByText("Live")).toBeTruthy();
   });
@@ -49,6 +59,8 @@ describe("Panel", () => {
   it("switches between its three views", () => {
     show(demoState({ picksMade: 26 }));
     expect(screen.getByRole("tab", { name: "Advice" }).getAttribute("aria-selected")).toBe("true");
+    // Not your turn yet: the plan is not marked as the pick to take now.
+    expect(screen.getByLabelText("Plan for 3.07").getAttribute("data-mine")).toBe("false");
     fireEvent.click(screen.getByRole("tab", { name: "Who lasts" }));
     const odds = screen.getByRole("table", { name: "Chance each player is still available" });
     expect(within(odds).getByText("At 3.07")).toBeTruthy();
@@ -56,7 +68,7 @@ describe("Panel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getByText("4 teams pick before your next turn")).toBeTruthy();
     expect(screen.getByText("On the clock")).toBeTruthy();
-    expect(screen.getByText("Garrett Wilson 34%")).toBeTruthy();
+    expect(screen.getByText(chip("Garrett Wilson 34%"))).toBeTruthy();
     expect(screen.getByText("Likely autopick")).toBeTruthy();
     expect(screen.getByText("After your next turn")).toBeTruthy();
   });
@@ -121,7 +133,10 @@ describe("Panel", () => {
         status: { phase: "stopped", reason: "gaveUp", detail: "" },
       }),
     );
-    expect(screen.getByText("The server did not answer after several tries.")).toBeTruthy();
+    const message = screen.getByText("The server did not answer after several tries.");
+    // The buttons sit with the message they answer, not at the far end of the panel.
+    const empty = message.closest(".otc-empty")!;
+    expect(within(empty as HTMLElement).getByText("Try again")).toBeTruthy();
     fireEvent.click(screen.getByText("Try again"));
     expect(offline.onRetry).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText("Open settings"));
@@ -411,6 +426,10 @@ describe("Panel: research and the picks before yours", () => {
       ]),
     );
     const card = screen.getByLabelText("Best pick now");
+    // Folded, under a line that names what the research looked at.
+    const fold = card.querySelector("details")!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector("summary")?.textContent).toBe("Research: Injury risk");
     const research = within(card).getByRole("list", { name: "Research" });
     expect(within(research).getByText("Injury risk")).toBeTruthy();
     expect(within(research).getByText("about 14 of 17 games")).toBeTruthy();
@@ -444,15 +463,42 @@ describe("Panel: research and the picks before yours", () => {
     expect(screen.queryByText(/^Research \(/)).toBeNull();
   });
 
-  it("lists the picks before yours with who each will likely take", () => {
+  it("shows each team's picks before yours on that team's own card, once", () => {
     show(demoState({ picksMade: 26 }), 7, { initialTab: "opponents" });
-    const section = screen.getByRole("region", { name: "Picks before yours" });
-    expect(within(section).getByText("The 4 picks before yours")).toBeTruthy();
-    expect(within(section).getByText("3.03")).toBeTruthy();
-    expect(within(section).getByText("The Audibles")).toBeTruthy();
-    expect(within(section).getByText("Garrett Wilson 34%")).toBeTruthy();
-    const chip = within(section).getByText("Garrett Wilson 34%");
-    expect(chip.getAttribute("title")).toBe("WR · NYJ");
+    // One list of teams: no second list of the same picks above it.
+    expect(screen.queryByRole("region", { name: "Picks before yours" })).toBeNull();
+    expect(screen.getAllByRole("article", { name: "Sunday Scaries" })).toHaveLength(1);
+    const card = screen.getByRole("article", { name: "Sunday Scaries" });
+    expect(within(card).getByText("picks 3.03")).toBeTruthy();
+    const likely = within(card).getByText(chip("Garrett Wilson 34%"));
+    expect(likely.getAttribute("title")).toBe("WR · NYJ");
+    const audibles = screen.getByRole("article", { name: "The Audibles" });
+    expect(within(audibles).getAllByText(/\d+%$/).length).toBeGreaterThan(0);
+    // A team picking after your turn has no likely picks on its card.
+    const later = screen.getAllByRole("article").at(-1)!;
+    expect(later.querySelector(".otc-chip")).toBeNull();
+  });
+
+  it("shows both picks on the card of a team that picks twice before yours", () => {
+    // Right after your own snake pick (3.07), slots 8-12 pick at the end of round 3
+    // and again at the start of round 4, before your 4.06.
+    const state = demoState({ picksMade: 31 });
+    show(state, 7, { initialTab: "opponents" });
+    const upcoming = buildView(state, 7, NOW).opponents.upcoming;
+    expect(upcoming.length).toBeGreaterThan(new Set(upcoming.map((p) => p.managerId)).size);
+    const cards = screen.getAllByRole("article");
+    const names = cards.map((card) => card.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(names.length); // one card per team
+    const twice = cards.find((card) => within(card).queryByText("At 3.08") !== null)!;
+    expect(within(twice).getByText("At 4.05")).toBeTruthy();
+    expect(twice.querySelectorAll(".otc-opp-likely")).toHaveLength(2);
+    // Every pick before yours is shown once, on its own team's card.
+    expect(document.querySelectorAll(".otc-opp-likely")).toHaveLength(upcoming.length);
+    for (const card of cards) {
+      const name = card.getAttribute("aria-label");
+      const mine = upcoming.filter((pick) => pick.team === name).length;
+      expect(card.querySelectorAll(".otc-opp-likely")).toHaveLength(mine);
+    }
   });
 
   it("has no such list on your own turn", () => {
