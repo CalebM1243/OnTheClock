@@ -8,9 +8,11 @@
  * running the worker it loaded. So when the file's id is no longer the worker's own,
  * the folder holds a newer build, and `chrome.runtime.reload()` loads it.
  *
- * Never while a draft page is connected: a reload cuts every open page's link to the
+ * Never while a draft page is open: a reload cuts every open page's link to the
  * extension, and the panel would go dead mid-draft. It waits until no draft page is
- * open. A store build (`npm run build:extension:store`) has no id, no file, no alarm
+ * connected and no draft page is open in any tab (after a worker restart the pages
+ * are open but not yet reconnected; a development build asks for the `tabs`
+ * permission to see them). A store build (`npm run build:extension:store`) has no id, no file, no alarm
  * permission, and never reloads.
  *
  * At most one reload per build on disk: the id it reloaded for is kept, and if the
@@ -25,6 +27,12 @@ export const DEV_BUILD_FILE = "dev-build.txt";
  * alarm fire as often as it likes; the period here is a choice, not a floor). */
 export const DEV_RELOAD_ALARM = "ontheclock-dev-reload";
 export const DEV_RELOAD_MINUTES = 0.5;
+/** The draft pages, as `chrome.tabs.query` patterns: an open one holds a reload. */
+export const DRAFT_PAGE_PATTERNS = [
+  "https://sleeper.com/draft/*",
+  "https://sleeper.app/draft/*",
+  "https://fantasy.espn.com/football/draft*",
+];
 /** Where, in `chrome.storage.local`, the build it last reloaded for is kept. */
 export const DEV_RELOAD_KEY = "devReloadedFor";
 
@@ -38,8 +46,10 @@ export interface DevReloadDeps {
   /** The text of `dev-build.txt` on disk now; null when it can't be read (the folder
    * is being rebuilt, or the file isn't there). */
   readonly readBuildFile: () => Promise<string | null>;
-  /** True while any draft page is connected to the worker. */
-  readonly busy: () => boolean;
+  /** True while any draft page is open: connected to the worker, or merely open in a
+   * tab (a worker that has just restarted has no links yet; the pages reconnect up
+   * to half a minute later). An answer that can't be had counts as busy. */
+  readonly busy: () => boolean | Promise<boolean>;
   /** The build on disk it last reloaded for, kept across reloads; null if none. */
   readonly lastReloadFor: () => Promise<string | null>;
   readonly rememberReloadFor: (buildId: string) => Promise<void>;
@@ -70,6 +80,14 @@ export class DevReloader {
     return this.checking;
   }
 
+  private async isBusy(): Promise<boolean> {
+    try {
+      return await this.deps.busy();
+    } catch {
+      return true;
+    }
+  }
+
   private async look(): Promise<DevReloadOutcome> {
     const builtAs = this.deps.builtAs;
     if (builtAs === null) return "off";
@@ -82,7 +100,7 @@ export class DevReloader {
     }
     const onDisk = text?.trim() ?? "";
     if (!BUILD_ID.test(onDisk) || onDisk === builtAs) return "same";
-    if (this.deps.busy()) return "waiting";
+    if (await this.isBusy()) return "waiting";
     if ((await this.deps.lastReloadFor().catch(() => null)) === onDisk) {
       if (!this.stuck) {
         this.stuck = true;
@@ -93,7 +111,7 @@ export class DevReloader {
       return "stuck";
     }
     // A page may have opened while it looked.
-    if (this.deps.busy()) return "waiting";
+    if (await this.isBusy()) return "waiting";
     this.reloading = true;
     // If it can't be kept, don't reload: without it a mismatch could reload forever.
     try {

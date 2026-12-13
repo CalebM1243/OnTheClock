@@ -5,6 +5,7 @@ import {
   DEV_RELOAD_KEY,
   DEV_RELOAD_MINUTES,
   DevReloader,
+  DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { PORT_NAME } from "./protocol";
@@ -60,7 +61,8 @@ const devReload = new DevReloader({
     const answer = await fetch(chrome.runtime.getURL(DEV_BUILD_FILE), { cache: "no-store" });
     return answer.ok ? answer.text() : null;
   },
-  busy: () => draftPages.size > 0,
+  busy: async () =>
+    draftPages.size > 0 || (await chrome.tabs.query({ url: DRAFT_PAGE_PATTERNS })).length > 0,
   lastReloadFor: async () => {
     const kept = await chrome.storage.local.get(DEV_RELOAD_KEY);
     const value: unknown = kept[DEV_RELOAD_KEY];

@@ -37,7 +37,9 @@ async function main() {
     const builtAs = readFileSync(join(extension, "dev-build.txt"), "utf8").trim();
     const manifest = JSON.parse(readFileSync(join(extension, "manifest.json"), "utf8"));
     check(
-        builtAs.length > 0 && manifest.permissions.includes("alarms"),
+        builtAs.length > 0 &&
+            manifest.permissions.includes("alarms") &&
+            manifest.permissions.includes("tabs"),
         "the folder holds a development build",
     );
 
@@ -74,6 +76,12 @@ async function main() {
         await page.goto("https://sleeper.com/draft/nfl/123");
         await page.locator("#ontheclock-overlay").waitFor({ state: "attached" });
         check(true, "a draft page is open, with the panel");
+        // A worker that has just restarted has no links yet; it sees the tab instead.
+        const tabs = await worker.evaluate(
+            // eslint-disable-next-line no-undef -- runs in the worker, where chrome is defined
+            async () => (await chrome.tabs.query({ url: ["https://sleeper.com/draft/*"] })).length,
+        );
+        check(tabs === 1, "the worker can see the open draft tab");
 
         // The rebuild: the new files, then (last, as the build does) the new id.
         const background = join(extension, "background.js");

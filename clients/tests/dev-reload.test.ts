@@ -148,4 +148,30 @@ describe("DevReloader", () => {
     expect(await dev.check()).toBe("waiting");
     expect(reload).not.toHaveBeenCalled();
   });
+
+  it("holds off right after a worker restart, while open draft tabs have not reconnected", async () => {
+    // No links yet (the worker has just started), but a draft tab is open.
+    let links = 0;
+    let tabs = 1;
+    const { it: dev, reload } = reloader({
+      readBuildFile: () => Promise.resolve("mxl2aaaa-00000000"),
+      busy: () => Promise.resolve(links > 0 || tabs > 0),
+    });
+    expect(await dev.check()).toBe("waiting");
+    links = 1;
+    expect(await dev.check()).toBe("waiting");
+    links = 0;
+    tabs = 0;
+    expect(await dev.check()).toBe("reloading");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a busy answer it can't get as busy", async () => {
+    const { it: dev, reload } = reloader({
+      readBuildFile: () => Promise.resolve("mxl2aaaa-00000000"),
+      busy: () => Promise.reject(new Error("no tabs permission")),
+    });
+    expect(await dev.check()).toBe("waiting");
+    expect(reload).not.toHaveBeenCalled();
+  });
 });

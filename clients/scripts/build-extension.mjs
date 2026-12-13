@@ -4,7 +4,7 @@
 // This is a development build: it reloads itself in Chrome after the next rebuild
 // (src/extension/dev-reload.ts), so a rebuild is all an update takes. With --store
 // (`npm run build:extension:store`) it is a build to publish: no build id, no
-// dev-build.txt, no alarms permission, never reloads itself.
+// dev-build.txt, no alarms or tabs permission, never reloads itself.
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
@@ -58,7 +58,9 @@ for (const [name, entry, format] of [
 }
 
 const manifest = JSON.parse(readFileSync(`${source}/manifest.json`, "utf8"));
-if (!store) manifest.permissions = [...manifest.permissions, "alarms"];
+// alarms: to wake the worker to look for a rebuild; tabs: to see an open draft page
+// that has not reconnected yet (see src/extension/dev-reload.ts).
+if (!store) manifest.permissions = [...manifest.permissions, "alarms", "tabs"];
 writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))

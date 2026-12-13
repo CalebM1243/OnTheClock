@@ -58,7 +58,7 @@ way reloads itself in Chrome within about half a minute, but never while a draft
 is open: it waits until the last one is closed (then reopen the draft page to get the
 new panel). It reloads at most once per build, so a folder out of step with what
 Chrome runs can't loop; if that happens, press reload on `chrome://extensions` once.
-To publish, build with `npm run build:extension:store`: no self-reload, no `alarms`
+To publish, build with `npm run build:extension:store`: no self-reload, no `alarms` or `tabs`
 permission.
 
 The extension asks the browser for three things: to run on `sleeper.com`, to run in
