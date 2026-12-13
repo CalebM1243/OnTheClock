@@ -288,6 +288,29 @@ function Find-Npm {
     return $null
 }
 
+function Set-ExtensionFolder([string]$source, [string]$target) {
+    # Puts a copy of $source at $target with the old folder kept aside as $target.old
+    # until the new one is in place: Chrome's folder is never left missing, and a
+    # failure puts the old one back. A run cut short leaves .old for the next run to
+    # restore (when $target is missing) or delete (when it is there).
+    $fresh = "$target.new"
+    $old = "$target.old"
+    if (Test-Path $fresh) { Remove-Item -Recurse -Force $fresh }
+    if (Test-Path $old) {
+        if (Test-Path $target) { Remove-Item -Recurse -Force $old } else { Move-Item $old $target }
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+    Copy-Item -Recurse -Path $source -Destination $fresh
+    if (Test-Path $target) { Move-Item $target $old }
+    try {
+        Move-Item $fresh $target
+    } catch {
+        if ((Test-Path $old) -and -not (Test-Path $target)) { Move-Item $old $target }
+        throw
+    }
+    if (Test-Path $old) { Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue }
+}
+
 function Update-Extension([string]$gitExe) {
     # Builds in the task's copy, then swaps the result into the folder Chrome loads in
     # your clone (git-ignored, so no tracked file changes). Never fails the runner.
@@ -320,16 +343,7 @@ function Update-Extension([string]$gitExe) {
         Write-Log "extension not rebuilt: the build failed"
         return
     }
-    $fresh = "$target.new"
-    $old = "$target.old"
-    foreach ($leftover in @($fresh, $old)) {
-        if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover }
-    }
-    New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
-    Copy-Item -Recurse -Path $built -Destination $fresh
-    if (Test-Path $target) { Move-Item $target $old }
-    Move-Item $fresh $target
-    if (Test-Path $old) { Remove-Item -Recurse -Force $old }
+    Set-ExtensionFolder $built $target
     Set-Content -Path $stampFile -Value $tree -Encoding ASCII
     Write-Log "extension updated in $target"
 }

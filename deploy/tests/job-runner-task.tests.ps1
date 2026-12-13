@@ -65,6 +65,45 @@ try {
     try { & $script -Action Tick -RepoRoot $repo -Checkout $copy | Out-Null } catch { $message = $_.Exception.Message }
     Check ($message -match "no data folder") "Tick stops when the data folder is missing"
 
+    # Set-ExtensionFolder, taken from the script itself and run on stand-in folders.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Set-ExtensionFolder" }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+    $built = Join-Path $root "built"
+    $target = Join-Path $root "dist/extension"
+    New-Item -ItemType Directory -Force -Path $built, $target | Out-Null
+    Set-Content (Join-Path $built "manifest.json") "new"
+    Set-Content (Join-Path $target "manifest.json") "old"
+    Set-ExtensionFolder $built $target
+    Check ((Get-Content (Join-Path $target "manifest.json")) -eq "new") "the new extension replaces the old"
+    Check (-not (Test-Path "$target.old") -and -not (Test-Path "$target.new")) "and nothing is left beside it"
+
+    Set-Content (Join-Path $built "manifest.json") "newer"
+    $script:moves = 0
+    function Move-Item {
+        # Stand-in: the second move (new folder into place) fails, as a locked file would.
+        $script:moves += 1
+        if ($script:moves -eq 2) { throw "stand-in: folder in use" }
+        Microsoft.PowerShell.Management\Move-Item @args
+    }
+    $failed = $false
+    try { Set-ExtensionFolder $built $target } catch { $failed = $true }
+    Remove-Item Function:\Move-Item
+    Check $failed "a failed swap is reported"
+    Check ((Get-Content (Join-Path $target "manifest.json")) -eq "new") "and the old extension is put back"
+
+    # A run cut short between the two moves: the folder is missing, the last good copy is .old.
+    Move-Item $target "$target.old"
+    Set-ExtensionFolder $built $target
+    Check ((Get-Content (Join-Path $target "manifest.json")) -eq "newer") "after a cut-short run the next swap still lands"
+    Check (-not (Test-Path "$target.old")) "with nothing left over"
+    Move-Item $target "$target.old"
+    Set-Content (Join-Path $built "manifest.json") "broken"
+    Remove-Item -Recurse -Force $built
+    $failed = $false
+    try { Set-ExtensionFolder $built $target } catch { $failed = $true }
+    Check ($failed -and (Get-Content (Join-Path $target "manifest.json")) -eq "newer") "a leftover .old is restored, never deleted, when the folder is missing"
+
     $python = Get-Command python3 -ErrorAction SilentlyContinue
     if ($python) {
         $lock = Join-Path $root "uv.lock"
