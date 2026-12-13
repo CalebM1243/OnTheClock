@@ -1,0 +1,267 @@
+"""Imported league drafts: kept per account, without names, for the shared data set.
+
+When a user's extension starts an ESPN feed it sends the league's earlier seasons,
+which only a member of a private league can read (:mod:`ontheclock.adapters.espn.
+history`). They are used at once as the managers' starting styles, and kept here so
+they can join the data set the models learn from, which otherwise has only public
+Sleeper drafts. Caleb asked for that (December 2026): our users play with the same
+people year after year, and their private leagues are the drafts we can't crawl.
+
+What is kept, and what is not:
+
+* **No account ids, names or league ids.** A draft is stored in the corpus format with
+  every id replaced by a keyed hash under this server's own secret (HMAC-SHA256, the
+  scheme of :class:`~ontheclock.prediction.corpus.UserHasher`): the league, the draft
+  and each manager. Managers arrive as owner keys (already a hash made in the
+  browser) and are hashed again, so a stored draft can't be matched to a live feed, a
+  league or a person without the secret. Team names were never sent. Players are kept
+  (by Sleeper id), with the league's settings and scoring.
+* **Each draft belongs to the account that imported it**, so its owner can list and
+  delete what they imported (``/api/v1/imports``), and deleting an account deletes its
+  imports. The same league imported by two accounts is kept once per account; the
+  export gives it once.
+* **Only accounts' imports are kept.** A server without accounts (a shared token, a
+  local server) keeps nothing.
+* **People who asked not to be profiled** (the exclusion list,
+  :mod:`ontheclock.privacy`) are stored as unknown managers, and nothing is kept when
+  that list can't be read.
+* Bounded: at most :data:`MAX_LEAGUES` leagues per account and
+  :data:`MAX_SEASONS_PER_LEAGUE` seasons per league.
+
+The operator exports the drafts (``GET /api/v1/admin/imports``) as corpus lines. They
+are **not** in any training run yet: ESPN rooms draft from ESPN's ranking, which the
+models don't have for past seasons, so whether these drafts help the models must be
+measured first (Caleb's rule: nothing that makes the predictions worse).
+
+Not yet done, and required before anyone but the operator gets an account: the
+security review asked for in December 2026 (encryption at rest among other things).
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+import threading
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ontheclock.prediction.corpus import CorpusDraft, UserHasher
+
+log = logging.getLogger(__name__)
+
+MAX_LEAGUES = 50
+MAX_SEASONS_PER_LEAGUE = 10
+SCHEMA_VERSION = 1
+BUSY_TIMEOUT_MS = 5000
+SALT_ENV = "ONTHECLOCK_IMPORT_SALT"
+IMPORTS_FILE = "imports.sqlite3"
+"""The file, beside the accounts file."""
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    season TEXT NOT NULL,
+    draft TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    UNIQUE (account, league, season)
+);
+CREATE INDEX IF NOT EXISTS imports_by_account ON imports (account, league);
+"""
+
+
+class ImportLimitError(ValueError):
+    """The account holds as many imported leagues as it may."""
+
+
+@dataclass(frozen=True)
+class ImportedLeague:
+    league: str
+    """The league's keyed hash: what the owner names it by to delete it."""
+    platform: str
+    seasons: tuple[str, ...]
+    """Newest first."""
+    added_at: datetime
+
+
+class ImportStore:
+    """Imported drafts in one SQLite file. Safe to call from any thread."""
+
+    def __init__(self, path: Path, *, salt_file: Path | None = None) -> None:
+        self.path = path
+        self._hasher = UserHasher.from_file(
+            salt_file or path.with_name("import_salt"), env=SALT_ENV
+        )
+        self._lock = threading.Lock()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        try:
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+            version = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"{path} was written by a newer OnTheClock (schema {version}); "
+                    "upgrade the server"
+                )
+            self._db.executescript(_SCHEMA)
+            self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        except BaseException:
+            self._db.close()
+            raise
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def __enter__(self) -> ImportStore:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    @contextmanager
+    def _writing(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._db
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
+
+    # ------------------------------------------------------------------ hashing
+
+    def _hash(self, text: str) -> str:
+        hashed = self._hasher(text)
+        if hashed is None:  # pragma: no cover - the text is never blank
+            raise ValueError("nothing to hash")
+        return hashed
+
+    def league_of(self, platform: str, league_id: str) -> str:
+        """The keyed hash a league is stored (and deleted) under."""
+        return self._hash(f"{platform}:league:{league_id}")
+
+    def _anonymous(
+        self, platform: str, league_id: str, draft: CorpusDraft, excluded: frozenset[str]
+    ) -> CorpusDraft:
+        def manager(key: str | None) -> str | None:
+            # Someone who asked not to be profiled is kept as an unknown manager.
+            if not key or key in excluded:
+                return None
+            return self._hash(f"{platform}:manager:{key}")
+
+        return draft.model_copy(
+            update={
+                "draft_hash": self._hash(f"{platform}:draft:{league_id}:{draft.season}"),
+                "league_hash": self.league_of(platform, league_id),
+                "team_managers": {s: manager(m) for s, m in draft.team_managers.items()},
+            }
+        )
+
+    # ----------------------------------------------------------------- changing
+
+    def add(
+        self,
+        account: str,
+        platform: str,
+        league_id: str,
+        drafts: Iterable[CorpusDraft],
+        *,
+        excluded: frozenset[str] = frozenset(),
+    ) -> int:
+        """Keep ``drafts`` (one league's seasons, with raw manager keys) for
+        ``account``, replacing what it held for the same seasons. Managers in
+        ``excluded`` (raw keys of people who asked not to be profiled) are stored as
+        unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
+        league past the limit."""
+        league = self.league_of(platform, league_id)
+        newest = sorted(drafts, key=lambda d: d.season, reverse=True)[:MAX_SEASONS_PER_LEAGUE]
+        rows = [
+            (account, league, d.season, self._anonymous(platform, league_id, d, excluded))
+            for d in newest
+        ]
+        if not rows:
+            return 0
+        now = datetime.now(UTC).isoformat()
+        with self._writing() as db:
+            leagues = {
+                row[0]
+                for row in db.execute(
+                    "SELECT DISTINCT league FROM imports WHERE account = ?", (account,)
+                )
+            }
+            if league not in leagues and len(leagues) >= MAX_LEAGUES:
+                raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
+            db.executemany(
+                "INSERT INTO imports (account, league, season, draft, added_at) "
+                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, league, season) "
+                "DO UPDATE SET draft = excluded.draft, added_at = excluded.added_at",
+                [(a, lg, season, d.model_dump_json(), now) for a, lg, season, d in rows],
+            )
+            # Oldest seasons past the cap go.
+            db.execute(
+                "DELETE FROM imports WHERE account = ? AND league = ? AND season NOT IN ("
+                "SELECT season FROM imports WHERE account = ? AND league = ? "
+                "ORDER BY season DESC LIMIT ?)",
+                (account, league, account, league, MAX_SEASONS_PER_LEAGUE),
+            )
+        return len(rows)
+
+    def delete(self, account: str, league: str) -> int:
+        """Forget one imported league of ``account``; returns the drafts deleted."""
+        with self._writing() as db:
+            return db.execute(
+                "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
+            ).rowcount
+
+    def delete_account(self, account: str) -> int:
+        with self._writing() as db:
+            return db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+
+    def delete_league(self, league: str) -> int:
+        """Forget a league for every account (the operator, asked by a league member)."""
+        with self._writing() as db:
+            return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+
+    # ------------------------------------------------------------------ reading
+
+    def leagues(self, account: str) -> list[ImportedLeague]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, season, draft, added_at FROM imports WHERE account = ? "
+                "ORDER BY league, season DESC",
+                (account,),
+            ).fetchall()
+        out: dict[str, ImportedLeague] = {}
+        for league, season, draft, added in rows:
+            known = out.get(league)
+            added_at = datetime.fromisoformat(added)
+            if known is None:
+                platform = CorpusDraft.model_validate_json(draft).platform
+                out[league] = ImportedLeague(league, platform, (season,), added_at)
+            else:
+                out[league] = ImportedLeague(
+                    league, known.platform, (*known.seasons, season), max(known.added_at, added_at)
+                )
+        return list(out.values())
+
+    def export(self) -> Iterator[CorpusDraft]:
+        """Every imported draft once (a league imported by several accounts gives each
+        season once), in corpus format."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT draft FROM imports WHERE id IN ("
+                "SELECT MAX(id) FROM imports GROUP BY league, season) ORDER BY league, season"
+            ).fetchall()
+        for (draft,) in rows:
+            yield CorpusDraft.model_validate_json(draft)
+
+    def __len__(self) -> int:
+        with self._lock:
+            return int(self._db.execute("SELECT COUNT(*) FROM imports").fetchone()[0])

@@ -18,11 +18,12 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, admin_models, channel, espn, sleeper, stats, web
+from ontheclock.api import admin, admin_models, channel, espn, imports, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
+from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -67,16 +68,21 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
-            AccountStore(settings.accounts_db)
-            if settings.accounts_db is not None
-            else contextlib.nullcontext()
-        ) as accounts:
+            (
+                AccountStore(settings.accounts_db)
+                if settings.accounts_db is not None
+                else contextlib.nullcontext()
+            ) as accounts,
+            _import_store(settings) as imported,
+        ):
             app.state.accounts = app.state.gate.accounts = accounts
+            app.state.imports = imported
             try:
                 async with serving(app):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
+                app.state.imports = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -182,6 +188,7 @@ def create_app(
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     app.state.accounts = None
+    app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
@@ -193,10 +200,14 @@ def create_app(
             "the API answers 503 until one is"
         )
     web.add_security_headers(app, hsts=production)
-    app.include_router(sleeper.router)
-    app.include_router(channel.router)
-    app.include_router(espn.router)
-    app.include_router(espn.channel_router)
+    for router in (
+        sleeper.router,
+        channel.router,
+        espn.router,
+        imports.router,
+        espn.channel_router,
+    ):
+        app.include_router(router)
     stats.add_routes(app)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
@@ -247,6 +258,13 @@ async def _predictions(
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
+
+
+def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
+    """Imported league drafts are kept beside the accounts, for accounts only."""
+    if settings.accounts_db is None:
+        return contextlib.nullcontext()
+    return ImportStore(settings.accounts_db.with_name(IMPORTS_FILE))
 
 
 def _history_on(settings: Settings) -> bool:

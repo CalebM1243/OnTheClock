@@ -14,14 +14,15 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Gate, bearer, limit_client
 from ontheclock.domain.models import DomainModel
+from ontheclock.imports import ImportStore
 
 NamePath = Annotated[
     str, Path(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]*$")
@@ -152,9 +153,53 @@ def enable_account(name: NamePath, store: Store) -> AccountOut:
 
 
 @router.delete("/accounts/{name}", status_code=204)
-def delete_account(name: NamePath, store: Store) -> Response:
+def delete_account(name: NamePath, store: Store, request: Request) -> Response:
+    """Delete an account, and the league drafts it imported."""
     try:
+        account = store.get(name)
+        imports: ImportStore | None = request.app.state.imports
+        if imports is not None:
+            imports.delete_account(str(account.id))
         store.delete(name)
     except AccountError as exc:
         raise _http(exc) from exc
     return Response(status_code=204)
+
+
+def _imports(request: Request) -> ImportStore:
+    imports: ImportStore | None = request.app.state.imports
+    if imports is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Imported drafts are kept only with accounts: set ONTHECLOCK_ACCOUNTS_DB.",
+        )
+    return imports
+
+
+Imports = Annotated[ImportStore, Depends(_imports)]
+
+
+@router.get("/imports")
+def export_imports(imports: Imports) -> Response:
+    """Every imported draft once, as corpus lines (JSON Lines), without names or ids."""
+    body = "".join(draft.model_dump_json() + "\n" for draft in imports.export())
+    return Response(content=body, media_type="application/x-ndjson")
+
+
+class ImportedLeagueQuery(DomainModel):
+    platform: Literal["espn"]
+    league_id: str = Field(pattern=r"^\d{1,12}$")
+
+
+class DeletedDrafts(DomainModel):
+    league: str
+    deleted: int
+
+
+@router.post("/imports/delete", response_model=DeletedDrafts)
+def delete_imported_league(body: ImportedLeagueQuery, imports: Imports) -> DeletedDrafts:
+    """Forget a league's imported drafts for every account (a league member asked).
+    Takes the platform's league id, which the server never stores: it is hashed the way
+    the store hashes it and the matching drafts are deleted."""
+    league = imports.league_of(body.platform, body.league_id)
+    return DeletedDrafts(league=league, deleted=imports.delete_league(league))

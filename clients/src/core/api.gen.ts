@@ -212,6 +212,13 @@ export interface HistoryReport {
   readonly seasons: readonly string[];
 }
 
+export interface ImportedLeagueOut {
+  readonly addedAt: string;
+  readonly league: string;
+  readonly platform: string;
+  readonly seasons: readonly string[];
+}
+
 /**
  * A measured value with its 95% interval.
  */

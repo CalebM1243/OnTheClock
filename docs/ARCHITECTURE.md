@@ -279,6 +279,21 @@ There are no cross-league profiles for ESPN (no lookup of a member's other leagu
 prices that we know of yet, so every budget there looks full: the advice counts the
 missing prices).
 
+**Imported league drafts** (`backend/src/ontheclock/imports.py`, `api/imports.py`): the
+past seasons a feed brings are also kept for the account that sent them, in
+`imports.sqlite3` beside the accounts file, so private leagues can later join the data
+set the models learn from. Every id (league, draft, each manager's owner key) is
+replaced by a keyed hash under the server's own `import_salt` (or
+`ONTHECLOCK_IMPORT_SALT`); people on the exclusion list are stored as unknown managers,
+and nothing is kept without that list or without an account. The account lists and
+deletes its leagues (`GET`/`DELETE /api/v1/imports`); deleting the account deletes them.
+The operator exports every draft once as corpus lines (`GET /api/v1/admin/imports`) and
+deletes a league for every account by its ESPN league id (`POST
+/api/v1/admin/imports/delete`, the id in the body, never stored). The drafts are not in
+any training run until it is measured that they help. Before anyone but the operator
+gets an account, the security review (encryption at rest among other things) is
+required.
+
 ### Draft engine (Built): `backend/src/ontheclock/engine`
 
 `DraftEngine` holds the live state of one attached draft. Adapters feed it domain events
