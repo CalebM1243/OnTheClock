@@ -167,6 +167,36 @@ describe("Panel", () => {
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
 
+  it("puts the player on the block first, with how high to go", () => {
+    const block = { playerId: "a1", bid: 10, bidderSlot: 7, nominatorSlot: 3, endsAt: NOW + 8_000 };
+    show({ ...auctionState(), block: { block: { ...block, bidderSlot: 3 }, at: 1 } });
+    const card = screen.getByLabelText("On the block");
+    expect(card.getAttribute("data-verdict")).toBe("bid");
+    expect(within(card).getByText("Player a1")).toBeTruthy();
+    expect(within(card).getByText(/^KC · High bid \$10 by /)).toBeTruthy();
+    expect(within(card).getByText("Bid up to $60")).toBeTruthy();
+    expect(within(card).getByText("Worth $60 to you · likely $48")).toBeTruthy();
+    const left = within(card).getByLabelText("About 8 seconds left");
+    expect(left.textContent).toBe("0:08 left");
+    expect(left.getAttribute("data-low")).toBe("true");
+    // Above the budget card: the first thing on the sheet.
+    const budget = screen.getByLabelText("Your budget");
+    expect(card.compareDocumentPosition(budget) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    show({
+      ...auctionState(),
+      block: { block: { ...block, playerId: "zz", endsAt: null }, at: 1 },
+    });
+    const unlisted = screen.getByLabelText("On the block");
+    expect(unlisted.getAttribute("data-verdict")).toBe("lead");
+    expect(within(unlisted).getByText("Not on your sheet")).toBeTruthy();
+    expect(within(unlisted).getByText("You lead at $10")).toBeTruthy();
+    expect(within(unlisted).queryByLabelText(/seconds left/)).toBeNull();
+    cleanup();
+    show(auctionState());
+    expect(screen.queryByLabelText("On the block")).toBeNull();
+  });
+
   it("marks a player who will likely sell above the most to bid: let him go", () => {
     show(auctionState());
     const rows = within(screen.getByRole("table", { name: "Worth to you" })).getAllByRole("row");

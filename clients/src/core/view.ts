@@ -21,6 +21,7 @@ import type {
   TeamState,
   UpcomingPick,
 } from "./api.gen";
+import type { AuctionBlock, BlockNews } from "./auction-block";
 import type { ChannelStatus, StopReason } from "./channel";
 import {
   criterionName,
@@ -34,7 +35,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { LiveMessage } from "./messages";
-import type { DraftState } from "./state";
+import { aheadOfSleeper, type DraftState } from "./state";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -132,6 +133,32 @@ export interface AuctionView {
   readonly rows: readonly AuctionRow[];
   /** Players to put up: the room will pay more for them than they are worth here. */
   readonly nominate: readonly AuctionRow[];
+  /** The player up for bids right now, when the draft page has told it. */
+  readonly onBlock: OnBlockView | null;
+}
+
+/** What to do about the player up for bids: raise up to `bidUpTo`, hold (the person
+ * has the high bid), or let him go. */
+export type BlockVerdict = "bid" | "lead" | "letGo";
+
+/** The player up for bids in an auction, and what he is worth to the person. */
+export interface OnBlockView {
+  readonly playerId: string;
+  /** Null when he isn't on the value sheet: the page shows his name. */
+  readonly name: string | null;
+  readonly position: Position | null;
+  readonly nflTeam: string | null;
+  /** The high bid and who holds it: "$3 by Team 2", "$3 by you". */
+  readonly bidLine: string;
+  /** Seconds until bidding ends, as Sleeper set it; null when unknown. */
+  readonly secondsLeft: number | null;
+  readonly verdict: BlockVerdict;
+  /** "Bid up to $45", "Let go", "You lead at $3". */
+  readonly headline: string;
+  /** Why, in one line. */
+  readonly detail: string;
+  /** The most to bid on him; null when he isn't on the sheet. */
+  readonly bidUpTo: number | null;
 }
 
 export interface AdviceView {
@@ -763,6 +790,124 @@ function withoutTaken<T extends { readonly playerId: string }>(
   return fresh ? rows : rows.filter((row) => !taken.has(row.playerId));
 }
 
+/** How long past Sleeper's end of bidding a block is still shown. The sale's own
+ * message is due by then: a block still there is one the page stopped telling. */
+export const BLOCK_GRACE_MS = 5_000;
+
+/** The player on the block as an option of the sheet, when he is on it. */
+function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
+  const key = `sleeper:${playerId}`;
+  return sheet.options.find((o) => o.playerId === key || o.playerId === playerId) ?? null;
+}
+
+/** The high bid and who holds it. */
+function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | null): string {
+  const slot = block.bidderSlot;
+  if (slot === null) return `$${block.bid}`;
+  if (slot === mySlot) return `$${block.bid} by you`;
+  const managerId = snapshot.context.slotToManagerId[String(slot)];
+  const manager = managerId === undefined ? undefined : managers(snapshot).get(managerId);
+  return `$${block.bid} by ${managerName(manager, slot)}`;
+}
+
+type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
+
+/** A player who isn't on the sheet: worth no more to the person than its last one. */
+function offSheet(block: AuctionBlock, youLead: boolean, sheet: AuctionAdvice): Verdict {
+  const most = sheet.options.at(-1)?.worth ?? 0;
+  const detail =
+    most > 0
+      ? `Not on your sheet: worth at most $${most} to you`
+      : "Not on your sheet: he adds nothing to your team";
+  return youLead
+    ? { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null }
+    : { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+}
+
+/** A player on the sheet: raise while the bid is under the most to bid on him (his
+ * worth, no more than the team can bid now). */
+function onSheet(
+  block: AuctionBlock,
+  youLead: boolean,
+  option: AuctionOption,
+  maxBid: number | null,
+): Verdict {
+  const most = Math.min(option.bidUpTo, maxBid ?? option.bidUpTo);
+  const capped = most < option.worth;
+  if (youLead) {
+    const detail =
+      most > block.bid
+        ? `If someone raises, bid up to $${most}`
+        : `Worth $${option.worth} to you: let him go if someone raises`;
+    return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: most };
+  }
+  if (block.bid < most) {
+    const worth = capped
+      ? `Worth $${option.worth} to you, more than you can bid`
+      : `Worth $${option.worth} to you`;
+    const detail = `${worth} · likely $${option.price}`;
+    return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
+  }
+  const detail =
+    option.worth === 0
+      ? "He adds nothing to your team"
+      : capped
+        ? `You can bid at most $${most}`
+        : `Past the $${option.worth} he's worth to you`;
+  return { verdict: "letGo", headline: "Let go", detail, bidUpTo: most };
+}
+
+/** The block the draft page last told, while it can still be true: not past its end
+ * (with some grace) and not a player the board has since sold. */
+function liveBlock(
+  news: BlockNews | null,
+  snapshot: DraftSnapshot,
+  sleeperNow: number,
+): AuctionBlock | null {
+  const block = news?.block ?? null;
+  if (block === null) return null;
+  if (block.endsAt !== null && sleeperNow > block.endsAt + BLOCK_GRACE_MS) return null;
+  const taken = takenPlayers(snapshot);
+  if (taken.has(block.playerId) || taken.has(`sleeper:${block.playerId}`)) return null;
+  return block;
+}
+
+function blockPlayer(
+  option: AuctionOption | null,
+  nflTeams: ReadonlyMap<string, string>,
+): Pick<OnBlockView, "name" | "position" | "nflTeam"> {
+  if (option === null) return { name: null, position: null, nflTeam: null };
+  const nflTeam = option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
+  return { name: option.name, position: option.position, nflTeam };
+}
+
+/** The player up for bids, from what the draft page last said, against the sheet. */
+function onBlockView(
+  news: BlockNews | null,
+  sheet: AuctionAdvice,
+  snapshot: DraftSnapshot,
+  managerId: string,
+  nflTeams: ReadonlyMap<string, string>,
+  sleeperNow: number,
+): OnBlockView | null {
+  const block = liveBlock(news, snapshot, sleeperNow);
+  if (block === null) return null;
+  const mySlot = slotsByManager(snapshot.context).get(managerId) ?? null;
+  const youLead = block.bidderSlot !== null && block.bidderSlot === mySlot;
+  const option = sheetOption(sheet, block.playerId);
+  const maxBid = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
+  const verdict =
+    option === null ? offSheet(block, youLead, sheet) : onSheet(block, youLead, option, maxBid);
+  const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
+  return {
+    playerId: block.playerId,
+    ...blockPlayer(option, nflTeams),
+    bidLine: bidLine(block, snapshot, mySlot),
+    secondsLeft: left === null ? null : Math.max(0, left),
+    ...verdict,
+  };
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -770,6 +915,7 @@ function auctionView(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   nflTeams: ReadonlyMap<string, string>,
+  moment: { readonly block: BlockNews | null; readonly sleeperNow: number },
 ): AdviceView {
   const notes = [
     "Worth to you comes from the projections; likely prices from where players are drafted.",
@@ -803,6 +949,14 @@ function auctionView(
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
         auctionRow(option, nflTeams),
       ),
+      onBlock: onBlockView(
+        moment.block,
+        sheet,
+        snapshot,
+        served.advice.managerId,
+        nflTeams,
+        moment.sleeperNow,
+      ),
     },
   };
 }
@@ -824,6 +978,7 @@ function adviceView(
   snapshot: DraftSnapshot,
   managerId: string | null,
   nflTeams: ReadonlyMap<string, string>,
+  nowMs: number,
 ): AdviceView {
   if (managerId === null) return noAdvice("noTeam", CHOOSE_FOR_ADVICE);
   const served = state.advice;
@@ -832,7 +987,11 @@ function adviceView(
     return noAdvice(why.status, why.reason);
   }
   const sheet = served.advice.auction ?? null;
-  if (sheet !== null) return auctionView(served, sheet, snapshot, nflTeams);
+  if (sheet !== null)
+    return auctionView(served, sheet, snapshot, nflTeams, {
+      block: state.block,
+      sleeperNow: nowMs - aheadOfSleeper(state),
+    });
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;
@@ -1186,13 +1345,14 @@ function answers(
   managerId: string | null,
   hasTeams: boolean,
   nflTeams: ReadonlyMap<string, string>,
+  nowMs: number,
 ): Pick<PanelView, "advice" | "odds"> {
   if (!hasTeams) {
     const why = noOrderYet(snapshot);
     return { advice: noAdvice("noTeam", why), odds: noOdds("noTeam", why) };
   }
   return {
-    advice: adviceView(state, snapshot, managerId, nflTeams),
+    advice: adviceView(state, snapshot, managerId, nflTeams, nowMs),
     odds: oddsView(state, snapshot, managerId, nflTeams),
   };
 }
@@ -1215,7 +1375,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
         ? `There is no team ${slot} in this draft.`
         : null,
     clock: clockView(snapshot, managerId, nowMs),
-    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams),
+    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, nowMs),
     hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,

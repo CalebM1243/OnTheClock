@@ -4,9 +4,9 @@
 //
 //   npm run build:extension && npm run test:e2e
 //
-// Nothing here reaches the internet: sleeper.com is answered by the test, and the
-// server is a few lines of Node on 127.0.0.1. Every wait has a limit, and the whole
-// run is stopped after two minutes whatever happens.
+// Nothing here reaches the internet: sleeper.com and Sleeper's API are answered by
+// the test, and the server is a few lines of Node on 127.0.0.1. Every wait has a
+// limit, and the whole run is stopped after two minutes whatever happens.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -169,6 +169,17 @@ async function main() {
                 body: "<!doctype html><html><body><h1>A stand-in draft page</h1></body></html>",
             }),
         );
+        // Sleeper's public API, which the panel reads once for an auction's block.
+        const sleeperApi = [];
+        await context.route("https://api.sleeper.app/**", (route) => {
+            const request = route.request();
+            sleeperApi.push({ url: request.url(), cookie: request.headers().cookie ?? null });
+            return route.fulfill({
+                contentType: "application/json",
+                headers: { "access-control-allow-origin": "*" },
+                body: JSON.stringify({ draft_id: "123", type: "snake", status: "drafting" }),
+            });
+        });
         const page = await context.newPage();
         const pageErrors = [];
         page.on("pageerror", (error) => pageErrors.push(String(error)));
@@ -188,6 +199,13 @@ async function main() {
         await page.goto("https://sleeper.com/draft/nfl/123");
         await panel.see("No server has been set up yet.");
         check(hellos.length === 0, "without settings it connects nowhere");
+        for (let i = 0; sleeperApi.length === 0 && i < 200; i += 1) await page.waitForTimeout(25);
+        check(
+            sleeperApi.length === 1 &&
+                /^https:\/\/api\.sleeper\.app\/v1\/draft\/123\?_=\d+$/.test(sleeperApi[0].url) &&
+                sleeperApi[0].cookie === null,
+            `it reads the draft once from Sleeper's API, fresh and without cookies (${JSON.stringify(sleeperApi)})`,
+        );
 
         // Set it up through the settings page, as a person would.
         const options = await context.newPage();

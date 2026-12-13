@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { DraftStore, EMPTY_STATE, reduce } from "../src/core/state";
+import {
+  aheadOfSleeper,
+  DraftStore,
+  EMPTY_STATE,
+  reduce,
+  SLEEPER_LAG_SAMPLES,
+} from "../src/core/state";
 import { demoMessages } from "../src/demo/scenario";
 import { demo, demoState } from "./helpers";
 
@@ -12,6 +18,67 @@ describe("reduce", () => {
     expect(state.advice?.advice.engineVersion).toBe(30);
     expect(state.advice).not.toHaveProperty("type");
     expect(state.connection).toEqual({ phase: "open" });
+  });
+
+  it("keeps the latest word on an auction's block, whichever way it came", () => {
+    const up = { playerId: "4034", bid: 3, bidderSlot: 1, nominatorSlot: 2, endsAt: 9 };
+    const base = demoState();
+    const raised = reduce(base, { kind: "block", news: { block: up, at: 200 } });
+    expect(raised.block).toEqual({ block: up, at: 200 });
+    // An older copy (the API's answer, slower than the socket) changes nothing.
+    const late = { block: { ...up, bid: 1, bidderSlot: 2 }, at: 100 };
+    expect(reduce(raised, { kind: "block", news: late })).toBe(raised);
+    const sold = reduce(raised, { kind: "block", news: { block: null, at: 300 } });
+    expect(sold.block).toEqual({ block: null, at: 300 });
+    // The same moment told twice is taken (the two copies agree).
+    expect(reduce(sold, { kind: "block", news: { block: null, at: 300 } }).block!.at).toBe(300);
+    expect(reduce(sold, { kind: "reset" }).block).toBeNull();
+    // The board and the advice are left as they were.
+    expect(raised.live).toBe(base.live);
+    expect(raised.advice).toBe(base.advice);
+  });
+
+  it("learns how far this clock runs ahead of Sleeper's from the socket's news", () => {
+    const up = { playerId: "4034", bid: 3, bidderSlot: 1, nominatorSlot: 2, endsAt: 9 };
+    const base = demoState();
+    expect(aheadOfSleeper(base)).toBe(0); // nothing heard: take the clocks as one
+    // The API's answer has no moment heard: its action may be minutes old.
+    const seeded = reduce(base, { kind: "block", news: { block: up, at: 1_000 } });
+    expect(seeded.sleeperLag).toEqual([]);
+    // The socket's: heard 30.3 s after Sleeper's time for it (fast clock + the trip).
+    const heard = reduce(seeded, {
+      kind: "block",
+      news: { block: up, at: 2_000 },
+      heardAt: 32_300,
+    });
+    expect(aheadOfSleeper(heard)).toBe(30_300);
+    // A copy that took longer on the way says less; the quickest one is kept.
+    const slow = reduce(heard, { kind: "block", news: { block: up, at: 3_000 }, heardAt: 34_000 });
+    expect(aheadOfSleeper(slow)).toBe(30_300);
+    // An older word is left out of the block but still tells the clock.
+    const old = reduce(slow, { kind: "block", news: { block: null, at: 2_500 }, heardAt: 32_700 });
+    expect(old.block).toBe(slow.block);
+    expect(aheadOfSleeper(old)).toBe(30_200);
+    // No time from Sleeper: nothing to learn.
+    expect(reduce(old, { kind: "block", news: { block: null, at: 0 }, heardAt: 9 })).toBe(old);
+    // Only the last few count, so a clock set right mid-draft soon shows.
+    let fixed = old;
+    for (let i = 1; i <= SLEEPER_LAG_SAMPLES; i += 1) {
+      fixed = reduce(fixed, {
+        kind: "block",
+        news: { block: up, at: 10_000 * i },
+        heardAt: 10_000 * i + 150,
+      });
+    }
+    expect(fixed.sleeperLag).toHaveLength(SLEEPER_LAG_SAMPLES);
+    expect(aheadOfSleeper(fixed)).toBe(150);
+    // Another team keeps what the page said about the draft; another draft does not.
+    const other = reduce(fixed, { kind: "otherTeam" });
+    expect(other.block).toBe(fixed.block);
+    expect(other.sleeperLag).toBe(fixed.sleeperLag);
+    expect(other.advice).toBeNull();
+    expect(other.live).toBeNull();
+    expect(reduce(fixed, { kind: "reset" })).toBe(EMPTY_STATE);
   });
 
   it("a new board keeps the old predictions until new ones arrive", () => {

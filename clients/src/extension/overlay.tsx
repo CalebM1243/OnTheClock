@@ -4,13 +4,16 @@
  * background worker.
  *
  * It reads one thing from the page (its address) and writes one element to it (the
- * panel's host). It never touches the page's own elements, cookies or requests.
+ * panel's host). It never touches the page's own elements, cookies or requests. On
+ * Sleeper it is also told what the page's own socket says (see `sleeper-tap.ts`), and
+ * reads the draft once from Sleeper's public API for an auction's block.
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
 import { render } from "preact";
 
 import type { Presence } from "../core/api.gen";
+import { blockFromDraft, type BlockNews } from "../core/auction-block";
 import type { ChannelStatus } from "../core/channel";
 import type { PresenceResult } from "../core/presence";
 import { draftIdFromUrl } from "../core/sleeper";
@@ -47,6 +50,11 @@ export interface OverlayDeps {
   /** The person's team when nothing is remembered for the draft (ESPN: the team in
    * the draft room's address). */
   readonly defaultSlot?: (draftId: string) => number | null;
+  /** Sleeper's draft, read once when the panel opens: an auction's block until the
+   * page's socket next says something (it only sends changes). */
+  readonly readDraft?: (draftId: string) => Promise<unknown>;
+  /** The clock (epoch ms); `Date.now` unless a test sets it. */
+  readonly now?: () => number;
 }
 
 export const HOST_ID = "ontheclock-overlay";
@@ -107,6 +115,13 @@ export class Overlay {
     this.say({ kind: "pickSeen" });
   }
 
+  /** The page's socket has told the block in `draftId`'s auction (see
+   * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
+  block(draftId: string, news: BlockNews): void {
+    if (this.dead || draftId !== this.draftId) return;
+    this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
+  }
+
   /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
   get panel(): ShadowRoot | null {
     return this.root;
@@ -153,6 +168,21 @@ export class Overlay {
     this.deps.document.documentElement.append(host);
     this.draw();
     this.openPort();
+    void this.readBlock(draftId, generation);
+  }
+
+  private async readBlock(draftId: string, generation: number): Promise<void> {
+    if (this.deps.readDraft === undefined) return;
+    let draft: unknown;
+    try {
+      draft = await this.deps.readDraft(draftId);
+    } catch {
+      // Sleeper didn't answer: the socket's next word fills the block in.
+      return;
+    }
+    const news = blockFromDraft(draft, draftId);
+    if (news === null || this.dead || this.generation !== generation) return;
+    this.store.dispatch({ kind: "block", news });
   }
 
   private unmount(): void {
@@ -184,6 +214,7 @@ export class Overlay {
           onRetry={() => this.retry()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          {...(this.deps.now ? { now: this.deps.now } : {})}
         />
       </>,
       this.root,
@@ -194,8 +225,8 @@ export class Overlay {
     if (this.draftId === null || slot === this.slot) return;
     this.slot = slot;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
-    // The predictions and advice held are another team's.
-    this.store.dispatch({ kind: "reset" });
+    // The predictions and advice held are another team's; the block is the draft's.
+    this.store.dispatch({ kind: "otherTeam" });
     this.draw();
     this.say({ kind: "watch", draftId: this.draftId, slot });
   }

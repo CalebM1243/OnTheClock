@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Option } from "../src/core/api.gen";
+import type { AuctionBlock } from "../src/core/auction-block";
 import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
 import {
+  BLOCK_GRACE_MS,
   buildView,
   connectionView,
   estimateSecondsLeft,
@@ -710,6 +712,140 @@ describe("buildView: an auction", () => {
     // Not an auction: no budget, and the usual note.
     const snake = buildView(demoState({ picksMade: 30 }), 7, NOW);
     expect(snake.opponents.rows.every((row) => row.budget === null)).toBe(true);
+  });
+});
+
+describe("buildView: the player on the block", () => {
+  const ENDS = NOW + 30_500;
+
+  /** The auction with `a1` (worth $60, likely $48) up for bids: team 3 holds $10. */
+  function up(change: Partial<AuctionBlock> = {}, state: DraftState = auctionState()): DraftState {
+    const block = { playerId: "a1", bid: 10, bidderSlot: 3, nominatorSlot: 3, endsAt: ENDS };
+    return { ...state, block: { block: { ...block, ...change }, at: 1 } };
+  }
+
+  function onBlock(state: DraftState, now = NOW) {
+    return buildView(state, 7, now).advice.auction!.onBlock;
+  }
+
+  it("says how high to go on a player worth more than the bid", () => {
+    const view = buildView(up(), 7, NOW);
+    const team3 = view.teams.find((team) => team.slot === 3)!.name;
+    expect(view.advice.auction!.onBlock).toEqual({
+      playerId: "a1",
+      name: "Player a1",
+      position: "RB",
+      nflTeam: "KC",
+      bidLine: `$10 by ${team3}`,
+      secondsLeft: 31,
+      verdict: "bid",
+      headline: "Bid up to $60",
+      detail: "Worth $60 to you · likely $48",
+      bidUpTo: 60,
+    });
+  });
+
+  it.each([-20_000, 0, 5_000, 16_000, 30_000])(
+    "counts on Sleeper's clock: this one %i ms off neither hides the card nor skews the count",
+    (skew) => {
+      // A bid just made at Sleeper's NOW, 10 s to raise; heard here 0.3 s later.
+      const block = {
+        playerId: "a1",
+        bid: 10,
+        bidderSlot: 3,
+        nominatorSlot: 3,
+        endsAt: NOW + 10_000,
+      };
+      const heardAt = NOW + skew + 300;
+      const state = reduce(auctionState(), { kind: "block", news: { block, at: NOW }, heardAt });
+      expect(onBlock(state, heardAt)).toMatchObject({ secondsLeft: 10, verdict: "bid" });
+      // It goes when bidding has ended, by Sleeper's clock, and not before.
+      expect(onBlock(state, heardAt + 10_000 + BLOCK_GRACE_MS)).not.toBeNull();
+      expect(onBlock(state, heardAt + 10_001 + BLOCK_GRACE_MS)).toBeNull();
+    },
+  );
+
+  it("says to let him go once the bid reaches the most to bid", () => {
+    expect(onBlock(up({ bid: 59 }))).toMatchObject({ verdict: "bid", headline: "Bid up to $60" });
+    expect(onBlock(up({ bid: 60 }))).toMatchObject({
+      verdict: "letGo",
+      headline: "Let go",
+      detail: "Past the $60 he's worth to you",
+      bidUpTo: 60,
+    });
+  });
+
+  it("knows when the person holds the high bid", () => {
+    expect(onBlock(up({ bidderSlot: 7 }))).toMatchObject({
+      verdict: "lead",
+      headline: "You lead at $10",
+      detail: "If someone raises, bid up to $60",
+      bidLine: "$10 by you",
+    });
+    expect(onBlock(up({ bidderSlot: 7, bid: 60 }))).toMatchObject({
+      verdict: "lead",
+      detail: "Worth $60 to you: let him go if someone raises",
+    });
+  });
+
+  it("holds the most to bid to what the team can bid now, not when the sheet was made", () => {
+    const poorer = withLive(auctionState(), (live) => {
+      live.snapshot.teams.find((team: any) => team.managerId === "m7").maxBid = 40;
+    });
+    expect(onBlock(up({}, poorer))).toMatchObject({
+      verdict: "bid",
+      headline: "Bid up to $40",
+      detail: "Worth $60 to you, more than you can bid · likely $48",
+      bidUpTo: 40,
+    });
+    expect(onBlock(up({ bid: 45 }, poorer))).toMatchObject({
+      verdict: "letGo",
+      detail: "You can bid at most $40",
+    });
+  });
+
+  it("says when a player adds nothing, or isn't on the sheet at all", () => {
+    const sheet = auctionState({
+      options: [auctionOption("a1", 60, 48), auctionOption("a9", 0, 1)],
+    });
+    expect(onBlock(up({ playerId: "a9", bid: 1 }, sheet))).toMatchObject({
+      verdict: "letGo",
+      detail: "He adds nothing to your team",
+    });
+    // The sheet's last player is worth $5, so anyone not on it is worth no more.
+    expect(onBlock(up({ playerId: "zz" }))).toMatchObject({
+      name: null,
+      position: null,
+      nflTeam: null,
+      verdict: "letGo",
+      headline: "Let go",
+      detail: "Not on your sheet: worth at most $5 to you",
+      bidUpTo: null,
+    });
+    expect(onBlock(up({ playerId: "zz" }, sheet))).toMatchObject({
+      detail: "Not on your sheet: he adds nothing to your team",
+    });
+    expect(onBlock(up({ playerId: "zz", bidderSlot: 7, bid: 1 }))).toMatchObject({
+      verdict: "lead",
+      headline: "You lead at $1",
+    });
+  });
+
+  it("counts down, and drops the block once bidding is over or the player has sold", () => {
+    expect(onBlock(up({ endsAt: null }))!.secondsLeft).toBeNull();
+    expect(onBlock(up({ endsAt: NOW - BLOCK_GRACE_MS }))!.secondsLeft).toBe(0);
+    expect(onBlock(up({ endsAt: NOW - BLOCK_GRACE_MS - 1 }))).toBeNull();
+    const sold = withLive(up(), (live) => {
+      live.snapshot.picks[0].player.playerKey = "sleeper:a1";
+    });
+    expect(onBlock(sold)).toBeNull();
+    expect(onBlock({ ...up(), block: { block: null, at: 2 } })).toBeNull();
+    expect(onBlock({ ...up(), block: null })).toBeNull();
+  });
+
+  it("names the bidder by the board when it can, and leaves it out when Sleeper doesn't say", () => {
+    expect(onBlock(up({ bidderSlot: null }))!.bidLine).toBe("$10");
+    expect(onBlock(up({ bidderSlot: 31 }))!.bidLine).toBe("$10 by Team 31");
   });
 });
 

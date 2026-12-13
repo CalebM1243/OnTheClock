@@ -3,6 +3,7 @@
  * player names and invented numbers. Nothing here comes from a server or from any
  * projection source; it only has the server's shapes (it is typed against them).
  */
+import type { BlockNews } from "../core/auction-block";
 import type {
   AvailabilityReport,
   DraftPick,
@@ -615,4 +616,20 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
       },
     },
   ];
+}
+
+/** The demo auction's player on the block: the sheet's most valuable player, put up
+ * by team 3, who holds the bid at about half his likely price, with 42 seconds to go
+ * at `nowMs`. As the Sleeper page tap tells it. */
+export function demoAuctionBlock(advice: AdviceMessage, nowMs: number): BlockNews {
+  const top = advice.advice.auction?.options[0];
+  if (top === undefined) return { block: null, at: nowMs };
+  const block = {
+    playerId: top.playerId.replace("sleeper:", ""),
+    bid: Math.max(1, Math.round(top.price / 2)),
+    bidderSlot: 3,
+    nominatorSlot: 3,
+    endsAt: nowMs + 42_000,
+  };
+  return { block, at: nowMs };
 }
