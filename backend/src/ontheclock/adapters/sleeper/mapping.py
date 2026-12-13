@@ -10,6 +10,7 @@ for the season, survives ownership changes, and present on picks even when
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
@@ -32,6 +33,7 @@ from ontheclock.domain.enums import (
     Position,
     RosterSlot,
 )
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import (
     MAX_ROUNDS,
     DraftContext,
@@ -102,6 +104,49 @@ def map_status(raw: str) -> DraftStatus:
         return _STATUSES[raw]
     except KeyError:
         raise UnexpectedPayloadError(f"unknown Sleeper draft status {raw!r}") from None
+
+
+_PLAYER_ID = re.compile(r"[A-Za-z0-9]{1,12}")
+_MAX_BID = 100_000
+_MAX_SLOT = 64
+
+
+def map_block(draft: SleeperDraft) -> AuctionBlockChanged:
+    """Who is up for bids in an auction, from the draft's ``metadata``: nobody unless
+    the draft is running and the player and the bid read right. A slot or time that
+    doesn't read right is left out rather than guessed."""
+    meta = draft.metadata
+    at = None if meta is None else from_epoch_ms(meta.last_action_at)
+    if meta is None or draft.status != "drafting":
+        return AuctionBlockChanged(block=None, at=at)
+    player_id, bid = meta.nominated_player_id, meta.highest_offer
+    if player_id is None or not _PLAYER_ID.fullmatch(player_id):
+        return AuctionBlockChanged(block=None, at=at)
+    if bid is None or not 0 <= bid <= _MAX_BID:
+        return AuctionBlockChanged(block=None, at=at)
+    block = AuctionBlock(
+        platform_id=player_id,
+        player_key=f"sleeper:{player_id}",
+        bid=bid,
+        bidder_slot=_slot(meta.offering_slot),
+        nominator_slot=_slot(meta.nominating_slot),
+        ends_at=_iso_time(meta.timer_end_at),
+    )
+    return AuctionBlockChanged(block=block, at=at)
+
+
+def _slot(value: int | None) -> int | None:
+    return value if value is not None and 1 <= value <= _MAX_SLOT else None
+
+
+def _iso_time(value: str | None) -> datetime | None:
+    if value is None or len(value) > 40:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
 
 
 def map_league_kind(league: SleeperLeague | None) -> LeagueKind:

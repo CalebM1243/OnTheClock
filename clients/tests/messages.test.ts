@@ -46,6 +46,34 @@ describe("parseMessage", () => {
     expect(result).toEqual({ ok: false, problem: "message too large" });
   });
 
+  it("reads who is up for bids in an auction, and refuses a block that doesn't read right", () => {
+    const block = {
+      platformId: "4034",
+      playerKey: "sleeper:4034",
+      bid: 3,
+      bidderSlot: 1,
+      nominatorSlot: null,
+      endsAt: "2026-12-13T00:12:48.330089Z",
+    };
+    const message = { type: "block", block, at: null, sentAt: "2026-12-13T00:12:20.1Z" };
+    expect(parseMessage(JSON.stringify(message))).toEqual({ ok: true, message });
+    expect(parseMessage(JSON.stringify({ ...message, block: null })).ok).toBe(true);
+    for (const wrong of [
+      { block: { ...block, bid: -1 } },
+      { block: { ...block, bid: "3" } },
+      { block: { ...block, platformId: 4034 } },
+      { block: { ...block, bidderSlot: 1.5 } },
+      { block: { ...block, endsAt: "soon" } },
+      { block: [] },
+      { at: 12 },
+      { sentAt: null },
+      { sentAt: "x".repeat(41) },
+    ]) {
+      const result = parseMessage(JSON.stringify({ ...message, ...wrong }));
+      expect(result.ok, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
   it("reads the refusals", () => {
     expect(parseMessage('{"type":"unavailable","detail":"an auction"}').ok).toBe(true);
     expect(parseMessage('{"type":"adviceUnavailable","detail":"no projections"}').ok).toBe(true);

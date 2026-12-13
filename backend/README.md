@@ -617,6 +617,12 @@ curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
 * A draft nobody has asked about for 5 minutes is dropped, and the server follows at
   most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
   first read is not done after 15 seconds; ask again.
+* In an auction, `GET /api/v1/sleeper/drafts/<draft_id>/block` says who is up for bids,
+  from the same feed (it reads an auction's draft every 2 seconds):
+  `{"block": {"platformId": "4034", "playerKey": "sleeper:4034", "bid": 7,
+  "bidderSlot": 2, "nominatorSlot": 5, "endsAt": "..."}, "at": "...", "sentAt": "..."}`,
+  with `block` null when nobody is up (and in a snake draft). The live channel below
+  sends the same body as it changes.
 
 ### Predictions for a team
 
@@ -772,6 +778,13 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
    * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
      `409` or `503` with, or that it could not be worked out for this pick). Sent once
      per reason; the board and the predictions keep coming.
+   * `block` (Sleeper auctions): who is up for bids. `block` is `null` when nobody is
+     (a team is choosing whom to put up), else `platformId`, `playerKey`, `bid`,
+     `bidderSlot`, `nominatorSlot` and `endsAt` (Sleeper's clock). `at` is Sleeper's
+     time for the action behind it, `sentAt` the server's clock as it was sent: count
+     down to `endsAt` by your own clock less how far it runs ahead of `sentAt`. Sent
+     when the feed reads a change (it reads an auction's draft every 2 s); it is not
+     part of the board, so no new `live`, `availability` or `advice` follows it.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 

@@ -24,6 +24,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.events import (
+    AuctionBlockChanged,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -40,7 +41,7 @@ from ontheclock.sessions import (
 )
 from tests.factories import make_context, make_pick
 
-_EVENTS = (ContextLoaded, PickMade, StatusChanged, SourceDegraded)
+_EVENTS = (ContextLoaded, PickMade, StatusChanged, SourceDegraded, AuctionBlockChanged)
 _SYNC = object()
 _END = object()
 
@@ -245,6 +246,24 @@ async def test_the_engine_follows_the_feed(world: World) -> None:
     assert not session.ended
     assert session.error is None
     assert session.engine is engine
+
+
+async def test_an_auctions_block_is_kept_by_the_session_not_the_board(world: World) -> None:
+    session, engine = await world.hub.engine("d1")
+    source = world.source("d1")
+    version = engine.version
+    assert session.block is None
+    board_moved = asyncio.ensure_future(session.wait_changed())
+    block_moved = asyncio.ensure_future(session.wait_block_changed())
+    nobody = AuctionBlockChanged(block=None, at=None)
+    source.send(nobody)
+    await settle()
+    assert session.block == nobody
+    assert block_moved.done()
+    # The board, its version and its watchers are left alone.
+    assert engine.version == version
+    assert not board_moved.done()
+    board_moved.cancel()
 
 
 async def test_a_request_waits_for_the_whole_board_not_just_the_first_event() -> None:

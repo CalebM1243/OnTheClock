@@ -45,6 +45,7 @@ from ontheclock.adapters.sleeper.snapshots import (
 )
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.events import (
+    AuctionBlockChanged,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -96,6 +97,11 @@ def _describe(event: DraftEvent) -> str:
             return f"[warning] Sleeper unreachable ({n} failures): {m}"
         case SourceRecovered():
             return "[ok] Sleeper reachable again"
+        case AuctionBlockChanged(block=None):
+            return "[block] nobody up for bids"
+        case AuctionBlockChanged(block=b) if b is not None:
+            bidder = f" by slot {b.bidder_slot}" if b.bidder_slot is not None else ""
+            return f"[block] {b.platform_id} up for bids: ${b.bid}{bidder}"
     return repr(event)  # pragma: no cover
 
 

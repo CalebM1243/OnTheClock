@@ -29,7 +29,7 @@ const messages = (fresh ? JSON.parse(readFileSync(fresh, "utf8")) : committed) a
 >[];
 
 describe("what the backend really sends", () => {
-  it("is a board, predictions and advice for three states of a draft", () => {
+  it("is a board, predictions and advice for three states of a draft, then an auction's block", () => {
     expect(messages.map((message) => message.type)).toEqual([
       "live",
       "availability",
@@ -40,6 +40,8 @@ describe("what the backend really sends", () => {
       "live",
       "availability",
       "advice",
+      "block",
+      "block",
     ]);
   });
 

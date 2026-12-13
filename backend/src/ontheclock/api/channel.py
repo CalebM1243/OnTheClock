@@ -18,7 +18,12 @@ sends:
   after every change and again when the predictions behind it have changed;
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
-  predictions carry on without it.
+  predictions carry on without it;
+* ``{"type": "block", "block": {...} | null, "at": ..., "sentAt": ...}``: in a Sleeper
+  auction, who is up for bids, the high bid and who holds it, whenever the feed reads a
+  change (every couple of seconds while bidding goes on). Not part of the board: it
+  moves no version and asks for no new predictions. ``sentAt`` is the server's clock as
+  it was sent, so a client whose clock is off can still count down to ``endsAt``.
 
 **The client says little.** Its first message, within a few seconds, is a hello:
 ``{"token": "...", "slot": 3, "top": 150, "advice": true, "adviceTop": 30}``. ``slot``
@@ -75,7 +80,7 @@ from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate, Verdict
-from ontheclock.api.sleeper import LiveDraft, feed_state
+from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -164,6 +169,12 @@ class AdviceMessage(ServedAdvice):
 class AdviceUnavailableMessage(DomainModel):
     type: Literal["adviceUnavailable"] = "adviceUnavailable"
     detail: str
+
+
+class BlockMessage(AuctionBlockNow):
+    """Who is up for bids in an auction (see :attr:`DraftSession.block`)."""
+
+    type: Literal["block"] = "block"
 
 
 @dataclass(frozen=True)
@@ -463,6 +474,8 @@ class _Connection:
         self.top = hello.top
         self.client = caller.key
         self.sent_live: object = None
+        self.sent_block: object = None
+        """The session and the word on its auction block last sent."""
         self.sent_report: AvailabilityReport | None = None
         self.sent_refusal: object = None
         self.asking: asyncio.Task[AvailabilityReport] | None = None
@@ -492,6 +505,7 @@ class _Connection:
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
+        bidding: asyncio.Task[bool] | None = None
         watched: DraftSession | None = None
         try:
             while True:
@@ -502,15 +516,18 @@ class _Connection:
                 # (The wait is bound to this moment by the call, not by when the task
                 # first runs.)
                 if changed is None or watched is not self.session:
-                    if changed is not None:
-                        changed.cancel()
+                    await stop_tasks(changed, bidding)
                     watched = self.session
                     changed = asyncio.create_task(watched.wait_changed())
+                    bidding = asyncio.create_task(watched.wait_block_changed())
+                elif bidding is None or bidding.done():
+                    # The auction's block moved: watch for its next move, then send this.
+                    bidding = asyncio.create_task(watched.wait_block_changed())
                 if not await self._show():
                     return
                 if watched is not self.session:
                     continue  # the hub follows the draft as a new session: watch that one
-                waits: set[asyncio.Task[Any]] = {listening, closing, changed}
+                waits: set[asyncio.Task[Any]] = {listening, closing, changed, bidding}
                 if self.asking is not None:
                     waits.add(self.asking)
                 if self.advising is not None:
@@ -526,7 +543,7 @@ class _Connection:
                     await self._board_changed()
                 await self._collect()
         finally:
-            await stop_tasks(listening, closing, changed, self.asking, self.advising)
+            await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
 
     async def _out_of_time(self, deadline: float) -> bool:
         """Close the channel once its time is up, or once the caller's key no longer
@@ -618,6 +635,7 @@ class _Connection:
         if (session, key) != self.sent_live:
             await channels.send(self.socket, frame)
             self.sent_live = (session, key)
+        await self._show_block(session)
         feed = feed_state(session)
         if feed == "finished":
             await channels.close_socket(self.socket, DRAFT_OVER, "the draft is over")
@@ -641,6 +659,15 @@ class _Connection:
                 self._advice(session, self.manager_id), name=f"channel-advise-{self.draft_id}"
             )
         return True
+
+    async def _show_block(self, session: DraftSession) -> None:
+        """Send the feed's latest word on the auction block, if this client hasn't had it."""
+        news = session.block
+        if news is None or (session, news) == self.sent_block:
+            return
+        message = BlockMessage(**dict(AuctionBlockNow.of(news)))
+        await self.channels.send(self.socket, message.model_dump_json())
+        self.sent_block = (session, news)
 
     async def _advice(self, session: DraftSession, manager_id: str) -> ServedAdvice:
         service = self.channels.advice

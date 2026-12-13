@@ -42,7 +42,7 @@ from ontheclock.api.channel import (
 )
 from ontheclock.api.security import Caller, DraftAllowance, Verdict
 from ontheclock.domain import DraftStatus
-from ontheclock.domain.events import StatusChanged
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged, StatusChanged
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
@@ -265,6 +265,75 @@ async def test_every_pick_is_pushed_with_new_predictions(room: Room) -> None:
     await asyncio.sleep(5 * QUICK.tick_seconds)
     assert len(socket.sent) == 6
     assert room.service.simulations == 3
+
+
+def bid(amount: int, slot: int, at_ms: int) -> AuctionBlockChanged:
+    """Player 4034 up for bids, team ``slot`` holding ``amount``."""
+    block = AuctionBlock(
+        platform_id="4034",
+        player_key="sleeper:4034",
+        bid=amount,
+        bidder_slot=slot,
+        nominator_slot=2,
+        ends_at=datetime(2026, 12, 13, 0, 12, 48, 330089, tzinfo=UTC),
+    )
+    return AuctionBlockChanged(block=block, at=datetime.fromtimestamp(at_ms / 1000, tz=UTC))
+
+
+async def test_an_auctions_block_is_sent_as_it_moves_and_leaves_the_board_alone(
+    room: Room,
+) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    simulations = room.service.simulations
+    source.send(bid(1, 2, 1_797_120_678_330))
+    await socket.until(lambda: socket.of("block"))
+    source.send(bid(3, 1, 1_797_120_697_507))
+    await socket.until(lambda: len(socket.of("block")) == 2)
+    source.send(AuctionBlockChanged(block=None, at=None))
+    await socket.until(lambda: len(socket.of("block")) == 3)
+    first, raised, gone = socket.of("block")
+    assert first["block"] == {
+        "platformId": "4034",
+        "playerKey": "sleeper:4034",
+        "bid": 1,
+        "bidderSlot": 2,
+        "nominatorSlot": 2,
+        "endsAt": "2026-12-13T00:12:48.330089Z",
+    }
+    assert first["at"] == "2026-12-13T00:11:18.330000Z"
+    assert (raised["block"]["bid"], raised["block"]["bidderSlot"]) == (3, 1)
+    assert (gone["block"], gone["at"]) == (None, None)
+    sent_at = datetime.fromisoformat(gone["sentAt"])
+    assert abs((datetime.now(UTC) - sent_at).total_seconds()) < 5
+    # The board didn't move: no new board, no new predictions, nothing asked again.
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(socket.of("live")) == 1
+    assert len(socket.of("availability")) == 1
+    assert room.service.simulations == simulations
+    # Each word once, however long the client stays.
+    assert len(socket.of("block")) == 3
+
+
+async def test_a_client_that_connects_mid_auction_hears_the_block_at_once(room: Room) -> None:
+    early = room.connect()
+    await early.until(lambda: early.of("availability"))
+    room.world.source("d1").send(bid(5, 1, 1_797_120_697_507))
+    await early.until(lambda: early.of("block"))
+    late = room.connect(client="c2")
+    await late.until(lambda: late.of("block"))
+    assert late.of("block")[0]["block"]["bid"] == 5
+    assert [m["type"] for m in late.sent[:2]] == ["live", "block"]
+
+
+async def test_a_draft_with_no_auction_sends_no_block(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("availability")) > 1)
+    assert socket.of("block") == []
 
 
 async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -> None:
