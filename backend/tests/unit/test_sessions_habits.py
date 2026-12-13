@@ -14,7 +14,7 @@ from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.domain.enums import Position
 from ontheclock.prediction.corpus import CorpusPick
 from ontheclock.prediction.priors import HistoryReport, ManagerStart
-from ontheclock.sessions.habits import _Draft, habits_of, with_habits
+from ontheclock.sessions.habits import _Draft, _drafts_of, habits_of, with_habits
 from ontheclock.sessions.history import EspnHistory, HistorySettings
 from ontheclock.sessions.predictions import ModelStore
 from tests.espn_helpers import PICK_ORDER, espn_league, espn_past_season, owner_key
@@ -45,7 +45,7 @@ def draft(
                 team=slot,
                 player_id=f"p{round_no}",
                 position=position,
-            )  # fmt: skip
+            )
         )
     return _Draft(tuple(picks), len(positions), teams, superflex, adp or {})
 
@@ -110,6 +110,43 @@ def test_at_most_three_habits_most_consistent_first() -> None:
     out = habits_of([one, two])
     assert out[0] == "Takes a QB early: 2 of 2 past drafts"
     assert len(out) <= 3
+
+
+def test_past_three_habits_the_most_consistent_are_shown_ties_in_list_order() -> None:
+    lots = draft([QB, TE, K, *BALANCED[3:]])
+    reach = {p.player_id: p.pick_no + 20.0 for p in lots.picks}
+    first = draft([QB, TE, K, *BALANCED[3:]], adp=reach)  # QB, TE, K early; reaches
+    second = draft([K, *BALANCED[1:]])  # K early only; no ADP: can't say about reaches
+    assert habits_of([first, second]) == (
+        "Reaches for players: 1 of 1 past draft",
+        "Takes a K or D/ST early: 2 of 2 past drafts",
+        "Takes a QB early: 1 of 2 past drafts",  # ties with the TE, which comes later
+    )
+    # One draft: all four hold in 1 of 1, so the first three in the list's order.
+    assert habits_of([first]) == (
+        "Takes a QB early: 1 of 1 past draft",
+        "Takes a TE early: 1 of 1 past draft",
+        "Reaches for players: 1 of 1 past draft",
+    )
+
+
+def test_a_kept_player_makes_no_habit() -> None:
+    season = espn_past_season("2026")
+    index = SleeperIndex.from_payload(sleeper_index_payload())
+    (past,), _ = past_drafts(
+        [EspnPastSeason.model_validate(season)], index, league_id="1", current_season="2027"
+    )
+    first = past.picks[0]
+    account = past.team_managers[first.team]
+    assert account is not None
+
+    def habits(*, keeper: bool) -> tuple[str, ...]:
+        changed = first.model_copy(update={"position": QB, "is_keeper": keeper})
+        drafted = past.model_copy(update={"picks": (changed, *past.picks[1:])})
+        return habits_of(_drafts_of([drafted], {account}, None)[account])
+
+    assert "Takes a QB early: 1 of 1 past draft" in habits(keeper=False)
+    assert not any("QB early" in text for text in habits(keeper=True))
 
 
 # ------------------------------------------------------------------ in the report
