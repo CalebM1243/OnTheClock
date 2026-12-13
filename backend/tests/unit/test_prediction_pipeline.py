@@ -816,7 +816,9 @@ def test_a_trained_model_predicts_a_live_draft(result: PipelineResult, tmp_path:
         assert p_next[40] > 0.95
         assert sum(1 - p for p in p_next) == pytest.approx(3.0, abs=0.05)  # 3 players go
         following = [p.p_following for p in report.players]
-        assert sum(1 - p for p in following if p is not None) == pytest.approx(7.0, abs=0.05)
+        # Seven players go to the other teams, and the team's own pick at 14 sends the
+        # picks that would have taken its player to somebody else.
+        assert 7.0 < sum(1 - p for p in following if p is not None) < 8.0
 
 
 # ------------------------------------------------------- the availability correction

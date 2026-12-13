@@ -26,6 +26,8 @@ from ontheclock.prediction.dataset import AdpBook, spec_for
 from ontheclock.prediction.live import (
     LivePredictor,
     PredictionUnavailableError,
+    _not_taken_by_me,
+    _with_own_picks,
     adp_for,
     check_predictable,
     load_predictor,
@@ -82,7 +84,8 @@ def predictor(model: PickModel | None = None, **kwargs: object) -> LivePredictor
     """These tests draft in four-team leagues to stay small; the rule about league size
     has tests of its own."""
     kwargs.setdefault("team_range", None)
-    return LivePredictor(model or follower(8.0), make_table(), runs=400, **kwargs)  # type: ignore[arg-type]
+    kwargs.setdefault("runs", 400)
+    return LivePredictor(model or follower(8.0), make_table(), **kwargs)  # type: ignore[arg-type]
 
 
 def check(context: DraftContext, **kwargs: object) -> None:
@@ -176,7 +179,8 @@ def test_live_style_probabilities_match_the_evaluations_updates() -> None:
 
 def test_report_for_a_manager_waiting_for_their_turn() -> None:
     """4-team snake, 3 picks made. m2 has picked (pick 2) and picks again at 7 and 10.
-    Picks 4, 5 and 6 come first; everyone takes the best player left."""
+    Picks 4, 5 and 6 come first; everyone takes the best player left, and so does m2
+    itself at 7: its own pick takes a player off the board like anyone's."""
     context = context_for()
     engine = engine_with(context, ["p000", "p001", "p002"])
     report = predictor().predict(engine, "m2", rng=rng())
@@ -190,12 +194,15 @@ def test_report_for_a_manager_waiting_for_their_turn() -> None:
     ids = [p.player_id for p in report.players]
     assert ids == [f"p{i:03d}" for i in range(3, 40)]  # everyone left, best ADP first
     by_id = {p.player_id: p for p in report.players}
-    # The three best players left go in the next three picks; the next two after that.
+    # The three best players left go in the next three picks. m2 takes the fourth
+    # (whom it would take every time: passed on, he is taken to be gone), and the two
+    # picks after its own take the next two.
     assert [by_id[f"p{i:03d}"].p_next for i in (3, 4, 5)] == pytest.approx([0, 0, 0], abs=0.02)
     assert by_id["p006"].p_next == pytest.approx(1.0, abs=0.02)
     assert by_id["p006"].p_following == pytest.approx(0.0, abs=0.02)
     assert by_id["p007"].p_following == pytest.approx(0.0, abs=0.02)
-    assert by_id["p008"].p_following == pytest.approx(1.0, abs=0.02)
+    assert by_id["p008"].p_following == pytest.approx(0.0, abs=0.02)
+    assert by_id["p009"].p_following == pytest.approx(1.0, abs=0.02)
     for player in report.players:
         assert player.p_following is not None
         assert 0.0 <= player.p_following <= player.p_next <= 1.0  # same runs, later pick
@@ -217,17 +224,18 @@ def test_on_the_clock_everyone_is_available_now_and_the_next_turn_is_what_matter
 
 def test_the_report_looks_one_turn_past_the_following_pick() -> None:
     """m2 waits for picks 7, 10 and 15: three picks come before the first, two more
-    before the second and four more before the third. Everyone takes the best left."""
+    before the second and four more before the third. Everyone takes the best left,
+    m2 too at 7 and at 10: eleven players are gone by pick 15, not nine."""
     context = context_for()
     engine = engine_with(context, ["p000", "p001", "p002"])
     report = predictor().predict(engine, "m2", rng=rng())
     assert (report.following_pick_no, report.after_pick_no) == (10, 15)
     assert (report.picks_before_following, report.picks_before_after) == (5, 9)
     by_id = {p.player_id: p for p in report.players}
-    assert by_id["p008"].p_following == pytest.approx(1.0, abs=0.02)
-    assert by_id["p008"].p_after == pytest.approx(0.0, abs=0.02)
-    assert by_id["p011"].p_after == pytest.approx(0.0, abs=0.02)
-    assert by_id["p012"].p_after == pytest.approx(1.0, abs=0.02)
+    assert by_id["p009"].p_following == pytest.approx(1.0, abs=0.02)
+    assert by_id["p009"].p_after == pytest.approx(0.0, abs=0.02)  # m2's own at 10
+    assert by_id["p013"].p_after == pytest.approx(0.0, abs=0.02)
+    assert by_id["p014"].p_after == pytest.approx(1.0, abs=0.02)
     for player in report.players:
         assert player.p_following is not None
         assert player.p_after is not None
@@ -238,7 +246,8 @@ def test_the_report_looks_one_turn_past_the_following_pick() -> None:
 
 def test_at_the_first_of_two_back_to_back_picks_the_wait_after_them_is_reported() -> None:
     """m4 is on the clock at 4 and picks again at 5 with nobody in between: every
-    player is there for both. The wait that matters is the one to pick 12."""
+    player is there for both. The wait that matters is the one to pick 12, after its
+    own two picks and six of the others'."""
     context = context_for()
     engine = engine_with(context, ["p000", "p001", "p002"])
     report = predictor().predict(engine, "m4", rng=rng())
@@ -246,8 +255,59 @@ def test_at_the_first_of_two_back_to_back_picks_the_wait_after_them_is_reported(
     assert (report.picks_before_following, report.picks_before_after) == (0, 6)
     by_id = {p.player_id: p for p in report.players}
     assert all(p.p_following == 1.0 for p in report.players)
-    assert by_id["p008"].p_after == pytest.approx(0.0, abs=0.02)  # six picks: p003-p008
-    assert by_id["p009"].p_after == pytest.approx(1.0, abs=0.02)
+    assert by_id["p010"].p_after == pytest.approx(0.0, abs=0.02)  # its two, then six
+    assert by_id["p011"].p_after == pytest.approx(1.0, abs=0.02)
+
+
+def test_a_teams_own_picks_are_simulated_between_the_other_teams_windows() -> None:
+    first, second, third = [(0, 4), (1, 5)], [(1, 8)], [(0, 11), (0, 12)]
+    own, ahead = _with_own_picks((first, second, third), 3, [6, 9, 13])
+    assert ahead == [(0, 4), (1, 5), (3, 6), (1, 8), (3, 9), (0, 11), (0, 12)]
+    assert own == [2, 4]  # where its picks sit: the last of them leads nowhere, left out
+    # Two picks left: only the first has a turn behind it. One or none: nothing of its own.
+    assert _with_own_picks((first, second, []), 3, [6, 9]) == ([2], [*first, (3, 6), *second])
+    assert _with_own_picks((first, [], []), 3, [6]) == ([], first)
+    assert _with_own_picks((first, [], []), 3, []) == ([], first)
+    # Back to back: its two picks follow each other, and both are simulated.
+    own, ahead = _with_own_picks(([], [], third), 3, [9, 10, 13])
+    assert (own, ahead) == ([0, 1], [(3, 9), (3, 10), *third])
+
+
+def test_odds_are_for_a_player_the_team_passes_on_turn_by_turn() -> None:
+    """Three players. The first is there at the team's pick in 80% of the runs, taken
+    by it in 20%, and left after the next window in 30%: of the 60% in which the team
+    passed on him he lasted half, so 0.8 x 0.5. The second the team takes whenever he
+    is there: no run says what happens if it passes, and he is taken to be gone. The
+    third nobody wants."""
+    there = [np.array([0.8, 0.6, 1.0]), np.array([0.3, 0.0, 1.0]), np.array([0.1, 0.0, 1.0])]
+    mine = np.array([[0.2, 0.6, 0.0], [0.1, 0.0, 0.0]])
+    after_first, following, after = _not_taken_by_me(there, mine, (2, 4))
+    np.testing.assert_allclose(after_first, [0.8, 0.6, 1.0])
+    np.testing.assert_allclose(following, [0.4, 0.0, 1.0])
+    np.testing.assert_allclose(after, [0.2, 0.0, 1.0])  # 0.1 of the 0.2 he was passed on in
+    # A window nobody else picks in loses nobody, whatever the team's own pick took.
+    paired = _not_taken_by_me(there, mine, (0, 4))
+    np.testing.assert_allclose(paired[1], paired[0])
+    np.testing.assert_allclose(paired[2], [0.4, 0.0, 1.0])
+    # No pick of its own simulated (its last turns): the shares of the runs as they are.
+    plain = _not_taken_by_me(there, np.zeros((0, 3)), (2, 4))
+    for got, want in zip(plain, there, strict=True):
+        np.testing.assert_allclose(got, want)
+
+
+def test_a_looser_teams_own_pick_costs_the_players_behind_it() -> None:
+    """With the team's own pick simulated, the other teams' picks that would have gone
+    to the player it takes go to somebody else: by its following turn the chances over
+    the board add up to more players gone than the other teams have picks."""
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = predictor(follower(1.0), runs=2000).predict(engine, "m2", rng=rng())
+    assert report.picks_before_following == 5
+    gone_by_following = sum(1 - p.p_following for p in report.players if p.p_following is not None)
+    # Five picks of the others, and part of its own (each player's chance leaves out
+    # the runs in which the team took him itself).
+    assert 5.1 < gone_by_following < 6.0
+    gone_by_next = sum(1 - p.p_next for p in report.players)
+    assert gone_by_next == pytest.approx(report.picks_before_next, abs=0.01)
 
 
 def test_with_two_picks_left_there_is_no_pick_after_the_following_one() -> None:
@@ -1016,7 +1076,8 @@ def test_every_pick_before_the_next_turn_lists_who_it_will_likely_take() -> None
 
 def test_a_looser_model_spreads_each_upcoming_pick_over_three_players() -> None:
     engine = engine_with(context_for(), ["p000", "p001", "p002"])
-    report = predictor(follower(1.0)).predict(engine, "m2", rng=rng())
+    # Enough runs to tell the third likeliest from the fourth (about 8% and 6%).
+    report = predictor(follower(1.0), runs=4000).predict(engine, "m2", rng=rng())
     for one in report.upcoming_picks:
         assert len(one.likely) == 3
         probabilities = [p.probability for p in one.likely]

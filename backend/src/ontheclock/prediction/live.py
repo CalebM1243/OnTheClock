@@ -822,9 +822,7 @@ SURELY_MINE = 1e-9
 runs has no runs of his own to read."""
 
 
-def _not_taken_by_me(
-    there: Sequence[Array], mine: Array, others: Sequence[int]
-) -> list[Array]:
+def _not_taken_by_me(there: Sequence[Array], mine: Array, others: Sequence[int]) -> list[Array]:
     """``there`` (the share of runs each player is left in after each window) as the
     chance he is left *if this team passes on him at its own picks*: the question the
     odds answer. ``mine``: per own pick simulated, the share of runs it took each
@@ -840,10 +838,12 @@ def _not_taken_by_me(
     one everybody wants, so once another team picks he is taken to be gone."""
     out = [np.asarray(there[0])]
     for turn, odds in enumerate(there[1:]):
+        if not others[turn]:
+            out.append(out[-1])
+            continue
         took = mine[turn] if turn < len(mine) else 0.0
         passed = there[turn] - took  # there at this team's pick, and it passed on him
-        unread = np.zeros_like(odds) if others[turn] else np.ones_like(odds)
-        lasts = np.where(passed > SURELY_MINE, odds / np.maximum(passed, SURELY_MINE), unread)
+        lasts = np.where(passed > SURELY_MINE, odds / np.maximum(passed, SURELY_MINE), 0.0)
         out.append(out[-1] * np.minimum(lasts, 1.0))
     return out
 

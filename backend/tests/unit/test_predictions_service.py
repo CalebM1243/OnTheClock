@@ -168,13 +168,21 @@ async def test_the_same_state_gives_the_same_report_on_any_server() -> None:
     draft.pick()
     reports = []
     for _ in range(2):
-        service = PredictionService(Workshop().predictor_for, QUICK)
+        workshop = Workshop()
+        workshop.model = follower(2.0)  # loose enough that the runs differ
+        service = PredictionService(workshop.predictor_for, QUICK)
         try:
             reports.append(await service.availability(draft.session, "m4"))
         finally:
             await service.close()
     assert reports[0] == reports[1]
-    assert any(0 < player.p_next < 1 for player in reports[0].players)  # not a trivial case
+    odds = [
+        q
+        for player in reports[0].players
+        for q in (player.p_next, player.p_following, player.p_after)
+        if q is not None
+    ]
+    assert any(0 < q < 1 for q in odds)  # not a trivial case
 
 
 async def test_a_room_asking_at_once_starts_one_simulation() -> None:
