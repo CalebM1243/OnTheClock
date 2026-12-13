@@ -1,4 +1,4 @@
-"""``ontheclock jobs ...``: run the PC job queue, or check a job file."""
+"""``ontheclock jobs ...``: run the PC job queue, check a job file, or show its state."""
 
 from __future__ import annotations
 
@@ -7,8 +7,11 @@ import logging
 import sys
 from pathlib import Path
 
-from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError
+from ontheclock.jobs.runner import GB, JobRunner, RunnerBusyError, runner_busy
 from ontheclock.jobs.spec import JobRejectedError, parse_job, plan
+
+BUSY_EXIT = 3
+"""``jobs status`` exits with this when a runner holds the folder (0 when none does)."""
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -26,9 +29,32 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     check = commands.add_parser("check", help="say whether a job file would run, and how")
     check.add_argument("job", type=Path)
     check.add_argument("--data", type=Path, required=True)
+    status = commands.add_parser(
+        "status", help=f"say whether a runner is running (exit {BUSY_EXIT} if so) and what waits"
+    )
+    status.add_argument("--data", type=Path, required=True)
+
+
+def status(data: Path) -> int:
+    jobs = data / "jobs"
+    busy = runner_busy(data)
+    print(f"runner: {'running' if busy else 'not running'}")
+
+    def names(folder: str) -> list[str]:
+        where = jobs / folder
+        return sorted(p.stem for p in where.glob("*.json")) if where.is_dir() else []
+
+    running = names("running")
+    print(f"running job: {', '.join(running) if running else 'none'}")
+    print(f"queued: {len(names('queue'))}")
+    if (jobs / "STOP").exists():
+        print("STOP file present: a runner stops after its current job and none starts")
+    return BUSY_EXIT if busy else 0
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "status":
+        return status(args.data)
     if args.command == "check":
         try:
             planned = plan(parse_job(args.job.read_text(encoding="utf-8")), args.data)

@@ -445,6 +445,18 @@ def _stop_tree(process: subprocess.Popen[bytes]) -> None:
         process.wait(timeout=KILL_GRACE_S)
 
 
+def runner_busy(data_root: Path) -> bool:
+    """Whether a runner holds ``<data>/jobs`` now (creates nothing if no runner ever ran)."""
+    lock_path = data_root / "jobs" / "runner.lock"
+    if not lock_path.is_file():
+        return False
+    try:
+        with _exclusive(lock_path):
+            return False
+    except RunnerBusyError:
+        return True
+
+
 @contextmanager
 def _exclusive(lock_path: Path) -> Iterator[None]:
     """Hold an OS lock on ``lock_path`` (released by the OS if the runner dies)."""

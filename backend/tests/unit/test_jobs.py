@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from ontheclock import cli
+from ontheclock.jobs import cli as jobs_cli
 from ontheclock.jobs.runner import (
     GB,
     HELD_RETRY_S,
@@ -21,6 +22,7 @@ from ontheclock.jobs.runner import (
     RunnerBusyError,
     _exclusive,
     job_environment,
+    runner_busy,
 )
 from ontheclock.jobs.spec import COMMANDS, JobRejectedError, parse_job, plan
 
@@ -657,6 +659,33 @@ def test_cli_run_once(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "runner stopped: queue empty. 1 failed." in out
     log = (data / "jobs" / "results" / "j1" / "output.log").read_text()
     assert "no corpus shards" in log  # the real `predict stats` ran, on an empty folder
+
+
+def test_status_with_no_runner_ever(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["jobs", "status", "--data", str(data)]) == 0
+    out = capsys.readouterr().out
+    assert "runner: not running" in out
+    assert "queued: 0" in out
+    assert not (data / "jobs").exists()  # looking creates nothing
+
+
+def test_status_sees_a_running_runner(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    queue(data, "j1.json", job())
+    queue(data, "j2.json", job(id="j2"))
+    (data / "jobs" / "running").mkdir()
+    (data / "jobs" / "running" / "j0.json").write_text(job(id="j0"))
+    (data / "jobs" / "STOP").touch()
+    with _exclusive(data / "jobs" / "runner.lock"):
+        assert runner_busy(data)
+        assert cli.main(["jobs", "status", "--data", str(data)]) == jobs_cli.BUSY_EXIT
+    out = capsys.readouterr().out
+    assert "runner: running" in out
+    assert "running job: j0" in out
+    assert "queued: 2" in out
+    assert "STOP file present" in out
+    # Once the runner has let go, the lock file left behind does not read as busy.
+    assert not runner_busy(data)
+    assert cli.main(["jobs", "status", "--data", str(data)]) == 0
 
 
 def test_auctions_can_be_queued(data: Path) -> None:
