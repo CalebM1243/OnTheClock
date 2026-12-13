@@ -67,7 +67,7 @@ export const PANEL_CSS = `
 .otc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .otc-fade { display: flex; flex-direction: column; gap: 12px; }
 .otc-empty { margin: auto; max-width: 280px; text-align: center; color: var(--muted); font-size: 13.5px; display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 24px 0; overflow-wrap: anywhere; }
-.otc-updating { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--soft); font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
+.otc-updating { position: sticky; top: 0; z-index: 1; box-shadow: 0 -12px 0 var(--bg), 0 12px 0 var(--bg); display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--soft); font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
 .otc-spinner[data-size="small"] { width: 13px; height: 13px; border-width: 2px; flex-shrink: 0; }
 .otc-spinner { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: otc-spin 0.9s linear infinite; }
 @keyframes otc-spin { to { transform: rotate(360deg); } }

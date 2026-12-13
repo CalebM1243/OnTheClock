@@ -139,6 +139,37 @@ async function main() {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
+        // A stale answer says so even when scrolled to the bottom: the "Updating" line
+        // stays in view (it is the only cue; fading the rows failed contrast).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const page = await browser.newPage(device);
+            await page.goto(
+                `http://127.0.0.1:${demo.address().port}/index.html?state=stale&tab=advice&frozen=1`,
+            );
+            await page.locator(".otc-updating").waitFor();
+            const seen = await page.evaluate(async () => {
+                const body = document.querySelector(".otc-body");
+                const scrolls = body.scrollHeight > body.clientHeight + 100;
+                body.scrollTop = body.scrollHeight;
+                await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+                const line = document.querySelector(".otc-updating").getBoundingClientRect();
+                const box = body.getBoundingClientRect();
+                const top = document.elementFromPoint(line.left + 40, line.top + line.height / 2);
+                return {
+                    scrolls,
+                    inside: line.top >= box.top - 1 && line.bottom <= box.bottom + 1,
+                    onTop: top?.closest(".otc-updating") !== null,
+                };
+            });
+            check(
+                seen.scrolls && seen.inside && seen.onTop,
+                `${name}: the Updating line stays in view over scrolled stale advice (${JSON.stringify(seen)})`,
+            );
+            await page.close();
+        }
         check(
             problems.length === 0,
             `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
