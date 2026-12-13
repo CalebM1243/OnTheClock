@@ -124,4 +124,22 @@ start -v "$data:/data" -v "$pc:/app/bundle:ro"
 start -v "$data:/data" -v "$ci:/app/bundle:ro"
 [ "$(health models)" = missing ] || fail "the replaced models came back"
 
+echo "--- new models through the API: token-only, checked before they are used"
+models_token="ci-models-token-0123456789-abcdefghijklmno"
+models="$base/api/v1/admin/models"
+start -v "$data:/data" -v "$ci:/app/bundle:ro" -e ONTHECLOCK_MODELS_TOKEN="$models_token"
+[ "$(code "$models")" = 401 ] || fail "the models routes must need the token"
+[ "$(code "$models" -H "Authorization: Bearer $models_token")" = 200 ] || fail "the models token was refused"
+[ "$(code "$base/api/v1/admin/accounts" -H "Authorization: Bearer $models_token")" = 404 ] \
+    || fail "the models token must not open the accounts routes"
+junk="$(mktemp -d)/junk.zip"
+python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("archetypes.json", "[]")
+    z.writestr("adp.json", "{}")' "$junk"
+[ "$(code "$models" -X POST -H "Authorization: Bearer $models_token" \
+    -H 'Content-Type: application/zip' --data-binary "@$junk")" = 422 ] \
+    || fail "models that do not load must be refused"
+[ "$(health models)" = missing ] || fail "a refused upload changed the models"
+
 echo "all smoke checks passed"
