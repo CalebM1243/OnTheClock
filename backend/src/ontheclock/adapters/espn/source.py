@@ -56,6 +56,7 @@ from ontheclock.adapters.espn.players import (
     SleeperIndex,
     catalog_from,
 )
+from ontheclock.adapters.espn.rankings import rank_type, room_places
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import (
@@ -65,6 +66,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
 )
 from ontheclock.domain.models import DraftContext, DraftPick
+from ontheclock.prediction.adp import RoomList
 
 log = logging.getLogger(__name__)
 
@@ -324,6 +326,9 @@ class EspnFeed:
     league_key: tuple[str, str] = ("", "")
     """(league id, season): a client's new feed for the same league replaces its old
     one (a reload of the draft room)."""
+    room_list: RoomList = field(default_factory=lambda: RoomList(()), repr=False, compare=False)
+    """ESPN's ranking for this league's kind (see :mod:`.rankings`): each player's
+    place by the id the pick models know him by. Empty if the extension sent none."""
     owner: object | None = field(default=None, repr=False, compare=False)
     """Whoever started it, for ``on_end`` (the API keeps its caller here)."""
     _tokens: float = field(default=-1.0, repr=False)
@@ -461,12 +466,13 @@ class EspnFeeds:
             unmapped_scoring=unmapped,
             created_at=self._monotonic(),
             league_key=(league_id, season),
+            room_list=room_places(players, resolver, rank_type(context)),
         )
         self._feeds[feed_id] = feed
         log.info(
-            "ESPN feed %s started: %d teams, %s, %d rounds",
+            "ESPN feed %s started: %d teams, %s, %d rounds, %d players ranked",
             feed_id, context.settings.teams, context.settings.draft_type.value,
-            context.settings.rounds,
+            context.settings.rounds, len(feed.room_list),
         )  # fmt: skip
         return feed
 

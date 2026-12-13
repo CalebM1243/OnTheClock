@@ -55,7 +55,28 @@ def _count_map(value: Any) -> Any:
     return out
 
 
+def _rank_map(value: Any) -> Any:
+    """``{"PPR": 12, "STANDARD": 10}``: ESPN's draft rank of a player by rank type.
+    Anything that isn't a short name and a whole number from 1 to 5,000 is dropped."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, int] = {}
+    for key, rank in list(value.items())[:16]:
+        number = _int_or_none(rank)
+        if (
+            isinstance(key, str)
+            and 0 < len(key) <= 24
+            and key.isascii()
+            and key.replace("_", "").isalnum()
+            and isinstance(number, int)
+            and 1 <= number <= 5000
+        ):
+            out[key.upper()] = number
+    return out
+
+
 LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
+RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
 
@@ -162,3 +183,8 @@ class EspnPlayer(EspnModel):
     full_name: Text = Field(default=None, alias="fullName")
     default_position_id: LooseInt = Field(default=None, alias="defaultPositionId")
     pro_team_id: LooseInt = Field(default=None, alias="proTeamId")
+    draft_ranks: RankMap = Field(default_factory=dict, alias="draftRanks")
+    """ESPN's own draft rank of the player by rank type (``PPR``, ``STANDARD``,
+    ``SUPERFLEX``), from ESPN's public rankings (``kona_player_info``'s
+    ``draftRanksByRankType``). It is the order an ESPN draft room lists players in and
+    its autodraft drafts from. Empty for a player ESPN doesn't rank."""

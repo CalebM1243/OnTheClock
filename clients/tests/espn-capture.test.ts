@@ -15,6 +15,22 @@ const ORIGIN = "https://fantasy.espn.com";
 const FEED = `espn-${"0a".repeat(16)}`;
 const LEAGUE = { id: 77, seasonId: 2027, members: [{ id: "{SWID}" }], teams: [] };
 const PLAYERS = [{ id: 1, fullName: "A B", defaultPositionId: 2, proTeamId: 3 }];
+const RANKINGS = {
+  players: [
+    { id: 1, player: { id: 1, fullName: "A B", draftRanksByRankType: { PPR: { rank: 7 } } } },
+    {
+      id: 2,
+      player: {
+        id: 2,
+        fullName: "C D",
+        defaultPositionId: 1,
+        proTeamId: 8,
+        outlooks: { text: "long" },
+        draftRanksByRankType: { PPR: { rank: 3 }, STANDARD: { rank: 4 } },
+      },
+    },
+  ],
+};
 
 class Port implements CapturePortLike {
   readonly said: CaptureToWorker[] = [];
@@ -87,12 +103,18 @@ class Rig {
       league: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(LEAGUE) }),
       players: () =>
         Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(PLAYERS) }),
+      rankings: () =>
+        Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(RANKINGS) }),
     };
     this.capture = new EspnCapture({
       window: this.win,
       fetch: (url, init) => {
         this.reads.push({ url, init });
-        const answer = url.includes("/players") ? this.answers.players : this.answers.league;
+        const answer = url.includes("/leaguedefaults/")
+          ? this.answers.rankings
+          : url.includes("/players")
+            ? this.answers.players
+            : this.answers.league;
         if (answer === undefined) throw new Error("no answer");
         return answer();
       },
@@ -134,14 +156,26 @@ describe("EspnCapture", () => {
     rig.capture.begin();
     await settle();
     expect(rig.win.posted).toEqual([{ kind: TAP_BACKLOG }]);
-    expect(rig.reads.map((r) => r.init.credentials)).toEqual(["include", "include"]);
+    expect(rig.reads.map((r) => r.init.credentials)).toEqual(["include", "include", "include"]);
     expect(rig.reads[1]?.init.headers).toHaveProperty("X-Fantasy-Filter");
+    expect(rig.reads[2]?.url).toContain("/seasons/2027/segments/0/leaguedefaults/3?");
+    expect(rig.reads[2]?.init.headers).toHaveProperty("X-Fantasy-Filter");
     const start = rig.port.said[0];
     expect(start).toMatchObject({
       kind: "espnStart",
       room: { leagueId: "77", season: "2027", teamId: 4 },
-      players: PLAYERS,
+      players: [
+        { ...PLAYERS[0], draftRanks: { PPR: 7 } },
+        {
+          id: 2,
+          fullName: "C D",
+          defaultPositionId: 1,
+          proTeamId: 8,
+          draftRanks: { PPR: 3, STANDARD: 4 },
+        },
+      ],
     });
+    expect(JSON.stringify(start)).not.toContain("outlooks");
     expect(JSON.stringify(start)).not.toContain("SWID");
   });
 
@@ -243,7 +277,17 @@ describe("EspnCapture", () => {
       Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
     rig.capture.begin();
     await settle();
-    expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", players: [] });
+    expect(rig.port.said[0]).toMatchObject({ kind: "espnStart" });
+    const start = rig.port.said[0];
+    expect(start?.kind === "espnStart" ? start.players.map((p) => p.id) : null).toEqual([1, 2]);
+  });
+
+  it("goes on without ESPN's rankings", async () => {
+    const rig = new Rig();
+    rig.answers.rankings = () => Promise.reject(new Error("network"));
+    rig.capture.begin();
+    await settle();
+    expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", players: PLAYERS });
   });
 
   it("reconnects to a restarted worker and sends everything again", async () => {

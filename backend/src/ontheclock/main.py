@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -32,7 +32,7 @@ from ontheclock.sessions.predictions import (
     PredictionLimits,
     PredictionService,
 )
-from ontheclock.sessions.room_list import SleeperRoomList
+from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -232,7 +232,9 @@ async def _predictions(
     store = _model_store(settings)
     if settings.environment == "production" or settings.deployed_commit:
         app.state.models_status = await _check_models(store, settings.models_dir)
-    return _prediction_service(settings, reader, projections, store)
+    return _prediction_service(
+        settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
+    )
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
@@ -311,6 +313,7 @@ def _prediction_service(
     reader: SleeperClient,
     projections: ProjectionStore | None,
     store: ModelStore | None,
+    espn_feeds: Callable[[], EspnFeeds | None] = lambda: None,
 ) -> PredictionService:
     """Pick predictions from the models folder (none without one), starting each manager
     from the league's past drafts when the exclusion list is set; ``reader`` is the
@@ -339,10 +342,22 @@ def _prediction_service(
             history_timeout_seconds=settings.history_timeout_seconds,
         ),
         history=history,
-        room_list=SleeperRoomList(projections)
-        if projections is not None and settings.prediction_room_list
-        else None,
+        room_list=_room_lists(settings, projections, espn_feeds),
     )
+
+
+def _room_lists(
+    settings: Settings,
+    projections: ProjectionStore | None,
+    espn_feeds: Callable[[], EspnFeeds | None],
+) -> RoomLists | None:
+    """The draft room's own list: Sleeper's from its projections (when held), ESPN's
+    ranking as the extension sent it with the feed (``espn_feeds`` gives the feeds,
+    which are made after the prediction service). None when turned off."""
+    if not settings.prediction_room_list:
+        return None
+    sleeper = [SleeperRoomList(projections)] if projections is not None else []
+    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
 
 
 def _advice_service(

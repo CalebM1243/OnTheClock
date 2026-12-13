@@ -9,8 +9,9 @@ the platform's. So a seat on autopick is predicted much better from the room's l
 
 For Sleeper the list comes with the season projections the pick advice already reads
 (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), so reading it costs the
-platform no call of its own. ESPN's own ranking is not read yet: an ESPN draft has no
-list here and is predicted as before.
+platform no call of its own. For ESPN it is ESPN's own draft ranking for the league's
+kind, which the extension sends with the player list when it starts a feed
+(:mod:`ontheclock.adapters.espn.rankings`): no call of the server's either.
 
 The list also names its players, so the ones the models' ADP table has never seen
 (next season's rookies, in a draft that stands in last season's table) are predicted
@@ -21,8 +22,9 @@ from their place on it instead of being left off the board
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
+from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
@@ -33,6 +35,7 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
     current_seasons,
 )
+from ontheclock.sessions.predictions import RoomListSource
 
 log = logging.getLogger(__name__)
 
@@ -75,4 +78,36 @@ class SleeperRoomList:
             if len(listed) >= MIN_LISTED:
                 return listed
         log.info("draft %s: no list of the room's could be read", context.draft_id)
+        return None
+
+
+class EspnRoomList:
+    """The list an ESPN draft room shows: ESPN's ranking, as the extension sent it with
+    the feed (a :data:`~ontheclock.sessions.predictions.RoomListSource`). ``feeds``
+    gives the server's ESPN feeds (``None`` before they exist)."""
+
+    def __init__(self, feeds: Callable[[], EspnFeeds | None]) -> None:
+        self._feeds = feeds
+
+    async def __call__(self, context: DraftContext) -> RoomList | None:
+        if context.platform is not Platform.ESPN:
+            return None
+        feeds = self._feeds()
+        feed = feeds.get(context.draft_id) if feeds is not None else None
+        if feed is None or len(feed.room_list) < MIN_LISTED:
+            return None
+        return feed.room_list
+
+
+class RoomLists:
+    """Each platform's room list source, as one source."""
+
+    def __init__(self, *sources: RoomListSource) -> None:
+        self._sources = sources
+
+    async def __call__(self, context: DraftContext) -> Mapping[str, float] | None:
+        for source in self._sources:
+            places = await source(context)
+            if places:
+                return places
         return None
