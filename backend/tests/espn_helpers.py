@@ -51,9 +51,10 @@ def espn_league(
     picks: list[dict[str, Any]] | None = None,
     in_progress: bool = False,
     drafted: bool = False,
+    owner_keys: bool = False,
 ) -> dict[str, Any]:
     team_ids = TEAM_IDS if teams is None else teams
-    return {
+    league: dict[str, Any] = {
         "id": 424242,
         "seasonId": 2027,
         "settings": {
@@ -90,6 +91,48 @@ def espn_league(
             "picks": [] if picks is None else picks,
         },
     }
+    if owner_keys:
+        for team in league["teams"]:
+            team["ownerKey"] = owner_key(team["id"])
+    return league
+
+
+def owner_key(team_id: int) -> str:
+    """A made-up owner key (the extension's is a SHA-256 of league and owner)."""
+    return f"{team_id:02d}" + "ab" * 15
+
+
+def past_picks(rounds: int = 16, *, first_espn_id: int = 7000) -> list[dict[str, Any]]:
+    """A finished snake board in :data:`PICK_ORDER`: pick ``n`` took ESPN player
+    ``first_espn_id + n``."""
+    teams = len(PICK_ORDER)
+    picks = []
+    for number in range(1, teams * rounds + 1):
+        rnd, index = divmod(number - 1, teams)
+        column = index if rnd % 2 == 0 else teams - 1 - index
+        picks.append(
+            {
+                "overallPickNumber": number,
+                "roundId": rnd + 1,
+                "roundPickNumber": index + 1,
+                "teamId": PICK_ORDER[column],
+                "playerId": first_espn_id + number,
+                "keeper": False,
+                "autoDraftTypeId": 0,
+            }
+        )
+    return picks
+
+
+def espn_past_season(season: str = "2026", **league: Any) -> dict[str, Any]:
+    """One earlier season as the extension sends it: a finished board, owner keys."""
+    body = espn_league(drafted=True, picks=past_picks(), owner_keys=True, **league)
+    body["seasonId"] = int(season)
+    players = [
+        espn_player(pick["playerId"], f"Player {pick['playerId'] - 2000}", 3, 8)
+        for pick in body["draftDetail"]["picks"]
+    ]
+    return {"season": season, "league": body, "players": players}
 
 
 def espn_player(espn_id: int, name: str, position_id: int, pro_team_id: int) -> dict[str, Any]:

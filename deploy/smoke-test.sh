@@ -88,6 +88,11 @@ health() {  # health FIELD: one field of /healthz
     curl -fsS -m 5 "$base/healthz" | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"
 }
 
+echo "--- past drafts are on without a deployed exclusion list (the volume's own)"
+start -v "$data:/data"
+[ "$(health history)" = on ] || fail "past drafts should be on by default"
+docker exec api sh -c 'test ! -e /data/profile_salt' || fail "no salt may be made for an empty list"
+
 echo "--- a deploy's bundle is kept on the volume for the deploys that bring none"
 [ "$(health models)" = missing ] || fail "models reported without any"
 pc="$(mktemp -d)"

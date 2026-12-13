@@ -7,12 +7,18 @@ parts these models read. Unknown fields are ignored; anything ESPN changes shoul
 here, in one place. Fields marked "unverified" have not been checked against a real
 league yet.
 
-Account ids (SWIDs: team ``owners``, ``members``) are deliberately not modelled: the
-server has no use for them, and the extension strips them before sending.
+Account ids (SWIDs: team ``owners``, ``members``, a pick's ``memberId``) are
+deliberately not modelled, and the extension strips them before sending. What it sends
+instead, per team, is an **owner key**: a SHA-256 of the league id and the team's
+primary owner, cut to 32 hex characters (``core/espn.ts``, ``ownerKey``). It names the
+same person in every season of one league, so past drafts can be matched to this
+season's managers, but it can't be turned back into the account id and doesn't match
+the same person in another league.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
@@ -75,7 +81,19 @@ def _rank_map(value: Any) -> Any:
     return out
 
 
+_OWNER_KEY = re.compile(r"[0-9a-f]{32}")
+
+
+def _owner_key_or_none(value: Any) -> Any:
+    """An owner key as the extension makes it; anything else (a raw SWID above all)
+    is dropped, never kept."""
+    if isinstance(value, str) and _OWNER_KEY.fullmatch(value):
+        return value
+    return None
+
+
 LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
+OwnerKey = Annotated[str | None, BeforeValidator(_owner_key_or_none)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
@@ -137,6 +155,9 @@ class EspnTeam(EspnModel):
     name: Text = None
     location: Text = None
     nickname: Text = None
+    owner_key: OwnerKey = Field(default=None, alias="ownerKey")
+    """The team's primary owner as an owner key (see the module docstring); ``None``
+    if the extension sent none (older extensions) or the team has no owner."""
 
     @property
     def display_name(self) -> str | None:
@@ -157,6 +178,10 @@ class EspnDraftPick(EspnModel):
     keeper: bool = False
     reserved_for_keeper: bool = Field(default=False, alias="reservedForKeeper")
     bid_amount: LooseInt = Field(default=None, alias="bidAmount")
+    auto_draft_type_id: LooseInt = Field(default=None, alias="autoDraftTypeId")
+    """How the pick was made, in a finished draft: 0 by the manager; 1, 2 and 3 by
+    ESPN's autodraft (seen in a real league, December 2026: on every 0 pick the pick's
+    member was the team's owner). ``None`` when not sent."""
 
 
 class EspnDraftDetail(EspnModel):

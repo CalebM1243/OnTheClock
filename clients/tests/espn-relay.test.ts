@@ -18,7 +18,14 @@ const FEED = `espn-${"0a".repeat(16)}`;
 const FEED_2 = `espn-${"0b".repeat(16)}`;
 const KEY = "k".repeat(43);
 const ROOM = { leagueId: "77", season: "2027", teamId: 4 };
-const START = { kind: "espnStart", room: ROOM, league: { id: 77 }, players: [{ id: 1 }] };
+const PAST = { season: "2026", league: { id: 77 }, players: [] };
+const START = {
+  kind: "espnStart",
+  room: ROOM,
+  league: { id: 77 },
+  players: [{ id: 1 }],
+  history: [PAST],
+};
 
 class Port implements CapturePort {
   readonly told: WorkerToCapture[] = [];
@@ -136,6 +143,9 @@ describe("readCaptureMessage", () => {
     });
     expect(readCaptureMessage(START)).toEqual(START);
     expect(readCaptureMessage({ ...START, room: { ...ROOM, teamId: null } })).not.toBeNull();
+    // An older page script sends no history: still a start, with none.
+    const { history: _none, ...old } = START;
+    expect(readCaptureMessage(old)).toEqual({ ...START, history: [] });
   });
 
   it.each([
@@ -156,6 +166,10 @@ describe("readCaptureMessage", () => {
     { ...START, league: null },
     { ...START, players: {} },
     { ...START, players: Array.from({ length: 6001 }, () => ({})) },
+    { ...START, history: {} },
+    { ...START, history: [null] },
+    { ...START, history: [[]] },
+    { ...START, history: Array.from({ length: 6 }, () => PAST) },
   ])("refuses %j", (message) => {
     expect(readCaptureMessage(message)).toBeNull();
   });
@@ -172,6 +186,7 @@ describe("EspnRelay", () => {
       season: "2027",
       league: { id: 77 },
       players: [{ id: 1 }],
+      history: [PAST],
     });
     rig.lines(port, ["SELECTING 1 1000"]); // before the feed exists: kept
     await rig.startFeed(port);

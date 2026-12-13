@@ -50,6 +50,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.board import PickTracker
 from ontheclock.adapters.espn.frames import FORWARDED, MAX_LINE_CHARS, SECRET, parse_line
+from ontheclock.adapters.espn.history import EspnPastSeason, past_drafts
 from ontheclock.adapters.espn.mapping import build_context, keeper_picks
 from ontheclock.adapters.espn.players import (
     PlayerResolver,
@@ -67,6 +68,7 @@ from ontheclock.domain.events import (
 )
 from ontheclock.domain.models import DraftContext, DraftPick
 from ontheclock.prediction.adp import RoomList
+from ontheclock.prediction.corpus import CorpusDraft
 
 log = logging.getLogger(__name__)
 
@@ -331,6 +333,11 @@ class EspnFeed:
     place by the id the pick models know him by. Empty if the extension sent none."""
     owner: object | None = field(default=None, repr=False, compare=False)
     """Whoever started it, for ``on_end`` (the API keeps its caller here)."""
+    history: tuple[CorpusDraft, ...] = field(default=(), repr=False, compare=False)
+    """The league's earlier seasons' drafts that the extension sent (see
+    :mod:`.history`), newest first; ``team_managers`` hold owner keys. In memory only."""
+    history_notes: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    """Why a past season the extension sent was left out."""
     _tokens: float = field(default=-1.0, repr=False)
     _tokens_at: float = field(default=0.0, repr=False)
 
@@ -418,6 +425,7 @@ class EspnFeeds:
         players: Sequence[EspnPlayer],
         index: SleeperIndex | None,
         client: str,
+        history: Sequence[EspnPastSeason] = (),
     ) -> EspnFeed:
         """A new feed for this league. Raises :class:`UnexpectedPayloadError` for a
         league that can't be followed and :class:`TooManyFeedsError` past the limits."""
@@ -449,6 +457,7 @@ class EspnFeeds:
             league, draft_id=feed_id, league_id=league_id, season=season
         )
         resolver = PlayerResolver(index, catalog_from(players))
+        past, past_notes = past_drafts(history, index, league_id=league_id, current_season=season)
         source = EspnDraftSource(
             context,
             resolver,
@@ -467,12 +476,15 @@ class EspnFeeds:
             created_at=self._monotonic(),
             league_key=(league_id, season),
             room_list=room_places(players, resolver, rank_type(context)),
+            history=past,
+            history_notes=past_notes,
         )
         self._feeds[feed_id] = feed
         log.info(
-            "ESPN feed %s started: %d teams, %s, %d rounds, %d players ranked",
+            "ESPN feed %s started: %d teams, %s, %d rounds, %d players ranked, "
+            "%d past drafts",
             feed_id, context.settings.teams, context.settings.draft_type.value,
-            context.settings.rounds, len(feed.room_list),
+            context.settings.rounds, len(feed.room_list), len(past),
         )  # fmt: skip
         return feed
 

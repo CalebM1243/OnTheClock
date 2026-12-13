@@ -79,8 +79,19 @@ fi
 if [ -z "${ONTHECLOCK_RESEARCH_DIR:-}" ] && [ -d "$source_dir/research" ]; then
     export ONTHECLOCK_RESEARCH_DIR="$source_dir/research"
 fi
-if [ -z "${ONTHECLOCK_PROFILE_EXCLUSIONS_FILE:-}" ] && [ -f "$source_dir/profile_exclusions" ]; then
-    export ONTHECLOCK_PROFILE_EXCLUSIONS_FILE="$source_dir/profile_exclusions"
+if [ -z "${ONTHECLOCK_PROFILE_EXCLUSIONS_FILE:-}" ]; then
+    if [ -f "$source_dir/profile_exclusions" ]; then
+        export ONTHECLOCK_PROFILE_EXCLUSIONS_FILE="$source_dir/profile_exclusions"
+    else
+        # No list was deployed: the volume's own (an empty list until someone asks to
+        # be left out), so managers' past drafts are used. Without any list the server
+        # would read nobody's past drafts (sessions/history.py). Its salt goes beside it
+        # and is made only when the first entry is added.
+        export ONTHECLOCK_PROFILE_EXCLUSIONS_FILE="${ONTHECLOCK_DATA_DIR:-/data}/profile_exclusions"
+        if [ -z "${ONTHECLOCK_PROFILE_SALT_FILE:-}" ] && [ -z "${ONTHECLOCK_PROFILE_SALT:-}" ]; then
+            export ONTHECLOCK_PROFILE_SALT_FILE="${ONTHECLOCK_DATA_DIR:-/data}/profile_salt"
+        fi
+    fi
 fi
 # The commit is the image's own, never the volume's: it says which code is running.
 if [ -z "${ONTHECLOCK_DEPLOYED_COMMIT:-}" ] && [ -f "$bundle/commit" ]; then

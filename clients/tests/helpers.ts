@@ -121,7 +121,7 @@ export class FakeStorage {
 
 /** Let promise callbacks that are ready run. */
 export async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  for (let i = 0; i < 40; i += 1) await Promise.resolve();
 }
 
 /** An option of an auction's value sheet: worth and price in dollars. */

@@ -21,6 +21,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Platform
 from ontheclock.main import create_app
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import AvailabilityReport
@@ -31,7 +32,7 @@ from ontheclock.sessions import DraftSession
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.advice import AdviceBusyError
-from ontheclock.sessions.history import SleeperHistory
+from ontheclock.sessions.history import EspnHistory, PlatformHistory, SleeperHistory
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import (
     add_adp_season,
@@ -78,6 +79,20 @@ def test_healthz_says_which_commit_answers_and_whether_it_has_models(
         assert body["commit"] == commit
         assert body["models"] == expected
         assert str(tmp_path) not in json.dumps(body)  # no path is shown
+
+
+def test_healthz_says_whether_past_drafts_are_used(tmp_path: Path) -> None:
+    # No exclusion list: nobody's past drafts are read. The image sets one by default.
+    cases: tuple[tuple[dict[str, object], str], ...] = (
+        ({}, "off"),
+        ({"profile_exclusions_file": tmp_path / "list"}, "on"),
+        ({"profile_exclusions_file": tmp_path / "list", "history_seasons": 0}, "off"),
+    )
+    for extra, expected in cases:
+        settings = Settings(environment="test", **extra)  # type: ignore[arg-type]
+        with TestClient(create_app(settings)) as client:
+            assert client.get("/healthz").json()["history"] == expected
+    assert not (tmp_path / "list").exists()  # looking makes no file
 
 
 def test_a_deployed_server_reads_its_models_at_startup(
@@ -1118,10 +1133,13 @@ def test_history_settings_have_limits_and_blank_files_are_no_files(
     ) as api:
         service = api.app.state.predictions  # type: ignore[attr-defined]
         assert service.limits.history_timeout_seconds == 45
-        reader = service._history
+        history = service._history
+        assert isinstance(history, PlatformHistory)
+        reader, espn = history.readers[Platform.SLEEPER], history.readers[Platform.ESPN]
         assert isinstance(reader, SleeperHistory)
-        assert reader.settings.seasons == 2
-        assert reader.settings.salt_file == tmp_path / "salt"
+        assert isinstance(espn, EspnHistory)
+        assert reader.settings.seasons == espn.settings.seasons == 2
+        assert reader.settings.salt_file == espn.settings.salt_file == tmp_path / "salt"
     # Without models there is nothing for past drafts to start.
     with live_api(profile_exclusions_file=tmp_path / "exclusions") as api:
         assert api.app.state.predictions._history is None  # type: ignore[attr-defined]

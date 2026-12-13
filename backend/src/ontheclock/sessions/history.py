@@ -12,6 +12,9 @@ were fitted on, capped weights, nothing written anywhere. Two things differ:
 * **The exclusion list is required.** People can ask not to be profiled, and the list of
   who did is a file. A server with no such file configured can't know who asked, so it
   uses no past drafts at all; so does one whose list can't be read.
+* **ESPN leagues** (:class:`EspnHistory`) use the earlier seasons the extension read
+  with the person's own ESPN login and sent with the feed; the server reads nothing
+  from ESPN. Same exclusion list, same weights, no cross-league profiles.
 * **Every manager of the draft is looked up**, the team a report is for included. The
   server does not know which teams are its users' until there are accounts; a draft it
   is asked about is one of our users' drafts, and every other team in it is their
@@ -24,7 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +40,7 @@ from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load
 from ontheclock.adapters.sleeper.profiles import ProfileLimits, load_other_drafts
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
@@ -86,6 +90,11 @@ class HistorySettings:
             raise ValueError(f"seasons must be in 1..{MAX_SEASONS}")
 
 
+def _load_exclusions(settings: HistorySettings, context: DraftContext) -> frozenset[str]:
+    exclusions = ExclusionList.load(settings.exclusions_file, salt_file=settings.salt_file)
+    return exclusions.excluded(manager.user_id for manager in context.managers)
+
+
 class SleeperHistory:
     """The :data:`HistorySource` for Sleeper drafts."""
 
@@ -97,10 +106,7 @@ class SleeperHistory:
         self.settings = settings
 
     def _excluded(self, context: DraftContext) -> frozenset[str]:
-        exclusions = ExclusionList.load(
-            self.settings.exclusions_file, salt_file=self.settings.salt_file
-        )
-        return exclusions.excluded(manager.user_id for manager in context.managers)
+        return _load_exclusions(self.settings, context)
 
     async def __call__(self, context: DraftContext) -> Starts:
         if context.platform is not Platform.SLEEPER:
@@ -147,3 +153,67 @@ class SleeperHistory:
             starting_points, model, context, past, book, dataset=dataset, exclude=excluded
         )
         return priors, report.model_copy(update={"notes": (*notes, *report.notes)})
+
+
+FeedHistory = Callable[[str], tuple[Sequence[CorpusDraft], Sequence[str]] | None]
+"""The past drafts the extension sent with an ESPN feed, and the notes on seasons it
+left out, by feed id (the draft id of an ESPN context); ``None`` for no such feed."""
+
+
+class EspnHistory:
+    """The :data:`HistorySource` for ESPN drafts: the league's earlier seasons, which the
+    extension read with the person's own ESPN login and sent with the feed (see
+    :mod:`ontheclock.adapters.espn.history`). It reads nothing from ESPN itself.
+
+    The same rules as Sleeper's: the exclusion list is required and applied (ESPN
+    managers are named by owner key, so an entry for an ESPN manager is the keyed hash
+    of their owner key), only kinds of draft the models were fitted on, capped weights,
+    nothing stored. There are no cross-league profiles: ESPN lists no one's other
+    leagues."""
+
+    def __init__(self, feeds: FeedHistory, loaded: Loaded, settings: HistorySettings) -> None:
+        self._feeds = feeds
+        self._loaded = loaded
+        self.settings = settings
+
+    async def __call__(self, context: DraftContext) -> Starts:
+        sent = self._feeds(context.draft_id)
+        if sent is None:
+            return {}, no_history(context, "this ESPN draft is no longer followed")
+        drafts, sent_notes = sent
+        if not drafts:
+            note = "the extension found no earlier seasons of this league"
+            return {}, no_history(context, sent_notes[0] if sent_notes else note)
+        model, book, max_rounds = await asyncio.to_thread(self._loaded)
+        try:
+            excluded = await asyncio.to_thread(_load_exclusions, self.settings, context)
+        except (OSError, ValueError) as exc:
+            log.warning("the exclusion list could not be read (%s)", type(exc).__name__)
+            return {}, no_history(
+                context, "the exclusion list could not be read, so no past drafts are used"
+            )
+        priors, report = await asyncio.to_thread(
+            starting_points,
+            model,
+            context,
+            [PastDraft(draft) for draft in drafts[: self.settings.seasons]],
+            book,
+            dataset=DatasetConfig(max_rounds=max_rounds),
+            exclude=excluded,
+        )
+        return priors, report.model_copy(update={"notes": (*sent_notes, *report.notes)})
+
+
+class PlatformHistory:
+    """One :data:`HistorySource` for every platform: each draft goes to its platform's
+    reader, and a platform without one gets a note."""
+
+    def __init__(self, readers: Mapping[Platform, HistorySource]) -> None:
+        self.readers: Mapping[Platform, HistorySource] = dict(readers)
+
+    async def __call__(self, context: DraftContext) -> Starts:
+        reader = self.readers.get(context.platform)
+        if reader is None:
+            note = f"past drafts are not read for {context.platform} drafts"
+            return {}, no_history(context, note)
+        return await reader(context)
