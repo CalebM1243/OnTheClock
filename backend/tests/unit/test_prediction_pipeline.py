@@ -47,6 +47,7 @@ from tests.prediction_helpers import (
     TEAMS,
     fast_pipeline,
     follower,
+    nothing_sealed,
     small_drafts,
     small_world,
 )
@@ -59,12 +60,10 @@ def _config(**changes: object) -> PipelineConfig:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def nothing_sealed() -> Iterator[None]:
+def no_seal() -> Iterator[None]:
     """These tests count their made-up drafts one by one, so here the seal takes none of
-    them; what it does take is tested on its own (the tests named for the seal)."""
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(pipeline_module, "is_sealed", lambda _draft: False)
-        patch.setattr(history_check_module, "is_sealed", lambda _draft: False)
+    them; what it does take is tested on its own (the tests that ask for ``seal``)."""
+    with nothing_sealed():
         yield
 
 
