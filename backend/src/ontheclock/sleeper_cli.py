@@ -522,6 +522,48 @@ async def _projection_inputs(
         return rows, ScoringSettings(raw=dict(league.scoring_settings))
 
 
+MAX_STATS_SEASONS = 20
+EARLIEST_STATS_SEASON = 2009
+"""Sleeper's season stats thin out before this (2010 holds only a few hundred
+players who played six games)."""
+
+
+async def _fetch_stats(seasons: list[str], out: Path) -> list[Path]:
+    """Save Sleeper's real season totals, one file per season, refusing to replace
+    a file that is already there (a saved season is evidence a backtest relies on)."""
+    targets = [out / f"stats-{season}.json" for season in seasons]
+    async with SleeperClient() as client:
+        for season, target in zip(seasons, targets, strict=True):
+            try:
+                raw = await client.get_raw_season_stats(season)
+            except AdapterError as exc:
+                raise SystemExit(f"could not read {season} from Sleeper: {exc}") from None
+            if not isinstance(raw, list):
+                raise SystemExit(f"Sleeper sent no list of players for {season}")
+            partial = target.with_name(target.name + ".part")
+            partial.write_text(json.dumps(raw) + "\n", encoding="utf-8")
+            partial.replace(target)
+            print(f"wrote {target} ({len(raw)} players)", file=sys.stderr)
+    return targets
+
+
+def _stats(args: argparse.Namespace) -> None:
+    seasons = sorted(set(args.season))
+    if not 1 <= len(seasons) <= MAX_STATS_SEASONS:
+        raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
+    this_year = datetime.now(UTC).year
+    for season in seasons:
+        if not (season.isdigit() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+            raise SystemExit(
+                f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
+            )
+    targets = [args.out / f"stats-{season}.json" for season in seasons]
+    if taken := [path for path in targets if path.exists()]:
+        raise SystemExit(f"{taken[0]} already exists; remove it or pick another --out")
+    args.out.mkdir(parents=True, exist_ok=True)
+    asyncio.run(_fetch_stats(seasons, args.out))
+
+
 def _format_projections(
     board: ProjectionBoard, rows: list[SleeperStatRow], scoring: str, top: int
 ) -> str:
@@ -804,6 +846,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     read.add_argument("--save", type=Path, help="also save Sleeper's raw payload here")
     projections.add_argument("--top", type=int, default=40, help="players to print")
     projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
+    stats = commands.add_parser(
+        "stats", help="save Sleeper's real season totals, one file per season"
+    )
+    stats.add_argument("--season", action="append", required=True, help="e.g. 2015; repeatable")
+    stats.add_argument(
+        "--out", type=Path, required=True, help="folder for stats-<season>.json files"
+    )
     snapshot = commands.add_parser(
         "snapshot",
         help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
@@ -848,6 +897,8 @@ def run(args: argparse.Namespace) -> int:
         _projections(args)
     elif args.command == "snapshot":
         return _snapshot(args)
+    elif args.command == "stats":
+        _stats(args)
     elif args.command == "predict":
         # httpx logs full URLs, and the history and profile calls have account ids
         # in them.

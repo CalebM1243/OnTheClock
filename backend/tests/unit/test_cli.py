@@ -678,3 +678,80 @@ def test_profile_calls_are_paced_below_sleepers_limit() -> None:
     assert limiter is not None
     assert limiter.per_minute == sleeper_cli.PROFILE_CALLS_PER_MINUTE == 600
     assert limiter.max_wait_seconds is None  # it waits its turn; it never gives up
+
+
+# ------------------------------------------------------------------ season stats
+
+
+def _serve_stats(fake: FakeSleeperAPI, by_season: dict[str, Any]) -> list[str]:
+    import httpx
+
+    from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        season = request.url.path.rsplit("/", 1)[-1]
+        asked.append(season)
+        assert request.url.params.get_list("position[]") == ["QB", "RB", "WR", "TE", "K", "DEF"]
+        assert request.url.params["season_type"] == "regular"
+        if season not in by_season:
+            return httpx.Response(200, content=b"null")  # Sleeper's "not found"
+        return httpx.Response(200, json=by_season[season])
+
+    fake.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/stats/nfl/").mock(
+        side_effect=answer
+    )
+    return asked
+
+
+def test_stats_saves_one_file_per_season(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    rows = {
+        "2015": [{"player_id": "1", "stats": {"pts_ppr": 10.0, "gp": 16}}],
+        "2016": [{"player_id": "1", "stats": {"pts_ppr": 12.0, "gp": 15}}],
+    }
+    asked = _serve_stats(fake_sleeper, rows)
+    out = tmp_path / "stats"
+    args = ["sleeper", "stats", "--season", "2016", "--season", "2015", "--season", "2015"]
+    assert cli.main([*args, "--out", str(out)]) == 0
+    assert asked == ["2015", "2016"]  # each season once, in order
+    for season, payload in rows.items():
+        assert json.loads((out / f"stats-{season}.json").read_text()) == payload
+    assert sorted(p.name for p in out.iterdir()) == ["stats-2015.json", "stats-2016.json"]
+    assert fake_sleeper.calls == []  # nothing went to the published API
+
+
+def test_stats_never_replaces_a_saved_season(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    asked = _serve_stats(fake_sleeper, {"2015": []})
+    (tmp_path / "stats-2015.json").write_text("kept\n")
+    with pytest.raises(SystemExit, match="already exists"):
+        cli.main(["sleeper", "stats", "--season", "2015", "--out", str(tmp_path)])
+    assert asked == []
+    assert (tmp_path / "stats-2015.json").read_text() == "kept\n"
+
+
+def test_stats_refuses_an_answer_that_is_no_list(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    _serve_stats(fake_sleeper, {"2016": {"not": "a list"}})
+    with pytest.raises(SystemExit, match="no list"):
+        cli.main(["sleeper", "stats", "--season", "2016", "--out", str(tmp_path)])
+    with pytest.raises(SystemExit, match="could not read 2015"):  # Sleeper's "null"
+        cli.main(["sleeper", "stats", "--season", "2015", "--out", str(tmp_path)])
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("season", ["2008", "3000", "15", "2015x"])
+def test_stats_refuses_odd_seasons(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, season: str
+) -> None:
+    asked = _serve_stats(fake_sleeper, {})
+    with pytest.raises(SystemExit, match="--season"):
+        cli.main(["sleeper", "stats", "--season", season, "--out", str(tmp_path)])
+    assert asked == []
+
+
+def test_stats_caps_the_seasons_per_run(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    many = [arg for year in range(2005, 2027) for arg in ("--season", str(year))]
+    with pytest.raises(SystemExit, match="1 to 20 seasons"):
+        cli.main(["sleeper", "stats", *many, "--out", str(tmp_path)])

@@ -769,3 +769,16 @@ def test_training_workers_can_be_queued(data: Path) -> None:
     assert "--workers=4" in p.argv
     with pytest.raises(JobRejectedError, match="workers must be"):
         planned(data, args={"corpus": "sleeper", "out": "m", "workers": 17})
+
+
+def test_season_stats_can_be_queued(data: Path) -> None:
+    p = planned(
+        data,
+        command="sleeper stats",
+        args={"season": ["2015", "2016"], "out": "stats"},
+    )
+    assert p.argv[:2] == ("sleeper", "stats")
+    assert sorted(p.argv[2:]) == sorted(["--season=2015", "--season=2016", f"--out={p.outputs[0]}"])
+    assert p.timeout_s == 0.5 * 3600
+    with pytest.raises(JobRejectedError, match="allowed form"):
+        planned(data, command="sleeper stats", args={"season": ["15"], "out": "stats"})
