@@ -362,10 +362,17 @@
       "type": "number"
      },
      "headroom": {
-      "maximum": 10.0,
-      "minimum": 0.0,
-      "title": "Headroom",
-      "type": "number"
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Headroom"
      },
      "playoffs": {
       "$ref": "#/components/schemas/SeasonRate"

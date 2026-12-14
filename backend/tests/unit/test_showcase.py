@@ -109,6 +109,10 @@ def test_head_to_head_rows_match_the_scoreboard(board: Scoreboard) -> None:
         assert f"{row.regular_weeks} + {row.playoff_weeks} weeks" in row.scope
 
 
+def _rival(headroom: float | None) -> str:
+    return "measured per price band" if headroom is None else f"{headroom:.0%} over the price"
+
+
 def test_auction_rows_match_the_scoreboard(board: Scoreboard) -> None:
     assert board.auction is not None
     for row in board.auction.rows:
@@ -116,13 +120,14 @@ def test_auction_rows_match_the_scoreboard(board: Scoreboard) -> None:
         assert md[1:] == [
             f"{row.auctions:,}",
             f"{row.seats:,}",
-            f"{row.headroom:.0%} over the price",
+            _rival(row.headroom),
             _interval(row.points),
             _pct(row.better_seat),
             _rate(row.playoffs),
             _rate(row.title),
         ]
         assert row.points.low <= row.points.value <= row.points.high
+    assert any(row.headroom is None for row in board.auction.rows)
 
 
 def test_a_head_to_head_interval_must_hold_its_difference() -> None:

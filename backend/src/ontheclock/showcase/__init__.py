@@ -113,9 +113,10 @@ class AuctionRow(DomainModel):
     scope: str
     auctions: int = Field(ge=1)
     seats: int = Field(ge=1)
-    headroom: float = Field(ge=0, le=10)
-    """How far over his price a player's real buyer is taken to have been willing to
-    go (0.25: a quarter more); the advice had to bid more than that to outbid him."""
+    headroom: float | None = Field(ge=0, le=10)
+    """How far over the price a player's real buyer is taken to have been willing to
+    go (0.25: a quarter more); the advice had to bid more than that to outbid them.
+    None: the headroom measured for the sale's price band (`backtest.auction.HEADROOM`)."""
     points: Interval
     """Season points of the advice's team minus the real manager's."""
     better_seat: Share = Field(ge=0, le=1)

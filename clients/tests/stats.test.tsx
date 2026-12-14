@@ -14,7 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
-import { pct, points, seconds, signed } from "../src/stats/StatsPage";
+import { pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
 afterEach(cleanup);
@@ -208,7 +208,8 @@ describe("StatsApp", () => {
     expect(document.body.textContent).toContain(
       `${signed(auction.points.value)} [${signed(auction.points.low)}, ${signed(auction.points.high)}]`,
     );
-    expect(document.body.textContent).toContain(`up to ${pct(auction.headroom)} over the price`);
+    expect(document.body.textContent).toContain(rival(auction.headroom));
+    expect(document.body.textContent).toContain("Rival limit measured per price band");
   });
 
   it("leaves the auction section out when the server has none", async () => {

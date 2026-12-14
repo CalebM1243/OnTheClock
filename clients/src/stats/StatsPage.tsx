@@ -279,28 +279,33 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
   );
 }
 
-/** "Rival up to 25% over" for a headroom of 0.25. */
-export const headroom = (share: number): string => `rival up to ${pct(share)} over`;
+/** How far over the price the real buyer would have gone: measured per band, or a flat share. */
+export const rival = (headroom: number | null): string =>
+  headroom === null ? "measured per price band" : `${pct(headroom)} over the price`;
+
+/** Chart label: the measured rows are the headline, the flat shares are sensitivity. */
+const rivalLabel = (headroom: number | null): string =>
+  headroom === null ? "rival as measured" : `rival +${pct(headroom)}`;
 
 function auctionRows(auction: Auction): IntervalRow[] {
-  const first = Math.min(...auction.rows.map((row) => row.headroom));
   return auction.rows.map((row) => ({
-    label: `${row.season}, ${headroom(row.headroom)}`,
-    series: row.headroom === first ? ("ours" as const) : ("other" as const),
+    label: `${row.season}, ${rivalLabel(row.headroom)}`,
+    series: row.headroom === null ? ("ours" as const) : ("other" as const),
     ...row.points,
-    tip: `${row.season} (${row.scope}), ${headroom(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
+    tip: `${row.season} (${row.scope}), rival limit ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
   }));
 }
 
 function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element {
-  const margins = [...new Set(auction.rows.map((row) => row.headroom))].sort((a, b) => a - b);
-  const [low, high] = [margins[0] ?? 0, margins[margins.length - 1] ?? 0];
+  const flat = auction.rows.some((row) => row.headroom !== null);
   return (
     <section class="ots-card" aria-labelledby="ots-auction">
       <h3 id="ots-auction">Auction drafts: points per season over the real manager</h3>
       <p class="ots-meaning">{auction.meaning}</p>
-      {margins.length > 1 && (
-        <Legend names={[`Rival would pay up to ${pct(low)} more`, `Up to ${pct(high)} more`]} />
+      {flat && (
+        <Legend
+          names={["Rival limit measured per price band", "Flat rival limits (sensitivity)"]}
+        />
       )}
       <Sized>
         {(g) => (
@@ -342,7 +347,7 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
                 </td>
                 <td>{row.auctions}</td>
                 <td>{row.seats}</td>
-                <td>up to {pct(row.headroom)} over the price</td>
+                <td>{rival(row.headroom)}</td>
                 <td>
                   {signed(row.points.value)} [{signed(row.points.low)}, {signed(row.points.high)}]
                 </td>

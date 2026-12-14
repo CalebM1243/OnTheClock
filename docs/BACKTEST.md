@@ -112,24 +112,37 @@ it uses no pick odds, so no `--models`) and `actual`.
    replay, the advice can't pass on a player its manager paid up for and get him
    cheap later when nobody else bids.
 4. **The other teams' buys.** A team that bought a player for X would have paid X and
-   maybe more; nobody recorded how much. The replay takes its limit as X times 1 +
-   `--auction-margin` (default 0.25), and the advice gets him only by bidding more,
-   paying $1 over that limit (`next`, as an open auction ends) or its own most (`max`,
-   doubly cautious). The 0.25 is measured, not tuned: the price is the second-highest
-   bidder's limit, so how much the same player's price varies between rooms says how
-   far the winner's limit tends to sit above it. In 1,123 Sleeper redraft auctions of
-   2024 (a season no replay uses) prices vary by 0.17 (log sd) for players of $40 and
-   up, 0.22 for $20-40 and 0.38 for $10-20, which puts the winner's median limit about
-   17%, 22% and 40% over the price (for 4 to 12 bidders; the mean is higher, 25%, 33%
-   and 70%, as a few winners would have paid far more). Rooms differ in scoring and
-   week as well, so the spread between rooms overstates the spread within one.
+   maybe more; nobody recorded how much. The replay gives it a limit over X and the
+   advice gets the player only by bidding more than that limit, paying $1 over it
+   (`next`, as an open auction ends) or its own most (`max`, doubly cautious). By
+   default the limit is X plus the headroom measured for X's price band, and always at
+   least X + $1 (`HEADROOM` in `backtest/auction.py`); `--auction-margin` replaces it
+   with one flat share for every price. The headroom is measured, not tuned: the price
+   is the second-highest bidder's limit, so how much the same player's price varies
+   between rooms says how far the winner's limit tends to sit above it. In 1,123
+   Sleeper redraft auctions of 2024 (a season no replay uses), with each room's heat
+   taken out and prices put on a 12-team $200 scale:
+
+   | Price ($200, 12 teams) | Log sd of the price | Winner's median limit over the price |
+   | --- | --- | --- |
+   | $40 and up | 0.19 | 18% |
+   | $20-40 | 0.23 | 23% |
+   | $10-20 | 0.39 | 42% |
+   | $5-10 | 0.70 | 88% |
+   | $3-5 | 0.83 | 111% |
+   | under $3 | 0.66 | 82% |
+
+   (median of the top of 8 bidders' limits over the second; the mean is higher, as a
+   few winners would have paid far more). Rooms differ in scoring and week as well, so
+   the spread between rooms overstates the spread within one: the measured limits
+   lean cautious.
 5. **Spots left after the last sale** are bought for $1 each with the advice's best
    option nobody bought.
 6. **Score** as above (weekly lineups, the wire, head to head), the seat placed
    against the league's real other teams. A team the advice outbid keeps the player
    in its real roster: outbidding never weakens a rival.
 
-The report gives every result with its margin, and the margin decides a lot: a
+The report gives every result with its rival limit, and the limit decides a lot: a
 rival that would have paid more for every player leaves the advice only its own
 manager's buys (`--auction-margin inf`, a floor that wastes most of its money), and one
 that would not have paid a dollar more (`--auction next --auction-margin 0`) is the

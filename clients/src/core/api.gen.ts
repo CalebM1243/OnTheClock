@@ -68,7 +68,7 @@ export interface AuctionOption {
 export interface AuctionRow {
   readonly auctions: number;
   readonly betterSeat: number;
-  readonly headroom: number;
+  readonly headroom: number | null;
   readonly playoffs: SeasonRate;
   readonly points: Interval;
   readonly scope: string;
