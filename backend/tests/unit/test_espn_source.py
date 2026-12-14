@@ -184,31 +184,104 @@ async def test_a_running_draft_whose_room_reads_no_picks_is_reported() -> None:
     assert isinstance(recovered, SourceRecovered)
 
 
+class Reader:
+    """Reads a feed's events as the hub does, all the while, so its checks run while
+    the test moves the clock (``next_events`` reads only when asked)."""
+
+    def __init__(self, source: EspnDraftSource) -> None:
+        self.got: list[DraftEvent] = []
+        self._task = asyncio.create_task(self._read(source))
+
+    async def _read(self, source: EspnDraftSource) -> None:
+        async for event in source.events():
+            self.got.append(event)
+
+    async def settle(self) -> list[DraftEvent]:
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return self.got
+
+    def close(self) -> None:
+        self._task.cancel()
+
+    def kinds(self) -> list[type]:
+        return [type(e) for e in self.got]
+
+
+async def ticks_for(source: EspnDraftSource, clock: Clock, reader: Reader, seconds: int) -> None:
+    """Heartbeats and clock ticks every 30 s for ``seconds``, read as they come."""
+    for _ in range(seconds // 30):
+        clock.now += 30
+        source.push(["CLOCK 6 25000 3", "PING"])
+        source.wake()
+        await reader.settle()
+
+
 async def test_a_long_pick_timer_gives_the_room_longer_before_it_counts_as_silent() -> None:
     clock = Clock()
     source = start(make_feeds(clock), in_progress=True)
     source.tracker.context = source.context.model_copy(
         update={"settings": source.context.settings.model_copy(update={"pick_timer_seconds": 180})}
     )
-    stream = cast(AsyncGenerator[DraftEvent], source.events())
-    await next_events(stream, 1)
-    source.push(["STATE 1"])
-    await beats_for(source, clock, 510)  # 8.5 minutes: under three 3-minute picks
-    source.push([owner_line(source, 1, 4429795)])
-    (pick,) = await next_events(stream, 1)
-    assert isinstance(pick, PickMade)  # nothing was reported before it
+    reader = Reader(source)
+    try:
+        source.push(["STATE 1", owner_line(source, 1, 4429795)])
+        await reader.settle()
+        await ticks_for(source, clock, reader, 510)  # 8.5 minutes: under three 3-min picks
+        assert SourceDegraded not in reader.kinds()
+        await ticks_for(source, clock, reader, 60)  # past nine minutes: three picks' time
+        assert reader.kinds()[-1] is SourceDegraded
+    finally:
+        reader.close()
 
 
 async def test_a_draft_not_started_may_be_silent() -> None:
     clock = Clock()
     source = start(make_feeds(clock))
     assert source.context.status is DraftStatus.PRE_DRAFT
-    stream = cast(AsyncGenerator[DraftEvent], source.events())
-    await next_events(stream, 1)
-    await beats_for(source, clock, 1200)  # twenty minutes in the lobby
-    source.push([f"SELECTING {source.context.owner_of_pick(1)} 60000"])
-    (started,) = await next_events(stream, 1)
-    assert isinstance(started, StatusChanged)  # the draft began; nothing else came first
+    reader = Reader(source)
+    try:
+        await ticks_for(source, clock, reader, 1200)  # twenty minutes in the lobby
+        assert SourceDegraded not in reader.kinds()
+        source.push([f"SELECTING {source.context.owner_of_pick(1)} 60000"])
+        await reader.settle()
+        assert reader.kinds()[-1] is StatusChanged  # the draft began, and nothing else
+    finally:
+        reader.close()
+
+
+async def test_odd_lines_that_are_not_picks_do_not_count_as_unreadable_picks() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock), in_progress=True)
+    reader = Reader(source)
+    try:
+        source.push(["STATE 1", owner_line(source, 1, 4429795)])
+        source.push(["CLOCK {odd}", "AUTODRAFT {odd}", "CLOCK ?", "AUTODRAFT ?"])
+        await reader.settle()
+        assert SourceDegraded not in reader.kinds()
+    finally:
+        reader.close()
+
+
+async def test_picks_filled_in_do_not_clear_a_room_that_is_still_unreadable() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock), in_progress=True)
+    reader = Reader(source)
+    try:
+        source.push([owner_line(source, 2, 4262921)])  # pick 1 never came: stale
+        source.push(["SELECTED x", "SELECTED y"])  # and the room can't be read
+        await reader.settle()
+        held = len(reader.got)
+        # Pick 1 arrives (the gap closes), but the pick lines after it still can't be
+        # read: the board stays stale.
+        source.push([owner_line(source, 1, 4429795), "SELECTED z", "SELECTED w"])
+        await reader.settle()
+        assert SourceRecovered not in reader.kinds()[held:]
+        source.push([owner_line(source, 3, 3929630)])
+        await reader.settle()
+        assert reader.kinds()[-1] is SourceRecovered
+    finally:
+        reader.close()
 
 
 async def test_picks_in_a_form_the_server_cannot_read_are_reported_at_once() -> None:

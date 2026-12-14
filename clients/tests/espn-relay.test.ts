@@ -411,6 +411,47 @@ describe("EspnRelay", () => {
     expect(rig.call.body.lines).toContain("SELECTED 3 4429795 1");
   });
 
+  it("counts the half hour from the start of each outage, not the first", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    const outage = async (): Promise<void> => {
+      for (let i = 0; i < 5; i += 1) {
+        rig.lines(port, [`CLOCK ${String(i)}`]);
+        await rig.tick(FLUSH_DELAY_MS);
+        rig.call.fail();
+        await settle();
+      }
+    };
+    await outage(); // a short one, then the server answers again
+    rig.lines(port, ["SELECTED 3 1 1"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(40 * 60_000); // forty quiet minutes of heartbeats
+    for (const call of rig.calls) call.answer(200, {});
+    await settle();
+    await outage(); // a second short one: past maxFailures, but only seconds long
+    expect(port.told.filter((m) => m.kind === "espnProblem" && m.fatal)).toEqual([]);
+  });
+
+  it("counts the half hour afresh after a feed starts", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    rig.call.fail(); // the first start fails, then works
+    await settle();
+    await rig.tick(1000);
+    await rig.startFeed(port);
+    await rig.tick(40 * 60_000);
+    for (let i = 0; i < 5; i += 1) {
+      rig.lines(port, [`CLOCK ${String(i)}`]);
+      await rig.tick(FLUSH_DELAY_MS);
+      rig.call.fail();
+      await settle();
+    }
+    expect(port.told.filter((m) => m.kind === "espnProblem" && m.fatal)).toEqual([]);
+  });
+
   it("gives up only after maxFailures and half an hour", async () => {
     const rig = new Rig({ maxFailures: 3 });
     const port = await rig.page();
