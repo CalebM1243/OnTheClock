@@ -791,6 +791,11 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
      down to `endsAt` by your own clock less how far it runs ahead of `sentAt`. Sent
      when the feed reads a change (it reads an auction's draft every 2 s); it is not
      part of the board, so no new `live`, `availability` or `advice` follows it.
+   * `beat`: nothing new; the connection is alive. Sent whenever the connection has
+     had nothing for `beatSeconds` (5 s, given on every `live`). A dead network tells a
+     browser nothing (no close comes and the socket looks open for minutes), so a client
+     that hears nothing for three beats (at least 15 s) should drop the connection and
+     connect again. The extension and the phone page do.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 

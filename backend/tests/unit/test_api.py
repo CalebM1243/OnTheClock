@@ -56,6 +56,7 @@ def test_healthz(api: TestClient) -> None:
     assert response.json()["environment"] == "test"
     assert response.json()["commit"] == "unknown"
     assert response.json()["models"] == "missing"
+    assert response.json()["liveDrafts"] == 0  # nobody is following a draft
 
 
 def test_healthz_says_which_commit_answers_and_whether_it_has_models(
@@ -1197,8 +1198,16 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         board = socket.receive_json()
         assert (board["type"], board["feed"]) == ("live", "following")
         assert board["snapshot"]["picksMade"] == 10
-        # The body /live gives, and that the channel takes pick hints.
-        assert board == {"type": "live", "takesHints": True, **api.get(LIVE).json()}
+        # The body /live gives, that the channel takes pick hints, and how often it
+        # says something at least (a beat when nothing is new).
+        assert board == {
+            "type": "live",
+            "takesHints": True,
+            "beatSeconds": 5.0,
+            **api.get(LIVE).json(),
+        }
+        # A draft under way is followed: an automatic deploy waits for it to end.
+        assert api.get("/healthz").json()["liveDrafts"] == 1
         first = read_until(socket, lambda m: m["type"] == "availability")["report"]
         assert first["engineVersion"] == board["snapshot"]["version"]
         assert len(first["players"]) == 5

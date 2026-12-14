@@ -239,9 +239,13 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     app.state.models_status = None
 
     @app.get("/healthz", tags=["ops"])
-    async def healthz(request: Request) -> dict[str, str]:
+    async def healthz(request: Request) -> dict[str, str | int]:
         """Liveness probe for Railway / Docker."""
         return {
+            # Drafts under way that someone follows: an automatic deploy waits for none
+            # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
+            # only, which says nothing of whose.
+            "liveDrafts": _drafts_under_way(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -252,6 +256,14 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "models": request.app.state.models_status
             or ("present" if _models_present(settings.models_dir) else "missing"),
         }
+
+
+def _drafts_under_way(app: FastAPI) -> int:
+    return sum(
+        channels.drafts_under_way()
+        for name in ("live_channels", "espn_channels")
+        if (channels := getattr(app.state, name, None)) is not None
+    )
 
 
 async def _predictions(

@@ -17,6 +17,12 @@
 #   OTC_UP_TIMEOUT       seconds for the upload and build (default 1200)
 #   OTC_HEALTH_TIMEOUT   seconds for the new server to answer /healthz (default 300)
 #   OTC_POLL_SECONDS     seconds between /healthz looks (default 5)
+#   OTC_DRAFT_WAIT       seconds to wait at most while the live server says drafts are
+#                        under way (default 14400: four hours, longer than any draft;
+#                        then it deploys anyway, so a tab left open on a paused draft
+#                        can't hold deploys back for ever)
+#   OTC_DRAFT_POLL       seconds between those looks (default 60)
+#   OTC_FORCE            1: deploy at once, even mid-draft (default 0)
 #   OTC_CONFIG_CHECK     1: stop if the service's settings differ from .railway/railway.ts
 #                        (needs `npm ci --prefix .railway` first); 0: skip (default 1)
 #   RAILWAY_BIN          the Railway CLI (default railway; the tests use a stand-in)
@@ -31,6 +37,8 @@ up_timeout="${OTC_UP_TIMEOUT:-1200}"
 health_timeout="${OTC_HEALTH_TIMEOUT:-300}"
 poll="${OTC_POLL_SECONDS:-5}"
 config_check="${OTC_CONFIG_CHECK:-1}"
+draft_wait="${OTC_DRAFT_WAIT:-14400}"
+draft_poll="${OTC_DRAFT_POLL:-60}"
 
 say() { echo "ci-deploy: $*"; }
 die() { echo "ci-deploy: $*" >&2; exit "${2:-1}"; }
@@ -53,6 +61,18 @@ try:
 except Exception:
     pass
 ' || true
+}
+
+# live_drafts: how many drafts under way the live server follows (0 if it can't say).
+live_drafts() {
+    curl -fsS -m 10 "$url/healthz" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    count = json.load(sys.stdin).get("liveDrafts", 0)
+    print(count if isinstance(count, int) and count > 0 else 0)
+except Exception:
+    print(0)
+' || echo 0
 }
 
 # wait_for COMMIT SECONDS: until /healthz says COMMIT runs and is ok; prints its line.
@@ -88,6 +108,26 @@ if [[ "$before_commit" =~ ^[0-9a-f]{40,64}$ ]] && git cat-file -e "$before_commi
     && git merge-base --is-ancestor "$commit" "$before_commit"; then
     say "the live commit ${before_commit:0:12} is newer than $short; not going back"
     exit 0
+fi
+
+# --- 1b. not mid-draft ---------------------------------------------------------------
+# A deploy restarts the server (and with a volume, Railway stops the old one before the
+# new one starts): everyone drafting loses their board and advice until it is back. So
+# wait while the live server says a draft is under way.
+if [ "${OTC_FORCE:-0}" = 1 ]; then
+    say "OTC_FORCE=1: not waiting for drafts under way"
+else
+    draft_deadline=$((SECONDS + draft_wait))
+    while :; do
+        drafting="$(live_drafts)"
+        [ "$drafting" -gt 0 ] || break
+        if [ "$SECONDS" -ge "$draft_deadline" ]; then
+            say "WARNING: $drafting draft(s) still under way after ${draft_wait}s of waiting; deploying anyway"
+            break
+        fi
+        say "$drafting draft(s) under way on the live server; waiting for them to end (a look every ${draft_poll}s, ${draft_wait}s at most)"
+        sleep "$draft_poll"
+    done
 fi
 
 # --- 2. the service's settings ------------------------------------------------------

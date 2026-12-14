@@ -33,6 +33,7 @@ export interface ClientLike {
   start(): void;
   retry(): void;
   stop(): void;
+  online(): void;
 }
 
 /** Who is signed in, as the server says (`GET /auth/me`). */
@@ -255,6 +256,19 @@ function openChannel(
   }
 }
 
+/** Start `client`, and have it try at once whenever the browser says the network is
+ * back (a phone moving from Wi-Fi to its own network, or out of a tunnel) rather than
+ * after its back-off. Returns what stops both. */
+function run(client: ClientLike): () => void {
+  client.start();
+  const online = (): void => client.online();
+  window.addEventListener("online", online);
+  return () => {
+    window.removeEventListener("online", online);
+    client.stop();
+  };
+}
+
 /** Who is signed in: null until the server says (or for good, if it can't). */
 function useAccount(
   loadAccount: AppProps["loadAccount"],
@@ -333,9 +347,9 @@ export function App(props: AppProps): JSX.Element {
     );
     if (made === null) return undefined;
     setClient(made);
-    made.start();
+    const stop = run(made);
     return () => {
-      made.stop();
+      stop();
       setClient(null);
     };
   }, [following, draftId, slot, remembered.token, props.serverUrl, props.createClient, store]);

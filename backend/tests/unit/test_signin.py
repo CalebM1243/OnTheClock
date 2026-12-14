@@ -932,7 +932,11 @@ def test_the_operator_adds_and_removes_people_and_signs_them_out(
         ({"Origin": "https://evil.example"}, lambda csrf: {"email": FRIEND, "csrf": csrf}),
         ({}, lambda csrf: {"email": FRIEND, "csrf": csrf}),
         (SAME_SITE, lambda csrf: {"email": FRIEND}),
-        (SAME_SITE, lambda csrf: {"email": FRIEND, "csrf": csrf[:-1] + "0"}),
+        # One character changed (a token that ends in "0" must not be "forged" into itself).
+        (
+            SAME_SITE,
+            lambda csrf: {"email": FRIEND, "csrf": csrf[:-1] + ("1" if csrf[-1] == "0" else "0")},
+        ),
     ],
 )
 def test_a_forged_admin_form_changes_nothing(

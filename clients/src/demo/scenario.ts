@@ -531,6 +531,7 @@ export function demoMessages(
       feed: "following",
       feedError: null,
       takesHints: true,
+      beatSeconds: 5,
       snapshot: demoSnapshot(options),
     },
     { type: "availability", report: demoReport(options) },

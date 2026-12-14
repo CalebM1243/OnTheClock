@@ -19,6 +19,11 @@ sends:
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
   predictions carry on without it;
+* ``{"type": "beat"}``: nothing new, the connection is alive. Sent whenever the
+  connection has had nothing for ``beat_seconds``. A dead network says nothing to a
+  browser (no close arrives, the socket looks open for minutes), so the client counts
+  the silence instead: each ``live`` message says ``beatSeconds``, and a client that
+  hears nothing for a few beats connects again;
 * ``{"type": "block", "block": {...} | null, "at": ..., "sentAt": ...}``: in a Sleeper
   auction, who is up for bids, the high bid and who holds it, whenever the feed reads a
   change (every couple of seconds while bidding goes on). Not part of the board: it
@@ -89,6 +94,7 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
+from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -158,6 +164,16 @@ class LiveMessage(LiveDraft):
     takes_hints: bool = True
     """This server takes pick hints (``{"kind": "pickSeen"}``) on the channel. A client
     sends none to a server that doesn't say so: an older one closes on them."""
+    beat_seconds: float
+    """The longest this connection goes without a message (a ``beat`` when nothing else
+    is new). A client hearing nothing for a few times this may take it as dead. Older
+    servers leave it out, and send no beats."""
+
+
+BEAT = '{"type":"beat"}'
+"""Sent when a connection has had nothing for ``beat_seconds``."""
+
+UNDER_WAY = frozenset({DraftStatus.DRAFTING, DraftStatus.PAUSED})
 
 
 class AvailabilityMessage(DomainModel):
@@ -199,6 +215,8 @@ class ChannelLimits:
     """A send that takes longer means the client has stopped reading: it is dropped."""
     tick_seconds: float = 5.0
     """How often a connection looks even when nothing told it to."""
+    beat_seconds: float = 5.0
+    """The longest a connection goes without a message (see ``BEAT``)."""
     retry_seconds: float = 2.0
     """Before asking again for predictions that were not ready."""
     reopen_seconds: float = 10.0
@@ -224,6 +242,7 @@ class ChannelLimits:
             "hello_seconds",
             "send_seconds",
             "tick_seconds",
+            "beat_seconds",
             "retry_seconds",
             "reopen_seconds",
             "max_seconds",
@@ -294,9 +313,18 @@ class LiveChannels:
         self._frames: WeakKeyDictionary[DraftSession, tuple[object, str]] = WeakKeyDictionary()
         self.frames_built = 0
         """How many times a board was serialised (for tests)."""
+        self._open: set[_Connection] = set()
+        """Connections past their hello (see :meth:`drafts_under_way`)."""
 
     def __len__(self) -> int:
         return sum(self._by_client.values())
+
+    def drafts_under_way(self) -> int:
+        """Drafts someone is following right now that have started and not ended
+        (drafting or paused). A deploy waits while there are any: a restart mid-draft
+        costs every follower their board and advice for as long as it takes."""
+        sessions = {connection.session for connection in self._open}
+        return sum(1 for session in sessions if session.engine.status in UNDER_WAY)
 
     def connections_of(self, client: str) -> int:
         return self._by_client[client]
@@ -457,7 +485,12 @@ class LiveChannels:
         key = (engine.version, feed, error)
         cached = self._frames.get(session)
         if cached is None or cached[0] != key:
-            message = LiveMessage(feed=feed, feed_error=error, snapshot=engine.snapshot())
+            message = LiveMessage(
+                feed=feed,
+                feed_error=error,
+                snapshot=engine.snapshot(),
+                beat_seconds=self.limits.beat_seconds,
+            )
             cached = (key, message.model_dump_json())
             self._frames[session] = cached
             self.frames_built += 1
@@ -523,11 +556,14 @@ class _Connection:
         self.reopens = 0
         self.checked_at = 0.0
         """When the caller's key was last asked about (see :meth:`_out_of_time`)."""
+        self.sent_at = channels.monotonic()
+        """When this connection was last sent anything (see ``BEAT``)."""
 
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
         deadline = now() + limits.max_seconds
         self.checked_at = now()
+        channels._open.add(self)
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
@@ -553,12 +589,15 @@ class _Connection:
                     return
                 if watched is not self.session:
                     continue  # the hub follows the draft as a new session: watch that one
+                if now() - self.sent_at >= limits.beat_seconds:
+                    await self.send(BEAT)
                 waits: set[asyncio.Task[Any]] = {listening, closing, changed, bidding}
                 if self.asking is not None:
                     waits.add(self.asking)
                 if self.advising is not None:
                     waits.add(self.advising)
-                pause = max(0.0, min(limits.tick_seconds, deadline - now()))
+                beat_in = self.sent_at + limits.beat_seconds - now()
+                pause = max(0.0, min(limits.tick_seconds, beat_in, deadline - now()))
                 done, _ = await asyncio.wait(waits, timeout=pause, return_when="FIRST_COMPLETED")
                 if await self._over(done, listening, closing):
                     return
@@ -569,7 +608,12 @@ class _Connection:
                     await self._board_changed()
                 await self._collect()
         finally:
+            channels._open.discard(self)
             await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
+
+    async def send(self, text: str) -> None:
+        await self.channels.send(self.socket, text)
+        self.sent_at = self.channels.monotonic()
 
     async def _out_of_time(self, deadline: float) -> bool:
         """Close the channel once its time is up, or once the caller's key no longer
@@ -659,7 +703,7 @@ class _Connection:
         engine = session.engine
         key, frame = channels.live_frame(session, engine)
         if (session, key) != self.sent_live:
-            await channels.send(self.socket, frame)
+            await self.send(frame)
             self.sent_live = (session, key)
         await self._show_block(session)
         feed = feed_state(session)
@@ -692,7 +736,7 @@ class _Connection:
         if news is None or (session, news) == self.sent_block:
             return
         message = BlockMessage(**dict(AuctionBlockNow.of(news)))
-        await self.channels.send(self.socket, message.model_dump_json())
+        await self.send(message.model_dump_json())
         self.sent_block = (session, news)
 
     async def _advice(self, session: DraftSession, manager_id: str) -> ServedAdvice:
@@ -729,7 +773,7 @@ class _Connection:
 
     async def _answered(self, task: asyncio.Task[AvailabilityReport]) -> None:
         """The predictions asked for have come back, one way or another."""
-        channels, limits, now = self.channels, self.limits, self.channels.monotonic
+        limits, now = self.limits, self.channels.monotonic
         self.ask_after = now() + limits.tick_seconds
         try:
             report = task.result()
@@ -757,7 +801,7 @@ class _Connection:
                 if len(report.players) > self.top:
                     report = report.model_copy(update={"players": report.players[: self.top]})
                 message = AvailabilityMessage(report=report)
-                await channels.send(self.socket, message.model_dump_json())
+                await self.send(message.model_dump_json())
                 used = None if self.sent_advice is None else self.sent_advice.advice
                 if used is not None and (
                     same_board
@@ -772,12 +816,12 @@ class _Connection:
         if key != self.sent_refusal:
             self.sent_refusal = key
             message = UnavailableMessage(detail=detail)
-            await self.channels.send(self.socket, message.model_dump_json())
+            await self.send(message.model_dump_json())
 
     async def _advised(self, task: asyncio.Task[ServedAdvice]) -> None:
         """The advice asked for has come back, one way or another. Whatever went wrong
         with it, the board and the predictions carry on."""
-        channels, limits, now = self.channels, self.limits, self.channels.monotonic
+        limits, now = self.limits, self.channels.monotonic
         self.advise_after = now() + limits.tick_seconds
         try:
             served = task.result()
@@ -814,7 +858,7 @@ class _Connection:
                 self.sent_advice = served
                 self.sent_no_advice = None
                 fields = dict(served.top(self.advice_top))
-                await channels.send(self.socket, AdviceMessage(**fields).model_dump_json())
+                await self.send(AdviceMessage(**fields).model_dump_json())
                 odds = served.advice.odds_engine_version
                 fresher = self.sent_report
                 if (
@@ -839,7 +883,7 @@ class _Connection:
         if key != self.sent_no_advice:
             self.sent_no_advice = key
             message = AdviceUnavailableMessage(detail=detail)
-            await self.channels.send(self.socket, message.model_dump_json())
+            await self.send(message.model_dump_json())
 
 
 # ------------------------------------------------------------------------ the route

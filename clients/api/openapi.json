@@ -3610,7 +3610,14 @@
        "application/json": {
         "schema": {
          "additionalProperties": {
-          "type": "string"
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "integer"
+           }
+          ]
          },
          "title": "Response Healthz Healthz Get",
          "type": "object"

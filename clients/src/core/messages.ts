@@ -25,6 +25,9 @@ export type LiveMessage = LiveDraft & {
   /** The server takes pick hints on the channel (older servers leave this out, and
    * close a channel that sends one). */
   readonly takesHints?: boolean;
+  /** The longest the server lets the connection go without a message (older servers
+   * leave this out, and send no beats). */
+  readonly beatSeconds?: number;
 };
 export interface AvailabilityMessage {
   readonly type: "availability";
@@ -43,6 +46,12 @@ export interface AdviceUnavailableMessage {
 /** In a Sleeper auction: who is up for bids, as the server's feed last read it. */
 export type BlockMessage = AuctionBlockNow & { readonly type: "block" };
 
+/** Nothing new; the connection is alive (see `beatSeconds`). The channel client keeps
+ * these to itself. */
+export interface BeatMessage {
+  readonly type: "beat";
+}
+
 export type ChannelMessage =
   | LiveMessage
   | AvailabilityMessage
@@ -52,7 +61,7 @@ export type ChannelMessage =
   | BlockMessage;
 
 export type ParseResult =
-  | { readonly ok: true; readonly message: ChannelMessage }
+  | { readonly ok: true; readonly message: ChannelMessage | BeatMessage }
   /** A `type` this client does not know: a newer server. Ignored, not an error. */
   | { readonly ok: false; readonly unknownType: string }
   | { readonly ok: false; readonly unknownType?: undefined; readonly problem: string };
@@ -348,6 +357,7 @@ function checkLive(problems: string[], value: Json): void {
     isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
     "takesHints",
   );
+  need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
   checkSnapshot(problems, value.snapshot);
 }
 
@@ -369,6 +379,8 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       return true;
     case "block":
       checkBlock(problems, value);
+      return true;
+    case "beat":
       return true;
     default:
       return false;
@@ -395,7 +407,7 @@ export function parseMessage(text: unknown): ParseResult {
     const more = problems.length > 3 ? ` (+${problems.length - 3} more)` : "";
     return { ok: false, problem: `bad ${type} message: ${shown}${more}` };
   }
-  return { ok: true, message: value as unknown as ChannelMessage };
+  return { ok: true, message: value as unknown as ChannelMessage | BeatMessage };
 }
 
 /** The hello as the server wants it. Throws on values the server would refuse, so a
