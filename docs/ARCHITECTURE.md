@@ -1885,12 +1885,14 @@ bid, and up to five players to nominate.
   nothing, so the team's price of a point is never less than the one at which its
   spare money would buy the best players for its open spots twice over (it wins only
   some of the players it bids on). It changes no bid at the start of a 12-team
-  auction and acts almost only once fewer than nine spots are open. In the fair replay
-  of real Sleeper auctions (tune part, 158 auctions of 2025 and 121 of 2026, two seats
-  each, wire lineups) it gained 8.3 [1.6, 15.0] and 7.1 [1.1, 13.0] points a season,
-  and cut the money a team leaves from $6.2 to $2.8 and from $4.0 to $1.7 (the real
-  managers leave $2.0 and $2.5). A factor of 1 gained 2.0 and 1.3, one of 3 6.1 and
-  10.1 with twice the spread.
+  auction and acts mostly once fewer than seven spots are open. In the fair replay of
+  real Sleeper auctions (rivals going up to the headroom measured for each price band,
+  always $1 or more over the price; wire lineups) it gained 27.4 [18.9, 36.0] (2025)
+  and 8.4 [2.2, 14.8] (2026) points a season on the tune part, where it was chosen
+  over 1 (14.0, 2.5) and 3 (30.4, 13.3, no surer than 2 and already raising bids with
+  10 to 12 spots open), and 13.9 [7.3, 20.6] and 9.9 [4.7, 15.0] run once on the test
+  part. The money a team leaves fell from $10.0 to $3.1 and from $9.1 to $4.0 there
+  (the real managers leave $2.5 and $2.7).
 * *The last spots*: once a team has no more spots than open starting slots, only a
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench

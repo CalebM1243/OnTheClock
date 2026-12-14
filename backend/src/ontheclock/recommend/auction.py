@@ -116,17 +116,20 @@ ROOM_HEAT_LIMITS = (0.5, 2.0)
 """The least and most a room's heat can be: a guard against a board with odd prices."""
 SPEND_DOWN = 2.0
 """How many times over a team's price of a point must let its spare money buy the best
-players for its open spots (see :func:`spend_down_rate`). Replayed in real Sleeper
-redraft auctions of 2025 and 2026 (the tune part of the fair auction replay: 158 and
-121 auctions, two seats each, the other teams buying what they really bought and
-going up to 25% over their price; wire lineups), against no such floor: 1 gained 2.0
-and 1.3 points a season, 2 gained 8.3 [1.6, 15.0] and 7.1 [1.1, 13.0] (95% intervals)
-and 3 gained 6.1 and 10.1 with twice the spread. At 2 the money left a team fell from
-$6.2 to $2.8 and from $4.0 to $1.7 of $200 (the real managers left $2.0 and $2.5). It
-gained 9.8 and 6.2 with the other teams going up to 50% over their price, the players
-it bought instead were projected 26 and 24 season points higher, and no one player
-carries it (without the auctions any one of them was swapped in, it still gains 4.3
-or more). It changes the bids almost only once a team has fewer than nine spots open."""
+players for its open spots (see :func:`spend_down_rate`). Measured in the fair replay of
+real Sleeper redraft auctions (``backtest run --auction``: the other teams buy what they
+really bought and go up to the headroom measured for each price band, always $1 or more
+over the price; wire lineups), paired against no such floor on the same seats. On the
+tune part (158 auctions of 2025 and 121 of 2026, two seats each) 1 gained 14.0 and 2.5
+points a season, 2 gained 27.4 [18.9, 36.0] and 8.4 [2.2, 14.8] (95% intervals), and 3
+gained 30.4 and 13.3; 3 over 2 is within the noise (3.0 [-6.4, 12.6] and 4.9 [-3.4,
+13.1]) and it already raises the bids of half the teams with 10 to 12 spots open, so 2
+it is. Run once on the test part (218 and 224 auctions) it gained 13.9 [7.3, 20.6] and
+9.9 [4.7, 15.0], and the money a team left fell from $10.0 to $3.1 and from $9.1 to
+$4.0 of $200 (the real managers leave $2.5 and $2.7). With every other team going up
+to 50% over its price instead (tune part) it gained 14.6 [7.3, 22.0] and 7.6 [2.0,
+13.5]. It changes the bids of 2% of the teams with 13 or more spots open and of most
+once fewer than seven are."""
 AUCTION_OPTIONS = 60
 """Players listed, most worth to the team first: enough to find most players someone
 nominates."""
