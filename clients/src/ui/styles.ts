@@ -127,6 +127,7 @@ export const PANEL_CSS = `
 .otc-budget b { font-weight: 700; font-size: 21px; color: var(--accent); }
 .otc-budget div + div b { color: var(--soft); }
 .otc-budget span { font-size: 11px; color: var(--muted); }
+.otc-heat { margin: 8px 0 0; font-size: 12px; color: var(--soft); }
 .otc-block[data-verdict="bid"] { background: var(--accent-bg); border-color: var(--accent-line); }
 .otc-block[data-verdict="bid"] .otc-card-top .otc-label { color: var(--accent); }
 .otc-block .otc-card-role[data-low="true"] { color: var(--low); }

@@ -1852,6 +1852,27 @@ bid, and up to five players to nominate.
   On Sleeper's 2026 PPR list a 12-team $200 room comes out at $57 for the first
   player, $44 for the 12th, $24 for the 36th and $6 for the 96th; Sleeper rooms take
   the first defenses and kickers around pick 90, so they come out at $5 to $7.
+* *The room's heat* (`room_heat`, `roomHeat` in the sheet) scales every price over $1
+  by how far over or under these prices the room has paid so far. It replays the sales
+  in order, prices each one as above from the money every team had then, and compares
+  the money paid over $1 with the money the prices said. One team's budget is added to
+  both, so a few sales move it little, and the ratio is raised to the power 1.3.
+  A room keeps to its habits. Rooms that had paid over the prices went on paying over
+  them, and rooms that had paid under went on paying under. In real Sleeper redraft
+  auctions this mattered more than the stage of the draft, or than how many teams with
+  money still needed the position. Fitted on 2024 and 2025 and tested on 2026's rooms,
+  it cut the price error per sale from $5.81 to $4.77 of $200 in one-QB rooms, and from
+  $5.88 to $5.32 in superflex rooms. For one-QB players priced at $30 or more it fell
+  from $10.48 to $8.39. 495 of 577 one-QB and 409 of 507 superflex auctions came out
+  closer. Most rooms run warm: in 2026 the median sale came at a heat of 1.15, a
+  quarter of the sales at 1.3 or more, and 4% at 0.9 or less.
+  The panel says so when the heat is 10% or more away from 1. The players to put up
+  are still chosen at the usual prices. In simulated auctions the room runs at a heat
+  of about 1.4, most likely because each sale goes at the second-highest of several
+  noisy bids.
+  There, choosing nominees at the heated prices left the advice seat with spare
+  kickers and tight ends that nobody bid on: 2 absurd rosters and 20 second defenses
+  in 144 made-up-board auctions, against none and 13 at the usual prices.
 * *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
   snake advice) at the team's price of a point: what the room's prices pay, per point
   above replacement, for the players its open starting slots will take, scaled to this

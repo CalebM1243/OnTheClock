@@ -111,6 +111,12 @@
       "title": "Pricesmissing",
       "type": "integer"
      },
+     "roomHeat": {
+      "default": 1.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Roomheat",
+      "type": "number"
+     },
      "roomMoney": {
       "title": "Roommoney",
       "type": "integer"
