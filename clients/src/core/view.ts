@@ -595,7 +595,8 @@ function roleReason(option: Option, openSlots: readonly string[]): string {
   const position = option.position ?? "player";
   const open = openSlotFor(option, openSlots);
   if (open !== null) {
-    return `Could fill your open ${slotName(open)} slot, but a better ${position} is expected later, so he is counted as a backup.`;
+    const better = open === position ? `a better ${position}` : "a better player for that slot";
+    return `Could fill your open ${slotName(open)} slot, but ${better} is expected later, so he is counted as a backup.`;
   }
   if (option.depth === null) return `Bench depth at ${position}.`;
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;

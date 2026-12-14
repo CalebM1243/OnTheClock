@@ -255,6 +255,30 @@ describe("buildView: what can be missing or wrong", () => {
     );
   });
 
+  it("labels a bench option by the open slot he could fill", () => {
+    const state = demoState({ picksMade: 30 });
+    const advice = structuredClone(state.advice!) as any;
+    const [first, second] = advice.advice.advice.options;
+    Object.assign(first, { role: "bench", slot: null, depth: 1, position: "RB" });
+    Object.assign(second, { role: "bench", slot: null, depth: 1, position: "TE" });
+    advice.advice.advice.openSlots = ["RB"];
+    let view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("Could start at RB");
+    expect(view.best?.reasons).toContain(
+      "Could fill your open RB slot, but a better RB is expected later, so he is counted as a backup.",
+    );
+    expect(view.others[0]?.role).toBe("1st backup TE");
+    // Only a flex open: a tight end can fill it too.
+    advice.advice.advice.openSlots = ["FLEX"];
+    view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("Could start at FLEX");
+    expect(view.others[0]?.role).toBe("Could start at FLEX");
+    // Nothing open: the plain backup words.
+    advice.advice.advice.openSlots = [];
+    view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("1st backup RB");
+  });
+
   it("has words for a team with no options or no picks left", () => {
     const state = demoState();
     const advice = structuredClone(state.advice!) as any;
@@ -461,8 +485,8 @@ describe("reasonsFor", () => {
     expect(reasonsFor(option, undefined, true, null, null, ["RB"])[1]).toBe(
       "Could fill your open RB slot, but a better RB is expected later, so he is counted as a backup.",
     );
-    expect(reasonsFor(option, undefined, true, null, null, ["FLEX"])[1]).toMatch(
-      /^Could fill your open FLEX slot/,
+    expect(reasonsFor(option, undefined, true, null, null, ["FLEX"])[1]).toBe(
+      "Could fill your open FLEX slot, but a better player for that slot is expected later, so he is counted as a backup.",
     );
     // A slot he can't fill changes nothing.
     expect(reasonsFor(option, undefined, true, null, null, ["QB", "REC_FLEX"])[1]).toBe(
