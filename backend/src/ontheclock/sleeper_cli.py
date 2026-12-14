@@ -56,8 +56,10 @@ from ontheclock.domain.events import (
 )
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction import forget as forget_list
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
 from ontheclock.prediction.dataset import MAX_ROUNDS, DatasetConfig
+from ontheclock.prediction.forget import ForgottenList, forget_corpus
 from ontheclock.prediction.live import (
     AvailabilityReport,
     PredictionUnavailableError,
@@ -156,6 +158,14 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
         headers={"User-Agent": f"OnTheClock/{__version__}"},
         event_hooks={"request": [limiter.on_request]},
     )
+    # Before any call: crawling without the list could keep drafts of people who asked
+    # to be removed.
+    try:
+        forgotten = ForgottenList.load(_forgotten_file(args), UserHasher.from_file(args.salt_file))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot read the forgotten list: {exc}") from None
+    if forgotten:
+        print(f"leaving out {len(forgotten)} forgotten accounts or leagues", file=sys.stderr)
     async with http, SleeperClient(http=http, redact_logs=True) as client:
         seed_ids = []
         for seed in args.seed:
@@ -189,6 +199,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 max_seconds=args.max_hours * 3600,
             ),
             fetch_league=not args.no_league,
+            forgotten=forgotten.drops if forgotten else None,
         )
         with CorpusWriter.new_shard(args.out, prefix="sleeper") as writer:
             print(f"writing {writer.path}", file=sys.stderr)
@@ -672,6 +683,78 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     crawl.add_argument("--include-dynasty", action="store_true")
     crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")
     crawl.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
+    crawl.add_argument(
+        "--forgotten",
+        type=Path,
+        default=None,
+        help="accounts and leagues never kept (default: ~/.ontheclock/corpus_forgotten)",
+    )
+
+
+def _add_forget_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    forget = commands.add_parser(
+        "forget",
+        help="take an account (or league) out of the training corpus, on request",
+    )
+    forget.add_argument("user", help="Sleeper username, or an id with --is-id or --league")
+    kind = forget.add_mutually_exclusive_group()
+    kind.add_argument("--is-id", action="store_true", help="USER is an account id")
+    kind.add_argument("--league", action="store_true", help="USER is a league id")
+    forget.add_argument(
+        "--corpus", type=Path, help="also write a copy of this corpus without them (to --out)"
+    )
+    forget.add_argument("--out", type=Path, help="the new corpus directory (must not exist)")
+    forget.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
+    forget.add_argument(
+        "--forgotten", type=Path, default=None, help="default: ~/.ontheclock/corpus_forgotten"
+    )
+
+
+def _forgotten_file(args: argparse.Namespace) -> Path:
+    return args.forgotten or forget_list.DEFAULT_FORGOTTEN_FILE
+
+
+def _forget(args: argparse.Namespace) -> None:
+    """Put an account or league on the forgotten list, and optionally write a corpus
+    without its drafts. Prints counts, never an id."""
+    if (args.corpus is None) != (args.out is None):
+        raise SystemExit("--corpus and --out go together")
+    if args.out is not None and args.out.exists():
+        raise SystemExit(f"{args.out} already exists: the copy goes to a new directory")
+    if args.league or args.is_id:
+        raw = args.user.strip()
+    else:
+        try:
+            raw = asyncio.run(_account_id(args.user))
+        except NotFoundError:
+            raise SystemExit("Sleeper has no such user") from None
+        except AdapterError as exc:
+            raise SystemExit(
+                f"could not look the user up ({type(exc).__name__}); nothing was changed"
+            ) from None
+    try:
+        hasher = UserHasher.from_file(args.salt_file)
+        forgotten = ForgottenList.load(_forgotten_file(args), hasher)
+        added = forgotten.add(raw)
+        if added:
+            forgotten.save(_forgotten_file(args))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot update the forgotten list: {exc}") from None
+    what = "league" if args.league else "account"
+    print(
+        f"{what} {'added to' if added else 'already on'} the forgotten list "
+        f"({len(forgotten)} on it); later crawls leave it out"
+    )
+    if args.corpus is not None:
+        try:
+            result = forget_corpus(args.corpus, args.out, forgotten)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"cannot copy the corpus: {exc}") from None
+        print(
+            f"wrote {args.out}: {_count(result.kept, 'draft')} kept, "
+            f"{_count(result.dropped, 'draft')} left out, from {_count(result.shards, 'shard')}. "
+            "Check it, train from it, then delete the old corpus."
+        )
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -685,6 +768,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    _add_forget_parser(commands)
     _add_predict_parser(commands)
     exclude = commands.add_parser(
         "exclude", help="never profile this account (someone asked to be left out)"
@@ -747,6 +831,8 @@ def run(args: argparse.Namespace) -> int:
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         stats = asyncio.run(_crawl(args))
         print(stats.summary())
+    elif args.command == "forget":
+        _forget(args)
     elif args.command == "exclude":
         _exclude(args)
     elif args.command == "projections":

@@ -1,5 +1,6 @@
 /** The settings page: glue between its form, `chrome` and `options-logic`. */
 import {
+  privacyHref,
   save,
   signIn,
   signOut,
@@ -74,6 +75,7 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   element("email", HTMLElement).textContent = email;
   signInButton.hidden = email !== "";
   signOutButton.hidden = email === "";
+  element("privacy", HTMLAnchorElement).href = privacyHref(settings.serverUrl);
   if (!show.fields) return;
   serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
   // A sign-in's session is never shown; a key typed in by hand is.

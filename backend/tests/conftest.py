@@ -16,6 +16,7 @@ import respx
 
 from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
+from ontheclock.prediction import forget
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
@@ -255,6 +256,7 @@ def private_files_stay_in_the_test(
     monkeypatch.setattr(privacy, "DEFAULT_EXCLUSIONS_FILE", folder / "profile_exclusions")
     monkeypatch.setattr(privacy, "DEFAULT_SALT_FILE", folder / "profile_salt")
     monkeypatch.delenv(privacy.SALT_ENV, raising=False)
+    monkeypatch.setattr(forget, "DEFAULT_FORGOTTEN_FILE", folder / "corpus_forgotten")
 
 
 CALL_REPORT = pytest.StashKey[pytest.TestReport]()

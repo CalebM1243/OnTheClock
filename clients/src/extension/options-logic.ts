@@ -7,6 +7,14 @@ import {
   type KeyValueStore,
 } from "./settings";
 
+/** Where the privacy notice of the server the extension talks to is, or of
+ * OnTheClock's own server when the saved address is not one it would use. */
+export function privacyHref(serverUrl: string): string {
+  const checked = checkServerUrl(serverUrl);
+  const base = checked.ok ? checked.url : DEFAULT_SERVER_URL;
+  return `${base}/app/privacy/`;
+}
+
 export interface Outcome {
   readonly kind: "good" | "bad";
   readonly text: string;

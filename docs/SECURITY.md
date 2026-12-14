@@ -1,0 +1,75 @@
+# Security and privacy: how OnTheClock keeps data, and how to remove it
+
+The December 2026 security review's model and runbook. Findings and their status:
+the review's findings list (linked from the project). Read this before giving anyone
+else access, and whenever someone asks to be removed.
+
+## What is kept, where
+
+| Data | Where | Protection |
+|---|---|---|
+| Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids are personal data in plain text there (findings L4: seal them with the data key) |
+| Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
+| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Plain text, operator-only admin page |
+| Imported league drafts (a private league's past seasons) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume |
+| Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
+| Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
+| - the big crawl | PC `data\sleeper-big` | as above |
+| - the first crawl | PC `data\sleeper` | as above |
+| - the backtest's copy | project files `backtest/corpus/sleeper/` (one shard) | as above |
+| Auction extracts | project files `auction-extract-sleeper.json`, `auction-extract-sleeper-big.zip` | Draft hashes and picks only: no manager or league hashes, so no one can be found (or needs removing) in them |
+| Caleb's own mock draft recordings | project files `draft-*.json` | Raw Sleeper data; the only account id in them is Caleb's |
+| Forgotten list (who was taken out of the corpus) | PC `~/.ontheclock/corpus_forgotten` | Keyed hashes only (corpus salt) |
+| Trained models | PC `data\models-*`, the volume | Averages (ADP, style clusters); no one's drafts |
+| Live drafts followed | server memory only | ESPN feeds readable only by the account that started them |
+
+Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_DATA_KEY`,
+`ONTHECLOCK_IMPORT_SALT` and `RAILWAY_TOKEN` (GitHub) live only in Railway's variables or
+GitHub's secrets; the PC keeps the models token DPAPI-encrypted. None is in the repository
+(the git history was scanned in December 2026) or printed by any command.
+
+## Removing someone, on request
+
+The public notice at `<server>/app/privacy/` tells people they can ask. Do every step
+that applies, from the repository root on the PC, and tell them when it is done.
+
+**A Sleeper user** (by username, or `--is-id` with the account id):
+
+```powershell
+$ot = "backend\.venv\Scripts\ontheclock.exe"
+& $ot sleeper exclude <username>                       # never profiled again (live drafts)
+& $ot sleeper forget  <username> --corpus data\sleeper-big --out data\sleeper-big-v2
+```
+
+`forget` puts them on the forgotten list (later crawls leave out every draft they are in)
+and writes a copy of the corpus without those drafts. Do it for **every corpus copy** in
+the table above, each into a new folder:
+
+```powershell
+& $ot sleeper forget <username> --corpus data\sleeper --out data\sleeper-v2
+# the project files' copy: from a cloud session (same salt file), or delete it
+ontheclock sleeper forget <account id> --is-id --corpus backtest/corpus/sleeper --out backtest/corpus/sleeper-v2
+```
+
+Check the counts each prints, train the next models from the new folders, then delete the
+old folders (the project files' one too, or replace it with the new copy). Redeploy with
+the updated exclusion list (`-Exclusions`) so the server stops profiling them too.
+
+**A whole league** (any platform's league id): `sleeper forget <league id> --league` the
+same way. For an ESPN league imported through the extension, also delete it on the server
+for every account: `POST /api/v1/admin/imports/delete` with
+`{"platform": "espn", "leagueId": "<league id>"}` and the admin token (from the password
+manager; never put it in a file).
+
+**A user of the product**: `admin accounts delete <name>` (or the admin page) deletes the
+account, its sessions and every league draft it imported. Also take their email off the
+invite list on the admin page, or they can sign in again and get a new account.
+
+## Before anyone else gets access
+
+1. Set `ONTHECLOCK_DATA_KEY` and `ONTHECLOCK_IMPORT_SALT` (DEPLOY.md, step 5).
+2. Decide how people reach you for removal requests (the notice says "the operator who
+   gave them access"), and tell each person you invite.
+3. Check the findings list: every High item fixed.
+4. Re-run the dependency audit (`dependency audit` workflow, Run workflow) and read the
+   latest run.

@@ -209,11 +209,16 @@ class SleeperCrawler:
         crawl_filter: CrawlFilter,
         limits: CrawlLimits | None = None,
         fetch_league: bool = True,
+        forgotten: Callable[[CorpusDraft], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         should_stop: Callable[[], bool] = lambda: False,
     ) -> None:
+        """``forgotten``: drafts it says yes to are never kept (someone in them, or
+        their league, asked to be taken out of the corpus; see
+        :mod:`ontheclock.prediction.forget`)."""
         self._client = client
         self._hasher = hasher
+        self._forgotten = forgotten
         self._filter = crawl_filter
         self._limits = limits or CrawlLimits()
         self._fetch_league = fetch_league
@@ -393,6 +398,9 @@ class SleeperCrawler:
             return users, False
         if corpus.draft_type is not DraftType.AUCTION and not corpus.is_complete:
             self.stats.skipped["incomplete board"] += 1
+            return users, False
+        if self._forgotten is not None and self._forgotten(corpus):
+            self.stats.skipped["forgotten"] += 1
             return users, False
 
         sink(corpus)

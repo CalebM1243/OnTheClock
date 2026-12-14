@@ -308,6 +308,12 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   includes a list read with a different secret than it was written with (for example
   `ONTHECLOCK_PROFILE_SALT` set to something else), which is refused instead of being
   read as empty. `--remove` takes an account off again.
+- Being left out of profiles is not being taken out of the training corpus. That is
+  `uv run ontheclock sleeper forget <username> --corpus <dir> --out <new dir>`: the
+  account goes on the forgotten list (`~/.ontheclock/corpus_forgotten`, keyed hashes
+  under the corpus salt), which every later crawl reads, and the corpus is copied
+  without the drafts it was in (`--league` does the same for a league id). The full
+  removal runbook is in `docs/SECURITY.md`.
 - The exclusion list covers these profiles only. It does not remove anyone's drafts
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
