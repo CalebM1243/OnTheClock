@@ -195,9 +195,10 @@ async function main() {
         await page.waitForTimeout(1500);
         check((await overlay.count()) === 0, "nothing is added to a page that is not a draft");
 
-        // A draft page before the extension is set up: the panel says so.
+        // A draft page before anyone signed in: the panel says so, and connects to
+        // nothing (OnTheClock's own server would only refuse).
         await page.goto("https://sleeper.com/draft/nfl/123");
-        await panel.see("No server has been set up yet.");
+        await panel.see("Sign in first");
         check(hellos.length === 0, "without settings it connects nowhere");
         for (let i = 0; sleeperApi.length === 0 && i < 200; i += 1) await page.waitForTimeout(25);
         check(
@@ -210,6 +211,8 @@ async function main() {
         // Set it up through the settings page, as a person would.
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
+        // A server of one's own and a key are under "Another server, or an access key".
+        await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);
         await options.fill("#token", TOKEN);
         await options.click("#test");

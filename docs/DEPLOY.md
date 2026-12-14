@@ -340,6 +340,61 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Sign in with Google (replaces handing out keys)
+
+Once this is set up, nobody types a server address or a key: the extension already knows
+the server, and both it and the phone page have a **Sign in with Google** button. Only
+emails on your invite list (and your own) get in; anyone else sees an "invite only" page.
+Sessions renew themselves while used, end after 30 days unused (180 days at most), and
+end at once when you remove someone. Keys (`otc_...`) keep working for scripts.
+
+### 10. Create the Google OAuth client (free, about 10 minutes)
+
+1. Open <https://console.cloud.google.com/auth/overview> signed in as yourself. Create a
+   project when asked (name it `OnTheClock`). No billing account is needed.
+2. **Get started** (Branding): app name `OnTheClock`, your email as the support email,
+   Audience **External**, your email as the contact. Agree and create.
+3. **Clients** > **Create client**: type **Web application**, name `OnTheClock server`.
+   Under **Authorized redirect URIs** add exactly
+   `https://ontheclock-production.up.railway.app/auth/google/callback`. Create.
+4. Copy the **Client ID** and **Client secret** it shows (the secret is shown once; you
+   can make a new one later).
+5. **Audience** > **Publish app**. The app only asks for a person's email (no sensitive
+   scopes), so Google does not review it. (Left in "Testing", only people you also add
+   as test users there could sign in.)
+
+### 11. Give them to the server
+
+In Railway, open the service **OnTheClock** > **Variables** > **New Variable**, and add:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_GOOGLE_CLIENT_ID` | the client id |
+| `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | the client secret |
+| `ONTHECLOCK_ADMIN_EMAILS` | your Gmail address |
+
+Deploy the change Railway offers; the server restarts. It works out
+its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
+`ONTHECLOCK_PUBLIC_URL=https://<your domain>` only for a custom domain.
+
+### 12. Use it
+
+* **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
+  sign people out, or turn accounts off. Only `ONTHECLOCK_ADMIN_EMAILS` can open it.
+* **Extension**: load the new build once with **Remove**, then **Load unpacked** (its id
+  is now fixed by the manifest's `key`, so every copy, a friend's too, has the id
+  `cjmjobcinpmnllffdhhbledmoggcebai` that sign-in accepts). Open its settings and press
+  **Sign in with Google**.
+* **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
+
+How it is kept safe: the server runs Google's code flow itself with state, PKCE and a
+nonce; a browser's session is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie that page
+scripts can't read, and anything that changes something with it must come from the
+server's own pages; the extension gets a one-use code at its own
+`chromiumapp.org` address that only it can trade (with its own PKCE secret) for a
+session. The database keeps only hashes of sessions, like keys. Details:
+`backend/src/ontheclock/signin.py` and `api/auth.py`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
@@ -368,6 +423,11 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
+* **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
+  `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's
+  log says which). **Google says `redirect_uri_mismatch`**: the redirect URI in step 10
+  must match the server's address exactly, `https://` and `/auth/google/callback`
+  included.
 * **Admin commands say "no admin routes"**: `ONTHECLOCK_ADMIN_TOKEN` is not set on the
   service. Railway holds variable changes until you press **Deploy** on the banner it
   shows.

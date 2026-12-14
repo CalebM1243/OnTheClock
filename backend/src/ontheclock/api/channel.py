@@ -86,6 +86,7 @@ from ontheclock.api.security import (
     Gate,
     Verdict,
     request_address,
+    websocket_session,
 )
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
 from ontheclock.domain.models import DomainModel
@@ -306,12 +307,21 @@ class LiveChannels:
     # ------------------------------------------------------------ connections
 
     async def serve(
-        self, socket: Socket, draft_id: str, client: str, *, limited: bool = False
+        self,
+        socket: Socket,
+        draft_id: str,
+        client: str,
+        *,
+        limited: bool = False,
+        cookie_token: str | None = None,
     ) -> None:
         """Run one connection from accept to close. Returns when it is over; never
         raises for anything the client or the platform does.
 
         ``limited``: the client is over its request limit; it is told so and closed.
+        ``cookie_token``: the session of a signed-in browser on one of this server's own
+        pages (:func:`~ontheclock.api.security.websocket_session`), used when its hello
+        has no token.
         """
         try:
             await socket.accept()
@@ -330,7 +340,7 @@ class LiveChannels:
         self._by_client[client] += 1
         self._nobody.clear()
         try:
-            await self._serve(socket, draft_id, client)
+            await self._serve(socket, draft_id, client, cookie_token)
         except _GoneError:
             pass
         except Exception as exc:  # one connection's bug must not become the server's
@@ -343,12 +353,14 @@ class LiveChannels:
             if not self._by_client:
                 self._nobody.set()
 
-    async def _serve(self, socket: Socket, draft_id: str, client: str) -> None:
+    async def _serve(
+        self, socket: Socket, draft_id: str, client: str, cookie_token: str | None
+    ) -> None:
         hello = await self._hello(socket)
         if hello is None:
             return
         # Off the event loop: a key lookup may read the accounts file.
-        verdict = await asyncio.to_thread(self._token_check, hello.token, client)
+        verdict = await asyncio.to_thread(self._token_check, hello.token or cookie_token, client)
         if not isinstance(verdict, Caller):
             status, detail = verdict
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
@@ -843,7 +855,13 @@ async def draft_channel(
     channels: LiveChannels = websocket.app.state.live_channels
     limit: ClientRateLimit = websocket.app.state.client_limit
     client = request_address(websocket)
-    await channels.serve(websocket, draft_id, client, limited=limit.retry_after(client) is not None)
+    await channels.serve(
+        websocket,
+        draft_id,
+        client,
+        limited=limit.retry_after(client) is not None,
+        cookie_token=websocket_session(websocket),
+    )
 
 
 def channels_for(
