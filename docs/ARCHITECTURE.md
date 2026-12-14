@@ -2312,7 +2312,8 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 
 To check at the first Railway deploy:
 
-* Whether Railway's edge overwrites `X-Forwarded-For` or appends to what the client
-  sent. If it appends, the per-client request limit can be dodged by forging the header
-  (the token and the shared Sleeper budget still hold), and the limit should key on the
-  last address instead.
+* ~~Whether Railway's edge overwrites `X-Forwarded-For`~~ Settled (security review,
+  Dec 2026): with `FORWARDED_ALLOW_IPS="*"` the web server takes the header's first
+  entry, which the client writes, whatever the edge does. The limits that count by
+  address now read `X-Real-IP` (`ONTHECLOCK_CLIENT_IP_HEADER`), which Railway's edge
+  always overwrites.

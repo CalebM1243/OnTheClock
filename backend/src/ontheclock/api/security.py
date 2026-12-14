@@ -31,6 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException, Request
+from starlette.requests import HTTPConnection
 
 from ontheclock.accounts import Account, AccountStore, key_hash
 from ontheclock.config import Settings
@@ -91,6 +92,19 @@ class Caller:
     credential: str | None = field(default=None, repr=False, compare=False)
     """The SHA-256 of the account key it came in with, to check later that the key
     still works (see :meth:`Gate.still_valid`). Never the key itself."""
+
+
+def may_read_owned(owner: object | None, caller: Caller) -> bool:
+    """Whether ``caller`` may read something that ``owner`` started (an ESPN feed: a
+    private league's live board). Only the account that started it may, and the
+    operator's shared token (or a local server with no keys) may read anything. Started
+    without an account (the shared token, a local server): anyone let in may read it,
+    as before accounts existed."""
+    if caller.account is None:
+        return True
+    if not isinstance(owner, Caller) or owner.account is None:
+        return True
+    return owner.key == caller.key
 
 
 Verdict = Caller | tuple[int, str]
@@ -198,7 +212,28 @@ def require_token(request: Request) -> None:
     request.state.caller = verdict
 
 
+MAX_ADDRESS_LENGTH = 64
+"""An IPv6 address with a zone is under this; anything longer is not an address."""
+
+
 def _address(request: Request) -> str:
+    return request_address(request)
+
+
+def request_address(request: HTTPConnection) -> str:
+    """The client's address, for the limits that count by address.
+
+    Behind the host's proxy the web server's own idea of it comes from the first
+    ``X-Forwarded-For`` entry, which the client controls. So when the settings name a
+    header the host's proxy always sets (``client_ip_header``), that header wins. Without
+    one (a local server, tests), or if it is missing, the web server's address is used.
+    """
+    settings: Settings | None = getattr(request.app.state, "settings", None)
+    header = settings.client_ip_header if settings is not None else None
+    if header:
+        sent = request.headers.get(header, "").strip()
+        if sent and len(sent) <= MAX_ADDRESS_LENGTH and "," not in sent:
+            return sent
     return request.client.host if request.client else "unknown"
 
 
