@@ -1,6 +1,33 @@
 {
  "components": {
   "schemas": {
+   "Access": {
+    "additionalProperties": false,
+    "description": "The caller is let in.",
+    "properties": {
+     "account": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Account"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "account",
+     "version"
+    ],
+    "title": "Access",
+    "type": "object"
+   },
    "Advice": {
     "additionalProperties": false,
     "properties": {
@@ -3005,6 +3032,28 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/access": {
+   "get": {
+    "description": "Answer 200 when the key (or the signed-in browser's cookie) is let in.",
+    "operationId": "access_api_v1_access_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Access"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Access",
+    "tags": [
+     "access"
+    ]
+   }
+  },
   "/api/v1/espn/feeds": {
    "post": {
     "description": "Start following an ESPN draft for the extension in its draft room.",

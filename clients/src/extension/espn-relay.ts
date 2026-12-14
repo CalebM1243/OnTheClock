@@ -28,7 +28,8 @@ export const BATCH = 500;
 export const HEARTBEAT_MS = 30_000;
 export const FLUSH_DELAY_MS = 400;
 const MAX_START_CHARS = 2_000_000;
-const REFUSED_TOKEN = "The server refused the access token.";
+const REFUSED_TOKEN =
+  "The server did not accept your sign-in or access key. Open the settings to sign in again.";
 
 export interface Room {
   readonly leagueId: string;

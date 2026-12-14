@@ -8,6 +8,7 @@
 // the test, and the server is a few lines of Node on 127.0.0.1. Every wait has a
 // limit, and the whole run is stopped after two minutes whatever happens.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ import { chromium } from "playwright-core";
 import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const extension = join(root, "dist/extension");
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
@@ -34,7 +36,9 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-const { server, hellos, said } = standInServer(recorded);
+const { server, hellos, said } = standInServer(recorded, {
+    access: { token: TOKEN, account: "tester" },
+});
 
 /** The panel lives in a closed shadow root, which page script (and so Playwright's
  * own locators) cannot enter. The browser's debugging protocol can, as its developer
@@ -163,6 +167,38 @@ async function main() {
         const extensionId = new URL(worker.url()).host;
         check(extensionId.length > 0, "the background worker started");
 
+        // A first install opens the settings page with a welcome.
+        // (The tab can open as about:blank first, so look for it by address.)
+        const isSettings = (p) => p.url().includes(`${extensionId}/options.html`);
+        for (let i = 0; !context.pages().some(isSettings) && i < 400; i += 1)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        const welcome = context.pages().find(isSettings);
+        check(welcome !== undefined, "a first install opens the settings page");
+        await welcome.getByText("Welcome to OnTheClock").waitFor();
+        await welcome.getByText("Check my setup").waitFor();
+        check(true, "a first install opens the settings page with a welcome");
+        // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
+        await welcome.evaluate(readFileSync(AXE, "utf8"));
+        const audit = await welcome.evaluate(() =>
+            globalThis.axe.run(document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        );
+        const small = await welcome.evaluate(() =>
+            [...document.querySelectorAll("button, a, summary, input")]
+                .map((element) => [element.textContent.trim(), element.getBoundingClientRect()])
+                .filter(([, box]) => box.width > 0 && (box.width < 24 || box.height < 24))
+                .map(([text]) => text),
+        );
+        check(
+            audit.violations.length === 0 && small.length === 0,
+            `the settings page passes WCAG 2.1 AA and the target sizes (${JSON.stringify([
+                audit.violations.map((v) => v.id),
+                small,
+            ])})`,
+        );
+        await welcome.close();
+
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({
                 contentType: "text/html",
@@ -219,7 +255,9 @@ async function main() {
         await options.getByText("The server answered.").waitFor();
         await options.click("#save");
         await options.getByText("Saved.", { exact: false }).waitFor();
-        check(true, "the settings page tests and saves a server");
+        // Saving checks the whole setup: the server lets this key in.
+        await options.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        check(true, "the settings page tests and saves a server, and checks the key");
         await options.close();
 
         // The open draft page picks the new settings up by itself.

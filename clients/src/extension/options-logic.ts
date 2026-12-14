@@ -10,9 +10,15 @@ import {
 /** Where the privacy notice of the server the extension talks to is, or of
  * OnTheClock's own server when the saved address is not one it would use. */
 export function privacyHref(serverUrl: string): string {
+  return serverPageHref(serverUrl, "/app/privacy/");
+}
+
+/** A page (`path`) of the server the extension talks to, or of OnTheClock's own server
+ * when the saved address is not one it would use. */
+export function serverPageHref(serverUrl: string, path: string): string {
   const checked = checkServerUrl(serverUrl);
   const base = checked.ok ? checked.url : DEFAULT_SERVER_URL;
-  return `${base}/app/privacy/`;
+  return `${base}${path}`;
 }
 
 export interface Outcome {
@@ -77,7 +83,7 @@ export async function save(deps: OptionsDeps, serverUrl: string, token: string):
   } catch {
     return { kind: "bad", text: "The settings could not be saved." };
   }
-  return { kind: "good", text: "Saved. Open a Sleeper draft page to see the panel." };
+  return { kind: "good", text: "Saved." };
 }
 
 /** Whether the extension may reach `origin`; it asks the person for any server but
@@ -94,11 +100,120 @@ async function allowed(deps: OptionsDeps, origin: string): Promise<boolean> {
 export async function testConnection(deps: OptionsDeps, serverUrl: string): Promise<Outcome> {
   const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
   if (!checked.ok) return { kind: "bad", text: checked.problem };
+  return reachServer(deps, checked.url);
+}
+
+/** Can the server at `url` be reached: its health page, six seconds at most. */
+function reachServer(deps: OptionsDeps, url: string): Promise<Outcome> {
   return timed(async (signal) => {
-    const response = await deps.fetch(`${checked.url}/healthz`, { signal });
+    const response = await deps.fetch(`${url}/healthz`, { signal });
     if (response.ok) return { kind: "good", text: "The server answered." };
-    return { kind: "bad", text: `The server answered with an error (${response.status}).` };
-  }, "The server could not be reached. Save first if this is a new address.");
+    return {
+      kind: "bad",
+      text: `The server is having trouble (error ${response.status}). Try again in a few minutes.`,
+    };
+  }, UNREACHABLE);
+}
+
+const UNREACHABLE =
+  "Can't reach the server. Check this computer's internet connection; if that is fine, the server may be down, so try again in a few minutes.";
+
+/** What a check of the whole setup found. */
+export interface SetupCheck extends Outcome {
+  /** True when the extension is ready for a draft room. */
+  readonly ready: boolean;
+}
+
+/** Check the whole setup before a draft: the server answers, and it lets in the key or
+ * sign-in that is kept (`token`), so a wrong key is found here, not on the clock. Two
+ * requests, six seconds at most each. `signedIn` words the answer for a sign-in. */
+export async function checkSetup(
+  deps: OptionsDeps,
+  serverUrl: string,
+  token: string,
+  signedIn: boolean,
+): Promise<SetupCheck> {
+  const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
+  if (!checked.ok) return { kind: "bad", text: checked.problem, ready: false };
+  const reached = await reachServer(deps, checked.url);
+  if (reached.kind === "bad") return { ...reached, ready: false };
+  const key = token.trim();
+  if (key === "" && checked.url === DEFAULT_SERVER_URL) {
+    return {
+      kind: "bad",
+      text: "The server answered, but you're not signed in yet. Sign in with Google above (or enter an access key under the advanced settings).",
+      ready: false,
+    };
+  }
+  const answer = await timed(async (signal) => {
+    const headers: Record<string, string> = key === "" ? {} : { Authorization: `Bearer ${key}` };
+    const response = await deps.fetch(`${checked.url}/api/v1/access`, { signal, headers });
+    return accessOutcome(response.status, response.ok ? await readAccount(response) : null);
+  }, UNREACHABLE);
+  if (answer.kind === "good") return { ...answer, ready: true };
+  return {
+    kind: "bad",
+    text: answer.text === REFUSED ? refusedText(key, signedIn) : answer.text,
+    ready: false,
+  };
+}
+
+const REFUSED = "refused";
+
+/** The account's name in the server's answer, if it gives one. */
+async function readAccount(response: Answer): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { account?: unknown };
+    return typeof body.account === "string" ? body.account : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the server's answer to the key check means for the person. */
+function accessOutcome(status: number, account: string | null): Outcome {
+  if (status >= 200 && status < 300) {
+    return {
+      kind: "good",
+      text:
+        account === null
+          ? "Ready. The server answered and let you in. Open a draft room to see the panel."
+          : `Ready. Connected as ${account}. Open a draft room to see the panel.`,
+    };
+  }
+  switch (status) {
+    case 401:
+    case 403:
+      return { kind: "bad", text: REFUSED };
+    case 404:
+      return {
+        kind: "good",
+        text: "The server answered, but it is an older version that can't check keys. The panel will say so if the key is wrong.",
+      };
+    case 429:
+      return {
+        kind: "bad",
+        text: "Too many tries from this computer. Wait a minute, then check again.",
+      };
+    case 503:
+      return {
+        kind: "bad",
+        text: "The server is up but isn't letting anyone in yet. Tell the person who invited you.",
+      };
+    default:
+      return {
+        kind: "bad",
+        text: `The server is having trouble (error ${status}). Try again in a few minutes.`,
+      };
+  }
+}
+
+function refusedText(key: string, signedIn: boolean): string {
+  if (signedIn) return "Your sign-in has ended or was turned off. Sign out, then sign in again.";
+  if (!key.startsWith("otc_")) {
+    return "The server didn't accept that access key. Access keys start with otc_: check you copied all of it.";
+  }
+  return "The server didn't accept that access key. Check you copied all of it, or ask for a new one.";
 }
 
 /** Run `work` with a signal that gives up after six seconds; a throw becomes `offline`

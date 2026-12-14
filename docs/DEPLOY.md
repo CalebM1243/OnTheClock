@@ -393,6 +393,12 @@ its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
   `cjmjobcinpmnllffdhhbledmoggcebai` that sign-in accepts). Open its settings and press
   **Sign in with Google**.
 * **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
+* **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
+  anyone else gets access" are done): add their email to the invite list, then run
+  `npm run package:extension` in `clients/` and send them
+  `clients/dist/ontheclock-extension-<version>.zip`. It holds `HOW-TO-INSTALL.txt`; the
+  settings page opens on install and walks them through signing in and checking their
+  setup. Point them at `https://<your domain>/app/guide/` for how to read the panel.
 
 How it is kept safe: the server runs Google's code flow itself with state, PKCE and a
 nonce; a browser's session is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie that page

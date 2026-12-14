@@ -402,7 +402,9 @@ describe("Overlay", () => {
     expect(ports).toBe(MAX_PORT_FAILURES + 1);
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(ports);
-    await r.see("The server did not answer after several tries.");
+    await r.see(
+      "The server did not answer after several tries. Check your internet connection, then try again.",
+    );
     (await r.button("Try again")).click();
     expect(r.ports).toHaveLength(ports + 1);
   });

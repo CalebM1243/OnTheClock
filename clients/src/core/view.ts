@@ -339,7 +339,8 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not signed in",
-        detail: "The server refused the access token. Check it in the settings.",
+        detail:
+          "The server did not accept your sign-in or access key. Open the settings to sign in again or fix the key.",
         canRetry: true,
         needsSettings: true,
       };
@@ -364,7 +365,8 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Offline",
-        detail: "The server did not answer after several tries.",
+        detail:
+          "The server did not answer after several tries. Check your internet connection, then try again.",
         canRetry: true,
         needsSettings: true,
       };
