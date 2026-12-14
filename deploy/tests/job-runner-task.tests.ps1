@@ -124,7 +124,9 @@ try {
     $python = Get-Command python3 -ErrorAction SilentlyContinue
     if ($python) {
         $lock = Join-Path $root "uv.lock"
-        Set-Content -Path $lock -Encoding UTF8 -Value @'
+        # WriteAllText writes UTF-8 without a BOM; Windows PowerShell's -Encoding UTF8 adds
+        # one, which uv never writes and TOML does not allow.
+        [IO.File]::WriteAllText($lock, @'
 version = 1
 [[package]]
 name = "pydantic"
@@ -142,7 +144,7 @@ source = { registry = "https://pypi.org/simple" }
 name = "numpy"
 version = "2.6.0"
 source = { registry = "https://pypi.org/simple" }
-'@
+'@)
         $pins = @(& $python.Source $helper $lock)
         Check ($LASTEXITCODE -eq 0) "lock-constraints reads a lock"
         Check (($pins -join ",") -eq "pydantic==2.14.4") "only single-version registry packages are pinned"
