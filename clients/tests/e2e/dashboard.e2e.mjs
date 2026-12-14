@@ -174,7 +174,7 @@ async function main() {
         await page.goto(`${serverUrl}/stats/index.html`);
         await page.getByText("Points per season over the real manager").waitFor();
         check(
-            (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 5,
+            (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 7,
             "the stats page uses the remembered key, draws its charts and fits a phone",
         );
         await page.goto(`${serverUrl}/?draft=123`);

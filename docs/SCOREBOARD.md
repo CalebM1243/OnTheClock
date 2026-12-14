@@ -9,7 +9,7 @@ The stats page (`/app/stats/` on the server) shows these numbers from
 Change that file in the same PR as this page: `tests/unit/test_showcase.py` fails when
 the two disagree.
 
-Last updated 2026-12-13, main at e7de469 (advice of PR 112 and later).
+Last updated 2026-12-14, main at e7de469 (advice of PR 112 and later).
 
 ## Advice edge: points per season over the real manager
 
@@ -40,6 +40,34 @@ are 95%, paired bootstrap over seats.
   +70 [+56, +84] (466 drafts), 2026 +43 [+34, +53] (627 drafts).
 * Only 2025 and 2026 projections are preseason-clean; earlier seasons' payloads know
   how the season went and are never used.
+
+## Head to head: weekly wins, playoffs, titles
+
+The same replays played as fantasy seasons ([BACKTEST.md](BACKTEST.md#how-it-works),
+step 6): every team's weekly points, with the same wire lineups, over 400 random
+schedules per league, seeded by wins, with Sleeper's playoff bracket on the real
+points of the last three weeks. Weekly win rate is all-play: the share of the
+league's other teams the seat outscored each regular-season week. The difference
+(advice minus manager, in percentage points) has a 95% paired bootstrap interval.
+
+| Season | Drafts | Seats | Weekly win rate (advice vs manager) | Made the playoffs | Won the title | By luck alone (playoffs, title) |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| 2025, test part, 14 + 3 weeks | 600 | 600 | 53.7% vs 49.6% (+4.1 [+2.9, +5.3]) | 63.2% vs 51.9% (+11.3 [+7.8, +14.7]) | **16.6% vs 8.2% (+8.4 [+6.4, +10.6])** | 52.6%, 9.1% |
+| 2025, 12-team leagues, 14 + 3 weeks | 319 | 319 | 53.2% vs 49.4% (+3.8 [+2.2, +5.4]) | 59.3% vs 48.6% (+10.7 [+6.2, +15.3]) | **15.1% vs 7.4% (+7.7 [+4.9, +10.4])** | 50.0%, 8.3% |
+| 2026, test part, 10 + 3 weeks | 600 | 600 | 54.2% vs 50.6% (+3.6 [+2.3, +4.8]) | 63.2% vs 53.9% (+9.3 [+6.1, +12.3]) | **12.0% vs 8.7% (+3.3 [+1.6, +5.1])** | 52.4%, 9.0% |
+| 2026, 12-team leagues, 10 + 3 weeks | 335 | 335 | 54.1% vs 50.9% (+3.2 [+1.7, +4.9]) | 60.8% vs 52.7% (+8.1 [+3.9, +12.5]) | **11.4% vs 8.8% (+2.6 [-0.0, +5.0])** | 50.0%, 8.3% |
+
+* The drafts: the first 600 of each season's 1,500 test-part drafts above, by draft
+  hash, one seat each; advice with pick odds against the real manager of that seat.
+  Code c84f25f (the head-to-head code; the advice is that of e7de469).
+* The drafts keep no playoff settings: 6 teams make the playoffs in leagues of 10 or
+  more, 4 otherwise. Ten-team leagues send 60% of their teams, so over all league
+  sizes a team makes it about 52% of the time by luck alone; 12-team leagues (50%)
+  are shown on their own.
+* 2026 is still being played: its 13 weeks are a 10-week regular season and 3
+  playoff weeks.
+* No hindsight waiver pickups, trades or real schedules; every team is treated the
+  same way.
 
 ## Sealed final test
 

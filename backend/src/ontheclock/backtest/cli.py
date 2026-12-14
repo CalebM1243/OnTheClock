@@ -29,11 +29,13 @@ from ontheclock.backtest.run import (
     STRATEGIES,
     BacktestConfig,
     BacktestReport,
+    Gain,
     GroupResult,
     SeasonData,
     run_backtest,
 )
 from ontheclock.backtest.scoring import points_by_player
+from ontheclock.backtest.season import SCHEDULES
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
@@ -131,6 +133,13 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     run.add_argument("--seed", type=int, default=2025)
     run.add_argument(
+        "--schedules",
+        type=int,
+        default=SCHEDULES,
+        help="random schedules each league's season is played over for the weekly win, "
+        "playoff and title rates (needs weekly stats; 0 leaves them out)",
+    )
+    run.add_argument(
         "--part",
         choices=("tune", "test"),
         help="only the tune (30%%) or test part of the drafts: tune settings on one, "
@@ -159,6 +168,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
 
 
+def _share_gain(gain: Gain) -> str:
+    """A gain in shares as percentage points, with its interval when there is one."""
+    text = f"{gain.value * 100:+.1f} pts"
+    if gain.low is not None and gain.high is not None:
+        text += f" [{gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
+    return text
+
+
 def _group_lines(title: str, group: GroupResult) -> list[str]:
     lines = [f"{title} ({group.seats} seats)"]
     for name, one in group.strategies.items():
@@ -167,6 +184,11 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
             f"   first {one.first_share:6.1%}   top 3 {one.top3_share:6.1%}"
             f"   K+DEF {one.mean_kickers_defenses:4.2f}"
         )
+        if one.win_rate is not None and one.playoff_share is not None:
+            lines.append(
+                f"  {'':<15} weekly wins {one.win_rate:6.1%}   playoffs {one.playoff_share:6.1%}"
+                f"   title {one.title_share or 0.0:6.1%}"
+            )
     for c in group.comparisons:
         interval = "" if c.low is None else f" [{c.low:+.1f}, {c.high:+.1f}]"
         lines.append(
@@ -174,6 +196,17 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
             f" better in {c.first_better_share:.1%} of seats,"
             f" {c.mean_rank_gain:+.2f} places"
         )
+        season = [
+            f"{label} {_share_gain(gain)}"
+            for label, gain in (
+                ("weekly wins", c.win_rate_gain),
+                ("playoffs", c.playoff_gain),
+                ("title", c.title_gain),
+            )
+            if gain is not None
+        ]
+        if season:
+            lines.append("    head to head: " + ", ".join(season))
     return lines
 
 
@@ -187,6 +220,14 @@ def format_report(report: BacktestReport) -> str:
         f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
+    if report.overall is not None and any(
+        one.playoff_share is not None for one in report.overall.strategies.values()
+    ):
+        lines.append(
+            "Head to head: weekly wins against every other team (all-play); playoffs and"
+            " title over random schedules (6 playoff teams in leagues of 10+, else 4;"
+            " the last 3 weeks are the playoffs)."
+        )
     if report.league_tables:
         lines.append(
             f"League scoring: {report.league_tables} of {report.drafts_used} drafts by"
@@ -225,6 +266,7 @@ def _run(args: argparse.Namespace) -> int:
             include_mocks=args.include_mocks,
             runs=args.runs,
             seed=args.seed,
+            schedules=args.schedules,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
             open_seal=args.open_seal,
