@@ -214,6 +214,9 @@ function Setup(props: {
         </div>
       )}
       <button type="submit">Follow the draft</button>
+      <p class="otd-privacy">
+        <a href="/app/privacy/">What OnTheClock keeps about you</a>
+      </p>
     </form>
   );
 }

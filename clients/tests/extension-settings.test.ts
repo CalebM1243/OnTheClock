@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 
 import {
+  privacyHref,
   save,
   signIn,
   signOut,
@@ -57,6 +58,18 @@ describe("checkServerUrl", () => {
     const result = checkServerUrl(text);
     expect(result.ok).toBe(false);
     expect(!result.ok && result.problem.length).toBeGreaterThan(10);
+  });
+});
+
+describe("the privacy link", () => {
+  it("points at the notice of the server in use, or OnTheClock's own", () => {
+    expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
+    expect(privacyHref("https://mine.example/base/")).toBe(
+      "https://mine.example/base/app/privacy/",
+    );
+    expect(privacyHref("http://127.0.0.1:8000")).toBe("http://127.0.0.1:8000/app/privacy/");
+    expect(privacyHref("javascript:alert(1)")).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
+    expect(privacyHref("")).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
   });
 });
 

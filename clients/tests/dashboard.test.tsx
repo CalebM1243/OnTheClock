@@ -173,6 +173,12 @@ describe("the dashboard", () => {
     expect(clients).toHaveLength(0);
   });
 
+  it("links to the privacy notice from the setup form", () => {
+    show();
+    const link = screen.getByRole("link", { name: "What OnTheClock keeps about you" });
+    expect(link.getAttribute("href")).toBe("/app/privacy/");
+  });
+
   it("follows a pasted draft link: the board first, then the chosen team's advice", async () => {
     const { store, clients, last } = show();
     await follow(" https://sleeper.com/draft/nfl/123?ftue=1 ", `  ${TOKEN} `);
