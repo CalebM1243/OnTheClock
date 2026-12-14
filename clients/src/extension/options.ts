@@ -169,6 +169,8 @@ keyForm.addEventListener("submit", (event) => {
   void busy(
     accountResult,
     async () => {
+      if (keyQuick.value.trim() === "")
+        return { kind: "bad", text: "Paste your access key first." };
       const settings = await loadServerSettings(chrome.storage.local);
       const kept = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
       const outcome = await save(deps, kept, keyQuick.value);
@@ -177,7 +179,8 @@ keyForm.addEventListener("submit", (event) => {
       return outcome;
     },
     true,
-  );
+    // The advanced fields then show the key now saved, so a later Save there keeps it.
+  ).then(() => refresh({ fields: true }));
 });
 element("test", HTMLButtonElement).addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));

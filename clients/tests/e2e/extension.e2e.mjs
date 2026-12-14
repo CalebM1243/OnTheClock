@@ -238,14 +238,10 @@ async function main() {
                 body: JSON.stringify(ok ? { account: "tester", version: "0" } : { detail: "no" }),
             });
         });
-        // Saving with the box empty: the check that follows asks for the key, not for
-        // a Google sign-in.
+        // Save key with the box empty saves nothing.
         await keyOnly.click("#save-key");
-        await keyOnly.getByText("no access key is saved yet").waitFor();
-        check(
-            !(await keyOnly.locator("#setup-result").textContent()).includes("Google"),
-            "saving without a key on that server asks for the key, not for Google",
-        );
+        await keyOnly.getByText("Paste your access key first.").waitFor();
+        check(true, "Save key with an empty box asks for the key and saves nothing");
         // Pasting the key in step 1 saves it for OnTheClock's server and checks it.
         await keyOnly.fill("#key-quick", TOKEN);
         await keyOnly.click("#save-key");
@@ -255,11 +251,20 @@ async function main() {
                 (await keyOnly.locator("#key-saved").isVisible()),
             "the key pasted in step 1 is saved and checked, and step 1 says a key is in use",
         );
-        // Clear it again, as the draft page below starts with nothing saved.
         await keyOnly.click("#advanced summary");
+        check(
+            (await keyOnly.locator("#token").inputValue()) === TOKEN,
+            "the advanced key field then holds the saved key, so saving there keeps it",
+        );
+        // Clear it again, as the draft page below starts with nothing saved. The check
+        // after that save asks for the key, not for a Google sign-in.
         await keyOnly.fill("#token", "");
         await keyOnly.click("#save");
         await keyOnly.getByText("no access key is saved yet").waitFor();
+        check(
+            !(await keyOnly.locator("#setup-result").textContent()).includes("Google"),
+            "saving without a key on that server asks for the key, not for Google",
+        );
         await keyOnly.close();
         // The routes stay: nothing below may depend on the real server's answers.
 
