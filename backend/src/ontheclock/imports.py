@@ -33,8 +33,15 @@ are **not** in any training run yet: ESPN rooms draft from ESPN's ranking, which
 models don't have for past seasons, so whether these drafts help the models must be
 measured first (Caleb's rule: nothing that makes the predictions worse).
 
-Not yet done, and required before anyone but the operator gets an account: the
-security review asked for in December 2026 (encryption at rest among other things).
+**Encryption at rest** (security review, December 2026): with a data key
+(``ONTHECLOCK_DATA_KEY``, :mod:`ontheclock.sealing`) each stored draft is sealed with
+AES-256-GCM, bound to its row (account, league, season). The key and the hashing salt
+(``ONTHECLOCK_IMPORT_SALT``) come from the host's variables, never the volume, so a copy
+of the volume alone opens nothing and can't confirm a guessed league or person. In
+production the server keeps no imports without both (:func:`ontheclock.main`). Rows
+written before a key was set are sealed when the store next opens with one. The
+account, league and season columns stay plain keyed hashes, so deleting by them works
+without the key.
 """
 
 from __future__ import annotations
@@ -49,6 +56,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
+from ontheclock.sealing import DataKey, SealError, is_sealed
 
 log = logging.getLogger(__name__)
 
@@ -91,10 +99,24 @@ class ImportedLeague:
 class ImportStore:
     """Imported drafts in one SQLite file. Safe to call from any thread."""
 
-    def __init__(self, path: Path, *, salt_file: Path | None = None) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        salt_file: Path | None = None,
+        salt: bytes | None = None,
+        key: DataKey | None = None,
+    ) -> None:
+        """``salt``: the hashing secret (else ``ONTHECLOCK_IMPORT_SALT``, else a file
+        beside the store). ``key``: seal what is stored (and seal what an earlier run
+        stored without one). Raises :class:`~ontheclock.sealing.SealError` when the
+        store holds sealed drafts that ``key`` can't open (or there is no key)."""
         self.path = path
-        self._hasher = UserHasher.from_file(
-            salt_file or path.with_name("import_salt"), env=SALT_ENV
+        self._key = key
+        self._hasher = (
+            UserHasher(salt)
+            if salt is not None
+            else UserHasher.from_file(salt_file or path.with_name("import_salt"), env=SALT_ENV)
         )
         self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,6 +132,7 @@ class ImportStore:
                 )
             self._db.executescript(_SCHEMA)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self._check_and_seal()
         except BaseException:
             self._db.close()
             raise
@@ -134,6 +157,41 @@ class ImportStore:
                 self._db.execute("ROLLBACK")
                 raise
             self._db.execute("COMMIT")
+
+    # ----------------------------------------------------------------- sealing
+
+    @staticmethod
+    def _context(account: str, league: str, season: str) -> str:
+        return f"imports\n{account}\n{league}\n{season}"
+
+    def _seal(self, account: str, league: str, season: str, draft: CorpusDraft) -> str:
+        text = draft.model_dump_json()
+        if self._key is None:
+            return text
+        return self._key.seal(text, self._context(account, league, season))
+
+    def _draft(self, account: str, league: str, season: str, stored: str) -> CorpusDraft:
+        if is_sealed(stored):
+            if self._key is None:
+                raise SealError("imported drafts are sealed and no data key is set")
+            stored = self._key.open(stored, self._context(account, league, season))
+        return CorpusDraft.model_validate_json(stored)
+
+    def _check_and_seal(self) -> None:
+        """At open: every sealed draft must open with this key (a wrong or missing key
+        is found now, not at the first read), and with a key, drafts stored without
+        one are sealed. A migration's batch is tiny (at most 50 leagues x 10 seasons
+        per account)."""
+        rows = self._db.execute("SELECT id, account, league, season, draft FROM imports").fetchall()
+        plain = []
+        for row_id, account, league, season, stored in rows:
+            draft = self._draft(account, league, season, stored)  # raises if it can't
+            if self._key is not None and not is_sealed(stored):
+                plain.append((self._seal(account, league, season, draft), row_id))
+        if plain:
+            with self._writing() as db:
+                db.executemany("UPDATE imports SET draft = ? WHERE id = ?", plain)
+            log.info("imports: sealed %d drafts stored before the data key was set", len(plain))
 
     # ------------------------------------------------------------------ hashing
 
@@ -202,7 +260,7 @@ class ImportStore:
                 "INSERT INTO imports (account, league, season, draft, added_at) "
                 "VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, league, season) "
                 "DO UPDATE SET draft = excluded.draft, added_at = excluded.added_at",
-                [(a, lg, season, d.model_dump_json(), now) for a, lg, season, d in rows],
+                [(a, lg, season, self._seal(a, lg, season, d), now) for a, lg, season, d in rows],
             )
             # Oldest seasons past the cap go.
             db.execute(
@@ -243,7 +301,7 @@ class ImportStore:
             known = out.get(league)
             added_at = datetime.fromisoformat(added)
             if known is None:
-                platform = CorpusDraft.model_validate_json(draft).platform
+                platform = self._draft(account, league, season, draft).platform
                 out[league] = ImportedLeague(league, platform, (season,), added_at)
             else:
                 out[league] = ImportedLeague(
@@ -256,11 +314,11 @@ class ImportStore:
         season once), in corpus format."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT draft FROM imports WHERE id IN ("
+                "SELECT account, league, season, draft FROM imports WHERE id IN ("
                 "SELECT MAX(id) FROM imports GROUP BY league, season) ORDER BY league, season"
             ).fetchall()
-        for (draft,) in rows:
-            yield CorpusDraft.model_validate_json(draft)
+        for account, league, season, draft in rows:
+            yield self._draft(account, league, season, draft)
 
     def __len__(self) -> int:
         with self._lock:

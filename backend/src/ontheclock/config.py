@@ -130,6 +130,16 @@ class Settings(BaseSettings):
     """Lets the operator's PC replace the server's models (``/api/v1/admin/models``,
     ``ontheclock admin models``) and nothing else: no accounts, no drafts. The admin
     token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
+    data_key: SecretStr | None = None
+    """Seals imported league drafts at rest (:mod:`ontheclock.sealing`): at least 32
+    characters, from ``ontheclock admin new-secret``. Keep it in the host's variables,
+    never on the volume, and never lose it (what it sealed can't be read without it).
+    In production no imports are kept without it."""
+    import_salt: SecretStr | None = None
+    """The secret (hex, from ``ontheclock admin new-secret --hex``) that imported
+    drafts' league and manager ids are hashed with. Not set: a file beside the imports
+    (fine locally). In production no imports are kept without it, so the volume alone
+    can't confirm a guessed league or person."""
     model_uploads: bool = False
     """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
     image's entrypoint turns it on when the models folder is the one kept on the volume
@@ -164,7 +174,9 @@ class Settings(BaseSettings):
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids. Off: matched by name and position only."""
 
-    @field_validator("api_token", "admin_token", "models_token", mode="before")
+    @field_validator(
+        "api_token", "admin_token", "models_token", "data_key", "import_salt", mode="before"
+    )
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
         """A variable that exists but is empty (easy to do in a host's settings page)
@@ -172,6 +184,24 @@ class Settings(BaseSettings):
         text = value.get_secret_value() if isinstance(value, SecretStr) else value
         if isinstance(text, str):
             return text.strip() or None
+        return value
+
+    @field_validator("data_key")
+    @classmethod
+    def _data_key_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_PRODUCTION_TOKEN_LENGTH:
+            raise ValueError(
+                f"ONTHECLOCK_DATA_KEY needs at least {MIN_PRODUCTION_TOKEN_LENGTH} characters"
+            )
+        return value
+
+    @field_validator("import_salt")
+    @classmethod
+    def _salt_is_hex(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not re.fullmatch(
+            r"(?:[0-9a-fA-F]{2}){16,64}", value.get_secret_value()
+        ):
+            raise ValueError("ONTHECLOCK_IMPORT_SALT must be 32 to 128 hex digits")
         return value
 
     @field_validator("deployed_commit", mode="before")

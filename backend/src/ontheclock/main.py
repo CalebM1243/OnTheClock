@@ -26,6 +26,7 @@ from ontheclock.domain.enums import Platform
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -42,6 +43,8 @@ from ontheclock.sessions.predictions import (
     PredictionService,
 )
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
+
+log = logging.getLogger(__name__)
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -261,10 +264,36 @@ async def _predictions(
 
 
 def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
-    """Imported league drafts are kept beside the accounts, for accounts only."""
+    """Imported league drafts are kept beside the accounts, for accounts only.
+
+    In production only sealed, with the data key and the hashing salt from the host's
+    variables (security review H1); without them, or if the key can't open what is
+    stored, nothing is kept and the server still runs (imports are a bonus, never what
+    a draft needs). The reason is logged, never a secret."""
     if settings.accounts_db is None:
         return contextlib.nullcontext()
-    return ImportStore(settings.accounts_db.with_name(IMPORTS_FILE))
+    missing = [
+        name
+        for name, value in (
+            ("ONTHECLOCK_DATA_KEY", settings.data_key),
+            ("ONTHECLOCK_IMPORT_SALT", settings.import_salt),
+        )
+        if value is None
+    ]
+    if settings.environment == "production" and missing:
+        log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
+        return contextlib.nullcontext()
+    key = None if settings.data_key is None else DataKey(settings.data_key.get_secret_value())
+    salt = (
+        None
+        if settings.import_salt is None
+        else bytes.fromhex(settings.import_salt.get_secret_value())
+    )
+    try:
+        return ImportStore(settings.accounts_db.with_name(IMPORTS_FILE), salt=salt, key=key)
+    except SealError as exc:
+        log.error("imported league drafts are not kept: %s", exc)
+        return contextlib.nullcontext()
 
 
 def _history_on(settings: Settings) -> bool:

@@ -26,6 +26,7 @@ from ontheclock.imports import (
 from ontheclock.main import create_app
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.privacy import ExclusionList
+from ontheclock.sealing import DataKey, SealError, is_sealed
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import espn_past_season, owner_key
 from tests.unit.test_accounts import ADMIN, admin_headers
@@ -310,3 +311,134 @@ def test_a_league_to_delete_is_named_by_its_hash(
     with imports_api(tmp_path) as api:
         caleb = new_account(api)
         assert api.delete(f"{IMPORTS}/{LEAGUE}", headers=caleb).status_code == 422
+
+
+# ------------------------------------------------------- encryption at rest (H1)
+
+DATA_KEY = "made-up-data-key-0123456789-abcdefghijklmnop"
+SALT = "ab" * 32
+
+
+def raw_drafts(path: Path) -> list[str]:
+    with closing(sqlite3.connect(path)) as db:
+        return [row[0] for row in db.execute("SELECT draft FROM imports")]
+
+
+def test_with_a_key_drafts_are_sealed_on_disk(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2026"), draft("2025")])
+        assert [d.season for d in store.export()] == ["2025", "2026"]
+        (listed,) = store.leagues("1")
+        assert (listed.platform, listed.seasons) == ("espn", ("2026", "2025"))
+    stored = raw_drafts(path)
+    assert len(stored) == 2
+    assert all(is_sealed(text) for text in stored)
+    assert all("espn" not in text and "picks" not in text for text in stored)
+    # The salt came from the settings: no salt file was written beside the store.
+    assert not (tmp_path / "import_salt").exists()
+
+
+def test_drafts_kept_before_the_key_was_set_are_sealed_at_the_next_open(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+    assert not any(is_sealed(text) for text in raw_drafts(path))
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        (kept,) = store.export()
+        assert kept.season == "2026"
+    assert all(is_sealed(text) for text in raw_drafts(path))
+
+
+@pytest.mark.parametrize("key", [None, DATA_KEY + "-another"])
+def test_a_wrong_or_missing_key_is_found_at_open(tmp_path: Path, key: str | None) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+    with pytest.raises(SealError):
+        ImportStore(path, key=None if key is None else DataKey(key), salt=bytes.fromhex(SALT))
+    # Nothing was changed by the failed open.
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        assert len(list(store.export())) == 1
+
+
+def test_a_sealed_draft_moved_to_another_row_does_not_open(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2026"), draft("2025")])
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "UPDATE imports SET draft = (SELECT draft FROM imports WHERE season = '2026') "
+            "WHERE season = '2025'"
+        )
+    with pytest.raises(SealError):
+        ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT))
+
+
+def test_deleting_needs_no_key(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        league = store.league_of("espn", LEAGUE)
+    with closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount == 1
+
+
+def production_api(tmp_path: Path, **settings: object) -> TestClient:
+    return imports_api(
+        tmp_path, environment="production", api_token="t" * 40, admin_token=ADMIN, **settings
+    )
+
+
+@pytest.mark.parametrize(
+    "secrets",
+    [{}, {"data_key": DATA_KEY}, {"import_salt": SALT}],
+    ids=["neither", "no salt", "no key"],
+)
+def test_production_keeps_no_imports_without_the_key_and_salt(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    secrets: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with production_api(tmp_path, **secrets) as api:
+        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        caleb = new_account(api)
+        start_with_history(api, caleb)
+    assert not (tmp_path / IMPORTS_FILE).exists()
+    assert "not kept" in caplog.text
+    assert DATA_KEY not in caplog.text
+    assert SALT not in caplog.text
+
+
+def test_production_with_both_keeps_them_sealed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        caleb = new_account(api)
+        start_with_history(api, caleb)
+        (league,) = api.get(IMPORTS, headers=caleb).json()
+        assert league["seasons"] == ["2026", "2025"]
+    stored = raw_drafts(tmp_path / IMPORTS_FILE)
+    assert stored
+    assert all(is_sealed(text) for text in stored)
+
+
+def test_a_key_that_cant_open_the_store_keeps_the_server_running(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    with production_api(tmp_path, data_key=DATA_KEY + "-lost", import_salt=SALT) as api:
+        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        assert api.get("/healthz").status_code == 200
+    assert "can't open" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("data_key", "short"), ("import_salt", "not hex"), ("import_salt", "ab")],
+)
+def test_bad_secrets_are_refused(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name.upper()):
+        Settings(environment="test", **{name: value})  # type: ignore[arg-type]
