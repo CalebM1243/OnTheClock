@@ -206,6 +206,18 @@ describe("Overlay", () => {
     expect(port.said).toHaveLength(2);
   });
 
+  it("tells the worker when the browser says the network is back", async () => {
+    const r = rig();
+    r.overlay.online(); // not started: no port
+    await r.start();
+    const port = r.port;
+    r.overlay.online();
+    expect(port.said).toEqual([{ kind: "watch", draftId: "123", slot: null }, { kind: "online" }]);
+    r.overlay.stop();
+    r.overlay.online();
+    expect(port.said).toHaveLength(2);
+  });
+
   it("remembers the person's team for the draft", async () => {
     const r = rig();
     await r.start();

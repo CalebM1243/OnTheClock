@@ -64,7 +64,7 @@ describe("what the backend really sends", () => {
     let state = EMPTY_STATE;
     for (const message of messages) {
       const result = parseMessage(JSON.stringify(message));
-      if (!result.ok) throw new Error("unreadable");
+      if (!result.ok || result.message.type === "beat") throw new Error("unreadable");
       state = reduce(state, { kind: "message", message: result.message });
       const view = buildView(state, 2, Date.parse("2027-08-01T00:00:00Z"));
       expect(view.hasBoard).toBe(true);

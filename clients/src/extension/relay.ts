@@ -2,7 +2,7 @@
  * The background worker's logic, without `chrome`: for each draft page that
  * connects, one live channel to the server, passed on to that page.
  *
- * A page can only ask for six things (see `protocol.ts`); everything else it sends
+ * A page can only ask for seven things (see `protocol.ts`); everything else it sends
  * is ignored. One page gets one channel; when the page goes, the channel is closed.
  * The person's word on who makes a team's picks goes to the server from here too,
  * so the token never reaches the page.
@@ -24,6 +24,7 @@ export interface ClientLike {
   retry(): void;
   stop(): void;
   pickSeen(): boolean;
+  online(): void;
 }
 
 export interface RelayDeps {
@@ -90,6 +91,9 @@ export class DraftRelay {
         return;
       case "pickSeen":
         served.client?.pickSeen();
+        return;
+      case "online":
+        served.client?.online();
         return;
       case "presence":
         void this.presence(port, served, message);

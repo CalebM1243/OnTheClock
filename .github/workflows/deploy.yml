@@ -1,7 +1,8 @@
 name: deploy
 
-# Deploys main's code to Railway once every check on that commit has passed, then checks
-# /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
+# Deploys main's code to Railway once every check on that commit has passed and no draft
+# is under way on the live server (a restart mid-draft cuts everyone drafting off), then
+# checks /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
 # only: the models stay on the server's volume, put there by the last deploy from the PC
 # (docs/DEPLOY.md, "Automatic deploys").
 #
@@ -18,6 +19,11 @@ on:
     branches: [main]
   # By hand (Actions, deploy, Run workflow): deploys main's newest commit.
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Deploy now even if a draft is under way (it restarts the server mid-draft)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +43,9 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Up to four hours waiting for a draft under way to end (deploy/ci-deploy.sh), plus
+    # the checks and the deploy itself.
+    timeout-minutes: 330
     environment:
       name: production
       url: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
@@ -126,10 +134,11 @@ jobs:
           railway --version
           npm ci --prefix .railway --no-audit --no-fund
 
-      - name: Deploy, check /healthz, roll back if needed
+      - name: Wait for no draft under way, deploy, check /healthz, roll back if needed
         if: steps.checks.outputs.go == 'true'
-        timeout-minutes: 40
+        timeout-minutes: 280
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           OTC_COMMIT: ${{ env.SHA }}
+          OTC_FORCE: ${{ inputs.force && '1' || '0' }}
         run: deploy/ci-deploy.sh

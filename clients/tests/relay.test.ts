@@ -24,6 +24,7 @@ class Client implements ClientLike {
   started = 0;
   retried = 0;
   stopped = 0;
+  onlines = 0;
   hints = 0;
   constructor(readonly options: ChannelOptions) {}
   pickSeen(): boolean {
@@ -35,6 +36,9 @@ class Client implements ClientLike {
   }
   retry(): void {
     this.retried += 1;
+  }
+  online(): void {
+    this.onlines += 1;
   }
   stop(): void {
     this.stopped += 1;
@@ -247,6 +251,8 @@ describe("DraftRelay", () => {
     relay.received(page, { kind: "ping" });
     relay.received(page, { kind: "pickSeen" });
     expect(clients[0]!.hints).toBe(1); // passed on to the channel, which paces it
+    relay.received(page, { kind: "online" });
+    expect(clients[0]!.onlines).toBe(1); // the network is back: the channel tries now
     relay.received(page, { kind: "watch", draftId: "../x", slot: 1 });
     relay.received(page, "retry");
     await settle();

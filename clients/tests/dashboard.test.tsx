@@ -45,6 +45,7 @@ class Client implements ClientLike {
   started = 0;
   retried = 0;
   stopped = 0;
+  onlines = 0;
 
   constructor(readonly options: ChannelOptions) {}
 
@@ -54,6 +55,9 @@ class Client implements ClientLike {
 
   retry(): void {
     this.retried += 1;
+  }
+  online(): void {
+    this.onlines += 1;
   }
 
   stop(): void {
@@ -300,6 +304,15 @@ describe("the dashboard", () => {
     const client = last();
     unmount();
     await waitFor(() => expect(client.stopped).toBe(1));
+    window.dispatchEvent(new Event("online"));
+    expect(client.onlines).toBe(0); // no longer listening
+  });
+
+  it("tries at once when the phone's network comes back", async () => {
+    const { last } = show();
+    await follow("123");
+    window.dispatchEvent(new Event("online"));
+    expect(last().onlines).toBe(1);
   });
 
   it("says so when the connection cannot be set up at all", async () => {
