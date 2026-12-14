@@ -30,6 +30,7 @@ from ontheclock.domain.enums import (
     DraftType,
     LeagueKind,
     Platform,
+    PlayerPool,
     Position,
     RosterSlot,
 )
@@ -59,6 +60,10 @@ _STATUSES = {
     "paused": DraftStatus.PAUSED,
     "complete": DraftStatus.COMPLETE,
 }
+_PLAYER_POOLS = {1: PlayerPool.ROOKIES, 2: PlayerPool.VETERANS}
+"""Sleeper's draft setting ``player_type``: 0 every player, 1 rookies only, 2 veterans
+only. Read off 23,000 dynasty drafts crawled on 2026-12-14: of those with 1, 5,165 were
+short boards (rookie drafts) and 38 full; of those with 2, 770 were full startups."""
 _LEAGUE_KINDS = {0: LeagueKind.REDRAFT, 1: LeagueKind.KEEPER, 2: LeagueKind.DYNASTY}
 
 # Sleeper roster_positions entries that are not draft slots (filled outside the draft).
@@ -178,6 +183,7 @@ def map_settings(draft: SleeperDraft) -> DraftSettings:
         reversal_round=(raw.reversal_round or 0) if draft_type is DraftType.SNAKE else 0,
         auction_budget=budget if draft_type is DraftType.AUCTION else None,
         nomination_timer_seconds=raw.nomination_timer if draft_type is DraftType.AUCTION else None,
+        player_pool=_PLAYER_POOLS.get(raw.player_type or 0, PlayerPool.ALL),
     )
 
 

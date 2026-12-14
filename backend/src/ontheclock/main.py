@@ -125,7 +125,10 @@ def create_app(
             )
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
-            advice = _advice_service(settings, projections, predictions)
+            # Sleeper's player list (read at most once a day): dynasty advice reads ages
+            # from it, and ESPN players are matched on it.
+            advice = _advice_service(settings, projections, predictions, client)
+            app.state.sleeper_players = sleeper_players = advice.players
             app.state.advice = advice
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
@@ -143,9 +146,8 @@ def create_app(
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
             # platform calls; only matching their players reads Sleeper (once a day).
-            espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
+            espn_feeds, espn_hub, espn_channels = espn_parts(
                 settings,
-                client,
                 predictions,
                 advice,
                 gate=app.state.gate,
@@ -154,7 +156,6 @@ def create_app(
             app.state.espn_feeds = espn_feeds
             app.state.espn_hub = espn_hub
             app.state.espn_channels = espn_channels
-            app.state.sleeper_players = sleeper_players
             try:
                 yield
             finally:
@@ -414,7 +415,10 @@ def _room_lists(
 
 
 def _advice_service(
-    settings: Settings, projections: ProjectionStore | None, predictions: PredictionService
+    settings: Settings,
+    projections: ProjectionStore | None,
+    predictions: PredictionService,
+    client: SleeperClient,
 ) -> AdviceService:
     """Pick advice from Sleeper's projections (when held) and the research folder's
     checked findings (when there is one)."""
@@ -428,6 +432,7 @@ def _advice_service(
         )
         if settings.research_dir is not None
         else None,
+        players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
     )
 
 
@@ -442,16 +447,16 @@ def _channel_limits(settings: Settings) -> ChannelLimits:
 
 def espn_parts(
     settings: Settings,
-    client: SleeperClient,
     predictions: PredictionService,
     advice: AdviceService,
     *,
     gate: Gate,
     drafts: DraftAllowance,
-) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
+) -> tuple[EspnFeeds, DraftHub, LiveChannels]:
     """The ESPN side of the server: the feeds the extension writes to, one hub
     following them (one session per feed, like Sleeper's per draft), the live channel
-    on that hub, and Sleeper's player list for matching ESPN players. The same keys
+    on that hub (Sleeper's player list for matching ESPN players is made with the
+    advice, which shares it). The same keys
     (``gate``) and the same per-account allowance of live drafts (``drafts``) as
     Sleeper's: an ESPN feed is one of the account's drafts."""
     limits = FeedLimits(
@@ -491,8 +496,7 @@ def espn_parts(
         drafts=drafts,
         may_read=may_read,
     )
-    players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
-    return feeds, hub, channels, players
+    return feeds, hub, channels
 
 
 app = create_app()

@@ -25,6 +25,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 
 from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
 from ontheclock.adapters.espn.schemas import EspnPlayer
@@ -59,6 +60,8 @@ class SleeperPlayer:
     position: Position | None
     team: str | None
     espn_id: int | None = None
+    birth_date: date | None = None
+    """For dynasty advice (age); ``None`` when the list gives none or an odd one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +131,15 @@ def _text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def _date(value: object) -> date | None:
+    if not isinstance(value, str) or len(value) > 10:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def _espn_id(value: object) -> int | None:
     if isinstance(value, bool):
         return None
@@ -157,6 +169,7 @@ def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer
             position=position,
             team=normalize_team(_text(entry.get("team"))),
             espn_id=_espn_id(entry.get("espn_id")),
+            birth_date=_date(entry.get("birth_date")),
         )
 
 
