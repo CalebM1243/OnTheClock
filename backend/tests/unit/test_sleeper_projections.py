@@ -690,3 +690,25 @@ def test_a_baseline_carries_the_players_nfl_team_when_it_is_a_real_one() -> None
         "sleeper:4": None,
         "sleeper:5": None,
     }
+
+
+@pytest.mark.parametrize(
+    ("season", "positions", "message"),
+    [
+        ("2015", [], "positions"),
+        ("2015", ["LB"], "positions"),
+        ("2015", ["QB", "x&y=1"], "positions"),
+        ("15", ["QB"], "not a season"),
+        ("2015/../x", ["QB"], "not a season"),
+    ],
+)
+async def test_season_stats_refuse_odd_seasons_and_positions(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    season: str,
+    positions: list[str],
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        await sleeper_client.get_raw_season_stats(season, positions)
+    assert fake_sleeper.calls == []
