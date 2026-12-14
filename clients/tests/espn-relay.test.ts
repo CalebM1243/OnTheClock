@@ -304,7 +304,11 @@ describe("EspnRelay", () => {
   });
 
   it.each([
-    [401, undefined, "The server refused the access token."],
+    [
+      401,
+      undefined,
+      "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+    ],
     [422, { detail: "this league can't be followed" }, "this league can't be followed"],
     [400, undefined, "the server answered 400"],
   ])("tells the page when the server refuses the league (%i)", async (status, body, detail) => {
@@ -355,7 +359,10 @@ describe("EspnRelay", () => {
       expect(rig.call.body.lines).toEqual(["B"]);
       rig.call.answer(401, {});
       await settle();
-      expect(port.last).toMatchObject({ detail: "The server refused the access token." });
+      expect(port.last).toMatchObject({
+        detail:
+          "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+      });
     },
   );
 

@@ -18,7 +18,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, admin_models, auth, channel, espn, sleeper, stats, web
+from ontheclock.api import access, admin, admin_models, auth, channel, espn, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import (
     Caller,
@@ -221,7 +221,8 @@ def _data_key(settings: Settings) -> DataKey | None:
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:
-    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`). The routes
+    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`), and the
+    key check a client's setup page makes (:mod:`ontheclock.api.access`). The routes
     are always there; without Google set up they say so."""
     app.state.signin_limit = ClientRateLimit(auth.SIGNIN_REQUESTS_PER_MINUTE)
     problem = settings.signin_problem
@@ -229,6 +230,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(access.router)
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:

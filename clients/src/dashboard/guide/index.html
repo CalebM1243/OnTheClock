@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0f1318" />
+        <meta name="referrer" content="no-referrer" />
+        <title>OnTheClock: user guide</title>
+        <style>
+            :root {
+                color-scheme: dark;
+            }
+            body {
+                margin: 0;
+                background: #0f1318;
+                color: #e8edf2;
+                font:
+                    16px/1.6 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+            }
+            main {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 2rem 1.25rem 4rem;
+            }
+            h1 {
+                font-size: 1.6rem;
+                line-height: 1.25;
+            }
+            h2 {
+                font-size: 1.15rem;
+                margin-top: 2rem;
+                color: #ffb224;
+            }
+            a {
+                color: #ffcf70;
+            }
+            li {
+                margin-bottom: 0.4rem;
+            }
+            .updated,
+            figcaption {
+                color: #b6c2cf;
+            }
+            figure {
+                margin: 1.25rem 0;
+            }
+            figure img {
+                display: block;
+                max-width: 100%;
+                height: auto;
+                border-radius: 12px;
+                border: 1px solid #2a323d;
+            }
+            figure.panel img {
+                max-width: 22rem;
+            }
+            figcaption {
+                font-size: 0.9rem;
+                margin-top: 0.4rem;
+            }
+            /* Every link stands on its own line, tall enough to tap. */
+            a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+            }
+            nav li {
+                margin-bottom: 0;
+            }
+            a:focus-visible {
+                outline: 2px solid #8ab8ff;
+                outline-offset: 2px;
+            }
+            nav ol {
+                padding-left: 1.25rem;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>OnTheClock user guide</h1>
+            <p class="updated">Last updated December 14, 2026.</p>
+            <p>
+                OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
+                it guesses who the other managers will take before your next turn, and tells you who
+                to take now. This guide takes about five minutes to read.
+            </p>
+            <nav aria-label="On this page">
+                <ol>
+                    <li><a href="#install">Install it</a></li>
+                    <li><a href="#sign-in">Sign in and check your setup</a></li>
+                    <li><a href="#draft">In the draft room</a></li>
+                    <li><a href="#panel">Reading the panel</a></li>
+                    <li><a href="#phone">On a phone</a></li>
+                    <li><a href="#trouble">If something is wrong</a></li>
+                </ol>
+            </nav>
+
+            <h2 id="install">1. Install it</h2>
+            <p>
+                OnTheClock is an extension for Google Chrome (Edge, Brave and other Chrome-based
+                browsers work too) on a computer. You get it as a zip file from the person who
+                invited you.
+            </p>
+            <ol>
+                <li>
+                    Unzip it, and keep the <strong>OnTheClock-…</strong> folder somewhere it will
+                    stay, such as Documents. Chrome runs the extension from that folder.
+                </li>
+                <li>In Chrome, go to <strong>chrome://extensions</strong>.</li>
+                <li>Switch on <strong>Developer mode</strong> (top right).</li>
+                <li>
+                    Click <strong>Load unpacked</strong> and choose the OnTheClock folder (the one
+                    with manifest.json in it).
+                </li>
+                <li>
+                    Optional: pin OnTheClock from the puzzle piece next to the address bar, so its
+                    button is always there.
+                </li>
+            </ol>
+            <p>
+                The zip also has these steps in HOW-TO-INSTALL.txt. Chrome may warn about "developer
+                mode extensions" when it starts. That is expected for an extension installed this
+                way.
+            </p>
+
+            <h2 id="sign-in">2. Sign in and check your setup</h2>
+            <p>
+                Right after you install it, OnTheClock opens its settings page. You can open it
+                again any time from its button in the toolbar.
+            </p>
+            <figure>
+                <img
+                    src="./img/settings-welcome.png"
+                    width="760"
+                    height="967"
+                    alt="The settings page: a welcome note, then three numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button. 3, Open your draft room, with what to expect on Sleeper and ESPN."
+                />
+                <figcaption>The settings page right after installing.</figcaption>
+            </figure>
+            <ol>
+                <li>
+                    <strong>Sign in</strong> with the Google account you were invited with. If you
+                    were given an access key (it starts with otc_) instead, open "Another server, or
+                    an access key" at the bottom, paste it in the access token box and click Save.
+                </li>
+                <li>
+                    <strong>Check my setup</strong> makes sure the server answers and lets you in.
+                    It runs by itself after you sign in or save a key. When it says
+                    <strong>Ready</strong>, you're set.
+                </li>
+            </ol>
+
+            <h2 id="draft">3. In the draft room</h2>
+            <p>
+                Open your draft room as you normally would. The panel appears on the right side of
+                the page by itself. Mock drafts work too, and are the best way to try OnTheClock
+                before your real draft.
+            </p>
+            <ul>
+                <li>
+                    <strong>Sleeper:</strong> open the draft page (its address looks like
+                    sleeper.com/draft/nfl/…). The first time, the panel asks which team is yours:
+                    choose it, and it remembers.
+                </li>
+                <li>
+                    <strong>ESPN:</strong> join the draft room from your league page. The panel
+                    finds your team from the room. It reads your league's settings with your ESPN
+                    login, which stays in your browser.
+                </li>
+            </ul>
+            <figure class="panel">
+                <img
+                    src="./img/panel-choose-team.png"
+                    width="414"
+                    height="828"
+                    alt="The panel before a team is chosen, asking Which team is yours? with a button for each team in the draft."
+                />
+                <figcaption>
+                    On Sleeper, choose your team once. (All pictures use made-up numbers.)
+                </figcaption>
+            </figure>
+            <p>
+                The arrow at the top of the panel folds it into a small button at the bottom right
+                of the page. Click that button to open it again.
+            </p>
+
+            <h2 id="panel">4. Reading the panel</h2>
+            <p>
+                The top of the panel shows whose turn it is and the pick clock. When it's your turn,
+                it turns amber and says <strong>You're on the clock</strong>. Below it are three
+                tabs.
+            </p>
+            <h3>Advice</h3>
+            <figure class="panel">
+                <img
+                    src="./img/panel-advice.png"
+                    width="414"
+                    height="828"
+                    alt="The Advice tab: the best pick now, with its position, projected points, team value and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick."
+                />
+                <figcaption>The Advice tab when you're on the clock.</figcaption>
+            </figure>
+            <ul>
+                <li>
+                    <strong>Best pick now</strong> is the player who adds the most to your team if
+                    you take him now, with the reasons in plain words.
+                </li>
+                <li>
+                    <strong>Team value</strong> is how much the pick adds to your team's season, in
+                    fantasy points. It counts the players you could still get later, so a player who
+                    will surely last to your next pick is worth little now.
+                </li>
+                <li>
+                    <strong>Other options</strong> shows how far behind the best pick each one is
+                    (<strong>vs best</strong>) and the chance he is still there at your next pick.
+                </li>
+            </ul>
+            <h3>Who lasts</h3>
+            <figure class="panel">
+                <img
+                    src="./img/panel-who-lasts.png"
+                    width="414"
+                    height="828"
+                    alt="The Who lasts tab: a list of players with the chance each one is still available at your next pick and the pick after."
+                />
+                <figcaption>The Who lasts tab.</figcaption>
+            </figure>
+            <p>
+                Every player's chance to still be there at your next pick, and the one after. Use it
+                to see whether you can wait on a player.
+            </p>
+            <h3>Opponents</h3>
+            <figure class="panel">
+                <img
+                    src="./img/panel-opponents.png"
+                    width="414"
+                    height="828"
+                    alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and the likeliest picks of the team on the clock."
+                />
+                <figcaption>The Opponents tab.</figcaption>
+            </figure>
+            <p>
+                The teams that pick before your next turn: what they have drafted, who is likely on
+                autopick, and the likeliest picks of the team on the clock.
+            </p>
+            <p>
+                The guesses come from how people draft, and get better as the draft goes on and each
+                manager shows their habits. They are chances, not promises.
+            </p>
+
+            <h2 id="phone">5. On a phone</h2>
+            <p>
+                For a Sleeper draft on a phone, open OnTheClock on the web, sign in (or enter your
+                access key), and paste the draft's link. You get the same panel, full screen. ESPN
+                drafts need the extension on a computer.
+            </p>
+            <p><a href="/app/">Open OnTheClock on the web</a></p>
+            <figure class="panel">
+                <img
+                    src="./img/phone-setup.png"
+                    width="390"
+                    height="700"
+                    alt="The web page on a phone: a box for the draft link or number, a box for the access token, and a Follow the draft button."
+                />
+                <figcaption>The web page on a phone.</figcaption>
+            </figure>
+
+            <h2 id="trouble">6. If something is wrong</h2>
+            <ul>
+                <li>
+                    <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
+                    page. The settings page says whether you're in a draft room and, if not, where
+                    to find it. Then click Check my setup and reload the draft page.
+                </li>
+                <li>
+                    <strong>"Not signed in"</strong> in the panel. Your sign-in ended or your key
+                    was not accepted. Open the settings (the sliders button in the panel) and sign
+                    in again, or check the key.
+                </li>
+                <li>
+                    <strong>"Reconnecting" or "Offline".</strong> The panel lost the server. It
+                    tries again by itself; check your internet connection, or press Try again.
+                </li>
+                <li>
+                    <strong>"Reload needed".</strong> OnTheClock was updated. Reload the draft page.
+                </li>
+                <li>
+                    <strong>The wrong team.</strong> Choose yours in the box at the bottom of the
+                    panel.
+                </li>
+            </ul>
+            <p>
+                Still stuck? Tell the person who invited you what the panel or the settings page
+                says.
+            </p>
+            <p><a href="/app/privacy/">What OnTheClock keeps about you</a></p>
+        </main>
+    </body>
+</html>

@@ -1,13 +1,15 @@
 /** The settings page: glue between its form, `chrome` and `options-logic`. */
 import {
-  privacyHref,
+  checkSetup,
   save,
+  serverPageHref,
   signIn,
   signOut,
   testConnection,
   type Outcome,
   type SignInDeps,
 } from "./options-logic";
+import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
@@ -38,11 +40,13 @@ const serverUrl = element("serverUrl", HTMLInputElement);
 const token = element("token", HTMLInputElement);
 const result = element("result", HTMLDivElement);
 const accountResult = element("account-result", HTMLDivElement);
+const setupResult = element("setup-result", HTMLDivElement);
 const signInButton = element("signin", HTMLButtonElement);
 const signOutButton = element("signout", HTMLButtonElement);
 const buttons = [
   element("save", HTMLButtonElement),
   element("test", HTMLButtonElement),
+  element("check", HTMLButtonElement),
   signInButton,
   signOutButton,
 ];
@@ -52,17 +56,34 @@ function show(where: HTMLDivElement, outcome: Outcome | null): void {
   where.textContent = outcome?.text ?? "";
 }
 
-async function busy(where: HTMLDivElement, work: () => Promise<Outcome>): Promise<void> {
+/** Run `work` with every button off, show its outcome in `where`; after a sign-in or a
+ * save that worked, check the whole setup too. */
+async function busy(
+  where: HTMLDivElement,
+  work: () => Promise<Outcome>,
+  thenCheck = false,
+): Promise<void> {
   for (const button of buttons) button.disabled = true;
   show(where, null);
+  let outcome: Outcome | null = null;
   try {
-    show(where, await work());
+    outcome = await work();
+    show(where, outcome);
   } catch {
     show(where, { kind: "bad", text: "Something went wrong. Try again." });
   } finally {
     for (const button of buttons) button.disabled = false;
     await refresh({ fields: false });
   }
+  if (thenCheck && outcome?.kind === "good") await check();
+}
+
+/** Check the kept settings: the server answers and lets this key or sign-in in. */
+async function check(): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  await busy(setupResult, () =>
+    checkSetup(deps, settings.serverUrl, settings.token, (settings.signedInAs ?? "") !== ""),
+  );
 }
 
 /** Show the saved settings: who is signed in, and (when the page opens) the advanced
@@ -75,25 +96,63 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   element("email", HTMLElement).textContent = email;
   signInButton.hidden = email !== "";
   signOutButton.hidden = email === "";
-  element("privacy", HTMLAnchorElement).href = privacyHref(settings.serverUrl);
+  element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
+  element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
+  element("phone", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/");
   if (!show.fields) return;
   serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
   // A sign-in's session is never shown; a key typed in by hand is.
   token.value = email === "" ? settings.token : "";
 }
 
+/** Say why the page was opened (just installed, or from the toolbar button on some
+ * page), once: the hint is cleared as soon as it is read. */
+async function showHint(): Promise<void> {
+  let kept: Record<string, unknown>;
+  try {
+    kept = await chrome.storage.session.get(PAGE_HINT_KEY);
+    await chrome.storage.session.remove(PAGE_HINT_KEY);
+  } catch {
+    return;
+  }
+  const hint = readHint(kept[PAGE_HINT_KEY]);
+  if (hint === null) return;
+  const text = hintText(hint);
+  element("hint-title", HTMLHeadingElement).textContent = text.title;
+  const lines = element("hint-lines", HTMLDivElement);
+  lines.replaceChildren(
+    ...text.lines.map((line) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      return paragraph;
+    }),
+  );
+  element("hint", HTMLElement).hidden = false;
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  void busy(result, () => save(deps, serverUrl.value, token.value));
+  void busy(result, () => save(deps, serverUrl.value, token.value), true);
 });
 element("test", HTMLButtonElement).addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
 });
+element("check", HTMLButtonElement).addEventListener("click", () => void check());
 signInButton.addEventListener("click", () => {
-  void busy(accountResult, () => signIn(deps));
+  void busy(accountResult, () => signIn(deps), true);
 });
 signOutButton.addEventListener("click", () => {
   void busy(accountResult, () => signOut(deps));
 });
+// The toolbar button pressed again while this page is open: say what that page is.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && PAGE_HINT_KEY in changes && changes[PAGE_HINT_KEY]?.newValue)
+    void showHint();
+});
 
-void refresh({ fields: true });
+void refresh({ fields: true }).then(async () => {
+  await showHint();
+  // Something is set up already: check it now, so a problem shows without a click.
+  const settings = await loadServerSettings(chrome.storage.local);
+  if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();
+});

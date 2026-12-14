@@ -54,6 +54,19 @@ jobs:
           if grep -Eq '^(import|export) ' dist/extension/content.js; then
             echo "content.js still has module syntax"; exit 1
           fi
+          test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
+      - name: The extension packages into an installable zip, the same bytes every time
+        timeout-minutes: 3
+        run: |
+          npm run package:extension
+          zip="dist/ontheclock-extension-$(node -p 'require("./package.json").version').zip"
+          first=$(sha256sum "$zip" | cut -d' ' -f1)
+          unzip -tq "$zip"
+          unzip -l "$zip" | grep -q 'HOW-TO-INSTALL.txt' || { echo "no install steps"; exit 1; }
+          unzip -l "$zip" | grep -Eq 'OnTheClock-[0-9.]+/manifest.json' || { echo "no manifest"; exit 1; }
+          if unzip -l "$zip" | grep -q 'dev-build.txt'; then echo "a development build was packaged"; exit 1; fi
+          npm run package:extension
+          test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
   e2e:
     name: the extension and the dashboard in a real browser

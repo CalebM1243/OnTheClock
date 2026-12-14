@@ -66,6 +66,20 @@ ESPN's draft room (`fantasy.espn.com/football/draft`), and to reach the server a
 you save (asked when you save it). On Sleeper it reads the draft's id from the page's
 address and nothing else from the page.
 
+**Giving it to someone.** `npm run package:extension` makes
+`dist/ontheclock-extension-<version>.zip`: the publishing build (no self-reload, fewest
+permissions) in a folder `OnTheClock-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
+in plain words (`scripts/install-steps.mjs`). The same sources always make the same bytes,
+and CI checks that. Raise `version` in both `package.json` and `src/extension/manifest.json`
+(a test holds them equal) before sending a new zip. The manifest's `key` keeps the
+extension's id the same on every computer, which Google sign-in needs. The person's way in
+is the settings page, which opens by itself on install: sign in, then "Check my setup"
+(`GET /api/v1/access`: does the server answer, and does it let this key in). The toolbar
+button opens the same page and says whether the page the person is on is a draft room,
+and where to find one if not. The user guide for them is `/app/guide/`
+(`src/dashboard/guide/`); its pictures come from `npm run guide:screenshots` after
+`npm run build`.
+
 **ESPN.** Open your league's draft room (a mock draft in your own league works). The
 extension listens to the room's own connection (it never sends anything on it), reads
 the league's settings from ESPN as the page does, with your ESPN login, and passes the
