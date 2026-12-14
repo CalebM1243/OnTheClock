@@ -46,6 +46,23 @@ Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (an
    opponents), with a 95% bootstrap interval on the mean difference, the share of
    seats where one beat the other, and the mean change in league place. Results are
    also split by scoring format and by draft slot (early, middle, late third).
+6. **Play the season head to head.** With weekly stats, every team's points in every
+   week (the same lineups as above) are turned into a fantasy season
+   (`backtest/season.py`). The corpus keeps no schedule and no playoff settings, so:
+   * **weekly win rate** is all-play: the share of the league's other teams the seat
+     outscored each regular-season week (a tie is half);
+   * the season is played over `--schedules` (default 400) random round-robin
+     schedules, the same ones for every strategy of a draft; teams are seeded by
+     wins, then points scored;
+   * the last 3 weeks of data are the playoffs: 6 teams in leagues of 10 or more
+     (seeds 1 and 2 rest a week; 4 plays 5 and 3 plays 6, then 1 meets the 4-5
+     winner and 2 the 3-6 winner, Sleeper's fixed bracket), else 4 (1 plays 4, 2
+     plays 3), then the final; a tied game goes to the higher seed;
+   * **playoffs** and **title** are the shares of schedules in which the seat made
+     the playoffs and won the title. Leagues of 4 teams or fewer get none.
+   With 17 weeks that is a 14-week regular season; a season still being played is
+   compressed (13 weeks: 10 + 3). The report shows the means per strategy and the
+   seat-by-seat differences with 95% intervals.
 
 ### Strategies
 
@@ -189,7 +206,8 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
   which is closer to a manager but still knows who played (a late scratch never
   costs a start). `--lineups wire` fills only empty slots from free agents; it does
   not stream a better free agent over a weak starter, pick up breakouts or trade.
-  None plays head-to-head. Drafting is all that is compared.
+  The head-to-head numbers use random schedules and default playoff settings, not
+  the league's own. Drafting is all that is compared.
 * **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
 * **League scoring, in older corpora.** A corpus written since version 2 keeps each
