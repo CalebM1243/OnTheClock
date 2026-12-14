@@ -99,8 +99,49 @@
             #result[data-kind="good"] {
                 color: #5fe3b5;
             }
-            #result[data-kind="bad"] {
+            #result[data-kind="bad"],
+            #account-result[data-kind="bad"] {
                 color: #ff8a5c;
+            }
+            #account-result {
+                min-height: 24px;
+                font-size: 14px;
+                color: #a7b1bf;
+                overflow-wrap: anywhere;
+            }
+            #account-result[data-kind="good"] {
+                color: #5fe3b5;
+            }
+            section {
+                margin: 0 0 32px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+            #signin {
+                background: #eef1f5;
+                color: #14181f;
+                border-color: #eef1f5;
+                align-self: flex-start;
+            }
+            details {
+                border-top: 1px solid #2a323d;
+                padding-top: 16px;
+            }
+            summary {
+                cursor: pointer;
+                font-weight: 600;
+                min-height: 32px;
+            }
+            summary:focus-visible {
+                outline: 2px solid #8ab8ff;
+                outline-offset: 2px;
+            }
+            details form {
+                margin-top: 16px;
+            }
+            [hidden] {
+                display: none !important;
             }
         </style>
     </head>
@@ -121,37 +162,56 @@
             </svg>
             OnTheClock
         </h1>
-        <p>
-            Where the extension gets its predictions and advice. Both values stay on this computer.
-        </p>
-        <form id="form" novalidate>
-            <label>
-                Server address
-                <input
-                    id="serverUrl"
-                    type="url"
-                    inputmode="url"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="https://your-server.example"
-                    required
-                />
-                <small
-                    >The OnTheClock server. Use http://127.0.0.1:8000 for one running on this
-                    computer.</small
-                >
-            </label>
-            <label>
-                Access token
-                <input id="token" type="password" autocomplete="off" spellcheck="false" />
-                <small>The server's API token. Leave empty for a local server without one.</small>
-            </label>
+        <section aria-labelledby="account-title">
+            <h2 id="account-title" hidden>Account</h2>
+            <p id="signed-out">
+                Sign in with the Google account you were invited with. That's all the setup there
+                is.
+            </p>
+            <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
             <div class="row">
-                <button type="submit" id="save">Save</button>
-                <button type="button" id="test">Test connection</button>
+                <button type="button" id="signin">Sign in with Google</button>
+                <button type="button" id="signout" hidden>Sign out</button>
             </div>
-            <div id="result" role="status" aria-live="polite"></div>
-        </form>
+            <div id="account-result" role="status" aria-live="polite"></div>
+        </section>
+        <details id="advanced">
+            <summary>Another server, or an access key</summary>
+            <p>
+                For a server of your own, or an access key you were given instead of an invite. Both
+                values stay on this computer.
+            </p>
+            <form id="form" novalidate>
+                <label>
+                    Server address
+                    <input
+                        id="serverUrl"
+                        type="url"
+                        inputmode="url"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="https://ontheclock-production.up.railway.app"
+                    />
+                    <small
+                        >Leave empty for OnTheClock's own server. Use http://127.0.0.1:8000 for one
+                        running on this computer.</small
+                    >
+                </label>
+                <label>
+                    Access token
+                    <input id="token" type="password" autocomplete="off" spellcheck="false" />
+                    <small
+                        >An access key (otc_…). Leave empty to sign in with Google instead, or for a
+                        local server without keys.</small
+                    >
+                </label>
+                <div class="row">
+                    <button type="submit" id="save">Save</button>
+                    <button type="button" id="test">Test connection</button>
+                </div>
+                <div id="result" role="status" aria-live="polite"></div>
+            </form>
+        </details>
         <script type="module" src="./options.ts"></script>
     </body>
 </html>

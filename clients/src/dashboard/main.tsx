@@ -2,8 +2,24 @@
 import { render } from "preact";
 
 import { PANEL_CSS } from "../ui/styles";
-import { App } from "./app";
+import { App, type Account } from "./app";
 import { DASHBOARD_CSS } from "./styles";
+
+/** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
+async function loadAccount(): Promise<Account> {
+  const answer = await fetch("/auth/me", { credentials: "same-origin", cache: "no-store" });
+  if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
+  const body = (await answer.json()) as Record<string, unknown>;
+  return {
+    google: body.google === true,
+    signedIn: body.signedIn === true,
+    email: typeof body.email === "string" ? body.email : null,
+  };
+}
+
+async function signOut(): Promise<void> {
+  await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
+}
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -15,6 +31,8 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={localStorage}
       draftFromAddress={new URLSearchParams(location.search).get("draft")}
+      loadAccount={loadAccount}
+      signOut={signOut}
     />,
     host,
   );
