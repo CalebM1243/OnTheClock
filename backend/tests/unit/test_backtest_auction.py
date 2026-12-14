@@ -16,10 +16,12 @@ from ontheclock import cli, sealed
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.backtest.auction import (
-    MARGIN,
+    REFERENCE_MONEY,
     AuctionBidder,
     auction_left_out,
+    headroom,
     replay_auction,
+    their_limit,
 )
 from ontheclock.backtest.replay import context_for, left_out, manager_id
 from ontheclock.backtest.run import (
@@ -36,6 +38,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.jobs.spec import Job, JobRejectedError, plan
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick, write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
+from ontheclock.sanity.auction import SHOWN
 from ontheclock.valuation.value import Baseline
 from tests import backtest_helpers as h
 
@@ -293,15 +296,59 @@ def test_a_margin_makes_the_advice_beat_what_the_real_buyer_might_have_paid() ->
     limit = math.floor(price * 1.25)
     n = int(sale.player_id[1:])
     short = replay_auction(draft, 1, Scripted({n: limit}), players=players(), margin=0.25)
-    assert MARGIN == 0.25  # the default
     assert sale.player_id not in short.outbid
     won = replay_auction(
         draft, 1, Scripted({n: limit + 2}), players=players(), pay="next", margin=0.25
     )
     assert won.outbid == [sale.player_id]
     assert won.paid[sale.player_id] == limit + 1
+    assert won.outbid_prices == {sale.player_id: price}
     never = replay_auction(draft, 1, Scripted({n: 199}), players=players(), margin=math.inf)
     assert not never.outbid
+
+
+@pytest.mark.parametrize(
+    ("price", "margin", "scale", "limit"),
+    [
+        (50, None, 1.0, math.floor(50 * 1.18)),  # $40 and up: +18%
+        (25, None, 1.0, math.floor(25 * 1.23)),
+        (15, None, 1.0, math.floor(15 * 1.42)),
+        (8, None, 1.0, math.floor(8 * 1.88)),
+        (4, None, 1.0, math.floor(4 * 2.11)),
+        (2, None, 1.0, 3),  # +82% rounds down to $3
+        (1, None, 1.0, 2),  # never less than $1 over
+        (100, None, 0.2, math.floor(100 * 1.23)),  # $20 in a 12-team $200 room
+        (2, 0.25, 1.0, 3),  # a flat margin keeps the $1 floor
+        (40, 0.25, 1.0, 50),
+        (3, 0.0, 1.0, 3),  # the hopeful bound: not a dollar more
+        (3, math.inf, 1.0, math.inf),
+    ],
+)
+def test_the_real_buyers_limit(
+    price: int, margin: float | None, scale: float, limit: float
+) -> None:
+    assert their_limit(price, margin, scale) == limit
+
+
+def test_the_headroom_bands_are_measured_for_every_price() -> None:
+    assert headroom(0.5) == headroom(1) == headroom(2.99) == 0.82
+    assert headroom(3) == 1.11
+    assert headroom(40) == headroom(400) == 0.18
+    assert REFERENCE_MONEY == 2400
+
+
+def test_by_default_a_cheap_rival_buy_costs_more_than_a_dollar_over_its_price() -> None:
+    draft = auction()
+    sale = next(p for p in draft.picks if p.team == 3 and (p.amount or 0) <= 3)
+    n, price = int(sale.player_id[1:]), sale.amount or 0
+    # The made-up room is 4 teams x $200: a price counts double in a 12-team room.
+    limit = their_limit(price, None, REFERENCE_MONEY / (BUDGET * h.TEAMS))
+    assert limit >= price + 1
+    lose = replay_auction(draft, 1, Scripted({n: int(limit)}), players=players())
+    assert sale.player_id not in lose.outbid
+    win = replay_auction(draft, 1, Scripted({n: int(limit) + 1}), players=players())
+    assert win.outbid == [sale.player_id]
+    assert win.paid[sale.player_id] == int(limit) + 1
 
 
 def test_open_spots_are_filled_for_a_dollar_after_the_last_sale() -> None:
@@ -386,6 +433,27 @@ def test_the_advice_bids_only_on_players_it_shows_and_within_its_budget() -> Non
     assert bidder.most(engine, manager_id(1), star, frozenset({star.platform_id})) == 0
 
 
+def test_the_advice_bids_only_on_the_options_the_panel_shows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = season()
+    bidder = AuctionBidder(_baselines(data), _adp(data))
+    engine = DraftEngine(context_for(auction()))
+    real = bidder.sheet(engine, manager_id(1), frozenset())
+    template = real.options[0]
+    options = tuple(
+        template.model_copy(update={"player_id": f"sleeper:p{n}", "bid_up_to": 5})
+        for n in range(1, SHOWN + 2)
+    )
+    sheet = real.model_copy(update={"options": options})
+    monkeypatch.setattr(bidder, "sheet", lambda *_: sheet)
+    roster = players()
+    assert len(sheet.options) > SHOWN
+    assert bidder.most(engine, manager_id(1), roster[f"p{SHOWN}"], frozenset()) == 5
+    # Option 31 is on the sheet but past what the panel shows: no bid.
+    assert bidder.most(engine, manager_id(1), roster[f"p{SHOWN + 1}"], frozenset()) == 0
+
+
 def test_the_last_spots_go_to_the_advices_best_unsold_option() -> None:
     data = season()
     bidder = AuctionBidder(_baselines(data), _adp(data))
@@ -428,7 +496,7 @@ def test_an_auction_run_compares_the_advice_with_the_managers() -> None:
     drafts = [*h.adp_drafts(), h.draft(draft_hash="snake"), auction(draft_hash="a1", teams=6)]
     report = run_backtest(drafts, data, _config())
     assert report.auction == "max"
-    assert report.auction_margin == MARGIN
+    assert report.auction_margin is None  # the measured headroom by price band
     assert report.drafts_used == 1
     assert report.left_out["not an auction"] == len(drafts) - 1
     assert report.strategies == (ADVICE, ACTUAL)  # no pick model needed
@@ -437,6 +505,9 @@ def test_an_auction_run_compares_the_advice_with_the_managers() -> None:
         assert set(row.points) == {ADVICE, ACTUAL}
         assert row.outbid[ACTUAL] == 0
         assert row.money_left[ADVICE] >= 0
+        assert len(row.outbid_sales.get(ADVICE, [])) == row.outbid[ADVICE]
+        for _, price, paid in row.outbid_sales.get(ADVICE, []):
+            assert paid > price
         assert set(row.win_rate) == {ADVICE, ACTUAL}
     assert report.overall is not None
     (compared,) = report.overall.comparisons
@@ -445,6 +516,7 @@ def test_an_auction_run_compares_the_advice_with_the_managers() -> None:
     text = backtest_cli.format_report(report)
     assert "Auctions: the advice bids for the seat" in text
     assert "pays its own most" in text
+    assert "headroom measured for its price band" in text
     # Same input, same result; a stricter margin never lets the advice win more.
     assert run_backtest(drafts, data, _config()).seats == report.seats
     never = run_backtest(drafts, data, _config(auction_margin=math.inf))

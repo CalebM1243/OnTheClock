@@ -31,7 +31,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
 from ontheclock.backtest.auction import (
-    MARGIN,
     PAY_RULES,
     AuctionBidder,
     auction_left_out,
@@ -146,10 +145,12 @@ class BacktestConfig:
     the advice paying ``"next"`` ($1 over the real buyer's limit) or ``"max"`` (its
     own most) for a player it outbids another team for. Only the strategies of
     :data:`AUCTION_STRATEGIES`."""
-    auction_margin: float = MARGIN
+    auction_margin: float | None = None
     """How far over the real price the team that really bought a player is taken to
-    have been willing to go (0.25: a quarter more; ``inf``: without limit, so the
-    advice never outbids anyone). The advice must bid more than that to win him."""
+    have been willing to go: ``None`` the headroom measured for his price band
+    (:data:`ontheclock.backtest.auction.HEADROOM`), else a flat share (0.25: a quarter
+    more; ``inf``: without limit, so the advice never outbids anyone). The advice must
+    bid more than that to win him."""
 
     def __post_init__(self) -> None:
         if self.lineups not in LINEUPS:
@@ -183,7 +184,7 @@ class BacktestConfig:
     def _check_auction(self) -> None:
         if self.auction not in PAY_RULES:
             raise ValueError(f"auction must be one of {', '.join(PAY_RULES)}")
-        if not self.auction_margin >= 0:
+        if self.auction_margin is not None and not self.auction_margin >= 0:
             raise ValueError("auction_margin must be >= 0")
         if set(self.strategies) - set(AUCTION_STRATEGIES):
             raise ValueError(f"an auction replay compares only {', '.join(AUCTION_STRATEGIES)}")
@@ -218,6 +219,9 @@ class SeatResult(ReportModel):
     """Auctions only. Strategy -> players it bought that another team really bought."""
     money_left: dict[str, int] = Field(default_factory=dict)
     """Auctions only. Strategy -> dollars left unspent."""
+    outbid_sales: dict[str, list[tuple[str, int, int]]] = Field(default_factory=dict)
+    """Auctions only. Strategy -> each player it outbid another team for: (player id,
+    what that team really paid, what the strategy paid)."""
 
 
 class StrategySummary(ReportModel):
@@ -291,7 +295,8 @@ class BacktestReport(ReportModel):
     """Auctions replayed, and how the advice paid for a player it outbid another team
     for (``None``: snake and linear drafts; see :class:`BacktestConfig`)."""
     auction_margin: float | None = None
-    """Auctions: how far over the real price the real buyer is taken to have gone."""
+    """Auctions: how far over the real price the real buyer is taken to have gone
+    (``None``: the headroom measured for each price band)."""
     league_tables: int = 0
     """Replayed drafts scored by their league's own table of points per stat (the
     corpus keeps one since version 2); the rest by standard scoring with their points
@@ -677,6 +682,7 @@ class _Played:
     gone: int = 0
     outbid: int | None = None
     money_left: int | None = None
+    outbid_sales: list[tuple[str, int, int]] | None = None
 
 
 def _seat_result(
@@ -719,6 +725,7 @@ def _seat_result(
         titles={name: odds.title for name, odds in season.items()},
         outbid={n: t.outbid for n, t in played.items() if t.outbid is not None},
         money_left={n: t.money_left for n, t in played.items() if t.money_left is not None},
+        outbid_sales={n: t.outbid_sales for n, t in played.items() if t.outbid_sales},
     )
 
 
@@ -824,6 +831,9 @@ def _replay_auction(
                 gone=len(result.gone),
                 outbid=len(result.outbid),
                 money_left=result.money_left,
+                outbid_sales=[
+                    (pid, result.outbid_prices[pid], result.paid[pid]) for pid in result.outbid
+                ],
             )
             if bidder is not None:
                 fell_back += bidder.fell_back

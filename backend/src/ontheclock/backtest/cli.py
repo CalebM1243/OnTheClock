@@ -26,7 +26,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
-from ontheclock.backtest.auction import MARGIN, PAY_RULES
+from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.run import (
     AUCTION_STRATEGIES,
     LINEUPS,
@@ -144,10 +144,10 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument(
         "--auction-margin",
         type=_margin,
-        default=MARGIN,
         help="with --auction: how far over the real price the team that really bought a "
-        f"player is taken to have been willing to go (default {MARGIN}, measured from real "
-        "rooms; inf = no limit, so the advice never outbids anyone)",
+        "player is taken to have been willing to go, as a flat share (0.25 = a quarter "
+        "more; inf = no limit, so the advice never outbids anyone); default: the headroom "
+        "measured for each price band in real rooms",
     )
     run.add_argument("--seats", type=_positive, default=2, help="seats replayed per draft")
     run.add_argument("--max-drafts", type=_positive, help="replay at most this many drafts")
@@ -236,12 +236,17 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
     return lines
 
 
-def _auction_line(pay: str, margin: float) -> str:
+def _auction_line(pay: str, margin: float | None) -> str:
     """How an auction replay treated the advice's bids, in words."""
-    if math.isinf(margin):
+    if margin is not None and math.isinf(margin):
         outbid = "it never outbids a team that really bought a player"
     else:
-        over = f" plus {margin:.0%}" if margin else ""
+        if margin is None:
+            over = " plus the headroom measured for its price band (at least $1)"
+        elif margin:
+            over = f" plus {margin:.0%} (at least $1)"
+        else:
+            over = ""
         paid = "its own most" if pay == "max" else "$1 over that"
         outbid = (
             f"it outbids a team that really bought a player only by bidding over its"
@@ -273,7 +278,7 @@ def format_report(report: BacktestReport) -> str:
             " the last 3 weeks are the playoffs)."
         )
     if report.auction is not None:
-        lines.append(_auction_line(report.auction, report.auction_margin or 0.0))
+        lines.append(_auction_line(report.auction, report.auction_margin))
     if report.league_tables:
         lines.append(
             f"League scoring: {report.league_tables} of {report.drafts_used} drafts by"

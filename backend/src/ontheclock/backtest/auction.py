@@ -10,14 +10,15 @@ nothing known of how it went:
   manager's players leave at their real sale, so the advice can't pass on a player its
   manager paid up for and get him cheap later when nobody else bids).
 * Another team bought him for X: that team was willing to pay X and maybe more; how
-  much more nobody recorded. The replay assumes it would have gone up to X times
-  (1 + ``margin``; :data:`MARGIN` by default, measured from real rooms), so the
-  advice gets him only if its most is over that, and then pays $1 over that limit,
-  as an open auction ends (``pay="next"``), or its own most (``pay="max"``: as if
-  the other team stopped just short of it, a doubly cautious reading). ``margin=0``
-  with ``"next"`` is the hopeful bound (the other team would not have paid a dollar
-  more); an infinite margin the pessimistic one (the advice never outbids anyone,
-  so it can only keep some of its manager's buys). Either way the other
+  much more nobody recorded. The replay takes its limit as X plus the headroom
+  measured for his price band in real rooms (:data:`HEADROOM`), or X times
+  (1 + ``margin``) when a flat margin is given, and always at least $1 over X. The
+  advice gets him only if its most is over that limit, and then pays $1 over it, as
+  an open auction ends (``pay="next"``), or its own most (``pay="max"``: as if the
+  other team stopped just short of it, a doubly cautious reading). ``margin=0`` is
+  the hopeful bound (the other team would not have paid a dollar more); an infinite
+  margin the pessimistic one (the advice never outbids anyone, so it can only keep
+  some of its manager's buys). Either way the other
   team's roster is still scored as it really was, so the advice never weakens a rival
   by outbidding it, and later sales keep their real prices although the team it
   outbid has that money left to spend.
@@ -54,15 +55,27 @@ from ontheclock.sanity.auction import SHOWN, sale_event
 from ontheclock.valuation.value import Baseline
 
 PAY_RULES = ("next", "max")
-MARGIN = 0.25
+HEADROOM: tuple[tuple[float, float], ...] = (
+    (40.0, 0.18),
+    (20.0, 0.23),
+    (10.0, 0.42),
+    (5.0, 0.88),
+    (3.0, 1.11),
+    (0.0, 0.82),
+)
 """How far over his price the real buyer of a player is taken to have been willing to
-go, by default. Measured from how much the same player's price varies between rooms
-(1,123 Sleeper redraft auctions of 2024, a season no replay uses): the price is the
-second-highest bidder's limit, and a log-price spread of 0.17 (players of $40 and up),
-0.22 ($20-40) and 0.38 ($10-20) between rooms puts the winner's median limit about
-17%, 22% and 40% over the price (for 4 to 12 bidders; the means are 25%, 33% and
-70%). Rooms also differ in scoring and week, so the spread between rooms overstates
-the spread within one."""
+go, by price band: (lowest price in the band, headroom), the price counted in a
+12-team, $200 room (:data:`REFERENCE_MONEY`). Measured from how much the same
+player's price varies between rooms (1,123 Sleeper redraft auctions of 2024, a season
+no replay uses): the price is the second-highest bidder's limit, so the spread of one
+player's price between rooms (log sd, room heat removed: 0.19 for $40 and up, 0.23
+$20-40, 0.39 $10-20, 0.70 $5-10, 0.83 $3-5, 0.66 under $3) says how far the winner's
+limit tends to sit above it: these are the medians for 8 bidders (4 to 12 change them
+by a few points). Rooms also differ in scoring and week, so the spread between rooms
+overstates the spread within one; cheap players spread most because many go for $1
+in one room and several dollars in another."""
+REFERENCE_MONEY = 12 * 200
+"""The room money the price bands of :data:`HEADROOM` are counted in."""
 MAX_TEAMS = 20
 MAX_ROUNDS = 30
 MIN_BUDGET = 100
@@ -214,6 +227,8 @@ class AuctionReplay:
     """The seat's players (platform id) -> what it paid."""
     outbid: list[str] = field(default_factory=list)
     """Players the seat bought that another team really bought."""
+    outbid_prices: dict[str, int] = field(default_factory=dict)
+    """What the other team really paid for each of them."""
     gone: list[str] = field(default_factory=list)
     """The real manager's buys the seat passed on (they left the board unsold)."""
     filled: list[str] = field(default_factory=list)
@@ -228,15 +243,15 @@ def replay_auction(
     *,
     players: Mapping[str, PlayerRef],
     pay: str = "next",
-    margin: float = MARGIN,
+    margin: float | None = None,
 ) -> AuctionReplay:
     """Replay the auction ``draft`` with ``bidder`` bidding for column ``seat`` (see
-    the module docstring for ``pay`` and ``margin``). ``bidder=None`` replays it as it
-    happened. ``players``: what is known of every player by id (one missing is built
-    from the sale)."""
+    the module docstring for ``pay`` and ``margin``; ``None``: the measured headroom
+    by price band). ``bidder=None`` replays it as it happened. ``players``: what is
+    known of every player by id (one missing is built from the sale)."""
     if pay not in PAY_RULES:
         raise ValueError(f"pay must be one of {', '.join(PAY_RULES)}")
-    if not margin >= 0:
+    if margin is not None and not margin >= 0:
         raise ValueError("margin must be >= 0")
     if not 1 <= seat <= draft.teams:
         raise ValueError(f"seat {seat} is not a column of a {draft.teams}-team board")
@@ -256,6 +271,7 @@ def replay_auction(
     engine = DraftEngine(context)
     me = manager_id(seat)
     result.rosters = {**real, seat: []}
+    scale = REFERENCE_MONEY / ((draft.auction_budget or REFERENCE_MONEY) * draft.teams)
     for pick in draft.picks:
         player = known[pick.player_id]
         price = pick.amount or 0
@@ -264,7 +280,7 @@ def replay_auction(
         if pick.team == seat:
             winner = me if mine and most >= price else None
         else:
-            limit = _their_limit(price, margin)
+            limit = their_limit(price, margin, scale)
             winner = me if mine and most > limit else manager_id(pick.team)
             if winner == me:
                 price = most if pay == "max" else int(limit) + 1
@@ -277,17 +293,30 @@ def replay_auction(
             result.paid[pick.player_id] = price
             if pick.team != seat:
                 result.outbid.append(pick.player_id)
+                result.outbid_prices[pick.player_id] = pick.amount or 0
     _fill(engine, me, bidder, known, result)
     result.money_left = engine.team(me).budget_left or 0
     return result
 
 
-def _their_limit(price: int, margin: float) -> float:
+def headroom(price: float) -> float:
+    """The measured headroom (:data:`HEADROOM`) of a player sold for ``price`` in a
+    room of :data:`REFERENCE_MONEY`."""
+    return next(room for low, room in HEADROOM if price >= low)
+
+
+def their_limit(price: int, margin: float | None, scale: float = 1.0) -> float:
     """The most the team that really bought a player for ``price`` is taken to have
-    been willing to pay: whole dollars, never less than ``price``."""
-    if math.isinf(margin):
+    been willing to pay, in whole dollars: ``price`` times 1 + ``margin`` (``None``:
+    the measured headroom of his price band, the price times ``scale`` being his price
+    in a room of :data:`REFERENCE_MONEY`), and at least $1 over ``price`` unless the
+    margin is 0 (the hopeful bound)."""
+    if margin is not None and math.isinf(margin):
         return math.inf
-    return float(max(price, math.floor(price * (1 + margin))))
+    if margin == 0:
+        return float(price)
+    share = headroom(price * scale) if margin is None else margin
+    return float(max(price + 1, math.floor(price * (1 + share))))
 
 
 def _known(draft: CorpusDraft, players: Mapping[str, PlayerRef]) -> dict[str, PlayerRef]:
