@@ -634,6 +634,32 @@ players on the room's list that `adp.json` does not have (next year's rookies, f
 mock held before anyone drafted them) are still unknown to the models; and ESPN's own
 ranking is not read, so ESPN drafts are predicted as before.
 
+**The computer's seats in a Sleeper mock** (`prediction/cpu_seats.py`). A mock is the
+one room where both of the gaps above can be closed without a retrain, because nothing
+is uncertain about it: a draft with no league whose seat has no account is drafted by
+Sleeper's computer from the first pick to the last. No empty-seat share has been
+adopted in training (in league drafts the gain was nil), so such a seat used to start
+like anybody's, about 1% on autopick, and its picks never brought the belief past a
+tenth, because the fitted autopick style explains the computer poorly. In such a room
+the live predictor now reads and simulates with the model's autopick style replaced by
+the computer's own (`SLEEPER_CPU_STYLE`: the same free weights as in training, fitted
+on the 600 computer picks of four real mocks from December 2026) and starts every seat
+without an account at 98% on it (`model_for_room`, kept in `LiveState.model`); the
+seats people hold start as always, and the user's word still wins. What the fit says
+about the computer: it goes down the room's list for the draft's scoring but not
+strictly (the first player left about one pick in four, one of the first five about
+three in four), keeps kickers and defenses for the last rounds unless the list brings
+them up, and seldom takes a spare quarterback or tight end early. Measured on those
+four mocks, each scored with a style fitted only on the mocks of the other format
+(10-team standard against 12-team PPR): availability odds at the person's turns, Brier
+0.049 before, 0.042 with the start alone, 0.035 with the style as well, lower in each
+mock; through the live predictor on the three mocks saved whole, two turns ahead,
+0.054 to 0.041. For example, a defense the old odds gave 58% to last 17 picks in a
+room of computers (the next defense went three rounds later) gets 98%. League drafts,
+ESPN and the backtest (the corpus holds no mocks) are untouched. Four mocks of one
+month are a small sample: the style should be refitted when the daily snapshots hold
+more.
+
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
 it, live models are the one-style kind and behave as before.
