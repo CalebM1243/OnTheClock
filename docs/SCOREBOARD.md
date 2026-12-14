@@ -112,7 +112,7 @@ and head-to-head seasons as above; intervals are 95%, bootstrap over auctions.
   A rival it outbid keeps that money for later sales whose prices stay as they really
   were, which flatters the advice a little.
 * The advice leaves more money unspent than the managers ($10.0 vs $2.5 in 2025,
-  $9.1 vs $2.7 in 2026), a place to look for more.
+  $9.1 vs $2.7 in 2026). The spend-down below spends most of it.
 
 Outbids in the headline run, per seat, by the rival's price (prices on a 12-team $200
 scale). The advice pays over the rival's limit, so it pays more than the rival did;
@@ -130,6 +130,27 @@ points are each player's actual points over the weeks scored (2026: weeks 1-13).
 | 2026 | $10-20 | 1.48 | $13.2 | $19.3 | 130.9 |
 | 2026 | $5-10 | 0.99 | $6.8 | $13.4 | 125.9 |
 | 2026 | under $5 | 4.90 | $1.9 | $4.5 | 112.6 |
+
+### Spend-down: spending the money the advice left
+
+Since PR 175 a team's price of a point never drops below the one at which its spare
+money would buy the best players for its open spots twice over (`SPEND_DOWN`, chosen
+on the tune part over 1 and 3). Run once on the same test-part seats with the
+headline rule (measured per price band), paired against the advice above:
+
+| Season | Auctions | Seats | Spend-down vs before, same seats | Points over the manager | Better seat | Made the playoffs | Won the title | Money left (manager) |
+| --- | ---: | ---: | --- | --- | ---: | --- | --- | --- |
+| 2025, auctions, test part, weeks 1-17, spend-down | 218 | 436 | **+13.9 [+7.3, +20.6]** | +71 [+49, +94] (was +58) | 61.5% | 62.6% vs 54.5% (+2.3 [+0.8, +3.9] over before) | 14.1% vs 9.1% (+0.6 [-0.6, +1.7]) | $3.1 ($2.5) |
+| 2026, auctions, test part, weeks 1-13, spend-down | 224 | 448 | **+9.9 [+4.7, +15.0]** | +46 [+29, +65] (was +37) | 62.2% | 62.8% vs 53.6% (+2.2 [+0.8, +3.6] over before) | 12.4% vs 9.9% (+0.8 [-0.3, +1.9]) | $4.0 ($2.7) |
+
+* Code 4643b6b. The run used main at ffb6309 with this advice change, whose logic
+  4643b6b holds unchanged; "before" is main at ffb6309, whose rows reproduce the
+  headline rows above (the advice has not changed since fea0aa3). Tune part (158 and
+  121 auctions): factor 1 +14.0 and +2.5, 2 +27.4 and +8.4, 3 +30.4 and +13.3 (3 no
+  surer than 2, and it already raises half the bids with 10 to 12 spots open). With
+  every rival going up to 50% over its price (tune part): +14.6 and +7.6.
+* The tables above, `scoreboard.json` and the stats page stay on fea0aa3 until the
+  auction rows are rerun in full at the new code.
 
 ## Sealed final test
 
