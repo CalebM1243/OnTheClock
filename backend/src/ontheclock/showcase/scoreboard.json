@@ -188,22 +188,22 @@
         "seats": 436,
         "headroom": null,
         "points": {
-          "value": 57.6,
-          "low": 35.7,
-          "high": 80.9
+          "value": 71.4,
+          "low": 49.3,
+          "high": 93.8
         },
-        "betterSeat": 0.594,
+        "betterSeat": 0.615,
         "playoffs": {
-          "advice": 0.603,
+          "advice": 0.626,
           "manager": 0.545,
-          "low": 0.016,
-          "high": 0.102
+          "low": 0.04,
+          "high": 0.123
         },
         "title": {
-          "advice": 0.135,
+          "advice": 0.141,
           "manager": 0.091,
-          "low": 0.015,
-          "high": 0.076
+          "low": 0.02,
+          "high": 0.081
         }
       },
       {
@@ -213,22 +213,22 @@
         "seats": 436,
         "headroom": 0.25,
         "points": {
-          "value": 55.5,
-          "low": 34.8,
-          "high": 77.5
+          "value": 73.4,
+          "low": 52.2,
+          "high": 95.3
         },
-        "betterSeat": 0.596,
+        "betterSeat": 0.633,
         "playoffs": {
-          "advice": 0.62,
+          "advice": 0.651,
           "manager": 0.545,
-          "low": 0.035,
-          "high": 0.116
+          "low": 0.067,
+          "high": 0.146
         },
         "title": {
-          "advice": 0.117,
+          "advice": 0.127,
           "manager": 0.091,
-          "low": 0.001,
-          "high": 0.051
+          "low": 0.01,
+          "high": 0.064
         }
       },
       {
@@ -238,22 +238,22 @@
         "seats": 436,
         "headroom": 0.5,
         "points": {
-          "value": 22.5,
-          "low": 2.0,
-          "high": 44.0
+          "value": 35.7,
+          "low": 16.3,
+          "high": 56.9
         },
-        "betterSeat": 0.548,
+        "betterSeat": 0.557,
         "playoffs": {
-          "advice": 0.564,
+          "advice": 0.579,
           "manager": 0.545,
-          "low": -0.019,
-          "high": 0.058
+          "low": -0.004,
+          "high": 0.072
         },
         "title": {
-          "advice": 0.101,
+          "advice": 0.109,
           "manager": 0.091,
-          "low": -0.014,
-          "high": 0.036
+          "low": -0.005,
+          "high": 0.043
         }
       },
       {
@@ -263,22 +263,22 @@
         "seats": 436,
         "headroom": 0.0,
         "points": {
-          "value": 126.6,
-          "low": 100.3,
-          "high": 153.4
+          "value": 134.7,
+          "low": 108.9,
+          "high": 161.0
         },
-        "betterSeat": 0.697,
+        "betterSeat": 0.706,
         "playoffs": {
-          "advice": 0.729,
+          "advice": 0.744,
           "manager": 0.545,
-          "low": 0.138,
-          "high": 0.231
+          "low": 0.156,
+          "high": 0.244
         },
         "title": {
-          "advice": 0.208,
+          "advice": 0.211,
           "manager": 0.091,
-          "low": 0.082,
-          "high": 0.155
+          "low": 0.086,
+          "high": 0.158
         }
       },
       {
@@ -288,22 +288,22 @@
         "seats": 448,
         "headroom": null,
         "points": {
-          "value": 36.6,
-          "low": 18.9,
-          "high": 54.9
+          "value": 46.4,
+          "low": 28.6,
+          "high": 64.8
         },
-        "betterSeat": 0.583,
+        "betterSeat": 0.622,
         "playoffs": {
-          "advice": 0.606,
+          "advice": 0.628,
           "manager": 0.536,
-          "low": 0.03,
-          "high": 0.111
+          "low": 0.053,
+          "high": 0.132
         },
         "title": {
-          "advice": 0.116,
+          "advice": 0.124,
           "manager": 0.099,
-          "low": -0.007,
-          "high": 0.04
+          "low": 0.001,
+          "high": 0.049
         }
       },
       {
@@ -313,22 +313,22 @@
         "seats": 448,
         "headroom": 0.25,
         "points": {
-          "value": 37.1,
-          "low": 20.7,
-          "high": 54.8
+          "value": 44.8,
+          "low": 28.6,
+          "high": 61.8
         },
-        "betterSeat": 0.574,
+        "betterSeat": 0.598,
         "playoffs": {
-          "advice": 0.616,
+          "advice": 0.631,
           "manager": 0.536,
-          "low": 0.041,
-          "high": 0.118
+          "low": 0.058,
+          "high": 0.131
         },
         "title": {
-          "advice": 0.098,
+          "advice": 0.1,
           "manager": 0.099,
-          "low": -0.023,
-          "high": 0.02
+          "low": -0.02,
+          "high": 0.022
         }
       },
       {
@@ -338,22 +338,22 @@
         "seats": 448,
         "headroom": 0.5,
         "points": {
-          "value": 18.6,
-          "low": 2.1,
-          "high": 35.6
+          "value": 25.1,
+          "low": 9.9,
+          "high": 41.4
         },
-        "betterSeat": 0.547,
+        "betterSeat": 0.565,
         "playoffs": {
-          "advice": 0.566,
+          "advice": 0.582,
           "manager": 0.536,
-          "low": -0.007,
-          "high": 0.067
+          "low": 0.01,
+          "high": 0.083
         },
         "title": {
-          "advice": 0.097,
+          "advice": 0.101,
           "manager": 0.099,
-          "low": -0.023,
-          "high": 0.02
+          "low": -0.019,
+          "high": 0.023
         }
       },
       {
@@ -363,29 +363,29 @@
         "seats": 448,
         "headroom": 0.0,
         "points": {
-          "value": 123.6,
-          "low": 103.7,
-          "high": 143.7
+          "value": 121.7,
+          "low": 102.3,
+          "high": 141.4
         },
-        "betterSeat": 0.743,
+        "betterSeat": 0.752,
         "playoffs": {
-          "advice": 0.787,
+          "advice": 0.795,
           "manager": 0.536,
-          "low": 0.21,
-          "high": 0.29
+          "low": 0.219,
+          "high": 0.296
         },
         "title": {
-          "advice": 0.185,
+          "advice": 0.181,
           "manager": 0.099,
-          "low": 0.053,
-          "high": 0.119
+          "low": 0.051,
+          "high": 0.113
         }
       }
     ],
     "notes": [
-      "Every usable test-part auction of the 2025 and 2026 crawl weeks, two seats each, run once after the rival limits were fixed.",
+      "Every usable test-part auction of the 2025 and 2026 crawl weeks, two seats each, with the advice as of the spend-down (PR 175), run after the rival limits were fixed.",
       "2026 is the clean season: the advice's price constants were fitted on 2024 and 2025 rooms.",
-      "The answer leans on what rivals would have paid: +124 to +127 if no rival would have paid a dollar more, about +20 at 50% over.",
+      "The answer leans on what rivals would have paid: +122 to +135 if no rival would have paid a dollar more, +25 to +36 at 50% over.",
       "Nominations stay in their real order, so how the advice nominates is not tested."
     ]
   },

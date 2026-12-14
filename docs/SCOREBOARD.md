@@ -84,35 +84,36 @@ and head-to-head seasons as above; intervals are 95%, bootstrap over auctions.
 
 | Season | Auctions | Seats | Rival would pay | Points over the manager | Better seat | Made the playoffs | Won the title |
 | --- | ---: | ---: | --- | --- | ---: | --- | --- |
-| 2025, auctions, test part, weeks 1-17 | 218 | 436 | measured per price band | **+58 [+36, +81]** | 59.4% | 60.3% vs 54.5% (+5.8 [+1.6, +10.2]) | 13.5% vs 9.1% (+4.4 [+1.5, +7.6]) |
-| 2025, auctions, test part, weeks 1-17, flat 25% | 218 | 436 | 25% over the price | +56 [+35, +78] | 59.6% | 62.0% vs 54.5% (+7.5 [+3.5, +11.6]) | 11.7% vs 9.1% (+2.6 [+0.1, +5.1]) |
-| 2025, auctions, test part, weeks 1-17, flat 50% | 218 | 436 | 50% over the price | +22 [+2, +44] | 54.8% | 56.4% vs 54.5% (+1.9 [-1.9, +5.8]) | 10.1% vs 9.1% (+1.0 [-1.4, +3.6]) |
-| 2025, auctions, test part, weeks 1-17, flat 0% | 218 | 436 | 0% over the price | +127 [+100, +153] | 69.7% | 72.9% vs 54.5% (+18.4 [+13.8, +23.1]) | 20.8% vs 9.1% (+11.7 [+8.2, +15.5]) |
-| 2026, auctions, test part, weeks 1-13 | 224 | 448 | measured per price band | **+37 [+19, +55]** | 58.3% | 60.6% vs 53.6% (+7.0 [+3.0, +11.1]) | 11.6% vs 9.9% (+1.7 [-0.7, +4.0]) |
-| 2026, auctions, test part, weeks 1-13, flat 25% | 224 | 448 | 25% over the price | +37 [+21, +55] | 57.4% | 61.6% vs 53.6% (+8.0 [+4.1, +11.8]) | 9.8% vs 9.9% (-0.1 [-2.3, +2.0]) |
-| 2026, auctions, test part, weeks 1-13, flat 50% | 224 | 448 | 50% over the price | +19 [+2, +36] | 54.7% | 56.6% vs 53.6% (+3.0 [-0.7, +6.7]) | 9.7% vs 9.9% (-0.2 [-2.3, +2.0]) |
-| 2026, auctions, test part, weeks 1-13, flat 0% | 224 | 448 | 0% over the price | +124 [+104, +144] | 74.3% | 78.7% vs 53.6% (+25.1 [+21.0, +29.0]) | 18.5% vs 9.9% (+8.6 [+5.3, +11.9]) |
+| 2025, auctions, test part, weeks 1-17 | 218 | 436 | measured per price band | **+71 [+49, +94]** | 61.5% | 62.6% vs 54.5% (+8.1 [+4.0, +12.3]) | 14.1% vs 9.1% (+5.0 [+2.0, +8.1]) |
+| 2025, auctions, test part, weeks 1-17, flat 25% | 218 | 436 | 25% over the price | +73 [+52, +95] | 63.3% | 65.1% vs 54.5% (+10.6 [+6.7, +14.6]) | 12.7% vs 9.1% (+3.6 [+1.0, +6.4]) |
+| 2025, auctions, test part, weeks 1-17, flat 50% | 218 | 436 | 50% over the price | +36 [+16, +57] | 55.7% | 57.9% vs 54.5% (+3.4 [-0.4, +7.2]) | 10.9% vs 9.1% (+1.8 [-0.5, +4.3]) |
+| 2025, auctions, test part, weeks 1-17, flat 0% | 218 | 436 | 0% over the price | +135 [+109, +161] | 70.6% | 74.4% vs 54.5% (+19.9 [+15.6, +24.4]) | 21.1% vs 9.1% (+12.0 [+8.6, +15.8]) |
+| 2026, auctions, test part, weeks 1-13 | 224 | 448 | measured per price band | **+46 [+29, +65]** | 62.2% | 62.8% vs 53.6% (+9.2 [+5.3, +13.2]) | 12.4% vs 9.9% (+2.5 [+0.1, +4.9]) |
+| 2026, auctions, test part, weeks 1-13, flat 25% | 224 | 448 | 25% over the price | +45 [+29, +62] | 59.8% | 63.1% vs 53.6% (+9.5 [+5.8, +13.1]) | 10.0% vs 9.9% (+0.1 [-2.0, +2.2]) |
+| 2026, auctions, test part, weeks 1-13, flat 50% | 224 | 448 | 50% over the price | +25 [+10, +41] | 56.5% | 58.2% vs 53.6% (+4.6 [+1.0, +8.3]) | 10.1% vs 9.9% (+0.2 [-1.9, +2.3]) |
+| 2026, auctions, test part, weeks 1-13, flat 0% | 224 | 448 | 0% over the price | +122 [+102, +141] | 75.2% | 79.5% vs 53.6% (+25.9 [+21.9, +29.6]) | 18.1% vs 9.9% (+8.2 [+5.1, +11.3]) |
 
 * The auctions: every usable test-part auction of 2025-W35/W36 and 2026-W35/W36 in the
   99,430-draft crawl (redraft, complete, prices known, no keepers; tune-part and
   sealed auctions left out), two seats each. Standard scoring with the league's
-  reception points (the auction extract keeps no league tables). Code fea0aa3, run
-  once on the test part after the measured limits were fixed; the 0% rows are from
-  code a33bfb4, whose rule at 0% is the same.
+  reception points (the auction extract keeps no league tables). Every row is the
+  advice of code a528cc4 (with the spend-down below), run on the test part after the
+  measured limits were fixed; the first run of those limits, code fea0aa3 before the
+  spend-down, gave +58 and +37.
 * The answer leans on that one unknown. If no rival would have paid a dollar more,
-  the edge is +127 (2025) and +124 (2026); at 50% over the price it is +22 and +19;
+  the edge is +135 (2025) and +122 (2026); at 50% over the price it is +36 and +25;
   if every rival would have paid any price, the advice can only keep some of its
   manager's buys and loses (-177 in 2026 at code a33bfb4, leaving $102 unspent).
   An earlier run with a flat 25% that allowed $0 of headroom on $1-3 players gave
   +75 and +47: the at-least-$1 rule costs the advice cheap players it used to win.
 * 2026 is the clean season: the advice's price constants were fitted on 2024 and 2025
-  rooms. Its title share moves little in 2026 (+1.7 points, interval includes 0),
-  while points, weekly wins (53.7% vs 50.6%) and playoffs (+7.0) do.
+  rooms. Its title share moves least in 2026 (+2.5 points [+0.1, +4.9]), while
+  points, weekly wins (54.5% vs 50.6%) and playoffs (+9.2) move more.
 * Nominations stay in their real order, so how the advice nominates is not tested.
   A rival it outbid keeps that money for later sales whose prices stay as they really
   were, which flatters the advice a little.
-* The advice leaves more money unspent than the managers ($10.0 vs $2.5 in 2025,
-  $9.1 vs $2.7 in 2026). The spend-down below spends most of it.
+* Money left unspent: $3.1 vs the managers' $2.5 in 2025, $4.0 vs $2.7 in 2026
+  (before the spend-down below, $10.0 and $9.1).
 
 Outbids in the headline run, per seat, by the rival's price (prices on a 12-team $200
 scale). The advice pays over the rival's limit, so it pays more than the rival did;
@@ -121,15 +122,15 @@ points are each player's actual points over the weeks scored (2026: weeks 1-13).
 | Season | Rival's price | Outbids per seat | Rival paid | Advice paid | Season points per player |
 | --- | --- | ---: | ---: | ---: | ---: |
 | 2025 | $40 and up | 0.43 | $46.1 | $54.9 | 256.9 |
-| 2025 | $20-40 | 1.86 | $27.2 | $33.9 | 201.7 |
-| 2025 | $10-20 | 1.28 | $13.7 | $20.0 | 163.6 |
-| 2025 | $5-10 | 0.78 | $6.6 | $13.1 | 168.5 |
-| 2025 | under $5 | 4.82 | $1.9 | $4.4 | 146.3 |
+| 2025 | $20-40 | 1.86 | $27.3 | $34.0 | 201.8 |
+| 2025 | $10-20 | 1.31 | $13.7 | $20.0 | 163.6 |
+| 2025 | $5-10 | 0.88 | $6.6 | $13.0 | 165.7 |
+| 2025 | under $5 | 5.93 | $1.9 | $4.4 | 144.5 |
 | 2026 | $40 and up | 0.61 | $51.9 | $61.9 | 218.7 |
-| 2026 | $20-40 | 1.48 | $26.9 | $33.5 | 175.8 |
-| 2026 | $10-20 | 1.48 | $13.2 | $19.3 | 130.9 |
-| 2026 | $5-10 | 0.99 | $6.8 | $13.4 | 125.9 |
-| 2026 | under $5 | 4.90 | $1.9 | $4.5 | 112.6 |
+| 2026 | $20-40 | 1.49 | $26.9 | $33.6 | 175.9 |
+| 2026 | $10-20 | 1.49 | $13.2 | $19.3 | 131.0 |
+| 2026 | $5-10 | 1.07 | $6.8 | $13.4 | 125.8 |
+| 2026 | under $5 | 5.80 | $1.9 | $4.4 | 111.6 |
 
 ### Spend-down: spending the money the advice left
 
@@ -149,8 +150,9 @@ headline rule (measured per price band), paired against the advice above:
   121 auctions): factor 1 +14.0 and +2.5, 2 +27.4 and +8.4, 3 +30.4 and +13.3 (3 no
   surer than 2, and it already raises half the bids with 10 to 12 spots open). With
   every rival going up to 50% over its price (tune part): +14.6 and +7.6.
-* The tables above, `scoreboard.json` and the stats page stay on fea0aa3 until the
-  auction rows are rerun in full at the new code.
+* The tables above, `scoreboard.json` and the stats page were rerun in full at
+  a528cc4 (raw files in project files `backtest/auction/raw-v3/`); their headline
+  rows match this table's spend-down column.
 
 ## Sealed final test
 
