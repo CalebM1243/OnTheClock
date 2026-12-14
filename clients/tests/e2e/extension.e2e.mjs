@@ -239,8 +239,7 @@ async function main() {
             "saving without a key on that server asks for the key, not for Google",
         );
         await keyOnly.close();
-        await context.unroute(`${DEFAULT_SERVER}/auth/me`);
-        await context.unroute(`${DEFAULT_SERVER}/healthz`);
+        // The two routes stay: nothing below may depend on the real server's answers.
 
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({
@@ -291,7 +290,9 @@ async function main() {
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         // A server of one's own and a key are under "Another server, or an access key".
-        await options.click("#advanced summary");
+        // (It opens by itself when OnTheClock's server takes keys only, as above.)
+        if (!(await options.locator("#advanced").evaluate((d) => d.open)))
+            await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);
         await options.fill("#token", TOKEN);
         await options.click("#test");
