@@ -36,6 +36,7 @@ from ontheclock.domain.enums import (
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import (
     MAX_ROUNDS,
+    MAX_TEAMS,
     DraftContext,
     DraftPick,
     DraftSettings,
@@ -147,6 +148,16 @@ def _iso_time(value: str | None) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo is not None else None
+
+
+def team_count(settings: SleeperDraftSettings) -> int:
+    """The draft's number of teams, refused if no draft can have it: a team (or a slot)
+    is made for each, so a count like 10^15 would ask for that many before anything
+    else said no."""
+    teams = settings.teams
+    if not 1 <= teams <= MAX_TEAMS:
+        raise UnexpectedPayloadError(f"draft lists {teams} teams")
+    return teams
 
 
 def map_league_kind(league: SleeperLeague | None) -> LeagueKind:
@@ -308,7 +319,7 @@ def map_managers(
         return tuple(managers), slot_map
 
     # Mock draft: no rosters, so the draft slot is the manager.
-    teams = draft.settings.teams
+    teams = team_count(draft.settings)
     user_by_slot = {slot: user_id for user_id, slot in order.items()}
     managers = [
         Manager(

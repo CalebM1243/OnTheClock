@@ -478,6 +478,22 @@ def test_a_slot_count_no_draft_has_is_refused_before_the_roster_is_built() -> No
     assert _mock_roster(15, slots_bn=90).size == 100  # the longest roster there can be
 
 
+@pytest.mark.parametrize("teams", [10**15, 65, 0, -3])
+def test_a_team_count_no_draft_has_is_refused_before_the_teams_are_made(teams: int) -> None:
+    # A mock draft has a team for each of its slots: 10^15 of them once ran the
+    # server out of memory before the settings check said no.
+    raw = load_sleeper("mock_linear", "draft")
+    raw["settings"]["teams"] = teams
+    with pytest.raises(UnexpectedPayloadError, match=rf"draft lists {teams} teams"):
+        build_context(SleeperDraft.model_validate(raw))
+
+
+def test_the_most_teams_a_draft_can_have_still_reads() -> None:
+    raw = load_sleeper("mock_linear", "draft")
+    raw["settings"]["teams"] = 64
+    assert len(build_context(SleeperDraft.model_validate(raw)).managers) == 64
+
+
 def test_a_league_roster_longer_than_any_draft_is_refused() -> None:
     league = load_sleeper("league_snake_3rr", "league")
     draft = SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft"))
