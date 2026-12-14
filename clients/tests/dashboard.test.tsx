@@ -10,6 +10,8 @@ import {
   PLAYERS_PER_REPORT,
   loadRemembered,
   saveRemembered,
+  signInHref,
+  type Account,
   type ClientLike,
   type TextStore,
 } from "../src/dashboard/app";
@@ -390,3 +392,84 @@ describe("the dashboard", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("signing in", () => {
+  function signedIn(account: Account, extra: { signOut?: () => Promise<void> } = {}) {
+    const store = new Store();
+    const clients: Client[] = [];
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        createClient={(options) => {
+          const client = new Client(options);
+          clients.push(client);
+          return client;
+        }}
+        loadAccount={() => Promise.resolve(account)}
+        {...extra}
+      />,
+    );
+    return { store, clients };
+  }
+
+  it("offers Google sign-in, coming back to the draft, with a key as the other way", async () => {
+    signedIn({ google: true, signedIn: false, email: null });
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(link.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    fill("Draft link or number", "https://sleeper.com/draft/nfl/123");
+    expect(link.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D123");
+    expect(screen.getByText("Use an access key instead")).toBeTruthy();
+    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+  });
+
+  it("follows a draft signed in, with no token in the hello and no key field", async () => {
+    const { clients, store } = signedIn({
+      google: true,
+      signedIn: true,
+      email: "friend@example.com",
+    });
+    expect(await screen.findByText("friend@example.com")).toBeTruthy();
+    expect(screen.queryByLabelText("Access token", { exact: false })).toBeNull();
+    fill("Draft link or number", "123");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    await screen.findByTestId("otc-panel");
+    expect(clients[0]?.options.hello).toEqual({ token: "" });
+    expect(store.saved).toMatchObject({ token: "" });
+  });
+
+  it("signs out at the server and offers sign-in again", async () => {
+    const signOut = vi.fn(() => Promise.resolve());
+    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("asks for a key on a server without Google, or one that can't say", async () => {
+    signedIn({ google: false, signedIn: false, email: null });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy(),
+    );
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+    cleanup();
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={new Store()}
+        loadAccount={() => Promise.reject(new Error("offline"))}
+      />,
+    );
+    await settleAll();
+    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+  });
+
+  it("builds sign-in links that only come back to this page", () => {
+    expect(signInHref(null)).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(signInHref("42")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D42");
+  });
+});
+
+async function settleAll(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+}

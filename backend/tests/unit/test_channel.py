@@ -176,7 +176,7 @@ class Room:
         self.running: list[asyncio.Task[None]] = []
 
     def connect(
-        self, hello: object = None, *, client: str = "c1", draft_id: str = "d1", **kwargs: bool
+        self, hello: object = None, *, client: str = "c1", draft_id: str = "d1", **kwargs: Any
     ) -> FakeSocket:
         socket = FakeSocket({"slot": 1} if hello is None else hello)
         serve = self.channels.serve(socket, draft_id, client, **kwargs)

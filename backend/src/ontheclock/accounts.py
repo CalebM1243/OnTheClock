@@ -23,7 +23,19 @@ How keys are kept:
 * noting when an account was last seen is best-effort: a key is never refused, and a
   lookup never waits more than a moment, because another process is writing.
 
-Nothing here logs a key, and :class:`Account` holds none.
+Accounts can also come from **Google sign-in** (:mod:`ontheclock.signin`): the server
+lets in only emails on an allowlist the operator keeps (plus the operator's own,
+``ONTHECLOCK_ADMIN_EMAILS``), and gives the browser or extension a **session** instead
+of a key. Sessions are kept like keys:
+
+* a session token is ``ots_`` and 43 random URL-safe characters; the database holds
+  its SHA-256 only;
+* it renews itself while it is used: it ends after :data:`SESSION_IDLE` without use, and
+  in any case :data:`SESSION_MAX` after sign-in (then one click signs in again);
+* it ends at once when the operator signs the account out, disables or deletes it, or
+  takes its email off the allowlist. Open live channels re-check every few seconds.
+
+Nothing here logs a key or a session token, and :class:`Account` holds neither.
 """
 
 from __future__ import annotations
@@ -40,6 +52,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +67,25 @@ MAX_ACCOUNTS = 1000
 """An invite-only server never needs more; a bound keeps memory and listings small."""
 SEEN_EVERY = timedelta(hours=1)
 """``last_seen_at`` is written at most this often per account."""
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SESSION_PREFIX = "ots_"
+SESSION_LENGTH = len(SESSION_PREFIX) + 43
+_SESSION_PATTERN = re.compile(r"^ots_[A-Za-z0-9_-]{43}$")
+SESSION_IDLE = timedelta(days=30)
+"""A session nobody has used for this long has ended."""
+SESSION_MAX = timedelta(days=180)
+"""No session lasts longer than this after its sign-in, used or not."""
+SESSION_RENEW_EVERY = timedelta(hours=1)
+"""A session's end is pushed back at most this often (one write an hour per session)."""
+MAX_SESSIONS_PER_ACCOUNT = 10
+"""Signed-in browsers and extensions per account; a new sign-in past this ends the
+oldest."""
+MAX_ALLOWED_EMAILS = 1000
+EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
+GOOGLE_KEY_HINT = "google"
+"""The key hint of an account made by Google sign-in. Such an account has a key no one
+has ever seen (the column can't be empty); the operator can still rotate it to hand
+out a real one."""
 BUSY_TIMEOUT_MS = 5000
 """How long a change waits for another process's write to finish."""
 SEEN_WRITE_TIMEOUT_MS = 50
@@ -70,6 +101,29 @@ CREATE TABLE IF NOT EXISTS accounts (
     created_at TEXT NOT NULL,
     disabled_at TEXT,
     last_seen_at TEXT
+);
+"""
+
+_SCHEMA_2 = """
+ALTER TABLE accounts ADD COLUMN email TEXT;
+ALTER TABLE accounts ADD COLUMN google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_google_sub
+    ON accounts (google_sub) WHERE google_sub IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_email
+    ON accounts (email COLLATE NOCASE) WHERE email IS NOT NULL;
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    account_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    renewed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id);
+CREATE TABLE IF NOT EXISTS allowed_emails (
+    email TEXT PRIMARY KEY COLLATE NOCASE,
+    added_at TEXT NOT NULL
 );
 """
 
@@ -91,14 +145,62 @@ class Account:
     created_at: datetime
     disabled_at: datetime | None = None
     last_seen_at: datetime | None = None
+    email: str | None = None
+    """Set for an account made by Google sign-in (always lower case)."""
 
     @property
     def disabled(self) -> bool:
         return self.disabled_at is not None
 
 
+SessionKind = Literal["web", "extension"]
+
+
+@dataclass(frozen=True)
+class Session:
+    """A signed-in browser or extension. Holds no token."""
+
+    id: int
+    account_id: int
+    kind: str
+    created_at: datetime
+    expires_at: datetime
+    renewed_at: datetime
+
+
+@dataclass(frozen=True)
+class AllowedEmail:
+    email: str
+    added_at: datetime
+
+
 def new_key() -> str:
     return KEY_PREFIX + secrets.token_urlsafe(KEY_BYTES)
+
+
+def new_session_token() -> str:
+    return SESSION_PREFIX + secrets.token_urlsafe(KEY_BYTES)
+
+
+def looks_like_session(text: str) -> bool:
+    return len(text) == SESSION_LENGTH and _SESSION_PATTERN.match(text) is not None
+
+
+def normal_email(email: str) -> str:
+    """An email as it is compared and kept: trimmed, lower case. Raises
+    :class:`AccountError` if it doesn't look like an email."""
+    email = email.strip().lower()
+    if len(email) > 254 or not EMAIL_PATTERN.match(email):
+        raise AccountError(f"{email[:60]!r} is not an email address")
+    return email
+
+
+def name_from_email(email: str) -> str:
+    """A readable account name from an email's first part (``jake.m`` from
+    ``Jake.M@gmail.com``), always one :data:`NAME_PATTERN` accepts."""
+    local = re.sub(r"[^A-Za-z0-9_.-]", "", email.split("@", 1)[0])[:32]
+    local = local.lstrip("_.-")
+    return local or "user"
 
 
 def key_hash(key: str) -> str:
@@ -132,9 +234,18 @@ def _text(moment: datetime) -> str:
 class AccountStore:
     """The accounts in one SQLite file. Safe to call from any thread."""
 
-    def __init__(self, path: Path, *, now: Callable[[], datetime] | None = None) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        now: Callable[[], datetime] | None = None,
+        always_allowed: frozenset[str] = frozenset(),
+    ) -> None:
+        """``always_allowed``: emails that may sign in without being on the allowlist
+        (the operator's own, ``ONTHECLOCK_ADMIN_EMAILS``), in lower case."""
         self.path = path
         self._now = now or (lambda: datetime.now(UTC))
+        self.always_allowed = frozenset(email.strip().lower() for email in always_allowed)
         self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
@@ -148,13 +259,32 @@ class AccountStore:
                     "upgrade the server"
                 )
             self._db.executescript(_SCHEMA)
-            self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self._migrate()
         except BaseException:
             self._db.close()
             raise
         self._by_hash: dict[str, Account] = {}
+        self._by_id: dict[int, Account] = {}
+        self._sessions: dict[str, Session] = {}
+        self._allowed: dict[str, AllowedEmail] = {}
         self._data_version = -1
         self._reload()
+
+    def _migrate(self) -> None:
+        """Bring the file to :data:`SCHEMA_VERSION`, once, even with another process
+        opening it at the same moment (the version is read again inside the write)."""
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            version = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if version < 2:
+                for statement in _SCHEMA_2.split(";"):
+                    if statement.strip():
+                        self._db.execute(statement)
+            self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+        self._db.execute("COMMIT")
 
     def close(self) -> None:
         with self._lock:
@@ -174,8 +304,8 @@ class AccountStore:
         if version == self._data_version:
             return
         rows = self._db.execute(
-            "SELECT id, name, key_hash, key_hint, created_at, disabled_at, last_seen_at "
-            "FROM accounts"
+            "SELECT id, name, key_hash, key_hint, created_at, disabled_at, last_seen_at, "
+            "email FROM accounts"
         ).fetchall()
         self._by_hash = {
             row[2]: Account(
@@ -185,13 +315,36 @@ class AccountStore:
                 created_at=datetime.fromisoformat(row[4]),
                 disabled_at=_time(row[5]),
                 last_seen_at=_time(row[6]),
+                email=row[7],
             )
             for row in rows
+        }
+        self._by_id = {account.id: account for account in self._by_hash.values()}
+        self._sessions = {
+            row[1]: Session(
+                id=row[0],
+                account_id=row[2],
+                kind=row[3],
+                created_at=datetime.fromisoformat(row[4]),
+                expires_at=datetime.fromisoformat(row[5]),
+                renewed_at=datetime.fromisoformat(row[6]),
+            )
+            for row in self._db.execute(
+                "SELECT id, token_hash, account_id, kind, created_at, expires_at, renewed_at "
+                "FROM sessions"
+            )
+        }
+        self._allowed = {
+            row[0]: AllowedEmail(row[0], datetime.fromisoformat(row[1]))
+            for row in self._db.execute("SELECT email, added_at FROM allowed_emails")
         }
         self._data_version = version
 
     def authenticate(self, key: str) -> Account | None:
-        """The enabled account this key belongs to, or ``None``. Marks it seen."""
+        """The enabled account this key (or session token) belongs to, or ``None``.
+        Marks it seen, and pushes a session's end back."""
+        if looks_like_session(key):
+            return self._authenticate_session(key)
         if not looks_like_key(key):
             return None
         digest = key_hash(key)
@@ -200,25 +353,84 @@ class AccountStore:
             account = self._by_hash.get(digest)
             if account is None or account.disabled:
                 return None
-            now = self._now()
-            if account.last_seen_at is None or now - account.last_seen_at >= SEEN_EVERY:
-                account = replace(account, last_seen_at=now)
-                self._by_hash[digest] = account  # tried once an hour, written or not
-                try:
-                    self._db.execute(f"PRAGMA busy_timeout={SEEN_WRITE_TIMEOUT_MS}")
-                    self._db.execute(
-                        "UPDATE accounts SET last_seen_at = ? WHERE id = ?",
-                        (_text(now), account.id),
-                    )
-                except sqlite3.Error as exc:  # another process is writing: skip it
-                    log.warning(
-                        "could not note when account %s was last seen (%s)",
-                        account.id, type(exc).__name__,
-                    )  # fmt: skip
-                finally:
-                    with contextlib.suppress(sqlite3.Error):
-                        self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+            return self._seen(account)
+
+    def _seen(self, account: Account) -> Account:
+        """Note that ``account`` was just let in (at most once an hour). Holds the lock."""
+        now = self._now()
+        if account.last_seen_at is not None and now - account.last_seen_at < SEEN_EVERY:
             return account
+        updated = replace(account, last_seen_at=now)
+        # Tried once an hour, written or not.
+        for digest, kept in self._by_hash.items():
+            if kept.id == account.id:
+                self._by_hash[digest] = updated
+                break
+        self._by_id[account.id] = updated
+        self._best_effort(
+            "UPDATE accounts SET last_seen_at = ? WHERE id = ?", (_text(now), account.id)
+        )
+        return updated
+
+    def _best_effort(self, sql: str, values: tuple[object, ...]) -> None:
+        """A bookkeeping write that never waits more than a moment for another writer
+        and never fails the caller. Holds the lock."""
+        try:
+            self._db.execute(f"PRAGMA busy_timeout={SEEN_WRITE_TIMEOUT_MS}")
+            self._db.execute(sql, values)
+        except sqlite3.Error as exc:  # another process is writing: skip it
+            log.warning("a bookkeeping write was skipped (%s)", type(exc).__name__)
+        finally:
+            with contextlib.suppress(sqlite3.Error):
+                self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+
+    def _session_account(self, session: Session | None, now: datetime) -> Account | None:
+        """The account a session lets in now, or ``None``: it has ended, or its account
+        is gone, disabled, or no longer allowed to sign in. Holds the lock (or reads
+        what is in memory)."""
+        if session is None or now >= session.expires_at:
+            return None
+        account = self._by_id.get(session.account_id)
+        if account is None or account.disabled or account.email is None:
+            return None
+        if not self._may_sign_in(account.email):
+            return None
+        return account
+
+    def _authenticate_session(self, token: str) -> Account | None:
+        digest = key_hash(token)
+        with self._lock:
+            self._reload()
+            session = self._sessions.get(digest)
+            now = self._now()
+            account = self._session_account(session, now)
+            if account is None or session is None:
+                return None
+            if now - session.renewed_at >= SESSION_RENEW_EVERY:
+                expires = min(now + SESSION_IDLE, session.created_at + SESSION_MAX)
+                self._sessions[digest] = replace(session, expires_at=expires, renewed_at=now)
+                self._best_effort(
+                    "UPDATE sessions SET expires_at = ?, renewed_at = ? WHERE id = ?",
+                    (_text(expires), _text(now), session.id),
+                )
+            return self._seen(account)
+
+    def session_for(self, token: str) -> Session | None:
+        """The live session of this token (no renewal, no bookkeeping), or ``None``."""
+        if not looks_like_session(token):
+            return None
+        digest = key_hash(token)
+        with self._lock:
+            self._reload()
+            session = self._sessions.get(digest)
+            if self._session_account(session, self._now()) is None:
+                return None
+            return session
+
+    def account_by_id(self, account_id: int) -> Account | None:
+        with self._lock:
+            self._reload()
+            return self._by_id.get(account_id)
 
     def still_valid(self, digest: str) -> bool:
         """Whether the key with this SHA-256 still lets its account in (not rotated,
@@ -232,7 +444,9 @@ class AccountStore:
             finally:
                 self._lock.release()
         account = self._by_hash.get(digest)
-        return account is not None and not account.disabled
+        if account is not None:
+            return not account.disabled
+        return self._session_account(self._sessions.get(digest), self._now()) is not None
 
     def accounts(self) -> list[Account]:
         with self._lock:
@@ -302,8 +516,12 @@ class AccountStore:
         return self.get(name), key
 
     def set_disabled(self, name: str, disabled: bool) -> Account:
+        """Disabling also signs the account out everywhere (its sessions would stop
+        working anyway; this makes enabling it again not bring them back)."""
         with self._writing() as db:
             account_id = self._id_of(db, name)
+            if disabled:
+                db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute(
                 "UPDATE accounts SET disabled_at = ? WHERE id = ?",
                 (_text(self._now()) if disabled else None, account_id),
@@ -313,4 +531,157 @@ class AccountStore:
     def delete(self, name: str) -> None:
         with self._writing() as db:
             account_id = self._id_of(db, name)
+            db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+
+    # ------------------------------------------------------------ Google sign-in
+
+    def _may_sign_in(self, email: str) -> bool:
+        email = email.lower()
+        return email in self.always_allowed or email in self._allowed
+
+    def may_sign_in(self, email: str) -> bool:
+        """Whether this (verified) email may sign in: it is on the allowlist or is one
+        of the operator's own."""
+        with self._lock:
+            self._reload()
+            return self._may_sign_in(email)
+
+    def allowed_emails(self) -> list[AllowedEmail]:
+        with self._lock:
+            self._reload()
+            return sorted(self._allowed.values(), key=lambda entry: entry.email)
+
+    def allow_email(self, email: str) -> AllowedEmail:
+        """Put an email on the allowlist (no change if it is there already)."""
+        email = normal_email(email)
+        with self._writing() as db:
+            (count,) = db.execute("SELECT COUNT(*) FROM allowed_emails").fetchone()
+            if count >= MAX_ALLOWED_EMAILS:
+                raise AccountError(f"the allowlist already has {MAX_ALLOWED_EMAILS} emails")
+            db.execute(
+                "INSERT OR IGNORE INTO allowed_emails (email, added_at) VALUES (?, ?)",
+                (email, _text(self._now())),
+            )
+        with self._lock:
+            return self._allowed[email]
+
+    def disallow_email(self, email: str) -> int:
+        """Take an email off the allowlist and end its sessions (unless it is one of the
+        operator's own, which stay allowed). How many sessions were ended."""
+        email = normal_email(email)
+        with self._writing() as db:
+            found = db.execute("DELETE FROM allowed_emails WHERE email = ?", (email,)).rowcount
+            if not found:
+                raise AccountNotFoundError(f"{email} is not on the allowlist")
+            if email in self.always_allowed:
+                return 0
+            return db.execute(
+                "DELETE FROM sessions WHERE account_id IN "
+                "(SELECT id FROM accounts WHERE email = ? COLLATE NOCASE)",
+                (email,),
+            ).rowcount
+
+    def account_for_google(self, subject: str, email: str) -> Account:
+        """The account of this Google user, made the first time they sign in. Found by
+        Google's id for them (which never changes) first, then by email; the email
+        is updated if they changed it at Google. The caller checks the email may sign
+        in, and that the account is not disabled."""
+        email = normal_email(email)
+        if not subject or len(subject) > 255:
+            raise AccountError("Google sent no usable user id")
+        with self._writing() as db:
+            row = (
+                db.execute("SELECT id FROM accounts WHERE google_sub = ?", (subject,)).fetchone()
+                or db.execute(
+                    "SELECT id FROM accounts WHERE email = ? COLLATE NOCASE AND google_sub IS NULL",
+                    (email,),
+                ).fetchone()
+            )
+            if row is not None:
+                # Another account may hold the email (the person moved it between
+                # Google accounts): it lets go of it.
+                db.execute(
+                    "UPDATE accounts SET email = NULL WHERE email = ? COLLATE NOCASE AND id != ?",
+                    (email, row[0]),
+                )
+                db.execute(
+                    "UPDATE accounts SET google_sub = ?, email = ? WHERE id = ?",
+                    (subject, email, row[0]),
+                )
+                account_id = int(row[0])
+            else:
+                account_id = self._insert_google_account(db, subject, email)
+        with self._lock:
+            return self._by_id[account_id]
+
+    def _insert_google_account(self, db: sqlite3.Connection, subject: str, email: str) -> int:
+        (count,) = db.execute("SELECT COUNT(*) FROM accounts").fetchone()
+        if count >= MAX_ACCOUNTS:
+            raise AccountError(f"this server already has {MAX_ACCOUNTS} accounts")
+        db.execute("UPDATE accounts SET email = NULL WHERE email = ? COLLATE NOCASE", (email,))
+        base = name_from_email(email)
+        name = base
+        number = 2
+        while db.execute("SELECT 1 FROM accounts WHERE name = ?", (name,)).fetchone():
+            name = f"{base[:32]} {number}"
+            number += 1
+        cursor = db.execute(
+            "INSERT INTO accounts (name, key_hash, key_hint, created_at, email, google_sub) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (name, key_hash(new_key()), GOOGLE_KEY_HINT, _text(self._now()), email, subject),
+        )
+        return int(cursor.lastrowid or 0)
+
+    def start_session(self, account_id: int, kind: SessionKind) -> tuple[Session, str]:
+        """A new session for the account and its token (the only time it is seen).
+        Ended sessions are cleared out, and past :data:`MAX_SESSIONS_PER_ACCOUNT` the
+        account's oldest one ends."""
+        token = new_session_token()
+        now = self._now()
+        with self._writing() as db:
+            if db.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone() is None:
+                raise AccountNotFoundError("that account no longer exists")
+            db.execute("DELETE FROM sessions WHERE expires_at <= ?", (_text(now),))
+            db.execute(
+                "DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE account_id = ? "
+                "ORDER BY id DESC LIMIT -1 OFFSET ?)",
+                (account_id, MAX_SESSIONS_PER_ACCOUNT - 1),
+            )
+            db.execute(
+                "INSERT INTO sessions (token_hash, account_id, kind, created_at, expires_at, "
+                "renewed_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (key_hash(token), account_id, kind, _text(now), _text(now + SESSION_IDLE),
+                 _text(now)),
+            )  # fmt: skip
+        with self._lock:
+            return self._sessions[key_hash(token)], token
+
+    def end_session(self, token: str) -> bool:
+        """Sign this session out. Whether there was one."""
+        if not looks_like_session(token):
+            return False
+        with self._writing() as db:
+            return bool(
+                db.execute("DELETE FROM sessions WHERE token_hash = ?", (key_hash(token),)).rowcount
+            )
+
+    def end_sessions(self, name: str) -> int:
+        """Sign the account out everywhere. How many sessions ended."""
+        with self._writing() as db:
+            account_id = self._id_of(db, name)
+            return db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,)).rowcount
+
+    def sessions_of(self, account_id: int) -> list[Session]:
+        """The account's sessions that have not ended, oldest first."""
+        with self._lock:
+            self._reload()
+            now = self._now()
+            return sorted(
+                (
+                    session
+                    for session in self._sessions.values()
+                    if session.account_id == account_id and now < session.expires_at
+                ),
+                key=lambda session: session.id,
+            )

@@ -36,6 +36,7 @@ from ontheclock.api.security import (
     client_address,
     limit_client,
     require_token,
+    websocket_session,
 )
 from ontheclock.api.sleeper import (
     SLOT_SAID,
@@ -337,4 +338,10 @@ async def feed_channel(
     channels: LiveChannels = websocket.app.state.espn_channels
     limit: ClientRateLimit = websocket.app.state.client_limit
     client = websocket.client.host if websocket.client else "unknown"
-    await channels.serve(websocket, feed_id, client, limited=limit.retry_after(client) is not None)
+    await channels.serve(
+        websocket,
+        feed_id,
+        client,
+        limited=limit.retry_after(client) is not None,
+        cookie_token=websocket_session(websocket),
+    )

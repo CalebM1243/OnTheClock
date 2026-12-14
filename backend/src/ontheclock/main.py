@@ -18,7 +18,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, admin_models, channel, espn, sleeper, stats, web
+from ontheclock.api import admin, admin_models, auth, channel, espn, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
 from ontheclock.config import Settings, get_settings
@@ -34,6 +34,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
 )
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
+from ontheclock.signin import SignIn
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -60,7 +61,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
-            AccountStore(settings.accounts_db)
+            AccountStore(settings.accounts_db, always_allowed=settings.admin_email_set)
             if settings.accounts_db is not None
             else contextlib.nullcontext()
         ) as accounts:
@@ -185,6 +186,7 @@ def create_app(
             "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
             "the API answers 503 until one is"
         )
+    _add_signin(app, settings)
     web.add_security_headers(app, hsts=production)
     app.include_router(sleeper.router)
     app.include_router(channel.router)
@@ -198,6 +200,17 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_signin(app: FastAPI, settings: Settings) -> None:
+    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`). The routes
+    are always there; without Google set up they say so."""
+    app.state.signin_limit = ClientRateLimit(auth.SIGNIN_REQUESTS_PER_MINUTE)
+    problem = settings.signin_problem
+    app.state.signin = SignIn(settings) if problem is None else None
+    if problem is not None and settings.google_client_id is not None:
+        logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
+    app.include_router(auth.router)
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:

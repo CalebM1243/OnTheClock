@@ -30,10 +30,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, WebSocket
 
-from ontheclock.accounts import Account, AccountStore, key_hash
+from ontheclock.accounts import Account, AccountStore, key_hash, looks_like_session
 from ontheclock.config import Settings
+from ontheclock.signin import SESSION_COOKIE
 
 MAX_TRACKED_CLIENTS = 10_000
 """Memory bound: beyond this many client addresses, the ones seen longest ago are
@@ -42,6 +43,7 @@ WRONG_KEYS_PER_MINUTE = 20
 """Wrong keys one address may send a minute before it is told to wait."""
 MAX_KEY_LENGTH = 512
 """Longer is never a key; it is not even hashed."""
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class ClientRateLimit:
@@ -185,10 +187,11 @@ def bearer(request: Request) -> str | None:
 
 
 def require_token(request: Request) -> None:
-    """FastAPI dependency: let in only a caller with a right key (see :class:`Gate`).
-    Records who it is for the per-client limits."""
+    """FastAPI dependency: let in only a caller with a right key (see :class:`Gate`),
+    or the session cookie of a signed-in browser (:func:`cookie_session`). Records who
+    it is for the per-client limits."""
     gate: Gate = request.app.state.gate
-    verdict = gate.check(bearer(request), _address(request))
+    verdict = gate.check(bearer(request) or cookie_session(request), _address(request))
     if not isinstance(verdict, Caller):
         status, detail = verdict
         headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
@@ -196,6 +199,47 @@ def require_token(request: Request) -> None:
             headers = {"Retry-After": "60"}
         raise HTTPException(status_code=status, detail=detail, headers=headers)
     request.state.caller = verdict
+
+
+def own_origin(request: Request | WebSocket) -> str:
+    """This server's origin: the configured public one, else the request's own."""
+    origin: str | None = request.app.state.settings.public_origin
+    if origin:
+        return origin
+    scheme = {"ws": "http", "wss": "https"}.get(request.url.scheme, request.url.scheme)
+    return f"{scheme}://{request.url.netloc}"
+
+
+def same_origin(request: Request | WebSocket) -> bool:
+    """Whether a request comes from one of this server's own pages. Browsers send
+    ``Origin`` on every request that can change something (and on websockets); old
+    ones that don't still send ``Sec-Fetch-Site``."""
+    sent = request.headers.get("origin")
+    if sent is not None:
+        return sent == own_origin(request)
+    return request.headers.get("sec-fetch-site") == "same-origin"
+
+
+def cookie_session(request: Request) -> str | None:
+    """The session token in the request's cookie, if it may be used for this request:
+    one that changes something must come from this server's own pages (else 403)."""
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token or not looks_like_session(token):
+        return None
+    if request.method not in SAFE_METHODS and not same_origin(request):
+        raise HTTPException(status_code=403, detail="Cross-site request refused.")
+    return token
+
+
+def websocket_session(websocket: WebSocket) -> str | None:
+    """The session cookie a websocket's handshake carried, if it came from one of this
+    server's own pages (a page on another site can open a websocket here, and the
+    browser would send the cookie along: its ``Origin`` gives it away)."""
+    token = websocket.cookies.get(SESSION_COOKIE)
+    if not token or not looks_like_session(token):
+        return None
+    sent = websocket.headers.get("origin")
+    return token if sent is not None and sent == own_origin(websocket) else None
 
 
 def _address(request: Request) -> str:
