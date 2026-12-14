@@ -132,7 +132,7 @@ def _text(value: object) -> str | None:
 
 
 def _date(value: object) -> date | None:
-    if not isinstance(value, str) or len(value) > 10:
+    if not isinstance(value, str):
         return None
     try:
         return date.fromisoformat(value)

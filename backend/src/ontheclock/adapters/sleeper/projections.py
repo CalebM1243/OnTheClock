@@ -223,7 +223,8 @@ def rookie_season(row: SleeperStatRow) -> int | None:
     if player is None:
         return None
     year = player.metadata.rookie_year if player.metadata is not None else None
-    if year is not None and year.strip().isdigit():
+    # Sleeper gives "0" for some first-year players: not a season, so not given.
+    if year is not None and year.strip().isdigit() and int(year) > 0:
         return int(year)
     if player.years_exp is not None and player.years_exp >= 0 and row.season is not None:
         try:

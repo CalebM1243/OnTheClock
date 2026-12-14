@@ -133,6 +133,8 @@ export interface AuctionRow {
   readonly bidUpTo: number;
   /** He is worth more to the team than he is likely to go for. */
   readonly bargain: boolean;
+  /** In a dynasty auction: his age and next seasons (see `OptionRow.dynastyLine`). */
+  readonly dynastyLine: string | null;
 }
 
 export interface AuctionView {
@@ -804,7 +806,11 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
   return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
 }
 
-function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>): AuctionRow {
+function auctionRow(
+  option: AuctionOption,
+  nflTeams: ReadonlyMap<string, string>,
+  dynasty: DynastyView | null | undefined = null,
+): AuctionRow {
   return {
     playerId: option.playerId,
     name: option.name,
@@ -814,6 +820,7 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
     price: option.price,
     bidUpTo: option.bidUpTo,
     bargain: option.worth > option.price,
+    dynastyLine: dynastyLineFor(dynasty, option.playerId),
   };
 }
 
@@ -1018,9 +1025,9 @@ function auctionView(
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
       heat: heatLine(sheet.roomHeat),
-      rows: rows.map((option) => auctionRow(option, nflTeams)),
+      rows: rows.map((option) => auctionRow(option, nflTeams, served.dynasty)),
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
-        auctionRow(option, nflTeams),
+        auctionRow(option, nflTeams, served.dynasty),
       ),
       onBlock: onBlockView(
         moment.block,

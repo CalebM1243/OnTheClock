@@ -29,7 +29,7 @@ from ontheclock.dynasty.value import Prospect, project
 from ontheclock.engine import DraftEngine
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import AdviceService, ProjectionStore
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.valuation.value import Baseline
 from tests.conftest import load_sleeper
 from tests.factories import STANDARD_LINEUP, make_context
@@ -123,6 +123,9 @@ def test_rookie_season_from_the_list_then_from_experience() -> None:
     assert rookie_season(STAT_ROWS.validate_python([raw])[0]) == 2025
     listed = raw | {"player": {"years_exp": 2, "metadata": {"rookie_year": "2024"}}}
     assert rookie_season(STAT_ROWS.validate_python([listed])[0]) == 2024
+    # Sleeper's "0" is no season: the years in the league are used instead.
+    zero = raw | {"player": {"years_exp": 0, "metadata": {"rookie_year": "0"}}}
+    assert rookie_season(STAT_ROWS.validate_python([zero])[0]) == 2027
     odd = raw | {"player": {"years_exp": -1, "metadata": "x"}}
     assert rookie_season(STAT_ROWS.validate_python([odd])[0]) is None
     assert rookie_season(STAT_ROWS.validate_python([{"player_id": "2"}])[0]) is None
@@ -243,7 +246,17 @@ async def test_a_veterans_startup_leaves_the_rookies_out() -> None:
         await service.close()
 
 
-async def test_ages_come_from_the_player_list_once_it_is_read() -> None:
+def births_for(rows: list[SleeperStatRow], born: str = "2005-03-01") -> dict[str, object]:
+    return {row.player_id: {"full_name": "X", "position": "RB", "birth_date": born} for row in rows}
+
+
+async def settle() -> None:
+    """Let background reads run (they parse the list on a thread)."""
+    for _ in range(50):
+        await asyncio.sleep(0.002)
+
+
+async def test_ages_show_at_the_same_board_once_the_list_is_read() -> None:
     sleeper = Sleeper()
     sleeper.rows = rows_with_rookies()
     reads = 0
@@ -251,24 +264,149 @@ async def test_ages_come_from_the_player_list_once_it_is_read() -> None:
     async def fetch() -> object:
         nonlocal reads
         reads += 1
-        return {"0": {"full_name": "A", "position": "RB", "birth_date": "2005-03-01"}}
+        return births_for(sleeper.rows)
 
     store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
     service = AdviceService(
         store, Odds().service, QUICK, today=draft_season, players=SleeperPlayerList(fetch)
     )
+    draft = RookieDraft()
     try:
-        first = await service.advice(RookieDraft().session, "m1")
+        first = await service.advice(draft.session, "m1")
         assert first.dynasty is not None
         # The list is read in the background, not waited for.
         assert all(p.age is None for p in first.dynasty.players)
-        for _ in range(20):
-            await asyncio.sleep(0)
+        await settle()
         assert reads == 1
-        assert service._birth_dates() == {"0": date(2005, 3, 1)}
+        # Same board, no pick since: the advice is worked out again, with ages.
+        second = await service.advice(draft.session, "m1")
+        assert second.dynasty is not None
+        assert all(p.age == 22.5 for p in second.dynasty.players)
+        # And kept from then on.
+        assert await service.advice(draft.session, "m1") is second
+        assert reads == 1
     finally:
         await service.close()
         await service.players.close()
+
+
+async def test_birth_dates_follow_a_new_read_of_the_list() -> None:
+    now = [0.0]
+    born = ["2005-03-01"]
+
+    async def fetch() -> object:
+        return {"1": {"full_name": "A", "position": "RB", "birth_date": born[0]}}
+
+    players = SleeperPlayerList(
+        fetch, PlayerListLimits(ttl_seconds=100.0), monotonic=lambda: now[0]
+    )
+    service = AdviceService(None, Odds().service, players=players)
+    try:
+        assert service._birth_dates() == {}
+        await settle()
+        assert service._birth_dates() == {"1": date(2005, 3, 1)}
+        born[0] = "2004-01-02"
+        now[0] = 200.0  # a day later, as far as the list goes
+        service._birth_dates()  # starts the new read
+        await settle()
+        assert service._birth_dates() == {"1": date(2004, 1, 2)}
+    finally:
+        await service.close()
+        await players.close()
+
+
+class Fetches:
+    """A player-list fetch the test opens and fails at will."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.gate = asyncio.Event()
+        self.fail = False
+
+    async def __call__(self) -> object:
+        self.calls += 1
+        await self.gate.wait()
+        if self.fail:
+            raise RuntimeError("no list")
+        return {"1": {"full_name": "A", "position": "RB", "birth_date": "2005-03-01"}}
+
+
+async def test_index_now_starts_one_read_while_one_is_running() -> None:
+    fetch = Fetches()
+    players = SleeperPlayerList(fetch)
+    try:
+        assert players.index_now() is None
+        await settle()
+        assert players.index_now() is None
+        await settle()
+        assert fetch.calls == 1
+    finally:
+        fetch.gate.set()
+        await players.close()
+
+
+async def test_index_now_reads_no_more_while_the_list_is_fresh() -> None:
+    fetch = Fetches()
+    fetch.gate.set()
+    players = SleeperPlayerList(fetch)
+    try:
+        players.index_now()
+        await settle()
+        assert players.index_now() is not None
+        await settle()
+        assert fetch.calls == 1
+    finally:
+        await players.close()
+
+
+async def test_index_now_rests_after_a_failed_read() -> None:
+    fetch = Fetches()
+    fetch.gate.set()
+    fetch.fail = True
+    now = [0.0]
+    players = SleeperPlayerList(
+        fetch, PlayerListLimits(retry_seconds=60.0), monotonic=lambda: now[0]
+    )
+    try:
+        assert players.index_now() is None
+        await settle()
+        assert players.index_now() is None
+        await settle()
+        assert fetch.calls == 1
+        now[0] = 61.0
+        players.index_now()
+        await settle()
+        assert fetch.calls == 2
+    finally:
+        await players.close()
+
+
+async def test_an_auction_dynasty_draft_shows_its_sheets_players() -> None:
+    sleeper = Sleeper()
+    # An auction is priced by the room's list (standard scoring: ``adp_std``).
+    sleeper.rows = [
+        row.model_copy(update={"stats": row.stats | {"adp_std": float(n + 1)}})
+        for n, row in enumerate(rows_with_rookies())
+    ]
+    service = service_with(sleeper)
+    draft = RookieDraft(PlayerPool.ALL, rounds=10)
+    draft.context = draft.context.model_copy(
+        update={
+            "settings": DraftSettings(
+                draft_type=DraftType.AUCTION, teams=2, rounds=10, auction_budget=200
+            )
+        }
+    )
+    draft.engine = DraftEngine(draft.context)
+    try:
+        served = await service.advice(draft.session, "m1")
+        sheet = served.advice.auction
+        assert sheet is not None
+        assert sheet.options
+        assert served.dynasty is not None
+        assert [p.player_id for p in served.dynasty.players] == [o.player_id for o in sheet.options]
+    finally:
+        await service.close()
 
 
 def test_the_player_list_keeps_birth_dates() -> None:
@@ -277,8 +415,10 @@ def test_the_player_list_keeps_birth_dates() -> None:
             "1": {"full_name": "A", "position": "WR", "birth_date": "2001-02-03"},
             "2": {"full_name": "B", "position": "WR", "birth_date": "2001-13-40"},
             "3": {"full_name": "C", "position": "WR", "birth_date": 2001},
+            "4": {"full_name": "D", "position": "WR", "birth_date": "2001-02-03" * 100},
         }
     )
     assert index.players["1"].birth_date == date(2001, 2, 3)
     assert index.players["2"].birth_date is None
     assert index.players["3"].birth_date is None
+    assert index.players["4"].birth_date is None

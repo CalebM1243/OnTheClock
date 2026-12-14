@@ -346,6 +346,9 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
           >
             <span role="cell">
               <Player name={row.name} position={row.position} sub={auctionSub(row)} />
+              {row.dynastyLine === null ? null : (
+                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+              )}
             </span>
             <span class="otc-behind otc-right num" role="cell">
               ${row.price}

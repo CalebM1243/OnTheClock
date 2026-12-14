@@ -6,7 +6,7 @@ import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
 import { NOT_CALIBRATED, buildView, dynastyBanner, dynastyLineFor } from "../src/core/view";
 import { demoDynasty, demoMessages } from "../src/demo/scenario";
 import { Panel } from "../src/ui/Panel";
-import { NOW, demo } from "./helpers";
+import { NOW, auctionState, demo } from "./helpers";
 
 afterEach(cleanup);
 
@@ -95,6 +95,19 @@ describe("Panel in a dynasty draft", () => {
     expect(within(card).getByText(/^Age \d+ · next 4 seasons/)).toBeTruthy();
     const table = screen.getByRole("table", { name: "Other options" });
     expect(within(table).getAllByText(/^Age \d+ · next 4 seasons/).length).toBeGreaterThan(5);
+  });
+
+  it("shows the banner and the players' lines in a dynasty auction", () => {
+    const base = auctionState();
+    const advice = {
+      ...base.advice!,
+      dynasty: view({
+        players: [{ playerId: "sleeper:a1", age: 23.2, seasons: [200, 190, 180, 170] }],
+      }),
+    };
+    show({ ...base, advice });
+    expect(screen.getByLabelText("Dynasty draft")).toBeTruthy();
+    expect(screen.getAllByText("Age 23 · next 4 seasons 200, 190, 180, 170").length).toBe(1);
   });
 
   it("says a rookie draft offers rookies only", () => {

@@ -336,7 +336,7 @@ class ServedAdvice(DomainModel):
 class _Job:
     version: int
     report: AvailabilityReport | None
-    stamp: tuple[int, int]
+    stamp: tuple[int, int, int]
     client: str | None
     task: asyncio.Task[ServedAdvice]
 
@@ -346,7 +346,7 @@ class _Kept:
     session: DraftSession
     version: int
     report: AvailabilityReport | None
-    stamp: tuple[int, int]
+    stamp: tuple[int, int, int]
     served: ServedAdvice
 
 
@@ -435,6 +435,8 @@ class AdviceService:
         self.players = players if players is not None else SleeperPlayerList(None)
         """Sleeper's player list (shared with ESPN matching, which owns closing it)."""
         self._births: tuple[SleeperIndex, dict[str, date]] | None = None
+        self._births_read = 0
+        """Goes up each time the birth dates are taken from a new read of the list."""
         self._settings = settings
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="advice"
@@ -499,7 +501,13 @@ class AdviceService:
         # The board as it is now, after the waits above.
         version = session.engine.version
         # What the numbers come from: the projections and the findings on top of them.
-        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
+        # The third part: which read of the player list the ages come from (0: none),
+        # so advice worked out before the list arrived is not reused once it has.
+        stamp = (
+            payload.stamp,
+            researched.stamp if researched is not None else 0,
+            self._births_read if births else 0,
+        )
         key = (session.draft_id, manager_id)
         kept = self._kept.get(key)
         if (
@@ -605,7 +613,11 @@ class AdviceService:
         )
         self.calculations += 1
         task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
-        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
+        stamp = (
+            payload.stamp,
+            researched.stamp if researched is not None else 0,
+            self._births_read if births else 0,
+        )
         job = _Job(engine.version, report, stamp, client, task)
         self._running[key] = job
         self._jobs.add(job)
@@ -759,6 +771,7 @@ class AdviceService:
                 if player.birth_date is not None
             }
             self._births = (index, born)
+            self._births_read += 1
         return self._births[1]
 
     async def close(self) -> None:
