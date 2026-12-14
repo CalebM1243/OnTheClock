@@ -1,8 +1,8 @@
 """The numbers the stats page shows, and where each one comes from.
 
 ``scoreboard.json`` next to this file is the page's only data. It holds the headline
-numbers of ``docs/SCOREBOARD.md`` (advice edge, head-to-head seasons, pick prediction,
-advice speed) and a
+numbers of ``docs/SCOREBOARD.md`` (advice edge, head-to-head seasons, auction advice,
+pick prediction, advice speed) and a
 few highlights from other measured sources, each with the exact sentence of its
 source that backs it. Update it in the same PR as the scoreboard: a unit test
 (``tests/unit/test_showcase.py``) fails when the two disagree, or when a highlight's
@@ -23,6 +23,7 @@ from pydantic import Field, model_validator
 from ontheclock.domain.models import DomainModel
 
 __all__ = [
+    "AuctionRow",
     "EdgeRow",
     "Highlight",
     "Interval",
@@ -107,6 +108,28 @@ class Seasons(DomainModel):
     notes: tuple[str, ...] = ()
 
 
+class AuctionRow(DomainModel):
+    season: str
+    scope: str
+    auctions: int = Field(ge=1)
+    seats: int = Field(ge=1)
+    headroom: float = Field(ge=0, le=10)
+    """How far over his price a player's real buyer is taken to have been willing to
+    go (0.25: a quarter more); the advice had to bid more than that to outbid him."""
+    points: Interval
+    """Season points of the advice's team minus the real manager's."""
+    better_seat: Share = Field(ge=0, le=1)
+    playoffs: SeasonRate
+    title: SeasonRate
+
+
+class Auction(DomainModel):
+    meaning: str
+    source: str
+    rows: tuple[AuctionRow, ...] = Field(min_length=1)
+    notes: tuple[str, ...] = ()
+
+
 class PredictionScores(DomainModel):
     log_loss: float = Field(gt=0)
     top1: Share = Field(ge=0, le=1)
@@ -164,6 +187,8 @@ class Scoreboard(DomainModel):
     edge: Edge
     seasons: Seasons | None = None
     """Head-to-head seasons: weekly win rate, playoffs and titles."""
+    auction: Auction | None = None
+    """Auction advice against the real auction managers."""
     prediction: Prediction
     speed: Speed
     highlights: tuple[Highlight, ...] = ()

@@ -69,6 +69,43 @@ league's other teams the seat outscored each regular-season week. The difference
 * No hindsight waiver pickups, trades or real schedules; every team is treated the
   same way.
 
+## Auction advice: points per season over the real manager
+
+The auction advice bids for one seat of real Sleeper auctions; every other team buys
+what it really bought at the price it really paid ([BACKTEST.md](BACKTEST.md#auctions)).
+The advice buys its manager's player at his real price if it bids that much, and
+gets another team's player only by bidding over what that team would have paid,
+which nobody recorded: the replay takes it as the price plus 25%, measured from how
+much the same player's price varies between rooms (2024 auctions, a season no replay
+uses). Same wire scoring and head-to-head seasons as above; intervals are 95%,
+bootstrap over auctions.
+
+| Season | Auctions | Seats | Rival would pay | Points over the manager | Better seat | Made the playoffs | Won the title |
+| --- | ---: | ---: | --- | --- | ---: | --- | --- |
+| 2025, auctions, test part, weeks 1-17 | 218 | 436 | 25% over the price | **+75 [+53, +98]** | 63.3% | 64.0% vs 54.5% (+9.5 [+5.2, +13.7]) | 13.8% vs 9.1% (+4.7 [+2.0, +7.6]) |
+| 2025, auctions, test part, weeks 1-17, cautious | 218 | 436 | 50% over the price | +31 [+10, +53] | 56.4% | 57.4% vs 54.5% (+2.9 [-1.0, +6.9]) | 11.1% vs 9.1% (+2.0 [-0.5, +4.6]) |
+| 2026, auctions, test part, weeks 1-13 | 224 | 448 | 25% over the price | **+47 [+31, +65]** | 61.4% | 63.5% vs 53.6% (+9.9 [+6.0, +13.8]) | 10.9% vs 9.9% (+1.0 [-1.2, +3.2]) |
+| 2026, auctions, test part, weeks 1-13, cautious | 224 | 448 | 50% over the price | +23 [+7, +40] | 55.8% | 57.4% vs 53.6% (+3.8 [+0.0, +7.5]) | 10.5% vs 9.9% (+0.6 [-1.6, +2.7]) |
+
+* The auctions: every usable test-part auction of 2025-W35/W36 and 2026-W35/W36 in the
+  99,430-draft crawl (redraft, complete, prices known, no keepers; tune-part and
+  sealed auctions left out), two seats each. Standard scoring with the league's
+  reception points (the auction extract keeps no league tables). Code a33bfb4, run
+  once on the test part after the 25% was fixed.
+* The answer leans on that one unknown. If no rival would have paid a dollar more,
+  the edge is +127 (2025) and +124 (2026); if every rival would have paid any price,
+  the advice can only keep some of its manager's buys and loses (-177 in 2026,
+  leaving $102 unspent). The advice also paying its own most (not $1 over the
+  rival) gives +22 in 2026.
+* 2026 is the clean season: the advice's price constants were fitted on 2024 and 2025
+  rooms. Its title share barely moves in 2026 (+1.0 points, interval includes 0),
+  while points, weekly wins (54.5% vs 50.6%) and playoffs (+9.9) do.
+* Nominations stay in their real order, so how the advice nominates is not tested.
+  A rival it outbid keeps that money for later sales whose prices stay as they really
+  were, which flatters the advice a little.
+* The advice leaves more money unspent than the managers ($6.9 vs $2.5 in 2025,
+  $6.8 vs $2.7 in 2026), a place to look for more.
+
 ## Sealed final test
 
 Opened: never. See [BACKTEST.md](BACKTEST.md#tune-test-and-sealed-drafts) for when it

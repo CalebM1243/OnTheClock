@@ -177,6 +177,117 @@
       "No hindsight waiver pickups, trades or real schedules: every team, the advice's and the managers', is treated the same way."
     ]
   },
+  "auction": {
+    "meaning": "Our auction advice bids for one seat of real Sleeper auctions while every other team buys what it really bought, at the price it really paid. To get another team's player, the advice must bid over what that team would have paid: the price plus 25% (measured from how prices vary between rooms) or, more cautiously, plus 50%. Points are the season's actual points with wire lineups; intervals are 95%, bootstrap over auctions.",
+    "source": "docs/SCOREBOARD.md",
+    "rows": [
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": 0.25,
+        "points": {
+          "value": 75.0,
+          "low": 52.7,
+          "high": 98.0
+        },
+        "betterSeat": 0.633,
+        "playoffs": {
+          "advice": 0.64,
+          "manager": 0.545,
+          "low": 0.052,
+          "high": 0.137
+        },
+        "title": {
+          "advice": 0.138,
+          "manager": 0.091,
+          "low": 0.02,
+          "high": 0.076
+        }
+      },
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17, cautious",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": 0.5,
+        "points": {
+          "value": 31.1,
+          "low": 10.1,
+          "high": 52.8
+        },
+        "betterSeat": 0.564,
+        "playoffs": {
+          "advice": 0.574,
+          "manager": 0.545,
+          "low": -0.01,
+          "high": 0.069
+        },
+        "title": {
+          "advice": 0.111,
+          "manager": 0.091,
+          "low": -0.005,
+          "high": 0.046
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": 0.25,
+        "points": {
+          "value": 47.1,
+          "low": 30.6,
+          "high": 64.8
+        },
+        "betterSeat": 0.614,
+        "playoffs": {
+          "advice": 0.635,
+          "manager": 0.536,
+          "low": 0.06,
+          "high": 0.138
+        },
+        "title": {
+          "advice": 0.109,
+          "manager": 0.099,
+          "low": -0.012,
+          "high": 0.032
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13, cautious",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": 0.5,
+        "points": {
+          "value": 23.1,
+          "low": 6.8,
+          "high": 40.2
+        },
+        "betterSeat": 0.558,
+        "playoffs": {
+          "advice": 0.574,
+          "manager": 0.536,
+          "low": 0.0,
+          "high": 0.075
+        },
+        "title": {
+          "advice": 0.105,
+          "manager": 0.099,
+          "low": -0.016,
+          "high": 0.027
+        }
+      }
+    ],
+    "notes": [
+      "Every usable test-part auction of the 2025 and 2026 crawl weeks, two seats each, run once after the 25% was fixed.",
+      "2026 is the clean season: the advice's price constants were fitted on 2024 and 2025 rooms.",
+      "Nominations stay in their real order, so how the advice nominates is not tested."
+    ]
+  },
   "prediction": {
     "meaning": "Every real pick of a season the model never saw, replayed: how likely the model thought the player who was really taken was (log-loss, lower is better), how often he was its first guess or among its first five, and the Brier score of \"is this player still there at my next pick\" (lower is better).",
     "source": "docs/SCOREBOARD.md",

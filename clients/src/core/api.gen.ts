@@ -11,6 +11,13 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface Auction {
+  readonly meaning: string;
+  readonly notes: readonly string[];
+  readonly rows: readonly AuctionRow[];
+  readonly source: string;
+}
+
 export interface AuctionAdvice {
   readonly budgetLeft: number;
   readonly dollarsPerPoint: number;
@@ -56,6 +63,18 @@ export interface AuctionOption {
   readonly position: Position | null;
   readonly price: number;
   readonly worth: number;
+}
+
+export interface AuctionRow {
+  readonly auctions: number;
+  readonly betterSeat: number;
+  readonly headroom: number;
+  readonly playoffs: SeasonRate;
+  readonly points: Interval;
+  readonly scope: string;
+  readonly season: string;
+  readonly seats: number;
+  readonly title: SeasonRate;
 }
 
 export interface AvailabilityReport {
@@ -498,6 +517,7 @@ export interface SayPresence {
  * What `GET /api/v1/stats` answers.
  */
 export interface Scoreboard {
+  readonly auction: Auction | null;
   readonly commit: string;
   readonly edge: Edge;
   readonly highlights: readonly Highlight[];

@@ -245,6 +245,10 @@ processes and stops the run with an error instead of hanging it. A model trained
 earlier seasons only: `ontheclock predict train --corpus data/sleeper --test-season
 2025 --out data/models-trained-on-2024`.
 
+Auctions: add `--auction next` (no `--models`; `--auction-margin` defaults to the
+measured 0.25). About 3.5 s per seat on one core: the advice makes a sheet before every
+sale while the seat has spots left.
+
 Weekly stats: `https://api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`,
 saved as `<folder>/<season>-w01.json` ... `-w17.json`.
 
