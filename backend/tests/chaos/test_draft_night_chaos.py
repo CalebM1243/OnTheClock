@@ -169,11 +169,19 @@ def _fresh(panel: Panel, draft: Draft, mark: int, n: int, what: str, board_secon
     takes no player already gone. Times both from ``mark``'s moment."""
     since = panel.marked.get(mark, time.monotonic())
     board = panel.first(mark, board_after(n), board_seconds, f"{what}: the board after pick {n}")
-    version = board["version"]
     assert len(set(board["players"])) == n, f"{what}: a player shows twice: {board['players']}"
+
+    # A newer board with the same picks (a context or status change) can come before the
+    # first one is advised on: advice for any of them will do.
+    def for_these_picks(e: dict[str, Any]) -> bool:
+        if e["ev"] != "message" or e["type"] != "advice":
+            return False
+        boards = {b["version"] for b in panel.since(mark) if board_after(n)(b)}
+        return bool(e["version"] in boards)
+
     advice = panel.first(
         mark,
-        lambda e: e["ev"] == "message" and e["type"] == "advice" and e["version"] == version,
+        for_these_picks,
         board_seconds + ADVICE_SECONDS,
         f"{what}: advice for the board after pick {n}",
     )
