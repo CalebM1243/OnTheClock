@@ -2417,6 +2417,16 @@
      "prediction": {
       "$ref": "#/components/schemas/Prediction"
      },
+     "seasons": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Seasons"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "speed": {
       "$ref": "#/components/schemas/Speed"
      },
@@ -2475,6 +2485,151 @@
      }
     },
     "title": "ScoringSettings",
+    "type": "object"
+   },
+   "SeasonRate": {
+    "additionalProperties": false,
+    "description": "A head-to-head share for the advice and for the real manager it replaced, with\nthe 95% interval of the difference (advice minus manager, as a share).",
+    "properties": {
+     "advice": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Advice",
+      "type": "number"
+     },
+     "high": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "High",
+      "type": "number"
+     },
+     "low": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Low",
+      "type": "number"
+     },
+     "manager": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Manager",
+      "type": "number"
+     }
+    },
+    "required": [
+     "advice",
+     "manager",
+     "low",
+     "high"
+    ],
+    "title": "SeasonRate",
+    "type": "object"
+   },
+   "Seasons": {
+    "additionalProperties": false,
+    "properties": {
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonsRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "rows"
+    ],
+    "title": "Seasons",
+    "type": "object"
+   },
+   "SeasonsRow": {
+    "additionalProperties": false,
+    "properties": {
+     "chancePlayoffs": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Chanceplayoffs",
+      "type": "number"
+     },
+     "chanceTitle": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Chancetitle",
+      "type": "number"
+     },
+     "drafts": {
+      "minimum": 1.0,
+      "title": "Drafts",
+      "type": "integer"
+     },
+     "playoffWeeks": {
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Playoffweeks",
+      "type": "integer"
+     },
+     "playoffs": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "regularWeeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "title": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "winRate": {
+      "$ref": "#/components/schemas/SeasonRate"
+     }
+    },
+    "required": [
+     "season",
+     "scope",
+     "drafts",
+     "seats",
+     "regularWeeks",
+     "playoffWeeks",
+     "winRate",
+     "playoffs",
+     "title",
+     "chancePlayoffs",
+     "chanceTitle"
+    ],
+    "title": "SeasonsRow",
     "type": "object"
    },
    "ServedAdvice": {

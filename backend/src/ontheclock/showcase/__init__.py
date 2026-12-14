@@ -1,7 +1,8 @@
 """The numbers the stats page shows, and where each one comes from.
 
 ``scoreboard.json`` next to this file is the page's only data. It holds the headline
-numbers of ``docs/SCOREBOARD.md`` (advice edge, pick prediction, advice speed) and a
+numbers of ``docs/SCOREBOARD.md`` (advice edge, head-to-head seasons, pick prediction,
+advice speed) and a
 few highlights from other measured sources, each with the exact sentence of its
 source that backs it. Update it in the same PR as the scoreboard: a unit test
 (``tests/unit/test_showcase.py``) fails when the two disagree, or when a highlight's
@@ -17,7 +18,7 @@ import json
 from functools import cache
 from importlib import resources
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.domain.models import DomainModel
 
@@ -27,6 +28,8 @@ __all__ = [
     "Interval",
     "PredictionRow",
     "Scoreboard",
+    "SeasonRate",
+    "SeasonsRow",
     "SpeedRow",
     "load_scoreboard",
 ]
@@ -60,6 +63,47 @@ class Edge(DomainModel):
     meaning: str
     source: str
     rows: tuple[EdgeRow, ...] = Field(min_length=1)
+    notes: tuple[str, ...] = ()
+
+
+class SeasonRate(DomainModel):
+    """A head-to-head share for the advice and for the real manager it replaced, with
+    the 95% interval of the difference (advice minus manager, as a share)."""
+
+    advice: Share = Field(ge=0, le=1)
+    manager: Share = Field(ge=0, le=1)
+    low: float = Field(ge=-1, le=1)
+    high: float = Field(ge=-1, le=1)
+
+    @model_validator(mode="after")
+    def _interval_holds_the_gain(self) -> SeasonRate:
+        gain = self.advice - self.manager
+        rounding = 1e-3  # shares are kept to three places
+        if not self.low - rounding <= gain <= self.high + rounding:
+            raise ValueError("the interval must hold the difference")
+        return self
+
+
+class SeasonsRow(DomainModel):
+    season: str
+    scope: str
+    drafts: int = Field(ge=1)
+    seats: int = Field(ge=1)
+    regular_weeks: int = Field(ge=1, le=18)
+    playoff_weeks: int = Field(ge=1, le=4)
+    win_rate: SeasonRate
+    playoffs: SeasonRate
+    title: SeasonRate
+    chance_playoffs: Share = Field(ge=0, le=1)
+    """Playoff share a team would have by luck alone (playoff teams over league size)."""
+    chance_title: Share = Field(ge=0, le=1)
+    """Title share by luck alone (one over league size)."""
+
+
+class Seasons(DomainModel):
+    meaning: str
+    source: str
+    rows: tuple[SeasonsRow, ...] = Field(min_length=1)
     notes: tuple[str, ...] = ()
 
 
@@ -118,6 +162,8 @@ class Scoreboard(DomainModel):
     updated: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     commit: str = Field(pattern=r"^[0-9a-f]{7,64}$")
     edge: Edge
+    seasons: Seasons | None = None
+    """Head-to-head seasons: weekly win rate, playoffs and titles."""
     prediction: Prediction
     speed: Speed
     highlights: tuple[Highlight, ...] = ()

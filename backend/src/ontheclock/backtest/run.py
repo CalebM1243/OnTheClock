@@ -42,9 +42,10 @@ from ontheclock.backtest.scoring import (
     league_scoring,
     points_by_player,
     ranks,
-    team_points,
+    team_weeks,
     week_points,
 )
+from ontheclock.backtest.season import SCHEDULES, SeasonFormat, round_robin, season_odds
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
@@ -71,6 +72,7 @@ STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
 MAX_SEATS = 20
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
+MAX_SCHEDULES = 10_000
 DRAFT_TIMEOUT_S = 1_800.0
 """Longer than any one draft's replays take (about a minute at most); past it the run
 is stuck, not slow."""
@@ -113,6 +115,10 @@ class BacktestConfig:
     advice: AdviceSettings | None = None
     """The advice's settings (``None``: the live ones). Tests pass a narrow look ahead
     here: the live one makes a replayed draft several times the work."""
+    schedules: int = SCHEDULES
+    """Random schedules each league's season is played over for the head-to-head
+    numbers (weekly win rate, playoffs, titles; see :mod:`ontheclock.backtest.season`).
+    0 leaves them out. They need weekly stats."""
     open_seal: bool = False
     """Replay ONLY the sealed drafts (:func:`is_sealed`). Off, they are left out of
     every run. Open the seal only for a major go/no-go decision, once, after every
@@ -136,6 +142,8 @@ class BacktestConfig:
             raise ValueError("max_drafts must be >= 1")
         if not 1 <= self.runs <= 10_000:
             raise ValueError("runs must be in 1..10000")
+        if not 0 <= self.schedules <= MAX_SCHEDULES:
+            raise ValueError(f"schedules must be in 0..{MAX_SCHEDULES}")
         if not 0 <= self.bootstrap <= MAX_BOOTSTRAP:
             raise ValueError(f"bootstrap must be in 0..{MAX_BOOTSTRAP}")
         if self.time_budget_s is not None and not self.time_budget_s > 0:
@@ -161,6 +169,14 @@ class SeatResult(ReportModel):
     kickers_defenses: dict[str, int] = Field(default_factory=dict)
     """Strategy -> kickers and defenses the seat drafted (a sanity check: a team needs
     as many as it has K and DEF slots)."""
+    win_rate: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> the seat's all-play share of regular-season weeks won against the
+    league's real other teams (head-to-head numbers need weekly stats; see
+    :mod:`ontheclock.backtest.season`)."""
+    playoffs: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> share of random schedules in which the seat made the playoffs."""
+    titles: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> share of random schedules in which the seat won the title."""
 
 
 class StrategySummary(ReportModel):
@@ -172,6 +188,20 @@ class StrategySummary(ReportModel):
     first_share: float
     """Share of seats that finished first in their league."""
     top3_share: float
+    win_rate: float | None = None
+    """Mean all-play weekly win rate (``None`` without head-to-head numbers)."""
+    playoff_share: float | None = None
+    """Mean share of schedules in which the seat made the playoffs."""
+    title_share: float | None = None
+    """Mean share of schedules in which the seat won the title."""
+
+
+class Gain(ReportModel):
+    """A seat-by-seat mean difference with its 95% bootstrap interval."""
+
+    value: float
+    low: float | None
+    high: float | None
 
 
 class Comparison(ReportModel):
@@ -187,6 +217,10 @@ class Comparison(ReportModel):
     """Share of seats where first scored more (a tie counts half)."""
     mean_rank_gain: float
     """Mean of second's place minus first's (above 0: first finishes higher)."""
+    win_rate_gain: Gain | None = None
+    """First's weekly win rate minus second's (head-to-head numbers only)."""
+    playoff_gain: Gain | None = None
+    title_gain: Gain | None = None
 
 
 class GroupResult(ReportModel):
@@ -349,6 +383,28 @@ def _seat_third(seat: int, teams: int) -> str:
     return ("early", "middle", "late")[third]
 
 
+def _gain(gains: np.ndarray, config: BacktestConfig, rng: np.random.Generator, digits: int) -> Gain:
+    low = high = None
+    if config.bootstrap and len(gains) > 1:
+        means = rng.choice(gains, size=(config.bootstrap, len(gains))).mean(axis=1)
+        low, high = (round(float(x), digits) for x in np.quantile(means, [0.025, 0.975]))
+    return Gain(value=round(float(gains.mean()), digits), low=low, high=high)
+
+
+def _season_gain(
+    first: str,
+    second: str,
+    rows: Sequence[SeatResult],
+    numbers: Callable[[SeatResult], dict[str, float]],
+    config: BacktestConfig,
+    rng: np.random.Generator,
+) -> Gain | None:
+    """First's head-to-head number minus second's, seat by seat, where both have it."""
+    both = [numbers(r) for r in rows if {first, second} <= numbers(r).keys()]
+    gains = np.array([one[first] - one[second] for one in both])
+    return _gain(gains, config, rng, 4) if len(gains) else None
+
+
 def _comparison(
     first: str,
     second: str,
@@ -364,20 +420,20 @@ def _comparison(
     if not pairs:
         return None
     gains = np.array([a - b for a, b, _, _ in pairs])
-    low = high = None
-    if config.bootstrap and len(gains) > 1:
-        means = rng.choice(gains, size=(config.bootstrap, len(gains))).mean(axis=1)
-        low, high = (float(x) for x in np.quantile(means, [0.025, 0.975]))
+    points = _gain(gains, config, rng, 2)
     better = sum(1.0 if g > 0 else 0.5 if g == 0 else 0.0 for g in gains)
     return Comparison(
         first=first,
         second=second,
         seats=len(pairs),
-        mean_points_gain=round(float(gains.mean()), 2),
-        low=None if low is None else round(low, 2),
-        high=None if high is None else round(high, 2),
+        mean_points_gain=points.value,
+        low=points.low,
+        high=points.high,
         first_better_share=round(better / len(pairs), 4),
         mean_rank_gain=round(float(np.mean([rb - ra for _, _, ra, rb in pairs])), 3),
+        win_rate_gain=_season_gain(first, second, rows, lambda r: r.win_rate, config, rng),
+        playoff_gain=_season_gain(first, second, rows, lambda r: r.playoffs, config, rng),
+        title_gain=_season_gain(first, second, rows, lambda r: r.titles, config, rng),
     )
 
 
@@ -391,6 +447,13 @@ def _group(
         if not points:
             continue
         kd = [r.kickers_defenses[name] for r in rows if name in r.kickers_defenses]
+
+        def mean(
+            numbers: Callable[[SeatResult], dict[str, float]], name: str = name
+        ) -> float | None:
+            values = [numbers(r)[name] for r in rows if name in numbers(r)]
+            return round(float(np.mean(values)), 4) if values else None
+
         summaries[name] = StrategySummary(
             seats=len(points),
             mean_kickers_defenses=round(float(np.mean(kd)), 3) if kd else 0.0,
@@ -398,6 +461,9 @@ def _group(
             mean_rank=round(float(np.mean(places)), 3),
             first_share=round(sum(1 for p in places if p <= 1) / len(places), 4),
             top3_share=round(sum(1 for p in places if p <= 3) / len(places), 4),
+            win_rate=mean(lambda r: r.win_rate),
+            playoff_share=mean(lambda r: r.playoffs),
+            title_share=mean(lambda r: r.titles),
         )
     rng = np.random.default_rng(config.seed)
     comparisons: list[Comparison] = []
@@ -533,12 +599,21 @@ def replay_draft(
                 frozenset(pick.player_id for pick in draft.picks)
             )
 
-    def score(roster: Sequence[str]) -> float:
-        return team_points(draft.roster_slots, roster, positions, weeks, projected, wire)
+    def score_weeks(roster: Sequence[str]) -> list[float]:
+        return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
-    real_scores = {team: score(roster) for team, roster in real.items()}
+    real_weeks = {team: score_weeks(roster) for team, roster in real.items()}
+    real_scores = {team: sum(w) for team, w in real_weeks.items()}
+    league = sorted(real)
+    fmt = None
+    if config.schedules and len(weeks) > 1:
+        fmt = SeasonFormat.for_league(len(league), len(weeks))
+    schedules = []
+    if fmt is not None:
+        dice = np.random.default_rng(_seed(config.seed, f"season:{draft.draft_hash}"))
+        schedules = [round_robin(len(league), len(weeks), dice) for _ in range(config.schedules)]
 
     picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
     count = min(config.seats_per_draft, draft.teams)
@@ -551,16 +626,26 @@ def replay_draft(
         subs: dict[str, int] = {}
         gone: dict[str, int] = {}
         kd: dict[str, int] = {}
+        win_rate: dict[str, float] = {}
+        playoffs: dict[str, float] = {}
+        titles: dict[str, float] = {}
         for name in strategies:
             drafter, advice = _drafter(name, draft, seat, data, config, ranking, table)
             if drafter is None:
                 roster = real[seat]
-                mine, subs[name], gone[name] = real_scores[seat], 0, 0
+                my_weeks, subs[name], gone[name] = real_weeks[seat], 0, 0
             else:
                 result = replay(draft, seat, drafter, players=players, ranking=ranking)
                 roster = result.rosters[seat]
-                mine = score(roster)
+                my_weeks = score_weeks(roster)
                 subs[name], gone[name] = result.substitutions, len(result.gone)
+            mine = sum(my_weeks)
+            if fmt is not None:
+                league_points = np.array([my_weeks if t == seat else real_weeks[t] for t in league])
+                odds = season_odds(league_points, league.index(seat), fmt, schedules)
+                win_rate[name] = odds.win_rate
+                playoffs[name] = odds.playoffs
+                titles[name] = odds.title
             kd[name] = sum(1 for pid in roster if positions.get(pid) in (Position.K, Position.DEF))
             if advice is not None:
                 fell_back += advice.fell_back
@@ -578,6 +663,9 @@ def replay_draft(
                 substitutions=subs,
                 gone=gone,
                 kickers_defenses=kd,
+                win_rate=win_rate,
+                playoffs=playoffs,
+                titles=titles,
             )
         )
     return rows, fell_back

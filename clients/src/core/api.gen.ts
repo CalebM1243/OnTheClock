@@ -502,6 +502,7 @@ export interface Scoreboard {
   readonly edge: Edge;
   readonly highlights: readonly Highlight[];
   readonly prediction: Prediction;
+  readonly seasons: Seasons | null;
   readonly speed: Speed;
   readonly updated: string;
 }
@@ -516,6 +517,38 @@ export interface ScoringSettings {
   readonly pointsPerReception: number;
   readonly raw: Readonly<Partial<Record<string, number>>>;
   readonly teReceptionBonus: number;
+}
+
+/**
+ * A head-to-head share for the advice and for the real manager it replaced, with
+ * the 95% interval of the difference (advice minus manager, as a share).
+ */
+export interface SeasonRate {
+  readonly advice: number;
+  readonly high: number;
+  readonly low: number;
+  readonly manager: number;
+}
+
+export interface Seasons {
+  readonly meaning: string;
+  readonly notes: readonly string[];
+  readonly rows: readonly SeasonsRow[];
+  readonly source: string;
+}
+
+export interface SeasonsRow {
+  readonly chancePlayoffs: number;
+  readonly chanceTitle: number;
+  readonly drafts: number;
+  readonly playoffWeeks: number;
+  readonly playoffs: SeasonRate;
+  readonly regularWeeks: number;
+  readonly scope: string;
+  readonly season: string;
+  readonly seats: number;
+  readonly title: SeasonRate;
+  readonly winRate: SeasonRate;
 }
 
 export interface ServedAdvice {
