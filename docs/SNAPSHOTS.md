@@ -103,4 +103,4 @@ FantasyPros; check their terms before ECR is shown to users of a public release.
 ## Not built
 
 * ESPN's projections (a second source for ESPN leagues).
-* Weekly in-season projections (not needed for draft-day backtests).
+* Weekly in-season projections: kept by the server itself, see [CAPTURES.md](CAPTURES.md).

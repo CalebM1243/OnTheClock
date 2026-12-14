@@ -18,7 +18,18 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import access, admin, admin_models, auth, channel, espn, sleeper, stats, web
+from ontheclock.api import (
+    access,
+    admin,
+    admin_captures,
+    admin_models,
+    auth,
+    channel,
+    espn,
+    sleeper,
+    stats,
+    web,
+)
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import (
     Caller,
@@ -28,6 +39,8 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.config import Settings, get_settings
+from ontheclock.inseason import service as captures
+from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -112,6 +125,9 @@ def create_app(
             _sleeper_client(settings, limiter) as live,
             _sleeper_client(settings, LimiterChain(background, limiter)) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
+            # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
+            # at the back of the queue like the history reads.
+            captures.running(_capture_loop(app, settings, reader)),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -257,7 +273,19 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "commit": settings.deployed_commit or "unknown",
             "models": request.app.state.models_status
             or ("present" if _models_present(settings.models_dir) else "missing"),
+            **_captures_health(request.app),
         }
+
+
+def _captures_health(app: FastAPI) -> dict[str, str]:
+    """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
+    the server keeps none) and why: a daily workflow fails on "late" or "full" in
+    season (.github/workflows/captures-health.yml). Public: it names no one."""
+    loop: captures.CaptureLoop | None = app.state.captures
+    if loop is None:
+        return {"captures": "disabled", "capturesNote": ""}
+    found = loop.health()
+    return {"captures": found.status, "capturesNote": found.note}
 
 
 def _drafts_under_way(app: FastAPI) -> int:
@@ -300,8 +328,30 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         app.include_router(admin.router)
     if _uploads_on(settings):
         app.include_router(admin_models.router)
+    if settings.captures_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_captures.router)
+    # Set once the server has started.
+    app.state.captures = None
     # Set once the server has started (the models' store exists only then).
     app.state.model_swapper = None
+
+
+def _capture_loop(
+    app: FastAPI, settings: Settings, reader: SleeperClient
+) -> captures.CaptureLoop | None:
+    """The in-season capture loop, if the server keeps captures (``captures_dir``)."""
+    if settings.captures_dir is None:
+        return None
+    store = CaptureStore(
+        settings.captures_dir,
+        max_bytes=settings.captures_max_mb * 1_000_000,
+        min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
+    loop = captures.CaptureLoop(reader, store, busy=lambda: _drafts_under_way(app))
+    app.state.captures = loop
+    return loop
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
