@@ -68,8 +68,10 @@ invite list on the admin page, or they can sign in again and get a new account.
 ## Before anyone else gets access
 
 1. Set `ONTHECLOCK_DATA_KEY` and `ONTHECLOCK_IMPORT_SALT` (DEPLOY.md, step 5).
-2. Decide how people reach you for removal requests (the notice says "the operator who
-   gave them access"), and tell each person you invite.
+2. Make an address for removal requests and put it in the notice: the placeholder
+   comment "REMOVAL CONTACT" in `clients/src/dashboard/privacy/index.html` says where
+   (or ask a Claude thread to do it). Until then the notice says "the operator who gave
+   them access". Tell each person you invite.
 3. Check the findings list: every High item fixed.
 4. Re-run the dependency audit (`dependency audit` workflow, Run workflow) and read the
    latest run.
