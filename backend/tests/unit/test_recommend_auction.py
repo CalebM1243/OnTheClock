@@ -254,6 +254,21 @@ def test_keepers_unlisted_players_and_missing_prices_do_not_set_the_heat() -> No
     # price is lower and the same amount paid for it is hotter.
     kept = heat(Sale("m1", "c", 60, keeper=True), Sale("m2", "a", round(price)))
     assert kept > heat(Sale("m2", "a", round(price)))
+    # So does a player on no list.
+    assert heat(Sale("m1", "zz", 60), Sale("m2", "a", round(price))) > heat(
+        Sale("m2", "a", round(price))
+    )
+
+
+def test_no_sale_is_priced_over_what_any_team_can_bid() -> None:
+    # Both teams have kept a player for $90: each has $10 for three spots, so neither
+    # can bid more than $8, though "a"'s share of their $14 spare (over "a" and "d",
+    # the two left on the list) is more.
+    spent = (Sale("m1", "b", 90, keeper=True), Sale("m2", "c", 90, keeper=True))
+    weights = [math.exp(-HEAT_ADP[key] / (PRICE_DECAY * 2 * 4)) for key in ("a", "d")]
+    assert 1 + 14 * weights[0] / sum(weights) > 8
+    # Paying the $8 the room could pay is paying the price: no heat.
+    assert heat(*spent, Sale("m1", "a", 8)) == pytest.approx(1.0, abs=1e-9)
 
 
 def test_the_heat_stays_within_its_limits() -> None:
@@ -282,19 +297,51 @@ def test_a_room_that_paid_over_the_prices_is_priced_over_them_for_the_rest(
     assert all(o.price <= hot_sheet.others_max_bid for o in hot_sheet.options)
 
 
-def test_players_to_put_up_are_chosen_at_the_usual_prices(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    engine = sold(auction(), ("q1", "m1", 20))
+def heated_drains(sheet: Any) -> list[str]:
+    """The players the drain rule would put up if it read the heated prices: priced $3
+    or more, over their worth, and adding as much as the best player priced at $1."""
+    spot = max((o.gain for o in sheet.options if o.price <= 1), default=0.0)
+    return sorted(
+        o.player_id
+        for o in sheet.options
+        if o.price >= 3 and o.worth >= 1 and o.price > o.worth and o.gain >= spot
+    )
 
-    def nominees(heat: float) -> list[str]:
+
+@pytest.mark.parametrize(
+    "sales",
+    [
+        (("q1", "m1", 20),),
+        (("r1", "m1", 30),),
+        (("q1", "m1", 20), ("r1", "m2", 30)),
+        # Cooled, two passers go for less than they are worth to m1; heated, a back
+        # goes for more. Neither changes who to put up.
+        (("r1", "m2", 50),),
+        (("q1", "m1", 50), ("w1", "m2", 20)),
+    ],
+)
+def test_players_to_put_up_are_chosen_at_the_usual_prices(
+    monkeypatch: pytest.MonkeyPatch, sales: tuple[tuple[str, str, int], ...]
+) -> None:
+    """In simulated auctions that ran hot, reading the heated prices put up kickers and
+    tight ends nobody bid on, and the team kept them at $1: so the heat moves the
+    likely prices and not the players to put up."""
+    engine = sold(auction(), *sales)
+
+    def sheet_at(heat: float) -> Any:
         monkeypatch.setattr(auction_module, "room_heat", lambda *args, **kwargs: heat)
         sheet, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
-        return [o.player_id for o in sheet.nominate]
+        return sheet
 
-    usual = nominees(1.0)
+    usual = sorted(o.player_id for o in sheet_at(1.0).nominate)
     assert usual
-    assert nominees(1.8) == usual == nominees(0.6)
+    differs = False
+    for heat in (0.5, 0.6, 0.8, 1.25, 1.5, 1.8, 2.0):
+        sheet = sheet_at(heat)
+        assert sorted(o.player_id for o in sheet.nominate) == usual
+        differs = differs or heated_drains(sheet) != usual
+    # The heated prices would have put up someone else at some heat: the test has teeth.
+    assert differs
 
 
 def test_the_heat_scales_every_price_over_a_dollar() -> None:
