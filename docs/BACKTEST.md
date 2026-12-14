@@ -159,6 +159,48 @@ The 2024 payload's points were revised in-season (its ADP still looks preseason)
 and beats ADP in 98% of seats, which no preseason information could do. **Do not use
 the 2024 payload.** For 2025 the advice's edge is modest, as honest advice should be.
 
+## Dynasty drafts
+
+`ontheclock backtest dynasty` replays real **dynasty** drafts (`backtest/dynasty.py`):
+rookie drafts (`--kind rookie`, that year's rookies only) and startups (`--kind
+startup`, every player). The replay is the same as for snake drafts: one seat drafts by
+a strategy, the other teams pick what they really picked (a stand-in by ADP when the
+seat took their player), and the seat's real manager's players leave the board at the
+pick they were taken. Traded picks stay with the team that made them. Strategies:
+`value` (the dynasty value ranking, `dynasty/rank.py`), `market` (best by ADP) and
+`actual`.
+
+**What a draft is worth.** A dynasty team keeps its players for years, so each draft
+is scored on every season from its own to `--last-scored`, on real season totals
+(`stats-<season>.json`, unscaled; a season still being played counts its weeks so far):
+
+* startup: each season, the roster's best starting lineup on that season's totals. Only
+  the drafted roster plays: no later rookie drafts, trades or waiver moves, for any team;
+* rookie draft: the rest of a team's roster is not in the corpus, so the rookies are
+  scored on their own: each season, each one's points over his position's bar (the
+  points of the best player past the league's starters at that position that season;
+  a superflex slot counts as one more QB per team), 0 when under it.
+
+The report compares strategies seat by seat over the first 1, 2, 3 ... scored
+seasons, overall and by draft season, with 95% intervals that resample whole drafts.
+
+**Keeping the future out:**
+
+1. Every ADP a draft uses (the market strategy, the stand-ins, rookie ADP, this
+   season's market points) comes from dynasty drafts of the same kind held in
+   **earlier weeks** (`AdpBook`); a draft without one is left out. Veterans-only
+   startups (Sleeper `player_type` 2) are a market of their own and are left out.
+2. The dynasty model of a draft in season Y (age curves, rookie map) is fitted on
+   seasons up to Y - 1 only; `rank_options` refuses anything fitted later.
+3. This season's points come from the market (the ADP order read against last season's
+   points at each place), not projections: saved projections before 2025 know the
+   season they project.
+4. Mock drafts are left out. Tune, test and sealed drafts as above.
+
+What it can't show: what a team does after the draft (later rookie drafts, trades,
+waivers), the rest of a rookie-draft team's roster, or weekly lineups before 2024
+(season totals see no byes and undervalue depth, the same for every strategy).
+
 ## Running it
 
 From `backend/`, with the corpus, a trained model folder and the two Sleeper payloads

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
+from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
 from ontheclock.backtest.run import (
     LINEUPS,
     MAX_WORKERS,
@@ -143,6 +144,8 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "every other run leaves out); for a major go/no-go decision, once",
     )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
+
+    add_dynasty_parser(commands)
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
     check.add_argument("--corpus", type=Path, required=True)
@@ -325,4 +328,6 @@ def _adp_check(args: argparse.Namespace) -> int:
 def run(args: argparse.Namespace) -> int:
     if args.command == "run":
         return _run(args)
+    if args.command == "dynasty":
+        return run_dynasty_command(args)
     return _adp_check(args)
