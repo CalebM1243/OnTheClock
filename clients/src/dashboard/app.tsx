@@ -259,12 +259,21 @@ function openChannel(
 /** Start `client`, and have it try at once whenever the browser says the network is
  * back (a phone moving from Wi-Fi to its own network, or out of a tunnel) rather than
  * after its back-off. Returns what stops both. */
+/** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
+ * the phone says its network is back, or when the page is looked at again: a phone
+ * that slept in a pocket drops the connection, and a browser slows a hidden page's
+ * timers, so the board could still be the old one when the person looks to pick. */
 function run(client: ClientLike): () => void {
   client.start();
   const online = (): void => client.online();
+  const shown = (): void => {
+    if (document.visibilityState === "visible") client.online();
+  };
   window.addEventListener("online", online);
+  document.addEventListener("visibilitychange", shown);
   return () => {
     window.removeEventListener("online", online);
+    document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
 }

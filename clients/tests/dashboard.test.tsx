@@ -305,7 +305,24 @@ describe("the dashboard", () => {
     unmount();
     await waitFor(() => expect(client.stopped).toBe(1));
     window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
     expect(client.onlines).toBe(0); // no longer listening
+  });
+
+  it("tries at once when the page is looked at again", async () => {
+    const { last } = show();
+    await follow("123");
+    const seen = vi.spyOn(document, "visibilityState", "get");
+    try {
+      seen.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(last().onlines).toBe(0); // hidden: nothing to do yet
+      seen.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(last().onlines).toBe(1);
+    } finally {
+      seen.mockRestore();
+    }
   });
 
   it("tries at once when the phone's network comes back", async () => {

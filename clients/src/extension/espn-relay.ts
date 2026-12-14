@@ -8,8 +8,11 @@
  *
  * - every request is given up after `requestSeconds`;
  * - a failed request is tried again after 1, 2, 4 ... up to 60 seconds (or what the
- *   server's `Retry-After` says, within that), and after `maxFailures` failures in a
- *   row the page is told the server can't be reached;
+ *   server's `Retry-After` says, within that; the room's next line tries at once), and
+ *   only after `maxFailures` failures in a row *and* `giveUpSeconds` (30 minutes) of
+ *   them is the page told the server can't be reached: the room's clock ticks every
+ *   5 s, so failures alone came 30 in 2.5 minutes, and a home network down that long
+ *   ended the capture until the page was reloaded;
  * - a feed the server has ended (404) is started again, with every line so far, at
  *   most `maxRestarts` times;
  * - the lines kept per page are capped at `MAX_LINES`.
@@ -115,6 +118,7 @@ export interface EspnRelayDeps {
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
   readonly maxRestarts?: number;
+  readonly giveUpSeconds?: number;
 }
 
 interface Capture {
@@ -126,6 +130,8 @@ interface Capture {
   sent: number;
   busy: boolean;
   failures: number;
+  /** When this run of failures began (`timers.now()`), or null. */
+  troubleSince: number | null;
   restarts: number;
   timer: unknown;
   /** Counts starts, so an answer for an older start is dropped. */
@@ -172,11 +178,13 @@ export class EspnRelay {
   private readonly requestMs: number;
   private readonly maxFailures: number;
   private readonly maxRestarts: number;
+  private readonly giveUpMs: number;
 
   constructor(private readonly deps: EspnRelayDeps) {
     this.requestMs = (deps.requestSeconds ?? 15) * 1000;
     this.maxFailures = deps.maxFailures ?? 30;
     this.maxRestarts = deps.maxRestarts ?? 5;
+    this.giveUpMs = (deps.giveUpSeconds ?? 30 * 60) * 1000;
   }
 
   get size(): number {
@@ -195,6 +203,7 @@ export class EspnRelay {
       sent: 0,
       busy: false,
       failures: 0,
+      troubleSince: null,
       restarts: 0,
       timer: null,
       generation: 0,
@@ -216,6 +225,7 @@ export class EspnRelay {
       if (capture.start === null) continue;
       capture.feed = null;
       capture.failures = 0;
+      capture.troubleSince = null;
       capture.restarts = 0;
       void this.begin(port, capture);
     }
@@ -241,6 +251,7 @@ export class EspnRelay {
         capture.start = message;
         capture.feed = null;
         capture.failures = 0;
+        capture.troubleSince = null;
         capture.restarts = 0;
         void this.begin(port, capture);
         return;
@@ -343,6 +354,7 @@ export class EspnRelay {
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
       capture.sent = 0;
       capture.failures = 0;
+      capture.troubleSince = null;
       this.tell(port, { kind: "espnFeed", feedId: started.feedId, slot: started.slot });
       this.schedule(port, capture, 0);
       return;
@@ -384,6 +396,7 @@ export class EspnRelay {
       case 200: {
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         capture.failures = 0;
+        capture.troubleSince = null;
         capture.restarts = 0;
         const more = capture.sent < capture.lines.length;
         this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
@@ -433,7 +446,9 @@ export class EspnRelay {
     again: () => void,
   ): void {
     capture.failures += 1;
-    if (capture.failures > this.maxFailures) {
+    const now = this.deps.timers.now();
+    capture.troubleSince ??= now;
+    if (capture.failures > this.maxFailures && now - capture.troubleSince >= this.giveUpMs) {
       this.tell(port, {
         kind: "espnProblem",
         detail: "The server can't be reached; reload the page to try again.",

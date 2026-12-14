@@ -97,11 +97,13 @@ jobs:
     # HTTP, and the extension's own channel client (built for Node) behind a proxy that
     # can kill the network. Sleeper lists a pick twice, undoes picks, fails, hangs; the
     # server is restarted and killed; the network dies silently; the tab is reloaded.
+    # That runs for a snake and an auction draft, and an ESPN draft goes through the
+    # extension's ESPN relay (feeds started again after each restart) the same way.
     # After each, the panel must show the true board and fresh advice within a budget.
-    # The times go to the run's summary page (tests/chaos/test_draft_night_chaos.py).
+    # The times go to the run's summary page (tests/chaos/).
     name: draft night chaos, timed
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -115,14 +117,14 @@ jobs:
           cache-dependency-path: clients/package-lock.json
       - name: Install
         run: uv sync --locked
-      - name: Build the extension's channel client for Node
+      - name: Build the extension's channel client and ESPN relay for Node
         working-directory: clients
         timeout-minutes: 5
         run: |
           npm ci --no-audit --no-fund
           node scripts/build-chaos-client.mjs "$RUNNER_TEMP/chaos-client"
-      - name: Draft night (about two minutes; the test stops itself at ten)
-        timeout-minutes: 12
+      - name: Draft night (about five minutes; each test stops itself at ten)
+        timeout-minutes: 20
         env:
           OTC_CHAOS_CLIENT: ${{ runner.temp }}/chaos-client/client.mjs
           OTC_CHAOS_SERVER_CPUS: "0"

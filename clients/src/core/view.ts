@@ -1338,7 +1338,7 @@ function boardNotices(live: LiveMessage): string[] {
   } else if (snapshot.stale) {
     notices.push(
       snapshot.context.platform === "espn"
-        ? "Some updates from the ESPN draft room are missing. This board may be a few picks behind."
+        ? "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
