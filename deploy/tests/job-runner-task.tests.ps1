@@ -160,6 +160,60 @@ try {
     Check ($null -ne $third) "the lock is free again once the build ends"
     $third.Dispose()
 
+    # Watch-Runner, taken from the script: the Tick's own runner is watched every
+    # -EveryMinutes minutes, and the look builds aside unless -NoExtension.
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Watch-Runner" }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+    function Wait-Runner($Process, $EveryMs, $Between) { $script:watchEvery = $EveryMs; & $Between; return 5 }
+    function Update-ExtensionAside([string]$gitExe) { $script:asides += 1; $script:asideGit = $gitExe }
+    $EveryMinutes = 20
+    $NoExtension = $false
+    $script:asides = 0
+    $code = Watch-Runner $null "stand-in git"
+    Check ($code -eq 5 -and $script:watchEvery -eq 1200000) "the Tick's runner is watched every -EveryMinutes minutes"
+    Check ($script:asides -eq 1 -and $script:asideGit -eq "stand-in git") "and each look builds aside with the Tick's git"
+    $NoExtension = $true
+    $null = Watch-Runner $null "stand-in git"
+    Check ($script:asides -eq 1) "-NoExtension turns the look off"
+    $NoExtension = $false
+    Remove-Item Function:\Wait-Runner, Function:\Update-ExtensionAside
+
+    # Update-Extension, taken from the script, with stand-in git and npm: the lock is
+    # released after a build, after a failed build, and a tree built meanwhile is skipped.
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Update-Extension" }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+    $aside = Join-Path $root "aside"
+    New-Item -ItemType Directory -Force -Path (Join-Path $aside "clients") | Out-Null
+    function Stand-Git { if ($args -contains "rev-parse") { return "tree2" } }
+    function Find-Npm { return "stand-in npm" }
+    $script:npmRuns = 0
+    $script:npmFails = $false
+    function Invoke-Logged([string]$Program, [string[]]$Arguments, [string]$WorkDir) {
+        $script:npmRuns += 1
+        if ($script:npmFails) { return 1 }
+        if ($Arguments -contains "build:extension") {
+            New-Item -ItemType Directory -Force -Path (Join-Path $WorkDir "dist/extension") | Out-Null
+            Set-Content (Join-Path $WorkDir "dist/extension/manifest.json") "tree2"
+        }
+        return 0
+    }
+    $script:npmFails = $true
+    Update-Extension "Stand-Git" $aside
+    Check (@($script:logged | Where-Object { $_ -match "npm ci failed" }).Count -eq 1) "a failed build is logged"
+    $free = Lock-Extension
+    Check ($null -ne $free) "and leaves the lock free"
+    if ($free) { $free.Dispose() }
+    $script:npmFails = $false
+    Update-Extension "Stand-Git" $aside
+    Check ((Get-Content (Join-Path $ExtensionTarget "manifest.json")) -eq "tree2" -and (Get-Content $ExtensionStamp) -eq "tree2") "a build lands and is stamped"
+    $free = Lock-Extension
+    Check ($null -ne $free) "and leaves the lock free for the next look"
+    if ($free) { $free.Dispose() }
+    $script:npmRuns = 0
+    Update-Extension "Stand-Git" $aside
+    Check ($script:npmRuns -eq 0) "a tree already built is not built again"
+    Remove-Item Function:\Invoke-Logged, Function:\Find-Npm, Function:\Stand-Git
+
     # Test-LogWritable, taken from the script: a log another program holds is noticed.
     $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Test-LogWritable" }, $true)
     . ([scriptblock]::Create($definition.Extent.Text))

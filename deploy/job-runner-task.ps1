@@ -177,6 +177,13 @@ function Wait-Runner {
     return $Process.ExitCode
 }
 
+function Watch-Runner([Diagnostics.Process]$process, [string]$gitExe) {
+    # A job can hold the runner copy for hours; meanwhile the extension is built aside,
+    # every -EveryMinutes minutes, unless -NoExtension.
+    $between = { if (-not $NoExtension) { Update-ExtensionAside $gitExe } }
+    return (Wait-Runner $process ($EveryMinutes * 60000) $between)
+}
+
 function Invoke-Logged {
     # Runs a program with everything it prints appended to the log, through cmd.exe (sh
     # elsewhere): Windows PowerShell turns a native program's stderr into errors, which
@@ -399,6 +406,8 @@ function Update-Extension([string]$gitExe, [string]$copy = $Checkout) {
         return
     }
     try {
+        # Another builder may have finished this tree while this one waited.
+        if (Test-ExtensionCurrent $tree) { return }
         Write-Log "building the extension (clients/ changed)"
         if ((Invoke-Logged $npm @("ci", "--no-audit", "--no-fund") -WorkDir $clients) -ne 0) {
             Write-Log "extension not rebuilt: npm ci failed"
@@ -489,9 +498,7 @@ function Invoke-Tick {
     Limit-Log
     Write-Log "starting the runner on $(Get-CheckoutCommit $gitExe), for up to $Hours h between jobs (its output: $RunLog)"
     $runner = Start-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data -LogFile $RunLog
-    # A job can hold the runner copy for hours; meanwhile the extension is built aside.
-    $between = { if (-not $NoExtension) { Update-ExtensionAside $gitExe } }
-    $code = Wait-Runner $runner ($EveryMinutes * 60000) $between
+    $code = Watch-Runner $runner $gitExe
     Write-Log "runner exited with code $code"
     exit $code
 }
