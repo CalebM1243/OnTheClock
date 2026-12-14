@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
@@ -45,7 +46,13 @@ from ontheclock.backtest.scoring import (
     team_weeks,
     week_points,
 )
-from ontheclock.backtest.season import SCHEDULES, SeasonFormat, round_robin, season_odds
+from ontheclock.backtest.season import (
+    SCHEDULES,
+    SeasonFormat,
+    SeasonOdds,
+    round_robin,
+    season_odds,
+)
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
@@ -571,6 +578,55 @@ def _usable(
     return usable, seen, reasons
 
 
+def _lineup_inputs(
+    draft: CorpusDraft, data: SeasonData, config: BacktestConfig, baselines: Sequence[Baseline]
+) -> tuple[dict[str, float] | None, WireWeeks | None]:
+    """The projections that set weekly lineups and the free agents of the wire, as
+    ``config.lineups`` asks (``None`` for best ball or season totals)."""
+    if config.lineups not in ("projected", "wire") or not data.weekly:
+        return None, None
+    projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
+    if config.lineups != "wire":
+        return projected, None
+    wire = data.wire(draft.ppr, draft.te_premium, draft.scoring_table).with_taken(
+        frozenset(pick.player_id for pick in draft.picks)
+    )
+    return projected, wire
+
+
+@dataclass(frozen=True)
+class _League:
+    """A draft's real teams' weekly points, and the schedules its seasons are played
+    over (none when there are no head-to-head numbers to give)."""
+
+    weeks: dict[int, list[float]]
+    fmt: SeasonFormat | None
+    schedules: list[NDArray[np.int64]]
+
+    @classmethod
+    def of(
+        cls, draft: CorpusDraft, weeks: dict[int, list[float]], config: BacktestConfig
+    ) -> _League:
+        played = len(next(iter(weeks.values()), []))
+        fmt = None
+        if config.schedules and played > 1:
+            fmt = SeasonFormat.for_league(len(weeks), played)
+        schedules = []
+        if fmt is not None:
+            dice = np.random.default_rng(_seed(config.seed, f"season:{draft.draft_hash}"))
+            schedules = [round_robin(len(weeks), played, dice) for _ in range(config.schedules)]
+        return cls(weeks, fmt, schedules)
+
+    def season(self, seat: int, mine: list[float]) -> SeasonOdds | None:
+        """The seat's head-to-head season with ``mine`` as its weekly points, against
+        the real other teams."""
+        if self.fmt is None:
+            return None
+        teams = sorted(self.weeks)
+        points = np.array([mine if t == seat else self.weeks[t] for t in teams])
+        return season_odds(points, teams.index(seat), self.fmt, self.schedules)
+
+
 def replay_draft(
     draft: CorpusDraft, data: SeasonData, config: BacktestConfig, strategies: Sequence[str]
 ) -> tuple[list[SeatResult], int]:
@@ -590,30 +646,15 @@ def replay_draft(
     positions = {pick.player_id: pick.position for pick in draft.picks}
     positions.update({pid: player.position for pid, player in players.items()})
 
-    projected = None
-    wire = None
-    if config.lineups in ("projected", "wire") and data.weekly:
-        projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
-        if config.lineups == "wire":
-            wire = data.wire(draft.ppr, draft.te_premium, draft.scoring_table).with_taken(
-                frozenset(pick.player_id for pick in draft.picks)
-            )
+    projected, wire = _lineup_inputs(draft, data, config, baselines)
 
     def score_weeks(roster: Sequence[str]) -> list[float]:
         return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
-    real_weeks = {team: score_weeks(roster) for team, roster in real.items()}
-    real_scores = {team: sum(w) for team, w in real_weeks.items()}
-    league = sorted(real)
-    fmt = None
-    if config.schedules and len(weeks) > 1:
-        fmt = SeasonFormat.for_league(len(league), len(weeks))
-    schedules = []
-    if fmt is not None:
-        dice = np.random.default_rng(_seed(config.seed, f"season:{draft.draft_hash}"))
-        schedules = [round_robin(len(league), len(weeks), dice) for _ in range(config.schedules)]
+    league = _League.of(draft, {team: score_weeks(roster) for team, roster in real.items()}, config)
+    real_scores = {team: sum(w) for team, w in league.weeks.items()}
 
     picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
     count = min(config.seats_per_draft, draft.teams)
@@ -633,16 +674,15 @@ def replay_draft(
             drafter, advice = _drafter(name, draft, seat, data, config, ranking, table)
             if drafter is None:
                 roster = real[seat]
-                my_weeks, subs[name], gone[name] = real_weeks[seat], 0, 0
+                my_weeks, subs[name], gone[name] = league.weeks[seat], 0, 0
             else:
                 result = replay(draft, seat, drafter, players=players, ranking=ranking)
                 roster = result.rosters[seat]
                 my_weeks = score_weeks(roster)
                 subs[name], gone[name] = result.substitutions, len(result.gone)
             mine = sum(my_weeks)
-            if fmt is not None:
-                league_points = np.array([my_weeks if t == seat else real_weeks[t] for t in league])
-                odds = season_odds(league_points, league.index(seat), fmt, schedules)
+            odds = league.season(seat, my_weeks)
+            if odds is not None:
                 win_rate[name] = odds.win_rate
                 playoffs[name] = odds.playoffs
                 titles[name] = odds.title

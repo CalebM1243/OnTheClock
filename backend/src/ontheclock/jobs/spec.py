@@ -193,6 +193,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "workers": WORKERS,
             "time-budget-min": _float(1, 14 * 60),
             "seed": SEED,
+            "schedules": _int(0, 10_000),
             "part": _choice("tune", "test"),
             "out": PATH_OUT,
         },
