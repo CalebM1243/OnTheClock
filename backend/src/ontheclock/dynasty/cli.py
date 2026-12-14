@@ -1,5 +1,7 @@
-"""``ontheclock dynasty curves``: fit age curves on saved season stats and check them on
-the seasons after.
+"""``ontheclock dynasty``: dynasty-league tools.
+
+``dynasty curves`` fits age curves on saved season stats and checks them on the seasons
+after:
 
     ontheclock dynasty curves --stats data/stats-history --players players.json \\
         --until 2022 --games 2026=13
@@ -8,11 +10,22 @@ the seasons after.
 ``--players`` is Sleeper's player list (birth dates). Every season is stretched to 17
 games: seasons before 2021 had 16, and ``--games SEASON=N`` gives a season still being
 played (or any other) its number of weeks so far.
+
+``dynasty adp`` splits a dynasty crawl into startups and rookie drafts
+(:mod:`ontheclock.dynasty.drafts`) and saves the ADP of each, per season and scoring
+format::
+
+    ontheclock dynasty adp --corpus data/sleeper-dynasty --players players.json \\
+        --snapshot 2026 --out data/dynasty-adp
+
+``--snapshot`` is the season the player list was saved in (for players whose list
+entry gives only years of experience). ``--out`` must not exist yet.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 
@@ -25,6 +38,8 @@ from ontheclock.dynasty.aging import (
     load_births,
     load_season,
 )
+from ontheclock.dynasty.drafts import DraftKind, load_rookie_seasons, split_drafts
+from ontheclock.prediction.corpus import read_drafts
 
 GAMES = 17
 FIRST_17_GAME_SEASON = 2021
@@ -47,6 +62,16 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     )
     curves.add_argument(
         "--gap", type=int, action="append", help="seasons ahead to check (default 1, 2, 3)"
+    )
+    adp = commands.add_parser("adp", help="ADP of startups and rookie drafts from a crawl")
+    adp.add_argument("--corpus", type=Path, required=True, help="dynasty crawl corpus")
+    adp.add_argument("--players", type=Path, required=True, help="Sleeper's player list")
+    adp.add_argument(
+        "--snapshot", type=int, required=True, help="season the player list was saved in"
+    )
+    adp.add_argument("--out", type=Path, required=True, help="new folder for the tables")
+    adp.add_argument(
+        "--min-drafts", type=int, default=20, help="fewest drafts a table needs (default 20)"
     )
 
 
@@ -80,6 +105,48 @@ def load_folder(folder: Path, games: dict[int, int]) -> dict[int, dict[str, Play
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "adp":
+        return _adp(args)
+    return _curves(args)
+
+
+def _adp(args: argparse.Namespace) -> int:
+    if args.out.exists():
+        raise SystemExit(f"--out {args.out} already exists")
+    if not args.corpus.exists():
+        raise SystemExit(f"--corpus {args.corpus} does not exist")
+    if args.min_drafts < 1:
+        raise SystemExit("--min-drafts must be at least 1")
+    rookies = load_rookie_seasons(args.players, args.snapshot)
+    split = split_drafts(read_drafts(args.corpus), rookies)
+    tables = split.tables(min_drafts=args.min_drafts)
+    args.out.mkdir(parents=True)
+    for table in tables:
+        table.save(args.out / (table.key.replace("/", "-") + ".json"))
+    player_types = [
+        {"kind": str(kind), "player_type": player_type, "drafts": count}
+        for (kind, player_type), count in sorted(
+            split.player_types.items(),
+            key=lambda item: (item[0][0], -1 if item[0][1] is None else item[0][1]),
+        )
+    ]
+    summary = {
+        "kinds": {str(kind): count for kind, count in sorted(split.kinds.items())},
+        "player_type": player_types,
+        "keeper_drafts": split.keeper_drafts,
+        "tables": {table.key: table.drafts for table in tables},
+    }
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    print(", ".join(f"{kind}: {split.kinds[kind]}" for kind in DraftKind))
+    for row in player_types:
+        print(f"  {row['kind']} drafts with player_type {row['player_type']}: {row['drafts']}")
+    print(f"  left out for kept players: {split.keeper_drafts}")
+    for table in tables:
+        print(f"  {table.key}: {table.drafts} drafts, {len(table.entries)} players")
+    return 0
+
+
+def _curves(args: argparse.Namespace) -> int:
     seasons = load_folder(args.stats, _games(args.games))
     births = load_births(args.players)
     curves = fit_curves(seasons, births, until=args.until)
