@@ -20,6 +20,7 @@ export interface AuctionAdvice {
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;
+  readonly roomHeat: number;
   readonly roomMoney: number;
   readonly spotsLeft: number;
 }

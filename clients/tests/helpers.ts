@@ -165,6 +165,7 @@ export function auctionState(sheet: Record<string, unknown> = {}): DraftState {
     roomMoney: 900,
     dollarsPerPoint: 0.4,
     myDollarsPerPoint: 0.35,
+    roomHeat: 1,
     pricesMissing: 0,
     options: [auctionOption("a1", 60, 48), auctionOption("a2", 30, 35), auctionOption("a3", 5, 1)],
     nominate: [auctionOption("a2", 30, 35)],

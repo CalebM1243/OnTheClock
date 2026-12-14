@@ -428,6 +428,7 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
             <span>most anyone else can bid</span>
           </div>
         </div>
+        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       <AuctionRows rows={sheet.rows} />
       <Nominate rows={sheet.nominate} />
