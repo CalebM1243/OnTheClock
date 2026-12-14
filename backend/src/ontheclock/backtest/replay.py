@@ -107,7 +107,8 @@ def _board_left_out(draft: CorpusDraft) -> str | None:
 
 
 def context_for(draft: CorpusDraft) -> DraftContext:
-    """The draft as the live code sees it: one manager per board column (``m1`` ...)."""
+    """The draft as the live code sees it: one manager per board column (``m1`` ...).
+    An auction keeps its budget."""
     teams = draft.teams
     return DraftContext(
         platform=Platform.SLEEPER,
@@ -121,6 +122,7 @@ def context_for(draft: CorpusDraft) -> DraftContext:
             teams=teams,
             rounds=draft.rounds,
             reversal_round=draft.reversal_round,
+            auction_budget=draft.auction_budget if draft.draft_type is DraftType.AUCTION else None,
         ),
         managers=tuple(
             Manager(

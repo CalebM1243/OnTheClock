@@ -195,6 +195,8 @@ COMMANDS: dict[str, CommandSpec] = {
             "seed": SEED,
             "schedules": _int(0, 10_000),
             "part": _choice("tune", "test"),
+            "auction": _choice("max", "next"),
+            "auction-margin": _float(0, 10),
             "out": PATH_OUT,
         },
     ),
