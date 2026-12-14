@@ -150,6 +150,9 @@ PROFILE_CALLS_PER_MINUTE = 600
 
 
 async def _crawl(args: argparse.Namespace) -> CrawlStats:
+    if args.max_rounds is None:
+        # Startups run deep (25 rounds and more); redraft training stops at MAX_ROUNDS.
+        args.max_rounds = 0 if args.only_dynasty else MAX_ROUNDS
     if args.max_rounds < 0:
         raise SystemExit("--max-rounds must be 0 (no limit) or more")
     limiter = RateLimiter(args.per_minute)
@@ -180,7 +183,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
         if done:
             print(f"resuming: {len(done)} drafts already in {args.out}", file=sys.stderr)
         kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
-        if args.include_dynasty:
+        if args.include_dynasty or args.only_dynasty:
             kinds.add(LeagueKind.DYNASTY)
         crawler = SleeperCrawler(
             client,
@@ -192,6 +195,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 min_teams=args.min_teams,
                 max_teams=args.max_teams,
                 max_rounds=args.max_rounds or None,
+                dynasty_only=args.only_dynasty,
             ),
             limits=CrawlLimits(
                 max_drafts=args.max_drafts,
@@ -675,12 +679,17 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     crawl.add_argument(
         "--max-rounds",
         type=int,
-        default=MAX_ROUNDS,
+        default=None,
         help=f"skip deeper boards before reading them (default {MAX_ROUNDS}, what training "
-        "uses; 0 keeps every depth)",
+        "uses, or no limit with --only-dynasty; 0 keeps every depth)",
     )
     crawl.add_argument("--include-mocks", action="store_true")
     crawl.add_argument("--include-dynasty", action="store_true")
+    crawl.add_argument(
+        "--only-dynasty",
+        action="store_true",
+        help="keep only dynasty drafts (startups and rookie drafts); use its own --out",
+    )
     crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")
     crawl.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
     crawl.add_argument(
