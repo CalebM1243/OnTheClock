@@ -103,9 +103,6 @@ export async function testConnection(deps: OptionsDeps, serverUrl: string): Prom
   return reachServer(deps, checked.url);
 }
 
-/** The settings section that holds the server address and the access key. */
-export const ADVANCED = "Another server, or an access key";
-
 /** Whether the server at `serverUrl` offers Sign in with Google (its `/auth/me` says
  * so): `null` when that can't be told (offline, slow, or an older server), so the page
  * keeps offering both ways in. Six seconds at most. */
@@ -167,7 +164,7 @@ export async function checkSetup(
       kind: "bad",
       text:
         google === false
-          ? `The server answered, but no access key is saved yet. Enter your access key (otc_…) under "${ADVANCED}" below, then save.`
+          ? "The server answered, but no access key is saved yet. Paste your access key (otc_…) in step 1 above, then save."
           : "The server answered, but you're not signed in yet. Sign in with Google above (or enter an access key under the advanced settings).",
       ready: false,
     };

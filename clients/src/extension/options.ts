@@ -47,8 +47,11 @@ const signOutButton = element("signout", HTMLButtonElement);
 /** Whether the saved server offers Sign in with Google; `null` until known, or when it
  * can't be told (then both ways in are offered). */
 let google: boolean | null = null;
+const keyForm = element("key-form", HTMLFormElement);
+const keyQuick = element("key-quick", HTMLInputElement);
 const buttons = [
   element("save", HTMLButtonElement),
+  element("save-key", HTMLButtonElement),
   element("test", HTMLButtonElement),
   element("check", HTMLButtonElement),
   signInButton,
@@ -102,10 +105,12 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   const email = settings.signedInAs ?? "";
   element("signed-in", HTMLParagraphElement).hidden = email === "";
-  // A server without Google sign-in only takes an access key: say so, not "Sign in with Google".
+  // A server without Google sign-in only takes an access key: ask for it right here,
+  // not with "Sign in with Google".
   const keyOnly = google === false && email === "";
   element("signed-out", HTMLParagraphElement).hidden = email !== "" || keyOnly;
-  element("signed-out-key", HTMLParagraphElement).hidden = !keyOnly;
+  keyForm.hidden = !keyOnly || settings.token !== "";
+  element("key-saved", HTMLParagraphElement).hidden = !keyOnly || settings.token === "";
   element("email", HTMLElement).textContent = email;
   signInButton.hidden = email !== "" || keyOnly;
   signOutButton.hidden = email === "";
@@ -157,6 +162,23 @@ form.addEventListener("submit", (event) => {
     true,
   );
 });
+// Step 1's key box: the key for the server already saved (OnTheClock's own, unless
+// another was set under the advanced settings).
+keyForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void busy(
+    accountResult,
+    async () => {
+      const settings = await loadServerSettings(chrome.storage.local);
+      const kept = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
+      const outcome = await save(deps, kept, keyQuick.value);
+      if (outcome.kind === "good") keyQuick.value = "";
+      google = await googleOffered(deps, kept);
+      return outcome;
+    },
+    true,
+  );
+});
 element("test", HTMLButtonElement).addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
 });
@@ -173,15 +195,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
     void showHint();
 });
 
-/** Ask the saved server whether it offers Sign in with Google; without it, open the
- * access key section so the way in is in plain sight. */
+/** Ask the saved server whether it offers Sign in with Google; without it, step 1 asks
+ * for an access key instead. */
 async function learnSignIn(): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   google = await googleOffered(deps, settings.serverUrl);
   await refresh({ fields: false });
-  if (google === false && settings.token === "") {
-    element("advanced", HTMLDetailsElement).open = true;
-  }
 }
 
 void refresh({ fields: true }).then(async () => {

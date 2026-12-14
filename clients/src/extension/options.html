@@ -238,10 +238,28 @@
                     access key (otc_…) instead, enter it under "Another server, or an access key" at
                     the bottom.
                 </p>
-                <p id="signed-out-key" hidden>
-                    This server lets people in with an access key, not with Google. Enter the key
-                    you were given (otc_…) under "Another server, or an access key" below, then
-                    save.
+                <form id="key-form" novalidate hidden>
+                    <p>
+                        This server lets people in with an access key, not with Google. Paste the
+                        key you were given (it starts with otc_), then save.
+                    </p>
+                    <label>
+                        Access key
+                        <input
+                            id="key-quick"
+                            type="password"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="otc_…"
+                        />
+                    </label>
+                    <div class="row">
+                        <button type="submit" id="save-key">Save key</button>
+                    </div>
+                </form>
+                <p id="key-saved" hidden>
+                    Using the access key you saved. To change it, open "Another server, or an access
+                    key" below.
                 </p>
                 <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
                 <div class="row">
