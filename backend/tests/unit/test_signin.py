@@ -37,6 +37,7 @@ from ontheclock.api.auth import form_token
 from ontheclock.api.security import Gate, websocket_session
 from ontheclock.config import PINNED_EXTENSION_ID, Settings
 from ontheclock.main import create_app
+from ontheclock.sealing import DataKey
 from ontheclock.signin import (
     FLOW_COOKIE,
     GOOGLE_AUTH_URL,
@@ -84,10 +85,15 @@ def clock() -> Clock:
     return Clock()
 
 
-@pytest.fixture
-def store(tmp_path: Path, clock: Clock) -> Iterator[AccountStore]:
+@pytest.fixture(params=["plain", "sealed"])
+def store(request: pytest.FixtureRequest, tmp_path: Path, clock: Clock) -> Iterator[AccountStore]:
+    """Every store test runs twice: emails kept plain, and sealed with a data key."""
+    key = DataKey("k" * 43) if request.param == "sealed" else None
     with AccountStore(
-        tmp_path / "accounts.sqlite3", now=clock, always_allowed=frozenset({ADMIN_EMAIL})
+        tmp_path / "accounts.sqlite3",
+        now=clock,
+        always_allowed=frozenset({ADMIN_EMAIL}),
+        key=key,
     ) as store:
         yield store
 

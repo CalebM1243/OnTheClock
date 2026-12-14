@@ -8,9 +8,9 @@ else access, and whenever someone asks to be removed.
 
 | Data | Where | Protection |
 |---|---|---|
-| Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids are personal data in plain text there (findings L4: seal them with the data key) |
+| Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |
 | Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
-| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Plain text, operator-only admin page |
+| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page |
 | Imported league drafts (a private league's past seasons) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume |
 | Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |

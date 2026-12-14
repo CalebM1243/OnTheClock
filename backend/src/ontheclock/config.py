@@ -138,6 +138,11 @@ class Settings(BaseSettings):
     """Lets the operator's PC replace the server's models (``/api/v1/admin/models``,
     ``ontheclock admin models``) and nothing else: no accounts, no drafts. The admin
     token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
+    data_key: SecretStr | None = None
+    """Seals what the server keeps about people at rest (:mod:`ontheclock.sealing`):
+    Google sign-in emails and ids in the accounts file. At least 32 characters, from
+    ``secrets.token_urlsafe(32)``. Keep it in the host's variables, never on the volume,
+    and never lose it (what it sealed can't be read without it). Not set: kept plain."""
     model_uploads: bool = False
     """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
     image's entrypoint turns it on when the models folder is the one kept on the volume
@@ -196,7 +201,12 @@ class Settings(BaseSettings):
     of their ESPN ids. Off: matched by name and position only."""
 
     @field_validator(
-        "api_token", "admin_token", "models_token", "google_client_secret", mode="before"
+        "api_token",
+        "admin_token",
+        "models_token",
+        "google_client_secret",
+        "data_key",
+        mode="before",
     )
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
@@ -205,6 +215,15 @@ class Settings(BaseSettings):
         text = value.get_secret_value() if isinstance(value, SecretStr) else value
         if isinstance(text, str):
             return text.strip() or None
+        return value
+
+    @field_validator("data_key")
+    @classmethod
+    def _data_key_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_PRODUCTION_TOKEN_LENGTH:
+            raise ValueError(
+                f"ONTHECLOCK_DATA_KEY needs at least {MIN_PRODUCTION_TOKEN_LENGTH} characters"
+            )
         return value
 
     @field_validator("deployed_commit", mode="before")

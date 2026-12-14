@@ -36,6 +36,17 @@ of a key. Sessions are kept like keys:
   takes its email off the allowlist. Open live channels re-check every few seconds.
 
 Nothing here logs a key or a session token, and :class:`Account` holds neither.
+
+With a data key (``ONTHECLOCK_DATA_KEY``, :mod:`ontheclock.sealing`), **emails and
+Google ids are sealed** in the file (security review L4): each with AES-256-GCM, bound
+to its account (or to the invite list), so a copy of the volume alone doesn't name
+anyone. They are opened into memory when the file is read, and every lookup by email or
+Google id happens there, never in SQL; a change is checked against what is in memory
+inside the write transaction, so two processes can't give one email to two accounts.
+Plain values written before the key was set are sealed the next time the file opens
+with it. Without the key, sealed values can't be read: those accounts still work by
+key, but Google sign-in and invite-list changes are refused until the key is back, so
+nothing is made twice.
 """
 
 from __future__ import annotations
@@ -53,6 +64,8 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
+
+from ontheclock.sealing import DataKey, SealError, is_sealed
 
 log = logging.getLogger(__name__)
 
@@ -231,6 +244,18 @@ def _text(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
+_ALLOWED_CONTEXT = "accounts:invite-list"
+"""What a sealed invite-list email is bound to (its rowid may change on VACUUM)."""
+
+
+def _email_context(account_id: int) -> str:
+    return f"accounts:{account_id}:email"
+
+
+def _google_context(account_id: int) -> str:
+    return f"accounts:{account_id}:google"
+
+
 class AccountStore:
     """The accounts in one SQLite file. Safe to call from any thread."""
 
@@ -240,10 +265,13 @@ class AccountStore:
         *,
         now: Callable[[], datetime] | None = None,
         always_allowed: frozenset[str] = frozenset(),
+        key: DataKey | None = None,
     ) -> None:
         """``always_allowed``: emails that may sign in without being on the allowlist
-        (the operator's own, ``ONTHECLOCK_ADMIN_EMAILS``), in lower case."""
+        (the operator's own, ``ONTHECLOCK_ADMIN_EMAILS``), in lower case. ``key``: seal
+        emails and Google ids (and seal plain ones written before it was set)."""
         self.path = path
+        self._key = key
         self._now = now or (lambda: datetime.now(UTC))
         self.always_allowed = frozenset(email.strip().lower() for email in always_allowed)
         self._lock = threading.Lock()
@@ -267,8 +295,24 @@ class AccountStore:
         self._by_id: dict[int, Account] = {}
         self._sessions: dict[str, Session] = {}
         self._allowed: dict[str, AllowedEmail] = {}
+        self._allowed_rows: dict[str, int] = {}
+        """Invite-list email -> its rowid (the column holds it sealed)."""
+        self._id_by_email: dict[str, int] = {}
+        self._id_by_google: dict[str, int] = {}
+        self._google_ids: set[int] = set()
+        """Accounts with a Google id."""
+        self.unreadable = 0
+        """Sealed values this store can't open (no key, or another key)."""
         self._data_version = -1
         self._reload()
+        if key is not None:
+            self._seal_plain()
+        if self.unreadable:
+            log.error(
+                "%d sealed emails or Google ids can't be opened (ONTHECLOCK_DATA_KEY is "
+                "missing or different); Google sign-in is off until it is back",
+                self.unreadable,
+            )
 
     def _migrate(self) -> None:
         """Bring the file to :data:`SCHEMA_VERSION`, once, even with another process
@@ -305,8 +349,14 @@ class AccountStore:
             return
         rows = self._db.execute(
             "SELECT id, name, key_hash, key_hint, created_at, disabled_at, last_seen_at, "
-            "email FROM accounts"
+            "email, google_sub FROM accounts"
         ).fetchall()
+        self.unreadable = 0
+        emails = {row[0]: self._open(row[7], _email_context(row[0])) for row in rows}
+        googles = {row[0]: self._open(row[8], _google_context(row[0])) for row in rows}
+        self._id_by_email = {email: id_ for id_, email in emails.items() if email is not None}
+        self._id_by_google = {sub: id_ for id_, sub in googles.items() if sub is not None}
+        self._google_ids = {row[0] for row in rows if row[8] is not None}
         self._by_hash = {
             row[2]: Account(
                 id=row[0],
@@ -315,7 +365,7 @@ class AccountStore:
                 created_at=datetime.fromisoformat(row[4]),
                 disabled_at=_time(row[5]),
                 last_seen_at=_time(row[6]),
-                email=row[7],
+                email=emails[row[0]],
             )
             for row in rows
         }
@@ -334,11 +384,64 @@ class AccountStore:
                 "FROM sessions"
             )
         }
-        self._allowed = {
-            row[0]: AllowedEmail(row[0], datetime.fromisoformat(row[1]))
-            for row in self._db.execute("SELECT email, added_at FROM allowed_emails")
-        }
+        self._allowed = {}
+        self._allowed_rows = {}
+        for rowid, stored, added in self._db.execute(
+            "SELECT rowid, email, added_at FROM allowed_emails"
+        ):
+            email = self._open(stored, _ALLOWED_CONTEXT)
+            if email is not None:
+                self._allowed[email] = AllowedEmail(email, datetime.fromisoformat(added))
+                self._allowed_rows[email] = rowid
         self._data_version = version
+
+    # ------------------------------------------------------------------ sealing
+
+    def _seal(self, value: str, context: str) -> str:
+        return value if self._key is None else self._key.seal(value, context)
+
+    def _open(self, stored: str | None, context: str) -> str | None:
+        """A stored email or Google id as text; ``None`` if there is none, or it is
+        sealed and this store can't open it (counted in :attr:`unreadable`)."""
+        if stored is None or not is_sealed(stored):
+            return stored
+        if self._key is not None:
+            try:
+                return self._key.open(stored, context)
+            except SealError:
+                pass
+        self.unreadable += 1
+        return None
+
+    def _seal_plain(self) -> None:
+        """Seal the emails and Google ids written before the key was set."""
+        with self._writing() as db:
+            rows = db.execute("SELECT id, email, google_sub FROM accounts").fetchall()
+            for id_, email, sub in rows:
+                for column, value, context in (
+                    ("email", email, _email_context(id_)),
+                    ("google_sub", sub, _google_context(id_)),
+                ):
+                    if value is not None and not is_sealed(value):
+                        db.execute(
+                            f"UPDATE accounts SET {column} = ? WHERE id = ?",  # noqa: S608
+                            (self._seal(value, context), id_),
+                        )
+            for rowid, email in db.execute("SELECT rowid, email FROM allowed_emails").fetchall():
+                if not is_sealed(email):
+                    db.execute(
+                        "UPDATE allowed_emails SET email = ? WHERE rowid = ?",
+                        (self._seal(email, _ALLOWED_CONTEXT), rowid),
+                    )
+
+    def _require_readable(self) -> None:
+        """Refuse a sign-in change while sealed values can't be read: it could give a
+        person a second account or a second invite-list entry. Holds the lock."""
+        if self.unreadable:
+            raise AccountError(
+                "sign-in data is sealed with a data key this server doesn't have; set "
+                "ONTHECLOCK_DATA_KEY back to the key it was sealed with"
+            )
 
     def authenticate(self, key: str) -> Account | None:
         """The enabled account this key (or session token) belongs to, or ``None``.
@@ -463,9 +566,11 @@ class AccountStore:
     @contextmanager
     def _writing(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
-            self._reload()
             self._db.execute("BEGIN IMMEDIATE")
             try:
+                # Read inside the transaction: checks against memory then see every
+                # other process's last write, and none can come in before ours.
+                self._reload()
                 yield self._db
             except BaseException:
                 self._db.execute("ROLLBACK")
@@ -556,13 +661,14 @@ class AccountStore:
         """Put an email on the allowlist (no change if it is there already)."""
         email = normal_email(email)
         with self._writing() as db:
-            (count,) = db.execute("SELECT COUNT(*) FROM allowed_emails").fetchone()
-            if count >= MAX_ALLOWED_EMAILS:
-                raise AccountError(f"the allowlist already has {MAX_ALLOWED_EMAILS} emails")
-            db.execute(
-                "INSERT OR IGNORE INTO allowed_emails (email, added_at) VALUES (?, ?)",
-                (email, _text(self._now())),
-            )
+            self._require_readable()
+            if email not in self._allowed:
+                if len(self._allowed) >= MAX_ALLOWED_EMAILS:
+                    raise AccountError(f"the allowlist already has {MAX_ALLOWED_EMAILS} emails")
+                db.execute(
+                    "INSERT INTO allowed_emails (email, added_at) VALUES (?, ?)",
+                    (self._seal(email, _ALLOWED_CONTEXT), _text(self._now())),
+                )
         with self._lock:
             return self._allowed[email]
 
@@ -571,16 +677,16 @@ class AccountStore:
         operator's own, which stay allowed). How many sessions were ended."""
         email = normal_email(email)
         with self._writing() as db:
-            found = db.execute("DELETE FROM allowed_emails WHERE email = ?", (email,)).rowcount
-            if not found:
+            rowid = self._allowed_rows.get(email)
+            if rowid is None:
+                # A sealed entry this server can't read may be this email: say so.
+                self._require_readable()
                 raise AccountNotFoundError(f"{email} is not on the allowlist")
-            if email in self.always_allowed:
+            db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
+            account_id = self._id_by_email.get(email)
+            if email in self.always_allowed or account_id is None:
                 return 0
-            return db.execute(
-                "DELETE FROM sessions WHERE account_id IN "
-                "(SELECT id FROM accounts WHERE email = ? COLLATE NOCASE)",
-                (email,),
-            ).rowcount
+            return db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,)).rowcount
 
     def account_for_google(self, subject: str, email: str) -> Account:
         """The account of this Google user, made the first time they sign in. Found by
@@ -591,25 +697,18 @@ class AccountStore:
         if not subject or len(subject) > 255:
             raise AccountError("Google sent no usable user id")
         with self._writing() as db:
-            row = (
-                db.execute("SELECT id FROM accounts WHERE google_sub = ?", (subject,)).fetchone()
-                or db.execute(
-                    "SELECT id FROM accounts WHERE email = ? COLLATE NOCASE AND google_sub IS NULL",
-                    (email,),
-                ).fetchone()
-            )
-            if row is not None:
+            self._require_readable()
+            found = self._id_by_google.get(subject)
+            if found is None:
+                holder = self._id_by_email.get(email)
+                if holder is not None and holder not in self._google_ids:
+                    found = holder
+            if found is not None:
                 # Another account may hold the email (the person moved it between
                 # Google accounts): it lets go of it.
-                db.execute(
-                    "UPDATE accounts SET email = NULL WHERE email = ? COLLATE NOCASE AND id != ?",
-                    (email, row[0]),
-                )
-                db.execute(
-                    "UPDATE accounts SET google_sub = ?, email = ? WHERE id = ?",
-                    (subject, email, row[0]),
-                )
-                account_id = int(row[0])
+                self._let_go_of(db, email, keep=found)
+                self._set_google(db, found, subject, email)
+                account_id = found
             else:
                 account_id = self._insert_google_account(db, subject, email)
         with self._lock:
@@ -619,7 +718,7 @@ class AccountStore:
         (count,) = db.execute("SELECT COUNT(*) FROM accounts").fetchone()
         if count >= MAX_ACCOUNTS:
             raise AccountError(f"this server already has {MAX_ACCOUNTS} accounts")
-        db.execute("UPDATE accounts SET email = NULL WHERE email = ? COLLATE NOCASE", (email,))
+        self._let_go_of(db, email, keep=None)
         base = name_from_email(email)
         name = base
         number = 2
@@ -627,11 +726,32 @@ class AccountStore:
             name = f"{base[:32]} {number}"
             number += 1
         cursor = db.execute(
-            "INSERT INTO accounts (name, key_hash, key_hint, created_at, email, google_sub) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (name, key_hash(new_key()), GOOGLE_KEY_HINT, _text(self._now()), email, subject),
+            "INSERT INTO accounts (name, key_hash, key_hint, created_at) VALUES (?, ?, ?, ?)",
+            (name, key_hash(new_key()), GOOGLE_KEY_HINT, _text(self._now())),
         )
-        return int(cursor.lastrowid or 0)
+        account_id = int(cursor.lastrowid or 0)
+        # Sealed after the insert: each value is bound to the account's id.
+        self._set_google(db, account_id, subject, email)
+        return account_id
+
+    def _let_go_of(self, db: sqlite3.Connection, email: str, *, keep: int | None) -> None:
+        """The account other than ``keep`` that holds ``email`` (in memory, read inside
+        this transaction) gives it up."""
+        holder = self._id_by_email.get(email)
+        if holder is not None and holder != keep:
+            db.execute("UPDATE accounts SET email = NULL WHERE id = ?", (holder,))
+
+    def _set_google(
+        self, db: sqlite3.Connection, account_id: int, subject: str, email: str
+    ) -> None:
+        db.execute(
+            "UPDATE accounts SET google_sub = ?, email = ? WHERE id = ?",
+            (
+                self._seal(subject, _google_context(account_id)),
+                self._seal(email, _email_context(account_id)),
+                account_id,
+            ),
+        )
 
     def start_session(self, account_id: int, kind: SessionKind) -> tuple[Session, str]:
         """A new session for the account and its token (the only time it is seen).
