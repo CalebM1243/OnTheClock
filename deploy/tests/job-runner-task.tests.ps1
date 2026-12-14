@@ -54,8 +54,15 @@ try {
     Check (-not ($text -match '\?\?|&&|\|\|')) "no PowerShell 7-only operators (the task runs Windows PowerShell 5.1)"
     # The runner holds the file its output goes to for hours; Register's own steps must
     # still be able to log (a held job-runner.log made every git fetch "fail").
-    $runLine = @(Select-String -Path $script -Pattern '"jobs", "run"' | Where-Object { $_.Line -match 'Invoke-Logged' })
+    $runLine = @(Select-String -Path $script -Pattern '"jobs", "run"' | Where-Object { $_.Line -match 'Start-Logged' })
     Check ($runLine.Count -eq 1 -and $runLine[0].Line -match '-LogFile \$RunLog') "the runner's output goes to its own log, not job-runner.log"
+    $aside = Join-Path $root "aside copy"
+    $shown = (& $script -RepoRoot $repo -Checkout $copy -ExtensionCheckout "$aside/" -EveryMinutes 20 | Out-String)
+    Check ($shown.Contains("-ExtensionCheckout `"$aside`"") -and $shown.Contains("-EveryMinutes 20")) "the task passes the extension's copy and how often to look"
+    Check ($shown.Contains("while a runner runs: every 20 minutes, built in $aside")) "Show names the build while a runner runs"
+    $default = (& $script -RepoRoot $repo -Checkout $copy | Out-String)
+    Check ($default.Contains("-ExtensionCheckout `"$copy-extension`"")) "the extension's copy defaults to one beside the runner copy"
+    Check (-not (Test-Path $aside)) "Show makes no extension copy"
 
     if ($PSVersionTable.PSEdition -eq "Core" -and -not $IsWindows) {
         foreach ($action in "Register", "Unregister") {
@@ -108,6 +115,50 @@ try {
     $failed = $false
     try { Set-ExtensionFolder $built $target } catch { $failed = $true }
     Check ($failed -and (Get-Content (Join-Path $target "manifest.json")) -eq "newer") "a leftover .old is restored, never deleted, when the folder is missing"
+
+    # Start-Logged and Wait-Runner, taken from the script: the runner is started without
+    # waiting, and the extension is looked at on a timer until the runner exits.
+    foreach ($name in "Test-OnWindows", "Format-Argument", "New-LoggedStart", "Start-Logged", "Wait-Runner",
+        "Test-ExtensionCurrent", "Lock-Extension") {
+        $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $Logs = Join-Path $root "logs"
+    $RepoRoot = $root
+    $script:logged = [System.Collections.Generic.List[string]]::new()
+    function Write-Log([string]$text) { $script:logged.Add($text) }
+    $out = Join-Path $root "runner output.log"
+    if (Test-OnWindows) {
+        $process = Start-Logged "powershell.exe" @("-NoProfile", "-Command", "Write-Output started; Start-Sleep -Milliseconds 2600; exit 7") -LogFile $out
+    } else {
+        $process = Start-Logged "/bin/sh" @("-c", "echo started; sleep 2.6; exit 7") -LogFile $out
+    }
+    Check (-not $process.HasExited) "Start-Logged returns while the program still runs"
+    $script:calls = 0
+    $between = { $script:calls += 1; if ($script:calls -eq 1) { throw "stand-in: build failed" } }
+    $code = Wait-Runner $process 500 $between
+    Check ($code -eq 7) "Wait-Runner returns the runner's exit code"
+    Check ($script:calls -ge 3) "and looks at the extension while it runs ($($script:calls) times)"
+    Check (@($script:logged | Where-Object { $_ -match "stand-in: build failed" }).Count -eq 1) "a failed look is logged and the wait goes on"
+    Check ((Get-Content -Raw $out) -match "started") "the runner's output goes to its log"
+
+    $ClientsDist = Join-Path $root "clients/dist"
+    $ExtensionTarget = Join-Path $ClientsDist "extension"
+    $ExtensionStamp = Join-Path $ClientsDist "ontheclock-build.txt"
+    $ExtensionLock = Join-Path $ClientsDist "ontheclock-build.lock"
+    Check (-not (Test-ExtensionCurrent "abc")) "no build yet is not current"
+    New-Item -ItemType Directory -Force -Path $ExtensionTarget | Out-Null
+    Set-Content (Join-Path $ExtensionTarget "manifest.json") "{}"
+    Set-Content $ExtensionStamp "abc"
+    Check (Test-ExtensionCurrent "abc") "a build of the same clients/ tree is current"
+    Check (-not (Test-ExtensionCurrent "def")) "a build of another tree is not"
+    $first = Lock-Extension
+    $second = Lock-Extension
+    Check ($null -ne $first -and $null -eq $second) "only one build at a time holds the lock"
+    $first.Dispose()
+    $third = Lock-Extension
+    Check ($null -ne $third) "the lock is free again once the build ends"
+    $third.Dispose()
 
     # Test-LogWritable, taken from the script: a log another program holds is noticed.
     $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Test-LogWritable" }, $true)

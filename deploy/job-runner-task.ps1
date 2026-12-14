@@ -20,6 +20,13 @@ every -EveryMinutes minutes:
      your own clients/ folder has uncommitted changes, and with -NoExtension;
   5. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`.
 
+Jobs such as crawls and retrains run for hours, and the runner copy can't move while
+one runs. So while the runner runs, every -EveryMinutes minutes the task looks at main
+again and, when clients/ changed, builds the extension in a second copy of its own
+(-ExtensionCheckout, also a git worktree) and swaps it in the same way. A Tick that finds
+a runner started by hand does the same before it stands aside. The extension is never
+more than about -EveryMinutes minutes behind main, whatever the queue is doing.
+
 The runner only stops between jobs, so a job is never cut short to update; with the
 default -RunnerHours 1 a merge to main reaches the queue within about an hour of the
 runner's next free moment. Its steps are logged to data\logs\job-runner.log and the
@@ -42,6 +49,7 @@ param(
     [string]$Action = "Show",
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
     [string]$Checkout = "",
+    [string]$ExtensionCheckout = "",
     [ValidateRange(0.01, 24)]
     [double]$RunnerHours = 1,
     [ValidateRange(5, 60)]
@@ -84,6 +92,9 @@ if (-not $Checkout) {
 }
 # A path ending in a backslash would escape the closing quote of a quoted argument.
 $Checkout = $Checkout.TrimEnd("\", "/")
+# The extension's own copy, for building while a job holds the runner copy.
+if (-not $ExtensionCheckout) { $ExtensionCheckout = "$Checkout-extension" }
+$ExtensionCheckout = $ExtensionCheckout.TrimEnd("\", "/")
 $Data = Join-Path $RepoRoot "data"
 $Logs = Join-Path $Data "logs"
 $Log = Join-Path $Logs "job-runner.log"
@@ -100,6 +111,13 @@ if (Test-OnWindows) {
 }
 $Stamp = Join-Path $Venv "ontheclock-install.txt"
 $FetchRef = "refs/ontheclock/job-runner"
+$ExtensionRef = "refs/ontheclock/extension-build"
+$ClientsDist = Join-Path (Join-Path $RepoRoot "clients") "dist"
+$ExtensionTarget = Join-Path $ClientsDist "extension"
+# Which clients/ tree the extension in $ExtensionTarget was built from. It sits beside
+# that folder (git-ignored), so both copies know what is already there.
+$ExtensionStamp = Join-Path $ClientsDist "ontheclock-build.txt"
+$ExtensionLock = Join-Path $ClientsDist "ontheclock-build.lock"
 $MaxLogBytes = 5MB
 $Invariant = [Globalization.CultureInfo]::InvariantCulture
 $Hours = $RunnerHours.ToString($Invariant)
@@ -118,6 +136,47 @@ function Format-Argument([string]$value) {
     return "'" + $value.Replace("'", "'\''") + "'"
 }
 
+function New-LoggedStart {
+    # The ProcessStartInfo Invoke-Logged and Start-Logged run: a program with everything
+    # it prints appended to $target, through cmd.exe (sh elsewhere).
+    param([string]$Program, [string[]]$Arguments, [string]$WorkDir, [string]$Target)
+    $words = @(Format-Argument $Program) + @($Arguments | ForEach-Object { Format-Argument $_ })
+    $line = ($words -join " ") + " >> " + (Format-Argument $Target) + " 2>&1"
+    $start = New-Object Diagnostics.ProcessStartInfo
+    if (Test-OnWindows) {
+        # Started directly, so that no PowerShell version re-quotes the command line.
+        $start.FileName = Join-Path $env:SystemRoot "System32\cmd.exe"
+        $start.Arguments = '/d /s /c "' + $line + '"'
+    } else {
+        $start.FileName = "/bin/sh"
+        $start.ArgumentList.Add("-c")
+        $start.ArgumentList.Add($line)
+    }
+    $start.WorkingDirectory = $WorkDir
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    return $start
+}
+
+function Start-Logged {
+    # Like Invoke-Logged, but returns the running process instead of waiting for it.
+    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [string]$LogFile = $Log)
+    New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+    return [Diagnostics.Process]::Start((New-LoggedStart $Program $Arguments $WorkDir $LogFile))
+}
+
+function Wait-Runner {
+    # Waits for the runner to exit, calling $between every $everyMs while it runs, and
+    # returns its exit code. A failing $between is logged and never stops the wait.
+    param([Diagnostics.Process]$Process, [int]$EveryMs, [scriptblock]$Between)
+    while (-not $Process.WaitForExit($EveryMs)) {
+        try { & $Between } catch { Write-Log "while the runner runs: $($_.Exception.Message)" }
+    }
+    # The overload without a timeout also waits for redirected output, so ExitCode is set.
+    $Process.WaitForExit()
+    return $Process.ExitCode
+}
+
 function Invoke-Logged {
     # Runs a program with everything it prints appended to the log, through cmd.exe (sh
     # elsewhere): Windows PowerShell turns a native program's stderr into errors, which
@@ -126,27 +185,9 @@ function Invoke-Logged {
     New-Item -ItemType Directory -Force -Path $Logs | Out-Null
     $target = $LogFile
     if ($Quiet) { if (Test-OnWindows) { $target = "NUL" } else { $target = "/dev/null" } }
-    $words = @(Format-Argument $Program) + @($Arguments | ForEach-Object { Format-Argument $_ })
-    $line = ($words -join " ") + " >> " + (Format-Argument $target) + " 2>&1"
-    if (Test-OnWindows) {
-        # Started directly, so that no PowerShell version re-quotes the command line.
-        $start = New-Object Diagnostics.ProcessStartInfo
-        $start.FileName = Join-Path $env:SystemRoot "System32\cmd.exe"
-        $start.Arguments = '/d /s /c "' + $line + '"'
-        $start.WorkingDirectory = $WorkDir
-        $start.UseShellExecute = $false
-        $start.CreateNoWindow = $true
-        $process = [Diagnostics.Process]::Start($start)
-        $process.WaitForExit()
-        return $process.ExitCode
-    }
-    Push-Location $WorkDir
-    try {
-        & /bin/sh -c $line
-        return $LASTEXITCODE
-    } finally {
-        Pop-Location
-    }
+    $process = [Diagnostics.Process]::Start((New-LoggedStart $Program $Arguments $WorkDir $target))
+    $process.WaitForExit()
+    return $process.ExitCode
 }
 
 function Find-Git {
@@ -217,27 +258,29 @@ function Get-CheckoutCommit([string]$gitExe) {
 
 # ------------------------------------------------------------------ steps
 
-function Update-Checkout([string]$gitExe) {
-    $refspec = "+${Branch}:$FetchRef"
-    if (-not (Test-Path (Join-Path $Checkout ".git"))) {
-        if ((Test-Path $Checkout) -and @(Get-ChildItem -Force $Checkout).Count -gt 0) {
-            throw "$Checkout exists and is not a runner copy; move it away or pass -Checkout."
+function Update-Checkout([string]$gitExe, [string]$copy = $Checkout, [string]$ref = $FetchRef, [string]$what = "runner") {
+    # Brings a copy of the task's own (a detached git worktree of this clone) to
+    # -Remote/-Branch, through $ref: the runner copy, or the extension's copy.
+    $refspec = "+${Branch}:$ref"
+    if (-not (Test-Path (Join-Path $copy ".git"))) {
+        if ((Test-Path $copy) -and @(Get-ChildItem -Force $copy).Count -gt 0) {
+            throw "$copy exists and is not a $what copy; move it away or pass another path."
         }
-        Write-Log "creating the runner copy at $Checkout"
+        Write-Log "creating the $what copy at $copy"
         if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "fetch", "--quiet", $Remote, $refspec)) -ne 0) {
             throw "git fetch $Remote $Branch failed (see $Log)."
         }
-        New-Item -ItemType Directory -Force -Path (Split-Path $Checkout -Parent) | Out-Null
-        if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "worktree", "add", "--detach", $Checkout, $FetchRef)) -ne 0) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $copy -Parent) | Out-Null
+        if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "worktree", "add", "--detach", $copy, $ref)) -ne 0) {
             throw "git worktree add failed (see $Log)."
         }
         return
     }
-    if ((Invoke-Logged $gitExe @("-C", $Checkout, "fetch", "--quiet", $Remote, $refspec)) -ne 0) {
+    if ((Invoke-Logged $gitExe @("-C", $copy, "fetch", "--quiet", $Remote, $refspec)) -ne 0) {
         throw "git fetch $Remote $Branch failed (see $Log)."
     }
     # The copy is the task's own: anything changed in it is put back.
-    if ((Invoke-Logged $gitExe @("-C", $Checkout, "checkout", "--quiet", "--force", "--detach", $FetchRef)) -ne 0) {
+    if ((Invoke-Logged $gitExe @("-C", $copy, "checkout", "--quiet", "--force", "--detach", $ref)) -ne 0) {
         throw "git checkout of $Remote/$Branch failed (see $Log)."
     }
 }
@@ -316,18 +359,30 @@ function Set-ExtensionFolder([string]$source, [string]$target) {
     if (Test-Path $old) { Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue }
 }
 
-function Update-Extension([string]$gitExe) {
-    # Builds in the task's copy, then swaps the result into the folder Chrome loads in
-    # your clone (git-ignored, so no tracked file changes). Never fails the runner.
-    $clients = Join-Path $Checkout "clients"
-    $built = Join-Path (Join-Path $clients "dist") "extension"
-    $stampFile = Join-Path (Join-Path $clients "dist") "ontheclock-build.txt"
-    $target = Join-Path (Join-Path (Join-Path $RepoRoot "clients") "dist") "extension"
-    $tree = "$(& $gitExe -C $Checkout rev-parse HEAD:clients)".Trim()
-    if ((Test-Path $stampFile) -and (Test-Path (Join-Path $target "manifest.json")) -and
-        ((Get-Content -Raw $stampFile).Trim() -eq $tree)) {
-        return
+function Test-ExtensionCurrent([string]$tree) {
+    # True when the folder Chrome loads already holds a build of this clients/ tree.
+    return ((Test-Path $ExtensionStamp) -and (Test-Path (Join-Path $ExtensionTarget "manifest.json")) -and
+        ((Get-Content -Raw $ExtensionStamp).Trim() -eq $tree))
+}
+
+function Lock-Extension {
+    # An open handle no other process may share, or $null when one already holds it:
+    # never two builds swapping the folder at once.
+    New-Item -ItemType Directory -Force -Path $ClientsDist | Out-Null
+    try {
+        return [IO.File]::Open($ExtensionLock, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    } catch {
+        return $null
     }
+}
+
+function Update-Extension([string]$gitExe, [string]$copy = $Checkout) {
+    # Builds in a copy of the task's own, then swaps the result into the folder Chrome
+    # loads in your clone (git-ignored, so no tracked file changes). Never fails the runner.
+    $clients = Join-Path $copy "clients"
+    $built = Join-Path (Join-Path $clients "dist") "extension"
+    $tree = "$(& $gitExe -C $copy rev-parse HEAD:clients)".Trim()
+    if (Test-ExtensionCurrent $tree) { return }
     $mine = @(& $gitExe -C $RepoRoot status --porcelain -- clients)
     if ($mine.Count -gt 0) {
         Write-Log "extension not rebuilt: your clients\ folder has uncommitted changes (it is retried next time)"
@@ -338,19 +393,41 @@ function Update-Extension([string]$gitExe) {
         Write-Log "extension not rebuilt: npm (Node.js) was not found"
         return
     }
-    Write-Log "building the extension (clients/ changed)"
-    if ((Invoke-Logged $npm @("ci", "--no-audit", "--no-fund") -WorkDir $clients) -ne 0) {
-        Write-Log "extension not rebuilt: npm ci failed"
+    $lock = Lock-Extension
+    if ($null -eq $lock) {
+        Write-Log "extension not rebuilt: another build is running (it is retried next time)"
         return
     }
-    if ((Invoke-Logged $npm @("run", "build:extension") -WorkDir $clients) -ne 0 -or
-        -not (Test-Path (Join-Path $built "manifest.json"))) {
-        Write-Log "extension not rebuilt: the build failed"
-        return
+    try {
+        Write-Log "building the extension (clients/ changed)"
+        if ((Invoke-Logged $npm @("ci", "--no-audit", "--no-fund") -WorkDir $clients) -ne 0) {
+            Write-Log "extension not rebuilt: npm ci failed"
+            return
+        }
+        if ((Invoke-Logged $npm @("run", "build:extension") -WorkDir $clients) -ne 0 -or
+            -not (Test-Path (Join-Path $built "manifest.json"))) {
+            Write-Log "extension not rebuilt: the build failed"
+            return
+        }
+        Set-ExtensionFolder $built $ExtensionTarget
+        Set-Content -Path $ExtensionStamp -Value $tree -Encoding ASCII
+        Write-Log "extension updated in $ExtensionTarget"
+    } finally {
+        $lock.Dispose()
     }
-    Set-ExtensionFolder $built $target
-    Set-Content -Path $stampFile -Value $tree -Encoding ASCII
-    Write-Log "extension updated in $target"
+}
+
+function Update-ExtensionAside([string]$gitExe) {
+    # For when a runner holds the runner copy (a job can run for hours): looks at main
+    # and, only when clients/ changed there, builds in the extension's own copy. Quiet
+    # when nothing changed, as it runs every few minutes.
+    if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "fetch", "--quiet", $Remote, "+${Branch}:$ExtensionRef")) -ne 0) {
+        throw "git fetch $Remote $Branch failed (see $Log)."
+    }
+    $tree = "$(& $gitExe -C $RepoRoot rev-parse "${ExtensionRef}:clients")".Trim()
+    if (Test-ExtensionCurrent $tree) { return }
+    Update-Checkout $gitExe $ExtensionCheckout $ExtensionRef "extension"
+    Update-Extension $gitExe $ExtensionCheckout
 }
 
 function Limit-Log {
@@ -387,8 +464,14 @@ function Update-Runner([string]$gitExe) {
 function Invoke-Tick {
     if (-not (Test-Path $Data)) { throw "no data folder at $Data" }
     # Quiet when there is nothing to do: this runs every few minutes.
-    if ((Get-RunnerState) -eq 3) { return }
     if (Test-Path (Join-Path (Join-Path $Data "jobs") "STOP")) { return }
+    if ((Get-RunnerState) -eq 3) {
+        # A runner started by hand holds the queue: keep the extension current anyway.
+        if (-not $NoExtension) {
+            try { Update-ExtensionAside (Find-Git) } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
+        }
+        return
+    }
     $gitExe = Find-Git
     try {
         $state = Update-Runner $gitExe
@@ -405,7 +488,10 @@ function Invoke-Tick {
     }
     Limit-Log
     Write-Log "starting the runner on $(Get-CheckoutCommit $gitExe), for up to $Hours h between jobs (its output: $RunLog)"
-    $code = Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data -LogFile $RunLog
+    $runner = Start-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data -LogFile $RunLog
+    # A job can hold the runner copy for hours; meanwhile the extension is built aside.
+    $between = { if (-not $NoExtension) { Update-ExtensionAside $gitExe } }
+    $code = Wait-Runner $runner ($EveryMinutes * 60000) $between
     Write-Log "runner exited with code $code"
     exit $code
 }
@@ -415,7 +501,8 @@ function Get-TaskArguments {
     $words = @(
         "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-File", "`"$script`"",
         "-Action", "Tick", "-RepoRoot", "`"$RepoRoot`"", "-Checkout", "`"$Checkout`"",
-        "-RunnerHours", $Hours, "-Remote", $Remote, "-Branch", $Branch
+        "-RunnerHours", $Hours, "-EveryMinutes", $EveryMinutes, "-Remote", $Remote, "-Branch", $Branch,
+        "-ExtensionCheckout", "`"$ExtensionCheckout`""
     )
     if ($Git) { $words += @("-Git", "`"$Git`"") }
     if ($Python) { $words += @("-Python", "`"$Python`"") }
@@ -433,6 +520,7 @@ switch ($Action) {
         Write-Output "          install the backend there if its dependencies changed, then"
         if (-not $NoExtension) {
             Write-Output "          rebuild the extension into $(Join-Path $RepoRoot 'clients')\dist\extension when clients/ changed,"
+            Write-Output "          (while a runner runs: every $EveryMinutes minutes, built in $ExtensionCheckout)"
         }
         Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
         Write-Output "Command:  powershell.exe $(Get-TaskArguments)"
@@ -494,6 +582,13 @@ switch ($Action) {
                 }
                 $null = Invoke-Logged $gitExe @("-C", $RepoRoot, "update-ref", "-d", $FetchRef)
                 Write-Output "Removed the runner copy at $Checkout."
+                if (Test-Path (Join-Path $ExtensionCheckout ".git")) {
+                    if ((Invoke-Logged $gitExe @("-C", $RepoRoot, "worktree", "remove", "--force", $ExtensionCheckout)) -ne 0) {
+                        throw "git worktree remove failed (see $Log)."
+                    }
+                    Write-Output "Removed the extension's copy at $ExtensionCheckout."
+                }
+                $null = Invoke-Logged $gitExe @("-C", $RepoRoot, "update-ref", "-d", $ExtensionRef)
             }
         }
     }
