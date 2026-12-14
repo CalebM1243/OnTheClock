@@ -33,7 +33,7 @@ def draft(ids: list[str], **kwargs: object):  # type: ignore[no-untyped-def]
 
 
 def test_rookie_seasons_from_metadata_then_experience() -> None:
-    players = {
+    players: dict[str, dict[str, object]] = {
         "a": {"metadata": {"rookie_year": "2019"}, "years_exp": 3},
         "b": {"years_exp": 2},
         "c": {"metadata": None, "years_exp": None},
