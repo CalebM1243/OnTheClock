@@ -42,8 +42,10 @@ function summary(message: ChannelMessage): Record<string, unknown> {
       return {
         type: "advice",
         version: message.advice.engineVersion,
-        best: message.advice.advice.options[0]?.playerId ?? null,
-        options: message.advice.advice.options.map((o) => o.playerId),
+        // In an auction the bids to make are the advice; in a snake, the picks.
+        best:
+          (message.advice.auction?.options ?? message.advice.advice.options)[0]?.playerId ?? null,
+        auction: message.advice.auction !== null && message.advice.auction !== undefined,
       };
     case "availability":
       return { type: "availability", version: message.report.engineVersion };
