@@ -38,6 +38,8 @@ YOUNGEST = 21
 OLDEST = 36
 """Ages outside this range are counted as the nearest end (too few players to fit)."""
 PEAKS: tuple[float, ...] = tuple(x / 2 for x in range(2 * YOUNGEST, 2 * 33 + 1))
+MIN_SIDE = 3
+"""A slope on either side of the peak needs at least this many ages behind it."""
 MIN_CELL_POINTS = 200.0
 """An age with fewer base points than this in a position is left out of the fit."""
 MAX_FILE_BYTES = 50_000_000
@@ -65,7 +67,9 @@ class Curve:
     fall: float
 
     def one_season(self, age: float) -> float:
-        distance = age - self.peak
+        """The multiplier at ``age``; ages outside the fitted range count as its ends,
+        so a slope is never carried past the players it was measured on."""
+        distance = min(max(age, YOUNGEST), OLDEST) - self.peak
         slope = self.rise if distance < 0 else self.fall
         return math.exp(self.level + slope * distance)
 
@@ -186,6 +190,9 @@ def _fit_position(ages: Mapping[int, tuple[float, float, float]]) -> Curve:
         return Curve(peak=FLAT.peak, level=level, rise=0.0, fall=0.0)
     best: tuple[float, Curve] | None = None
     for peak in PEAKS:
+        before = sum(1 for x, _, _ in points if x < peak)
+        if 0 < before < MIN_SIDE or 0 < len(points) - before < MIN_SIDE:
+            continue  # one age alone would set a whole slope
         curve = _least_squares(points, peak)
         if curve is None:
             continue
