@@ -92,6 +92,42 @@
     "title": "Advice",
     "type": "object"
    },
+   "Auction": {
+    "additionalProperties": false,
+    "properties": {
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/AuctionRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "rows"
+    ],
+    "title": "Auction",
+    "type": "object"
+   },
    "AuctionAdvice": {
     "additionalProperties": false,
     "properties": {
@@ -336,6 +372,70 @@
      "bidUpTo"
     ],
     "title": "AuctionOption",
+    "type": "object"
+   },
+   "AuctionRow": {
+    "additionalProperties": false,
+    "properties": {
+     "auctions": {
+      "minimum": 1.0,
+      "title": "Auctions",
+      "type": "integer"
+     },
+     "betterSeat": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Betterseat",
+      "type": "number"
+     },
+     "headroom": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Headroom"
+     },
+     "playoffs": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "points": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "title": {
+      "$ref": "#/components/schemas/SeasonRate"
+     }
+    },
+    "required": [
+     "season",
+     "scope",
+     "auctions",
+     "seats",
+     "headroom",
+     "points",
+     "betterSeat",
+     "playoffs",
+     "title"
+    ],
+    "title": "AuctionRow",
     "type": "object"
    },
    "AvailabilityReport": {
@@ -2425,6 +2525,16 @@
     "additionalProperties": false,
     "description": "What ``GET /api/v1/stats`` answers.",
     "properties": {
+     "auction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Auction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "commit": {
       "pattern": "^[0-9a-f]{7,64}$",
       "title": "Commit",

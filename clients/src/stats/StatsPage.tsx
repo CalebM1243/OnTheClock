@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 
 import type {
+  Auction,
   Edge,
   Highlight,
   Prediction,
@@ -167,7 +168,7 @@ function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
         </thead>
         <tbody>
           {edge.rows.map((row) => (
-            <tr key={row.season}>
+            <tr key={`${row.season} ${row.scope}`}>
               <td>
                 {row.season}, {row.scope}
               </td>
@@ -257,7 +258,7 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
           </thead>
           <tbody>
             {seasons.rows.map((row) => (
-              <tr key={row.season}>
+              <tr key={`${row.season} ${row.scope}`}>
                 <td>
                   {row.season}, {row.scope}
                 </td>
@@ -274,6 +275,91 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
         </table>
       </details>
       <SourceLink path={seasons.source} />
+    </section>
+  );
+}
+
+/** How far over the price the real buyer would have gone: measured per band, or a flat share. */
+export const rival = (headroom: number | null): string =>
+  headroom === null ? "measured per price band" : `${pct(headroom)} over the price`;
+
+/** Chart label: the measured rows are the headline, the flat shares are sensitivity. */
+const rivalLabel = (headroom: number | null): string =>
+  headroom === null ? "rival as measured" : `rival +${pct(headroom)}`;
+
+function auctionRows(auction: Auction): IntervalRow[] {
+  return auction.rows.map((row) => ({
+    label: `${row.season}, ${rivalLabel(row.headroom)}`,
+    series: row.headroom === null ? ("ours" as const) : ("other" as const),
+    ...row.points,
+    tip: `${row.season} (${row.scope}), rival limit ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
+  }));
+}
+
+function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element {
+  const flat = auction.rows.some((row) => row.headroom !== null);
+  return (
+    <section class="ots-card" aria-labelledby="ots-auction">
+      <h3 id="ots-auction">Auction drafts: points per season over the real manager</h3>
+      <p class="ots-meaning">{auction.meaning}</p>
+      {flat && (
+        <Legend
+          names={["Rival limit measured per price band", "Flat rival limits (sensitivity)"]}
+        />
+      )}
+      <Sized>
+        {(g) => (
+          <IntervalChart
+            g={g}
+            rows={auctionRows(auction)}
+            step={20}
+            zeroLabel="real manager"
+            format={signed}
+            title="Auction advice edge per season with 95% intervals"
+          />
+        )}
+      </Sized>
+      <ul class="ots-notes">
+        {auction.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+      <details>
+        <summary>Table</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Season</th>
+              <th>Auctions</th>
+              <th>Seats</th>
+              <th>Rival would pay</th>
+              <th>Points over the manager</th>
+              <th>Better seat</th>
+              <th>Made the playoffs</th>
+              <th>Won the title</th>
+            </tr>
+          </thead>
+          <tbody>
+            {auction.rows.map((row) => (
+              <tr key={`${row.season} ${row.scope}`}>
+                <td>
+                  {row.season}, {row.scope}
+                </td>
+                <td>{row.auctions}</td>
+                <td>{row.seats}</td>
+                <td>{rival(row.headroom)}</td>
+                <td>
+                  {signed(row.points.value)} [{signed(row.points.low)}, {signed(row.points.high)}]
+                </td>
+                <td>{pct(row.betterSeat)}</td>
+                <td>{rateCell(row.playoffs)}</td>
+                <td>{rateCell(row.title)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      <SourceLink path={auction.source} />
     </section>
   );
 }
@@ -429,6 +515,7 @@ export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Elemen
       <Hero edge={board.edge} seasons={board.seasons} />
       <EdgeSection edge={board.edge} />
       {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
+      {board.auction !== null && <AuctionSection auction={board.auction} />}
       <div class="ots-two">
         <PredictionSection prediction={board.prediction} />
         <SpeedSection speed={board.speed} />

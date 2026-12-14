@@ -14,7 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
-import { pct, points, seconds, signed } from "../src/stats/StatsPage";
+import { pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
 afterEach(cleanup);
@@ -194,13 +194,30 @@ describe("StatsApp", () => {
     );
     for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getAllByText(/^Source: /).length).toBeGreaterThanOrEqual(3);
-    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2);
+    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2 + 1);
     expect(document.querySelectorAll("svg title").length).toBeGreaterThan(10);
     const seasons = BOARD.seasons!.rows[0]!;
     expect(screen.getByText("Head to head: weekly wins, playoffs and titles")).toBeTruthy();
     expect(document.body.textContent).toContain(
       `${pct(seasons.title.advice, 1)} vs ${pct(seasons.title.manager, 1)}`,
     );
+    const auction = BOARD.auction!.rows[0]!;
+    expect(
+      screen.getByText("Auction drafts: points per season over the real manager"),
+    ).toBeTruthy();
+    expect(document.body.textContent).toContain(
+      `${signed(auction.points.value)} [${signed(auction.points.low)}, ${signed(auction.points.high)}]`,
+    );
+    expect(document.body.textContent).toContain(rival(auction.headroom));
+    expect(document.body.textContent).toContain("Rival limit measured per price band");
+  });
+
+  it("leaves the auction section out when the server has none", async () => {
+    const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, auction: null }));
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await screen.findByText("How fast advice arrives");
+    expect(screen.queryByText(/Auction drafts/)).toBeNull();
+    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2);
   });
 
   it("leaves the head-to-head section out when the server has none", async () => {
@@ -209,7 +226,7 @@ describe("StatsApp", () => {
     await screen.findByText("How fast advice arrives");
     expect(screen.queryByText("Head to head: weekly wins, playoffs and titles")).toBeNull();
     expect(screen.queryByText(/won the league title/)).toBeNull();
-    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5);
+    expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 1);
   });
 
   it("asks for a key, keeps the dashboard's other settings, then shows the numbers", async () => {

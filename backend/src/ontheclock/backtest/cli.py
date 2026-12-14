@@ -4,6 +4,8 @@
         --projections 2025-projections.json --stats 2025-stats.json \\
         --weeks 2025-W34:2025-W36 --models data/models --out report.json
         does following the advice draft better teams than taking the best by ADP?
+    ontheclock backtest run --auction next ... (as above)
+        does bidding as the auction advice says buy better teams than the managers?
     ontheclock backtest adp-check --corpus data/sleeper --season 2025 \\
         --projections 2025-projections.json
         was a projections payload made before the season? (its ADP, week by week)
@@ -17,13 +19,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
+from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.run import (
+    AUCTION_STRATEGIES,
     LINEUPS,
     MAX_WORKERS,
     STRATEGIES,
@@ -60,6 +65,13 @@ def _positive(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be >= 1")
+    return value
+
+
+def _margin(text: str) -> float:
+    value = float(text)
+    if not value >= 0:
+        raise argparse.ArgumentTypeError("must be >= 0 (or inf)")
     return value
 
 
@@ -120,8 +132,22 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--models", type=Path, help="trained pick models (for the odds)")
     run.add_argument(
         "--strategies",
-        default=",".join(STRATEGIES),
-        help=f"comma-separated, from {', '.join(STRATEGIES)}",
+        help=f"comma-separated, from {', '.join(STRATEGIES)} (default: all; with"
+        f" --auction, {', '.join(AUCTION_STRATEGIES)})",
+    )
+    run.add_argument(
+        "--auction",
+        choices=PAY_RULES,
+        help="replay auctions instead of snake drafts; for a player the advice outbids "
+        "another team for, it pays $1 over that team's limit (next) or its own most (max)",
+    )
+    run.add_argument(
+        "--auction-margin",
+        type=_margin,
+        help="with --auction: how far over the real price the team that really bought a "
+        "player is taken to have been willing to go, as a flat share (0.25 = a quarter "
+        "more; inf = no limit, so the advice never outbids anyone); default: the headroom "
+        "measured for each price band in real rooms",
     )
     run.add_argument("--seats", type=_positive, default=2, help="seats replayed per draft")
     run.add_argument("--max-drafts", type=_positive, help="replay at most this many drafts")
@@ -210,6 +236,29 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
     return lines
 
 
+def _auction_line(pay: str, margin: float | None) -> str:
+    """How an auction replay treated the advice's bids, in words."""
+    if margin is not None and math.isinf(margin):
+        outbid = "it never outbids a team that really bought a player"
+    else:
+        if margin is None:
+            over = " plus the headroom measured for its price band (at least $1)"
+        elif margin:
+            over = f" plus {margin:.0%} (at least $1)"
+        else:
+            over = ""
+        paid = "its own most" if pay == "max" else "$1 over that"
+        outbid = (
+            f"it outbids a team that really bought a player only by bidding over its"
+            f" price{over}, and then pays {paid}"
+        )
+    return (
+        "Auctions: the advice bids for the seat and the other teams buy as they really did;"
+        " it buys the seat's real players at their real price if it bids that much;"
+        f" {outbid}; spots open after the last sale cost $1."
+    )
+
+
 def format_report(report: BacktestReport) -> str:
     weeks = "all weeks" if report.weeks is None else f"weeks {report.weeks[0]} to {report.weeks[1]}"
     lines = [
@@ -228,6 +277,8 @@ def format_report(report: BacktestReport) -> str:
             " title over random schedules (6 playoff teams in leagues of 10+, else 4;"
             " the last 3 weeks are the playoffs)."
         )
+    if report.auction is not None:
+        lines.append(_auction_line(report.auction, report.auction_margin))
     if report.league_tables:
         lines.append(
             f"League scoring: {report.league_tables} of {report.drafts_used} drafts by"
@@ -252,7 +303,9 @@ def format_report(report: BacktestReport) -> str:
 
 
 def _run(args: argparse.Namespace) -> int:
-    strategies = tuple(part.strip() for part in args.strategies.split(",") if part.strip())
+    default = AUCTION_STRATEGIES if args.auction else STRATEGIES
+    names = args.strategies if args.strategies is not None else ",".join(default)
+    strategies = tuple(part.strip() for part in names.split(",") if part.strip())
     if args.workers > MAX_WORKERS:
         raise SystemExit(f"--workers must be at most {MAX_WORKERS}")
     if not shard_files(args.corpus):
@@ -271,6 +324,8 @@ def _run(args: argparse.Namespace) -> int:
             part=args.part,
             open_seal=args.open_seal,
             lineups=args.lineups,
+            auction=args.auction,
+            auction_margin=args.auction_margin,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
