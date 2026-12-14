@@ -8,6 +8,7 @@
     ontheclock sleeper predict <draft_id> --models models/ --slot 3
                                                    who will still be there at your next picks
     ontheclock sleeper exclude <username>          never profile this account
+    ontheclock sleeper forget <username>           take it out of the training corpus
     ontheclock sleeper projections 2027 --league <league_id>
                                                    projected season points in a league's scoring
     ontheclock sleeper snapshot --out data/snapshots
