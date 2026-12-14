@@ -106,14 +106,19 @@ class TestCorpusDraft:
     def test_new_drafts_carry_the_current_version_and_old_ones_still_read(
         self, tmp_path: Path
     ) -> None:
-        assert make_draft("a").version == CORPUS_VERSION == 2
+        assert make_draft("a").version == CORPUS_VERSION == 3
         old = json.loads(make_draft("old").model_dump_json())
         old["version"] = 1
         del old["scoring_table"]
+        del old["platform_player_type"]
+        v2 = json.loads(make_draft("v2").model_dump_json())
+        v2["version"] = 2
+        del v2["platform_player_type"]
         with gzip.open(tmp_path / "x.jsonl.gz", "wt") as fh:
-            fh.write(json.dumps(old) + "\n")
-        (read,) = read_drafts(tmp_path)
-        assert (read.version, read.scoring_table) == (1, None)
+            fh.write(json.dumps(old) + "\n" + json.dumps(v2) + "\n")
+        first, second = read_drafts(tmp_path)
+        assert (first.version, first.scoring_table, first.platform_player_type) == (1, None, None)
+        assert (second.version, second.platform_player_type) == (2, None)
 
     def test_resume_after_a_hard_kill(self, tmp_path: Path) -> None:
         """A run killed without closing its shard (os._exit) leaves an unterminated gzip

@@ -150,6 +150,9 @@ PROFILE_CALLS_PER_MINUTE = 600
 
 
 async def _crawl(args: argparse.Namespace) -> CrawlStats:
+    if args.max_rounds is None:
+        # Startups run deep (25 rounds and more); redraft training stops at MAX_ROUNDS.
+        args.max_rounds = 0 if args.only_dynasty else MAX_ROUNDS
     if args.max_rounds < 0:
         raise SystemExit("--max-rounds must be 0 (no limit) or more")
     limiter = RateLimiter(args.per_minute)
@@ -180,7 +183,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
         if done:
             print(f"resuming: {len(done)} drafts already in {args.out}", file=sys.stderr)
         kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
-        if args.include_dynasty:
+        if args.include_dynasty or args.only_dynasty:
             kinds.add(LeagueKind.DYNASTY)
         crawler = SleeperCrawler(
             client,
@@ -192,6 +195,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 min_teams=args.min_teams,
                 max_teams=args.max_teams,
                 max_rounds=args.max_rounds or None,
+                dynasty_only=args.only_dynasty,
             ),
             limits=CrawlLimits(
                 max_drafts=args.max_drafts,
@@ -518,6 +522,48 @@ async def _projection_inputs(
         return rows, ScoringSettings(raw=dict(league.scoring_settings))
 
 
+MAX_STATS_SEASONS = 20
+EARLIEST_STATS_SEASON = 2009
+"""Sleeper's season stats thin out before this (2010 holds only a few hundred
+players who played six games)."""
+
+
+async def _fetch_stats(seasons: list[str], out: Path) -> list[Path]:
+    """Save Sleeper's real season totals, one file per season, refusing to replace
+    a file that is already there (a saved season is evidence a backtest relies on)."""
+    targets = [out / f"stats-{season}.json" for season in seasons]
+    async with SleeperClient() as client:
+        for season, target in zip(seasons, targets, strict=True):
+            try:
+                raw = await client.get_raw_season_stats(season)
+            except AdapterError as exc:
+                raise SystemExit(f"could not read {season} from Sleeper: {exc}") from None
+            if not isinstance(raw, list):
+                raise SystemExit(f"Sleeper sent no list of players for {season}")
+            partial = target.with_name(target.name + ".part")
+            partial.write_text(json.dumps(raw) + "\n", encoding="utf-8")
+            partial.replace(target)
+            print(f"wrote {target} ({len(raw)} players)", file=sys.stderr)
+    return targets
+
+
+def _stats(args: argparse.Namespace) -> None:
+    seasons = sorted(set(args.season))
+    if not 1 <= len(seasons) <= MAX_STATS_SEASONS:
+        raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
+    this_year = datetime.now(UTC).year
+    for season in seasons:
+        if not (season.isdigit() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+            raise SystemExit(
+                f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
+            )
+    targets = [args.out / f"stats-{season}.json" for season in seasons]
+    if taken := [path for path in targets if path.exists()]:
+        raise SystemExit(f"{taken[0]} already exists; remove it or pick another --out")
+    args.out.mkdir(parents=True, exist_ok=True)
+    asyncio.run(_fetch_stats(seasons, args.out))
+
+
 def _format_projections(
     board: ProjectionBoard, rows: list[SleeperStatRow], scoring: str, top: int
 ) -> str:
@@ -675,12 +721,17 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     crawl.add_argument(
         "--max-rounds",
         type=int,
-        default=MAX_ROUNDS,
+        default=None,
         help=f"skip deeper boards before reading them (default {MAX_ROUNDS}, what training "
-        "uses; 0 keeps every depth)",
+        "uses, or no limit with --only-dynasty; 0 keeps every depth)",
     )
     crawl.add_argument("--include-mocks", action="store_true")
     crawl.add_argument("--include-dynasty", action="store_true")
+    crawl.add_argument(
+        "--only-dynasty",
+        action="store_true",
+        help="keep only dynasty drafts (startups and rookie drafts); use its own --out",
+    )
     crawl.add_argument("--no-league", action="store_true", help="skip the league call per draft")
     crawl.add_argument("--salt-file", type=Path, default=DEFAULT_SALT_FILE)
     crawl.add_argument(
@@ -795,6 +846,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     read.add_argument("--save", type=Path, help="also save Sleeper's raw payload here")
     projections.add_argument("--top", type=int, default=40, help="players to print")
     projections.add_argument("--json", action="store_true", help="print the whole board as JSON")
+    stats = commands.add_parser(
+        "stats", help="save Sleeper's real season totals, one file per season"
+    )
+    stats.add_argument("--season", action="append", required=True, help="e.g. 2015; repeatable")
+    stats.add_argument(
+        "--out", type=Path, required=True, help="folder for stats-<season>.json files"
+    )
     snapshot = commands.add_parser(
         "snapshot",
         help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
@@ -839,6 +897,8 @@ def run(args: argparse.Namespace) -> int:
         _projections(args)
     elif args.command == "snapshot":
         return _snapshot(args)
+    elif args.command == "stats":
+        _stats(args)
     elif args.command == "predict":
         # httpx logs full URLs, and the history and profile calls have account ids
         # in them.

@@ -235,6 +235,16 @@ COMMANDS: dict[str, CommandSpec] = {
             "out": PATH_OUT,
         },
     ),
+    "sleeper stats": CommandSpec(
+        argv=("sleeper", "stats"),
+        required=frozenset({"season", "out"}),
+        default_hours=0.5,
+        max_hours=1,
+        options={
+            "season": Opt("text", pattern=r"20\d{2}", repeat=True),
+            "out": Opt("path_dir"),
+        },
+    ),
     "sleeper crawl": CommandSpec(
         argv=("sleeper", "crawl"),
         required=frozenset({"seed", "season", "out", "max-hours"}),
@@ -254,6 +264,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "max-rounds": _int(0, 60),
             "include-mocks": FLAG,
             "include-dynasty": FLAG,
+            "only-dynasty": FLAG,
             "no-league": FLAG,
         },
     ),
