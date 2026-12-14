@@ -1881,6 +1881,18 @@ bid, and up to five players to nominate.
   disagree (the edge), for bench players (a backup worth a few dollars to a team
   still goes for $1), and for the very best players (worth is linear in points, prices
   are not, so a star is worth more than he goes for).
+* *Money left over* (`SPEND_DOWN`, `spend_down_rate`): money unspent at the end buys
+  nothing, so the team's price of a point is never less than the one at which its
+  spare money would buy the best players for its open spots twice over (it wins only
+  some of the players it bids on). It changes no bid at the start of a 12-team
+  auction and acts mostly once fewer than seven spots are open. In the fair replay of
+  real Sleeper auctions (rivals going up to the headroom measured for each price band,
+  always $1 or more over the price; wire lineups) it gained 27.4 [18.9, 36.0] (2025)
+  and 8.4 [2.2, 14.8] (2026) points a season on the tune part, where it was chosen
+  over 1 (14.0, 2.5) and 3 (30.4, 13.3, no surer than 2 and already raising bids with
+  10 to 12 spots open), and 13.9 [7.3, 20.6] and 9.9 [4.7, 15.0] run once on the test
+  part. The money a team leaves fell from $10.0 to $3.1 and from $9.1 to $4.0 there
+  (the real managers leave $2.5 and $2.7).
 * *The last spots*: once a team has no more spots than open starting slots, only a
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
