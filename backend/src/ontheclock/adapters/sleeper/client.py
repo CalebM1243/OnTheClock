@@ -268,6 +268,25 @@ class SleeperClient:
             off_loop=True,
         )
 
+    async def get_raw_season_stats(
+        self, season: str, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> Any:
+        """Every player's real regular-season totals for ``season``, unparsed: the
+        same shape as the projections payload, from the same unpublished endpoint.
+        Used for multi-season work (age curves, dynasty backtests)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/stats/nfl/{season}?season_type=regular&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+        )
+
     async def get_raw_players(self) -> Any:
         """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
         about 5 MB. Sleeper asks that it be read at most once a day."""
