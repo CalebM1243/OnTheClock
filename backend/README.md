@@ -308,6 +308,12 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   includes a list read with a different secret than it was written with (for example
   `ONTHECLOCK_PROFILE_SALT` set to something else), which is refused instead of being
   read as empty. `--remove` takes an account off again.
+- Being left out of profiles is not being taken out of the training corpus. That is
+  `uv run ontheclock sleeper forget <username> --corpus <dir> --out <new dir>`: the
+  account goes on the forgotten list (`~/.ontheclock/corpus_forgotten`, keyed hashes
+  under the corpus salt), which every later crawl reads, and the corpus is copied
+  without the drafts it was in (`--league` does the same for a league id). The full
+  removal runbook is in `docs/SECURITY.md`.
 - The exclusion list covers these profiles only. It does not remove anyone's drafts
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
@@ -617,6 +623,12 @@ curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
 * A draft nobody has asked about for 5 minutes is dropped, and the server follows at
   most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
   first read is not done after 15 seconds; ask again.
+* In an auction, `GET /api/v1/sleeper/drafts/<draft_id>/block` says who is up for bids,
+  from the same feed (it reads an auction's draft every 2 seconds):
+  `{"block": {"platformId": "4034", "playerKey": "sleeper:4034", "bid": 7,
+  "bidderSlot": 2, "nominatorSlot": 5, "endsAt": "..."}, "at": "...", "sentAt": "..."}`,
+  with `block` null when nobody is up (and in a snake draft). The live channel below
+  sends the same body as it changes.
 
 ### Predictions for a team
 
@@ -772,6 +784,13 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
    * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
      `409` or `503` with, or that it could not be worked out for this pick). Sent once
      per reason; the board and the predictions keep coming.
+   * `block` (Sleeper auctions): who is up for bids. `block` is `null` when nobody is
+     (a team is choosing whom to put up), else `platformId`, `playerKey`, `bid`,
+     `bidderSlot`, `nominatorSlot` and `endsAt` (Sleeper's clock). `at` is Sleeper's
+     time for the action behind it, `sentAt` the server's clock as it was sent: count
+     down to `endsAt` by your own clock less how far it runs ahead of `sentAt`. Sent
+     when the feed reads a change (it reads an auction's draft every 2 s); it is not
+     part of the board, so no new `live`, `availability` or `advice` follows it.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 
@@ -910,6 +929,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
+| `ONTHECLOCK_CLIENT_IP_HEADER` | `X-Real-IP` in the image, none otherwise | The header the host's own proxy sets to the client's address (Railway's edge always overwrites `X-Real-IP`). The wrong-key and per-address limits count it, not the first `X-Forwarded-For` entry, which the client writes. Elsewhere, set it to your proxy's header, or unset it |
 
 For deploying and accounts, follow `docs/DEPLOY.md`. For a shared token on your own
 computer, choose a long random one, for example `uv run ontheclock admin new-secret`,

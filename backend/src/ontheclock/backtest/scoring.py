@@ -37,27 +37,46 @@ from ontheclock.domain.models import ScoringSettings
 _NOT_ALLOWED = -1e9
 
 
+def league_scoring(
+    ppr: float, te_premium: float = 0.0, table: Mapping[str, float] | None = None
+) -> ScoringSettings:
+    """A league's scoring: its own table of points per stat where the corpus kept one
+    (``CorpusDraft.scoring_table``), else standard scoring with ``ppr`` per reception
+    and ``te_premium`` more per TE reception (4 points a passing touchdown)."""
+    return ScoringSettings(
+        raw=dict(table or {}), points_per_reception=ppr, te_reception_bonus=te_premium
+    )
+
+
 def points_by_player(
-    rows: Sequence[SleeperStatRow], *, ppr: float, te_premium: float = 0.0
+    rows: Sequence[SleeperStatRow],
+    *,
+    ppr: float,
+    te_premium: float = 0.0,
+    scoring: ScoringSettings | None = None,
 ) -> dict[str, float]:
     """Season points per Sleeper player id from a stats (or projections) payload, in a
-    league that pays ``ppr`` per reception and ``te_premium`` more per TE reception."""
-    board = season_baselines(
-        rows, ScoringSettings(points_per_reception=ppr, te_reception_bonus=te_premium)
-    )
+    league that pays ``ppr`` per reception and ``te_premium`` more per TE reception, or
+    by ``scoring`` when given."""
+    board = season_baselines(rows, scoring or league_scoring(ppr, te_premium))
     return {one.player_id.removeprefix("sleeper:"): one.points for one in board.baselines}
 
 
 def week_points(
-    rows: Sequence[SleeperStatRow], *, ppr: float, te_premium: float = 0.0
+    rows: Sequence[SleeperStatRow],
+    *,
+    ppr: float,
+    te_premium: float = 0.0,
+    scoring: ScoringSettings | None = None,
 ) -> dict[str, float]:
     """One week's points per Sleeper player id (rows of a weekly stats payload), for
     every player who played (``gp`` over 0) or scored.
 
     Sleeper leaves ``pts_std`` out of a row whose standard total is 0, so a player who
     played and scored nothing counts as having played, with his 0 (plus whatever the
-    league pays beyond standard scoring, such as receptions)."""
-    table = league_table(ScoringSettings(points_per_reception=ppr, te_reception_bonus=te_premium))
+    league pays beyond standard scoring, such as receptions). ``scoring``, when given,
+    replaces ``ppr`` and ``te_premium``."""
+    table = league_table(scoring or league_scoring(ppr, te_premium))
     out: dict[str, float] = {}
     for row in rows:
         if row.player_id in out:

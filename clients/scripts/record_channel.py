@@ -15,10 +15,12 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd()))
 
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged  # noqa: E402
 from tests.unit.test_channel import FakeSocket  # noqa: E402
 from tests.unit.test_channel_advice import HELLO, Advised  # noqa: E402
 
@@ -57,6 +59,23 @@ async def record() -> list[dict[str, object]]:
             await socket.until(lambda n=pick_no: len(socket.of("live")) == n + 1)
             await socket.until(lambda: _state(socket) is not None)
             recorded += _state(socket) or []
+        # Who is up for bids, as the feed of a Sleeper auction says (the test room is a
+        # snake draft, but the channel passes on whatever its feed says): a bid, then
+        # nobody up once he is sold.
+        block = AuctionBlock(
+            platform_id="4034",
+            player_key="sleeper:4034",
+            bid=3,
+            bidder_slot=1,
+            nominator_slot=2,
+            ends_at=datetime(2027, 8, 28, 18, 1, 30, 330089, tzinfo=UTC),
+        )
+        at = datetime(2027, 8, 28, 18, 0, 41, 507000, tzinfo=UTC)
+        source.send(AuctionBlockChanged(block=block, at=at))
+        await socket.until(lambda: len(socket.of("block")) == 1)
+        source.send(AuctionBlockChanged(block=None, at=at))
+        await socket.until(lambda: len(socket.of("block")) == 2)
+        recorded += socket.of("block")
         return recorded
     finally:
         await room.close()

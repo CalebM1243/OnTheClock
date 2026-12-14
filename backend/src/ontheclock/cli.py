@@ -8,6 +8,7 @@
     ontheclock sleeper predict <draft_id> --models models/ --slot 3
                                                    who will still be there at your next picks
     ontheclock sleeper exclude <username>          never profile this account
+    ontheclock sleeper forget <username>           take it out of the training corpus
     ontheclock sleeper projections 2027 --league <league_id>
                                                    projected season points in a league's scoring
     ontheclock sleeper snapshot --out data/snapshots
@@ -21,6 +22,8 @@
                                                    replay past drafts with the advice
     ontheclock sanity run --synthetic | --projections payload.json [--models dir]
                                                    simulate drafts, flag silly advice rosters
+    ontheclock dynasty curves --stats data/stats-history --players players.json --until 2022
+                                                   fit age curves, check them on later seasons
     ontheclock jobs run --data data                 run queued jobs (data/jobs/queue) one at a time
     ontheclock admin accounts create <name> --server https://...
                                                    give someone a key to a deployed server
@@ -36,6 +39,7 @@ import sys
 
 from ontheclock import admin_cli, sleeper_cli
 from ontheclock.backtest import cli as backtest_cli
+from ontheclock.dynasty import cli as dynasty_cli
 from ontheclock.jobs import cli as jobs_cli
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.research import cli as research_cli
@@ -54,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     backtest_cli.add_parser(platforms)
     sanity_cli.add_parser(platforms)
     jobs_cli.add_parser(platforms)
+    dynasty_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -69,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         "backtest": backtest_cli.run,
         "sanity": sanity_cli.run,
         "jobs": jobs_cli.run,
+        "dynasty": dynasty_cli.run,
     }
     try:
         return runs[args.platform](args)

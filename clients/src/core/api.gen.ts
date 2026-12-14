@@ -20,8 +20,30 @@ export interface AuctionAdvice {
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;
+  readonly roomHeat: number;
   readonly roomMoney: number;
   readonly spotsLeft: number;
+}
+
+/**
+ * The player up for bids in an auction, as the platform last said.
+ */
+export interface AuctionBlock {
+  readonly bid: number;
+  readonly bidderSlot: number | null;
+  readonly endsAt: string | null;
+  readonly nominatorSlot: number | null;
+  readonly platformId: string;
+  readonly playerKey: string;
+}
+
+/**
+ * Who is up for bids in a Sleeper auction, as the draft's feed last read it.
+ */
+export interface AuctionBlockNow {
+  readonly at: string | null;
+  readonly block: AuctionBlock | null;
+  readonly sentAt: string;
 }
 
 export interface AuctionOption {

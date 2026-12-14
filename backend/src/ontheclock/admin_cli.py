@@ -33,7 +33,8 @@ from ontheclock.accounts import Account, AccountError, AccountStore
 
 TIMEOUT_SECONDS = 20.0
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-ACTIONS = ("list", "create", "rotate", "disable", "enable", "delete")
+ACTIONS = ("list", "create", "rotate", "disable", "enable", "delete", "drop-unreadable")
+NO_NAME = ("list", "drop-unreadable")
 
 
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -58,9 +59,13 @@ def run(args: argparse.Namespace) -> int:
         if not server:
             raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
         return models_cli.run(args, _base_url(server))
-    if args.action != "list" and not args.name:
+    if args.action not in NO_NAME and not args.name:
         raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
     if args.db is not None:
+        if args.action == "drop-unreadable":
+            # Only the server knows its data key; without it here, every sealed value
+            # would look unreadable and be dropped.
+            raise SystemExit("`accounts drop-unreadable` runs on the server: use --server")
         return _local(args.db, args.action, args.name)
     server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
     if not server:
@@ -146,19 +151,24 @@ def _local(path: Path, action: str, name: str | None) -> int:
         store.close()
 
 
-def _remote(base: str, token: str, action: str, name: str | None) -> int:
+def _request(base: str, action: str, name: str | None) -> tuple[str, str, dict[str, Any] | None]:
+    """The method, URL and body that ask the server for ``action``."""
     url = f"{base}/api/v1/admin/accounts"
+    if action == "drop-unreadable":
+        return "POST", f"{base}/api/v1/admin/sign-in-data/drop-unreadable", None
     if name is not None and action != "create":
         url += "/" + quote(name.strip(), safe="")
-    method, body = "POST", None
     if action == "list":
-        method = "GET"
-    elif action == "create":
-        body = {"name": name}
-    elif action == "delete":
-        method = "DELETE"
-    else:
-        url += "/" + action
+        return "GET", url, None
+    if action == "create":
+        return "POST", url, {"name": name}
+    if action == "delete":
+        return "DELETE", url, None
+    return "POST", f"{url}/{action}", None
+
+
+def _remote(base: str, token: str, action: str, name: str | None) -> int:
+    method, url, body = _request(base, action, name)
     headers = {"Authorization": f"Bearer {token}"}
     try:
         with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
@@ -198,6 +208,11 @@ def _remote(base: str, token: str, action: str, name: str | None) -> int:
             print("no accounts yet")
     elif action in ("create", "rotate"):
         _print_key(data["account"]["name"], data["key"])
+    elif action == "drop-unreadable":
+        print(
+            f"dropped {data['emails']} emails, {data['googleIds']} Google ids and "
+            f"{data['invites']} invite-list entries that the server's data key can't open"
+        )
     else:
         print(f"{data['name']}: {'disabled' if data['disabled'] else 'enabled'}")
     return 0

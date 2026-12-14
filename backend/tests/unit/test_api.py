@@ -6,7 +6,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -605,6 +605,47 @@ def test_a_finished_draft_says_so_even_to_a_client_that_is_up_to_date(
         assert api.get(LIVE).json()["feed"] == "finished"
         time.sleep(0.05)
         assert len(fake_sleeper.calls) == calls
+
+
+def test_an_auctions_block_is_served_as_the_feed_reads_it(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    draft_path = "/draft/1180000000000000303"
+    block = "/api/v1/sleeper/drafts/1180000000000000303/block"
+    with live_api() as api:
+        nobody = api.get(block)
+        assert nobody.status_code == 200
+        assert (nobody.json()["block"], nobody.json()["at"]) == (None, None)
+        draft = fake_sleeper.responses[draft_path]
+        fake_sleeper.responses[draft_path] = draft | {
+            "metadata": draft["metadata"]
+            | {
+                "nominated_player_id": "4034",
+                "highest_offer": "7",
+                "offering_slot": "2",
+                "nominating_slot": "5",
+                "timer_end_at": "2026-12-13T00:12:48.330089Z",
+                "last_action_at": "1797120697507",
+            }
+        }
+        body = wait_for(lambda: api.get(block), lambda r: r.json()["block"] is not None).json()
+        assert body["block"] == {
+            "platformId": "4034",
+            "playerKey": "sleeper:4034",
+            "bid": 7,
+            "bidderSlot": 2,
+            "nominatorSlot": 5,
+            "endsAt": "2026-12-13T00:12:48.330089Z",
+        }
+        assert body["at"] == "2026-12-13T00:11:37.507000Z"
+        sent_at = datetime.fromisoformat(body["sentAt"])
+        assert abs((datetime.now(UTC) - sent_at).total_seconds()) < 5
+
+
+def test_a_snake_draft_has_nobody_on_the_block(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        body = api.get(LIVE.replace("/live", "/block")).json()
+        assert (body["block"], body["at"]) == (None, None)
 
 
 def test_a_draft_that_was_already_over_is_served_as_finished(fake_sleeper: FakeSleeperAPI) -> None:

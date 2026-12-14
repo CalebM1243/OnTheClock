@@ -161,12 +161,22 @@ draft with every change (`draft_updated`, `draft_updated_by_nomination`,
 the next nomination. In mocks the bid timer does not restart on a bid. The extension
 reads it in the page (`clients/src/core/auction-block.ts`, posted by `sleeper-tap.ts`),
 seeds it once from the public API when the panel opens, and shows that player's worth
-and most-to-bid from the value sheet at the top of the auction view. The server is not
-involved, so the phone dashboard doesn't show it yet; the server could read the same
-`metadata` on its draft polls if it should. `timer_end_at` is Sleeper's clock, so the
+and most-to-bid from the value sheet at the top of the auction view. The server reads
+it too, for the phone page: while an auction runs, `SleeperDraftSource` reads the
+*draft* every 2 s in place of the picks and sends each change as an
+`AuctionBlockChanged` event, which the engine ignores (no version, no new predictions)
+and the `DraftSession` keeps as `block`; the channel sends it as a `block` message. The
+picks are read only when the draft's `last_picked` says a player sold (one more read if
+Sleeper's picks answer doesn't have him yet) and at each 30 s refresh, so an auction
+costs about one call a sale more than before (measured on a simulated ten-minute
+auction: 34.6 calls a minute before, 34.7 to 38.7 with a sale every 60 to 10 s). Those
+sale reads come out of the hint allowance, and an auction takes no hints (the page's
+socket talks about every bid and hover, which would spend it), so the most a draft can
+cost a minute is unchanged. `timer_end_at` is Sleeper's clock, so the
 panel counts down on it: each socket frame's arrival less its `last_action_at` gives how
 far the computer's clock runs ahead (the smallest of the last five, which counts the trip
 least), and a fast or slow PC clock neither hides the card early nor skews the count.
+The phone does the same with the server's `sentAt` in place of `last_action_at`.
 
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
@@ -432,7 +442,9 @@ again. The server reads them **once per followed draft**:
 client, and the server sends the `/live` body (`type: "live"`), the `/availability`
 body for one team (`type: "availability"`, or `"unavailable"` with the reason) and, for
 a client whose hello asks for it, the `/advice` body (`type: "advice"`, or
-`"adviceUnavailable"` with the reason) whenever they change. `backend/README.md` has
+`"adviceUnavailable"` with the reason) whenever they change; in a Sleeper auction also
+who is up for bids (`type: "block"`, from `DraftSession.block`, which wakes its own
+`wait_block_changed` and so never asks for new predictions). `backend/README.md` has
 the protocol and the close codes. How it is built:
 
 * **It adds no work of its own.** A connection watches the hub's session
@@ -489,7 +501,11 @@ player.
   players. A player's utility is linear in three blocks of features (`features.py`):
   value against ADP at this pick; position-level features for the picking team (lineup
   need, how many it already has, its current streak at the position, league-wide runs,
-  stage of the draft); and the player's rank among those still available.
+  stage of the draft, and what the top of the board holds: the position's share of the
+  best round's worth of players left, whether exactly one of it is among them, and
+  whether none is); and the player's rank among those still available. The board
+  features were added after models were in use: a model file without them loads with
+  their weights at zero and predicts as before, until a retrain fits them.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
@@ -705,7 +721,12 @@ real drafts is not known yet**: the next retrain's "by how overdue" line will sa
 **Training data** is the crawled Sleeper corpus. ADP is computed from the corpus itself
 (`adp.py`), per season and scoring format, in 12-team units so league sizes pool.
 `dataset.py` keeps the roles apart: half the drafts (by id hash) only produce ADP; the
-other half is used to fit and test, with the latest season held out. Each draft gets the
+other half is used to fit and test, with the latest season held out. The sealed
+final-test drafts (`ontheclock/sealed.py`, docs/BACKTEST.md) have no role at all:
+`predict train` neither fits nor scores them and counts them in its report, the split
+its `report.json` records says so (`sealed_out`; a report without it is from before),
+and `predict history` neither scores them nor reads them as anyone's earlier draft.
+Each draft gets the
 ADP as it stood before its own week (built from ADP drafts of earlier ISO weeks, which
 the corpus records as `start_week`), so a draft is never scored with what later drafts
 did, the same as live; a draft held before enough ADP drafts exist is left out and
@@ -1821,24 +1842,48 @@ bid, and up to five players to nominate.
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
   for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
-  the players still unsold, with a decay of 0.215, or 0.26 where two quarterbacks can
+  the players still unsold, with a decay of 0.215, or 0.24 where two quarterbacks can
   start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
   can bid. The one-QB decay was fitted to two published 12-team expert auctions (CBS,
   2024 half PPR and 2025 PPR, 348 players sold, against Sleeper's ADP): within about
   $2 a player on a $100 budget, defenses at $1 to $2. The fit is a test
   (`tests/fixtures/auction/cbs_salary_cap.json`). Real Sleeper redraft auctions from the
-  crawl (207 finished rooms of at most 18 roster spots, 2024 to 2026, priced against
-  the corpus ADP tables) agree for one-QB leagues (0.214 to 0.224 fitted per season).
-  Superflex rooms spread their money flatter (0.253 to 0.271 per season). With the
-  one-QB decay their first twelve players came out about $9 of $200 too dear, and the
-  flatter decay cut the price error on 2026's rooms by about 12% when fitted to
-  2024 and 2025 only. These rooms are a test too, as anonymous price curves
-  (`tests/fixtures/auction/sleeper_rooms.json`). Deeper rosters (most of the crawl's
-  auctions, 20 to 27 spots, superflex) look like dynasty startups and were left out.
+  big crawl (2,724 finished rooms of at most 18 roster spots, 2024 to 2026, priced sale
+  by sale against the corpus ADP tables; rooms with odd budgets, a team over its
+  budget or under 85% of the money spent left out) agree for one-QB leagues: fitted to
+  2024 and 2025 the decay is 0.215, within $5.81 of $200 a sale on 2026's rooms. Those
+  rooms have drifted toward their first players (0.22, 0.205 and 0.20 fitted per
+  season), but 2026's own best did only $0.22 better there. Superflex rooms spread
+  their money flatter: 0.24 fitted to 2024 and 2025 (0.23 to 0.24 per season), within
+  $5.88 a sale on 2026's rooms against $6.04 at 0.26 (fitted to 207 rooms before) and
+  $6.17 with the one-QB decay. These rooms are a test too, as anonymous price curves
+  (`tests/fixtures/auction/sleeper_rooms.json`). Deeper rosters (about a quarter of
+  the rooms) look like dynasty startups and were left out.
   On Sleeper's 2026 PPR list a 12-team $200 room comes out at $57 for the first
   player, $44 for the 12th, $24 for the 36th and $6 for the 96th; Sleeper rooms take
   the first defenses and kickers around pick 90, so they come out at $5 to $7.
+* *The room's heat* (`room_heat`, `roomHeat` in the sheet) scales every price over $1
+  by how far over or under these prices the room has paid so far. It replays the sales
+  in order, prices each one as above from the money every team had then, and compares
+  the money paid over $1 with the money the prices said. One team's budget is added to
+  both, so a few sales move it little, and the ratio is raised to the power 1.3.
+  A room keeps to its habits. Rooms that had paid over the prices went on paying over
+  them, and rooms that had paid under went on paying under. In real Sleeper redraft
+  auctions this mattered more than the stage of the draft, or than how many teams with
+  money still needed the position. Fitted on 2024 and 2025 and tested on 2026's rooms,
+  it cut the price error per sale from $5.81 to $4.77 of $200 in one-QB rooms, and from
+  $5.88 to $5.32 in superflex rooms. For one-QB players priced at $30 or more it fell
+  from $10.48 to $8.39. 495 of 577 one-QB and 409 of 507 superflex auctions came out
+  closer. Most rooms run warm: in 2026 the median sale came at a heat of 1.15, a
+  quarter of the sales at 1.3 or more, and 4% at 0.9 or less.
+  The panel says so when the heat is 10% or more away from 1. The players to put up
+  are still chosen at the usual prices. In simulated auctions the room runs at a heat
+  of about 1.4, most likely because each sale goes at the second-highest of several
+  noisy bids.
+  There, choosing nominees at the heated prices left the advice seat with spare
+  kickers and tight ends that nobody bid on: 2 absurd rosters and 20 second defenses
+  in 144 made-up-board auctions, against none and 13 at the usual prices.
 * *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
   snake advice) at the team's price of a point: what the room's prices pay, per point
   above replacement, for the players its open starting slots will take, scaled to this
@@ -2303,7 +2348,8 @@ These need a check against real Sleeper drafts (run a mock and use the live test
 
 To check at the first Railway deploy:
 
-* Whether Railway's edge overwrites `X-Forwarded-For` or appends to what the client
-  sent. If it appends, the per-client request limit can be dodged by forging the header
-  (the token and the shared Sleeper budget still hold), and the limit should key on the
-  last address instead.
+* ~~Whether Railway's edge overwrites `X-Forwarded-For`~~ Settled (security review,
+  Dec 2026): with `FORWARDED_ALLOW_IPS="*"` the web server takes the header's first
+  entry, which the client writes, whatever the edge does. The limits that count by
+  address now read `X-Real-IP` (`ONTHECLOCK_CLIENT_IP_HEADER`), which Railway's edge
+  always overwrites.

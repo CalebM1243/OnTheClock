@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import SecretStr
 
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
-from ontheclock.api.security import Gate, bearer, limit_client
+from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 
 NamePath = Annotated[
@@ -45,7 +45,7 @@ def require_token(request: Request, *accepted: SecretStr | None) -> None:
     if matched:
         return
     gate: Gate = request.app.state.gate
-    address = request.client.host if request.client else "unknown"
+    address = request_address(request)
     if gate.count_wrong(address):
         raise HTTPException(
             status_code=429, detail="Too many wrong keys; wait a minute.",
@@ -110,6 +110,20 @@ def _http(exc: AccountError) -> HTTPException:
     return HTTPException(
         status_code=404 if isinstance(exc, AccountNotFoundError) else 409, detail=str(exc)
     )
+
+
+class DroppedOut(DomainModel):
+    emails: int
+    google_ids: int
+    invites: int
+
+
+@router.post("/sign-in-data/drop-unreadable", response_model=DroppedOut)
+def drop_unreadable(store: Store) -> DroppedOut:
+    """For a data key lost for good: forget the sealed emails, Google ids and invite-list
+    entries this server can't open (security review, PR 160). Counts only."""
+    dropped = store.drop_unreadable()
+    return DroppedOut(emails=dropped.emails, google_ids=dropped.google_ids, invites=dropped.invites)
 
 
 @router.get("/accounts", response_model=list[AccountOut])

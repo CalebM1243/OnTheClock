@@ -21,7 +21,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs && prettier --write src/core/api.gen.ts",
-    "test:e2e": "node tests/e2e/extension.e2e.mjs && node tests/e2e/dev-reload.e2e.mjs && node tests/e2e/dashboard.e2e.mjs"
+    "test:e2e": "node tests/e2e/extension.e2e.mjs && node tests/e2e/dev-reload.e2e.mjs && node tests/e2e/dashboard.e2e.mjs && node tests/e2e/a11y.e2e.mjs"
   },
   "dependencies": {
     "preact": "^11.3.0"
@@ -33,6 +33,7 @@
     "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
+    "axe-core": "^4.14.1",
     "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
     "playwright-core": "^1.66.0",

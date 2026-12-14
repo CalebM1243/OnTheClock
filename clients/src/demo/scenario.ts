@@ -609,6 +609,7 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
           roomMoney: snapshot.teams.reduce((sum, team) => sum + (team.budgetLeft ?? 0), 0),
           dollarsPerPoint: 0.4,
           myDollarsPerPoint: 0.38,
+          roomHeat: 1.2,
           pricesMissing: 0,
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
           nominate: sheet.filter((row) => row.price > row.worth).slice(0, 3),
