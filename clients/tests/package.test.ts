@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { crc32, inflateRawSync } from "node:zlib";
 
 import { installSteps } from "../scripts/install-steps.mjs";
+import { outFolder } from "../scripts/out-folder.mjs";
 import { zip } from "../scripts/zip.mjs";
 
 /** Read a zip back through its central directory, checking every entry's CRC. */
@@ -98,5 +100,41 @@ describe("the version", () => {
     const read = (path: string): { version: string } =>
       JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as { version: string };
     expect(read("../src/extension/manifest.json").version).toBe(read("../package.json").version);
+  });
+});
+
+describe("where the extension is built", () => {
+  const root = resolve("/repo/clients");
+  const dist = join(root, "dist");
+
+  it("is dist/extension unless told otherwise", () => {
+    expect(outFolder(root, ["--store"])).toBe(join(dist, "extension"));
+  });
+
+  it("may be any folder strictly inside dist/", () => {
+    expect(outFolder(root, ["--store", "--out", "dist/package/extension"])).toBe(
+      join(dist, "package", "extension"),
+    );
+    expect(outFolder(root, ["--out", join(dist, "x")])).toBe(join(dist, "x"));
+  });
+
+  it.each([
+    ".",
+    "..",
+    "dist",
+    "dist/",
+    "dist/..",
+    "dist/../src",
+    "/",
+    "/tmp/x",
+    "src",
+    "../dist/x",
+  ])("refuses %j, which would delete something outside dist/", (given) => {
+    expect(() => outFolder(root, ["--out", given])).toThrow(/inside/);
+  });
+
+  it("refuses --out without a folder", () => {
+    expect(() => outFolder(root, ["--out"])).toThrow(/needs a folder/);
+    expect(() => outFolder(root, ["--out", "--store"])).toThrow(/needs a folder/);
   });
 });
