@@ -3,7 +3,8 @@
 Checks deploy/job-runner-task.ps1 without registering anything: -Action Show prints the
 plan and changes nothing, bad values are refused, Register and Unregister stop off
 Windows, and deploy/lock-constraints.py pins exactly the registry packages of a lock.
-Runs in CI on Linux; exits 1 on any failed check. The real setup, a queued job and a
+Runs in CI on Linux and under Windows PowerShell 5.1 on Windows; exits 1 on any failed
+check. The real setup, a queued job and a
 busy runner are checked on Windows by job-runner-task.windows.tests.ps1.
 #>
 $ErrorActionPreference = "Stop"

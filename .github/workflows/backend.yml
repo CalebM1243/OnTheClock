@@ -231,6 +231,12 @@ jobs:
         shell: powershell
         timeout-minutes: 15
         run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.sha }}"
+      - name: The job runner task script's own checks, under Windows PowerShell
+        # The same checks as on Linux, plus those only Windows can make (a log another
+        # program holds for appending is noticed before Register needs it).
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\job-runner-task.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)
