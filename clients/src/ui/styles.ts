@@ -128,6 +128,10 @@ export const PANEL_CSS = `
 .otc-budget div + div b { color: var(--soft); }
 .otc-budget span { font-size: 11px; color: var(--muted); }
 .otc-heat { margin: 8px 0 0; font-size: 12px; color: var(--soft); }
+.otc-dynasty { display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--row); margin-bottom: 10px; }
+.otc-dynasty-title { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.otc-dynasty-note { font-size: 12px; color: var(--muted); }
+.otc-dynasty-line { font-size: 12px; color: var(--soft); }
 .otc-block[data-verdict="bid"] { background: var(--accent-bg); border-color: var(--accent-line); }
 .otc-block[data-verdict="bid"] .otc-card-top .otc-label { color: var(--accent); }
 .otc-block .otc-card-role[data-low="true"] { color: var(--low); }

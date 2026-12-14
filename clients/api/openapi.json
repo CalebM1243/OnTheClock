@@ -863,6 +863,10 @@
       ],
       "title": "Picktimerseconds"
      },
+     "playerPool": {
+      "$ref": "#/components/schemas/PlayerPool",
+      "default": "all"
+     },
      "reversalRound": {
       "default": 0,
       "minimum": 0.0,
@@ -996,6 +1000,89 @@
     ],
     "title": "DraftType",
     "type": "string"
+   },
+   "DynastyDraftKind": {
+    "enum": [
+     "startup",
+     "rookie"
+    ],
+    "title": "DynastyDraftKind",
+    "type": "string"
+   },
+   "DynastyPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "age": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "seasons": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "playerId",
+     "age",
+     "seasons"
+    ],
+    "title": "DynastyPlayer",
+    "type": "object"
+   },
+   "DynastyView": {
+    "additionalProperties": false,
+    "properties": {
+     "calibrated": {
+      "title": "Calibrated",
+      "type": "boolean"
+     },
+     "firstSeason": {
+      "title": "Firstseason",
+      "type": "integer"
+     },
+     "horizon": {
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/DynastyDraftKind"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "pool": {
+      "$ref": "#/components/schemas/PlayerPool"
+     }
+    },
+    "required": [
+     "kind",
+     "pool",
+     "calibrated",
+     "horizon",
+     "firstSeason",
+     "players"
+    ],
+    "title": "DynastyView",
+    "type": "object"
    },
    "Edge": {
     "additionalProperties": false,
@@ -1925,6 +2012,16 @@
     "title": "PlayerOdds",
     "type": "object"
    },
+   "PlayerPool": {
+    "description": "Which players a draft room offers.",
+    "enum": [
+     "all",
+     "rookies",
+     "veterans"
+    ],
+    "title": "PlayerPool",
+    "type": "string"
+   },
    "PlayerRef": {
     "additionalProperties": false,
     "description": "Just enough about a player to identify them in a pick.",
@@ -2482,6 +2579,16 @@
     "properties": {
      "advice": {
       "$ref": "#/components/schemas/DraftAdvice"
+     },
+     "dynasty": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DynastyView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "noOddsBecause": {
       "anyOf": [

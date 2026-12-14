@@ -32,6 +32,8 @@ const STATES = [
     "stale",
     "auction",
     "noorder",
+    "dynasty",
+    "rookie",
 ];
 const TABS = ["advice", "odds", "opponents"];
 const TYPES = {
