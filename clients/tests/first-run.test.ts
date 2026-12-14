@@ -3,14 +3,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ADVANCED,
   checkSetup,
+  googleOffered,
   serverPageHref,
   TEST_TIMEOUT_MS,
   type Answer,
   type OptionsDeps,
 } from "../src/extension/options-logic";
 import { hintForPage, hintText, readHint, type PageHint } from "../src/extension/page-hint";
-import { DEFAULT_SERVER_URL } from "../src/extension/settings";
+import { DEFAULT_SERVER_URL, SIGN_IN_FIRST } from "../src/extension/settings";
 import { FakeStorage } from "./helpers";
 
 const KEY = `otc_${"k".repeat(43)}`;
@@ -193,5 +195,60 @@ describe("why the settings page was opened", () => {
     expect(hintText("sleeper").lines.join(" ")).toMatch(/sleeper\.com\/draft\/nfl\//);
     expect(hintText("espn").lines.join(" ")).toMatch(/fantasy\.espn\.com\/football\/draft/);
     expect(hintText("welcome").lines.join(" ")).toMatch(/sign in/);
+  });
+});
+
+describe("a server without Sign in with Google", () => {
+  /** A server whose `/auth/me` answers `status` with `body`, or throws. */
+  function meRig(status: number | Error, body: unknown = {}): Rig {
+    const calls: Rig["calls"] = [];
+    return {
+      calls,
+      storage: new FakeStorage(),
+      requestOrigin: () => Promise.resolve(true),
+      fetch: (url, init) => {
+        calls.push({ url, headers: init.headers });
+        return status instanceof Error
+          ? Promise.reject(status)
+          : Promise.resolve(answer(status, body));
+      },
+    };
+  }
+
+  it.each<[string, number | Error, unknown, boolean | null]>([
+    ["says it has Google", 200, { signedIn: false, google: true }, true],
+    ["says it has no Google", 200, { signedIn: false, google: false }, false],
+    ["is an older server", 404, {}, null],
+    ["answers without the field", 200, { signedIn: false }, null],
+    ["is offline", new Error("offline"), {}, null],
+  ])("is told apart when the server %s", async (_name, status, body, expected) => {
+    const d = meRig(status, body);
+    expect(await googleOffered(d, "")).toBe(expected);
+    expect(d.calls[0]?.url).toBe(`${DEFAULT_SERVER_URL}/auth/me`);
+  });
+
+  it("does not ask a server whose address is bad", async () => {
+    const d = meRig(200, { google: true });
+    expect(await googleOffered(d, "ftp://nope")).toBeNull();
+    expect(d.calls).toHaveLength(0);
+  });
+
+  it("points the setup check at the access key, not at Google", async () => {
+    const result = await checkSetup(rig(200), DEFAULT_SERVER_URL, "", false, false);
+    expect(result).toMatchObject({ kind: "bad", ready: false });
+    expect(result.text).toMatch(/no access key is saved yet/);
+    expect(result.text).toContain(ADVANCED);
+    expect(result.text).not.toMatch(/Google/);
+  });
+
+  it("still offers Google when the server has it or can't tell", async () => {
+    for (const google of [true, null]) {
+      const result = await checkSetup(rig(200), DEFAULT_SERVER_URL, "", false, google);
+      expect(result.text).toMatch(/Sign in with Google above/);
+    }
+  });
+
+  it("names the access key in the panel's sign-in-first line", () => {
+    expect(SIGN_IN_FIRST).toMatch(/access key/);
   });
 });

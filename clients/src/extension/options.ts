@@ -1,6 +1,7 @@
 /** The settings page: glue between its form, `chrome` and `options-logic`. */
 import {
   checkSetup,
+  googleOffered,
   save,
   serverPageHref,
   signIn,
@@ -43,6 +44,9 @@ const accountResult = element("account-result", HTMLDivElement);
 const setupResult = element("setup-result", HTMLDivElement);
 const signInButton = element("signin", HTMLButtonElement);
 const signOutButton = element("signout", HTMLButtonElement);
+/** Whether the saved server offers Sign in with Google; `null` until known, or when it
+ * can't be told (then both ways in are offered). */
+let google: boolean | null = null;
 const buttons = [
   element("save", HTMLButtonElement),
   element("test", HTMLButtonElement),
@@ -82,7 +86,13 @@ async function busy(
 async function check(): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   await busy(setupResult, () =>
-    checkSetup(deps, settings.serverUrl, settings.token, (settings.signedInAs ?? "") !== ""),
+    checkSetup(
+      deps,
+      settings.serverUrl,
+      settings.token,
+      (settings.signedInAs ?? "") !== "",
+      google,
+    ),
   );
 }
 
@@ -92,9 +102,12 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   const email = settings.signedInAs ?? "";
   element("signed-in", HTMLParagraphElement).hidden = email === "";
-  element("signed-out", HTMLParagraphElement).hidden = email !== "";
+  // A server without Google sign-in only takes an access key: say so, not "Sign in with Google".
+  const keyOnly = google === false && email === "";
+  element("signed-out", HTMLParagraphElement).hidden = email !== "" || keyOnly;
+  element("signed-out-key", HTMLParagraphElement).hidden = !keyOnly;
   element("email", HTMLElement).textContent = email;
-  signInButton.hidden = email !== "";
+  signInButton.hidden = email !== "" || keyOnly;
   signOutButton.hidden = email === "";
   element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
@@ -132,7 +145,17 @@ async function showHint(): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  void busy(result, () => save(deps, serverUrl.value, token.value), true);
+  // The address may have changed: what that server offers is asked again.
+  // Learned before the setup check that follows, so its wording fits that server.
+  void busy(
+    result,
+    async () => {
+      const outcome = await save(deps, serverUrl.value, token.value);
+      google = await googleOffered(deps, serverUrl.value);
+      return outcome;
+    },
+    true,
+  );
 });
 element("test", HTMLButtonElement).addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
@@ -150,8 +173,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
     void showHint();
 });
 
+/** Ask the saved server whether it offers Sign in with Google; without it, open the
+ * access key section so the way in is in plain sight. */
+async function learnSignIn(): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  google = await googleOffered(deps, settings.serverUrl);
+  await refresh({ fields: false });
+  if (google === false && settings.token === "") {
+    element("advanced", HTMLDetailsElement).open = true;
+  }
+}
+
 void refresh({ fields: true }).then(async () => {
   await showHint();
+  await learnSignIn();
   // Something is set up already: check it now, so a problem shows without a click.
   const settings = await loadServerSettings(chrome.storage.local);
   if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();

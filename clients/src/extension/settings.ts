@@ -36,7 +36,8 @@ export interface KeyValueStore {
 export { checkServerUrl, type UrlCheck } from "../core/server-url";
 import { checkServerUrl } from "../core/server-url";
 
-export const SIGN_IN_FIRST = "Sign in first: open OnTheClock's settings and sign in with Google.";
+export const SIGN_IN_FIRST =
+  "Sign in first: open OnTheClock's settings and sign in with Google, or enter your access key there.";
 
 /** Where to connect with these settings, or why not: no server, a bad address, or
  * OnTheClock's own server without a sign-in (it would only refuse). A server of the

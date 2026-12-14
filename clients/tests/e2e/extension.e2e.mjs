@@ -18,6 +18,7 @@ import { chromium } from "playwright-core";
 import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const DEFAULT_SERVER = "https://ontheclock-production.up.railway.app";
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const extension = join(root, "dist/extension");
 const recorded = JSON.parse(
@@ -199,6 +200,47 @@ async function main() {
         );
         await welcome.close();
 
+        // OnTheClock's own server without Google sign-in: the page asks for an access
+        // key instead of offering a sign-in that would only fail.
+        await context.route(`${DEFAULT_SERVER}/auth/me`, (route) =>
+            route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({ signedIn: false, google: false }),
+            }),
+        );
+        const keyOnly = await context.newPage();
+        await keyOnly.goto(`chrome-extension://${extensionId}/options.html`);
+        await keyOnly.getByText("lets people in with an access key").waitFor();
+        check(
+            (await keyOnly.locator("#signin").isHidden()) &&
+                (await keyOnly.locator("#advanced").evaluate((d) => d.open)) &&
+                (await keyOnly.locator("#token").isVisible()),
+            "a server without Google sign-in gets the access key field, not a Google button",
+        );
+        await keyOnly.evaluate(readFileSync(AXE, "utf8"));
+        const keyAudit = await keyOnly.evaluate(() =>
+            globalThis.axe.run(document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        );
+        check(
+            keyAudit.violations.length === 0,
+            `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
+        );
+        // Saving with no key (say, after clearing a wrong one): the check that follows
+        // asks for the access key too, not for a Google sign-in.
+        await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
+            route.fulfill({ contentType: "application/json", body: "{}" }),
+        );
+        await keyOnly.click("#save");
+        await keyOnly.getByText("no access key is saved yet").waitFor();
+        check(
+            !(await keyOnly.locator("#setup-result").textContent()).includes("Google"),
+            "saving without a key on that server asks for the key, not for Google",
+        );
+        await keyOnly.close();
+        // The two routes stay: nothing below may depend on the real server's answers.
+
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({
                 contentType: "text/html",
@@ -248,7 +290,9 @@ async function main() {
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         // A server of one's own and a key are under "Another server, or an access key".
-        await options.click("#advanced summary");
+        // (It opens by itself when OnTheClock's server takes keys only, as above.)
+        if (!(await options.locator("#advanced").evaluate((d) => d.open)))
+            await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);
         await options.fill("#token", TOKEN);
         await options.click("#test");
