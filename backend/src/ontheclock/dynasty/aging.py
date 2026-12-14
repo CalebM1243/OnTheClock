@@ -94,6 +94,9 @@ class Pair:
     age: float
     base: float
     later: float
+    player_id: str = ""
+    season: int = 0
+    """Season t; the later points are from ``season + gap``."""
 
 
 @dataclass(frozen=True)
@@ -154,7 +157,14 @@ def follow(
                 continue
             after = later.get(player_id)
             pairs.append(
-                Pair(position, age_on(birth, t), row.points, 0.0 if after is None else after.points)
+                Pair(
+                    position,
+                    age_on(birth, t),
+                    row.points,
+                    0.0 if after is None else after.points,
+                    player_id,
+                    t,
+                )
             )
     return pairs
 
@@ -257,6 +267,9 @@ def fit_curves(
 class HeldOut:
     gap: int
     players: int
+    """Followed (player, season) pairs; one player can be followed from several
+    seasons."""
+    distinct_players: int
     curve_error: float
     """Root mean squared error of predicted points ``gap`` seasons later, with the
     curves."""
@@ -264,9 +277,12 @@ class HeldOut:
     """The same with one multiplier per position and no age (the fitted level of a
     curve whose slopes are 0)."""
     gain: float
-    """Mean over players of (flat squared error - curve squared error): above 0 when
-    the curves predict better. Paired, so its standard error is honest."""
+    """Mean over pairs of (flat squared error - curve squared error): above 0 when
+    the curves predict better."""
     gain_se: float
+    """Standard error of ``gain``, clustered by player: one player followed from
+    several seasons has errors that move together, so his pairs are not counted as
+    independent."""
 
 
 def held_out(
@@ -280,8 +296,7 @@ def held_out(
 ) -> HeldOut:
     """How well ``curves`` predict seasons after the ones they were fitted on, next to
     ``flat`` (fitted on the same seasons with :func:`fit_flat`)."""
-    last = max(seasons) - gap
-    pairs = follow(seasons, births, first=curves.until + 1 - gap, last=last, gap=gap, top=top)
+    pairs = held_out_pairs(curves, seasons, births, gap=gap, top=top)
     if not pairs:
         raise ValueError("no held-out seasons to check")
 
@@ -292,15 +307,46 @@ def held_out(
     gains = [b - a for a, b in zip(with_age, without, strict=True)]
     n = len(gains)
     mean = sum(gains) / n
-    spread = math.sqrt(sum((g - mean) ** 2 for g in gains) / (n - 1) / n) if n > 1 else math.inf
     return HeldOut(
         gap=gap,
         players=n,
+        distinct_players=len({p.player_id for p in pairs}),
         curve_error=math.sqrt(sum(with_age) / n),
         flat_error=math.sqrt(sum(without) / n),
         gain=mean,
-        gain_se=spread,
+        gain_se=clustered_se(gains, [p.player_id for p in pairs]),
     )
+
+
+def clustered_se(values: Sequence[float], clusters: Sequence[str]) -> float:
+    """Standard error of the mean of ``values`` when values of the same cluster may
+    move together: deviations are summed within a cluster before squaring (with the
+    usual small-sample factor C / (C - 1))."""
+    if len(values) != len(clusters) or not values:
+        raise ValueError("need one cluster per value, and at least one value")
+    n = len(values)
+    mean = sum(values) / n
+    by_cluster: dict[str, float] = defaultdict(float)
+    for value, cluster in zip(values, clusters, strict=True):
+        by_cluster[cluster] += value - mean
+    count = len(by_cluster)
+    if count < 2:
+        return math.inf
+    return math.sqrt(sum(d * d for d in by_cluster.values()) * count / (count - 1)) / n
+
+
+def held_out_pairs(
+    curves: AgeCurves,
+    seasons: Seasons,
+    births: Mapping[str, date],
+    *,
+    gap: int,
+    top: Mapping[str, int] = TOP_PER_POSITION,
+) -> list[Pair]:
+    """Every pair whose later season comes after ``curves.until``: the fit never saw
+    the points being predicted."""
+    first = curves.until + 1 - gap
+    return follow(seasons, births, first=first, last=max(seasons) - gap, gap=gap, top=top)
 
 
 def fit_flat(

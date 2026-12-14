@@ -18,6 +18,7 @@ from ontheclock.dynasty.aging import (
     fit_flat,
     follow,
     held_out,
+    held_out_pairs,
     load_births,
     load_season,
     relevant,
@@ -106,6 +107,7 @@ def test_held_out_compares_with_the_flat_baseline() -> None:
     assert check.players > 0
     assert check.curve_error < 0.2 * check.flat_error  # age explains these seasons
     assert check.gain > 3 * check.gain_se > 0
+    assert 0 < check.distinct_players < check.players  # players followed from several seasons
     assert all(c.rise == c.fall == 0.0 for c in flat.curves.values())
     assert math.isfinite(check.curve_error)
 
@@ -204,3 +206,58 @@ def test_season_scale() -> None:
     assert season_scale(2019, {}) == 17 / 16
     assert season_scale(2021, {}) == 1.0
     assert season_scale(2026, {2026: 13}) == 17 / 13
+
+
+def test_the_check_never_scores_a_season_the_fit_saw() -> None:
+    seasons, births = made_up()
+    for until in (2016, 2020):
+        curves = fit_curves(seasons, births, until=until, top={"RB": 10_000})
+        for gap in (1, 2, 3):
+            pairs = held_out_pairs(curves, seasons, births, gap=gap, top={"RB": 10_000})
+            assert pairs
+            assert min(p.season + gap for p in pairs) == until + 1
+            assert max(p.season + gap for p in pairs) == max(seasons)
+
+
+def test_the_standard_error_counts_a_player_once() -> None:
+    """Each player's values move together: counted once per player, the standard
+    error is wider than one that takes every value as independent."""
+    from ontheclock.dynasty.aging import clustered_se
+
+    values = [10.0] * 5 + [-10.0] * 5 + [4.0] * 5 + [-4.0] * 5
+    players = ["a"] * 5 + ["b"] * 5 + ["c"] * 5 + ["d"] * 5
+    n = len(values)
+    naive = math.sqrt(sum(v * v for v in values) / (n - 1) / n)
+    clustered = clustered_se(values, players)
+    expected = math.sqrt((50**2 + 50**2 + 20**2 + 20**2) * 4 / 3) / n
+    assert clustered == pytest.approx(expected)
+    assert clustered > 2 * naive
+    # One value per player: the same as the usual standard error, up to C / (C - 1).
+    assert clustered_se([1.0, 3.0], ["a", "b"]) == pytest.approx(1.0)
+    assert clustered_se([1.0, 3.0], ["a", "a"]) == math.inf
+    with pytest.raises(ValueError, match="one cluster per value"):
+        clustered_se([1.0], [])
+
+
+def test_a_slope_is_never_carried_past_the_ages_measured() -> None:
+    curve = Curve(peak=26.0, level=0.0, rise=0.1, fall=-0.1)
+    assert curve.one_season(50.0) == curve.one_season(36.0) < curve.one_season(35.0)
+    assert curve.one_season(15.0) == curve.one_season(21.0) < curve.one_season(22.0)
+
+
+def test_no_side_of_the_peak_rests_on_fewer_than_three_ages() -> None:
+    """The youngest age sits far below the rest, every older age falls: the best line
+    would put the peak right after that one age, with a huge rising slope (1.7 a year)
+    resting on it alone. The peak must have three or more ages, or none, before it."""
+    from ontheclock.dynasty.aging import MIN_SIDE, _fit_position
+
+    ages: dict[int, tuple[float, float, float]] = {}
+    shape = [(22, -0.6)] + [(a, 0.2 - 0.1 * (a - 23)) for a in range(23, 34)]
+    for age, log_ratio in shape:
+        ages[age] = (1000.0, 1000.0 * math.exp(log_ratio), age + 0.5)
+    curve = _fit_position(ages)
+    assert curve.rise < 0.5
+    before = sum(1 for _, _, mean_age in ages.values() if mean_age < curve.peak)
+    after = len(ages) - before
+    assert before == 0 or before >= MIN_SIDE
+    assert after == 0 or after >= MIN_SIDE

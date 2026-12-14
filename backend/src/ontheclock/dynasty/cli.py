@@ -102,8 +102,9 @@ def run(args: argparse.Namespace) -> int:
             print(f"  {gap} season(s) ahead: no later seasons to check")
             continue
         print(
-            f"  {gap} season(s) ahead, {check.players} players: error {check.curve_error:.1f} "
+            f"  {gap} season(s) ahead, {check.players} pairs ({check.distinct_players} "
+            f"players): error {check.curve_error:.1f} "
             f"vs {check.flat_error:.1f} without age; squared-error gain "
-            f"{check.gain:.0f} +- {check.gain_se:.0f}"
+            f"{check.gain:.0f} +- {check.gain_se:.0f} (clustered by player)"
         )
     return 0
