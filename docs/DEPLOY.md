@@ -433,6 +433,16 @@ session. The database keeps only hashes of sessions, like keys. Details:
   shows.
 * **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
   are not affected.
+* **"sign-in data is sealed with a data key this server doesn't have"**: the server's
+  `ONTHECLOCK_DATA_KEY` was removed or changed. If you still have the old key, set the
+  variable back to it and nothing is lost. **Lost the data key** for good: Google
+  sign-in and invite-list changes stay refused until you give up on what it sealed:
+  `ontheclock admin accounts drop-unreadable --server https://...` (admin token as in
+  step 9). It forgets the emails, Google ids and invite-list entries the server can't
+  open and prints only how many. Accounts keep working by access key; a person who
+  signed in with Google gets a new account at their next sign-in, once you add their
+  email to the invite list again (the whole list has to be entered again). Imported
+  league drafts sealed with the lost key can't be read either; see SECURITY.md.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models

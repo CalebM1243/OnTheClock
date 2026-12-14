@@ -9,13 +9,17 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountError, AccountNotFoundError, AccountStore
+from ontheclock.cli import main as cli_main
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey, is_sealed
+from tests.unit.test_accounts import ADMIN, admin_headers
 
 KEY = DataKey("k" * 43)
 OTHER_KEY = DataKey("o" * 43)
@@ -153,3 +157,67 @@ def test_a_short_data_key_is_refused_and_a_blank_one_is_none(value: str) -> None
             Settings(data_key=value)  # type: ignore[arg-type]
     else:
         assert Settings(data_key=value).data_key is None  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------ a key lost for good
+
+
+@pytest.mark.parametrize("key", [None, OTHER_KEY], ids=["missing", "wrong"])
+def test_a_lost_key_can_be_given_up_on(tmp_path: Path, key: DataKey | None) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path, key=KEY) as store:
+        lost = signed_up(store)
+        keyed, secret = store.create("caleb")
+    with AccountStore(path, key=key) as store:
+        dropped = store.drop_unreadable()
+        assert (dropped.emails, dropped.google_ids, dropped.invites) == (1, 1, 1)
+        assert store.unreadable == 0
+        assert store.drop_unreadable() == type(dropped)(0, 0, 0)  # nothing left to drop
+        assert store.authenticate(secret) is not None  # key accounts untouched
+        # Sign-in works again: the old account no longer holds the email, so the person
+        # gets a new one once they are on the invite list again.
+        store.allow_email(FRIEND)
+        assert store.account_for_google(SUBJECT, FRIEND).id not in (lost, keyed.id)
+        assert store.account_by_id(lost) is not None  # kept, by key only
+    accounts, allowed = raw(path)
+    assert len([value for row in accounts for value in row if value is not None]) == 2
+    assert len(allowed) == 1
+
+
+def test_dropping_keeps_everything_the_key_opens(tmp_path: Path) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        signed_up(store, "plain@example.com", "sub-plain")  # written before the key
+    with AccountStore(path, key=KEY) as store:
+        signed_up(store)
+        dropped = store.drop_unreadable()
+        assert (dropped.emails, dropped.google_ids, dropped.invites) == (0, 0, 0)
+        assert store.may_sign_in("plain@example.com")
+        assert store.may_sign_in(FRIEND)
+
+
+def test_the_operator_drops_unreadable_data_through_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path, key=KEY) as store:
+        signed_up(store)
+    settings = Settings(accounts_db=path, admin_token=ADMIN, data_key="o" * 43)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        url = "/api/v1/admin/sign-in-data/drop-unreadable"
+        assert api.post(url).status_code == 401
+        answer = api.post(url, headers=admin_headers())
+        assert answer.status_code == 200
+        assert answer.json() == {"emails": 1, "googleIds": 1, "invites": 1}
+        assert FRIEND not in answer.text
+    monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", ADMIN)
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"https://otc.example.com{url}").mock(
+            return_value=httpx.Response(200, json={"emails": 2, "googleIds": 2, "invites": 3})
+        )
+        server = ["--server", "https://otc.example.com"]
+        assert cli_main(["admin", "accounts", "drop-unreadable", *server]) == 0
+    assert "dropped 2 emails, 2 Google ids and 3 invite-list entries" in capsys.readouterr().out
+    # Never on a file directly: the CLI doesn't have the server's key.
+    with pytest.raises(SystemExit, match="--server"):
+        cli_main(["admin", "accounts", "drop-unreadable", "--db", str(path)])

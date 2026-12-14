@@ -248,6 +248,15 @@ _ALLOWED_CONTEXT = "accounts:invite-list"
 """What a sealed invite-list email is bound to (its rowid may change on VACUUM)."""
 
 
+@dataclass(frozen=True)
+class UnreadableDropped:
+    """What :meth:`AccountStore.drop_unreadable` forgot: counts only."""
+
+    emails: int
+    google_ids: int
+    invites: int
+
+
 def _email_context(account_id: int) -> str:
     return f"accounts:{account_id}:email"
 
@@ -434,13 +443,51 @@ class AccountStore:
                         (self._seal(email, _ALLOWED_CONTEXT), rowid),
                     )
 
+    def _openable(self, stored: str | None, context: str) -> bool:
+        """Whether a stored value is plain or opens with this store's key."""
+        if stored is None or not is_sealed(stored):
+            return True
+        if self._key is None:
+            return False
+        try:
+            self._key.open(stored, context)
+        except SealError:
+            return False
+        return True
+
+    def drop_unreadable(self) -> UnreadableDropped:
+        """For a data key that is lost for good: forget the emails and Google ids that
+        can't be opened (their accounts keep working by key; their owners get a new
+        account at their next Google sign-in) and the invite-list entries that can't
+        (they must be added again). Counts only; nothing is logged but the counts."""
+        emails = googles = invites = 0
+        with self._writing() as db:
+            for id_, email, sub in db.execute(
+                "SELECT id, email, google_sub FROM accounts"
+            ).fetchall():
+                if not self._openable(email, _email_context(id_)):
+                    db.execute("UPDATE accounts SET email = NULL WHERE id = ?", (id_,))
+                    emails += 1
+                if not self._openable(sub, _google_context(id_)):
+                    db.execute("UPDATE accounts SET google_sub = NULL WHERE id = ?", (id_,))
+                    googles += 1
+            for rowid, email in db.execute("SELECT rowid, email FROM allowed_emails").fetchall():
+                if not self._openable(email, _ALLOWED_CONTEXT):
+                    db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
+                    invites += 1
+        dropped = UnreadableDropped(emails, googles, invites)
+        if emails or googles or invites:
+            log.warning("dropped sign-in data that can't be opened: %s", dropped)
+        return dropped
+
     def _require_readable(self) -> None:
         """Refuse a sign-in change while sealed values can't be read: it could give a
         person a second account or a second invite-list entry. Holds the lock."""
         if self.unreadable:
             raise AccountError(
                 "sign-in data is sealed with a data key this server doesn't have; set "
-                "ONTHECLOCK_DATA_KEY back to the key it was sealed with"
+                "ONTHECLOCK_DATA_KEY back to the key it was sealed with (or, if that key is "
+                "lost for good: ontheclock admin accounts drop-unreadable)"
             )
 
     def authenticate(self, key: str) -> Account | None:
