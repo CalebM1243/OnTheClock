@@ -1,0 +1,134 @@
+"""Dynasty value: what a player is worth over the next few seasons, not only this one.
+
+::
+
+    value = sum over y = 0 .. horizon-1 of  weight^y x max(0, points_y - bar)
+
+``points_0`` is this season's projection; each later season is that projection carried
+forward on the position's age curve (:mod:`ontheclock.dynasty.aging`), the player a
+year older each time. ``bar`` is the position's level a team can fill without spending
+on it (the replacement level, or the waiver level for a deep bench).
+
+**The bar stays at this season's level** for every later season. Aging the whole pool
+forward would lower it year after year (the pool only gets older and nobody new comes
+in), when in fact each class of rookies keeps the league about as deep as it is now.
+
+**Below the bar counts as 0, not as a loss**: a team does not have to start a player
+who has fallen off, so a season under the bar costs nothing. That is what lets a young
+player who is not a starter yet carry value from the seasons he is.
+
+``weight`` (how much a season later counts) and ``horizon`` are not known in advance;
+they are matched to what startup drafts pay first, and moved from there only if a fair
+backtest says so. Rookies' growth before they become starters is not in the age curves
+(they were fitted on players who already were); a rookie's value comes from what past
+rookie classes taken in the same place really scored, measured separately.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from ontheclock.dynasty.aging import AgeCurves
+
+MAX_HORIZON = 10
+
+
+@dataclass(frozen=True)
+class DynastySettings:
+    horizon: int = 4
+    """Seasons counted, this one included."""
+    weight: float = 0.8
+    """How much each later season counts against the one before."""
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.horizon <= MAX_HORIZON:
+            raise ValueError(f"horizon must be 1 to {MAX_HORIZON}")
+        if not math.isfinite(self.weight) or not 0 <= self.weight <= 1:
+            raise ValueError("weight must be between 0 and 1")
+
+
+@dataclass(frozen=True, slots=True)
+class Prospect:
+    """One player as the dynasty value sees him."""
+
+    player_id: str
+    position: str
+    points: float
+    """This season's projected points."""
+    age: float | None
+    """Age on September 1 of this season; ``None``: unknown (no aging)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DynastyValue:
+    player_id: str
+    position: str
+    seasons: tuple[float, ...]
+    """Projected points each season counted, this one first."""
+    over_bar: tuple[float, ...]
+    """Points over the bar each season, 0 where under it."""
+    value: float
+
+
+def project(prospect: Prospect, curves: AgeCurves, horizon: int) -> tuple[float, ...]:
+    """The player's points for each of ``horizon`` seasons, this one first."""
+    if prospect.age is None:
+        return (prospect.points,) * horizon
+    return tuple(
+        prospect.points * curves.ahead(prospect.position, prospect.age, year)
+        for year in range(horizon)
+    )
+
+
+def dynasty_value(
+    prospect: Prospect,
+    curves: AgeCurves,
+    bars: Mapping[str, float],
+    settings: DynastySettings,
+) -> DynastyValue:
+    seasons = project(prospect, curves, settings.horizon)
+    bar = bars.get(prospect.position, 0.0)
+    over = tuple(max(0.0, points - bar) for points in seasons)
+    value = sum(settings.weight**year * points for year, points in enumerate(over))
+    return DynastyValue(
+        player_id=prospect.player_id,
+        position=prospect.position,
+        seasons=seasons,
+        over_bar=over,
+        value=value,
+    )
+
+
+def dynasty_board(
+    prospects: Sequence[Prospect],
+    curves: AgeCurves,
+    bars: Mapping[str, float],
+    settings: DynastySettings | None = None,
+) -> list[DynastyValue]:
+    """Every player's dynasty value, best first (ties: more points now, then id)."""
+    settings = settings or DynastySettings()
+    seen: set[str] = set()
+    for prospect in prospects:
+        if prospect.player_id in seen:
+            raise ValueError(f"two prospects for {prospect.player_id}")
+        seen.add(prospect.player_id)
+    values = [dynasty_value(one, curves, bars, settings) for one in prospects]
+    values.sort(key=lambda v: (-v.value, -v.seasons[0], v.player_id))
+    return values
+
+
+def rank_agreement(ours: Sequence[str], market: Sequence[str]) -> float:
+    """Spearman rank correlation between two orderings, over the players both hold
+    (1: same order, 0: unrelated). Used to match ``weight`` and ``horizon`` to what
+    startup drafts pay. Raises if fewer than 3 players are shared."""
+    market_place = {player: n for n, player in enumerate(market)}
+    shared = [player for player in ours if player in market_place]
+    count = len(shared)
+    if count < 3:
+        raise ValueError("fewer than 3 players in both orderings")
+    by_market = sorted(shared, key=market_place.__getitem__)
+    market_rank = {player: n for n, player in enumerate(by_market)}
+    squares = sum((n - market_rank[player]) ** 2 for n, player in enumerate(shared))
+    return 1 - 6 * squares / (count * (count * count - 1))
