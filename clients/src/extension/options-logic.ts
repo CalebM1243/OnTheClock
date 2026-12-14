@@ -103,6 +103,29 @@ export async function testConnection(deps: OptionsDeps, serverUrl: string): Prom
   return reachServer(deps, checked.url);
 }
 
+/** The settings section that holds the server address and the access key. */
+export const ADVANCED = "Another server, or an access key";
+
+/** Whether the server at `serverUrl` offers Sign in with Google (its `/auth/me` says
+ * so): `null` when that can't be told (offline, slow, or an older server), so the page
+ * keeps offering both ways in. Six seconds at most. */
+export async function googleOffered(deps: OptionsDeps, serverUrl: string): Promise<boolean | null> {
+  const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
+  if (!checked.ok) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
+  try {
+    const response = await deps.fetch(`${checked.url}/auth/me`, { signal: controller.signal });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { google?: unknown };
+    return typeof body.google === "boolean" ? body.google : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Can the server at `url` be reached: its health page, six seconds at most. */
 function reachServer(deps: OptionsDeps, url: string): Promise<Outcome> {
   return timed(async (signal) => {
@@ -132,6 +155,7 @@ export async function checkSetup(
   serverUrl: string,
   token: string,
   signedIn: boolean,
+  google: boolean | null = null,
 ): Promise<SetupCheck> {
   const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
   if (!checked.ok) return { kind: "bad", text: checked.problem, ready: false };
@@ -141,7 +165,10 @@ export async function checkSetup(
   if (key === "" && checked.url === DEFAULT_SERVER_URL) {
     return {
       kind: "bad",
-      text: "The server answered, but you're not signed in yet. Sign in with Google above (or enter an access key under the advanced settings).",
+      text:
+        google === false
+          ? `The server answered, but no access key is saved yet. Enter your access key (otc_…) under "${ADVANCED}" below, then save.`
+          : "The server answered, but you're not signed in yet. Sign in with Google above (or enter an access key under the advanced settings).",
       ready: false,
     };
   }
