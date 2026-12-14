@@ -125,6 +125,32 @@ def test_crawl_round_limit(
         cli.main([*base, "--out", str(tmp_path / "c"), "--max-rounds", "-1"])
 
 
+def test_a_dynasty_crawl_keeps_deep_startups_by_default(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Startups run 25 rounds and more: --only-dynasty drops the redraft round limit,
+    and keeps the dynasty draft but not the redraft one."""
+    from tests.sleeper_graph import add_draft, list_drafts, user_id
+
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    users = [user_id(n) for n in range(1, 9)]
+    startup = add_draft(fake_sleeper, "startup", users, rounds=25, league_id="L-d", league_kind=2)
+    redraft = add_draft(fake_sleeper, "redraft", users, league_id="L-r")
+    list_drafts(fake_sleeper, users[0], "2026", [startup, redraft])
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": users[0], "username": "seeduser"}
+    args = ["sleeper", "crawl", "--seed", "seeduser", "--season", "2026", "--only-dynasty",
+            "--salt-file", str(tmp_path / "salt"), "--per-minute", "900",
+            "--max-hours", "0.01", "--out", str(tmp_path / "dyn")]  # fmt: skip
+    assert cli.main(args) == 0
+    out = capsys.readouterr().out
+    assert "1 drafts written" in out
+    assert "not dynasty 1" in out
+    assert "Dynasty drafts kept: full dynasty unlabelled pool ? 1" in out
+
+
 def test_crawl_unknown_seed(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
     args = ["sleeper", "crawl", "--seed", "nobody", "--season", "2026",
             "--out", str(tmp_path / "c"), "--salt-file", str(tmp_path / "salt")]  # fmt: skip

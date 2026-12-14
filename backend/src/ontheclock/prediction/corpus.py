@@ -34,8 +34,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 
-CORPUS_VERSION = 2
-"""Version written into every new draft. 2 added ``scoring_table``. Reading a draft of
+CORPUS_VERSION = 3
+"""Version written into every new draft. 2 added ``scoring_table``, 3
+``platform_player_type``. Reading a draft of
 a newer version than this code knows fails with :class:`CorpusTooNewError` instead of
 skipping it: a corpus written by newer code needs newer code to read it."""
 
@@ -100,6 +101,10 @@ class CorpusDraft(CorpusModel):
     this field. Kept because ``league_kind`` has to guess for numbers it doesn't know."""
     best_ball: bool | None = None
     """``None`` if the platform didn't say (mocks, older corpora)."""
+    platform_player_type: int | None = None
+    """Who the draft room offered, by the platform's own number (Sleeper's draft
+    ``player_type``: 0 every player; a dynasty league's rookie draft is expected to
+    say otherwise). ``None`` if it didn't say and for corpora before version 3."""
     teams: int = Field(ge=2)
     rounds: int = Field(ge=1)
     reversal_round: int = 0

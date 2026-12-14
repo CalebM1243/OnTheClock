@@ -16,6 +16,7 @@ else access, and whenever someone asks to be removed.
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
 | - the big crawl | PC `data\sleeper-big` | as above |
 | - the first crawl | PC `data\sleeper` | as above |
+| - the dynasty crawl (startups and rookie drafts, `--only-dynasty`) | PC `data\sleeper-dynasty` | as above |
 | - the backtest's copy | project files `backtest/corpus/sleeper/` (one shard) | as above |
 | Auction extracts | project files `auction-extract-sleeper.json`, `auction-extract-sleeper-big.zip` | Draft hashes and picks only: no manager or league hashes, so no one can be found (or needs removing) in them |
 | Caleb's own mock draft recordings | project files `draft-*.json` | Raw Sleeper data; the only account id in them is Caleb's |
@@ -47,6 +48,7 @@ the table above, each into a new folder:
 
 ```powershell
 & $ot sleeper forget <username> --corpus data\sleeper --out data\sleeper-v2
+& $ot sleeper forget <username> --corpus data\sleeper-dynasty --out data\sleeper-dynasty-v2
 # the project files' copy: from a cloud session (same salt file), or delete it
 ontheclock sleeper forget <account id> --is-id --corpus backtest/corpus/sleeper --out backtest/corpus/sleeper-v2
 ```

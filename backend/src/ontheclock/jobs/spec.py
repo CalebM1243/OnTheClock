@@ -254,6 +254,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "max-rounds": _int(0, 60),
             "include-mocks": FLAG,
             "include-dynasty": FLAG,
+            "only-dynasty": FLAG,
             "no-league": FLAG,
         },
     ),

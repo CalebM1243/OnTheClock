@@ -171,6 +171,10 @@ class SleeperDraftSettings(SleeperModel):
     rounds: int
     pick_timer: LooseInt = None
     reversal_round: LooseInt = None
+    player_type: LooseInt = None
+    """Who the draft room offers, as Sleeper numbers it: 0 every player (unverified
+    for the others: 1 rookies only, 2 veterans only). Kept raw in the corpus so the
+    meaning can be checked against the players actually picked."""
     budget: LooseInt = None
     """Auction budget per team (unverified)."""
     nomination_timer: LooseInt = None
