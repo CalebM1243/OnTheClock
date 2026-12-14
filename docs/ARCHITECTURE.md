@@ -490,7 +490,11 @@ player.
   players. A player's utility is linear in three blocks of features (`features.py`):
   value against ADP at this pick; position-level features for the picking team (lineup
   need, how many it already has, its current streak at the position, league-wide runs,
-  stage of the draft); and the player's rank among those still available.
+  stage of the draft, and what the top of the board holds: the position's share of the
+  best round's worth of players left, whether exactly one of it is among them, and
+  whether none is); and the player's rank among those still available. The board
+  features were added after models were in use: a model file without them loads with
+  their weights at zero and predicts as before, until a retrain fits them.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
