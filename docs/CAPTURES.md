@@ -53,7 +53,12 @@ captures are for backtests, not shown to anyone.
 
 The lines form a hash chain: changing, dropping, backdating or slipping in a line
 afterwards breaks it, and `ontheclock sleeper captures --list` (or the admin route
-below) says where. A backtest reads captures only through `CaptureStore.as_of(kind,
+below) says where. The chain alone can't show that the whole record was not rebuilt
+from line 1, so its head (the hash of the last line) is published too: `/healthz`
+shows it as `capturesHead`, and the daily health workflow writes it into its log on
+GitHub, which the server can't change. A rebuilt record would end in a head that
+doesn't match the logged ones. Within those limits the record is our own evidence for
+our own backtests, not proof to a third party (the server's clock is trusted). A backtest reads captures only through `CaptureStore.as_of(kind,
 key, when)`, which never returns one taken after `when`. A payload identical to the
 last one saved under the same key is not written again: its line says `unchanged` and
 names the earlier file, so the record still shows Sleeper had not moved.
@@ -82,7 +87,8 @@ stay on the volume or in the git-ignored `data/` folder and are never committed.
 ## Health and the alert
 
 `/healthz` reports `captures` (`off`, `ok`, `late`, `full`, or `disabled` when the
-server keeps none) and `capturesNote` (why). It is `late` when, in season, Sleeper's
+server keeps none), `capturesNote` (why, never an error's text: details are in the
+server log and on the admin route) and `capturesHead` (the chain head). It is `late` when, in season, Sleeper's
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size

@@ -12,8 +12,11 @@ Layout under the store's root::
 **Proof of when.** Each manifest line holds the time the answer arrived (``takenAt``,
 UTC), the content hash, the newest time stamp Sleeper itself put in the payload
 (``latestUpdate``), and ``prev``: the hash of the line before it. The lines form a hash
-chain, so a line can't be changed, dropped or slipped in afterwards without
-:meth:`CaptureStore.verify` finding it. A backtest reads a capture only through
+chain: :meth:`CaptureStore.verify` finds a damaged, edited, dropped or inserted line.
+On its own the chain can't show that the *whole* record was not rebuilt from line 1;
+that is what the chain's head (:meth:`CaptureStore.head`) is for: ``/healthz`` shows it
+and the daily health workflow logs it on GitHub, so a rebuilt record would end in a
+head that doesn't match the ones logged. A backtest reads a capture only through
 :meth:`CaptureStore.as_of`, which never returns one taken after the moment asked about.
 
 **Storage.** A payload identical to the last one saved under the same kind and key is
@@ -176,7 +179,10 @@ class CaptureStore:
             return []
         if self.manifest.stat().st_size > MAX_MANIFEST_BYTES:
             raise CaptureError(f"{self.manifest} is too large to be a manifest")
-        text = self.manifest.read_text(encoding="utf-8")
+        try:
+            text = self.manifest.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            raise CaptureError("the manifest is not UTF-8") from None
         lines = text.splitlines()
         found = []
         for number, line in enumerate(lines, start=1):
@@ -246,6 +252,13 @@ class CaptureStore:
             prev = line_hash(line)
             last_time = capture.taken_at
         return problems
+
+    def head(self) -> str:
+        """The SHA-256 of the manifest's last line ("" when empty): the chain's head.
+        Logged somewhere this server can't rewrite (the daily health workflow's log), it
+        pins the record up to then: a rebuilt chain would end in another head."""
+        lines = self._lines()
+        return line_hash(lines[-1][1]) if lines else ""
 
     def stored_bytes(self) -> int:
         if not self.root.exists():

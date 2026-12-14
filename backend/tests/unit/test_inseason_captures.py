@@ -27,6 +27,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.config import Settings
+from ontheclock.inseason import store as store_module
 from ontheclock.inseason.capture import (
     MIN_PLAYERS,
     MIN_PROJECTED_ROWS,
@@ -39,7 +40,7 @@ from ontheclock.inseason.capture import (
     check_state,
     check_trending,
 )
-from ontheclock.inseason.health import health, judge
+from ontheclock.inseason.health import Health, health, judge
 from ontheclock.inseason.service import CaptureLoop, running
 from ontheclock.inseason.store import Capture, CaptureError, CaptureStore, line_hash
 from ontheclock.main import create_app
@@ -597,8 +598,77 @@ def test_health_is_cached_and_survives_a_broken_manifest(tmp_path: Path) -> None
     store.manifest.write_text("junk\nmore junk\n")
     assert loop.health().status == "off"  # cached
     loop._health = None
-    assert loop.health().status == "late"
-    assert "cannot read" in loop.health().note
+    assert loop.health() == Health("late", "cannot read the captures; see the admin route")
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        pytest.param(b"\xff\xfe not utf-8\n", id="not-utf-8"),
+        pytest.param(b"x" * 64, id="too-large"),
+    ],
+)
+def test_a_damaged_manifest_never_breaks_or_leaks_through_health(
+    tmp_path: Path, damage: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = CaptureStore(tmp_path / "secret-folder")
+    record(store, WEEK3)
+    with store.manifest.open("ab") as handle:
+        handle.write(damage)
+    monkeypatch.setattr(
+        store_module, "MAX_MANIFEST_BYTES", 100 if damage.startswith(b"x") else 10**6
+    )
+    with pytest.raises(CaptureError):
+        store.entries()
+    loop = CaptureLoop(Reader(), store, clock=Clock())
+    found = loop.health()
+    assert found.status == "late"
+    assert "secret-folder" not in found.note
+    assert loop.head == ""
+
+
+def test_the_head_is_the_last_line_hash(tmp_path: Path) -> None:
+    store = CaptureStore(tmp_path)
+    assert store.head() == ""
+    record(store, WEEK3)
+    record(store, WEEK3 + HOUR, [{"b": 1}])
+    assert store.head() == line_hash(store.manifest.read_text().splitlines()[-1])
+    # A rebuilt record with the same chain but other content ends elsewhere.
+    before = store.head()
+    rebuilt = CaptureStore(tmp_path / "rebuilt")
+    record(rebuilt, WEEK3)
+    record(rebuilt, WEEK3 + HOUR, [{"b": 2}])
+    assert rebuilt.verify() == []
+    assert rebuilt.head() != before
+
+
+def test_an_oversized_file_is_refused_on_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = CaptureStore(tmp_path)
+    capture = record(store, WEEK3, [{"a": "x" * 100}])
+    monkeypatch.setattr(store_module, "MAX_FILE_BYTES", 50)
+    with pytest.raises(CaptureError, match="too large"):
+        store.load(capture)
+
+
+def test_an_existing_file_is_never_overwritten(tmp_path: Path) -> None:
+    store = CaptureStore(tmp_path)
+    target = tmp_path / "week-projections/2027/w03/20270923T140000Z.json.gz"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"someone else's")
+    with pytest.raises(CaptureError, match="already exists"):
+        record(store, WEEK3)
+    assert target.read_bytes() == b"someone else's"
+    assert store.entries() == []
+
+
+def test_the_info_note_is_capped(tmp_path: Path) -> None:
+    store = CaptureStore(tmp_path)
+    capture = store.record("state", "nfl", {"a": 1}, WEEK3, rows=1, info="x" * 500)
+    assert capture.info == "x" * 80
+    assert store.entries()[0].info == "x" * 80
+    assert len(store.manifest.read_text()) < 600
 
 
 # ------------------------------------------------------------------- the client
@@ -672,11 +742,13 @@ def test_the_server_runs_the_loop_and_reports_its_health(
     asyncio.run(loop.tick())
     health_now = server.get("/healthz").json()
     assert (health_now["captures"], health_now["capturesNote"]) == ("ok", "2027 week 3")
+    assert health_now["capturesHead"] == loop.store.head() != ""
 
     assert server.get("/api/v1/admin/captures").status_code == 401
     body = server.get("/api/v1/admin/captures", headers=admin()).json()
     assert body["health"] == {"status": "ok", "note": "2027 week 3"}
     assert body["chainProblems"] == []
+    assert body["head"] == loop.store.head()
     assert body["total"] == 7
     assert body["lastRun"][0] == "state nfl: saved (2027 regular 3)"
     assert body["entries"][1]["kind"] == "week-projections"
@@ -700,6 +772,7 @@ def test_without_a_folder_the_server_captures_nothing(fake_sleeper: FakeSleeperA
     with TestClient(create_app(settings)) as client:
         assert client.get("/healthz").json()["captures"] == "disabled"
         assert client.get("/healthz").json()["capturesNote"] == ""
+        assert client.get("/healthz").json()["capturesHead"] == ""
         assert client.get("/api/v1/admin/captures", headers=admin()).status_code == 404
 
 

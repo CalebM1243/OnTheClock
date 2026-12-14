@@ -53,6 +53,7 @@ def captures(loop: Loop, since: Annotated[int, Query(ge=0, le=10_000_000)] = 0) 
     try:
         lines = _manifest_lines(loop)
         problems = loop.store.verify()
+        head = loop.store.head()
     except (CaptureError, OSError) as exc:
         raise HTTPException(status_code=500, detail=f"cannot read the captures: {exc}") from None
     found = loop.health()
@@ -61,6 +62,7 @@ def captures(loop: Loop, since: Annotated[int, Query(ge=0, le=10_000_000)] = 0) 
         "lastRunAt": loop.last_run_at.isoformat() if loop.last_run_at else None,
         "lastRun": [outcome.line() for outcome in loop.last_outcomes],
         "chainProblems": problems,
+        "head": head,
         "storedBytes": loop.store.stored_bytes(),
         "total": len(lines),
         "since": since,

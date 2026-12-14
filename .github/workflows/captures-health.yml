@@ -55,7 +55,11 @@ jobs:
           fi
           status="$(printf '%s' "$body" | jq -r '.captures // "missing"')"
           note="$(printf '%s' "$body" | jq -r '.capturesNote // ""')"
+          head="$(printf '%s' "$body" | jq -r '.capturesHead // ""')"
           echo "captures: $status ${note:+($note)}"
+          # Logged on GitHub, where the server can't rewrite it: the record up to this
+          # head can't later be rebuilt unnoticed (docs/CAPTURES.md, "Proof of when").
+          echo "chain head on $(date -u +%Y-%m-%dT%H:%MZ): ${head:-none}"
           case "$status" in
             ok|off) ;;
             late|full)
