@@ -1,0 +1,136 @@
+"""Age curves (ontheclock.dynasty.aging) on made-up seasons with a known answer."""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from ontheclock.dynasty.aging import (
+    FLAT,
+    Curve,
+    PlayerSeason,
+    age_on,
+    fit_curves,
+    fit_flat,
+    follow,
+    held_out,
+    load_births,
+    load_season,
+    relevant,
+)
+
+TRUE = Curve(peak=26.0, level=0.0, rise=0.05, fall=-0.15)
+
+
+def made_up(
+    first: int = 2010, last: int = 2024, per_age: int = 6
+) -> tuple[dict[int, dict[str, PlayerSeason]], dict[str, date]]:
+    """Every season, ``per_age`` RBs of each age from 21 to 33 whose points follow
+    ``TRUE`` exactly, so the fit must find it. Talent sets the level: a fixed share of
+    each age is good enough to be relevant every year."""
+    seasons: dict[int, dict[str, PlayerSeason]] = {y: {} for y in range(first, last + 1)}
+    births: dict[str, date] = {}
+    n = 0
+    for start in range(first - 12, last + 1):
+        for k in range(per_age):
+            n += 1
+            player = f"p{n}"
+            births[player] = date(start - 21, 9, 1)  # 21 on September 1 of `start`
+            points = 150.0 + 10 * k
+            for season in range(max(start, first), last + 1):
+                age = age_on(births[player], season)
+                if age > 34:
+                    break
+                if season >= start:
+                    seasons[season][player] = PlayerSeason("RB", points, 17)
+                points *= TRUE.one_season(age)
+    return seasons, births
+
+
+def test_a_known_curve_is_found() -> None:
+    seasons, births = made_up()
+    fitted = fit_curves(seasons, births, until=2024, top={"RB": 10_000})
+    rb = fitted.curves["RB"]
+    assert rb.peak == pytest.approx(26.0, abs=0.5)
+    assert rb.rise == pytest.approx(0.05, abs=0.02)
+    assert rb.fall == pytest.approx(-0.15, abs=0.02)
+    assert rb.one_season(26.5) == pytest.approx(TRUE.one_season(26.5), rel=0.05)
+    # No data for the other positions: they stay flat.
+    assert fitted.curves["QB"].rise == fitted.curves["QB"].fall == 0.0
+
+
+def test_the_fit_never_looks_past_until() -> None:
+    seasons, births = made_up()
+    poisoned = {**seasons, 2025: {p: PlayerSeason("RB", 0.0) for p in seasons[2024]}}
+    a = fit_curves(seasons, births, until=2024, top={"RB": 10_000})
+    b = fit_curves(poisoned, births, until=2024, top={"RB": 10_000})
+    assert a.curves == b.curves
+    assert a.pairs == b.pairs
+    with pytest.raises(ValueError, match="no season"):
+        fit_curves(seasons, births, until=1999)
+
+
+def test_several_seasons_ahead_chain_the_one_season_steps() -> None:
+    assert TRUE.ahead(25.0, 0) == 1.0
+    assert TRUE.ahead(25.0, 3) == pytest.approx(
+        TRUE.one_season(25) * TRUE.one_season(26) * TRUE.one_season(27)
+    )
+    assert FLAT.ahead(30.0, 5) == 1.0
+    with pytest.raises(ValueError, match="seasons"):
+        TRUE.ahead(25.0, -1)
+
+
+def test_players_are_chosen_on_the_season_before() -> None:
+    """A player who was relevant in t-1 and then scored nothing in t+1 (retired) is
+    followed and counts as 0; a player who only became good in t is not followed."""
+    births = {"old": date(1990, 1, 1), "new": date(2000, 1, 1)}
+    seasons = {
+        2019: {"old": PlayerSeason("WR", 200), "new": PlayerSeason("WR", 1)},
+        2020: {"old": PlayerSeason("WR", 180), "new": PlayerSeason("WR", 250)},
+        2021: {"new": PlayerSeason("WR", 260)},
+    }
+    pairs = follow(seasons, births, first=2020, last=2020, top={"WR": 1})
+    assert [(p.base, p.later) for p in pairs] == [(180, 0.0)]
+    assert relevant(seasons[2020], {"WR": 1}) == {"new": "WR"}
+
+
+def test_held_out_compares_with_the_flat_baseline() -> None:
+    seasons, births = made_up()
+    curves = fit_curves(seasons, births, until=2020, top={"RB": 10_000})
+    flat = fit_flat(seasons, births, until=2020, top={"RB": 10_000})
+    check = held_out(curves, flat, seasons, births, gap=2, top={"RB": 10_000})
+    assert check.players > 0
+    assert check.curve_error < 0.2 * check.flat_error  # age explains these seasons
+    assert all(c.rise == c.fall == 0.0 for c in flat.curves.values())
+    assert math.isfinite(check.curve_error)
+
+
+def test_loading_sleeper_files(tmp_path: Path) -> None:
+    stats = tmp_path / "stats-2020.json"
+    stats.write_text(
+        json.dumps(
+            [
+                {
+                    "player_id": "1",
+                    "stats": {"pts_ppr": 100, "gp": 10},
+                    "player": {"position": "RB"},
+                },
+                {"player_id": "2", "stats": {"pts_ppr": 50}, "player": {"position": "K"}},
+                {"player_id": "3", "stats": {}, "player": None},
+            ]
+        )
+    )
+    season = load_season(stats, scale=1.5)
+    assert season == {"1": PlayerSeason("RB", 150.0, 10.0)}
+    players = tmp_path / "players.json"
+    players.write_text(
+        json.dumps({"1": {"birth_date": "1999-05-02"}, "2": {"birth_date": "bad"}, "3": {}})
+    )
+    assert load_births(players) == {"1": date(1999, 5, 2)}
+    players.write_text("[]")
+    with pytest.raises(ValueError, match="player list"):
+        load_births(players)
