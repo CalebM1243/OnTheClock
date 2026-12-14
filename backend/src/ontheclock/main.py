@@ -40,6 +40,7 @@ from ontheclock.sessions.predictions import (
     PredictionLimits,
     PredictionService,
 )
+from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
 
@@ -125,8 +126,7 @@ def create_app(
             )
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
-            advice = _advice_service(settings, projections, predictions)
-            app.state.advice = advice
+            advice, reports = _advice_parts(app, settings, projections, predictions)
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
@@ -138,6 +138,7 @@ def create_app(
                 app.state.gate,
                 _channel_limits(settings),
                 advice=advice,
+                reports=reports,
                 drafts=app.state.draft_allowance,
             )
             app.state.live_channels = channels
@@ -148,6 +149,7 @@ def create_app(
                 client,
                 predictions,
                 advice,
+                reports=reports,
                 gate=app.state.gate,
                 drafts=app.state.draft_allowance,
             )
@@ -161,7 +163,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
-                await advice.close()
+                await _close_advice(advice, reports)
                 await predictions.close()
                 espn_feeds.close()
                 await espn_hub.close()
@@ -445,6 +447,26 @@ def _advice_service(
     )
 
 
+def _advice_parts(
+    app: FastAPI,
+    settings: Settings,
+    projections: ProjectionStore | None,
+    predictions: PredictionService,
+) -> tuple[AdviceService, ReportService]:
+    """The advice service and the draft reports worked out from its numbers, both
+    kept on the app."""
+    advice = _advice_service(settings, projections, predictions)
+    reports = ReportService(advice)
+    app.state.advice = advice
+    app.state.reports = reports
+    return advice, reports
+
+
+async def _close_advice(advice: AdviceService, reports: ReportService) -> None:
+    await reports.close()
+    await advice.close()
+
+
 def _channel_limits(settings: Settings) -> ChannelLimits:
     """Live channel limits, the same for Sleeper and ESPN drafts."""
     return ChannelLimits(
@@ -462,6 +484,7 @@ def espn_parts(
     *,
     gate: Gate,
     drafts: DraftAllowance,
+    reports: ReportService | None = None,
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
     """The ESPN side of the server: the feeds the extension writes to, one hub
     following them (one session per feed, like Sleeper's per draft), the live channel
@@ -502,6 +525,7 @@ def espn_parts(
         gate,
         _channel_limits(settings),
         advice=advice,
+        reports=reports,
         drafts=drafts,
         may_read=may_read,
     )

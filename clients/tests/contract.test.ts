@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { parseMessage } from "../src/core/messages";
 import { reduce, EMPTY_STATE } from "../src/core/state";
 import { buildView } from "../src/core/view";
-import { demoMessages } from "../src/demo/scenario";
+import { demoDraftReport, demoMessages } from "../src/demo/scenario";
 import committed from "./fixtures/channel-recorded.json";
 import { channelProblems } from "./schema";
 
@@ -29,7 +29,7 @@ const messages = (fresh ? JSON.parse(readFileSync(fresh, "utf8")) : committed) a
 >[];
 
 describe("what the backend really sends", () => {
-  it("is a board, predictions and advice for three states of a draft, then an auction's block", () => {
+  it("is a board, predictions and advice for three states of a draft, an auction's block, then a draft report", () => {
     expect(messages.map((message) => message.type)).toEqual([
       "live",
       "availability",
@@ -42,6 +42,7 @@ describe("what the backend really sends", () => {
       "advice",
       "block",
       "block",
+      "report",
     ]);
   });
 
@@ -74,6 +75,8 @@ describe("what the backend really sends", () => {
     expect(view.advice.status).toBe("ready");
     expect(view.odds.status).toBe("ready");
     expect(view.advice.fresh && view.odds.fresh).toBe(true);
+    expect(view.report?.status).toBe("ready");
+    expect(view.report?.mine?.name).toBe("Team 2");
   });
 });
 
@@ -84,5 +87,10 @@ describe("the made-up draft", () => {
       expect(channelProblems(message as unknown as Record<string, unknown>)).toEqual([]);
       expect(parseMessage(JSON.stringify(message)).ok).toBe(true);
     }
+  });
+
+  it("has the server's shape for its draft report", () => {
+    const message = demoDraftReport();
+    expect(channelProblems(message as unknown as Record<string, unknown>)).toEqual([]);
   });
 });

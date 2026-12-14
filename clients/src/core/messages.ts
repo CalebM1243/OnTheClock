@@ -7,7 +7,13 @@
  * check is of shape, not of meaning: enough that the code which reads a message
  * can't trip over a missing list or a string where an object should be.
  */
-import type { AuctionBlockNow, AvailabilityReport, LiveDraft, ServedAdvice } from "./api.gen";
+import type {
+  AuctionBlockNow,
+  AvailabilityReport,
+  LiveDraft,
+  ServedAdvice,
+  ServedReport,
+} from "./api.gen";
 
 export interface Hello {
   readonly token?: string;
@@ -18,6 +24,8 @@ export interface Hello {
   /** Ask for pick advice as well (needs `slot`). */
   readonly advice?: boolean;
   readonly adviceTop?: number;
+  /** Ask for the draft report once the draft is over (sent before the goodbye). */
+  readonly report?: boolean;
 }
 
 export type LiveMessage = LiveDraft & {
@@ -43,6 +51,13 @@ export interface AdviceUnavailableMessage {
   readonly detail: string;
 }
 
+/** Once the draft is over: every team graded and the league power-ranked. */
+export type ReportMessage = ServedReport & { readonly type: "report" };
+export interface ReportUnavailableMessage {
+  readonly type: "reportUnavailable";
+  readonly detail: string;
+}
+
 /** In a Sleeper auction: who is up for bids, as the server's feed last read it. */
 export type BlockMessage = AuctionBlockNow & { readonly type: "block" };
 
@@ -58,6 +73,8 @@ export type ChannelMessage =
   | UnavailableMessage
   | AdviceMessage
   | AdviceUnavailableMessage
+  | ReportMessage
+  | ReportUnavailableMessage
   | BlockMessage;
 
 export type ParseResult =
@@ -324,6 +341,68 @@ function checkAdvice(problems: string[], message: Json): void {
   });
 }
 
+function checkMarketPick(problems: string[], value: unknown, where: string): void {
+  if (value === null) return;
+  if (!need(problems, isObject(value), `${where} is not an object`)) return;
+  const pick = value as Json;
+  need(problems, isText(pick.playerName), `${where}.playerName`);
+  need(problems, isNullOr(pick.position, isText), `${where}.position`);
+  need(problems, isNumber(pick.adp), `${where}.adp`);
+  need(problems, isNumber(pick.gain), `${where}.gain`);
+  need(problems, isNullOr(pick.pickNo, isCount), `${where}.pickNo`);
+  need(problems, isNullOr(pick.paid, isCount), `${where}.paid`);
+  need(problems, isNullOr(pick.expectedPrice, isNumber), `${where}.expectedPrice`);
+}
+
+function checkTeamReport(problems: string[], team: Json, where: string): void {
+  need(problems, isText(team.managerId), `${where}.managerId`);
+  need(problems, isNullOr(team.slot, isCount), `${where}.slot`);
+  need(problems, isText(team.name), `${where}.name`);
+  need(problems, isCount(team.powerRank), `${where}.powerRank`);
+  need(problems, isText(team.grade), `${where}.grade`);
+  for (const key of ["points", "pointsLow", "pointsHigh"] as const) {
+    need(problems, isNumber(team[key]), `${where}.${key}`);
+  }
+  need(problems, isChance(team.winRate), `${where}.winRate`);
+  need(problems, isNullOr(team.playoffs, isChance), `${where}.playoffs`);
+  need(problems, isNullOr(team.title, isChance), `${where}.title`);
+  need(problems, isCount(team.finishBest), `${where}.finishBest`);
+  need(problems, isCount(team.finishWorst), `${where}.finishWorst`);
+  for (const key of ["strengths", "weakSpots", "withoutProjection"] as const) {
+    const list = team[key];
+    need(problems, Array.isArray(list) && list.every(isText), `${where}.${key}`);
+  }
+  each(problems, team.lineup, `${where}.lineup`, (slot, at) => {
+    need(problems, isText(slot.label), `${at}.label`);
+    need(problems, isText(slot.slot), `${at}.slot`);
+    need(problems, isNullOr(slot.playerName, isText), `${at}.playerName`);
+    need(problems, isNumber(slot.points), `${at}.points`);
+    need(problems, isCount(slot.leagueRank), `${at}.leagueRank`);
+  });
+  if (team.market === null) return;
+  if (!need(problems, isObject(team.market), `${where}.market is not an object`)) return;
+  const market = team.market as Json;
+  need(problems, market.unit === "picks" || market.unit === "dollars", `${where}.market.unit`);
+  need(problems, isNumber(market.gain), `${where}.market.gain`);
+  need(problems, isCount(market.leagueRank), `${where}.market.leagueRank`);
+  checkMarketPick(problems, market.bestValue, `${where}.market.bestValue`);
+  checkMarketPick(problems, market.biggestReach, `${where}.market.biggestReach`);
+}
+
+function checkDraftReport(problems: string[], message: Json): void {
+  if (!need(problems, isObject(message.report), "report is not an object")) return;
+  const report = message.report as Json;
+  need(problems, isText(report.draftId), "report.draftId");
+  need(problems, isCount(report.engineVersion), "report.engineVersion");
+  need(problems, isText(report.draftType), "report.draftType");
+  need(problems, isCount(report.seasons), "report.seasons");
+  need(problems, isCount(report.regularWeeks), "report.regularWeeks");
+  need(problems, isNullOr(report.playoffTeams, isCount), "report.playoffTeams");
+  each(problems, report.teams, "report.teams", (team, where) =>
+    checkTeamReport(problems, team, where),
+  );
+}
+
 function isTime(value: unknown): boolean {
   return typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
 }
@@ -373,8 +452,12 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
     case "advice":
       checkAdvice(problems, value);
       return true;
+    case "report":
+      checkDraftReport(problems, value);
+      return true;
     case "unavailable":
     case "adviceUnavailable":
+    case "reportUnavailable":
       need(problems, isText(value.detail), "detail");
       return true;
     case "block":
@@ -424,6 +507,7 @@ export function encodeHello(hello: Hello): string {
       out.adviceTop = wholeNumber("adviceTop", hello.adviceTop, 1, 200);
     }
   }
+  if (hello.report) out.report = true;
   const text = JSON.stringify(out);
   // The Docker image's web server refuses messages over 4 KB (close code 1009).
   if (text.length > 2000) throw new RangeError("hello too large (is the token right?)");

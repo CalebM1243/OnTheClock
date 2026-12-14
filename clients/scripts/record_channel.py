@@ -20,7 +20,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd()))
 
-from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged  # noqa: E402
+from ontheclock.domain.enums import DraftStatus  # noqa: E402
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged, StatusChanged  # noqa: E402
+from ontheclock.report.simulate import SimSettings  # noqa: E402
+from ontheclock.sessions.report import ReportService  # noqa: E402
 from tests.unit.test_channel import FakeSocket  # noqa: E402
 from tests.unit.test_channel_advice import HELLO, Advised  # noqa: E402
 
@@ -76,8 +79,29 @@ async def record() -> list[dict[str, object]]:
         source.send(AuctionBlockChanged(block=None, at=at))
         await socket.until(lambda: len(socket.of("block")) == 2)
         recorded += socket.of("block")
-        return recorded
     finally:
+        await room.close()
+    return recorded + await _report()
+
+
+async def _report() -> list[dict[str, object]]:
+    """The draft report the channel sends once the test room's draft is over (a small,
+    seeded simulation, so the recording is the same each run)."""
+    room = Advised()
+    reports = ReportService(room.advice, sim=SimSettings(seasons=200, schedules=20, seed=0))
+    room.channels.reports = reports
+    try:
+        socket = room.connect({**HELLO, "report": True})
+        await socket.until(lambda: socket.of("live"))
+        source = room.world.source("d1")
+        for pick_no in range(1, 7):
+            source.send(source.pick(pick_no))
+        source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+        source.finish()
+        await socket.until(lambda: socket.of("report") or socket.of("reportUnavailable"))
+        return socket.of("report") + socket.of("reportUnavailable")
+    finally:
+        await reports.close()
         await room.close()
 
 

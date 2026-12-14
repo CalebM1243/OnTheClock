@@ -207,6 +207,7 @@ describe("the dashboard", () => {
       top: PLAYERS_PER_REPORT,
       advice: true,
       adviceTop: OPTIONS_PER_ADVICE,
+      report: true,
     });
     expect(store.saved).toEqual({ token: TOKEN, draftId: "123", slots: { 123: 7 } });
 
@@ -470,7 +471,7 @@ describe("signing in", () => {
     fill("Draft link or number", "123");
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
-    expect(clients[0]?.options.hello).toEqual({ token: "" });
+    expect(clients[0]?.options.hello).toEqual({ token: "", report: true });
     expect(store.saved).toMatchObject({ token: "" });
   });
 

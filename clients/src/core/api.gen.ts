@@ -172,6 +172,16 @@ export interface DraftPick {
   readonly roundPick: number;
 }
 
+export interface DraftReport {
+  readonly draftId: string;
+  readonly draftType: DraftType;
+  readonly engineVersion: number;
+  readonly playoffTeams: number | null;
+  readonly regularWeeks: number;
+  readonly seasons: number;
+  readonly teams: readonly TeamReport[];
+}
+
 export interface DraftSettings {
   readonly auctionBudget: number | null;
   readonly draftType: DraftType;
@@ -329,6 +339,24 @@ export interface ManagerTurn {
   readonly managerId: string;
   readonly nextPickNo: number | null;
   readonly picksBefore: number | null;
+}
+
+export interface MarketPick {
+  readonly adp: number;
+  readonly expectedPrice: number | null;
+  readonly gain: number;
+  readonly paid: number | null;
+  readonly pickNo: number | null;
+  readonly playerName: string;
+  readonly position: Position | null;
+}
+
+export interface MarketView {
+  readonly bestValue: MarketPick | null;
+  readonly biggestReach: MarketPick | null;
+  readonly gain: number;
+  readonly leagueRank: number;
+  readonly unit: "picks" | "dollars";
 }
 
 export interface OpponentOutlook {
@@ -586,6 +614,20 @@ export interface ServedAdvice {
   readonly research: ResearchUsed | null;
 }
 
+export interface ServedReport {
+  readonly projections: ProjectionsUsed;
+  readonly report: DraftReport;
+  readonly research: ResearchUsed | null;
+}
+
+export interface SlotStrength {
+  readonly label: string;
+  readonly leagueRank: number;
+  readonly playerName: string | null;
+  readonly points: number;
+  readonly slot: RosterSlot;
+}
+
 export interface Speed {
   readonly budgetFirstSeconds: number;
   readonly budgetOwnOddsSeconds: number;
@@ -605,6 +647,27 @@ export interface SpeedRow {
 export interface TeamPresence {
   readonly presence: Presence;
   readonly slot: number;
+}
+
+export interface TeamReport {
+  readonly finishBest: number;
+  readonly finishWorst: number;
+  readonly grade: string;
+  readonly lineup: readonly SlotStrength[];
+  readonly managerId: string;
+  readonly market: MarketView | null;
+  readonly name: string;
+  readonly playoffs: number | null;
+  readonly points: number;
+  readonly pointsHigh: number;
+  readonly pointsLow: number;
+  readonly powerRank: number;
+  readonly slot: number | null;
+  readonly strengths: readonly string[];
+  readonly title: number | null;
+  readonly weakSpots: readonly string[];
+  readonly winRate: number;
+  readonly withoutProjection: readonly string[];
 }
 
 export interface TeamState {

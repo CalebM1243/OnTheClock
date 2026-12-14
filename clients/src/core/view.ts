@@ -35,6 +35,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { LiveMessage } from "./messages";
+import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -294,6 +295,8 @@ export interface PanelView {
   readonly opponents: OpponentsView;
   /** Things the person should know that belong to no tab. */
   readonly notices: readonly string[];
+  /** Once the draft is over: the draft report (null while the draft is on). */
+  readonly report: ReportView | null;
 }
 
 /** Words shown in more than one place. */
@@ -1373,6 +1376,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     hasOdds: true,
     opponents: { rows: [], upcoming: [], note: null, canSay: false, sayProblem: null },
     notices: [],
+    report: null,
   };
 }
 
@@ -1458,5 +1462,6 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       state,
     ),
     notices: boardNotices(state.live),
+    report: reportView(state, slot),
   };
 }

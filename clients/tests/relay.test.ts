@@ -104,7 +104,7 @@ describe("DraftRelay", () => {
     relay.connected(page);
     relay.received(page, { kind: "watch", draftId: "123", slot: null });
     await settle();
-    expect(clients[0]!.options.hello).toEqual({ token: "tok" });
+    expect(clients[0]!.options.hello).toEqual({ token: "tok", report: true });
     relay.received(page, WATCH);
     await settle();
     expect(clients).toHaveLength(2);

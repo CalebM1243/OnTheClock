@@ -19,6 +19,11 @@ sends:
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
   predictions carry on without it;
+* ``{"type": "report", "report": {...}, "projections": {...}}``: once the draft is
+  over, for a client whose hello asked for it, the draft report (every team graded,
+  the league power-ranked, season odds; see :mod:`ontheclock.report`), right before
+  the channel closes with 1000. ``{"type": "reportUnavailable", "detail": "..."}``
+  instead when there is none. Beats keep coming while it is worked out;
 * ``{"type": "beat"}``: nothing new, the connection is alive. Sent whenever the
   connection has had nothing for ``beat_seconds``. A dead network says nothing to a
   browser (no close arrives, the socket looks open for minutes), so the client counts
@@ -113,6 +118,7 @@ from ontheclock.sessions.predictions import (
     PredictionsNotSetUpError,
     PredictionSupersededError,
 )
+from ontheclock.sessions.report import ReportService, ServedReport
 from ontheclock.sessions.tasks import stop_tasks
 
 log = logging.getLogger(__name__)
@@ -157,6 +163,8 @@ class Hello(DomainModel):
     """Send pick advice for the team in ``slot`` as well."""
     advice_top: int = Field(default=30, ge=1, le=200)
     """Options per advice, best first."""
+    report: bool = False
+    """Send the draft report once the draft is over (before the channel closes)."""
 
 
 class LiveMessage(LiveDraft):
@@ -195,6 +203,15 @@ class AdviceUnavailableMessage(DomainModel):
     detail: str
 
 
+class ReportMessage(ServedReport):
+    type: Literal["report"] = "report"
+
+
+class ReportUnavailableMessage(DomainModel):
+    type: Literal["reportUnavailable"] = "reportUnavailable"
+    detail: str
+
+
 class BlockMessage(AuctionBlockNow):
     """Who is up for bids in an auction (see :attr:`DraftSession.block`)."""
 
@@ -225,6 +242,8 @@ class ChannelLimits:
     """Attempts in a row before the connection is closed (five minutes by default)."""
     max_seconds: float = 6 * 3600.0
     """No connection is older than this; the client connects again."""
+    report_seconds: float = 60.0
+    """The longest the channel waits for the draft report once the draft is over."""
 
     def __post_init__(self) -> None:
         if (
@@ -246,6 +265,7 @@ class ChannelLimits:
             "retry_seconds",
             "reopen_seconds",
             "max_seconds",
+            "report_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
@@ -283,12 +303,14 @@ class LiveChannels:
         limits: ChannelLimits | None = None,
         *,
         advice: AdviceService | None = None,
+        reports: ReportService | None = None,
         drafts: DraftAllowance | None = None,
         still_valid: Callable[[Caller], bool] | None = None,
         may_read: Callable[[Caller, str], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
-        """``advice=None``: a client that asks for advice is told there is none.
+        """``advice=None``: a client that asks for advice is told there is none
+        (``reports=None``: the same for the draft report).
         ``drafts``: how many drafts one account may follow (no limit without it).
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
         once it says no (the key was rotated, the account disabled or deleted), the
@@ -299,6 +321,7 @@ class LiveChannels:
         self.hub = hub
         self.predictions = predictions
         self.advice = advice
+        self.reports = reports
         self._token_check = token_check
         self.drafts = drafts
         self.still_valid = still_valid
@@ -541,6 +564,7 @@ class _Connection:
         self.ask_after = 0.0
         self.advise = hello.advice
         self.advice_top = hello.advice_top
+        self.wants_report = hello.report
         self.sent_advice: ServedAdvice | None = None
         self.reasked_for: AvailabilityReport | None = None
         """The report advice was last asked again for (see :meth:`_advised`)."""
@@ -708,6 +732,7 @@ class _Connection:
         await self._show_block(session)
         feed = feed_state(session)
         if feed == "finished":
+            await self._send_report(session)
             await channels.close_socket(self.socket, DRAFT_OVER, "the draft is over")
             return False
         if feed == "stopped":
@@ -738,6 +763,60 @@ class _Connection:
         message = BlockMessage(**dict(AuctionBlockNow.of(news)))
         await self.send(message.model_dump_json())
         self.sent_block = (session, news)
+
+    async def _send_report(self, session: DraftSession) -> None:
+        """The draft is over: send the report, if the client asked for one. Beats go on
+        while it is worked out, so the client doesn't take the wait for a dead line."""
+        if not self.wants_report:
+            return
+        self.wants_report = False  # once per connection, whatever comes of it
+        detail = self._no_report_because()
+        if detail is None:
+            detail = await self._wait_for_report(session)
+        if detail is not None:
+            await self.send(ReportUnavailableMessage(detail=detail).model_dump_json())
+
+    def _no_report_because(self) -> str | None:
+        if self.channels.reports is None:
+            return "draft reports are not set up on this server"
+        return None
+
+    async def _wait_for_report(self, session: DraftSession) -> str | None:
+        """Send the report; or say why there is none (``None``: it was sent)."""
+        channels, limits, now = self.channels, self.limits, self.channels.monotonic
+        reports = channels.reports
+        assert reports is not None  # noqa: S101 - _no_report_because made sure
+        deadline = now() + limits.report_seconds
+        while now() < deadline:
+            asking = asyncio.create_task(
+                reports.report(session), name=f"channel-report-{self.draft_id}"
+            )
+            try:
+                while not asking.done():
+                    pause = max(0.0, min(limits.beat_seconds, deadline - now()))
+                    await asyncio.wait({asking}, timeout=pause)
+                    if not asking.done():
+                        if now() >= deadline:
+                            break
+                        await self.send(BEAT)
+            finally:
+                if not asking.done():
+                    await stop_tasks(asking)
+            if not asking.done() or asking.cancelled():
+                break
+            try:
+                served = asking.result()
+            except AdviceBusyError:
+                await asyncio.sleep(min(limits.retry_seconds, max(0.0, deadline - now())))
+                continue
+            except (AdviceUnavailableError, ProjectionsUnavailableError) as exc:
+                return str(exc)
+            except Exception as exc:
+                log.warning("no report for draft %s (%s)", self.draft_id, type(exc).__name__)
+                return "the draft report could not be worked out"
+            await self.send(ReportMessage(**dict(served)).model_dump_json())
+            return None
+        return "the draft report took too long; open the draft again to retry"
 
     async def _advice(self, session: DraftSession, manager_id: str) -> ServedAdvice:
         service = self.channels.advice
@@ -915,6 +994,7 @@ def channels_for(
     limits: ChannelLimits | None = None,
     *,
     advice: AdviceService | None = None,
+    reports: ReportService | None = None,
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
 ) -> LiveChannels:
@@ -925,6 +1005,7 @@ def channels_for(
         gate.check,
         limits,
         advice=advice,
+        reports=reports,
         drafts=drafts,
         still_valid=gate.still_valid,
         may_read=may_read,

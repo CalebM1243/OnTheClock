@@ -150,13 +150,14 @@ export class DraftRelay {
     }
     const hello: Hello =
       watching.slot === null
-        ? { token: settings.token }
+        ? { token: settings.token, report: true }
         : {
             token: settings.token,
             slot: watching.slot,
             top: PLAYERS_PER_REPORT,
             advice: true,
             adviceTop: OPTIONS_PER_ADVICE,
+            report: true,
           };
     const options: ChannelOptions = {
       baseUrl: checked.url,

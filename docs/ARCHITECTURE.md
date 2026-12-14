@@ -2080,6 +2080,61 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
+### Draft report (Built): `backend/src/ontheclock/report`, `sessions/report.py`
+
+When a draft ends, the panel and phone page open a **Report** tab: every team's grade,
+power rank, projected points, weekly win rate, playoff and title odds, its lineup slot
+by slot against the league, and the market's view of its picks. It is graded against
+the league, not against our own advice, and the tab says so.
+
+* **Season simulation** (`report/simulate.py`): `play_seasons` plays each finished
+  roster through 2,000 seasons. Each player gets a season-long multiplier
+  (`1 + OUTCOME_SPREAD[position] * z`, the spread advice already uses), a block of
+  missed games drawn from `MISSED` (games missed by 344 drafted player-seasons in
+  2024-25, mean 2.4), a bye week shared by NFL team (weeks 5-14) and gamma weekly
+  noise (`WEEKLY_CV` per position). Each week the best lineup is set by expected
+  rate (fixed slots, then flex slots narrowest first); an empty slot gets the
+  waiver rate (`wire_rates`: the median of the best undrafted players at the
+  position, one per team). Weekly win rate is all-play; playoffs and titles come from
+  200 random round-robin schedules per season and the Sleeper fixed bracket
+  (`backtest/season.py`, 6 playoff teams with 10+ teams, else 4; 14 regular weeks;
+  leagues of under 4 teams have no playoffs and play 17 weeks). A 16-team league
+  takes under a second.
+* **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
+  (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
+  Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
+  slots in the league's top or bottom quarter by expected points; bench depth is the
+  bench's points over waiver pickups.
+* **Market view**: snake picks against ADP (the gain per pick clipped at two rounds,
+  so one late-round flier does not dominate), auction prices against the expected
+  price from ADP money shares (`money_shares`, as auction advice prices). Shown beside the grade, not in
+  it: it measures how the draft looked to the market, which predicts real wins much
+  less well (see below).
+* **Calibration** (fair: tune part first, then the test part once; small corpus,
+  W35-36 drafts, real weekly scores with wire lineups as in `docs/BACKTEST.md`):
+  on 388 test drafts of 2025 (4,326 teams) the slope of real on predicted was 0.98
+  for weekly win rate, 1.00 for playoffs and 1.12 for titles; the top fifth by
+  predicted playoff odds averaged 0.675 predicted vs 0.686 real. On 381 drafts of
+  2026 (13 weeks played) the slopes were 1.02, 1.00 and 0.87. The 80% points range
+  covered 84-88% of real seasons. ADP market gain correlates 0.05-0.13 with the real
+  win rate; our predicted win rate 0.29-0.30. Scripts:
+  `/mnt/project-files/draft-report/cal.py`, `an.py` (not in the repo; they read the
+  corpus, which is never committed).
+* **Serving** (`sessions/report.py`): `ReportService` reuses the advice service's
+  projections, research and board (`AdviceService.inputs`), runs on one worker
+  thread, keeps the last 50 reports by draft and board version, queues at most 4
+  and gives up after 20 s (busy: 503 on the API, a retry on the channel). Route
+  `GET /api/v1/sleeper/drafts/{id}/report` (409 while the draft is on). On the live
+  channel a hello with `"report": true` gets a `report` (or `reportUnavailable`)
+  message after the final board, before the socket closes (at most
+  `ChannelLimits.report_seconds`, beats sent while waiting). Off whenever advice is
+  off.
+* **Sharing** is "Copy as text" only (the power ranking as plain lines). There is no
+  public link or image: that waits for the security steps before anyone else gets
+  access.
+* Not done: the league's own playoff settings (assumed and said so), keeper costs,
+  trade and waiver suggestions.
+
 ### Clients (Sleeper and ESPN overlay and dashboard page Built): `clients/`
 
 One TypeScript package (Preact, Vite) holds everything a client needs, so the overlay
@@ -2164,7 +2219,7 @@ response shape can therefore not change without the clients' type-check seeing i
 ```
 backend/            Python service
   src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/,
-                    research/, recommend/, api/, backtest/, sanity/; main.py, config.py,
+                    research/, recommend/, report/, api/, backtest/, sanity/; main.py, config.py,
                     accounts.py, privacy.py, workers.py (the process pool the backtest
                     and sanity check share); cli.py with sleeper_cli.py and admin_cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;
