@@ -32,6 +32,10 @@ from ontheclock.domain.enums import LeagueKind
 from ontheclock.prediction.adp import AdpAccumulator, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 
+VETERANS_ONLY = 2
+"""Sleeper's ``player_type`` for a board without rookies. Read off the dynasty crawl of
+12-14: of the kept drafts with ``player_type`` 1, 5,165 were short boards and 38 full
+(1 = rookies only); with 2, 770 were full and 90 short (2 = veterans only); 0 = all."""
 ROOKIE_SHARE = 0.8
 STARTUP_ROOKIE_SHARE = 0.3
 MAX_FILE_BYTES = 50_000_000
@@ -108,7 +112,7 @@ class Split:
     """Dynasty ADP tables by kind of draft, season and scoring bucket, and what was
     counted on the way."""
 
-    accumulators: dict[tuple[DraftKind, str, str], AdpAccumulator] = field(default_factory=dict)
+    accumulators: dict[tuple[str, str, str], AdpAccumulator] = field(default_factory=dict)
     kinds: Counter[DraftKind] = field(default_factory=Counter)
     player_types: Counter[tuple[DraftKind, int | None]] = field(default_factory=Counter)
     """(kind, Sleeper's ``player_type``) -> drafts: what the setting means."""
@@ -127,9 +131,15 @@ class Split:
         if any(pick.is_keeper for pick in draft.picks):
             self.keeper_drafts += 1
             return kind
-        key = (kind, draft.season, draft.scoring_bucket)
+        label = str(kind)
+        if kind is DraftKind.STARTUP and draft.platform_player_type == VETERANS_ONLY:
+            # No rookies on the board: their ADP would read as "never taken".
+            label = "startup-veterans"
+        key = (label, draft.season, draft.scoring_bucket)
         if key not in self.accumulators:
-            self.accumulators[key] = AdpAccumulator(f"{kind}/{draft.season}/{draft.scoring_bucket}")
+            self.accumulators[key] = AdpAccumulator(
+                f"{label}/{draft.season}/{draft.scoring_bucket}"
+            )
         self.accumulators[key].add(draft)
         return kind
 

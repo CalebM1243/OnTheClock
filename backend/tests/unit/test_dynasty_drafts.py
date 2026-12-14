@@ -90,6 +90,14 @@ def test_split_keeps_startup_and_rookie_adp_apart() -> None:
     assert split.tables(min_drafts=3) == []
 
 
+def test_a_veterans_only_startup_gets_its_own_table() -> None:
+    vets = draft(["v1", "v2", "v3", "x"]).model_copy(update={"platform_player_type": 2})
+    split = split_drafts([vets, draft(["v1", "v2", "v3", "r1"])], ROOKIES)
+    keys = [table.key for table in split.tables()]
+    assert sorted(keys) == ["startup-veterans/2025/ppr", "startup/2025/ppr"]
+    assert split.player_types[(DraftKind.STARTUP, 2)] == 1
+
+
 def test_the_adp_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     corpus = tmp_path / "corpus"
     write_drafts(
