@@ -81,7 +81,17 @@
             <ul>
                 <li>
                     Your account holds a name the operator chose for you and a fingerprint of your
-                    access key (never the key itself), plus when it was made and last used.
+                    access key (never the key itself), plus when it was made and last used. If you
+                    sign in with Google, it also holds your Google email address and Google account
+                    id.
+                </li>
+                <li>
+                    Signing in creates a session that expires on its own. The server keeps only a
+                    fingerprint of the session, never the session cookie itself.
+                </li>
+                <li>
+                    Your email address is on the operator's invite list, which decides who may sign
+                    in. Removing you takes your email off that list too.
                 </li>
                 <li>
                     The server doesn't keep request logs with your address or the drafts you follow.
