@@ -341,11 +341,16 @@ changed (uv if installed, else pip pinned to `uv.lock`), and starts
 main it first rebuilds the browser extension in its copy (`npm ci`, `npm run
 build:extension`) and swaps it into `clients\dist\extension` in your clone, the folder
 Chrome loads (same folder, so the extension keeps its id and settings). It skips that
-while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off. The runner only stops between
+while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off.
+Crawls and retrains hold the runner copy for hours, so while the runner runs the task
+looks at main every 15 minutes and, when `clients/` changed, builds the extension in a
+second copy of its own (`%LOCALAPPDATA%\OnTheClock\job-runner-extension`) and swaps it
+in the same way; a runner started by hand gets the same. The extension is never more
+than about 15 minutes behind main, and two builds never swap the folder at once. The runner only stops between
 jobs, so new code on main reaches the queue within about an hour without cutting a
 job short. Log: `data\logs\job-runner.log`. `-Action Status` shows the task, the
 copy's commit, the queue and the last log lines; `-Action Unregister -RemoveCheckout`
-removes it all. To pause the queue, create `data\jobs\STOP` (delete it to resume).
+removes it all (both copies). To pause the queue, create `data\jobs\STOP` (delete it to resume).
 `ontheclock jobs status --data data` says whether a runner is running (exit 3) and
 what waits.
 
