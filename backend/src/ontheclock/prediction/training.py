@@ -243,7 +243,9 @@ def build_examples(
             rel_l.append(_padded(raw.rel_spread[alts], c, np.float32))
             grp_l.append(_padded(universe.group[alts], c, np.int8))
             xg_l.append(
-                group_features(step.state, step.team, step.pick.pick_no)[0].astype(np.float32)
+                group_features(step.state, step.team, step.pick.pick_no, universe.group)[0].astype(
+                    np.float32
+                )
             )
             n_alts_l.append(k)
             y_l.append(where)

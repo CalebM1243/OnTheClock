@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0f1318" />
+        <meta name="referrer" content="no-referrer" />
+        <title>OnTheClock: what is kept about you</title>
+        <style>
+            :root {
+                color-scheme: dark;
+            }
+            body {
+                margin: 0;
+                background: #0f1318;
+                color: #e8edf2;
+                font:
+                    16px/1.6 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+            }
+            main {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 2rem 1.25rem 4rem;
+            }
+            h1 {
+                font-size: 1.6rem;
+                line-height: 1.25;
+            }
+            h2 {
+                font-size: 1.15rem;
+                margin-top: 2rem;
+                color: #ffb224;
+            }
+            a {
+                color: #ffcf70;
+            }
+            li {
+                margin-bottom: 0.4rem;
+            }
+            .updated {
+                color: #b6c2cf;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>What OnTheClock keeps about you, and how to have it removed</h1>
+            <p class="updated">Last updated December 14, 2026.</p>
+            <p>
+                OnTheClock is a draft helper for fantasy football on Sleeper and ESPN. It guesses
+                which players the other managers in a draft will take, from how people draft. This
+                page is for everyone it might know about: the people who use it, and the people they
+                draft with.
+            </p>
+
+            <h2>If you draft in a league with someone who uses it</h2>
+            <ul>
+                <li>
+                    During a live draft, it reads the draft board, as anyone in the room can see it.
+                    It may also read your league's earlier drafts (on ESPN, only when the person
+                    using it is a member of the league) to guess each manager's style. That guess is
+                    worked out for that draft and is not saved.
+                </li>
+                <li>
+                    Your league's earlier drafts may be kept to improve the predictions. They are
+                    kept without names: every account and league id is replaced by a keyed hash that
+                    can't be turned back into the id, and team names are never kept. They are kept
+                    encrypted.
+                </li>
+                <li>
+                    Public Sleeper drafts are collected the same way, without names, to teach the
+                    model how people draft.
+                </li>
+            </ul>
+
+            <h2>If you use it</h2>
+            <ul>
+                <li>
+                    Your account holds a name the operator chose for you and a fingerprint of your
+                    access key (never the key itself), plus when it was made and last used. If you
+                    sign in with Google, it also holds your Google email address and Google account
+                    id.
+                </li>
+                <li>
+                    Signing in creates a session that expires on its own. The server keeps only a
+                    fingerprint of the session, never the session cookie itself.
+                </li>
+                <li>
+                    Your email address is on the operator's invite list, which decides who may sign
+                    in. Removing you takes your email off that list too.
+                </li>
+                <li>
+                    The server doesn't keep request logs with your address or the drafts you follow.
+                    Your access key stays in your browser.
+                </li>
+                <li>Deleting your account deletes the league drafts it brought in.</li>
+            </ul>
+
+            <h2>What it never does</h2>
+            <ul>
+                <li>
+                    It never sees or keeps your ESPN or Sleeper password, or your sign-in cookies.
+                </li>
+                <li>It never sells, shares or publishes anything about you.</li>
+                <li>It can't change anything in your league: it only reads.</li>
+            </ul>
+
+            <h2>How to opt out or have your data removed</h2>
+            <p>
+                <!-- REMOVAL CONTACT (placeholder): once the operator has an address for
+                     removal requests, add "or email ADDRESS" after "gave them access" below,
+                     as a mailto link. docs/SECURITY.md "Before anyone else gets access". -->
+                Ask the person in your league who uses OnTheClock to pass it on, or contact the
+                operator who gave them access. Say which platform and which username or league.
+                Then:
+            </p>
+            <ul>
+                <li>your account (or your whole league) is never profiled again;</li>
+                <li>
+                    drafts you were in are removed from the saved data and from what the model
+                    learns from, and later collection leaves them out;
+                </li>
+                <li>
+                    a league's imported drafts are deleted for every account that brought them in.
+                </li>
+            </ul>
+        </main>
+    </body>
+</html>

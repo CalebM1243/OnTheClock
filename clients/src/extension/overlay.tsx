@@ -293,7 +293,11 @@ export class Overlay {
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message")
-        this.store.dispatch({ kind: "message", message: message.message });
+        this.store.dispatch({
+          kind: "message",
+          message: message.message,
+          heardAt: (this.deps.now ?? Date.now)(),
+        });
       else if (message.kind === "presence") this.presenceAnswered(message.result);
     });
     port.onDisconnect(() => {

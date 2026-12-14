@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from scipy.special import log_ndtr
 from ontheclock.domain.enums import Presence
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
+    ADDED_FEATURES,
     FA,
     FEATURE_NAMES,
     FG,
@@ -97,6 +99,25 @@ def autopick_free_mask() -> NDArray[np.bool_]:
             free[FA + group_feature_index(name, g)] = True
     free[FA + group_feature_index("no_slot")] = True
     return free
+
+
+def _weights(stored: Sequence[float], names: tuple[str, ...]) -> Weights:
+    """One style's weights as a model file stores them under ``names``. A file written
+    before the features in :data:`ADDED_FEATURES` existed lacks them: it loads with
+    their weights at zero, which is the model it was (a zero weight adds nothing to
+    any player). Any other difference is a model this code can't read."""
+    vector = np.asarray(stored, dtype=np.float64)
+    if names == FEATURE_NAMES:
+        return Weights.from_vector(vector)
+    missing = set(FEATURE_NAMES) - set(names)
+    if (
+        vector.shape != (len(names),)
+        or not missing <= ADDED_FEATURES
+        or names != tuple(name for name in FEATURE_NAMES if name not in missing)
+    ):
+        raise ValueError("model was trained with a different feature set; retrain it")
+    placed = dict(zip(names, vector.tolist(), strict=True))
+    return Weights.from_vector(np.array([placed.get(name, 0.0) for name in FEATURE_NAMES]))
 
 
 @dataclass
@@ -164,7 +185,7 @@ class LogitMixture:
         """(K, runs, players) log P(player | component); ``-inf`` for players the team
         can't take (already drafted, or of a position the team is full at)."""
         raw = alt_raw(universe, state.spec, pick_no)
-        group_f = group_features(state, team, pick_no)
+        group_f = group_features(state, team, pick_no, universe.group)
         allowed = state.open_to(team, universe.group)
         ranks = state.ranks(allowed)
         by_style = [
@@ -302,15 +323,14 @@ class LogitMixture:
     def from_dict(cls, data: dict[str, Any]) -> LogitMixture:
         if data.get("kind") != "logit_mixture" or data.get("format") != MODEL_FORMAT:
             raise ValueError("not a logit mixture model file of this version")
-        if tuple(data.get("feature_names", ())) != FEATURE_NAMES:
-            raise ValueError("model was trained with a different feature set; retrain it")
+        names = tuple(data.get("feature_names", ()))
         auto = data.get("autopick")
         correction = data.get("availability_calibration")
         switching = data.get("switching")  # absent in files written before it existed
         return cls(
-            components=[Weights.from_vector(np.asarray(c)) for c in data["components"]],
+            components=[_weights(c, names) for c in data["components"]],
             log_prior=np.asarray(data["log_prior"]),
-            autopick=None if auto is None else Weights.from_vector(np.asarray(auto)),
+            autopick=None if auto is None else _weights(auto, names),
             name=str(data.get("name", "model")),
             meta=dict(data.get("meta", {})),
             availability_calibration=(

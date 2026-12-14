@@ -110,6 +110,12 @@ export function standInServer(recorded, options = {}) {
             response.end(file.body);
             return;
         }
+        if (path === "/auth/me") {
+            // A server without Google sign-in, as the backend says it (api/auth.py).
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ signedIn: false, google: false }));
+            return;
+        }
         if (path === "/api/v1/stats" && options.stats !== undefined) {
             const ok = request.headers.authorization === `Bearer ${options.stats.token}`;
             response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });

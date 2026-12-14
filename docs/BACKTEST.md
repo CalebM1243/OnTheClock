@@ -96,10 +96,15 @@ FINAL-TEST DRAFTS OPENED" in the text). The rule for opening it:
 * Write the result down (docs/SCOREBOARD.md) whatever it says. Nothing is tuned
   after seeing it; a change made because of it waits for drafts that came later
   (a new season or a new crawl) before it is checked again.
+* Use a pick model that never trained on the sealed drafts' season: a sealed 2025 run
+  takes the 2024-only model, never `models-train2025`. `--open-seal` refuses any other
+  (a `split_plan` split by draft id, or one that held out a later season).
 
-The tune part never holds sealed drafts (`is_sealed` checks the tune hash first), so
-the seal takes its share from the old test part only: tune-part results from before
-the seal still stand. One honest caveat: the seal came on 2026-12-12, after report-only
+The split lives in `ontheclock/sealed.py` (`is_sealed`, `in_tune_part`), shared with
+model training so the pick model's held-out scores can leave the sealed drafts out
+too. It applies to every season. The tune part never holds sealed drafts
+(`is_sealed` checks the tune hash first), so the seal takes its share from the old
+test part only: tune-part results from before the seal still stand. One honest caveat: the seal came on 2026-12-12, after report-only
 runs had read the whole 2025 test part and all of 2026. No setting was chosen on those
 runs, but the drafts are not unseen. Drafts added by later crawls are.
 
@@ -187,5 +192,9 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
   None plays head-to-head. Drafting is all that is compared.
 * **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
-* **League scoring** beyond reception points and the TE premium (passing touchdowns at
-  4 points; the corpus does not keep the full table).
+* **League scoring, in older corpora.** A corpus written since version 2 keeps each
+  league's own points per stat (`scoring_table`), and the replay uses it for the
+  advice's projections, the wire and the actual points (the report counts these
+  drafts under "League scoring"). Drafts without one (mocks, older corpora) are scored
+  as standard with their reception points and TE premium, so 4 points a passing
+  touchdown.

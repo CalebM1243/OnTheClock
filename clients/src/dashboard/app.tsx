@@ -1,8 +1,9 @@
 /**
  * The dashboard: the same panel as the overlay, as a web page, for a phone or any
- * browser without the extension. The person gives it a draft (its link or number)
- * and, if the server wants one, the access token; it then holds the live channel
- * itself.
+ * browser without the extension. The person signs in with Google (the server keeps
+ * the session in a cookie this page's scripts can't read) or, on a server without
+ * that, gives an access key; then a draft (its link or number). It then holds the
+ * live channel itself.
  *
  * It is meant to be served by the backend, so the server is the page's own origin
  * and nothing is asked across origins. What it remembers (the token, the last
@@ -34,6 +35,14 @@ export interface ClientLike {
   stop(): void;
 }
 
+/** Who is signed in, as the server says (`GET /auth/me`). */
+export interface Account {
+  /** Whether the server offers Sign in with Google. */
+  readonly google: boolean;
+  readonly signedIn: boolean;
+  readonly email: string | null;
+}
+
 export interface AppProps {
   /** The server: the page's own origin when the backend serves it. */
   readonly serverUrl: string;
@@ -43,6 +52,16 @@ export interface AppProps {
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   /** For the person's word on who makes a team's picks; the browser's by default. */
   readonly fetch?: FetchLike;
+  /** Asks the server who is signed in. Without it, the page asks for a key. */
+  readonly loadAccount?: () => Promise<Account>;
+  /** Ends the signed-in session at the server. */
+  readonly signOut?: () => Promise<void>;
+}
+
+/** The server's sign-in page, coming back to this page (and draft) after. */
+export function signInHref(draftId: string | null): string {
+  const back = draftId === null ? "/app/" : `/app/?${new URLSearchParams({ draft: draftId })}`;
+  return `/auth/google/start?${new URLSearchParams({ next: back })}`;
 }
 
 /** Send the person's word on the team in `slot` and put the answer in `store`,
@@ -63,7 +82,8 @@ function sendPresence(
   }
   store.dispatch({ kind: "saying", slot });
   const deps = {
-    fetch: props.fetch ?? ((url, init) => fetch(url, { ...init, credentials: "omit" })),
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    fetch: props.fetch ?? ((url, init) => fetch(url, { ...init, credentials: "same-origin" })),
     baseUrl: checked.url,
     token: where.token,
     setTimeout: (callback: () => void, ms: number): unknown => setTimeout(callback, ms),
@@ -79,13 +99,71 @@ function sendPresence(
   });
 }
 
+function TokenField(props: {
+  readonly token: string;
+  readonly onInput: (token: string) => void;
+}): JSX.Element {
+  return (
+    <label>
+      Access token
+      <input
+        name="token"
+        type="password"
+        value={props.token}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+        autocomplete="off"
+        spellcheck={false}
+      />
+      <small>An access key you were given. It stays on this device.</small>
+    </label>
+  );
+}
+
+/** Who this page follows drafts as: signed in, a way to sign in, or a key field. */
+function Who(props: {
+  readonly account: Account | null;
+  readonly draftId: string | null;
+  readonly token: string;
+  readonly onToken: (token: string) => void;
+  readonly onSignOut: () => void;
+}): JSX.Element {
+  const { account } = props;
+  if (account?.signedIn === true) {
+    return (
+      <p class="otd-who">
+        Signed in as <strong>{account.email}</strong>.{" "}
+        <button type="button" class="otd-link" onClick={props.onSignOut}>
+          Sign out
+        </button>
+      </p>
+    );
+  }
+  if (account?.google === true) {
+    return (
+      <>
+        <a class="otd-google" href={signInHref(props.draftId)}>
+          Sign in with Google
+        </a>
+        <details class="otd-key">
+          <summary>Use an access key instead</summary>
+          <TokenField token={props.token} onInput={props.onToken} />
+        </details>
+      </>
+    );
+  }
+  return <TokenField token={props.token} onInput={props.onToken} />;
+}
+
 function Setup(props: {
   readonly remembered: Remembered;
+  readonly account: Account | null;
   readonly onGo: (draftId: string, token: string) => void;
+  readonly onSignOut: () => void;
 }): JSX.Element {
   const [draft, setDraft] = useState(props.remembered.draftId ?? "");
   const [token, setToken] = useState(props.remembered.token);
   const [problem, setProblem] = useState<string | null>(null);
+  const signedIn = props.account?.signedIn === true;
   return (
     <form
       class="otd-setup"
@@ -101,7 +179,8 @@ function Setup(props: {
           setProblem("That token is too long to be right.");
           return;
         }
-        props.onGo(draftId, token.trim());
+        // Signed in: the session cookie goes with every request, no token needed.
+        props.onGo(draftId, signedIn ? "" : token.trim());
       }}
     >
       <h1>
@@ -122,24 +201,22 @@ function Setup(props: {
           spellcheck={false}
         />
       </label>
-      <label>
-        Access token
-        <input
-          name="token"
-          type="password"
-          value={token}
-          onInput={(event) => setToken(event.currentTarget.value)}
-          autocomplete="off"
-          spellcheck={false}
-        />
-        <small>The server's API token. It stays on this device.</small>
-      </label>
+      <Who
+        account={props.account}
+        draftId={draftIdFromInput(draft)}
+        token={token}
+        onToken={setToken}
+        onSignOut={props.onSignOut}
+      />
       {problem === null ? null : (
         <div class="otd-problem" role="alert">
           {problem}
         </div>
       )}
       <button type="submit">Follow the draft</button>
+      <p class="otd-privacy">
+        <a href="/app/privacy/">What OnTheClock keeps about you</a>
+      </p>
     </form>
   );
 }
@@ -178,6 +255,41 @@ function openChannel(
   }
 }
 
+/** Who is signed in: null until the server says (or for good, if it can't). */
+function useAccount(
+  loadAccount: AppProps["loadAccount"],
+): [Account | null, (change: (was: Account | null) => Account | null) => void] {
+  const [account, setAccount] = useState<Account | null>(null);
+  useEffect(() => {
+    if (loadAccount === undefined) return undefined;
+    let live = true;
+    loadAccount().then(
+      (found) => {
+        if (live) setAccount(found);
+      },
+      () => undefined, // the server can't say: the key field stays
+    );
+    return () => {
+      live = false;
+    };
+  }, [loadAccount]);
+  return [account, setAccount];
+}
+
+/** End the session at the server, then show the page signed out (whatever it said). */
+async function signOutThen(
+  signOut: AppProps["signOut"],
+  setAccount: (change: (was: Account | null) => Account | null) => void,
+): Promise<void> {
+  try {
+    await signOut?.();
+  } catch {
+    // The server can't be reached: this page still forgets who was signed in.
+  } finally {
+    setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
+  }
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -193,6 +305,7 @@ export function App(props: AppProps): JSX.Element {
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
+  const [account, setAccount] = useAccount(props.loadAccount);
   // Counts channels opened, so an answer about an earlier draft or team is dropped.
   const opened = useRef(0);
   const draftId = remembered.draftId;
@@ -214,7 +327,7 @@ export function App(props: AppProps): JSX.Element {
         draftId,
         hello: helloFor(remembered.token, slot),
         onStatus: (status) => store.dispatch({ kind: "status", status }),
-        onMessage: (message) => store.dispatch({ kind: "message", message }),
+        onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
       },
       props.createClient,
     );
@@ -231,6 +344,8 @@ export function App(props: AppProps): JSX.Element {
     return (
       <Setup
         remembered={remembered}
+        account={account}
+        onSignOut={() => void signOutThen(props.signOut, setAccount)}
         onGo={(nextDraft, token) => {
           update({ ...remembered, draftId: nextDraft, token });
           setFollowing(true);

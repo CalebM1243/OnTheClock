@@ -129,6 +129,9 @@ export interface AuctionView {
   readonly maxBid: number;
   /** The most any other team can bid. */
   readonly othersMaxBid: number;
+  /** "This room pays about 25% over usual prices…" when its sales so far have run
+   * well over or under the usual prices (the likely prices count it); else null. */
+  readonly heat: string | null;
   /** Most worth to the team first. */
   readonly rows: readonly AuctionRow[];
   /** Players to put up: the room will pay more for them than they are worth here. */
@@ -214,6 +217,8 @@ export interface UpcomingView {
   /** "3.08". */
   readonly pick: string;
   readonly team: string;
+  /** The team's manager: the panel shows the pick on that team's card. */
+  readonly managerId: string;
   readonly onTheClock: boolean;
   readonly likely: readonly LikelyView[];
 }
@@ -908,6 +913,21 @@ function onBlockView(
   };
 }
 
+/** Heat this far from 1 is worth a line: a room that has paid 10% (or more) over or
+ * under the usual prices so far. */
+const HEAT_SHOWN_PERCENT = 10;
+
+/** What the room's heat (the server's `roomHeat`, 1 = usual prices) says, rounded to
+ * 5%: null when it is near the usual prices. */
+export function heatLine(heat: number): string | null {
+  if (!Number.isFinite(heat)) return null;
+  const off = Math.round(Math.abs(heat - 1) * 100);
+  if (off < HEAT_SHOWN_PERCENT) return null;
+  const percent = Math.round(off / 5) * 5;
+  const way = heat > 1 ? "over" : "under";
+  return `This room pays about ${percent}% ${way} usual prices. Likely prices count it.`;
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -945,6 +965,7 @@ function auctionView(
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
+      heat: heatLine(sheet.roomHeat),
       rows: rows.map((option) => auctionRow(option, nflTeams)),
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
         auctionRow(option, nflTeams),
@@ -1149,6 +1170,7 @@ function upcomingViews(
     pickNo: pick.pickNo,
     pick: pickLabel(pick.pickNo, teams),
     team: managerName(names.get(pick.managerId), pick.teamSlot),
+    managerId: pick.managerId,
     onTheClock: snapshot.onTheClock?.pickNo === pick.pickNo,
     likely: likelyViews(pick.likely, nflTeams),
   }));

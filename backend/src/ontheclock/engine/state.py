@@ -31,6 +31,7 @@ from pydantic import Field
 
 from ontheclock.domain.enums import DraftStatus, DraftType, Position, RosterSlot
 from ontheclock.domain.events import (
+    AuctionBlockChanged,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -196,14 +197,13 @@ class DraftEngine:
                 if current is self._status:
                     return False
                 self._status = current
-            case SourceDegraded():
-                if self._stale:
+            case SourceDegraded() | SourceRecovered():
+                stale = isinstance(event, SourceDegraded)
+                if stale is self._stale:
                     return False
-                self._stale = True
-            case SourceRecovered():
-                if not self._stale:
-                    return False
-                self._stale = False
+                self._stale = stale
+            case AuctionBlockChanged():
+                return False  # who is up for bids is not the board (the session keeps it)
             case _:  # pragma: no cover - mypy proves this is unreachable
                 assert_never(event)
         self._version += 1

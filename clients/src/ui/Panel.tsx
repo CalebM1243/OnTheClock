@@ -9,8 +9,8 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useState } from "preact/hooks";
+import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
+import { useId, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
@@ -87,18 +87,16 @@ export function chanceLevel(chance: number): "low" | "mid" | "high" {
 function Chance({ chance, label }: { readonly chance: number | null; readonly label: string }) {
   if (chance === null) {
     return (
-      <span class="otc-dash" aria-label={`${label}: unknown`}>
-        –
+      <span class="otc-dash">
+        <span aria-hidden="true">–</span>
+        <span class="otc-sr">{`${label}: unknown`}</span>
       </span>
     );
   }
   const width = `${Math.round(Math.min(1, Math.max(0, chance)) * 100)}%`;
   return (
-    <span
-      class="otc-chance"
-      data-level={chanceLevel(chance)}
-      aria-label={`${label}: ${percent(chance)}`}
-    >
+    <span class="otc-chance" data-level={chanceLevel(chance)}>
+      <span class="otc-sr">{`${label}: ${percent(chance)}`}</span>
       <span class="otc-bar" aria-hidden="true">
         <i style={{ width }} />
       </span>
@@ -127,11 +125,26 @@ function Player(props: {
   );
 }
 
-function Empty(props: { readonly busy?: boolean; readonly children: ComponentChildren }) {
+/** Nothing to list yet: a mark (a spinner while waiting), the reason, and any buttons
+ * that can help, kept together in the middle of the body. */
+function Empty(props: {
+  readonly busy?: boolean;
+  readonly children: ComponentChildren;
+  readonly actions?: ComponentChildren;
+}) {
   return (
-    <div class="otc-empty" role="status">
-      {props.busy ? <div class="otc-spinner" aria-hidden="true" /> : null}
-      <div>{props.children}</div>
+    <div class="otc-empty">
+      {props.busy ? (
+        <div class="otc-spinner" aria-hidden="true" />
+      ) : (
+        <span class="otc-empty-mark" aria-hidden="true">
+          <Logo size={20} />
+        </span>
+      )}
+      <div class="otc-empty-text" role="status">
+        {props.children}
+      </div>
+      {props.actions ?? null}
     </div>
   );
 }
@@ -173,6 +186,7 @@ function Clock({ clock }: { readonly clock: ClockView }) {
           class="otc-clock-time display num"
           data-low={low ? "true" : "false"}
           title="Estimated from when the last pick was seen"
+          role="timer"
           aria-label={`About ${clock.secondsLeft} seconds left`}
         >
           {clockText(clock.secondsLeft)}
@@ -215,12 +229,23 @@ function Findings({ findings }: { readonly findings: readonly FindingView[] }) {
   );
 }
 
-/** An option's findings, folded away until asked for. */
-function RowFindings({ findings }: { readonly findings: readonly FindingView[] }) {
+/** An option's findings, folded away until asked for. The best pick's fold names
+ * what the research looked at, so the list below it stays in view. */
+function RowFindings({
+  findings,
+  named,
+}: {
+  readonly findings: readonly FindingView[];
+  readonly named?: boolean;
+}) {
   if (findings.length === 0) return null;
   return (
-    <details class="otc-why">
-      <summary>Research ({findings.length})</summary>
+    <details class="otc-why" data-named={named ? "true" : "false"}>
+      <summary>
+        {named
+          ? `Research: ${findings.map((finding) => finding.criterion).join(" · ")}`
+          : `Research (${findings.length})`}
+      </summary>
       <Findings findings={findings} />
     </details>
   );
@@ -239,7 +264,9 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
         aria-label="Other options"
       >
         <div class="otc-row-head otc-label" role="row">
-          <span role="columnheader" aria-label="Rank" />
+          <span role="columnheader">
+            <span class="otc-sr">Rank</span>
+          </span>
           <span role="columnheader">Other options</span>
           <span role="columnheader" class="otc-right">
             vs best
@@ -260,7 +287,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.behind === null ? "–" : row.behind === 0 ? "0" : `-${points(row.behind)}`}
+              {row.behind === null ? "–" : row.behind === 0 ? "0" : `${MINUS}${points(row.behind)}`}
             </span>
             {label === null ? null : (
               <span role="cell">
@@ -357,6 +384,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           <span
             class="otc-card-role num"
             data-low={String(low)}
+            role="timer"
             aria-label={`About ${block.secondsLeft} seconds left`}
           >
             {clockText(block.secondsLeft)} left
@@ -400,6 +428,7 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
             <span>most anyone else can bid</span>
           </div>
         </div>
+        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       <AuctionRows rows={sheet.rows} />
       <Nominate rows={sheet.nominate} />
@@ -408,7 +437,10 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
   );
 }
 
-function AdviceTab({ advice }: { readonly advice: AdviceView }) {
+/** A true minus sign: a hyphen sits too low and too short beside figures. */
+const MINUS = "\u2212";
+
+function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
     return <AuctionSheet sheet={advice.auction} notes={advice.notes} />;
   }
@@ -423,7 +455,7 @@ function AdviceTab({ advice }: { readonly advice: AdviceView }) {
   const best = advice.best;
   return (
     <div class="otc-fade">
-      <section class="otc-card" aria-label={advice.title}>
+      <section class="otc-card" data-mine={mine ? "true" : "false"} aria-label={advice.title}>
         <div class="otc-card-top">
           <span class="otc-label">{advice.title}</span>
           <span class="otc-card-role">{best.role}</span>
@@ -450,7 +482,7 @@ function AdviceTab({ advice }: { readonly advice: AdviceView }) {
             </li>
           ))}
         </ul>
-        <Findings findings={best.findings} />
+        <RowFindings findings={best.findings} named />
       </section>
       <OptionRows rows={advice.others} label={advice.oddsLabel} />
       <Notes notes={advice.notes} />
@@ -562,16 +594,20 @@ function PresenceControl({
 
 function Opponent({
   row,
+  picks,
   busy,
   onSay,
 }: {
   readonly row: OpponentRow;
+  /** This team's picks before the person's next turn, with who it will likely take. */
+  readonly picks: readonly UpcomingView[];
   readonly busy: boolean;
   readonly onSay: SayPresence | null;
 }) {
   return (
     <article
       class="otc-opp"
+      aria-label={row.name}
       data-clock={row.onTheClock ? "true" : "false"}
       data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
     >
@@ -598,6 +634,12 @@ function Opponent({
       </div>
       {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
       <LikelyChips likely={row.likely} />
+      {picks.map((pick) => (
+        <div class="otc-opp-likely" key={pick.pickNo}>
+          {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
+          <LikelyChips likely={pick.likely} />
+        </div>
+      ))}
     </article>
   );
 }
@@ -605,41 +647,17 @@ function Opponent({
 function LikelyChips({ likely }: { readonly likely: readonly LikelyView[] }) {
   if (likely.length === 0) return null;
   return (
-    <div class="otc-chips" aria-label="Likeliest picks">
+    <div class="otc-chips" role="group" aria-label="Likeliest picks">
       {likely.map((one) => (
         <span
-          class="otc-chip num"
+          class="otc-chip"
           key={one.playerId}
           title={[one.position, one.nflTeam].filter(Boolean).join(" · ")}
         >
-          {one.name} {percent(one.chance)}
+          {one.name} <b class="num">{percent(one.chance)}</b>
         </span>
       ))}
     </div>
-  );
-}
-
-function UpcomingPicks({ upcoming }: { readonly upcoming: readonly UpcomingView[] }) {
-  if (upcoming.length === 0) return null;
-  return (
-    <section class="otc-upcoming" aria-label="Picks before yours">
-      <span class="otc-label">
-        {upcoming.length === 1
-          ? "The pick before yours"
-          : `The ${upcoming.length} picks before yours`}
-      </span>
-      {upcoming.map((pick) => (
-        <div class="otc-up" data-clock={pick.onTheClock ? "true" : "false"} key={pick.pickNo}>
-          <div class="otc-opp-top">
-            <span class="otc-opp-name" title={pick.team}>
-              {pick.team}
-            </span>
-            <span class="otc-opp-pick num">{pick.pick}</span>
-          </div>
-          <LikelyChips likely={pick.likely} />
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -659,7 +677,6 @@ function OpponentsTab({
   const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
   return (
     <div class="otc-fade">
-      <UpcomingPicks upcoming={opponents.upcoming} />
       {hasMe && before.length > 0 ? (
         <span class="otc-label">
           {before.length === 1
@@ -673,13 +690,19 @@ function OpponentsTab({
         </div>
       ) : null}
       {before.map((row) => (
-        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
+        <Opponent
+          row={row}
+          picks={opponents.upcoming.filter((pick) => pick.managerId === row.managerId)}
+          key={row.managerId}
+          busy={busy}
+          onSay={onSay}
+        />
       ))}
       {hasMe && before.length > 0 && after.length > 0 ? (
         <span class="otc-divider otc-label">After your next turn</span>
       ) : null}
       {after.map((row) => (
-        <Opponent row={row} key={row.managerId} busy={busy} onSay={onSay} />
+        <Opponent row={row} picks={[]} key={row.managerId} busy={busy} onSay={onSay} />
       ))}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
     </div>
@@ -719,14 +742,16 @@ function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const ids = `otc${useId()}`;
   const tabs = tabsFor(view);
   // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
+  const hasTabs = view.hasBoard && !needsTeam;
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
   return (
-    <div class="otc" data-testid="otc-panel">
+    <section class="otc" data-testid="otc-panel" aria-label="OnTheClock">
       <Header
         connection={view.connection}
         onOpenSettings={props.onOpenSettings}
@@ -737,18 +762,19 @@ export function Panel(props: PanelProps): JSX.Element {
 
       <Notices view={view} onRetry={props.onRetry} />
 
-      {view.hasBoard && !needsTeam ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} /> : null}
+      {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
-      <div class="otc-body" role="tabpanel" data-stale={stale ? "true" : "false"}>
+      <div class="otc-body" {...bodyRole(ids, hasTabs ? tab : null)} data-stale={String(stale)}>
         {stale ? (
           <div class="otc-updating" role="status">
             <span class="otc-spinner" data-size="small" aria-hidden="true" />
             Updating for the latest pick…
           </div>
         ) : null}
-        {bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)}
-        {view.hasBoard ? null : (
-          <StartActions
+        {view.hasBoard ? (
+          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)
+        ) : (
+          <Start
             connection={view.connection}
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
@@ -759,11 +785,24 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.me !== null ? (
         <TeamFooter me={view.me} teams={view.teams} onChooseSlot={props.onChooseSlot} />
       ) : null}
-    </div>
+    </section>
   );
 }
 
-/** What the panel's body shows: the wait for the first board, the team picker, or a tab.
+/** The body's part on the page: the panel of the chosen tab (`tab`), or with no tabs a
+ * plain named region. It scrolls, so a keyboard can reach it (tabIndex 0). */
+function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement> {
+  return tab === null
+    ? { role: "region", "aria-label": "Draft status", tabIndex: 0 }
+    : {
+        role: "tabpanel",
+        id: `${ids}-panel`,
+        "aria-labelledby": `${ids}-tab-${tab}`,
+        tabIndex: 0,
+      };
+}
+
+/** What the panel's body shows once there is a board: the team picker, or a tab.
  * (A plain call, not a component: the tab's own component is the body's first child,
  * so switching tabs starts the new one afresh, as it always has.) */
 function bodyFor(
@@ -773,16 +812,10 @@ function bodyFor(
   onChooseSlot: (slot: number) => void,
   onSayPresence: SayPresence | undefined,
 ): JSX.Element {
-  const connection = view.connection;
-  if (!view.hasBoard) {
-    return connection.tone === "problem" || connection.tone === "ended" ? (
-      <Empty>{connection.detail ?? connection.label}</Empty>
-    ) : (
-      <Empty busy>Connecting to the draft…</Empty>
-    );
-  }
   if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
-  if (tab === "advice") return <AdviceTab advice={view.advice} />;
+  if (tab === "advice") {
+    return <AdviceTab advice={view.advice} mine={view.clock?.mode === "mine"} />;
+  }
   if (tab === "odds") return <OddsTab odds={view.odds} />;
   return (
     <OpponentsTab
@@ -887,47 +920,86 @@ function Tabs(props: {
   readonly tabs: readonly { readonly id: TabId; readonly label: string }[];
   readonly tab: TabId;
   readonly onChoose: (tab: TabId) => void;
+  /** The panel's id prefix: tab `x` is `${ids}-tab-x`, the panel `${ids}-panel`. */
+  readonly ids: string;
 }) {
+  const { tabs, tab, ids } = props;
+  /** The arrow keys move between tabs (and choose), as a tab list's do. */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const at = tabs.findIndex((item) => item.id === tab);
+    const to = tabKey(event.key, at, tabs.length);
+    if (to === null) return;
+    event.preventDefault();
+    const next = tabs[to];
+    if (next === undefined) return;
+    props.onChoose(next.id);
+    const list = event.currentTarget as HTMLElement | null;
+    list?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+  };
   return (
-    <div class="otc-tabs" role="tablist" aria-label="Views">
-      {props.tabs.map((item) => (
-        <button
-          type="button"
-          role="tab"
-          class="otc-tab"
-          key={item.id}
-          aria-selected={props.tab === item.id ? "true" : "false"}
-          onClick={() => props.onChoose(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
+    <div class="otc-tabs" role="tablist" aria-label="Views" onKeyDown={onKeyDown}>
+      {tabs.map((item) => {
+        const on = tab === item.id;
+        return (
+          <button
+            type="button"
+            role="tab"
+            class="otc-tab"
+            key={item.id}
+            id={`${ids}-tab-${item.id}`}
+            data-tab={item.id}
+            aria-selected={on ? "true" : "false"}
+            aria-controls={`${ids}-panel`}
+            tabIndex={on ? 0 : -1}
+            onClick={() => props.onChoose(item.id)}
+          >
+            {item.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-/** Before the first board: try again, or go to the settings, when either can help. */
-function StartActions(props: {
+/** Where a key moves the choice in a list of `count` tabs from `at`; null for a key
+ * that doesn't move it. */
+export function tabKey(key: string, at: number, count: number): number | null {
+  if (count === 0) return null;
+  if (key === "ArrowRight") return (at + 1) % count;
+  if (key === "ArrowLeft") return (at - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+/** Before the first board: the wait for it, or what went wrong, with the buttons
+ * (try again, the settings) that can help right under it. */
+function Start(props: {
   readonly connection: ConnectionView;
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
 }) {
   const { connection } = props;
-  if (!connection.canRetry && !connection.needsSettings) return null;
-  return (
-    <div class="otc-empty" style={{ margin: "0 auto", padding: 0, flexDirection: "row" }}>
-      {connection.canRetry ? (
-        <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
-          Try again
-        </button>
-      ) : null}
-      {connection.needsSettings && props.onOpenSettings ? (
-        <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
-          Open settings
-        </button>
-      ) : null}
-    </div>
-  );
+  if (connection.tone !== "problem" && connection.tone !== "ended") {
+    return <Empty busy>Connecting to the draft…</Empty>;
+  }
+  const settings = connection.needsSettings && props.onOpenSettings;
+  const actions =
+    connection.canRetry || settings ? (
+      <div class="otc-empty-actions">
+        {connection.canRetry ? (
+          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+            Try again
+          </button>
+        ) : null}
+        {settings ? (
+          <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+            Open settings
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+  return <Empty actions={actions}>{connection.detail ?? connection.label}</Empty>;
 }
 
 /** What the person's team still needs, and the choice of team. */

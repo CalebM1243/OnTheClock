@@ -147,6 +147,7 @@ def to_corpus_draft(
         league_kind=league_kind_of(draft, league),
         platform_league_type=None if mock or league is None else league.settings.type,
         best_ball=None if mock or league is None else _flag(league.settings.best_ball),
+        platform_player_type=draft.settings.player_type,
         teams=teams,
         rounds=draft.settings.rounds,
         reversal_round=(draft.settings.reversal_round or 0) if draft_type is DraftType.SNAKE else 0,

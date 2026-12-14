@@ -16,7 +16,7 @@
  */
 import { MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
-import { checkServerUrl, type ServerSettings } from "./settings";
+import { serverFor, type ServerSettings } from "./settings";
 
 export const ESPN_PORT_NAME = "ontheclock-espn-capture";
 export const FEED_ID = /^espn-[0-9a-f]{32}$/;
@@ -307,10 +307,9 @@ export class EspnRelay {
       });
       return null;
     }
-    const checked = checkServerUrl(settings.serverUrl);
+    const checked = serverFor(settings);
     if (!checked.ok) {
-      const why = settings.serverUrl === "" ? "No server has been set up yet." : checked.problem;
-      this.tell(port, { kind: "espnProblem", detail: why, fatal: true });
+      this.tell(port, { kind: "espnProblem", detail: checked.problem, fatal: true });
       return null;
     }
     return { url: checked.url, token: settings.token };
