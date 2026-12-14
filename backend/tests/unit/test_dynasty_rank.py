@@ -66,3 +66,8 @@ def test_market_points_read_the_adp_order_against_last_season() -> None:
     }
     order = [("x", "RB"), ("y", "WR"), ("z", "RB"), ("q", "RB"), ("t", "TE")]
     assert market_points(order, last) == {"x": 300.0, "y": 250.0, "z": 200.0, "q": 0.0, "t": 0.0}
+
+
+def test_rank_refuses_a_position_with_no_bar() -> None:
+    with pytest.raises(ValueError, match="no bar for WR"):
+        rank_options([Candidate("w", "WR", 90.0)], MODEL, {"RB": 100.0}, season=2025)

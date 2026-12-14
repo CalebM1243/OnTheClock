@@ -75,3 +75,20 @@ def test_rank_agreement() -> None:
     assert rank_agreement(["a", "b", "c"], ["a", "c", "b"]) == pytest.approx(0.5)
     with pytest.raises(ValueError, match="fewer than 3"):
         rank_agreement(["a", "b"], ["a", "b"])
+
+
+def test_a_position_with_no_bar_is_refused_not_valued_at_full_points() -> None:
+    lone = Prospect("k", "K", 150.0, age=30.0)
+    with pytest.raises(ValueError, match="no bar for K"):
+        dynasty_board([lone], CURVES, {"WR": 100.0})
+
+
+def test_ties_go_to_more_points_now_then_to_the_id() -> None:
+    # All under the bar: every value is 0.
+    players = [
+        Prospect("b", "WR", 50.0, age=24.0),
+        Prospect("a", "WR", 50.0, age=24.0),
+        Prospect("c", "WR", 80.0, age=24.0),
+    ]
+    board = dynasty_board(players, CURVES, {"WR": 100.0})
+    assert [v.player_id for v in board] == ["c", "a", "b"]

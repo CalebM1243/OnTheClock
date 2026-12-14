@@ -87,6 +87,14 @@ def discounted(seasons: Sequence[float], bar: float, weight: float) -> float:
     return sum(weight**year * max(0.0, points - bar) for year, points in enumerate(seasons))
 
 
+def bar_of(bars: Mapping[str, float], position: str, player_id: str) -> float:
+    """The position's bar. A position with none is an error, not a bar of 0: with no
+    bar every point would count as value and the player would outrank everyone."""
+    if position not in bars:
+        raise ValueError(f"no bar for {position} (player {player_id})")
+    return bars[position]
+
+
 def dynasty_value(
     prospect: Prospect,
     curves: AgeCurves,
@@ -94,7 +102,7 @@ def dynasty_value(
     settings: DynastySettings,
 ) -> DynastyValue:
     seasons = project(prospect, curves, settings.horizon)
-    bar = bars.get(prospect.position, 0.0)
+    bar = bar_of(bars, prospect.position, prospect.player_id)
     over = tuple(max(0.0, points - bar) for points in seasons)
     value = discounted(seasons, bar, settings.weight)
     return DynastyValue(

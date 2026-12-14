@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.dynasty.aging import AgeCurves, PlayerSeason
 from ontheclock.dynasty.rookies import RookieMap
-from ontheclock.dynasty.value import DynastySettings, Prospect, discounted, project
+from ontheclock.dynasty.value import DynastySettings, Prospect, bar_of, discounted, project
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +81,7 @@ def rank_options(
     season: int,
 ) -> list[str]:
     """Player ids, best dynasty value first (ties: more points this season, then id).
+    Every candidate's position needs a bar (``ValueError`` otherwise).
 
     Raises ``ValueError`` if the curves or the rookie map were fitted on ``season`` or
     later: a draft held before ``season`` is played could not have known them.
@@ -91,7 +92,7 @@ def rank_options(
         raise ValueError(f"rookie map fitted up to {model.rookie_map.until}, ranking {season}")
     scored = []
     for candidate in candidates:
-        bar = bars.get(candidate.position, 0.0)
+        bar = bar_of(bars, candidate.position, candidate.player_id)
         value = discounted(seasons_of(candidate, model), bar, model.settings.weight)
         scored.append((-value, -candidate.points, candidate.player_id))
     scored.sort()
