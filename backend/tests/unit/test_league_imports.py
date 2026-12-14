@@ -168,6 +168,11 @@ def test_seasons_untouched_past_the_retention_limit_are_deleted(tmp_path: Path) 
         age(path, "2024", RETENTION + timedelta(days=1))
         store.add("1", "espn", LEAGUE, [draft("2024")])
         assert len(store) == 2
+        # An old but not yet expired season imported again lives a full term more.
+        age(path, "2026", RETENTION - timedelta(days=1))
+        store.add("1", "espn", LEAGUE, [draft("2026")])
+        assert store.expire(datetime.now(UTC) + timedelta(days=2)) == 0
+        assert len(store) == 2
         assert store.expire(datetime.now(UTC) + RETENTION + timedelta(days=1)) == 2
         assert len(store) == 0
 

@@ -67,8 +67,10 @@ BUSY_TIMEOUT_MS = 5000
 SALT_ENV = "ONTHECLOCK_IMPORT_SALT"
 RETENTION = timedelta(days=3 * 365)
 """A season not imported again for this long is deleted (security review, L2). Each
-draft an account starts imports its league's recent seasons again, so this only drops
-leagues nobody has drafted in for three years."""
+draft an account starts imports its league's recent past seasons again (ESPN: up to 5),
+which restarts their clocks; older seasons, and leagues nobody has drafted in for three
+years, are dropped. So an active league keeps about 8 seasons, not the 10 the store
+allows."""
 IMPORTS_FILE = "imports.sqlite3"
 """The file, beside the accounts file."""
 
