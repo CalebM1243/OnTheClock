@@ -79,7 +79,14 @@ from fastapi import APIRouter, Path, WebSocket
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
-from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate, Verdict
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    DraftAllowance,
+    Gate,
+    Verdict,
+    request_address,
+)
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
@@ -258,13 +265,16 @@ class LiveChannels:
         advice: AdviceService | None = None,
         drafts: DraftAllowance | None = None,
         still_valid: Callable[[Caller], bool] | None = None,
+        may_read: Callable[[Caller, str], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none.
         ``drafts``: how many drafts one account may follow (no limit without it).
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
         once it says no (the key was rotated, the account disabled or deleted), the
-        connection is closed with 4401."""
+        connection is closed with 4401. ``may_read``: whether a caller may watch a
+        draft (ESPN feeds: only the account that started one); no means "not found"."""
+        self._may_read = may_read
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
@@ -343,6 +353,10 @@ class LiveChannels:
             status, detail = verdict
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
             await self.close_socket(socket, code, detail)
+            return
+        if self._may_read is not None and not self._may_read(verdict, draft_id):
+            # The same answer as for a draft that doesn't exist: an id says nothing.
+            await self.close_socket(socket, NOT_FOUND, "no such draft")
             return
         if verdict.account is None:
             await self._serve_caller(socket, draft_id, hello, verdict, new=False)
@@ -828,7 +842,7 @@ async def draft_channel(
     """The live channel for a draft (see this module's description for the messages)."""
     channels: LiveChannels = websocket.app.state.live_channels
     limit: ClientRateLimit = websocket.app.state.client_limit
-    client = websocket.client.host if websocket.client else "unknown"
+    client = request_address(websocket)
     await channels.serve(websocket, draft_id, client, limited=limit.retry_after(client) is not None)
 
 
@@ -840,6 +854,7 @@ def channels_for(
     *,
     advice: AdviceService | None = None,
     drafts: DraftAllowance | None = None,
+    may_read: Callable[[Caller, str], bool] | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -850,4 +865,5 @@ def channels_for(
         advice=advice,
         drafts=drafts,
         still_valid=gate.still_valid,
+        may_read=may_read,
     )

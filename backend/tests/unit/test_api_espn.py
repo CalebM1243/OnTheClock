@@ -314,8 +314,8 @@ def test_an_espn_feed_is_one_of_the_accounts_live_drafts(
         assert len(api.app.state.espn_feeds) == 1  # type: ignore[attr-defined]
         # Feeds count per account, not per address: the other account has its own.
         assert api.post(FEEDS, json=start_body(), headers=second).status_code == 201
-        # Watching someone else's feed takes a place too.
-        assert api.get(f"{FEEDS}/{feed_id}/live", headers=second).status_code == 429
+        # Someone else's feed is not theirs to watch (see test_only_the_owner_reads_a_feed).
+        assert api.get(f"{FEEDS}/{feed_id}/live", headers=second).status_code == 404
         # Wrong or missing keys get nothing.
         assert api.post(FEEDS, json=start_body()).status_code == 401
 
@@ -362,3 +362,67 @@ def test_reloading_the_draft_room_replaces_the_feed(
         assert len(api.app.state.espn_feeds) == 2  # type: ignore[attr-defined]
         old = {"writeKey": "x" * 64, "lines": []}
         assert api.post(f"{FEEDS}/{ids[0]}/frames", json=old, headers=headers).status_code == 404
+
+
+def test_only_the_account_that_started_a_feed_reads_it(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """A feed is a private league's live board: another account that learns its id gets
+    the same answer as for an id never used, on every way in."""
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        owner_key, other_key = (store.create(name)[1] for name in ("owner", "other"))
+    owner = {"Authorization": f"Bearer {owner_key}"}
+    other = {"Authorization": f"Bearer {other_key}"}
+    with espn_api(accounts_db=path, api_token="t" * 40) as api:
+        started = api.post(FEEDS, json=start_body(), headers=owner).json()
+        feed = f"{FEEDS}/{started['feedId']}"
+        assert api.get(f"{feed}/live", headers=owner).status_code == 200
+        never_used = api.get(f"{FEEDS}/espn-{'0' * 32}/live", headers=other)
+        refused = api.get(f"{feed}/live", headers=other)
+        assert refused.status_code == never_used.status_code == 404
+        assert refused.json() == never_used.json()
+        said = api.put(f"{feed}/presence?slot=1", json={"presence": "autopick"}, headers=other)
+        assert said.status_code == 404
+        # The operator's shared token may read any feed.
+        shared = {"Authorization": f"Bearer {'t' * 40}"}
+        assert api.get(f"{feed}/live", headers=shared).status_code == 200
+        with api.websocket_connect(f"{feed}/channel") as socket:
+            socket.send_json({"token": other_key})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4404
+        with api.websocket_connect(f"{feed}/channel") as socket:
+            socket.send_json({"token": owner_key})
+            assert socket.receive_json()["type"] == "live"
+
+
+def test_a_feed_started_with_the_shared_token_is_open_to_accounts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """Without an account behind it there is no owner to keep it for (as before)."""
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        _, key = store.create("a")
+    with espn_api(accounts_db=path, api_token="t" * 40) as api:
+        shared = {"Authorization": f"Bearer {'t' * 40}"}
+        started = api.post(FEEDS, json=start_body(), headers=shared).json()
+        account = {"Authorization": f"Bearer {key}"}
+        assert api.get(f"{FEEDS}/{started['feedId']}/live", headers=account).status_code == 200
+
+
+def test_the_owner_can_still_say_who_is_picking(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        _, key = store.create("owner")
+    headers = {"Authorization": f"Bearer {key}"}
+    with espn_api(accounts_db=path) as api:
+        started = api.post(FEEDS, json=start_body(), headers=headers).json()
+        said = api.put(
+            f"{FEEDS}/{started['feedId']}/presence?slot=1",
+            json={"presence": "autopick"},
+            headers=headers,
+        )
+        assert said.status_code == 200, said.text

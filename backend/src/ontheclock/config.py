@@ -146,6 +146,13 @@ class Settings(BaseSettings):
     """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
     without a key, so the page can be shown publicly. Off: it needs a key like the
     rest of the API. Nothing else is opened."""
+    client_ip_header: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    """The request header that holds the client's real address, set by the host's own
+    proxy (on Railway, ``X-Real-IP``, which its edge always overwrites). When set and
+    present, it is what wrong-key and per-address limits count, instead of the address
+    the web server took from ``X-Forwarded-For``: with ``FORWARDED_ALLOW_IPS="*"`` that
+    is the header's first entry, which the client writes, so anyone could get a fresh
+    allowance per request. The Docker image sets it."""
     api_requests_per_minute: int = Field(default=240, ge=1)
     """Per client address, across the ``/api`` routes. A client following a draft asks
     for the board every second or two and for predictions after every pick, so this
