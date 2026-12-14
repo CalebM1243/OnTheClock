@@ -3,7 +3,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  ADVANCED,
   checkSetup,
   googleOffered,
   serverPageHref,
@@ -237,7 +236,7 @@ describe("a server without Sign in with Google", () => {
     const result = await checkSetup(rig(200), DEFAULT_SERVER_URL, "", false, false);
     expect(result).toMatchObject({ kind: "bad", ready: false });
     expect(result.text).toMatch(/no access key is saved yet/);
-    expect(result.text).toContain(ADVANCED);
+    expect(result.text).toMatch(/in step 1 above/);
     expect(result.text).not.toMatch(/Google/);
   });
 

@@ -213,9 +213,9 @@ async function main() {
         await keyOnly.getByText("lets people in with an access key").waitFor();
         check(
             (await keyOnly.locator("#signin").isHidden()) &&
-                (await keyOnly.locator("#advanced").evaluate((d) => d.open)) &&
-                (await keyOnly.locator("#token").isVisible()),
-            "a server without Google sign-in gets the access key field, not a Google button",
+                (await keyOnly.locator("#key-quick").isVisible()) &&
+                !(await keyOnly.locator("#advanced").evaluate((d) => d.open)),
+            "a server without Google sign-in asks for the access key in step 1, not with a Google button",
         );
         await keyOnly.evaluate(readFileSync(AXE, "utf8"));
         const keyAudit = await keyOnly.evaluate(() =>
@@ -227,11 +227,38 @@ async function main() {
             keyAudit.violations.length === 0,
             `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
         );
-        // Saving with no key (say, after clearing a wrong one): the check that follows
-        // asks for the access key too, not for a Google sign-in.
         await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
             route.fulfill({ contentType: "application/json", body: "{}" }),
         );
+        await context.route(`${DEFAULT_SERVER}/api/v1/access`, (route) => {
+            const ok = route.request().headers().authorization === `Bearer ${TOKEN}`;
+            return route.fulfill({
+                status: ok ? 200 : 401,
+                contentType: "application/json",
+                body: JSON.stringify(ok ? { account: "tester", version: "0" } : { detail: "no" }),
+            });
+        });
+        // Save key with the box empty saves nothing.
+        await keyOnly.click("#save-key");
+        await keyOnly.getByText("Paste your access key first.").waitFor();
+        check(true, "Save key with an empty box asks for the key and saves nothing");
+        // Pasting the key in step 1 saves it for OnTheClock's server and checks it.
+        await keyOnly.fill("#key-quick", TOKEN);
+        await keyOnly.click("#save-key");
+        await keyOnly.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        check(
+            (await keyOnly.locator("#key-form").isHidden()) &&
+                (await keyOnly.locator("#key-saved").isVisible()),
+            "the key pasted in step 1 is saved and checked, and step 1 says a key is in use",
+        );
+        await keyOnly.click("#advanced summary");
+        check(
+            (await keyOnly.locator("#token").inputValue()) === TOKEN,
+            "the advanced key field then holds the saved key, so saving there keeps it",
+        );
+        // Clear it again, as the draft page below starts with nothing saved. The check
+        // after that save asks for the key, not for a Google sign-in.
+        await keyOnly.fill("#token", "");
         await keyOnly.click("#save");
         await keyOnly.getByText("no access key is saved yet").waitFor();
         check(
@@ -239,7 +266,7 @@ async function main() {
             "saving without a key on that server asks for the key, not for Google",
         );
         await keyOnly.close();
-        // The two routes stay: nothing below may depend on the real server's answers.
+        // The routes stay: nothing below may depend on the real server's answers.
 
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({
@@ -298,7 +325,7 @@ async function main() {
         await options.click("#test");
         await options.getByText("The server answered.").waitFor();
         await options.click("#save");
-        await options.getByText("Saved.", { exact: false }).waitFor();
+        await options.locator("#result").getByText("Saved.").waitFor();
         // Saving checks the whole setup: the server lets this key in.
         await options.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
         check(true, "the settings page tests and saves a server, and checks the key");
