@@ -51,6 +51,11 @@ log = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://api.sleeper.app/v1"
 DEFAULT_PROJECTIONS_URL = "https://api.sleeper.com"
 """Where Sleeper's own apps read projections. Not part of the published API."""
+DEFAULT_WEEKLY_PROJECTIONS_URL = "https://api.sleeper.app"
+"""Where one week's projections were read (probed 2026-12-11, HTTP 200). Not part of
+the published API either."""
+TRENDING_KINDS = ("add", "drop")
+MAX_TRENDING_LIMIT = 200
 MAX_PROJECTION_BYTES = 20_000_000
 MAX_PLAYERS_BYTES = 30_000_000
 """Sleeper's player list is about 5 MB (December 2026)."""
@@ -135,6 +140,7 @@ class SleeperClient:
         *,
         base_url: str = DEFAULT_BASE_URL,
         projections_url: str = DEFAULT_PROJECTIONS_URL,
+        weekly_projections_url: str = DEFAULT_WEEKLY_PROJECTIONS_URL,
         http: httpx.AsyncClient | None = None,
         timeout_seconds: float = 10.0,
         max_attempts: int = 3,
@@ -155,6 +161,7 @@ class SleeperClient:
         )
         self._base_url = base_url.rstrip("/")
         self._projections_url = projections_url.rstrip("/")
+        self._weekly_projections_url = weekly_projections_url.rstrip("/")
         self._max_attempts = max_attempts
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
@@ -287,6 +294,48 @@ class SleeperClient:
             off_loop=True,
         )
 
+    async def get_raw_week_projections(
+        self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> Any:
+        """Every player's projected stats for one regular-season week, unparsed: the
+        same row shape as the season payload, with ``week`` set. Each row's ``player``
+        holds the player's injury status as Sleeper had it when it answered."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/projections/nfl/{season}/{week}?season_type=regular&{asked}",
+            base_url=self._weekly_projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+
+    async def get_raw_nfl_state(self) -> Any:
+        """Sleeper's view of the NFL calendar: ``season``, ``season_type`` (pre,
+        regular, post, off), ``week`` and more, unparsed. Published endpoint."""
+        return await self._get_json("/state/nfl", fresh=True)
+
+    async def get_raw_trending(
+        self, kind: str, *, lookback_hours: int = 24, limit: int = 100
+    ) -> Any:
+        """The players most added (``kind="add"``) or dropped across Sleeper leagues in
+        the last ``lookback_hours``: a list of ``{"player_id", "count"}``, unparsed.
+        Published endpoint; Sleeper asks that a product showing it credit Sleeper."""
+        if kind not in TRENDING_KINDS:
+            raise ValueError(f"kind must be one of {', '.join(TRENDING_KINDS)}")
+        if not 1 <= lookback_hours <= 168 or not 1 <= limit <= MAX_TRENDING_LIMIT:
+            raise ValueError("lookback_hours must be 1 to 168 and limit 1 to 200")
+        return await self._get_json(
+            f"/players/nfl/trending/{kind}?lookback_hours={lookback_hours}&limit={limit}",
+            fresh=True,
+        )
+
     async def get_raw_players(self) -> Any:
         """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
         about 5 MB. Sleeper asks that it be read at most once a day."""
@@ -319,8 +368,13 @@ class SleeperClient:
             if self._limiter is not None:
                 await self._limiter.acquire()
             try:
-                params = {FRESH_PARAM: str(next(self._fresh_tokens))} if fresh else None
-                response = await self._http.get(url, params=params)
+                # Merged into the path's own query: httpx's ``params=`` would replace it.
+                target = (
+                    httpx.URL(url).copy_merge_params({FRESH_PARAM: str(next(self._fresh_tokens))})
+                    if fresh
+                    else url
+                )
+                response = await self._http.get(target)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
                 if redact:

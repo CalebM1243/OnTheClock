@@ -82,6 +82,11 @@ fi
 if [ -z "${ONTHECLOCK_PROFILE_EXCLUSIONS_FILE:-}" ] && [ -f "$source_dir/profile_exclusions" ]; then
     export ONTHECLOCK_PROFILE_EXCLUSIONS_FILE="$source_dir/profile_exclusions"
 fi
+# In-season captures of Sleeper (docs/CAPTURES.md) are kept on the volume, so they
+# outlive deploys; without a writable volume nothing is captured.
+if [ -z "${ONTHECLOCK_CAPTURES_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
+    export ONTHECLOCK_CAPTURES_DIR="$volume/captures"
+fi
 # The commit is the image's own, never the volume's: it says which code is running.
 if [ -z "${ONTHECLOCK_DEPLOYED_COMMIT:-}" ] && [ -f "$bundle/commit" ]; then
     ONTHECLOCK_DEPLOYED_COMMIT="$(head -c 64 "$bundle/commit")"

@@ -186,3 +186,16 @@ def test_a_swap_interrupted_between_the_renames_is_put_back(tmp_path: Path) -> N
     assert (kept / "models" / "adp.json").is_file()
     assert "interrupted" in output
     assert {p.name for p in (tmp_path / "data").iterdir()} == {"bundle"}
+
+
+def test_captures_are_kept_on_the_volume_unless_the_server_says_otherwise(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert seen["ONTHECLOCK_CAPTURES_DIR"] == str(tmp_path / "data" / "captures")
+    seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_CAPTURES_DIR="/elsewhere")
+    assert "ONTHECLOCK_CAPTURES_DIR" not in seen  # left as the server set it
+
+
+def test_without_a_volume_nothing_is_captured(tmp_path: Path) -> None:
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert "ONTHECLOCK_CAPTURES_DIR" not in seen

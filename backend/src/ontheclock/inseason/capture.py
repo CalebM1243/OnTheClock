@@ -1,0 +1,390 @@
+"""One capture run: read Sleeper's NFL calendar, then whatever is due of the weekly
+projections, season projections, player status list and trending adds and drops, and
+keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
+
+**What is due** follows Sleeper's own calendar (``/state/nfl``):
+
+* preseason (``pre``): week 1's projections, the season projections, players, trending;
+* regular season: this week's projections (every :attr:`Gaps.this_week`) and next
+  week's (every :attr:`Gaps.next_week`), plus the rest as in preseason;
+* anything else (``post``, ``off``): only the calendar itself.
+
+**Guards** (it runs unattended, on the live server):
+
+* outside the date window (default 1 August to 15 February) nothing is fetched;
+* each kind is fetched at most once per its gap, so a run that fires twice costs
+  nothing; a failed fetch writes nothing, so the next run (an hour later on the server)
+  tries again, on top of the client's own retries;
+* every fetch has a time limit, and one failing does not stop the others;
+* every payload is checked for its shape and a sane size, and trimmed to what a
+  waiver backtest can use (projection rows with points; fantasy players' status
+  fields), before it is kept.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Any, Literal, Protocol
+
+from ontheclock.adapters.epoch import from_epoch_ms
+from ontheclock.adapters.sleeper.projections import MAX_ROWS
+from ontheclock.adapters.sleeper.snapshots import in_window
+from ontheclock.inseason.store import CaptureError, CaptureStore, Kind, utc
+
+DEFAULT_WINDOW = ("08-01", "02-15")
+FETCH_TIMEOUT_SECONDS = 120.0
+MIN_PROJECTED_ROWS = 100
+"""A week has about 500 players with projected points (fewer in bye weeks). Fewer than
+this is a broken or partial answer, and is not kept."""
+MIN_PLAYERS = 500
+"""Sleeper lists about 2,000 rostered fantasy players."""
+TRENDING_LIMIT = 100
+TRENDING_LOOKBACK_HOURS = 24
+LAST_REGULAR_WEEK = 18
+SEASON_TYPES = ("pre", "regular", "post", "off")
+FANTASY_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
+PLAYER_FIELDS = (
+    "first_name",
+    "last_name",
+    "position",
+    "fantasy_positions",
+    "team",
+    "status",
+    "active",
+    "injury_status",
+    "injury_body_part",
+    "injury_notes",
+    "injury_start_date",
+    "practice_participation",
+    "practice_description",
+    "depth_chart_position",
+    "depth_chart_order",
+    "news_updated",
+    "years_exp",
+)
+"""What is kept of each player: roster, injury and depth-chart status. Sleeper's list
+holds much more (ids at other sites, college, height...), none of which changes in
+season."""
+
+Status = Literal["saved", "unchanged", "too soon", "outside window", "failed"]
+
+
+class Reader(Protocol):
+    async def get_raw_nfl_state(self) -> Any: ...
+    async def get_raw_week_projections(self, season: str, week: int) -> Any: ...
+    async def get_raw_season_projections(self, season: str) -> Any: ...
+    async def get_raw_players(self) -> Any: ...
+    async def get_raw_trending(
+        self, kind: str, *, lookback_hours: int = 24, limit: int = 100
+    ) -> Any: ...
+
+
+@dataclass(frozen=True)
+class Gaps:
+    """How long after a capture the same thing is fetched again."""
+
+    state: timedelta = timedelta(hours=6)
+    """The calendar is read on every run; it is *kept* this often, or when it changes."""
+    this_week: timedelta = timedelta(hours=8)
+    next_week: timedelta = timedelta(hours=23)
+    season: timedelta = timedelta(hours=23)
+    players: timedelta = timedelta(hours=23)
+    """Sleeper asks that its player list be read at most once a day."""
+    trending: timedelta = timedelta(hours=8)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    kind: str
+    key: str
+    status: Status
+    detail: str = ""
+
+    def line(self) -> str:
+        what = f"{self.kind} {self.key}".strip()
+        return f"{what}: {self.status}" + (f" ({self.detail})" if self.detail else "")
+
+
+@dataclass(frozen=True)
+class Checked:
+    """A payload that passed its checks, trimmed, ready to keep."""
+
+    payload: Any
+    rows: int
+    latest_update: datetime | None = None
+    info: str = ""
+
+
+@dataclass(frozen=True)
+class NflState:
+    season: str
+    season_type: str
+    week: int
+
+    @property
+    def info(self) -> str:
+        return f"{self.season} {self.season_type} {self.week}"
+
+    @classmethod
+    def from_info(cls, info: str) -> NflState | None:
+        parts = info.split()
+        if len(parts) != 3 or not parts[2].isdigit():
+            return None
+        return cls(parts[0], parts[1], int(parts[2]))
+
+
+# ----------------------------------------------------------------- the checks
+
+
+def check_state(raw: Any) -> tuple[NflState, Checked]:
+    if not isinstance(raw, dict) or len(raw) > 40:
+        raise CaptureError("the NFL state is not a small object")
+    season, season_type, week = raw.get("season"), raw.get("season_type"), raw.get("week")
+    if not (isinstance(season, str) and len(season) == 4 and season.isdigit()):
+        raise CaptureError(f"the NFL state has no season ({season!r})")
+    if season_type not in SEASON_TYPES:
+        raise CaptureError(f"unknown season type {season_type!r}")
+    if not isinstance(week, int) or isinstance(week, bool) or not 0 <= week <= 25:
+        raise CaptureError(f"the NFL state has no week ({week!r})")
+    if not all(isinstance(value, str | int | float | bool | None) for value in raw.values()):
+        raise CaptureError("the NFL state holds more than plain values")
+    state = NflState(season, season_type, week)
+    return state, Checked(raw, rows=1, info=state.info)
+
+
+def _row_ok(row: Any) -> bool:
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get("player_id"), str)
+        and 0 < len(row["player_id"]) <= 40
+        and isinstance(row.get("stats"), dict)
+    )
+
+
+def _projected(row: dict[str, Any]) -> bool:
+    points = row["stats"].get("pts_ppr")
+    return isinstance(points, int | float) and not isinstance(points, bool)
+
+
+def check_projections(raw: Any, season: str, week: int | None) -> Checked:
+    """Keep the rows with projected points (the rest are all zeros), as Sleeper sent
+    them: each row's ``player`` holds the injury status at the time, which is the point."""
+    if not isinstance(raw, list):
+        raise CaptureError(f"expected a list of rows, got {type(raw).__name__}")
+    if len(raw) > MAX_ROWS:
+        raise CaptureError(f"{len(raw)} rows (at most {MAX_ROWS})")
+    if not all(_row_ok(row) for row in raw):
+        raise CaptureError("not projection rows")
+    kept = [row for row in raw if _projected(row)]
+    if len(kept) < MIN_PROJECTED_ROWS:
+        raise CaptureError(f"only {len(kept)} rows with projected points")
+    if any(str(row.get("season", season)) != season for row in kept):
+        raise CaptureError(f"rows for another season than {season}")
+    if week is not None and any(row.get("week", week) != week for row in kept):
+        raise CaptureError(f"rows for another week than {week}")
+    stamps = [
+        stamp
+        for row in kept
+        for stamp in (row.get("updated_at"), row.get("last_modified"))
+        if isinstance(stamp, int) and not isinstance(stamp, bool)
+    ]
+    return Checked(kept, rows=len(kept), latest_update=from_epoch_ms(max(stamps, default=None)))
+
+
+def _fantasy(player: dict[str, Any]) -> bool:
+    positions = player.get("fantasy_positions")
+    position = player.get("position")
+    listed = set(positions) if isinstance(positions, list) else set()
+    if isinstance(position, str):
+        listed.add(position)
+    return bool(listed & FANTASY_POSITIONS) and bool(player.get("team") or player.get("active"))
+
+
+def check_players(raw: Any) -> Checked:
+    """Fantasy-position players on a team (or marked active), status fields only."""
+    if not isinstance(raw, dict):
+        raise CaptureError(f"expected the player list, got {type(raw).__name__}")
+    kept = {
+        player_id: {field: player.get(field) for field in PLAYER_FIELDS}
+        for player_id, player in raw.items()
+        if isinstance(player_id, str) and isinstance(player, dict) and _fantasy(player)
+    }
+    if len(kept) < MIN_PLAYERS:
+        raise CaptureError(f"only {len(kept)} fantasy players")
+    stamps = [
+        stamp
+        for player in kept.values()
+        if isinstance(stamp := player.get("news_updated"), int) and not isinstance(stamp, bool)
+    ]
+    return Checked(
+        dict(sorted(kept.items())),
+        rows=len(kept),
+        latest_update=from_epoch_ms(max(stamps, default=None)),
+    )
+
+
+def check_trending(raw: Any) -> Checked:
+    if not isinstance(raw, list) or len(raw) > TRENDING_LIMIT:
+        raise CaptureError("not a trending list")
+    for row in raw:
+        if not (
+            isinstance(row, dict)
+            and isinstance(row.get("player_id"), str)
+            and isinstance(row.get("count"), int)
+            and not isinstance(row.get("count"), bool)
+        ):
+            raise CaptureError("not a trending list")
+    return Checked(raw, rows=len(raw), info=f"{TRENDING_LOOKBACK_HOURS}h")
+
+
+# -------------------------------------------------------------------- the run
+
+
+@dataclass(frozen=True)
+class Job:
+    kind: Kind
+    key: str
+    gap: timedelta
+    fetch: Callable[[], Awaitable[Any]]
+    check: Callable[[Any], Checked]
+
+
+def jobs_for(state: NflState, reader: Reader, gaps: Gaps) -> list[Job]:
+    """What a run fetches, given Sleeper's calendar."""
+    season = state.season
+    if state.season_type == "pre":
+        weeks = [(1, gaps.this_week)]
+    elif state.season_type == "regular":
+        now = min(max(1, state.week), LAST_REGULAR_WEEK)
+        weeks = [(now, gaps.this_week)]
+        if now < LAST_REGULAR_WEEK:
+            weeks.append((now + 1, gaps.next_week))
+    else:
+        return []
+    found = [_week_job(reader, season, week, gap) for week, gap in weeks]
+    found.append(
+        Job(
+            "season-projections",
+            season,
+            gaps.season,
+            partial(reader.get_raw_season_projections, season),
+            partial(check_projections, season=season, week=None),
+        )
+    )
+    found.append(Job("players", "nfl", gaps.players, reader.get_raw_players, check_players))
+    found.extend(_trending_job(reader, kind, gaps.trending) for kind in ("add", "drop"))
+    return found
+
+
+def _week_job(reader: Reader, season: str, week: int, gap: timedelta) -> Job:
+    return Job(
+        "week-projections",
+        f"{season}/w{week:02d}",
+        gap,
+        partial(reader.get_raw_week_projections, season, week),
+        partial(check_projections, season=season, week=week),
+    )
+
+
+def _trending_job(reader: Reader, kind: Literal["add", "drop"], gap: timedelta) -> Job:
+    return Job(
+        "trending-add" if kind == "add" else "trending-drop",
+        f"{TRENDING_LOOKBACK_HOURS}h",
+        gap,
+        partial(
+            reader.get_raw_trending,
+            kind,
+            lookback_hours=TRENDING_LOOKBACK_HOURS,
+            limit=TRENDING_LIMIT,
+        ),
+        check_trending,
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def capture_once(
+    reader: Reader,
+    store: CaptureStore,
+    *,
+    clock: Callable[[], datetime] = _now,
+    window: tuple[str, str] | None = DEFAULT_WINDOW,
+    gaps: Gaps | None = None,
+    timeout_seconds: float = FETCH_TIMEOUT_SECONDS,
+) -> list[Outcome]:
+    """Fetch and keep whatever is due. ``window=None`` ignores the date window.
+    ``clock`` gives the time each answer arrived, which is what the manifest records."""
+    gaps = gaps or Gaps()
+    start = utc(clock())
+    if window is not None and not in_window(start.date(), window):
+        return [Outcome("all", "", "outside window", f"{window[0]} to {window[1]}")]
+    with store.locked():
+        try:
+            raw = await asyncio.wait_for(reader.get_raw_nfl_state(), timeout_seconds)
+            state, checked = check_state(raw)
+        except Exception as exc:
+            return [Outcome("state", "nfl", "failed", _reason(exc, timeout_seconds))]
+        outcomes = [await asyncio.to_thread(_keep_state, store, checked, clock, gaps)]
+        for job in jobs_for(state, reader, gaps):
+            outcomes.append(await _run(job, store, clock, timeout_seconds))
+    return outcomes
+
+
+def _keep_state(
+    store: CaptureStore, checked: Checked, clock: Callable[[], datetime], gaps: Gaps
+) -> Outcome:
+    """The calendar is kept when it changed or every :attr:`Gaps.state`: it is the
+    record of which week Sleeper said it was."""
+    taken_at = utc(clock())
+    last = store.last("state", "nfl")
+    if last is not None and last.info == checked.info and taken_at - last.taken_at < gaps.state:
+        return Outcome("state", "nfl", "too soon", checked.info)
+    try:
+        capture = store.record("state", "nfl", checked.payload, taken_at, rows=1, info=checked.info)
+    except (CaptureError, OSError) as exc:
+        return Outcome("state", "nfl", "failed", str(exc))
+    return Outcome("state", "nfl", capture.status, checked.info)
+
+
+async def _run(
+    job: Job, store: CaptureStore, clock: Callable[[], datetime], timeout_seconds: float
+) -> Outcome:
+    last = await asyncio.to_thread(store.last, job.kind, job.key)
+    if last is not None and utc(clock()) - last.taken_at < job.gap:
+        return Outcome(job.kind, job.key, "too soon", f"last {last.taken_at:%Y-%m-%d %H:%M} UTC")
+    try:
+        raw = await asyncio.wait_for(job.fetch(), timeout_seconds)
+        taken_at = utc(clock())
+        checked = await asyncio.to_thread(job.check, raw)
+        del raw  # the player list is megabytes; only the trimmed copy is kept
+        capture = await asyncio.to_thread(
+            store.record,
+            job.kind,
+            job.key,
+            checked.payload,
+            taken_at,
+            rows=checked.rows,
+            latest_update=checked.latest_update,
+            info=checked.info,
+        )
+    except Exception as exc:
+        return Outcome(job.kind, job.key, "failed", _reason(exc, timeout_seconds))
+    return Outcome(job.kind, job.key, capture.status, f"{capture.rows} rows, {capture.file}")
+
+
+def _reason(exc: BaseException, timeout_seconds: float) -> str:
+    if isinstance(exc, TimeoutError):
+        return f"no answer within {timeout_seconds:g} s"
+    if isinstance(exc, CaptureError | OSError):
+        return str(exc)[:200]
+    return f"{type(exc).__name__}: {exc}"[:200]
+
+
+def failed(outcomes: Sequence[Outcome]) -> bool:
+    return any(outcome.status == "failed" for outcome in outcomes)
