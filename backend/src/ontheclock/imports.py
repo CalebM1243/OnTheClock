@@ -52,7 +52,7 @@ import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
@@ -65,6 +65,10 @@ MAX_SEASONS_PER_LEAGUE = 10
 SCHEMA_VERSION = 1
 BUSY_TIMEOUT_MS = 5000
 SALT_ENV = "ONTHECLOCK_IMPORT_SALT"
+RETENTION = timedelta(days=3 * 365)
+"""A season not imported again for this long is deleted (security review, L2). Each
+draft an account starts imports its league's recent seasons again, so this only drops
+leagues nobody has drafted in for three years."""
 IMPORTS_FILE = "imports.sqlite3"
 """The file, beside the accounts file."""
 
@@ -143,6 +147,7 @@ class ImportStore:
                 )
             self._db.executescript(_SCHEMA)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self.expire()
             if self.readable:
                 self._check_and_seal()
         except BaseException:
@@ -270,6 +275,7 @@ class ImportStore:
         unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
         league past the limit."""
         self._require_readable()
+        self.expire()
         league = self.league_of(platform, league_id)
         newest = sorted(drafts, key=lambda d: d.season, reverse=True)[:MAX_SEASONS_PER_LEAGUE]
         rows = [
@@ -303,6 +309,21 @@ class ImportStore:
             )
         return len(rows)
 
+    def expire(self, now: datetime | None = None) -> int:
+        """Delete seasons last imported more than :data:`RETENTION` ago; returns how
+        many. Works on a store opened only to delete too (it needs neither key nor salt).
+        Runs when the store opens and before each add, list and export."""
+        cutoff = (now or datetime.now(UTC)) - RETENTION
+        with self._writing() as db:
+            # added_at is always datetime.now(UTC).isoformat(): ISO text in one zone
+            # sorts like the times it names.
+            gone = db.execute(
+                "DELETE FROM imports WHERE added_at < ?", (cutoff.isoformat(),)
+            ).rowcount
+        if gone:
+            log.info("deleted %d imported drafts older than the retention limit", gone)
+        return gone
+
     def delete(self, account: str, league: str) -> int:
         """Forget one imported league of ``account``; returns the drafts deleted."""
         with self._writing() as db:
@@ -323,6 +344,7 @@ class ImportStore:
 
     def leagues(self, account: str) -> list[ImportedLeague]:
         self._require_readable()
+        self.expire()
         with self._lock:
             rows = self._db.execute(
                 "SELECT league, season, draft, added_at FROM imports WHERE account = ? "
@@ -346,6 +368,7 @@ class ImportStore:
         """Every imported draft once (a league imported by several accounts gives each
         season once), in corpus format."""
         self._require_readable()
+        self.expire()
         with self._lock:
             rows = self._db.execute(
                 "SELECT account, league, season, draft FROM imports WHERE id IN ("
