@@ -20,7 +20,13 @@ from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.api import admin, admin_models, auth, channel, espn, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
-from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    DraftAllowance,
+    Gate,
+    may_read_owned,
+)
 from ontheclock.config import Settings, get_settings
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -459,8 +465,19 @@ def espn_parts(
             ready_timeout_seconds=settings.live_ready_timeout_seconds,
         ),
     )
+
+    def may_read(caller: Caller, feed_id: str) -> bool:
+        feed = feeds.get(feed_id)
+        return feed is None or may_read_owned(feed.owner, caller)
+
     channels = channels_for(
-        hub, predictions, gate, _channel_limits(settings), advice=advice, drafts=drafts
+        hub,
+        predictions,
+        gate,
+        _channel_limits(settings),
+        advice=advice,
+        drafts=drafts,
+        may_read=may_read,
     )
     players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
     return feeds, hub, channels, players

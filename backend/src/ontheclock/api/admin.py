@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import SecretStr
 
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
-from ontheclock.api.security import Gate, bearer, limit_client
+from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 
 NamePath = Annotated[
@@ -45,7 +45,7 @@ def require_token(request: Request, *accepted: SecretStr | None) -> None:
     if matched:
         return
     gate: Gate = request.app.state.gate
-    address = request.client.host if request.client else "unknown"
+    address = request_address(request)
     if gate.count_wrong(address):
         raise HTTPException(
             status_code=429, detail="Too many wrong keys; wait a minute.",

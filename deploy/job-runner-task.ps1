@@ -22,7 +22,8 @@ every -EveryMinutes minutes:
 
 The runner only stops between jobs, so a job is never cut short to update; with the
 default -RunnerHours 1 a merge to main reaches the queue within about an hour of the
-runner's next free moment. Everything is logged to data\logs\job-runner.log.
+runner's next free moment. Its steps are logged to data\logs\job-runner.log and the
+runner's own output to data\logs\job-runner-jobs.log.
 
 Nothing is paid for and no admin rights are needed. The task runs as you, only while
 you are signed in, one at a time, with no secrets (the runner also strips key-like
@@ -86,6 +87,10 @@ $Checkout = $Checkout.TrimEnd("\", "/")
 $Data = Join-Path $RepoRoot "data"
 $Logs = Join-Path $Data "logs"
 $Log = Join-Path $Logs "job-runner.log"
+# The runner's own output goes to a file of its own: cmd.exe holds a file it appends to
+# for as long as the program runs (up to -RunnerHours and the job), and no other step
+# could write to job-runner.log meanwhile.
+$RunLog = Join-Path $Logs "job-runner-jobs.log"
 $Backend = Join-Path $Checkout "backend"
 $Venv = Join-Path $Backend ".venv"
 if (Test-OnWindows) {
@@ -117,9 +122,9 @@ function Invoke-Logged {
     # Runs a program with everything it prints appended to the log, through cmd.exe (sh
     # elsewhere): Windows PowerShell turns a native program's stderr into errors, which
     # with ErrorActionPreference Stop would end the script on git's progress lines.
-    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [switch]$Quiet)
+    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [switch]$Quiet, [string]$LogFile = $Log)
     New-Item -ItemType Directory -Force -Path $Logs | Out-Null
-    $target = $Log
+    $target = $LogFile
     if ($Quiet) { if (Test-OnWindows) { $target = "NUL" } else { $target = "/dev/null" } }
     $words = @(Format-Argument $Program) + @($Arguments | ForEach-Object { Format-Argument $_ })
     $line = ($words -join " ") + " >> " + (Format-Argument $target) + " 2>&1"
@@ -349,8 +354,23 @@ function Update-Extension([string]$gitExe) {
 }
 
 function Limit-Log {
-    if ((Test-Path $Log) -and (Get-Item $Log).Length -gt $MaxLogBytes) {
-        Move-Item -Force $Log "$Log.1"
+    foreach ($file in @($Log, $RunLog)) {
+        if ((Test-Path $file) -and (Get-Item $file).Length -gt $MaxLogBytes) {
+            Move-Item -Force $file "$file.1"
+        }
+    }
+}
+
+function Test-LogWritable {
+    # False while another program holds job-runner.log, as a runner started by an
+    # older version of this script does (it appended its own output there).
+    if (-not (Test-Path $Log)) { return $true }
+    try {
+        $stream = [IO.File]::Open($Log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+        $stream.Dispose()
+        return $true
+    } catch {
+        return $false
     }
 }
 
@@ -384,8 +404,8 @@ function Invoke-Tick {
         return
     }
     Limit-Log
-    Write-Log "starting the runner on $(Get-CheckoutCommit $gitExe), for up to $Hours h between jobs"
-    $code = Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data
+    Write-Log "starting the runner on $(Get-CheckoutCommit $gitExe), for up to $Hours h between jobs (its output: $RunLog)"
+    $code = Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "run", "--data", $Data, "--max-hours", $Hours) -WorkDir $Data -LogFile $RunLog
     Write-Log "runner exited with code $code"
     exit $code
 }
@@ -424,6 +444,11 @@ switch ($Action) {
         if (-not (Test-Path (Join-Path $RepoRoot ".git"))) { throw "$RepoRoot is not a git clone; pass -RepoRoot." }
         if (-not (Test-Path $Data)) { throw "no data folder at $Data" }
         $gitExe = Find-Git
+        if (-not (Test-LogWritable)) {
+            throw ("A runner started by an older version of this task still holds $Log, so nothing can be logged. " +
+                "If ``.\deploy\job-runner-task.ps1 -Action Status`` shows no running job, stop it with " +
+                "Stop-ScheduledTask -TaskName '$TaskName' (or wait for it to end, within $Hours h of its last job), then run this again.")
+        }
         $script:Echo = $true
         Write-Output "Setting up the runner copy at $Checkout (the first time installs the backend: a few minutes)."
         $null = Update-Runner $gitExe
@@ -494,6 +519,10 @@ switch ($Action) {
         if (Test-Path $Log) {
             Write-Output "Log ($Log), last lines:"
             Get-Content -Tail 15 $Log | ForEach-Object { Write-Output "          $_" }
+        }
+        if (Test-Path $RunLog) {
+            Write-Output "Runner output ($RunLog), last lines:"
+            Get-Content -Tail 15 $RunLog | ForEach-Object { Write-Output "          $_" }
         }
     }
     "Tick" {

@@ -1,0 +1,77 @@
+name: dependency audit
+
+# Known vulnerabilities in what the product installs (security review M3, Dec 2026).
+# Runs on every PR that touches code or lockfiles, on main, and weekly, so a new
+# advisory against an unchanged lockfile is still seen. Never installs or runs the
+# packages it checks: it reads the lockfiles.
+#
+# Fails on:
+# - any known vulnerability in a Python package (runtime or dev, from uv.lock);
+# - any known vulnerability in an npm package the product ships (the extension and
+#   the phone page: `npm audit --omit=dev`);
+# - a high or critical one in the npm build tools. Moderate ones there only show in
+#   the log: build tools read our own code, never a user's input (Dec 2026: 5 moderate
+#   in css-what, through @preact/preset-vite's prerender plugin, which we don't use).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "clients/package.json"
+      - "clients/package-lock.json"
+      - ".railway/package.json"
+      - ".railway/package-lock.json"
+      - ".github/workflows/audit.yml"
+  schedule:
+    - cron: "17 13 * * 1" # Mondays, 7:17 AM Central
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python packages (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: List the locked packages
+        working-directory: backend
+        run: uv export --locked --no-hashes --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+      - name: Audit
+        timeout-minutes: 5
+        # --no-deps --disable-pip: the list is already complete and pinned; nothing is
+        # installed or resolved.
+        run: uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --progress-spinner off
+
+  npm:
+    name: npm packages (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [clients, .railway]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - name: What ships (any advisory fails)
+        timeout-minutes: 3
+        run: npm audit --omit=dev --audit-level=low
+      - name: Build tools (high or critical fails)
+        timeout-minutes: 3
+        run: npm audit --audit-level=high
