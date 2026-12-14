@@ -6,6 +6,7 @@ place the app reads them. Example: ``ONTHECLOCK_LOG_LEVEL=DEBUG``.
 
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,13 @@ from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.prediction.simulate import MAX_RUNS
 
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
+_EXTENSION_ID = re.compile(r"[a-p]{32}")
+_HOST = re.compile(r"[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?")
+
+PINNED_EXTENSION_ID = "cjmjobcinpmnllffdhhbledmoggcebai"
+"""The id the extension always has: its manifest carries a fixed public key
+(``clients/src/extension/manifest.json``), so every copy, unpacked or not, has this id
+and sign-in can send the extension's one-time code only to it."""
 
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
@@ -130,6 +138,11 @@ class Settings(BaseSettings):
     """Lets the operator's PC replace the server's models (``/api/v1/admin/models``,
     ``ontheclock admin models``) and nothing else: no accounts, no drafts. The admin
     token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
+    data_key: SecretStr | None = None
+    """Seals what the server keeps about people at rest (:mod:`ontheclock.sealing`):
+    Google sign-in emails and ids in the accounts file. At least 32 characters, from
+    ``secrets.token_urlsafe(32)``. Keep it in the host's variables, never on the volume,
+    and never lose it (what it sealed can't be read without it). Not set: kept plain."""
     model_uploads: bool = False
     """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
     image's entrypoint turns it on when the models folder is the one kept on the volume
@@ -146,10 +159,33 @@ class Settings(BaseSettings):
     """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
     without a key, so the page can be shown publicly. Off: it needs a key like the
     rest of the API. Nothing else is opened."""
+    client_ip_header: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    """The request header that holds the client's real address, set by the host's own
+    proxy (on Railway, ``X-Real-IP``, which its edge always overwrites). When set and
+    present, it is what wrong-key and per-address limits count, instead of the address
+    the web server took from ``X-Forwarded-For``: with ``FORWARDED_ALLOW_IPS="*"`` that
+    is the header's first entry, which the client writes, so anyone could get a fresh
+    allowance per request. The Docker image sets it."""
     api_requests_per_minute: int = Field(default=240, ge=1)
     """Per client address, across the ``/api`` routes. A client following a draft asks
     for the board every second or two and for predictions after every pick, so this
     has to leave room for that (it was 60 before the live endpoints existed)."""
+
+    public_url: str | None = None
+    """This server's own address (``https://ontheclock-production.up.railway.app``):
+    where Google sends people back after sign-in, and the only origin whose pages may
+    use a sign-in cookie. Not set: ``https://`` + Railway's ``RAILWAY_PUBLIC_DOMAIN``
+    if there is one (see :attr:`public_origin`)."""
+    google_client_id: str | None = None
+    """The Google OAuth client's id (Google Cloud console, "Credentials"). With
+    ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
+    google_client_secret: SecretStr | None = None
+    admin_emails: str = ""
+    """Comma-separated emails of the operator. They may always sign in (no allowlist
+    entry needed) and only they see the admin page (``/admin``), where the allowlist is
+    kept."""
+    extension_ids: str = PINNED_EXTENSION_ID
+    """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
     espn_max_feeds: int = Field(default=200, ge=1, le=5000)
     """ESPN drafts followed at once. They cost no platform calls (the extension in the
@@ -164,7 +200,14 @@ class Settings(BaseSettings):
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids. Off: matched by name and position only."""
 
-    @field_validator("api_token", "admin_token", "models_token", mode="before")
+    @field_validator(
+        "api_token",
+        "admin_token",
+        "models_token",
+        "google_client_secret",
+        "data_key",
+        mode="before",
+    )
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
         """A variable that exists but is empty (easy to do in a host's settings page)
@@ -172,6 +215,15 @@ class Settings(BaseSettings):
         text = value.get_secret_value() if isinstance(value, SecretStr) else value
         if isinstance(text, str):
             return text.strip() or None
+        return value
+
+    @field_validator("data_key")
+    @classmethod
+    def _data_key_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_PRODUCTION_TOKEN_LENGTH:
+            raise ValueError(
+                f"ONTHECLOCK_DATA_KEY needs at least {MIN_PRODUCTION_TOKEN_LENGTH} characters"
+            )
         return value
 
     @field_validator("deployed_commit", mode="before")
@@ -197,6 +249,57 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("google_client_id", "public_url", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @property
+    def public_origin(self) -> str | None:
+        """``https://host`` of this server, if known: ``public_url`` (only its origin;
+        an address that is not https is ignored, except on this computer), else
+        Railway's public domain."""
+        if self.public_url is not None:
+            text = self.public_url.rstrip("/")
+            match = re.fullmatch(r"(https?)://([^/?#@]+)(/.*)?", text)
+            if match is None or not _HOST.fullmatch(match.group(2)):
+                return None
+            scheme, host = match.group(1), match.group(2).lower()
+            local = host.split(":")[0] in ("localhost", "127.0.0.1")
+            if scheme == "http" and not local:
+                return None
+            return f"{scheme}://{host}"
+        domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip().lower()
+        if domain and _HOST.fullmatch(domain):
+            return f"https://{domain}"
+        return None
+
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        return frozenset(
+            part.strip().lower() for part in self.admin_emails.split(",") if "@" in part
+        )
+
+    @property
+    def extension_id_set(self) -> frozenset[str]:
+        return frozenset(
+            part.strip() for part in self.extension_ids.split(",")
+            if _EXTENSION_ID.fullmatch(part.strip())
+        )  # fmt: skip
+
+    @property
+    def signin_problem(self) -> str | None:
+        """Why Sign in with Google is off, or ``None`` when it is on."""
+        if self.google_client_id is None or self.google_client_secret is None:
+            return "set ONTHECLOCK_GOOGLE_CLIENT_ID and ONTHECLOCK_GOOGLE_CLIENT_SECRET"
+        if self.accounts_db is None:
+            return "set ONTHECLOCK_ACCOUNTS_DB"
+        if self.public_origin is None:
+            return "set ONTHECLOCK_PUBLIC_URL to this server's https:// address"
+        return None
 
     @property
     def sleeper_background_calls_per_minute(self) -> float:

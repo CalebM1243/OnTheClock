@@ -5,7 +5,7 @@
  * built in a test.
  */
 import type { AvailabilityReport, Presence, ServedAdvice, TeamPresence } from "./api.gen";
-import type { BlockNews } from "./auction-block";
+import { blockFromServer, type BlockNews } from "./auction-block";
 import type { ChannelStatus } from "./channel";
 import type { ChannelMessage, LiveMessage } from "./messages";
 
@@ -31,12 +31,14 @@ export interface DraftState {
   readonly saying: number | null;
   /** Why the last word did not reach the server. */
   readonly sayProblem: string | null;
-  /** In an auction, the player up for bids as the draft page last told it (Sleeper
-   * only: read from the page, not from the server); null until it has said. */
+  /** In a Sleeper auction, the player up for bids as the draft page (in the
+   * extension) or the server last told it; null until one has said. */
   readonly block: BlockNews | null;
   /** How far this computer's clock runs ahead of Sleeper's (ms), one figure for each
-   * of the last few things the page's socket told: when it arrived less Sleeper's time
-   * for the action. Each figure also counts the trip, so the smallest is the best. */
+   * of the last few words on the block: when it arrived less Sleeper's time for the
+   * action (the page's socket), or less the server's clock as it sent it (the server
+   * keeps close to Sleeper's). Each figure also counts the trip, so the smallest is
+   * the best. */
   readonly sleeperLag: readonly number[];
 }
 
@@ -61,7 +63,9 @@ export const EMPTY_STATE: DraftState = {
 
 export type StateEvent =
   | { readonly kind: "status"; readonly status: ChannelStatus }
-  | { readonly kind: "message"; readonly message: ChannelMessage }
+  /** `heardAt`: this clock as it arrived (for how far apart this clock and the
+   * server's are, see `sleeperLag`). */
+  | { readonly kind: "message"; readonly message: ChannelMessage; readonly heardAt?: number }
   /** Forget the draft (another draft). */
   | { readonly kind: "reset" }
   /** Forget the predictions and advice (another team): what the draft page said
@@ -85,7 +89,7 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
     case "status":
       return { ...state, connection: event.status };
     case "message":
-      return applyMessage(state, event.message);
+      return applyMessage(state, event.message, event.heardAt);
     case "saying":
       // One word at a time: the panel holds every toggle while one is on its way.
       if (state.saying !== null) return state;
@@ -107,8 +111,15 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
   }
 }
 
-function blockHeard(state: DraftState, news: BlockNews, heardAt: number | undefined): DraftState {
-  const sleeperLag = lagHeard(state.sleeperLag, news, heardAt);
+/** Take a word on the block. `heardAt` (this clock) and `sentAt` (Sleeper's, or the
+ * server's) are two readings of about the same moment, for `sleeperLag`. */
+function blockHeard(
+  state: DraftState,
+  news: BlockNews,
+  heardAt: number | undefined,
+  sentAt: number = news.at,
+): DraftState {
+  const sleeperLag = lagHeard(state.sleeperLag, sentAt, heardAt);
   // The page's socket and Sleeper's API both tell it; an older copy arriving late
   // must not bring back a player who has since sold.
   if (state.block !== null && news.at < state.block.at) {
@@ -119,11 +130,11 @@ function blockHeard(state: DraftState, news: BlockNews, heardAt: number | undefi
 
 function lagHeard(
   lag: readonly number[],
-  news: BlockNews,
+  sentAt: number,
   heardAt: number | undefined,
 ): readonly number[] {
-  if (heardAt === undefined || news.at <= 0) return lag;
-  return [...lag, heardAt - news.at].slice(-SLEEPER_LAG_SAMPLES);
+  if (heardAt === undefined || !(sentAt > 0)) return lag;
+  return [...lag, heardAt - sentAt].slice(-SLEEPER_LAG_SAMPLES);
 }
 
 /** How far this computer's clock runs ahead of Sleeper's (ms; less than 0 behind):
@@ -133,7 +144,11 @@ export function aheadOfSleeper(state: DraftState): number {
   return state.sleeperLag.length === 0 ? 0 : Math.min(...state.sleeperLag);
 }
 
-function applyMessage(state: DraftState, message: ChannelMessage): DraftState {
+function applyMessage(
+  state: DraftState,
+  message: ChannelMessage,
+  heardAt: number | undefined,
+): DraftState {
   switch (message.type) {
     case "live": {
       const before = state.live?.snapshot;
@@ -160,6 +175,8 @@ function applyMessage(state: DraftState, message: ChannelMessage): DraftState {
     }
     case "adviceUnavailable":
       return { ...state, advice: null, noAdvice: message.detail };
+    case "block":
+      return blockHeard(state, blockFromServer(message), heardAt, Date.parse(message.sentAt));
   }
 }
 

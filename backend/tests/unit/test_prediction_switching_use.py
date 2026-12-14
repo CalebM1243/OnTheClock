@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from collections.abc import Iterator
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
@@ -51,6 +52,7 @@ from tests.prediction_helpers import (
     fast_pipeline,
     follower,
     make_table,
+    nothing_sealed,
     position_of,
     small_drafts,
     small_world,
@@ -415,6 +417,14 @@ def test_the_history_check_runs_a_switching_model() -> None:
 
 
 # ------------------------------------------------------------------ the pipeline
+
+
+@pytest.fixture(scope="module", autouse=True)
+def no_seal() -> Iterator[None]:
+    """The runs here are held against the shared models, which the seal takes no draft
+    from (see ``fast_pipeline``)."""
+    with nothing_sealed():
+        yield
 
 
 def _config(**changes: Any) -> PipelineConfig:

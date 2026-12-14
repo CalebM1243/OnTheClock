@@ -9,7 +9,7 @@ The stats page (`/app/stats/` on the server) shows these numbers from
 Change that file in the same PR as this page: `tests/unit/test_showcase.py` fails when
 the two disagree.
 
-Last updated 2026-12-12, main at 6eb7e0e (advice of PR 58 and later).
+Last updated 2026-12-13, main at e7de469 (advice of PR 112 and later).
 
 ## Advice edge: points per season over the real manager
 
@@ -21,21 +21,25 @@ are 95%, paired bootstrap over seats.
 
 | Season | Drafts | Seats | Advice with pick odds | Without odds | Better seat | First place (advice vs manager) |
 | --- | ---: | ---: | --- | --- | ---: | --- |
-| 2025, test part, weeks 1-17 | 466 | 932 | **+70** [+56, +84] | +32 [+20, +44] | 64% | 14.7% vs 8.5% |
-| 2026, all drafts, weeks 1-13 | 627 | 1,254 | **+43** [+34, +53] | +34 [+25, +43] | 60% | 11.0% vs 9.6% |
+| 2025, test part, weeks 1-17 | 1,500 | 1,500 | **+89** [+79, +100] | +66 [+55, +76] | 67% | 15.0% vs 7.5% |
+| 2026, test part, weeks 1-13 | 1,500 | 1,500 | **+53** [+44, +62] | +62 [+54, +71] | 62% | 12.7% vs 8.7% |
 
-* 2026 covers 13 of 17 weeks (the season is still being played): about +56 over a
-  full season at the same rate.
-* Odds come from a pick model trained on 2024 drafts only. With a model trained on 2024
-  and 2025, 2026 gives +41 [+32, +50]; the odds' own share is small in 2026 (+4 to
-  +6) and large in 2025 (+35). The no-odds edge is the steady part.
-* Other scorings (with odds; 2025 | 2026): best ball +119 | +43, projected lineups
-  +104 | +57.
+* The drafts: the first 1,500 of each season's test part by draft hash, fixed before
+  any result, from the 99,430-draft crawl of 2026-12-12 (6,185 usable in 2025, 6,558
+  in 2026). Tune-part and sealed drafts are left out. Each league is scored by its own
+  points per stat (96-97% of these drafts; the rest standard).
+* 2026 covers 13 of 17 weeks (the season is still being played): about +69 over a
+  full season at the same rate. No 2026 draft was ever used to tune the advice.
+* Odds come from a pick model that never saw the season: trained on 2024 for 2025,
+  on 2024-2025 for 2026. They helped in 2025 (+24 [+16, +32] over the same advice
+  without them) and cost points in 2026 (-10 [-17, -3]). The no-odds edge, +66 and
+  +62, is the steady part; why the 2026 odds hurt is open.
+* Superflex leagues gain the most: +134 [+100, +169] in 2025 and +122 [+92, +153] in
+  2026 (PPR superflex, with odds).
+* Earlier, smaller runs (2026-12-12, the 8,826-draft corpus, standard scoring): 2025
+  +70 [+56, +84] (466 drafts), 2026 +43 [+34, +53] (627 drafts).
 * Only 2025 and 2026 projections are preseason-clean; earlier seasons' payloads know
   how the season went and are never used.
-* The 2025 test part above is the one from before the seal (it includes drafts now
-  sealed). The next run on a new crawl reports the new test part and leaves the seal
-  closed.
 
 ## Sealed final test
 

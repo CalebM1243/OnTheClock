@@ -18,7 +18,12 @@ sends:
   after every change and again when the predictions behind it have changed;
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
-  predictions carry on without it.
+  predictions carry on without it;
+* ``{"type": "block", "block": {...} | null, "at": ..., "sentAt": ...}``: in a Sleeper
+  auction, who is up for bids, the high bid and who holds it, whenever the feed reads a
+  change (every couple of seconds while bidding goes on). Not part of the board: it
+  moves no version and asks for no new predictions. ``sentAt`` is the server's clock as
+  it was sent, so a client whose clock is off can still count down to ``endsAt``.
 
 **The client says little.** Its first message, within a few seconds, is a hello:
 ``{"token": "...", "slot": 3, "top": 150, "advice": true, "adviceTop": 30}``. ``slot``
@@ -74,8 +79,16 @@ from fastapi import APIRouter, Path, WebSocket
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
-from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate, Verdict
-from ontheclock.api.sleeper import LiveDraft, feed_state
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    DraftAllowance,
+    Gate,
+    Verdict,
+    request_address,
+    websocket_session,
+)
+from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -166,6 +179,12 @@ class AdviceUnavailableMessage(DomainModel):
     detail: str
 
 
+class BlockMessage(AuctionBlockNow):
+    """Who is up for bids in an auction (see :attr:`DraftSession.block`)."""
+
+    type: Literal["block"] = "block"
+
+
 @dataclass(frozen=True)
 class ChannelLimits:
     max_connections: int = 300
@@ -247,13 +266,16 @@ class LiveChannels:
         advice: AdviceService | None = None,
         drafts: DraftAllowance | None = None,
         still_valid: Callable[[Caller], bool] | None = None,
+        may_read: Callable[[Caller, str], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none.
         ``drafts``: how many drafts one account may follow (no limit without it).
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
         once it says no (the key was rotated, the account disabled or deleted), the
-        connection is closed with 4401."""
+        connection is closed with 4401. ``may_read``: whether a caller may watch a
+        draft (ESPN feeds: only the account that started one); no means "not found"."""
+        self._may_read = may_read
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
@@ -285,12 +307,21 @@ class LiveChannels:
     # ------------------------------------------------------------ connections
 
     async def serve(
-        self, socket: Socket, draft_id: str, client: str, *, limited: bool = False
+        self,
+        socket: Socket,
+        draft_id: str,
+        client: str,
+        *,
+        limited: bool = False,
+        cookie_token: str | None = None,
     ) -> None:
         """Run one connection from accept to close. Returns when it is over; never
         raises for anything the client or the platform does.
 
         ``limited``: the client is over its request limit; it is told so and closed.
+        ``cookie_token``: the session of a signed-in browser on one of this server's own
+        pages (:func:`~ontheclock.api.security.websocket_session`), used when its hello
+        has no token.
         """
         try:
             await socket.accept()
@@ -309,7 +340,7 @@ class LiveChannels:
         self._by_client[client] += 1
         self._nobody.clear()
         try:
-            await self._serve(socket, draft_id, client)
+            await self._serve(socket, draft_id, client, cookie_token)
         except _GoneError:
             pass
         except Exception as exc:  # one connection's bug must not become the server's
@@ -322,16 +353,22 @@ class LiveChannels:
             if not self._by_client:
                 self._nobody.set()
 
-    async def _serve(self, socket: Socket, draft_id: str, client: str) -> None:
+    async def _serve(
+        self, socket: Socket, draft_id: str, client: str, cookie_token: str | None
+    ) -> None:
         hello = await self._hello(socket)
         if hello is None:
             return
         # Off the event loop: a key lookup may read the accounts file.
-        verdict = await asyncio.to_thread(self._token_check, hello.token, client)
+        verdict = await asyncio.to_thread(self._token_check, hello.token or cookie_token, client)
         if not isinstance(verdict, Caller):
             status, detail = verdict
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
             await self.close_socket(socket, code, detail)
+            return
+        if self._may_read is not None and not self._may_read(verdict, draft_id):
+            # The same answer as for a draft that doesn't exist: an id says nothing.
+            await self.close_socket(socket, NOT_FOUND, "no such draft")
             return
         if verdict.account is None:
             await self._serve_caller(socket, draft_id, hello, verdict, new=False)
@@ -463,6 +500,8 @@ class _Connection:
         self.top = hello.top
         self.client = caller.key
         self.sent_live: object = None
+        self.sent_block: object = None
+        """The session and the word on its auction block last sent."""
         self.sent_report: AvailabilityReport | None = None
         self.sent_refusal: object = None
         self.asking: asyncio.Task[AvailabilityReport] | None = None
@@ -492,6 +531,7 @@ class _Connection:
         listening = asyncio.create_task(self._listen())
         closing = asyncio.create_task(channels.closing.wait())
         changed: asyncio.Task[bool] | None = None
+        bidding: asyncio.Task[bool] | None = None
         watched: DraftSession | None = None
         try:
             while True:
@@ -502,15 +542,18 @@ class _Connection:
                 # (The wait is bound to this moment by the call, not by when the task
                 # first runs.)
                 if changed is None or watched is not self.session:
-                    if changed is not None:
-                        changed.cancel()
+                    await stop_tasks(changed, bidding)
                     watched = self.session
                     changed = asyncio.create_task(watched.wait_changed())
+                    bidding = asyncio.create_task(watched.wait_block_changed())
+                elif bidding is None or bidding.done():
+                    # The auction's block moved: watch for its next move, then send this.
+                    bidding = asyncio.create_task(watched.wait_block_changed())
                 if not await self._show():
                     return
                 if watched is not self.session:
                     continue  # the hub follows the draft as a new session: watch that one
-                waits: set[asyncio.Task[Any]] = {listening, closing, changed}
+                waits: set[asyncio.Task[Any]] = {listening, closing, changed, bidding}
                 if self.asking is not None:
                     waits.add(self.asking)
                 if self.advising is not None:
@@ -526,7 +569,7 @@ class _Connection:
                     await self._board_changed()
                 await self._collect()
         finally:
-            await stop_tasks(listening, closing, changed, self.asking, self.advising)
+            await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
 
     async def _out_of_time(self, deadline: float) -> bool:
         """Close the channel once its time is up, or once the caller's key no longer
@@ -618,6 +661,7 @@ class _Connection:
         if (session, key) != self.sent_live:
             await channels.send(self.socket, frame)
             self.sent_live = (session, key)
+        await self._show_block(session)
         feed = feed_state(session)
         if feed == "finished":
             await channels.close_socket(self.socket, DRAFT_OVER, "the draft is over")
@@ -641,6 +685,15 @@ class _Connection:
                 self._advice(session, self.manager_id), name=f"channel-advise-{self.draft_id}"
             )
         return True
+
+    async def _show_block(self, session: DraftSession) -> None:
+        """Send the feed's latest word on the auction block, if this client hasn't had it."""
+        news = session.block
+        if news is None or (session, news) == self.sent_block:
+            return
+        message = BlockMessage(**dict(AuctionBlockNow.of(news)))
+        await self.channels.send(self.socket, message.model_dump_json())
+        self.sent_block = (session, news)
 
     async def _advice(self, session: DraftSession, manager_id: str) -> ServedAdvice:
         service = self.channels.advice
@@ -801,8 +854,14 @@ async def draft_channel(
     """The live channel for a draft (see this module's description for the messages)."""
     channels: LiveChannels = websocket.app.state.live_channels
     limit: ClientRateLimit = websocket.app.state.client_limit
-    client = websocket.client.host if websocket.client else "unknown"
-    await channels.serve(websocket, draft_id, client, limited=limit.retry_after(client) is not None)
+    client = request_address(websocket)
+    await channels.serve(
+        websocket,
+        draft_id,
+        client,
+        limited=limit.retry_after(client) is not None,
+        cookie_token=websocket_session(websocket),
+    )
 
 
 def channels_for(
@@ -813,6 +872,7 @@ def channels_for(
     *,
     advice: AdviceService | None = None,
     drafts: DraftAllowance | None = None,
+    may_read: Callable[[Caller, str], bool] | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -823,4 +883,5 @@ def channels_for(
         advice=advice,
         drafts=drafts,
         still_valid=gate.still_valid,
+        may_read=may_read,
     )

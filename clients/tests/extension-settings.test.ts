@@ -1,19 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createHash, randomBytes } from "node:crypto";
+
 import {
+  privacyHref,
   save,
+  signIn,
+  signOut,
   testConnection,
   TEST_TIMEOUT_MS,
   type OptionsDeps,
+  type SignInDeps,
 } from "../src/extension/options-logic";
 import { readToWorker } from "../src/extension/protocol";
 import {
   checkServerUrl,
+  DEFAULT_SERVER_URL,
   loadPanelMemory,
   loadServerSettings,
   rememberCollapsed,
   rememberSlot,
   saveServerSettings,
+  serverFor,
+  SIGN_IN_FIRST,
 } from "../src/extension/settings";
 import { FakeStorage } from "./helpers";
 
@@ -52,17 +61,54 @@ describe("checkServerUrl", () => {
   });
 });
 
+describe("the privacy link", () => {
+  it("points at the notice of the server in use, or OnTheClock's own", () => {
+    expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
+    expect(privacyHref("https://mine.example/base/")).toBe(
+      "https://mine.example/base/app/privacy/",
+    );
+    expect(privacyHref("http://127.0.0.1:8000")).toBe("http://127.0.0.1:8000/app/privacy/");
+    expect(privacyHref("javascript:alert(1)")).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
+    expect(privacyHref("")).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
+  });
+});
+
+describe("where the extension connects", () => {
+  it("needs a sign-in for OnTheClock's own server, but not for a server of one's own", () => {
+    expect(serverFor({ serverUrl: DEFAULT_SERVER_URL, token: "" })).toEqual({
+      ok: false,
+      problem: SIGN_IN_FIRST,
+    });
+    expect(serverFor({ serverUrl: `${DEFAULT_SERVER_URL}/`, token: "ots_x" })).toEqual({
+      ok: true,
+      url: DEFAULT_SERVER_URL,
+    });
+    expect(serverFor({ serverUrl: "http://127.0.0.1:8000", token: "" })).toEqual({
+      ok: true,
+      url: "http://127.0.0.1:8000",
+    });
+    expect(serverFor({ serverUrl: "", token: "x" })).toMatchObject({ ok: false });
+    expect(serverFor({ serverUrl: "http://example.test", token: "x" })).toMatchObject({
+      ok: false,
+    });
+  });
+});
+
 describe("what is remembered", () => {
   it("round-trips the server settings and reads nonsense as empty", async () => {
     const storage = new FakeStorage();
-    expect(await loadServerSettings(storage)).toEqual({ serverUrl: "", token: "" });
+    const nothing = { serverUrl: DEFAULT_SERVER_URL, token: "", signedInAs: "" };
+    expect(await loadServerSettings(storage)).toEqual(nothing);
     await saveServerSettings(storage, { serverUrl: "https://example.test", token: "  abc  " });
     expect(await loadServerSettings(storage)).toEqual({
       serverUrl: "https://example.test",
       token: "abc",
+      signedInAs: "",
     });
-    storage.data = { serverUrl: 5, token: null };
-    expect(await loadServerSettings(storage)).toEqual({ serverUrl: "", token: "" });
+    storage.data = { serverUrl: 5, token: null, signedInAs: 7 };
+    expect(await loadServerSettings(storage)).toEqual(nothing);
+    storage.data = { serverUrl: "  " };
+    expect((await loadServerSettings(storage)).serverUrl).toBe(DEFAULT_SERVER_URL);
   });
 
   it("remembers a team per draft, the newest fifty, and ignores what is not a team", async () => {
@@ -139,7 +185,9 @@ describe("the settings page", () => {
     return {
       storage: new FakeStorage(),
       requestOrigin: vi.fn(() => Promise.resolve(true)),
-      fetch: vi.fn(() => Promise.resolve({ ok: true, status: 200 })),
+      fetch: vi.fn(() =>
+        Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+      ),
       ...extra,
     } as OptionsDeps & { storage: FakeStorage };
   }
@@ -148,7 +196,18 @@ describe("the settings page", () => {
     const d = deps();
     expect(await save(d, "https://example.test/", " tok ")).toMatchObject({ kind: "good" });
     expect(d.requestOrigin).toHaveBeenCalledWith("https://example.test/*");
-    expect(d.storage.data).toEqual({ serverUrl: "https://example.test", token: "tok" });
+    expect(d.storage.data).toEqual({
+      serverUrl: "https://example.test",
+      token: "tok",
+      signedInAs: "",
+    });
+  });
+
+  it("uses OnTheClock's own server when no address is given", async () => {
+    const d = deps();
+    expect(await save(d, "  ", "")).toMatchObject({ kind: "good" });
+    expect(d.requestOrigin).toHaveBeenCalledWith(`${DEFAULT_SERVER_URL}/*`);
+    expect(d.storage.data.serverUrl).toBe(DEFAULT_SERVER_URL);
   });
 
   it("saves nothing for a bad address, a refused permission, or a token that can't be right", async () => {
@@ -181,7 +240,9 @@ describe("the settings page", () => {
     expect(d.fetch).toHaveBeenCalledWith("https://example.test/healthz", expect.anything());
     expect(
       await testConnection(
-        deps({ fetch: () => Promise.resolve({ ok: false, status: 502 }) }),
+        deps({
+          fetch: () => Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({}) }),
+        }),
         "https://example.test",
       ),
     ).toEqual({
@@ -213,5 +274,147 @@ describe("the settings page", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("signing in with Google", () => {
+  const REDIRECT = "https://cjmjobcinpmnllffdhhbledmoggcebai.chromiumapp.org/signin";
+  const SESSION = `ots_${"a".repeat(43)}`;
+
+  interface Rig extends SignInDeps {
+    storage: FakeStorage;
+    started: string[];
+    posts: {
+      url: string;
+      body?: string | undefined;
+      headers?: Record<string, string> | undefined;
+    }[];
+  }
+
+  /** `end(startUrl)`: the address Google's window ends at. */
+  function rig(
+    end: (start: URL) => string | Promise<string>,
+    tokenAnswer: { ok: boolean; status: number; body: unknown } = {
+      ok: true,
+      status: 200,
+      body: { token: SESSION, email: "friend@example.com", expiresInDays: 30 },
+    },
+  ): Rig {
+    const made: Rig = {
+      storage: new FakeStorage(),
+      started: [],
+      posts: [],
+      requestOrigin: vi.fn(() => Promise.resolve(true)),
+      hasOrigin: vi.fn(() => Promise.resolve(true)),
+      redirectUrl: (path) => `https://cjmjobcinpmnllffdhhbledmoggcebai.chromiumapp.org/${path}`,
+      launchWebAuthFlow: async (url) => {
+        made.started.push(url);
+        return end(new URL(url));
+      },
+      randomBytes: (count) => new Uint8Array(randomBytes(count)),
+      sha256: (data) => {
+        const digest = createHash("sha256").update(data).digest();
+        return Promise.resolve(digest.buffer.slice(digest.byteOffset, digest.byteOffset + 32));
+      },
+      fetch: vi.fn((url: string, init: { body?: string; headers?: Record<string, string> }) => {
+        made.posts.push({ url, body: init.body, headers: init.headers });
+        return Promise.resolve({
+          ok: tokenAnswer.ok,
+          status: tokenAnswer.status,
+          json: () => Promise.resolve(tokenAnswer.body),
+        });
+      }),
+    };
+    return made;
+  }
+
+  const back = (start: URL, query: Record<string, string>): string =>
+    `${REDIRECT}?${new URLSearchParams({ state: start.searchParams.get("state") ?? "", ...query })}`;
+
+  it("signs in through the server and keeps the session, never shown", async () => {
+    const d = rig((start) => back(start, { code: "one-use-code" }));
+    expect(await signIn(d)).toEqual({
+      kind: "good",
+      text: "Signed in as friend@example.com. Open a draft page to see the panel.",
+    });
+    const start = new URL(d.started[0] ?? "");
+    expect(`${start.origin}${start.pathname}`).toBe(`${DEFAULT_SERVER_URL}/auth/google/start`);
+    expect(start.searchParams.get("client")).toBe("extension");
+    expect(start.searchParams.get("redirect_uri")).toBe(REDIRECT);
+    expect(start.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const sent = JSON.parse(d.posts[0]?.body ?? "{}") as { code: string; verifier: string };
+    expect(d.posts[0]?.url).toBe(`${DEFAULT_SERVER_URL}/auth/extension/token`);
+    expect(sent.code).toBe("one-use-code");
+    // The verifier sent is the one whose hash started the sign-in.
+    const hashed = createHash("sha256").update(sent.verifier).digest("base64url");
+    expect(hashed).toBe(start.searchParams.get("code_challenge"));
+    expect(d.storage.data).toEqual({
+      serverUrl: DEFAULT_SERVER_URL,
+      token: SESSION,
+      signedInAs: "friend@example.com",
+    });
+  });
+
+  it.each([
+    [{ error: "not_invited" }, /not on the invite list/],
+    [{ error: "disabled" }, /turned off/],
+    [{ error: "cancelled" }, /cancelled/],
+    [{ error: "something" }, /did not finish/],
+    [{}, /did not finish/],
+  ])("explains a sign-in that ends with %j", async (query, problem) => {
+    const d = rig((start) => back(start, query));
+    expect((await signIn(d)).text).toMatch(problem);
+    expect(d.posts).toEqual([]);
+    expect(d.storage.data).toEqual({});
+  });
+
+  it("ignores an ending with another sign-in's state or at another address", async () => {
+    for (const ending of [
+      () => `${REDIRECT}?state=someone-elses&code=x`,
+      (start: URL) => `https://evil.example/?state=${start.searchParams.get("state")}&code=x`,
+      () => "not an address",
+    ]) {
+      const d = rig(ending);
+      expect((await signIn(d)).text).toMatch(/unexpected|did not finish/);
+      expect(d.posts).toEqual([]);
+    }
+  });
+
+  it("says so when the window is closed or the server refuses", async () => {
+    const closed = rig(() => Promise.reject(new Error("The user did not approve access.")));
+    expect((await signIn(closed)).text).toMatch(/closed/);
+    const refused = rig((start) => back(start, { code: "c" }), {
+      ok: false,
+      status: 401,
+      body: {},
+    });
+    expect((await signIn(refused)).text).toMatch(/refused/);
+    const odd = rig((start) => back(start, { code: "c" }), { ok: true, status: 200, body: [] });
+    expect((await signIn(odd)).text).toMatch(/could not be read/);
+    for (const d of [closed, refused, odd]) expect(d.storage.data).toEqual({});
+  });
+
+  it("asks for a server the extension may not reach to be saved first", async () => {
+    const d = rig((start) => back(start, { code: "c" }));
+    d.storage.data = { serverUrl: "https://elsewhere.example" };
+    (d as { hasOrigin: SignInDeps["hasOrigin"] }).hasOrigin = () => Promise.resolve(false);
+    expect((await signIn(d)).text).toMatch(/Save its address/);
+    expect(d.started).toEqual([]);
+  });
+
+  it("signs out at the server and forgets the session even if the server is away", async () => {
+    const d = rig(() => "");
+    d.storage.data = { serverUrl: DEFAULT_SERVER_URL, token: SESSION, signedInAs: "a@b.com" };
+    expect(await signOut(d)).toEqual({ kind: "good", text: "Signed out." });
+    expect(d.posts[0]).toMatchObject({
+      url: `${DEFAULT_SERVER_URL}/auth/signout`,
+      headers: { Authorization: `Bearer ${SESSION}` },
+    });
+    expect(d.storage.data).toMatchObject({ token: "", signedInAs: "" });
+    const away = rig(() => "");
+    (away as { fetch: OptionsDeps["fetch"] }).fetch = () => Promise.reject(new Error("offline"));
+    away.storage.data = { token: SESSION, signedInAs: "a@b.com" };
+    expect((await signOut(away)).kind).toBe("good");
+    expect(away.storage.data).toMatchObject({ token: "", signedInAs: "" });
   });
 });

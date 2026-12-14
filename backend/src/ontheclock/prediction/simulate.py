@@ -195,7 +195,7 @@ def _run_mixture(
             away[team] = gone ^ flip
         raw = alt_raw(universe, batch.spec, pick_no)
         alt_u = (alt_features(raw.value, raw.rounds, raw.rel_spread) @ wa.T).T  # (K, P)
-        group_f = group_features(batch, team, pick_no)  # (R, G, FG)
+        group_f = group_features(batch, team, pick_no, universe.group)  # (R, G, FG)
         group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
         u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]

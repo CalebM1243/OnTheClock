@@ -707,7 +707,9 @@ def test_auctions_can_be_queued(data: Path) -> None:
 # ------------------------------------------------- the queue keeps up with the CLI
 
 NOT_QUEUEABLE: dict[str, set[str]] = {
-    "sleeper crawl": {"salt-file"},  # the salt that hashes account ids stays the owner's
+    # The salt that hashes account ids stays the owner's, and so does the forgotten
+    # list: a queued crawl always reads the owner's default one.
+    "sleeper crawl": {"salt-file", "forgotten"},
     # The sealed final-test drafts are opened once, for a go/no-go decision Caleb makes,
     # so no queued job can open them on a session's say-so.
     "backtest run": {"open-seal"},
@@ -767,3 +769,16 @@ def test_training_workers_can_be_queued(data: Path) -> None:
     assert "--workers=4" in p.argv
     with pytest.raises(JobRejectedError, match="workers must be"):
         planned(data, args={"corpus": "sleeper", "out": "m", "workers": 17})
+
+
+def test_season_stats_can_be_queued(data: Path) -> None:
+    p = planned(
+        data,
+        command="sleeper stats",
+        args={"season": ["2015", "2016"], "out": "stats"},
+    )
+    assert p.argv[:2] == ("sleeper", "stats")
+    assert sorted(p.argv[2:]) == sorted(["--season=2015", "--season=2016", f"--out={p.outputs[0]}"])
+    assert p.timeout_s == 0.5 * 3600
+    with pytest.raises(JobRejectedError, match="allowed form"):
+        planned(data, command="sleeper stats", args={"season": ["15"], "out": "stats"})

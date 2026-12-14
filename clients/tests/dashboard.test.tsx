@@ -3,13 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelOptions } from "../src/core/channel";
 import type { FetchLike } from "../src/core/presence";
-import { demoMessages } from "../src/demo/scenario";
+import { demoAuctionMessages, demoMessages } from "../src/demo/scenario";
 import {
   App,
   OPTIONS_PER_ADVICE,
   PLAYERS_PER_REPORT,
   loadRemembered,
   saveRemembered,
+  signInHref,
+  type Account,
   type ClientLike,
   type TextStore,
 } from "../src/dashboard/app";
@@ -171,6 +173,12 @@ describe("the dashboard", () => {
     expect(clients).toHaveLength(0);
   });
 
+  it("links to the privacy notice from the setup form", () => {
+    show();
+    const link = screen.getByRole("link", { name: "What OnTheClock keeps about you" });
+    expect(link.getAttribute("href")).toBe("/app/privacy/");
+  });
+
   it("follows a pasted draft link: the board first, then the chosen team's advice", async () => {
     const { store, clients, last } = show();
     await follow(" https://sleeper.com/draft/nfl/123?ftue=1 ", `  ${TOKEN} `);
@@ -206,6 +214,45 @@ describe("the dashboard", () => {
     // The token is nowhere on the page.
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(document.querySelector(`[value="${TOKEN}"]`)).toBeNull();
+  });
+
+  it("shows the player on the block in an auction, as the server tells it", async () => {
+    const { clients, last } = show();
+    await follow("123");
+    last().feed({ slot: null });
+    fireEvent.click(await screen.findByText("Which team is yours?"));
+    fireEvent.click(document.querySelectorAll(".otc-picker button")[6] as HTMLButtonElement);
+    await waitFor(() => expect(clients).toHaveLength(2));
+    last().options.onStatus({ phase: "open" });
+    const messages = demoAuctionMessages(demo({ slot: 7 }));
+    for (const message of messages) last().options.onMessage(message);
+    await screen.findByText("Worth to you");
+    expect(screen.queryByLabelText("On the block")).toBeNull();
+    const top = messages[1].advice.auction!.options[0]!;
+    const now = Date.now();
+    const said = (block: object | null) =>
+      last().options.onMessage({
+        type: "block",
+        block: block as never,
+        at: new Date(now - 1_000).toISOString(),
+        sentAt: new Date(now).toISOString(),
+      });
+    said({
+      platformId: top.playerId.replace("sleeper:", ""),
+      playerKey: top.playerId,
+      bid: 4,
+      bidderSlot: 3,
+      nominatorSlot: 3,
+      endsAt: new Date(now + 30_000).toISOString(),
+    });
+    const card = await screen.findByLabelText("On the block");
+    expect(card.textContent).toContain(top.name);
+    expect(card.textContent).toContain("High bid $4 by");
+    // (The panel last ticked a moment before the word came.)
+    expect(card.textContent).toMatch(/0:(29|30|31) left/);
+    // Sold: nobody is up until the next nomination.
+    said(null);
+    await waitFor(() => expect(screen.queryByLabelText("On the block")).toBeNull());
   });
 
   it("passes on 'Try again', and goes back to the form from the settings button", async () => {
@@ -351,3 +398,84 @@ describe("the dashboard", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("signing in", () => {
+  function signedIn(account: Account, extra: { signOut?: () => Promise<void> } = {}) {
+    const store = new Store();
+    const clients: Client[] = [];
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        createClient={(options) => {
+          const client = new Client(options);
+          clients.push(client);
+          return client;
+        }}
+        loadAccount={() => Promise.resolve(account)}
+        {...extra}
+      />,
+    );
+    return { store, clients };
+  }
+
+  it("offers Google sign-in, coming back to the draft, with a key as the other way", async () => {
+    signedIn({ google: true, signedIn: false, email: null });
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(link.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    fill("Draft link or number", "https://sleeper.com/draft/nfl/123");
+    expect(link.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D123");
+    expect(screen.getByText("Use an access key instead")).toBeTruthy();
+    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+  });
+
+  it("follows a draft signed in, with no token in the hello and no key field", async () => {
+    const { clients, store } = signedIn({
+      google: true,
+      signedIn: true,
+      email: "friend@example.com",
+    });
+    expect(await screen.findByText("friend@example.com")).toBeTruthy();
+    expect(screen.queryByLabelText("Access token", { exact: false })).toBeNull();
+    fill("Draft link or number", "123");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    await screen.findByTestId("otc-panel");
+    expect(clients[0]?.options.hello).toEqual({ token: "" });
+    expect(store.saved).toMatchObject({ token: "" });
+  });
+
+  it("signs out at the server and offers sign-in again", async () => {
+    const signOut = vi.fn(() => Promise.resolve());
+    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("asks for a key on a server without Google, or one that can't say", async () => {
+    signedIn({ google: false, signedIn: false, email: null });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy(),
+    );
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+    cleanup();
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={new Store()}
+        loadAccount={() => Promise.reject(new Error("offline"))}
+      />,
+    );
+    await settleAll();
+    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+  });
+
+  it("builds sign-in links that only come back to this page", () => {
+    expect(signInHref(null)).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(signInHref("42")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D42");
+  });
+});
+
+async function settleAll(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+}

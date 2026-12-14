@@ -36,7 +36,10 @@ from ontheclock.api.security import (
     DraftAllowance,
     client_address,
     limit_client,
+    may_read_owned,
+    request_address,
     require_token,
+    websocket_session,
 )
 from ontheclock.api.sleeper import (
     SLOT_SAID,
@@ -153,6 +156,16 @@ def _allowance(request: Request) -> tuple[DraftAllowance | None, Caller | None]:
     allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     caller = getattr(request.state, "caller", None)
     return allowance, caller if isinstance(caller, Caller) else None
+
+
+def _check_reader(request: Request, feeds: EspnFeeds, feed_id: str) -> None:
+    """A feed is a private league's live board: only the account that started it (or
+    the operator's shared token) may read or change it. Anyone else is told it doesn't
+    exist, the same answer as for an id that was never used."""
+    caller = getattr(request.state, "caller", None)
+    feed = feeds.get(feed_id)
+    if feed is not None and isinstance(caller, Caller) and not may_read_owned(feed.owner, caller):
+        raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
 
 
 def _unavailable(exc: AdapterError) -> HTTPException:
@@ -284,6 +297,7 @@ async def push_frames(
 async def live_feed(
     request: Request,
     feed_id: FeedIdPath,
+    feeds: Feeds,
     hub: Hub,
     since: Annotated[
         int | None,
@@ -291,6 +305,7 @@ async def live_feed(
     ] = None,
 ) -> LiveDraft | Response:
     """The board of a followed ESPN draft (the same body as Sleeper's ``/live``)."""
+    _check_reader(request, feeds, feed_id)
     allowance, caller = _allowance(request)
     new = allowance is not None and caller is not None and not allowance.has(caller, feed_id)
     if allowance is not None and caller is not None:
@@ -315,7 +330,9 @@ async def live_feed(
 
 @router.put("/feeds/{feed_id}/presence", response_model=SaidPresence)
 async def feed_presence(
+    request: Request,
     feed_id: FeedIdPath,
+    feeds: Feeds,
     hub: Hub,
     predictions: Predictions,
     body: SayPresence,
@@ -323,6 +340,7 @@ async def feed_presence(
 ) -> SaidPresence:
     """Who is making a team's picks in a followed ESPN draft, as the user sees it (the
     same as Sleeper's ``/presence``)."""
+    _check_reader(request, feeds, feed_id)
     try:
         session, engine = await hub.engine(feed_id)
     except AdapterError as exc:
@@ -342,5 +360,11 @@ async def feed_channel(
     """The live channel of a followed ESPN draft: the same messages as Sleeper's."""
     channels: LiveChannels = websocket.app.state.espn_channels
     limit: ClientRateLimit = websocket.app.state.client_limit
-    client = websocket.client.host if websocket.client else "unknown"
-    await channels.serve(websocket, feed_id, client, limited=limit.retry_after(client) is not None)
+    client = request_address(websocket)
+    await channels.serve(
+        websocket,
+        feed_id,
+        client,
+        limited=limit.retry_after(client) is not None,
+        cookie_token=websocket_session(websocket),
+    )

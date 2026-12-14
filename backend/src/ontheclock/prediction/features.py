@@ -8,7 +8,8 @@ A player's utility for the team on the clock is linear in three blocks of featur
 * **group** (per position group, for the picking team): everything that is the same for
   all players of one position: a position intercept, the stage of the draft, lineup
   need, how many the team already has, the team's current streak, how long since it
-  took the position, and league-wide runs.
+  took the position, league-wide runs, and how much of the position is left at the top
+  of the board.
 * **rank** (per player): the player's rank among the players still available, by ADP.
 
 ``utility = alt @ wa + (group @ wg)[player's group] + rank @ wr``. Keeping the blocks
@@ -57,6 +58,9 @@ _PER_GROUP = (
     "saturation",
     "two_spare",
     "run6",
+    "board_share",
+    "board_one",
+    "board_none",
 )
 _SHARED = (
     "open_dedicated",
@@ -82,6 +86,14 @@ FG = len(GROUP_NAMES)
 FR = len(RANK_NAMES)
 N_FEATURES = FA + FG + FR
 FEATURE_NAMES: tuple[str, ...] = (*ALT_NAMES, *GROUP_NAMES, *RANK_NAMES)
+
+BOARD_FEATURES = ("board_share", "board_one", "board_none")
+ADDED_FEATURES: frozenset[str] = frozenset(
+    f"{name}_g{g}" for name in BOARD_FEATURES for g in range(G)
+)
+"""Features added after models were already in use. A model file without them is read
+with their weights at zero (see ``models._weights``), so the models on a server keep
+working until the next retrain puts fitted ones in their place."""
 
 _LOG10 = float(np.log(10.0))
 
@@ -209,8 +221,42 @@ def rank_utility(ranks: NDArray[np.int64], w: Array) -> Array:
 # ---------------------------------------------------------------- group block
 
 
-def group_features(state: BatchState, team: int, pick_no: int) -> Array:
-    """(runs, G, FG) for ``team`` picking at overall pick ``pick_no``."""
+def board_counts(state: BatchState, groups_of: NDArray[np.int64]) -> NDArray[np.int64]:
+    """(runs, G): how many players of each position group are among the best
+    ``spec.teams`` players still on the board (one round's worth, by ADP: the players
+    are in ADP order). What a manager sees at the top of the room's list."""
+    available = state.available
+    size = available.shape[1]
+    reach = state.spec.teams
+    # With u players gone, the best ``reach`` left are among the first u + reach: the
+    # rest of the board is not looked at (this runs for every simulated pick).
+    gone = size - int(available.sum(axis=1).min())
+    near = available[:, : min(size, gone + reach)]
+    top = near & (np.cumsum(near, axis=1, dtype=np.int32) <= reach)
+    one_hot = (groups_of[: near.shape[1], None] == np.arange(G)[None, :]).astype(np.float32)
+    return np.asarray(np.rint(top.astype(np.float32) @ one_hot).astype(np.int64))
+
+
+def _room_columns(state: BatchState, groups_of: NDArray[np.int64]) -> tuple[NDArray[Any], ...]:
+    """The per-position columns that describe the room, not the team, each (runs, G):
+    how many of the last six picks took the position, then the board features (the
+    position's share of the best round's worth left, whether exactly one of it is
+    among them, and whether none is)."""
+    groups = np.arange(G)
+    made = state.picks_made
+    window = state.recent.shape[1]
+    idx6 = [(made - 1 - i) % window for i in range(min(6, made))]
+    recent6 = state.recent[:, idx6] if idx6 else np.full((state.runs, 0), -1)
+    run6 = (recent6[:, :, None] == groups[None, None, :]).sum(axis=1)
+    board = board_counts(state, groups_of)
+    return run6, board / state.spec.teams, board == 1, board == 0
+
+
+def group_features(
+    state: BatchState, team: int, pick_no: int, groups_of: NDArray[np.int64]
+) -> Array:
+    """(runs, G, FG) for ``team`` picking at overall pick ``pick_no``. ``groups_of``:
+    each player's position group (:attr:`Universe.group`)."""
     spec = state.spec
     runs = state.runs
     counts = state.counts[:, team, :]
@@ -243,11 +289,8 @@ def group_features(state: BatchState, team: int, pick_no: int) -> Array:
     per_group(has_starters * progress)
     per_group(np.minimum(counts / (ded + 1.0), 3.0))
     per_group((counts >= ded + 2).astype(np.float64))
-    made = state.picks_made
-    window = state.recent.shape[1]
-    idx6 = [(made - 1 - i) % window for i in range(min(6, made))]
-    recent6 = state.recent[:, idx6] if idx6 else np.full((runs, 0), -1)
-    per_group((recent6[:, :, None] == groups[None, None, :]).sum(axis=1))
+    for column in _room_columns(state, groups_of):
+        per_group(column)
 
     shared(np.minimum(need.open_dedicated, 2) / 2.0)
     shared(np.minimum(need.open_flex, 2) / 2.0)
@@ -264,7 +307,7 @@ def group_features(state: BatchState, team: int, pick_no: int) -> Array:
     never = last < 0
     shared(np.log1p(np.where(never, own + 1, own - last)))
     shared(never)
-    shared((state.recent[:, :, None] == groups[None, None, :]).sum(axis=1) / window)
+    shared((state.recent[:, :, None] == groups[None, None, :]).sum(axis=1) / state.recent.shape[1])
     out[:, 0, col] = float(spec.superflex)
     col += 1
     shared((need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0))

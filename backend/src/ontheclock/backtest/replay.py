@@ -136,6 +136,7 @@ def context_for(draft: CorpusDraft) -> DraftContext:
             slots=draft.lineup, position_limits=dict(draft.position_limits or {})
         ),
         scoring=ScoringSettings(
+            raw=dict(draft.scoring_table or {}),
             points_per_reception=draft.ppr,
             te_reception_bonus=draft.te_premium,
             platform_label=draft.scoring_type,

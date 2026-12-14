@@ -18,13 +18,20 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, admin_models, channel, espn, sleeper, stats, web
+from ontheclock.api import admin, admin_models, auth, channel, espn, sleeper, stats, web
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
-from ontheclock.api.security import Caller, ClientRateLimit, DraftAllowance, Gate
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    DraftAllowance,
+    Gate,
+    may_read_owned,
+)
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -41,6 +48,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
 )
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
+from ontheclock.signin import SignIn
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -67,7 +75,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
-            AccountStore(settings.accounts_db)
+            AccountStore(
+                settings.accounts_db,
+                always_allowed=settings.admin_email_set,
+                key=_data_key(settings),
+            )
             if settings.accounts_db is not None
             else contextlib.nullcontext()
         ) as accounts:
@@ -192,6 +204,7 @@ def create_app(
             "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
             "the API answers 503 until one is"
         )
+    _add_signin(app, settings)
     web.add_security_headers(app, hsts=production)
     app.include_router(sleeper.router)
     app.include_router(channel.router)
@@ -205,6 +218,24 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _data_key(settings: Settings) -> DataKey | None:
+    """The key that seals what is kept about people, if the host set one."""
+    if settings.data_key is None:
+        return None
+    return DataKey(settings.data_key.get_secret_value())
+
+
+def _add_signin(app: FastAPI, settings: Settings) -> None:
+    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`). The routes
+    are always there; without Google set up they say so."""
+    app.state.signin_limit = ClientRateLimit(auth.SIGNIN_REQUESTS_PER_MINUTE)
+    problem = settings.signin_problem
+    app.state.signin = SignIn(settings) if problem is None else None
+    if problem is not None and settings.google_client_id is not None:
+        logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
+    app.include_router(auth.router)
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
@@ -478,8 +509,19 @@ def espn_parts(
             ready_timeout_seconds=settings.live_ready_timeout_seconds,
         ),
     )
+
+    def may_read(caller: Caller, feed_id: str) -> bool:
+        feed = feeds.get(feed_id)
+        return feed is None or may_read_owned(feed.owner, caller)
+
     channels = channels_for(
-        hub, predictions, gate, _channel_limits(settings), advice=advice, drafts=drafts
+        hub,
+        predictions,
+        gate,
+        _channel_limits(settings),
+        advice=advice,
+        drafts=drafts,
+        may_read=may_read,
     )
     players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
     return feeds, hub, channels, players

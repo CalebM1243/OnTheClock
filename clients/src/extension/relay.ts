@@ -11,7 +11,7 @@ import { ChannelClient, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
-import { checkServerUrl, type ServerSettings } from "./settings";
+import { serverFor, type ServerSettings } from "./settings";
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface PagePort {
@@ -139,10 +139,9 @@ export class DraftRelay {
     }
     // The page may have gone, or asked for something else, while we were reading.
     if (this.pages.get(port) !== served || served.generation !== generation) return;
-    const checked = checkServerUrl(settings.serverUrl);
+    const checked = serverFor(settings);
     if (!checked.ok) {
-      const why = settings.serverUrl === "" ? "No server has been set up yet." : checked.problem;
-      this.unconfigured(port, why);
+      this.unconfigured(port, checked.problem);
       return;
     }
     const hello: Hello =
@@ -207,8 +206,8 @@ export class DraftRelay {
     } catch {
       return { ok: false, detail: "The saved settings could not be read." };
     }
-    const checked = checkServerUrl(settings.serverUrl);
-    if (!checked.ok) return { ok: false, detail: "No server has been set up yet." };
+    const checked = serverFor(settings);
+    if (!checked.ok) return { ok: false, detail: checked.problem };
     const deps = {
       fetch,
       baseUrl: checked.url,

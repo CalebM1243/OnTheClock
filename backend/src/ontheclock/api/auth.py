@@ -1,0 +1,496 @@
+"""Sign in with Google, sessions, and the operator's admin page.
+
+Routes (all exist on every server; without Google set up they say so):
+
+* ``GET /auth/google/start``: a browser (``?next=/app/...``) or the extension
+  (``?client=extension&redirect_uri=...&code_challenge=...&state=...``) starts a
+  sign-in and is sent to Google;
+* ``GET /auth/google/callback``: Google sends the person back here. An allowed email
+  gets a session (a browser: an HttpOnly cookie; the extension: a one-use code sent to
+  its own address); anyone else gets the "invite only" page;
+* ``POST /auth/extension/token``: the extension trades that code and its PKCE
+  verifier for a session token;
+* ``GET /auth/me``: who is signed in (cookie or bearer), and whether Google sign-in
+  is set up;
+* ``POST /auth/signout``: ends the session it is sent with;
+* ``/admin``: a page for the operator's emails only (``ONTHECLOCK_ADMIN_EMAILS``) to
+  keep the allowlist and sign people out.
+
+How the cookie is guarded: ``__Host-`` prefix (https, whole site, no other domain can
+set it), ``Secure``, ``HttpOnly`` (page scripts can't read it), ``SameSite=Lax`` (other
+sites' requests don't carry it, except a plain link). Every request that changes
+something and comes with the cookie must come from this server's own origin
+(``Origin`` header), and the admin page's forms also carry a token derived from the
+session (:func:`form_token`). Nothing here logs a token, a code or an email.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import html
+import logging
+from typing import Annotated
+from urllib.parse import parse_qs, urlencode
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import Field
+
+from ontheclock.accounts import (
+    SESSION_MAX,
+    Account,
+    AccountError,
+    AccountStore,
+    looks_like_session,
+)
+from ontheclock.api.security import (
+    ClientRateLimit,
+    bearer,
+    client_address,
+    cookie_session,
+    same_origin,
+)
+from ontheclock.domain.models import DomainModel
+from ontheclock.signin import (
+    FLOW_COOKIE,
+    FLOW_SECONDS,
+    SESSION_COOKIE,
+    Flow,
+    SignIn,
+    SignInError,
+)
+
+log = logging.getLogger(__name__)
+
+SIGNIN_REQUESTS_PER_MINUTE = 30
+"""Sign-in steps one address may take a minute (each start holds a little memory)."""
+MAX_FORM_BYTES = 4096
+PAGE_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'"
+)
+
+router = APIRouter(include_in_schema=False)
+
+
+# ------------------------------------------------------------------- helpers
+
+
+def form_token(session_token: str) -> str:
+    """The admin page's anti-forgery token: only someone who holds the session (which
+    page scripts and other sites can't read) can make it."""
+    return hmac.new(session_token.encode(), b"otc-admin-form", hashlib.sha256).hexdigest()
+
+
+def _signin(request: Request) -> SignIn | None:
+    signin: SignIn | None = getattr(request.app.state, "signin", None)
+    return signin
+
+
+def _store(request: Request) -> AccountStore | None:
+    store: AccountStore | None = request.app.state.accounts
+    return store
+
+
+def _limited(request: Request) -> bool:
+    limit: ClientRateLimit = request.app.state.signin_limit
+    return limit.retry_after(client_address(request)) is not None
+
+
+def page(title: str, body: str, *, status: int = 200) -> HTMLResponse:
+    """A small server-made page (``body`` is HTML the caller has escaped)."""
+    text = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)} · OnTheClock</title>
+<style>
+html{{background:#0f1318;color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}}
+body{{margin:0 auto;max-width:640px;padding:48px 20px}}
+h1{{font-size:26px;margin:0 0 12px}} h2{{font-size:19px;margin:32px 0 10px}}
+p{{color:#c3cad4}} a{{color:#8ab8ff}}
+.button{{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;
+border-radius:10px;background:#eef1f5;color:#14181f;font-weight:600;text-decoration:none;
+border:0;font-size:16px;cursor:pointer}}
+.quiet{{background:#1b212a;color:#eef1f5;border:1px solid #3a4452}}
+.button:focus-visible,input:focus-visible{{outline:2px solid #8ab8ff;outline-offset:2px}}
+table{{width:100%;border-collapse:collapse;font-size:15px}}
+td,th{{text-align:left;padding:8px 6px;border-bottom:1px solid #2a323d;vertical-align:middle}}
+th{{color:#a7b1bf;font-weight:600}}
+form.inline{{display:inline}}
+input[type=email]{{min-height:44px;border-radius:10px;border:1px solid #3a4452;background:#171c23;
+color:#eef1f5;padding:0 12px;font:inherit;min-width:16em}}
+.note{{color:#5fe3b5}} .bad{{color:#ff8a5c}}
+</style></head><body>{body}</body></html>"""
+    response = HTMLResponse(text, status_code=status)
+    response.headers["Content-Security-Policy"] = PAGE_CSP
+    return response
+
+
+def _message_page(title: str, text: str, *, status: int, again: bool = True) -> HTMLResponse:
+    link = '<p><a class="button" href="/auth/google/start">Sign in again</a></p>' if again else ""
+    return page(
+        title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>{link}", status=status
+    )
+
+
+def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+    response.set_cookie(
+        name, value, max_age=max_age, path="/", secure=True, httponly=True, samesite="lax"
+    )
+
+
+def _clear_cookie(response: Response, name: str) -> None:
+    response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
+
+
+# --------------------------------------------------------------- the sign-in
+
+
+@router.get("/auth/google/start")
+def start(
+    request: Request,
+    next_path: Annotated[str | None, Query(alias="next", max_length=512)] = None,
+    client: Annotated[str | None, Query(max_length=20)] = None,
+    redirect_uri: Annotated[str | None, Query(max_length=200)] = None,
+    code_challenge: Annotated[str | None, Query(max_length=128)] = None,
+    state: Annotated[str | None, Query(max_length=128)] = None,
+) -> Response:
+    signin = _signin(request)
+    if signin is None:
+        return _message_page(
+            "Sign-in is not set up",
+            "This server does not have Sign in with Google turned on yet.",
+            status=404,
+            again=False,
+        )
+    if _limited(request):
+        return _message_page(
+            "Too many tries", "Wait a minute, then try again.", status=429, again=False
+        )
+    if client == "extension":
+        try:
+            url = signin.start_extension(redirect_uri or "", code_challenge or "", state or "")
+        except SignInError as exc:
+            return _message_page("Sign-in refused", str(exc), status=400, again=False)
+        return RedirectResponse(url, status_code=302)
+    url, binding = signin.start_web(next_path)
+    response = RedirectResponse(url, status_code=302)
+    _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
+    return response
+
+
+@router.get("/auth/google/callback")
+async def callback(
+    request: Request,
+    state: Annotated[str | None, Query(max_length=128)] = None,
+    code: Annotated[str | None, Query(max_length=2048)] = None,
+    error: Annotated[str | None, Query(max_length=200)] = None,
+) -> Response:
+    signin = _signin(request)
+    store = _store(request)
+    if signin is None or store is None:
+        return _message_page(
+            "Sign-in is not set up", "This server can't sign anyone in.", status=404, again=False
+        )
+    try:
+        flow = signin.take_flow(state, request.cookies.get(FLOW_COOKIE))
+    except SignInError as exc:
+        return _message_page("Sign-in didn't finish", str(exc), status=400)
+    if error is not None:
+        return _refused(flow, "cancelled", "Sign-in was cancelled", "Nothing was changed.", 400)
+    try:
+        user = await signin.google_user(code or "", flow)
+    except SignInError as exc:
+        return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
+    if not await asyncio.to_thread(store.may_sign_in, user.email):
+        return _refused(
+            flow,
+            "not_invited",
+            "OnTheClock is invite only",
+            f"{user.email} is not on the invite list. Ask the person who runs this "
+            "server to add it, then sign in again.",
+            403,
+        )
+    try:
+        account = await asyncio.to_thread(store.account_for_google, user.subject, user.email)
+    except AccountError as exc:
+        return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
+    if account.disabled:
+        return _refused(
+            flow, "disabled", "Account turned off", "This account has been turned off.", 403
+        )
+    log.info(
+        "account %s signed in with Google (%s)",
+        account.id,
+        "extension" if flow.for_extension else "web",
+    )
+    if flow.for_extension:
+        query = urlencode({"code": signin.handoff(account.id, flow), "state": flow.client_state})
+        return RedirectResponse(f"{flow.redirect}?{query}", status_code=302)
+    _, token = await asyncio.to_thread(store.start_session, account.id, "web")
+    response = RedirectResponse(flow.next_path, status_code=303)
+    _set_cookie(response, SESSION_COOKIE, token, int(SESSION_MAX.total_seconds()))
+    _clear_cookie(response, FLOW_COOKIE)
+    return response
+
+
+def _refused(flow: Flow, reason: str, title: str, text: str, status: int) -> Response:
+    """A sign-in that ends without a session: the extension is told why at its own
+    address (its page shows it); a browser gets a page."""
+    if flow.for_extension:
+        query = urlencode({"error": reason, "state": flow.client_state})
+        return RedirectResponse(f"{flow.redirect}?{query}", status_code=302)
+    response = _message_page(title, text, status=status)
+    _clear_cookie(response, FLOW_COOKIE)
+    return response
+
+
+class TokenRequest(DomainModel):
+    code: str = Field(min_length=1, max_length=128)
+    verifier: str = Field(min_length=43, max_length=128)
+
+
+class SessionOut(DomainModel):
+    token: str
+    """The session token: sent as ``Authorization: Bearer`` and in a channel's hello."""
+    email: str
+    expires_in_days: int
+
+
+@router.post("/auth/extension/token", response_model=SessionOut)
+def extension_token(body: TokenRequest, request: Request) -> SessionOut:
+    signin = _signin(request)
+    store = _store(request)
+    if signin is None or store is None:
+        raise HTTPException(status_code=404, detail="Sign-in is not set up on this server.")
+    if _limited(request):
+        raise HTTPException(status_code=429, detail="Too many tries; wait a minute.")
+    account_id = signin.redeem(body.code, body.verifier)
+    account = store.account_by_id(account_id) if account_id is not None else None
+    if account is None or account.disabled or account.email is None:
+        raise HTTPException(
+            status_code=401, detail="That sign-in code is not valid. Sign in again."
+        )
+    session, token = store.start_session(account.id, "extension")
+    days = (session.expires_at - session.created_at).days
+    return SessionOut(token=token, email=account.email, expires_in_days=days)
+
+
+class Me(DomainModel):
+    signed_in: bool
+    email: str | None = None
+    name: str | None = None
+    admin: bool = False
+    google: bool
+    """Whether Sign in with Google is set up on this server."""
+
+
+def _session_account(request: Request, token: str | None) -> Account | None:
+    store = _store(request)
+    if store is None or not token or not looks_like_session(token):
+        return None
+    session = store.session_for(token)
+    return store.account_by_id(session.account_id) if session is not None else None
+
+
+@router.get("/auth/me", response_model=Me)
+def me(request: Request) -> Me:
+    google = _signin(request) is not None
+    if _limited(request):
+        raise HTTPException(status_code=429, detail="Too many requests; wait a minute.")
+    account = _session_account(request, bearer(request) or cookie_session(request))
+    if account is None:
+        return Me(signed_in=False, google=google)
+    admins: frozenset[str] = request.app.state.settings.admin_email_set
+    return Me(
+        signed_in=True,
+        email=account.email,
+        name=account.name,
+        admin=account.email in admins,
+        google=google,
+    )
+
+
+@router.post("/auth/signout", status_code=204)
+def signout(request: Request) -> Response:
+    store = _store(request)
+    token = bearer(request) or cookie_session(request)
+    if store is not None and token:
+        store.end_session(token)
+    response = Response(status_code=204)
+    _clear_cookie(response, SESSION_COOKIE)
+    return response
+
+
+# ------------------------------------------------------------- the admin page
+
+
+def _admin(request: Request) -> tuple[AccountStore, str] | Response:
+    """The store and the admin's session token, or the page to answer with instead."""
+    store = _store(request)
+    if store is None:
+        return _message_page(
+            "No accounts", "Accounts are not set up on this server.", status=404, again=False
+        )
+    token = request.cookies.get(SESSION_COOKIE)
+    account = _session_account(request, token)
+    if account is None or token is None:
+        return RedirectResponse("/auth/google/start?next=/admin", status_code=303)
+    if account.email not in request.app.state.settings.admin_email_set:
+        return _message_page(
+            "Not for you", "Only the server's operator can open this page.", status=403, again=False
+        )
+    return store, token
+
+
+@router.get("/admin")
+def admin_page(
+    request: Request, note: Annotated[str | None, Query(max_length=200)] = None
+) -> Response:
+    checked = _admin(request)
+    if isinstance(checked, Response):
+        return checked
+    store, token = checked
+    return _admin_html(store, form_token(token), note)
+
+
+def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLResponse:
+    def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
+        hidden = "".join(
+            f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
+            for k, v in {**fields, "csrf": csrf}.items()
+        )
+        css = "button quiet" if quiet else "button"
+        return (
+            f'<form class="inline" method="post" action="{action}">{hidden}'
+            f'<button class="{css}" type="submit">{html.escape(label)}</button></form>'
+        )
+
+    allowed = (
+        "".join(
+            f"<tr><td>{html.escape(entry.email)}</td>"
+            f"<td>{form('/admin/disallow', 'Remove', {'email': entry.email})}</td></tr>"
+            for entry in store.allowed_emails()
+        )
+        or '<tr><td colspan="2">Nobody yet. Your own email is always allowed.</td></tr>'
+    )
+    rows = []
+    for account in store.accounts():
+        sessions = len(store.sessions_of(account.id))
+        seen = account.last_seen_at.strftime("%b %d") if account.last_seen_at else "never"
+        toggle = (
+            form("/admin/enable", "Turn on", {"name": account.name})
+            if account.disabled
+            else form("/admin/disable", "Turn off", {"name": account.name})
+        )
+        signout_form = (
+            form("/admin/signout", "Sign out", {"name": account.name}) if sessions else ""
+        )
+        rows.append(
+            f"<tr><td>{html.escape(account.name)}</td>"
+            f"<td>{html.escape(account.email or 'key only')}</td>"
+            f"<td>{seen}</td><td>{sessions}</td><td>{signout_form} {toggle}</td></tr>"
+        )
+    note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
+    body = f"""<h1>OnTheClock admin</h1>{note_html}
+<h2>Invite list</h2>
+<p>People whose Google email is here can sign in. Removing one signs them out at once.</p>
+<form method="post" action="/admin/allow">
+<input type="hidden" name="csrf" value="{html.escape(csrf)}">
+<label>Email <input type="email" name="email" required maxlength="254" autocomplete="off"></label>
+<button class="button" type="submit">Add</button></form>
+<table><thead><tr><th>Email</th><th></th></tr></thead><tbody>{allowed}</tbody></table>
+<h2>Accounts</h2>
+<table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th><th></th>
+</tr></thead>
+<tbody>{"".join(rows) or '<tr><td colspan="5">No accounts yet.</td></tr>'}</tbody></table>
+<p><a href="/app/">Back to the draft page</a></p>"""
+    return page("Admin", body)
+
+
+async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] | Response:
+    """The store and the posted form of an admin action, once it is checked to be the
+    admin's own, from the admin page."""
+    if not same_origin(request):
+        return _message_page("Refused", "Cross-site request refused.", status=403, again=False)
+    checked = _admin(request)
+    if isinstance(checked, Response):
+        return checked
+    store, token = checked
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > MAX_FORM_BYTES:
+        return _message_page("Refused", "That form is too big.", status=413, again=False)
+    body = (await request.body())[:MAX_FORM_BYTES].decode("utf-8", "replace")
+    fields = {key: values[0] for key, values in parse_qs(body).items() if values}
+    if not hmac.compare_digest(fields.get("csrf", ""), form_token(token)):
+        return _message_page(
+            "Refused", "The page was out of date. Open it again.", status=403, again=False
+        )
+    return store, fields
+
+
+def _back(note: str) -> RedirectResponse:
+    return RedirectResponse(f"/admin?{urlencode({'note': note})}", status_code=303)
+
+
+@router.post("/admin/allow")
+async def admin_allow(request: Request) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    try:
+        entry = await asyncio.to_thread(store.allow_email, fields.get("email", ""))
+    except AccountError as exc:
+        return _back(str(exc))
+    return _back(f"Added {entry.email}.")
+
+
+@router.post("/admin/disallow")
+async def admin_disallow(request: Request) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    try:
+        ended = await asyncio.to_thread(store.disallow_email, fields.get("email", ""))
+    except AccountError as exc:
+        return _back(str(exc))
+    return _back(f"Removed. {ended} sign-in(s) ended.")
+
+
+@router.post("/admin/signout")
+async def admin_signout(request: Request) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    try:
+        ended = await asyncio.to_thread(store.end_sessions, fields.get("name", ""))
+    except AccountError as exc:
+        return _back(str(exc))
+    return _back(f"Signed out of {ended} place(s).")
+
+
+@router.post("/admin/disable")
+async def admin_disable(request: Request) -> Response:
+    return await _toggle(request, disabled=True)
+
+
+@router.post("/admin/enable")
+async def admin_enable(request: Request) -> Response:
+    return await _toggle(request, disabled=False)
+
+
+async def _toggle(request: Request, *, disabled: bool) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    try:
+        account = await asyncio.to_thread(store.set_disabled, fields.get("name", ""), disabled)
+    except AccountError as exc:
+        return _back(str(exc))
+    return _back(f"{account.name} turned {'off' if disabled else 'on'}.")

@@ -9,6 +9,7 @@ import {
   connectionView,
   estimateSecondsLeft,
   findingViews,
+  heatLine,
   reasonsFor,
 } from "../src/core/view";
 import { demoMessages, demoSnapshot } from "../src/demo/scenario";
@@ -713,6 +714,19 @@ describe("buildView: an auction", () => {
     expect(view.advice.notes[0]).toMatch(/^Worth to you comes from the projections/);
     // No "ranked by today's value" note: an auction is not ranked for a pick.
     expect(view.advice.notes.join(" ")).not.toMatch(/today's value/);
+  });
+
+  it("says when the room pays well over or under the usual prices", () => {
+    expect(buildView(auctionState(), 7, NOW).advice.auction!.heat).toBeNull();
+    expect(buildView(auctionState({ roomHeat: 1.08 }), 7, NOW).advice.auction!.heat).toBeNull();
+    expect(buildView(auctionState({ roomHeat: 1.27 }), 7, NOW).advice.auction!.heat).toBe(
+      "This room pays about 25% over usual prices. Likely prices count it.",
+    );
+    expect(heatLine(0.8)).toBe(
+      "This room pays about 20% under usual prices. Likely prices count it.",
+    );
+    expect(heatLine(0.9)).toMatch(/about 10% under/);
+    expect(heatLine(Number.NaN)).toBeNull();
   });
 
   it("says when the board lacks sale prices, when the roster is full and when nobody is left", () => {
