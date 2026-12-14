@@ -82,6 +82,11 @@ def project(prospect: Prospect, curves: AgeCurves, horizon: int) -> tuple[float,
     )
 
 
+def discounted(seasons: Sequence[float], bar: float, weight: float) -> float:
+    """Points over ``bar`` each season (0 where under it), season y weighted ``weight^y``."""
+    return sum(weight**year * max(0.0, points - bar) for year, points in enumerate(seasons))
+
+
 def dynasty_value(
     prospect: Prospect,
     curves: AgeCurves,
@@ -91,7 +96,7 @@ def dynasty_value(
     seasons = project(prospect, curves, settings.horizon)
     bar = bars.get(prospect.position, 0.0)
     over = tuple(max(0.0, points - bar) for points in seasons)
-    value = sum(settings.weight**year * points for year, points in enumerate(over))
+    value = discounted(seasons, bar, settings.weight)
     return DynastyValue(
         player_id=prospect.player_id,
         position=prospect.position,
