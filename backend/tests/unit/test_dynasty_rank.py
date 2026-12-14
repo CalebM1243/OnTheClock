@@ -71,3 +71,13 @@ def test_market_points_read_the_adp_order_against_last_season() -> None:
 def test_rank_refuses_a_position_with_no_bar() -> None:
     with pytest.raises(ValueError, match="no bar for WR"):
         rank_options([Candidate("w", "WR", 90.0)], MODEL, {"RB": 100.0}, season=2025)
+
+
+def test_a_rookie_map_missing_a_career_season_falls_back_to_the_curve() -> None:
+    gap = RookieMap(
+        lines={("RB", y): Line(level=150.0, slope=-30.0, rookies=20) for y in range(2)},
+        until=2024,
+    )
+    model = DynastyModel(CURVES, gap, DynastySettings(horizon=3, weight=0.9))
+    rookie = Candidate("r", "RB", 120.0, age=21.0, rookie_adp=1.0)
+    assert seasons_of(rookie, model) == (120.0, 120.0, 120.0)
