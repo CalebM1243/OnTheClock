@@ -1,6 +1,7 @@
 // Packages the extension for someone to install by hand ("Load unpacked"): builds the
 // publishing build (no self-reload, fewest permissions; scripts/build-extension.mjs
-// --store) and zips it, with the install steps, into
+// --store) into dist/package/extension, leaving the development build in
+// dist/extension alone, and zips it, with the install steps, into
 // dist/ontheclock-extension-<version>.zip.
 //
 // The zip holds one folder, OnTheClock-<version>/ (the folder to load), and
@@ -16,12 +17,15 @@ import { installSteps } from "./install-steps.mjs";
 import { zip } from "./zip.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const built = join(root, "dist", "extension");
+// Its own folder: dist/extension is the development build a developer's Chrome loads
+// unpacked, and a publishing build there would switch its self-reload off.
+const built = join(root, "dist", "package", "extension");
 
-execFileSync(process.execPath, [join(root, "scripts", "build-extension.mjs"), "--store"], {
-    stdio: "inherit",
-    timeout: 180_000,
-});
+execFileSync(
+    process.execPath,
+    [join(root, "scripts", "build-extension.mjs"), "--store", "--out", built],
+    { stdio: "inherit", timeout: 180_000 },
+);
 
 const manifest = JSON.parse(readFileSync(join(built, "manifest.json"), "utf8"));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));

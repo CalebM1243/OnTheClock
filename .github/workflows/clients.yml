@@ -58,7 +58,11 @@ jobs:
       - name: The extension packages into an installable zip, the same bytes every time
         timeout-minutes: 3
         run: |
+          # The development build (made by "Build" above) must be left as it was.
+          dev_build=$(cat dist/extension/dev-build.txt)
           npm run package:extension
+          test "$dev_build" = "$(cat dist/extension/dev-build.txt)" \
+            || { echo "packaging replaced the development build in dist/extension"; exit 1; }
           zip="dist/ontheclock-extension-$(node -p 'require("./package.json").version').zip"
           first=$(sha256sum "$zip" | cut -d' ' -f1)
           unzip -tq "$zip"
