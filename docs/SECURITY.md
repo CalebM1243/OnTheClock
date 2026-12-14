@@ -8,9 +8,9 @@ else access, and whenever someone asks to be removed.
 
 | Data | Where | Protection |
 |---|---|---|
-| Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids are personal data in plain text there (findings L4: seal them with the data key) |
+| Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |
 | Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
-| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Plain text, operator-only admin page |
+| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page |
 | Imported league drafts (a private league's past seasons) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume |
 | Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
@@ -68,8 +68,10 @@ invite list on the admin page, or they can sign in again and get a new account.
 ## Before anyone else gets access
 
 1. Set `ONTHECLOCK_DATA_KEY` and `ONTHECLOCK_IMPORT_SALT` (DEPLOY.md, step 5).
-2. Decide how people reach you for removal requests (the notice says "the operator who
-   gave them access"), and tell each person you invite.
+2. Make an address for removal requests and put it in the notice: the placeholder
+   comment "REMOVAL CONTACT" in `clients/src/dashboard/privacy/index.html` says where
+   (or ask a Claude thread to do it). Until then the notice says "the operator who gave
+   them access". Tell each person you invite.
 3. Check the findings list: every High item fixed.
 4. Re-run the dependency audit (`dependency audit` workflow, Run workflow) and read the
    latest run.

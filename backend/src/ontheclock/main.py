@@ -29,6 +29,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.config import Settings, get_settings
 from ontheclock.model_upload import ModelSwapper
+from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -67,7 +68,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
-            AccountStore(settings.accounts_db, always_allowed=settings.admin_email_set)
+            AccountStore(
+                settings.accounts_db,
+                always_allowed=settings.admin_email_set,
+                key=_data_key(settings),
+            )
             if settings.accounts_db is not None
             else contextlib.nullcontext()
         ) as accounts:
@@ -206,6 +211,13 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _data_key(settings: Settings) -> DataKey | None:
+    """The key that seals what is kept about people, if the host set one."""
+    if settings.data_key is None:
+        return None
+    return DataKey(settings.data_key.get_secret_value())
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:

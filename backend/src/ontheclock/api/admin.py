@@ -112,6 +112,20 @@ def _http(exc: AccountError) -> HTTPException:
     )
 
 
+class DroppedOut(DomainModel):
+    emails: int
+    google_ids: int
+    invites: int
+
+
+@router.post("/sign-in-data/drop-unreadable", response_model=DroppedOut)
+def drop_unreadable(store: Store) -> DroppedOut:
+    """For a data key lost for good: forget the sealed emails, Google ids and invite-list
+    entries this server can't open (security review, PR 160). Counts only."""
+    dropped = store.drop_unreadable()
+    return DroppedOut(emails=dropped.emails, google_ids=dropped.google_ids, invites=dropped.invites)
+
+
 @router.get("/accounts", response_model=list[AccountOut])
 def list_accounts(store: Store) -> list[AccountOut]:
     return [AccountOut.of(account) for account in store.accounts()]
