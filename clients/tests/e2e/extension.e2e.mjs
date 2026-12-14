@@ -227,8 +227,20 @@ async function main() {
             keyAudit.violations.length === 0,
             `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
         );
+        // Saving with no key (say, after clearing a wrong one): the check that follows
+        // asks for the access key too, not for a Google sign-in.
+        await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
+            route.fulfill({ contentType: "application/json", body: "{}" }),
+        );
+        await keyOnly.click("#save");
+        await keyOnly.getByText("no access key is saved yet").waitFor();
+        check(
+            !(await keyOnly.locator("#setup-result").textContent()).includes("Google"),
+            "saving without a key on that server asks for the key, not for Google",
+        );
         await keyOnly.close();
         await context.unroute(`${DEFAULT_SERVER}/auth/me`);
+        await context.unroute(`${DEFAULT_SERVER}/healthz`);
 
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({

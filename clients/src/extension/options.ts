@@ -145,15 +145,17 @@ async function showHint(): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  // The address may have changed: what it offers is found out again afterwards.
+  // The address may have changed: what that server offers is asked again.
+  // Learned before the setup check that follows, so its wording fits that server.
   void busy(
     result,
     async () => {
-      google = null;
-      return save(deps, serverUrl.value, token.value);
+      const outcome = await save(deps, serverUrl.value, token.value);
+      google = await googleOffered(deps, serverUrl.value);
+      return outcome;
     },
     true,
-  ).then(learnSignIn);
+  );
 });
 element("test", HTMLButtonElement).addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
