@@ -18,6 +18,8 @@ from ontheclock.backtest.dynasty import (
     dynasty_context,
     dynasty_left_out,
     interval,
+    ladder_bars,
+    league_positions,
     replay_dynasty,
     rookie_points,
     run_dynasty,
@@ -25,6 +27,7 @@ from ontheclock.backtest.dynasty import (
     starters_by_position,
     summary,
     usable_drafts,
+    value_order,
 )
 from ontheclock.backtest.dynasty_data import SeasonPoints, fit_models, of_kind, rookie_tables
 from ontheclock.backtest.replay import ranking_from
@@ -533,3 +536,79 @@ def test_gains_pair_only_seats_both_strategies_played() -> None:
     result = summary(report)
     assert {r["seasons_scored"] for r in result["comparisons"]} == {1, 2}
     assert all(r["strategy"] == VALUE for r in result["comparisons"])
+
+
+THREE_RB = {RosterSlot.RB: 3, RosterSlot.WR: 1}
+"""Six RB starters in a 2-team league: more than the class has RBs (r1, r3, r5, r7)."""
+VETERAN_RBS = {f"x{n}": 400.0 - 10 * n for n in range(7)}
+"""The league's veteran RBs: the 7th best scores 340."""
+
+
+def league(points: dict[str, float]) -> dict[str, PlayerSeason]:
+    out = {pid: PlayerSeason("RB", value) for pid, value in VETERAN_RBS.items()}
+    for pid, value in points.items():
+        out[pid] = PlayerSeason(str(POSITIONS[pid]), value)
+    return out
+
+
+def test_rookie_bars_are_set_against_the_whole_league_not_the_class() -> None:
+    world = data(
+        points=lambda season, ppr, te: {**POINTS[season], **VETERAN_RBS},
+        seasons={2022: {}, **{s: league(POINTS[s]) for s in POINTS}},
+    )
+    rows = replay_dynasty(board(REAL, roster_slots=THREE_RB), world, CONFIG)
+    actual = outcomes(rows, 1)[ACTUAL]
+    # Team 1 took r1 (RB, 200), r3 (RB, 20) and r6 (WR, 90). Against the class alone the
+    # RB bar would be 0 (4 RBs for 6 starters) and r1 would count 200; against the
+    # league, the 7th best RB scored 340 (a veteran), so no RB counts. The WR bar is
+    # the 3rd best WR (90): r6 adds nothing either.
+    assert actual.seasons[0] == 0.0
+    # The market's seat 1 took three RBs (r1, r3, r5): none clears the league bar.
+    market = outcomes(rows, 1)[MARKET]
+    assert market.players == ("r1", "r3", "r5")
+    assert market.seasons == (0.0, 0.0, 0.0)
+
+
+def test_the_value_strategy_sets_its_bars_on_last_seasons_league() -> None:
+    ladder = league({})  # last season: seven veteran RBs, no WRs
+    assert ladder_bars(ladder, {"RB": 6, "WR": 2}) == {"RB": 340.0, "WR": 0.0}
+    world = data(seasons={2022: ladder})
+    first = value_order(
+        board(REAL, roster_slots=THREE_RB),
+        rookie_book().tables["2023@2023-W18"],
+        world,
+        CONFIG,
+    )[0]
+    # The map gives r7 about 195 points a season, under the league's RB bar (340);
+    # every WR rookie gets 50 over a bar of 0. A class-only bar (0 for RBs, 4 of them
+    # for 6 starters) would have put r7 first.
+    assert POSITIONS[first] is WR
+
+
+def test_only_this_seasons_rookies_follow_the_rookie_map() -> None:
+    # A veteran slipped into the rookie drafts, last on the board: as a rookie the map
+    # would value him most (an RB at the latest ADP); as a veteran he has no points.
+    order = [*MARKET_ORDER, "v7"]
+    book = AdpBook.build(
+        [board(order, rounds=5, draft_hash=f"m{n}", start_week="2023-W18") for n in range(3)],
+        DatasetConfig(min_adp_drafts=1),
+    )
+    table = book.tables["2023@2023-W18"]
+    assert table.entries[-1].player_id == "v7"
+    world = data(books={DraftKind.ROOKIE: book, DraftKind.STARTUP: AdpBook()})
+    ranked = value_order(board(REAL), table, world, CONFIG)
+    assert ranked[0] == "r7"
+    assert ranked.index("v7") > ranked.index("r1")
+
+
+def test_league_positions_cover_every_player_who_played() -> None:
+    season = {"a": PlayerSeason("TE", 100.0), "k": PlayerSeason("K", 120.0)}
+    season["odd"] = PlayerSeason("LS", 1.0)
+    found = league_positions(season, {"r": RB, "a": WR})
+    assert found == {"a": Position.TE, "k": Position.K, "r": RB}
+
+
+def test_kickers_and_defenses_score_nothing_in_a_rookie_draft() -> None:
+    positions = {"k": Position.K, "d": Position.DEF, "r": RB}
+    points = {"k": 150.0, "d": 140.0, "r": 50.0}
+    assert rookie_points(["k", "d", "r"], positions, points, {"RB": 0.0}) == 50.0

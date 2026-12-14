@@ -178,8 +178,12 @@ is scored on every season from its own to `--last-scored`, on real season totals
   the drafted roster plays: no later rookie drafts, trades or waiver moves, for any team;
 * rookie draft: the rest of a team's roster is not in the corpus, so the rookies are
   scored on their own: each season, each one's points over his position's bar (the
-  points of the best player past the league's starters at that position that season;
-  a superflex slot counts as one more QB per team), 0 when under it.
+  points of the best player in the whole league, veterans included, past the league's
+  starters at that position that season; a superflex slot counts as one more QB per
+  team), 0 when under it. Kickers and defenses are not scored.
+
+The value strategy sets its own bars the same way on last season's league (not on the
+board, which in a rookie draft is one class and often thinner than the starters).
 
 The report compares strategies seat by seat over the first 1, 2, 3 ... scored
 seasons, overall and by draft season, with 95% intervals that resample whole drafts.

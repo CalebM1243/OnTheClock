@@ -11,9 +11,9 @@ A dynasty team keeps its players for years, so a draft is scored over several se
   plays: no later rookie drafts, trades or waiver moves, for any team.
 * **rookie draft** (that year's rookies only): a team's other players are not in the
   corpus, so its rookies are scored on their own: each season, every drafted rookie's
-  points over his position's bar (the points of the best player past the league's
-  starters at that position that season, as in :func:`ontheclock.dynasty.rank.bars_for`),
-  0 when under it. A rookie who never starts adds nothing; one who becomes a starter
+  points over his position's bar (the points of the best player in the whole league
+  past the league's starters at that position that season), 0 when under it. Kickers
+  and defenses are not scored. A rookie who never starts adds nothing; one who becomes a starter
   adds what he scores over a free one.
 
 Seasons are real totals (``stats-<season>.json``), unscaled: a season still being played
@@ -61,7 +61,7 @@ from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import DraftContext, PlayerRef, TradedPick
 from ontheclock.dynasty.aging import PlayerSeason, age_on
 from ontheclock.dynasty.drafts import VETERANS_ONLY, DraftKind, classify
-from ontheclock.dynasty.rank import Candidate, DynastyModel, bars_for, market_points, rank_options
+from ontheclock.dynasty.rank import Candidate, DynastyModel, market_points, rank_options
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
@@ -78,6 +78,7 @@ STRATEGIES = (VALUE, MARKET, ACTUAL)
 
 KINDS = (DraftKind.ROOKIE, DraftKind.STARTUP)
 OFFENSE = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+POSITION_NAMES = frozenset(position.value for position in Position)
 SUPERFLEX_QB = 1
 """A superflex slot counts as one more QB per team when a rookie bar is set."""
 MAX_SEATS = 4
@@ -195,17 +196,49 @@ def season_bars(
     return bars
 
 
+def league_positions(
+    season: Mapping[str, PlayerSeason], board: Mapping[str, Position | None]
+) -> dict[str, Position | None]:
+    """Every player of a season's stats by position (the board's players added), so a
+    bar is set against the whole league, not one draft's board."""
+    out: dict[str, Position | None] = {}
+    for player_id, played in season.items():
+        if played.position in POSITION_NAMES:
+            out[player_id] = Position(played.position)
+    for player_id, position in board.items():
+        out.setdefault(player_id, position)
+    return out
+
+
+def ladder_bars(
+    last_season: Mapping[str, PlayerSeason], starters: Mapping[str, int]
+) -> dict[str, float]:
+    """The value strategy's bars: last season's points of the best player past the
+    league's starters at each position (what :func:`market_points` reads its points
+    off, so a thin rookie class can't drag a bar down to 0)."""
+    by_position: dict[str, list[float]] = {}
+    for played in last_season.values():
+        by_position.setdefault(played.position, []).append(played.points)
+    bars: dict[str, float] = {}
+    for name, count in starters.items():
+        ranked = sorted(by_position.get(name, ()), reverse=True)
+        bars[name] = ranked[count] if 0 <= count < len(ranked) else 0.0
+    return bars
+
+
 def rookie_points(
     roster: Iterable[str],
     positions: Mapping[str, Position | None],
     points: Points,
     bars: Mapping[str, float],
 ) -> float:
-    """A rookie class's points over the bar in one season (0 for a rookie under it)."""
+    """A rookie class's points over the bar in one season (0 for a rookie under it).
+    Only offensive players count: a kicker or defense taken in a rookie draft has no
+    bar here and scores nothing, for every strategy alike."""
     total = 0.0
     for player_id in roster:
         position = positions.get(player_id)
-        if position is None:
+        if position not in OFFENSE:
             continue
         total += max(0.0, points.get(player_id, 0.0) - bars.get(position.value, 0.0))
     return total
@@ -391,7 +424,7 @@ def value_order(
         )
     starters = starters_by_position(draft.roster_slots, draft.teams)
     model = data.models[season]
-    bars = bars_for(candidates, starters)
+    bars = ladder_bars(data.seasons.get(season - 1, {}), starters)
     return tuple(rank_options(candidates, model, bars, season=season))
 
 
@@ -433,7 +466,14 @@ def _scorer(
             team_points(draft.roster_slots, roster, positions, [points]) for points in by_season
         )
     starters = starters_by_position(draft.roster_slots, draft.teams)
-    bars = [season_bars(points, positions, starters) for points in by_season]
+    league = [
+        league_positions(data.seasons.get(season, {}), positions)
+        for season in range(first, config.last_scored + 1)
+    ]
+    bars = [
+        season_bars(points, everyone, starters)
+        for points, everyone in zip(by_season, league, strict=True)
+    ]
     return lambda roster: tuple(
         rookie_points(roster, positions, points, bar)
         for points, bar in zip(by_season, bars, strict=True)
