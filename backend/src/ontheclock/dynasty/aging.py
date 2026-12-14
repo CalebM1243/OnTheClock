@@ -263,6 +263,10 @@ class HeldOut:
     flat_error: float
     """The same with one multiplier per position and no age (the fitted level of a
     curve whose slopes are 0)."""
+    gain: float
+    """Mean over players of (flat squared error - curve squared error): above 0 when
+    the curves predict better. Paired, so its standard error is honest."""
+    gain_se: float
 
 
 def held_out(
@@ -281,11 +285,22 @@ def held_out(
     if not pairs:
         raise ValueError("no held-out seasons to check")
 
-    def rmse(model: AgeCurves) -> float:
-        total = sum((p.base * model.ahead(p.position, p.age, gap) - p.later) ** 2 for p in pairs)
-        return math.sqrt(total / len(pairs))
+    def errors(model: AgeCurves) -> list[float]:
+        return [(p.base * model.ahead(p.position, p.age, gap) - p.later) ** 2 for p in pairs]
 
-    return HeldOut(gap=gap, players=len(pairs), curve_error=rmse(curves), flat_error=rmse(flat))
+    with_age, without = errors(curves), errors(flat)
+    gains = [b - a for a, b in zip(with_age, without, strict=True)]
+    n = len(gains)
+    mean = sum(gains) / n
+    spread = math.sqrt(sum((g - mean) ** 2 for g in gains) / (n - 1) / n) if n > 1 else math.inf
+    return HeldOut(
+        gap=gap,
+        players=n,
+        curve_error=math.sqrt(sum(with_age) / n),
+        flat_error=math.sqrt(sum(without) / n),
+        gain=mean,
+        gain_se=spread,
+    )
 
 
 def fit_flat(

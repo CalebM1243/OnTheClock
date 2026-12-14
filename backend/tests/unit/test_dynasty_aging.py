@@ -105,6 +105,7 @@ def test_held_out_compares_with_the_flat_baseline() -> None:
     check = held_out(curves, flat, seasons, births, gap=2, top={"RB": 10_000})
     assert check.players > 0
     assert check.curve_error < 0.2 * check.flat_error  # age explains these seasons
+    assert check.gain > 3 * check.gain_se > 0
     assert all(c.rise == c.fall == 0.0 for c in flat.curves.values())
     assert math.isfinite(check.curve_error)
 
@@ -134,3 +135,72 @@ def test_loading_sleeper_files(tmp_path: Path) -> None:
     players.write_text("[]")
     with pytest.raises(ValueError, match="player list"):
         load_births(players)
+
+
+def test_the_curves_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from ontheclock import cli
+
+    seasons, births = made_up(first=2014, last=2024, per_age=3)
+    stats = tmp_path / "stats"
+    stats.mkdir()
+    for season, rows in seasons.items():
+        # Seasons before 2021 had 16 games: the command stretches them back to 17.
+        games = 16 if season < 2021 else 17
+        payload = [
+            {
+                "player_id": pid,
+                "stats": {"pts_ppr": row.points * games / 17, "gp": games},
+                "player": {"position": "RB"},
+            }
+            for pid, row in rows.items()
+        ]
+        (stats / f"stats-{season}.json").write_text(json.dumps(payload))
+    (stats / "notes.txt").write_text("ignored")
+    players = tmp_path / "players.json"
+    players.write_text(
+        json.dumps({pid: {"birth_date": b.isoformat()} for pid, b in births.items()})
+    )
+    base = ["dynasty", "curves", "--stats", str(stats), "--players", str(players)]
+    assert cli.main([*base, "--until", "2020", "--gap", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "seasons 2014-2024, fitted up to 2020" in out
+    assert "RB: peak 26" in out
+    assert "2 season(s) ahead" in out
+    with pytest.raises(SystemExit, match="--games"):
+        cli.main([*base, "--until", "2020", "--games", "2024=40"])
+    with pytest.raises(SystemExit, match="not a folder"):
+        cli.main(
+            [
+                "dynasty",
+                "curves",
+                "--stats",
+                str(players),
+                "--players",
+                str(players),
+                "--until",
+                "2020",
+            ]
+        )
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(SystemExit, match="stats-<season>"):
+        cli.main(
+            [
+                "dynasty",
+                "curves",
+                "--stats",
+                str(empty),
+                "--players",
+                str(players),
+                "--until",
+                "2020",
+            ]
+        )
+
+
+def test_season_scale() -> None:
+    from ontheclock.dynasty.cli import season_scale
+
+    assert season_scale(2019, {}) == 17 / 16
+    assert season_scale(2021, {}) == 1.0
+    assert season_scale(2026, {2026: 13}) == 17 / 13
