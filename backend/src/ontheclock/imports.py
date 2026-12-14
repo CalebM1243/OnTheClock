@@ -86,6 +86,10 @@ class ImportLimitError(ValueError):
     """The account holds as many imported leagues as it may."""
 
 
+class ImportsClosedError(RuntimeError):
+    """The store was opened only to delete (its key or salt is missing or wrong)."""
+
+
 @dataclass(frozen=True)
 class ImportedLeague:
     league: str
@@ -106,6 +110,7 @@ class ImportStore:
         salt_file: Path | None = None,
         salt: bytes | None = None,
         key: DataKey | None = None,
+        deletion_only: bool = False,
     ) -> None:
         """``salt``: the hashing secret (else ``ONTHECLOCK_IMPORT_SALT``, else a file
         beside the store). ``key``: seal what is stored (and seal what an earlier run
@@ -113,11 +118,17 @@ class ImportStore:
         store holds sealed drafts that ``key`` can't open (or there is no key)."""
         self.path = path
         self._key = key
-        self._hasher = (
-            UserHasher(salt)
-            if salt is not None
-            else UserHasher.from_file(salt_file or path.with_name("import_salt"), env=SALT_ENV)
-        )
+        self.readable = not deletion_only
+        """False: opened only so deletions still work (see :meth:`for_deletion`)."""
+        self._hasher: UserHasher | None
+        if salt is not None:
+            self._hasher = UserHasher(salt)
+        elif deletion_only:
+            self._hasher = None  # never makes a salt file just to delete
+        else:
+            self._hasher = UserHasher.from_file(
+                salt_file or path.with_name("import_salt"), env=SALT_ENV
+            )
         self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
@@ -132,10 +143,23 @@ class ImportStore:
                 )
             self._db.executescript(_SCHEMA)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-            self._check_and_seal()
+            if self.readable:
+                self._check_and_seal()
         except BaseException:
             self._db.close()
             raise
+
+    @classmethod
+    def for_deletion(cls, path: Path, *, salt: bytes | None = None) -> ImportStore:
+        """The store opened only to delete: an account's drafts and an owner's league
+        work by their plain hash columns, and a league by its id too when the ``salt`` is
+        known. Nothing can be added or read. For when the key or salt is missing or
+        can't open what is stored: deleting must work even then (security review)."""
+        return cls(path, salt=salt, deletion_only=True)
+
+    def _require_readable(self) -> None:
+        if not self.readable:
+            raise ImportsClosedError("imported drafts can only be deleted right now")
 
     def close(self) -> None:
         with self._lock:
@@ -195,7 +219,14 @@ class ImportStore:
 
     # ------------------------------------------------------------------ hashing
 
+    @property
+    def can_hash(self) -> bool:
+        """Whether a league can be named by its platform id (the salt is known)."""
+        return self._hasher is not None
+
     def _hash(self, text: str) -> str:
+        if self._hasher is None:
+            raise ImportsClosedError("the import salt is not set: leagues can't be named by id")
         hashed = self._hasher(text)
         if hashed is None:  # pragma: no cover - the text is never blank
             raise ValueError("nothing to hash")
@@ -238,6 +269,7 @@ class ImportStore:
         ``excluded`` (raw keys of people who asked not to be profiled) are stored as
         unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
         league past the limit."""
+        self._require_readable()
         league = self.league_of(platform, league_id)
         newest = sorted(drafts, key=lambda d: d.season, reverse=True)[:MAX_SEASONS_PER_LEAGUE]
         rows = [
@@ -290,6 +322,7 @@ class ImportStore:
     # ------------------------------------------------------------------ reading
 
     def leagues(self, account: str) -> list[ImportedLeague]:
+        self._require_readable()
         with self._lock:
             rows = self._db.execute(
                 "SELECT league, season, draft, added_at FROM imports WHERE account = ? "
@@ -312,6 +345,7 @@ class ImportStore:
     def export(self) -> Iterator[CorpusDraft]:
         """Every imported draft once (a league imported by several accounts gives each
         season once), in corpus format."""
+        self._require_readable()
         with self._lock:
             rows = self._db.execute(
                 "SELECT account, league, season, draft FROM imports WHERE id IN ("

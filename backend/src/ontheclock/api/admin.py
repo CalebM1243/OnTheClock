@@ -21,8 +21,9 @@ from pydantic import Field, SecretStr
 
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Gate, bearer, limit_client
+from ontheclock.config import Settings
 from ontheclock.domain.models import DomainModel
-from ontheclock.imports import ImportStore
+from ontheclock.imports import IMPORTS_FILE, ImportStore
 
 NamePath = Annotated[
     str, Path(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]*$")
@@ -155,6 +156,20 @@ def enable_account(name: NamePath, store: Store) -> AccountOut:
 @router.delete("/accounts/{name}", status_code=204)
 def delete_account(name: NamePath, store: Store, request: Request) -> Response:
     """Delete an account, and the league drafts it imported."""
+    imports: ImportStore | None = request.app.state.imports
+    settings: Settings = request.app.state.settings
+    if (
+        imports is None
+        and settings.accounts_db is not None
+        and settings.accounts_db.with_name(IMPORTS_FILE).exists()
+    ):
+        # The account must not go while drafts it imported can't be deleted with it:
+        # nobody could name them afterwards.
+        raise HTTPException(
+            status_code=503,
+            detail="The account's imported drafts can't be deleted right now (see the "
+            "server log); the account was not deleted.",
+        )
     try:
         account = store.get(name)
         store.delete(name)
@@ -162,7 +177,6 @@ def delete_account(name: NamePath, store: Store, request: Request) -> Response:
         raise _http(exc) from exc
     # After the account: a feed it starts in between (its key still worked) can't leave
     # drafts behind that no one could list or delete.
-    imports: ImportStore | None = request.app.state.imports
     if imports is not None:
         imports.delete_account(str(account.id))
     return Response(status_code=204)
@@ -178,12 +192,22 @@ def _imports(request: Request) -> ImportStore:
     return imports
 
 
+def _closed() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="Imported drafts are open only for deletion: ONTHECLOCK_DATA_KEY or "
+        "ONTHECLOCK_IMPORT_SALT is missing or can't open them (see the server log).",
+    )
+
+
 Imports = Annotated[ImportStore, Depends(_imports)]
 
 
 @router.get("/imports")
 def export_imports(imports: Imports) -> Response:
     """Every imported draft once, as corpus lines (JSON Lines), without names or ids."""
+    if not imports.readable:
+        raise _closed()
     body = "".join(draft.model_dump_json() + "\n" for draft in imports.export())
     return Response(content=body, media_type="application/x-ndjson")
 
@@ -203,5 +227,7 @@ def delete_imported_league(body: ImportedLeagueQuery, imports: Imports) -> Delet
     """Forget a league's imported drafts for every account (a league member asked).
     Takes the platform's league id, which the server never stores: it is hashed the way
     the store hashes it and the matching drafts are deleted."""
+    if not imports.can_hash:
+        raise _closed()
     league = imports.league_of(body.platform, body.league_id)
     return DeletedDrafts(league=league, deleted=imports.delete_league(league))

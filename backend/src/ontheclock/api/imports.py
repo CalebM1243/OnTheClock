@@ -63,6 +63,11 @@ AccountImports = Annotated[tuple[ImportStore, str], Depends(_account_store)]
 async def list_imports(imports: AccountImports) -> list[ImportedLeagueOut]:
     """The leagues whose past drafts this account's extension sent."""
     store, account = imports
+    if not store.readable:
+        raise HTTPException(
+            status_code=503,
+            detail="Imported drafts can't be listed right now; deleting one still works.",
+        )
     leagues = await asyncio.to_thread(store.leagues, account)
     return [
         ImportedLeagueOut(
@@ -95,6 +100,7 @@ async def keep_history(
     if (
         not drafts
         or store is None
+        or not store.readable  # open only to delete (the key or salt is missing)
         or not isinstance(caller, Caller)
         or caller.account is None
         # Without the list of people who asked not to be profiled, nothing is kept.

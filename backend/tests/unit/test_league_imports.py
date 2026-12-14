@@ -21,6 +21,7 @@ from ontheclock.imports import (
     MAX_SEASONS_PER_LEAGUE,
     SCHEMA_VERSION,
     ImportLimitError,
+    ImportsClosedError,
     ImportStore,
 )
 from ontheclock.main import create_app
@@ -430,7 +431,8 @@ def test_a_key_that_cant_open_the_store_keeps_the_server_running(
     with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
         start_with_history(api, new_account(api))
     with production_api(tmp_path, data_key=DATA_KEY + "-lost", import_salt=SALT) as api:
-        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        # Open for deletion only: nothing is read or added.
+        assert not api.app.state.imports.readable  # type: ignore[attr-defined]
         assert api.get("/healthz").status_code == 200
     assert "can't open" in caplog.text
 
@@ -442,3 +444,88 @@ def test_a_key_that_cant_open_the_store_keeps_the_server_running(
 def test_bad_secrets_are_refused(name: str, value: str) -> None:
     with pytest.raises(ValueError, match=name.upper()):
         Settings(environment="test", **{name: value})  # type: ignore[arg-type]
+
+
+# ------------------------------------- deleting while imports are off (review L1)
+
+
+def test_a_store_open_only_to_delete(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        store.add("2", "espn", LEAGUE, [draft()])
+        store.add("2", "espn", "515151", [draft()])
+        league = store.league_of("espn", LEAGUE)
+    with ImportStore.for_deletion(path) as closed:
+        assert not closed.readable
+        assert not closed.can_hash
+        for refused in (
+            lambda: closed.add("1", "espn", LEAGUE, [draft()]),
+            lambda: closed.leagues("1"),
+            lambda: list(closed.export()),
+            lambda: closed.league_of("espn", LEAGUE),
+        ):
+            with pytest.raises(ImportsClosedError):
+                refused()
+        assert closed.delete_account("1") == 1
+        assert closed.delete("2", league) == 1
+    assert not (tmp_path / "import_salt").exists()  # no salt made just to delete
+    with ImportStore.for_deletion(path, salt=bytes.fromhex(SALT)) as closed:
+        assert closed.delete_league(closed.league_of("espn", "515151")) == 1
+    assert raw_drafts(path) == []
+
+
+def test_an_account_is_deleted_with_its_drafts_while_imports_are_off(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api, "caleb"))
+        start_with_history(api, new_account(api, "jake"))
+    assert len(raw_drafts(tmp_path / IMPORTS_FILE)) == 4
+    with production_api(tmp_path, import_salt=SALT) as api:  # the key went missing
+        listed = api.get(IMPORTS, headers=new_account(api, "friend"))
+        assert listed.status_code == 503
+        assert api.get(ADMIN_IMPORTS, headers=admin_headers()).status_code == 503
+        gone = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
+        assert gone.status_code == 204
+        assert len(raw_drafts(tmp_path / IMPORTS_FILE)) == 2
+        # With the salt, the operator can still delete a league for everyone.
+        deleted = api.post(
+            f"{ADMIN_IMPORTS}/delete",
+            json={"platform": "espn", "leagueId": LEAGUE},
+            headers=admin_headers(),
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json()["deleted"] == 2
+    assert raw_drafts(tmp_path / IMPORTS_FILE) == []
+
+
+def test_naming_a_league_needs_the_salt(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    with production_api(tmp_path, data_key=DATA_KEY) as api:  # the salt went missing
+        refused = api.post(
+            f"{ADMIN_IMPORTS}/delete",
+            json={"platform": "espn", "leagueId": LEAGUE},
+            headers=admin_headers(),
+        )
+        assert refused.status_code == 503
+        assert (
+            api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers()).status_code == 204
+        )
+    assert raw_drafts(tmp_path / IMPORTS_FILE) == []
+
+
+def test_an_account_is_kept_when_its_drafts_cant_be_deleted(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    (tmp_path / IMPORTS_FILE).write_bytes(b"not a database, " * 512)  # damaged
+    with production_api(tmp_path, import_salt=SALT) as api:  # and the key is missing
+        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        refused = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
+        assert refused.status_code == 503
+        assert "not deleted" in refused.json()["detail"]
+        listed = api.get("/api/v1/admin/accounts", headers=admin_headers()).json()
+        assert [a["name"] for a in listed] == ["caleb"]
