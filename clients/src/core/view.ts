@@ -551,17 +551,40 @@ function turnOf(snapshot: DraftSnapshot, managerId: string) {
 
 // ------------------------------------------------------------------ advice
 
-function roleOf(option: Option): string {
+/** The positions each starting slot takes (the backend's `RosterSlot.eligible`). */
+const SLOT_TAKES: Readonly<Record<string, readonly string[]>> = {
+  FLEX: ["RB", "WR", "TE"],
+  WRRB_FLEX: ["RB", "WR"],
+  REC_FLEX: ["WR", "TE"],
+  SUPER_FLEX: ["QB", "RB", "WR", "TE"],
+  IDP_FLEX: ["DL", "LB", "DB"],
+};
+
+/** A starting slot of the person's lineup, still open, that this bench option could
+ * fill: the advice keeps it open because it expects a better player there later, so
+ * he counts as a backup, but "backup" alone would read as if the slot were full. */
+function openSlotFor(option: Option, openSlots: readonly string[]): string | null {
+  if (option.role === "starter" || option.position === null) return null;
+  const position = option.position;
+  return (
+    openSlots.find((slot) => slot === position || (SLOT_TAKES[slot] ?? []).includes(position)) ??
+    null
+  );
+}
+
+function roleOf(option: Option, openSlots: readonly string[]): string {
   if (option.role === "starter") {
     const slot = option.slot === null ? "" : ` at ${slotName(option.slot)}`;
     return `Starts${slot}`;
   }
+  const open = openSlotFor(option, openSlots);
+  if (open !== null) return `Could start at ${slotName(open)}`;
   const position = option.position ?? "";
   if (option.depth === null) return `Bench ${position}`.trim();
   return `${ordinal(option.depth)} backup ${position}`.trim();
 }
 
-function roleReason(option: Option): string {
+function roleReason(option: Option, openSlots: readonly string[]): string {
   if (option.role === "starter") {
     const slot = option.slot === null ? "your lineup" : `your ${slotName(option.slot)} slot`;
     if (option.replaces !== null && option.replaces !== "") {
@@ -570,6 +593,10 @@ function roleReason(option: Option): string {
     return `Fills ${slot}.`;
   }
   const position = option.position ?? "player";
+  const open = openSlotFor(option, openSlots);
+  if (open !== null) {
+    return `Could fill your open ${slotName(open)} slot, but a better ${position} is expected later, so he is counted as a backup.`;
+  }
   if (option.depth === null) return `Bench depth at ${position}.`;
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;
 }
@@ -586,6 +613,7 @@ export function reasonsFor(
   onTheClock: boolean,
   followingLabel: string | null,
   pickLabelText: string | null,
+  openSlots: readonly string[] = [],
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -616,15 +644,27 @@ export function reasonsFor(
       reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
     }
   }
-  reasons.push(roleReason(best));
-  if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
-    reasons.push(
-      `${points(runnerUp.behindBest)} points of team value ahead of the next option, ${runnerUp.name}.`,
-    );
-  } else if (best.nextBest !== null && onTheClock) {
-    reasons.push(`Your following pick should still add about ${points(best.nextBest)}.`);
-  }
+  reasons.push(roleReason(best, openSlots));
+  const margin = marginReason(best, runnerUp, onTheClock);
+  if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
+}
+
+/** How far the best option is ahead of the next one, or what the following pick is
+ * still worth when the two are level. */
+function marginReason(
+  best: Option,
+  runnerUp: Option | undefined,
+  onTheClock: boolean,
+): string | null {
+  if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
+    const ahead = points(runnerUp.behindBest);
+    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
+  }
+  if (best.nextBest !== null && onTheClock) {
+    return `Your following pick should still add about ${points(best.nextBest)}.`;
+  }
+  return null;
 }
 
 function confidenceWords(confidence: number): string {
@@ -1050,8 +1090,15 @@ function adviceView(
       nflTeam: optionTeam(first, nflTeams),
       projectedPoints: first.points,
       teamValue: first.teamValue,
-      role: roleOf(first),
-      reasons: reasonsFor(first, options[1], onTheClock, hasOdds ? following : null, mine),
+      role: roleOf(first, draft.advice.openSlots),
+      reasons: reasonsFor(
+        first,
+        options[1],
+        onTheClock,
+        hasOdds ? following : null,
+        mine,
+        draft.advice.openSlots,
+      ),
       findings: findingViews(first),
     },
     others: options.slice(1).map((option, index) => ({
@@ -1062,7 +1109,7 @@ function adviceView(
       nflTeam: optionTeam(option, nflTeams),
       behind: option.behindBest,
       chance: chance(option),
-      role: roleOf(option),
+      role: roleOf(option, draft.advice.openSlots),
       findings: findingViews(option),
     })),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),

@@ -455,6 +455,28 @@ describe("reasonsFor", () => {
     );
   });
 
+  it("says a bench pick could start when the advice holds his slot open for later", () => {
+    // Live mock 12-14: a second running back with the RB slot still empty read
+    // "1st backup RB"; the advice only expects a better one later.
+    expect(reasonsFor(option, undefined, true, null, null, ["RB"])[1]).toBe(
+      "Could fill your open RB slot, but a better RB is expected later, so he is counted as a backup.",
+    );
+    expect(reasonsFor(option, undefined, true, null, null, ["FLEX"])[1]).toMatch(
+      /^Could fill your open FLEX slot/,
+    );
+    // A slot he can't fill changes nothing.
+    expect(reasonsFor(option, undefined, true, null, null, ["QB", "REC_FLEX"])[1]).toBe(
+      "Bench depth: your 2nd backup RB.",
+    );
+  });
+
+  it("says 1 point, not 1 points", () => {
+    const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
+    expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
+      "1 point of team value ahead of the next option, Next Guy.",
+    );
+  });
+
   it("explains bench picks, lineup changes and what the following pick is worth", () => {
     expect(reasonsFor(option, undefined, true, null, null).slice(1)).toEqual([
       "Bench depth: your 2nd backup RB.",
