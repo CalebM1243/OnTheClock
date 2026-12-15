@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper.projections import MAX_ROWS, STAT_ROWS, SleeperStatRow
 from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import ScoringSettings
+from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import (
     AvailabilityReport,
@@ -872,6 +872,69 @@ def test_an_auction_is_priced_by_the_list_the_room_shows_for_its_format(
     )
     assert auction_list(context, rows) == {"sleeper:1": 3.5}
     assert auction_list(make_context(lineup=lineup), rows) is None  # not an auction
+
+
+def test_an_espn_auction_is_priced_by_espns_own_ranking_when_it_places_enough() -> None:
+    espn = make_context(draft_type=DraftType.AUCTION, platform=Platform.ESPN)
+    sleeper = make_context(draft_type=DraftType.AUCTION)
+    rows = STAT_ROWS.validate_python([{"player_id": "1", "stats": {"adp_std": 3.5}}])
+    pool = espn.settings.teams * espn.roster.size
+    ranking = {str(n): float(n) for n in range(1, pool + 1)}
+    assert auction_list(espn, rows, ranking) == {
+        f"sleeper:{n}": place for n, place in ranking.items()
+    }
+    # one player short of the league's rosters, or none: the Sleeper list, as before
+    short = dict(list(ranking.items())[:-1])
+    assert auction_list(espn, rows, short) == {"sleeper:1": 3.5}
+    assert auction_list(espn, rows, None) == {"sleeper:1": 3.5}
+    # Sleeper's own auctions never take it
+    assert auction_list(sleeper, rows, ranking) == {"sleeper:1": 3.5}
+
+
+def test_the_service_asks_for_espns_ranking_only_for_an_espn_auction() -> None:
+    asked: list[str] = []
+
+    def ranking(context: DraftContext) -> dict[str, float]:
+        asked.append(context.draft_id)
+        return {"1": 1.0}
+
+    service = service_with(Sleeper())
+    service.espn_places = ranking
+    espn_auction = make_context(draft_type=DraftType.AUCTION, platform=Platform.ESPN)
+    assert service._espn_places(espn_auction) == {"1": 1.0}
+    assert service._espn_places(make_context(draft_type=DraftType.AUCTION)) is None
+    assert service._espn_places(make_context(platform=Platform.ESPN)) is None  # a snake
+    assert asked == [espn_auction.draft_id]
+
+
+@pytest.mark.parametrize("platform", [Platform.ESPN, Platform.SLEEPER])
+async def test_an_espn_auction_is_priced_by_the_ranking_and_a_sleeper_one_is_not(
+    platform: Platform,
+) -> None:
+    sleeper = Sleeper()
+    # The made-up room drafts the best first on Sleeper's lists...
+    sleeper.rows = [
+        row.model_copy(
+            update={"stats": row.stats | dict.fromkeys(("adp_std", "adp_ppr"), float(n + 1))}
+        )
+        for n, row in enumerate(made_up_rows())
+    ]
+    service = service_with(sleeper)
+    # ...and ESPN's ranking puts the worst of them first.
+    service.espn_places = lambda _context: {str(n): float(PLAYERS - n) for n in range(PLAYERS)}
+    try:
+        followed = Followed(
+            draft_type=DraftType.AUCTION,
+            platform=platform,
+            scoring=ScoringSettings(raw={"rec": 1.0}),
+        )
+        followed.pick()
+        served = await service.advice(followed.session, "m2")
+        assert served.advice.auction is not None
+        priciest = max(served.advice.auction.options, key=lambda o: o.price).player_id
+        assert priciest == ("sleeper:39" if platform is Platform.ESPN else "sleeper:1")
+    finally:
+        await service.close()
 
 
 async def test_an_auction_with_no_draft_positions_has_no_advice() -> None:

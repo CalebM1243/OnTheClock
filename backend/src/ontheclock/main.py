@@ -7,7 +7,7 @@ import contextlib
 import logging
 import secrets
 import sqlite3
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -47,6 +47,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
+from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
@@ -198,6 +199,7 @@ def create_app(
                 drafts=app.state.draft_allowance,
             )
             app.state.espn_feeds = espn_feeds
+            advice.espn_places = _espn_places(espn_feeds)
             app.state.espn_hub = espn_hub
             app.state.espn_channels = espn_channels
             app.state.sleeper_players = sleeper_players
@@ -701,6 +703,18 @@ def _room_lists(
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
     return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+
+
+def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:
+    """ESPN's own ranking of the players for a feed's draft, which prices its auction."""
+
+    def places(context: DraftContext) -> Mapping[str, float] | None:
+        feed = feeds.get(context.draft_id)
+        if feed is None:
+            return None
+        return {player.player_id: player.place for player in feed.room_list.players}
+
+    return places
 
 
 def _advice_service(
