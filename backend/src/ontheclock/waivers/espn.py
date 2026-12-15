@@ -92,8 +92,10 @@ class EspnWaiverSnapshot(DomainModel):
         starting = [n for k, n in self.lineup_slot_counts.items() if _starts(k)]
         if any(n > MAX_PER_SLOT for n in starting):
             raise ValueError(f"at most {MAX_PER_SLOT} starters of one lineup slot")
-        if sum(starting) > MAX_SEATS:
-            raise ValueError(f"at most {MAX_SEATS} starting seats")
+        if not 1 <= sum(starting) <= MAX_SEATS:
+            # None at all is a league read before its settings loaded (or not ESPN's
+            # lineup): the engine can't seat a team, so it's refused here, as a 422.
+            raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
 
 

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
@@ -164,6 +165,31 @@ def test_bench_and_ir_are_not_starting_seats() -> None:
     counts = {"0": 10, "2": 10, "4": 10, "6": 10, "20": 20, "21": 20, "18": 20}
     assert sum(v for k, v in counts.items() if k in {"0", "2", "4", "6"}) == MAX_SEATS
     EspnWaiverSnapshot.model_validate(_snapshot(lineupSlotCounts=counts))
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [{}, {"20": 7}, {"20": 7, "21": 2}, {"22": 1, "24": 3}, {"0": 0, "20": 5}, {"99": 4}],
+    ids=["none", "bench-only", "bench-and-ir", "unused-slots", "zero-qbs", "unknown-slot"],
+)
+def test_a_lineup_with_no_starting_seat_is_refused_not_a_server_error(
+    counts: dict[str, int],
+) -> None:
+    """A league read before its settings loaded has no starting seat: the engine can't
+    seat a team, so it is a 422 (it used to raise in the engine: a 500)."""
+    with pytest.raises(ValidationError, match="starting seats"):
+        EspnWaiverSnapshot.model_validate(_snapshot(lineupSlotCounts=counts))
+    with _api() as api:
+        sent = api.post(
+            f"/api/v1/espn/leagues/{LEAGUE}/waivers",
+            content=json.dumps(_snapshot(lineupSlotCounts=counts)),
+        )
+    assert sent.status_code == 422, sent.text
+
+
+def test_one_starting_seat_is_enough() -> None:
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(lineupSlotCounts={"0": 1, "20": 6}))
+    assert espn_advice(snapshot, AT).starters
 
 
 def test_the_store_drops_the_least_recently_sending_caller() -> None:
