@@ -559,7 +559,7 @@ def _stats(args: argparse.Namespace) -> None:
         raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
     this_year = datetime.now(UTC).year
     for season in seasons:
-        if not (season.isdigit() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+        if not (season.isdecimal() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
             raise SystemExit(
                 f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
             )

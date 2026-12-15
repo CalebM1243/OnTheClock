@@ -132,7 +132,7 @@ class NflState:
     @classmethod
     def from_info(cls, info: str) -> NflState | None:
         parts = info.split()
-        if len(parts) != 3 or not parts[2].isdigit():
+        if len(parts) != 3 or not parts[2].isdecimal() or len(parts[2]) > 4:
             return None
         return cls(parts[0], parts[1], int(parts[2]))
 
@@ -144,7 +144,7 @@ def check_state(raw: Any) -> tuple[NflState, Checked]:
     if not isinstance(raw, dict) or len(raw) > 40:
         raise CaptureError("the NFL state is not a small object")
     season, season_type, week = raw.get("season"), raw.get("season_type"), raw.get("week")
-    if not (isinstance(season, str) and len(season) == 4 and season.isdigit()):
+    if not (isinstance(season, str) and len(season) == 4 and season.isdecimal()):
         raise CaptureError(f"the NFL state has no season ({season!r})")
     if season_type not in SEASON_TYPES:
         raise CaptureError(f"unknown season type {season_type!r}")

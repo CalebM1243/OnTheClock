@@ -387,7 +387,7 @@ class EspnDraftSource:
 
 
 def _int_or_none(text: str | None) -> int | None:
-    if text is None or not text.isdigit() or len(text) > 12:
+    if text is None or not text.isdecimal() or len(text) > 12:
         return None
     return int(text)
 
