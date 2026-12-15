@@ -366,8 +366,8 @@ class Settings(BaseSettings):
 
     @property
     def api_token_problem(self) -> str | None:
-        """In production: why a configured secret (the API token, the admin token)
-        can't be used, if one can't. Never includes the secret."""
+        """In production: why a configured secret (the API, admin, models or status
+        token) can't be used, if one can't. Never includes the secret."""
         if self.environment != "production":
             return None
         for name, secret in (
@@ -389,6 +389,9 @@ class Settings(BaseSettings):
             for name, secret in (
                 ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
                 ("ONTHECLOCK_MODELS_TOKEN", self.models_token),
+                # It sits in a GitHub secret read by three workflows: the API key there
+                # would quietly grant the whole API.
+                ("ONTHECLOCK_STATUS_TOKEN", self.status_token),
             ):
                 if secret is not None and secret.get_secret_value() == api:
                     return f"{name} must not be the same as ONTHECLOCK_API_TOKEN"

@@ -99,6 +99,17 @@ def test_a_short_status_token_is_refused_in_production() -> None:
     assert "ONTHECLOCK_STATUS_TOKEN" in (settings.api_token_problem or "")
 
 
+def test_the_status_token_may_not_be_the_api_token_in_production() -> None:
+    # It lives in a GitHub secret: the API key there would grant the whole API.
+    key = "k" * 40
+    same = Settings(environment="production", api_token=key, status_token=key)  # type: ignore[arg-type]
+    assert same.api_token_problem == (
+        "ONTHECLOCK_STATUS_TOKEN must not be the same as ONTHECLOCK_API_TOKEN"
+    )
+    other = Settings(environment="production", api_token=key, status_token="s" * 40)  # type: ignore[arg-type]
+    assert other.api_token_problem is None
+
+
 def test_healthz_says_which_commit_answers_and_whether_it_has_models(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
