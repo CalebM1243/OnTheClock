@@ -5,20 +5,27 @@ import pytest
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.prediction.features import (
+    ALT_BLOCK,
     ALT_NAMES,
     FA,
     FEATURE_NAMES,
     FG,
     FR,
+    FS,
     GROUP_NAMES,
     N_FEATURES,
+    SLOPE_BLOCK,
+    SLOPE_NAMES,
+    STAGE_NAMES,
     VALUE_CLIP,
     Weights,
     alt_features,
     alt_features_by_feature,
     alt_raw,
     alt_utility,
+    alt_weights_by_group,
     board_counts,
+    draft_progress,
     group_feature_index,
     group_features,
     logsumexp,
@@ -50,7 +57,11 @@ def _group_features(state: BatchState, team: int, pick_no: int) -> np.ndarray:
 
 
 def test_feature_names_are_unique_and_sized() -> None:
-    assert len(set(FEATURE_NAMES)) == len(FEATURE_NAMES) == N_FEATURES == FA + FG + FR
+    assert len(set(FEATURE_NAMES)) == len(FEATURE_NAMES) == N_FEATURES == FA + FG + FR + FS
+    assert G * FA + len(STAGE_NAMES) == FS
+    assert FEATURE_NAMES[SLOPE_BLOCK] == SLOPE_NAMES
+    assert SLOPE_NAMES[FA] == "value_g1"
+    assert SLOPE_NAMES[-1] == "log_rel_spread_x_progress"
     assert group_feature_index("no_slot") == FG - 1
     assert GROUP_NAMES[group_feature_index("intercept", 3)] == "intercept_g3"
 
@@ -101,9 +112,48 @@ def test_alt_features_add_hinges_and_keep_dtype() -> None:
 def test_alt_utility_matches_the_features() -> None:
     universe = make_universe(30)
     raw = alt_raw(universe, make_spec(), 5)
-    w = np.random.default_rng(0).normal(size=FA)
-    expected = alt_features(raw.value, raw.rounds, raw.rel_spread) @ w
-    assert np.allclose(alt_utility(raw, w), expected)
+    rng = np.random.default_rng(0)
+    features = alt_features(raw.value, raw.rounds, raw.rel_spread)
+    by_group = rng.normal(size=(G, FA))
+    expected = [features[p] @ by_group[universe.group[p]] for p in range(universe.size)]
+    assert np.allclose(alt_utility(raw, by_group, universe.group), expected)
+    # Several styles at once give each style's row.
+    styles = rng.normal(size=(3, G, FA))
+    both = alt_utility(raw, styles, universe.group)
+    assert both.shape == (3, universe.size)
+    assert np.allclose(both[1], alt_utility(raw, styles[1], universe.group))
+
+
+def test_each_position_gets_its_own_value_weights_that_move_with_the_draft() -> None:
+    theta = np.zeros(N_FEATURES)
+    names = list(FEATURE_NAMES)
+    theta[names.index("value")] = -1.0
+    theta[names.index("rounds")] = 0.25
+    theta[names.index("value_g3")] = 0.5  # only tight ends
+    theta[names.index("rounds_hinge_0_g5")] = -2.0  # only defenses
+    theta[names.index("value_x_progress")] = 0.4
+    theta[names.index("log_rel_spread_x_progress")] = -0.2
+    weights = Weights.from_vector(theta)
+    value, rounds = ALT_NAMES.index("value"), ALT_NAMES.index("rounds")
+    hinge, spread = ALT_NAMES.index("rounds_hinge_0"), ALT_NAMES.index("log_rel_spread")
+    start = weights.alt_by_group(0.0)
+    assert start.shape == (G, FA)
+    assert start[:, value].tolist() == [-1.0, -1.0, -1.0, -0.5, -1.0, -1.0, -1.0]
+    assert start[:, hinge].tolist() == [0.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0]
+    assert np.all(start[:, rounds] == 0.25)
+    assert np.all(start[:, spread] == 0.0)
+    half = weights.alt_by_group(0.5)
+    assert half[:, value] == pytest.approx(start[:, value] + 0.2)
+    assert half[:, spread] == pytest.approx(-0.1)
+    assert np.array_equal(half[:, hinge], start[:, hinge])  # no stage weight of its own
+    # Without slope weights every position gets the shared ones: the model it was.
+    old = Weights(alt=weights.alt, group=weights.group, rank=weights.rank)
+    assert np.array_equal(old.alt_by_group(0.7), np.tile(weights.alt, (G, 1)))
+    # The same function serves the fits, with several styles in one array.
+    stacked = alt_weights_by_group(theta[None, ALT_BLOCK], theta[None, SLOPE_BLOCK], 0.5)
+    assert np.array_equal(stacked[0], half)
+    assert draft_progress(make_spec(teams=2, rounds=6), 1) == 0.0
+    assert draft_progress(make_spec(teams=2, rounds=6), 12) == 1.0
 
 
 def test_rank_utility_matches_rank_features() -> None:
@@ -220,12 +270,14 @@ def test_utilities_combine_blocks_and_hide_taken_players() -> None:
     weights = Weights.from_vector(rng.normal(size=N_FEATURES))
     raw = alt_raw(universe, spec, 2)
     group_f = _group_features(state, 1, 2)
-    u = utilities(weights, raw, group_f, state.ranks(), universe.group, state.available)
+    progress = draft_progress(spec, 2)
+    u = utilities(weights, raw, group_f, state.ranks(), universe.group, state.available, progress)
     assert u.shape == (1, 12)
     assert u[0, 0] == -np.inf
     j = 7
     expected = (
-        alt_features(raw.value, raw.rounds, raw.rel_spread)[j] @ weights.alt
+        alt_features(raw.value, raw.rounds, raw.rel_spread)[j]
+        @ weights.alt_by_group(progress)[universe.group[j]]
         + group_f[0, universe.group[j]] @ weights.group
         + rank_features(state.ranks())[0, j] @ weights.rank
     )

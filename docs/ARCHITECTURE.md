@@ -495,7 +495,15 @@ player.
   best round's worth of players left, whether exactly one of it is among them, and
   whether none is); and the player's rank among those still available. The board
   features were added after models were in use: a model file without them loads with
-  their weights at zero and predicts as before, until a retrain fits them.
+  their weights at zero and predicts as before, until a retrain fits them. So were the
+  *slope* weights: every value feature has one more weight per position (a kicker
+  three rounds past his ADP is not a running back three rounds past his), and the
+  three raw value numbers have one times the draft's progress (a reach in round 2 is
+  not a reach in round 12). They only change which weights the value features get, so
+  simulating costs the same. Measured on the small corpus (K=4, 600 training drafts,
+  the same 300 held-out 2026 drafts, 55,129 picks): pick log-loss 3.189 to 3.166
+  (-0.023, 95% interval -0.028 to -0.018 over drafts), the right player in the top
+  five 51.1% to 51.4%; fitting takes about 1.6 times as long.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
@@ -506,9 +514,10 @@ player.
   pass over the training picks, a step, and a check that the loss went down (the step
   is halved until it has). A single model needs under ten passes; each EM round takes
   one step for all styles at once. A pass never builds a players-by-features matrix:
-  a player's features are his own value numbers, the rank features of his place in the
-  list and his position's features, so every product comes from sums per pick and
-  position. The passes run in float32 over cache-sized blocks; tests compare them with
+  a player's features are his own value numbers (also counted in his position's own
+  columns), the rank features of his place in the list and his position's features,
+  so every product comes from sums per pick and position and sums per position and
+  place. The passes run in float32 over cache-sized blocks; tests compare them with
   the same sums done the slow, obvious way in float64, and the fitted weights with a
   general-purpose optimizer's. (The first version used L-BFGS, which ran out of steps
   before it finished and took most of a 155-minute training run.)

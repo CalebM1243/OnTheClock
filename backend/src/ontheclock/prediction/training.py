@@ -32,13 +32,21 @@ from threadpoolctl import threadpool_limits
 
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.features import (
+    ALT_BLOCK,
     FA,
     FG,
     FR,
+    FT,
+    GROUP_BLOCK,
     N_FEATURES,
+    RANK_BLOCK,
+    SLOPE_BLOCK,
+    STAGE_COLUMNS,
     Weights,
     alt_features_by_feature,
     alt_raw,
+    alt_weights_by_group,
+    group_feature_index,
     group_features,
     rank_features,
 )
@@ -304,29 +312,44 @@ small weights and features can't turn into denormals either. (Padding, whose uti
 is ``-inf``, ends up here too.)"""
 
 
+FE = FA + FT
+"""A cell's own columns in the fits: its alt features, then its three raw value numbers
+times the draft's progress."""
+_PROGRESS_COLUMN = group_feature_index("progress", 0)
+
+
 @dataclass(frozen=True)
 class _Chunk:
     """A block of picks laid out for the fits: everything that does not depend on the
-    weights. A **cell** is one alternative of one pick; cells are in row order."""
+    weights. A **cell** is one alternative of one pick. The cells' own features are
+    stored **sorted by position group** (``order`` says which cell each sorted place
+    holds), so that each group's cells are one slice: a group has its own weights for
+    them (see :func:`~ontheclock.prediction.features.alt_weights_by_group`)."""
 
     n: int
-    alt_t: F32
-    """(FA, n*C) the alt features of every cell, one row per feature (cheap to build
-    and all the utilities need)."""
+    ext_t: F32
+    """(FE, n*C) the own features of every cell, one row per feature, sorted."""
+    order: NDArray[np.intp]
+    """(n*C,) the cell (in row order) at each sorted place."""
+    bounds: NDArray[np.intp]
+    """(G + 1,) group ``g``'s cells are sorted places ``bounds[g]:bounds[g + 1]``."""
     xg: F32
     """(n*G, FG) per pick and position group."""
     cell_group: NDArray[np.int32]
-    """(n*C,) which row of ``xg`` each cell reads: ``pick * G + group``."""
+    """(n*C,) which row of ``xg`` each cell (in row order) reads: ``pick * G + group``."""
     padding: NDArray[np.intp]
-    """Cells that are not real alternatives."""
+    """Cells (in row order) that are not real alternatives."""
     y: NDArray[np.intp]
     """(n,) which alternative of each pick was taken."""
     chosen: NDArray[np.intp]
-    """(n,) the cell of that alternative."""
+    """(n,) the cell (in row order) of that alternative."""
 
-    def alt(self) -> F32:
-        """(n*C, FA) the alt features again, one row per cell (a copy)."""
-        return np.ascontiguousarray(self.alt_t.T)
+    def ext(self) -> F32:
+        """(n*C, FE) the own features again, one row per sorted cell (a copy)."""
+        return np.ascontiguousarray(self.ext_t.T)
+
+    def group_slices(self) -> list[slice]:
+        return [slice(int(self.bounds[g]), int(self.bounds[g + 1])) for g in range(G)]
 
 
 def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
@@ -337,11 +360,23 @@ def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
         n = sl.stop - sl.start
         rows = np.arange(n, dtype=np.int32)
         y = ex.y[sl].astype(np.intp)
+        group = ex.group[sl].reshape(n * c)
+        order = np.argsort(group, kind="stable")
+        ext_t = np.empty((FE, n * c), dtype=np.float32)
+        ext_t[:FA] = alt_features_by_feature(
+            ex.value[sl].reshape(n * c)[order],
+            ex.rounds[sl].reshape(n * c)[order],
+            ex.rel_spread[sl].reshape(n * c)[order],
+        )
+        progress = np.repeat(ex.xg[sl, 0, _PROGRESS_COLUMN], c)[order]
+        np.multiply(ext_t[list(STAGE_COLUMNS)], progress[None, :], out=ext_t[FA:])
         yield (
             sl,
             _Chunk(
                 n=n,
-                alt_t=alt_features_by_feature(ex.value[sl], ex.rounds[sl], ex.rel_spread[sl]),
+                ext_t=ext_t,
+                order=order,
+                bounds=np.searchsorted(group[order], np.arange(G + 1)),
                 xg=np.ascontiguousarray(ex.xg[sl].reshape(n * G, FG)),
                 cell_group=(rows[:, None] * np.int32(G) + ex.group[sl]).reshape(n * c),
                 padding=np.flatnonzero(~ex.valid(sl).reshape(n * c)),
@@ -355,7 +390,8 @@ def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
 class _Theta:
     """K weight vectors, split into the blocks a pass uses, in float32."""
 
-    alt: F32
+    ext: F32
+    """(K, G, FE) the weights of a cell's own features, for a cell of each group."""
     group: F32
     rank_utility: F32
     """(K, C) the rank block's part of every alternative's utility."""
@@ -363,15 +399,16 @@ class _Theta:
     @classmethod
     def of(cls, theta: NDArray[np.floating[Any]], rank_table: F32) -> _Theta:
         t = theta.astype(np.float32)
-        return cls(
-            np.ascontiguousarray(t[:, :FA]),
-            np.ascontiguousarray(t[:, FA : FA + FG]),
-            t[:, FA + FG :] @ rank_table.T,
-        )
+        slope = t[:, SLOPE_BLOCK]
+        ext = np.empty((t.shape[0], G, FE), dtype=np.float32)
+        # The stage weights multiply the progress columns, so none is folded in here.
+        ext[:, :, :FA] = alt_weights_by_group(t[:, ALT_BLOCK], slope, 0.0)
+        ext[:, :, FA:] = slope[:, None, G * FA :]
+        return cls(ext, np.ascontiguousarray(t[:, GROUP_BLOCK]), t[:, RANK_BLOCK] @ rank_table.T)
 
     @property
     def k(self) -> int:
-        return int(self.alt.shape[0])
+        return int(self.ext.shape[0])
 
 
 def _rank_table(c: int) -> F32:
@@ -380,7 +417,11 @@ def _rank_table(c: int) -> F32:
 
 def _utilities(chunk: _Chunk, theta: _Theta) -> F32:
     """Utilities (K, n, C) under K weight vectors, ``-inf`` for padding."""
-    u = theta.alt @ chunk.alt_t  # (K, n*C)
+    own = np.empty((theta.k, chunk.order.shape[0]), dtype=np.float32)
+    for g, cells in enumerate(chunk.group_slices()):
+        own[:, cells] = theta.ext[:, g] @ chunk.ext_t[:, cells]
+    u = np.empty_like(own)
+    u[:, chunk.order] = own
     u += np.take(theta.group @ chunk.xg.T, chunk.cell_group, axis=1)
     u[:, chunk.padding] = -np.inf
     u3 = u.reshape(theta.k, chunk.n, -1)
@@ -427,6 +468,130 @@ def _loss(theta: Array, ex: Examples, sample_weight: Array) -> Array:
     return nll
 
 
+# The curvature is summed with a cell's features in this order, where every block is
+# one slice: alt, stage (the value numbers x progress), the alt features once per
+# position group, group, rank. ``_LAYOUT[i]`` is where column ``i`` of it sits in a
+# weight vector.
+_W_ALT = slice(0, FA)
+_W_EXT = slice(0, FE)
+_W_OWN = slice(FE, FE + G * FA)
+_W_GROUP = slice(_W_OWN.stop, _W_OWN.stop + FG)
+_W_RANK = slice(_W_GROUP.stop, N_FEATURES)
+_LAYOUT = np.concatenate(
+    [
+        np.arange(N_FEATURES)[ALT_BLOCK],
+        np.arange(N_FEATURES)[SLOPE_BLOCK][G * FA :],
+        np.arange(N_FEATURES)[SLOPE_BLOCK][: G * FA],
+        np.arange(N_FEATURES)[GROUP_BLOCK],
+        np.arange(N_FEATURES)[RANK_BLOCK],
+    ]
+)
+
+
+def _own(g: int) -> slice:
+    """Where group ``g``'s own alt features sit in the curvature's order."""
+    return slice(FE + g * FA, FE + (g + 1) * FA)
+
+
+def _add_both(h: F32 | Array, rows: slice, cols: slice, block: NDArray[Any]) -> None:
+    """Add ``block`` at (rows, cols) of a symmetric matrix, and its mirror image."""
+    h[rows, cols] += block
+    h[cols, rows] += block.T
+
+
+@dataclass(frozen=True)
+class _Sums:
+    """What one pass needs of a chunk besides the features: the sparse sums and the
+    features of the picks made. Its two sum matrices have one column per sorted cell,
+    and their entries are set to each component's cell weights in turn."""
+
+    ext: F32
+    """(n*C, FE) see :meth:`_Chunk.ext`."""
+    per_group: csc_matrix
+    """Multiplying by this sums cells per pick and group: (n*G, n*C)."""
+    per_place: csc_matrix
+    """And this sums them per group and place in the list: (G*C, n*C)."""
+    rank1: F32
+    """(n*C, FR + 1) every sorted cell's rank features, and a 1."""
+    chosen: F32
+    """(n, F) the features of the alternative taken, in the curvature's order."""
+
+    @classmethod
+    def of(cls, chunk: _Chunk, c: int, rank_table: F32) -> _Sums:
+        n = chunk.n
+        cells = n * c
+        ext = chunk.ext()
+        row_group = chunk.cell_group[chunk.order]
+        place = (chunk.order % c).astype(np.int32)
+        ones = np.ones(cells, dtype=np.float32)
+        ends = np.arange(cells + 1, dtype=np.int32)
+        inverse = np.empty(cells, dtype=np.intp)
+        inverse[chunk.order] = np.arange(cells)
+        taken_group = chunk.cell_group[chunk.chosen] % G
+        chosen = np.zeros((n, N_FEATURES), dtype=np.float32)
+        chosen[:, _W_EXT] = ext[inverse[chunk.chosen]]
+        own = FE + taken_group[:, None] * FA + np.arange(FA)[None, :]
+        chosen[np.arange(n)[:, None], own] = chosen[:, _W_ALT]
+        chosen[:, _W_GROUP] = chunk.xg[chunk.cell_group[chunk.chosen]]
+        chosen[:, _W_RANK] = rank_table[chunk.y]
+        rank1 = np.concatenate([rank_table, np.ones((c, 1), dtype=np.float32)], axis=1)
+        return cls(
+            ext=ext,
+            per_group=csc_matrix((ones, row_group, ends), shape=(n * G, cells)),
+            per_place=csc_matrix(
+                (ones.copy(), (row_group % G) * np.int32(c) + place, ends), shape=(G * c, cells)
+            ),
+            rank1=rank1[place],
+            chosen=chosen,
+        )
+
+
+def _component_curvature(
+    chunk: _Chunk, sums: _Sums, rank_table: F32, q: F32, weight: F32
+) -> tuple[F32, F32]:
+    """One component's part of a chunk's gradient (F,) and Hessian (F, F), in the
+    curvature's order, without the chosen alternatives' part of the gradient. ``q`` is
+    (n, C): the pick's weight times each cell's probability; ``weight`` (n,)."""
+    n, c = q.shape
+    q_sorted = q.reshape(n * c)[chunk.order]
+    sums.per_group.data[:] = q_sorted
+    sums.per_place.data[:] = q_sorted
+    ext_sums = np.asarray(sums.per_group @ sums.ext).reshape(n, G, FE)
+    rank_sums = np.asarray(sums.per_group @ sums.rank1)  # (n*G, FR + 1)
+    mass = rank_sums[:, FR:]  # (n*G, 1): weighted probability of each group
+    xg_mass = chunk.xg * mass
+    xg3 = chunk.xg.reshape(n, G, FG)
+    # (G, FE, FR): each group's own features against the rank features of its places.
+    ext_rank = np.einsum(
+        "gcf,cr->gfr", np.asarray(sums.per_place @ sums.ext).reshape(G, c, FE), rank_table
+    )
+    weighted = sums.ext * q_sorted[:, None]
+    # Per pick: weight x the mean features under the model.
+    mean = np.empty((n, N_FEATURES), dtype=np.float32)
+    mean[:, _W_EXT] = ext_sums.sum(axis=1)
+    mean[:, _W_OWN] = ext_sums[:, :, :FA].reshape(n, G * FA)
+    mean[:, _W_GROUP] = xg_mass.reshape(n, G, FG).sum(axis=1)
+    mean[:, _W_RANK] = rank_sums[:, :FR].reshape(n, G, FR).sum(axis=1)
+    h = np.zeros((N_FEATURES, N_FEATURES), dtype=np.float32)
+    for g, cells in enumerate(chunk.group_slices()):
+        own = _own(g)
+        square = sums.ext[cells].T @ weighted[cells]  # (FE, FE)
+        with_group = ext_sums[:, g].T @ xg3[:, g]  # (FE, FG)
+        h[_W_EXT, _W_EXT] += square
+        h[own, own] += square[:FA, :FA]
+        _add_both(h, own, _W_EXT, square[:FA])
+        _add_both(h, _W_EXT, _W_GROUP, with_group)
+        _add_both(h, own, _W_GROUP, with_group[:FA])
+        _add_both(h, _W_EXT, _W_RANK, ext_rank[g])
+        _add_both(h, own, _W_RANK, ext_rank[g, :FA])
+    h[_W_RANK, _W_RANK] += (rank_table * q.sum(axis=0)[:, None]).T @ rank_table
+    h[_W_GROUP, _W_GROUP] += chunk.xg.T @ xg_mass
+    _add_both(h, _W_RANK, _W_GROUP, rank_sums[:, :FR].T @ chunk.xg)
+    scaled = mean / np.where(weight > 0, weight, np.float32(1.0))[:, None]
+    h -= scaled.T @ mean
+    return mean.sum(axis=0, dtype=np.float64).astype(np.float32), h
+
+
 def _curvature(
     theta: Array, ex: Examples, sample_weight: Array, wanted: NDArray[np.bool_] | None = None
 ) -> tuple[Array, Array, Array]:
@@ -437,9 +602,10 @@ def _curvature(
     With ``x`` a cell's features, ``p`` its probability and ``w`` the pick's weight,
     the gradient is ``sum w (mean_p x - x_chosen)`` and the Hessian
     ``sum w (mean_p x x' - mean_p x mean_p x')``. A cell's features are its own alt
-    features, the rank features of its place in the list and the group features of its
-    position, so every product is built from sums per pick and group and sums per
-    place, never from a (cells x F) matrix.
+    features (once as they are, once in its position group's columns, and three of
+    them times the draft's progress), the rank features of its place in the list and
+    the group features of its position, so every product is built from sums per pick
+    and group and sums per group and place, never from a (cells x F) matrix.
     """
     k = theta.shape[0]
     c = ex.choice_set
@@ -449,8 +615,6 @@ def _curvature(
     nll = np.zeros(k)
     grad = np.zeros((k, N_FEATURES))
     hess = np.zeros((k, N_FEATURES, N_FEATURES))
-    a, g, r = slice(0, FA), slice(FA, FA + FG), slice(FA + FG, N_FEATURES)
-    rank_cells: dict[int, F32] = {}  # per chunk size: every cell's rank features, and a 1
     for sl, chunk in _chunks(ex, k):
         n = chunk.n
         sw = sample_weight[sl]
@@ -458,60 +622,18 @@ def _curvature(
         rel, z, log_z = _relative(u)
         nll -= (sw.T * (u.reshape(k, n * c)[:, chunk.chosen] - log_z)).sum(axis=1)
         sw32 = sw.astype(np.float32)
-        if n not in rank_cells:
-            rank_cells[n] = np.tile(
-                np.concatenate([rank_table, np.ones((c, 1), dtype=np.float32)], axis=1), (n, 1)
-            )
-        rank1 = rank_cells[n]
-        # Multiplying by this sums cells per pick and group; its entries are set to
-        # each component's cell weights in turn.
-        per_group = csc_matrix(
-            (
-                np.ones(n * c, dtype=np.float32),
-                chunk.cell_group,
-                np.arange(n * c + 1, dtype=np.int32),
-            ),
-            shape=(n * G, n * c),
-        )
-        alt = chunk.alt()
-        chosen_alt = alt[chunk.chosen]
-        chosen_rank = rank_table[chunk.y]
-        chosen_xg = chunk.xg[chunk.cell_group[chunk.chosen]]
+        sums = _Sums.of(chunk, c, rank_table)
         for j in todo:
             weight = sw32[:, j]
             # Per cell: the pick's weight times the cell's probability.
             q = rel[j] * (weight[:, None] / z[j])  # (n, C)
-            per_group.data[:] = q.reshape(n * c)
-            alt_sums = np.asarray(per_group @ alt)  # (n*G, FA)
-            rank_sums = np.asarray(per_group @ rank1)  # (n*G, FR + 1)
-            mass = rank_sums[:, FR:]  # (n*G, 1): weighted probability of each group
-            xg_mass = chunk.xg * mass
-            weighted_alt = chunk.alt_t * q.reshape(1, n * c)  # (FA, n*C)
-            # Per pick: weight x the mean features under the model.
-            mean = np.empty((n, N_FEATURES), dtype=np.float32)
-            mean[:, a] = alt_sums.reshape(n, G, FA).sum(axis=1)
-            mean[:, g] = xg_mass.reshape(n, G, FG).sum(axis=1)
-            mean[:, r] = rank_sums[:, :FR].reshape(n, G, FR).sum(axis=1)
-            grad[j] += mean.sum(axis=0, dtype=np.float64)
-            grad[j, a] -= (weight @ chosen_alt).astype(np.float64)
-            grad[j, g] -= (weight @ chosen_xg).astype(np.float64)
-            grad[j, r] -= (weight @ chosen_rank).astype(np.float64)
-            alt_rank = weighted_alt.reshape(FA, n, c).sum(axis=1) @ rank_table  # (FA, FR)
-            alt_group = alt_sums.T @ chunk.xg  # (FA, FG)
-            rank_group = rank_sums[:, :FR].T @ chunk.xg  # (FR, FG)
-            h = hess[j]
-            h[a, a] += weighted_alt @ alt
-            h[a, r] += alt_rank
-            h[r, a] += alt_rank.T
-            h[r, r] += (rank_table * q.sum(axis=0)[:, None]).T @ rank_table
-            h[g, g] += chunk.xg.T @ xg_mass
-            h[a, g] += alt_group
-            h[g, a] += alt_group.T
-            h[r, g] += rank_group
-            h[g, r] += rank_group.T
-            scaled = mean / np.where(weight > 0, weight, np.float32(1.0))[:, None]
-            h -= scaled.T @ mean
-    return nll, grad, hess
+            g_j, h_j = _component_curvature(chunk, sums, rank_table, q, weight)
+            grad[j] += g_j
+            grad[j] -= (weight @ sums.chosen).astype(np.float64)
+            hess[j] += h_j
+    # From the curvature's order back to a weight vector's.
+    back = np.argsort(_LAYOUT)
+    return nll, grad[:, back], hess[:, back][:, :, back]
 
 
 NEWTON_TOL = 1e-9

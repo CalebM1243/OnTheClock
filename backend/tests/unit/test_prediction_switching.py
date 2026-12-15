@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from ontheclock.prediction.features import N_FEATURES, Weights, logsumexp
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights, logsumexp
 from ontheclock.prediction.models import LogitMixture
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
@@ -492,7 +492,7 @@ def test_rates_do_not_change_what_a_model_without_them_simulates() -> None:
     universe = make_universe(24)
     state = BatchState(make_spec(teams=3, rounds=4), universe_size=24)
     theta = np.zeros(N_FEATURES)
-    theta[-5] = -1.5
+    theta[FEATURE_NAMES.index("log_rank")] = -1.5
     plain = LogitMixture(
         components=[Weights.from_vector(theta)],
         log_prior=ONE_STYLE,

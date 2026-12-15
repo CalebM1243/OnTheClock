@@ -43,9 +43,11 @@ from ontheclock.prediction.features import (
     FG,
     FR,
     N_FEATURES,
+    RANK_BLOCK,
     RANK_NAMES,
     Weights,
     alt_raw,
+    draft_progress,
     group_feature_index,
     group_features,
     logsumexp,
@@ -93,7 +95,7 @@ def autopick_free_mask() -> NDArray[np.bool_]:
     stage curves, streaks, league runs) stays at zero, which is what keeps this
     component meaning "drafts straight off the list"."""
     free = np.zeros(N_FEATURES, dtype=bool)
-    free[FA + FG :] = True
+    free[RANK_BLOCK] = True
     for name in ("intercept", "final_two_rounds", "has_starters", "two_spare"):
         for g in range(G):
             free[FA + group_feature_index(name, g)] = True
@@ -185,17 +187,21 @@ class LogitMixture:
         """(K, runs, players) log P(player | component); ``-inf`` for players the team
         can't take (already drafted, or of a position the team is full at)."""
         raw = alt_raw(universe, state.spec, pick_no)
+        progress = draft_progress(state.spec, pick_no)
         group_f = group_features(state, team, pick_no, universe.group)
         allowed = state.open_to(team, universe.group)
         ranks = state.ranks(allowed)
         by_style = [
-            utilities(w, raw, group_f, ranks, universe.group, allowed) for w in self.components
+            utilities(w, raw, group_f, ranks, universe.group, allowed, progress)
+            for w in self.components
         ]
         if self.autopick is not None:
             if universe.list_order is not None:
                 # Autopick drafts from the room's own list, where that is known.
                 ranks = state.ranks(allowed, universe.list_order)
-            by_style.append(utilities(self.autopick, raw, group_f, ranks, universe.group, allowed))
+            by_style.append(
+                utilities(self.autopick, raw, group_f, ranks, universe.group, allowed, progress)
+            )
         u = np.stack(by_style)
         return np.asarray(u - logsumexp(u, axis=-1, keepdims=True))
 

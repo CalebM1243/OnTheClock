@@ -5,11 +5,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
 from tests.prediction_helpers import follower, make_spec, make_universe
+
+_LOG_RANK = FEATURE_NAMES.index("log_rank")
 
 
 def _weights(seed: int, scale: float = 0.5) -> Weights:
@@ -88,7 +90,7 @@ def test_archetype_probabilities_steer_the_simulation() -> None:
     universe = make_universe(24)
     state, upcoming = _setup()
     follower = np.zeros(N_FEATURES)
-    follower[-5] = -6.0  # log_rank: all but certain to take the best available
+    follower[_LOG_RANK] = -6.0  # log_rank: all but certain to take the best available
     model = LogitMixture(
         components=[Weights.from_vector(follower), Weights.zeros()], log_prior=np.log([0.5, 0.5])
     )
@@ -121,9 +123,9 @@ def test_a_team_keeps_one_style_for_the_whole_run() -> None:
     spec = make_spec(teams=2, rounds=5)
     state = BatchState(spec, universe_size=10)
     best = np.zeros(N_FEATURES)
-    best[-5] = -400.0
+    best[_LOG_RANK] = -400.0
     worst = np.zeros(N_FEATURES)
-    worst[-5] = 400.0
+    worst[_LOG_RANK] = 400.0
     model = LogitMixture(
         components=[Weights.from_vector(best), Weights.from_vector(worst)],
         log_prior=np.log([0.5, 0.5]),

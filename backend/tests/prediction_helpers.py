@@ -23,7 +23,7 @@ from ontheclock.prediction.adp import AdpEntry, AdpTable
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, spec_for, universe_for
 from ontheclock.prediction.evaluate import EvalConfig
-from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
 from ontheclock.prediction.models import LogitMixture, save_model
 from ontheclock.prediction.pipeline import PipelineConfig, PipelineResult, run_pipeline
 from ontheclock.prediction.state import DraftSpec
@@ -208,7 +208,7 @@ def position_of(player_id: str) -> Position | None:
 def follower(strength: float) -> LogitMixture:
     """Takes the best player left (by ADP rank), more surely the higher ``strength``."""
     theta = np.zeros(N_FEATURES)
-    theta[-5] = -strength
+    theta[FEATURE_NAMES.index("log_rank")] = -strength
     return LogitMixture.single(Weights.from_vector(theta), name=f"follower{strength}")
 
 
@@ -243,7 +243,7 @@ def write_sleeper_models(folder: Path) -> Path:
     folder.mkdir(parents=True)
     (folder / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
     theta = np.zeros(N_FEATURES)
-    theta[-5] = -2.0  # prefers the best player left
+    theta[FEATURE_NAMES.index("log_rank")] = -2.0  # prefers the best player left
     style = Weights.from_vector(theta)
     sharp = Weights.from_vector(theta * 4)
     model = LogitMixture(
