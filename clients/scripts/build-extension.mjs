@@ -36,6 +36,7 @@ for (const [name, entry, format] of [
     ["sleeper-tap", "sleeper-tap-main.ts", "iife"],
     ["espn-tap", "espn-tap-main.ts", "iife"],
     ["espn", "espn-content.ts", "iife"],
+    ["espn-league", "espn-league-content.ts", "iife"],
     ["options", "options.ts", "es"],
 ]) {
     await build({

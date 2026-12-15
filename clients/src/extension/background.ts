@@ -7,11 +7,12 @@ import {
   DevReloader,
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
+import { sendSnapshot, snapshotMessage } from "./espn-league";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { hintForPage, PAGE_HINT_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
-import { SERVER_KEYS, loadServerSettings } from "./settings";
+import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
 
 // The token is kept in `chrome.storage.local`, which content scripts can read unless
 // told otherwise. Close it to them, every time the worker starts: the settings page
@@ -121,6 +122,29 @@ chrome.runtime.onConnect.addListener((port) => {
   relay.connected(port);
   port.onMessage.addListener((message: unknown) => relay.received(port, message));
   port.onDisconnect.addListener(() => relay.disconnected(port));
+});
+
+const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
+
+// ESPN league pages: the waiver helper's snapshot goes to the server from here, where
+// the token stays (see espn-league.ts).
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  const snapshot = snapshotMessage(message);
+  if (snapshot === null) return false;
+  if (sender.id !== chrome.runtime.id || !ESPN_LEAGUE_PAGE.test(sender.tab?.url ?? "")) {
+    return false;
+  }
+  void loadServerSettings(chrome.storage.local)
+    .then((settings) => {
+      const checked = serverFor(settings);
+      const server = checked.ok ? { ...checked, token: settings.token } : checked;
+      return sendSnapshot(server, snapshot, (url, init) =>
+        fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      );
+    })
+    .catch(() => "waivers: the saved settings could not be read")
+    .then((text) => reply(text));
+  return true; // the answer comes later
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
