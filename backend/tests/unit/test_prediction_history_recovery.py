@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -24,6 +25,7 @@ from ontheclock.prediction.history_recovery import (
     summarise,
 )
 from ontheclock.prediction.models import LogitMixture
+from ontheclock.prediction.priors import PriorConfig
 from tests.prediction_helpers import SMALL_DATASET, fast_pipeline, small_drafts
 from tests.unit.test_prediction_history_check import CONFIG, shuffled_accounts
 
@@ -183,6 +185,7 @@ def test_a_baseline_equal_to_the_weights_as_they_are_gives_no_gap(
     current = result.variants["all history x1"]
     assert current["vs_baseline"] == pytest.approx(0.0, abs=1e-12)
     assert "Against 'baseline x1, cap 0.6'" in result.verdict
+    assert result.verdict.endswith("not a reliable gain.")
 
 
 def test_a_baseline_is_scored_beside_the_weights_as_they_are(
@@ -231,3 +234,60 @@ def test_skipped_drafts_are_not_scored(
 def test_bad_settings_are_refused(bad: dict[str, object]) -> None:
     with pytest.raises(ValueError, match=r"skip_targets|baseline"):
         HistoryCheckConfig(dataset=SMALL_DATASET, **bad)  # type: ignore[arg-type]
+
+
+def test_the_weights_against_the_baseline_is_the_difference_of_their_rows(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.25, 0.6))
+    result = run_history_check(lambda: drafts, model, config)
+    current, base = result.variants["all history x1"], result.variants["baseline x0.25, cap 0.6"]
+    # Negative when the weights as they are predict better than the baseline.
+    assert current["vs_baseline"] == pytest.approx(current["log_loss"] - base["log_loss"])
+    low, high = current["vs_baseline_ci95"]
+    assert low <= current["vs_baseline"] <= high
+
+
+@pytest.mark.parametrize(("interval", "says"), [((-0.2, -0.1), "a reliable gain."),
+                                                ((-0.2, 0.1), "not a reliable gain.")])  # fmt: skip
+def test_the_baseline_verdict_needs_the_whole_interval_below_zero(
+    model: LogitMixture,
+    drafts: tuple[CorpusDraft, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    interval: tuple[float, float],
+    says: str,
+) -> None:
+    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.25, 0.6))
+    real = run_history_check(lambda: drafts, model, config)
+    # In the synthetic world history helps, so more of it beats a quarter of it.
+    assert real.variants["all history x1"]["vs_baseline"] < 0
+    monkeypatch.setattr(
+        "ontheclock.prediction.history_check.bootstrap_interval", lambda *_a, **_k: interval
+    )
+    result = run_history_check(lambda: drafts, model, config)
+    assert result.verdict.endswith(says), result.verdict
+
+
+def test_the_report_says_which_weights_it_checked(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    strong = replace(PriorConfig().scaled(3), max_weight=0.75)
+    config = HistoryCheckConfig(
+        dataset=SMALL_DATASET, prior=strong, baseline=(0.5, 0.6), max_targets=4, skip_targets=2
+    )
+    result = run_history_check(lambda: drafts, model, config)
+    info = result.info
+    assert info["weights"]["league"] == pytest.approx(0.9)
+    assert info["weights"]["max_weight"] == 0.75
+    assert info["baseline"]["name"] == "baseline x0.5, cap 0.6"
+    assert info["baseline"]["league"] == pytest.approx(0.45)
+    assert info["baseline"]["max_weight"] == 0.6
+    assert info["skip_targets"] == 2
+    text = result.report()
+    assert "weights checked ('all history x1'): league 0.9, same format 0.45" in text
+    assert "baseline ('baseline x0.5, cap 0.6'): league 0.45" in text
+    assert "first 2 held-out drafts passed over" in text
+    plain = run_history_check(lambda: drafts, model, CONFIG)
+    assert plain.info["baseline"] is None
+    assert "baseline (" not in plain.report()
+    assert "passed over" not in plain.report()

@@ -77,9 +77,41 @@ Array = NDArray[np.float64]
 NO_HISTORY = "no history"
 LEAGUE_ONLY = "same league only"
 CURRENT = "all history x1"
+"""The configured weights as they are."""
 BASELINE = "baseline"
 """Names the fixed weights the current ones are held against (``--baseline``)."""
-"""The configured weights as they are."""
+
+
+def weights_info(prior: PriorConfig | None) -> dict[str, float]:
+    """A rule's weights, as the report's ``info`` records them."""
+    if prior is None:
+        return {}
+    return {
+        "league": prior.league_weight,
+        "same_format": prior.same_format_weight,
+        "other_format": prior.other_format_weight,
+        "season_decay": prior.season_decay,
+        "max_weight": prior.max_weight,
+    }
+
+
+def weights_lines(info: Mapping[str, Any]) -> list[str]:
+    """Which weights were checked (the "x1" row) and against what, for the report."""
+
+    def says(weights: Mapping[str, float]) -> str:
+        return (
+            f"league {weights['league']:g}, same format {weights['same_format']:g}, "
+            f"other format {weights['other_format']:g}, cap {weights['max_weight']:g}"
+        )
+
+    lines = []
+    if "weights" in info:
+        lines.append(f"weights checked ('{CURRENT}'): {says(info['weights'])}")
+    if info.get("baseline"):
+        lines.append(f"baseline ('{info['baseline']['name']}'): {says(info['baseline'])}")
+    if info.get("skip_targets"):
+        lines.append(f"first {info['skip_targets']} held-out drafts passed over")
+    return lines
 
 
 @dataclass(frozen=True)
@@ -259,6 +291,7 @@ class HistoryCheckResult:
             f"({info['early_picks_scored']} in {early})",
             "earlier drafts used: "
             + ", ".join(f"{n} {kind.replace('_', ' ')}" for kind, n in info["evidence"].items()),
+            *weights_lines(info),
             "",
             f"{'start from':<28} {'log-loss':>9} {'vs none':>9} {'95% interval':>20}"
             f" {early:>12} {'vs none':>9} {'95% interval':>20}",
@@ -476,13 +509,16 @@ def run_history_check(
         "early_picks_scored": early_scored,
         "evidence": {kind.value: used.get(kind.value, 0) for kind in EvidenceKind},
         "earlier_drafts_without_adp": without_adp,
-        "weights": {
-            "league": config.prior.league_weight,
-            "same_format": config.prior.same_format_weight,
-            "other_format": config.prior.other_format_weight,
-            "season_decay": config.prior.season_decay,
-            "max_weight": config.prior.max_weight,
+        "weights": weights_info(config.prior),
+        "baseline": None
+        if config.baseline is None
+        else {
+            "name": config.baseline_name,
+            "scale": config.baseline[0],
+            "cap": config.baseline[1],
+            **weights_info(config.baseline_prior),
         },
+        "skip_targets": config.skip_targets,
         "seconds": round(time.monotonic() - started, 1),
     }
     return HistoryCheckResult(
@@ -502,6 +538,7 @@ def _verdict(
         return (
             "No reliable gain from history on these drafts: keep starting every manager "
             "from the population shares, or collect more drafts and check again."
+            + _against_baseline(tallies, rows, picks, config)
         )
     best = min(helping, key=lambda name: helping[name]["log_loss"])
     return (

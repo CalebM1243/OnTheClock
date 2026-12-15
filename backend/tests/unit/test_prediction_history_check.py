@@ -154,11 +154,15 @@ def test_the_report_reads_as_a_table(check: HistoryCheckResult) -> None:
     assert lines[2].startswith("managers with earlier drafts: ")
     assert lines[3].startswith("earlier drafts used: ")
     assert "same format" in lines[3]
-    assert "rounds 1-3" in lines[5]
-    assert lines[6].startswith(NO_HISTORY)
-    assert lines[7].startswith(LEAGUE_ONLY)
-    assert "[" in lines[8]
-    assert "]" in lines[8]
+    assert lines[4] == (
+        "weights checked ('all history x1'): league 0.3, same format 0.15, "
+        "other format 0.06, cap 0.6"
+    )
+    assert "rounds 1-3" in lines[6]
+    assert lines[7].startswith(NO_HISTORY)
+    assert lines[8].startswith(LEAGUE_ONLY)
+    assert "[" in lines[9]
+    assert "]" in lines[9]
     assert lines[-1] == check.verdict
 
 
