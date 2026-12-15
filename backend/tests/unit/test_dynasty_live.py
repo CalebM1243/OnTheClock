@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -529,3 +530,46 @@ async def test_a_calibrated_rookie_draft_keeps_this_seasons_order(
         order[calibrated] = options
         assert options.index("sleeper:0") < options.index("sleeper:12")
     assert order[True] == order[False]
+
+
+def test_live_order_over_the_bar_is_the_calibrated_rank() -> None:
+    from ontheclock.dynasty.aging import age_on
+    from ontheclock.dynasty.rank import Candidate, DynastyModel, rank_options
+    from ontheclock.valuation.replacement import Demand, replacement_levels
+
+    # Six teams, one back each: the six best backs are all over the bar.
+    context = make_context(
+        teams=6,
+        rounds=10,
+        lineup=[RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH],
+        league_kind=LeagueKind.DYNASTY,
+        settings=DraftSettings(draft_type=DraftType.SNAKE, teams=6, rounds=10),
+    )
+    births = {str(n): date(1992 + 2 * n, 1, 1) for n in range(6)}  # ages 33 down to 23
+    points = (230.0, 225.0, 215.0, 212.0, 205.0, 200.0)
+    baselines = [
+        Baseline(player_id=f"sleeper:{n}", position=Position.RB, points=p)
+        for n, p in enumerate(points)
+    ] + [
+        Baseline(player_id=f"sleeper:{n}", position=Position.RB, points=100.0 - n)
+        for n in range(6, 12)
+    ]
+    out = dynasty_baselines(context, baselines, births)
+    demand = Demand.before_the_draft(context.roster, context.settings.teams)
+    bar = replacement_levels(((b.position, b.points) for b in baselines), demand).of(Position.RB)
+    assert bar < min(points)
+    live = [b.player_id for b in sorted(out[:6], key=lambda b: -b.points)]
+    season = int(context.season)
+    candidates = [
+        Candidate(f"sleeper:{n}", "RB", p, age=age_on(births[str(n)], season))
+        for n, p in enumerate(points)
+    ]
+    model = DynastyModel(dynasty_live.LIVE_CURVES, None, dynasty_live.LIVE_DYNASTY)
+    ranked = rank_options(candidates, model, {"RB": bar}, season=season)
+    assert live == ranked
+    assert live != [f"sleeper:{n}" for n in range(6)]  # age moved someone
+    # The spread is in: without it the numbers differ.
+    sure = replace(dynasty_live.LIVE_CURVES, spread={})
+    assert [b.points for b in dynasty_baselines(context, baselines, births, curves=sure)] != [
+        b.points for b in out
+    ]

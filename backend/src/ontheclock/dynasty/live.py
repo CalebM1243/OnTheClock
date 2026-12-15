@@ -41,9 +41,11 @@ LIVE_CURVES = AgeCurves(
     },
     until=2025,
     pairs=1781,
+    spread={"QB": 114.0, "RB": 78.0, "WR": 78.0, "TE": 63.0},
 )
 """``ontheclock dynasty curves --until 2025`` on Sleeper's season stats 2012-2026
-(fitted 2026-12-14, 1,781 followed players). Refit when a season ends."""
+(fitted 2026-12-14, 1,781 followed players; spread from ``fit_spread`` on the same
+seasons). Refit when a season ends."""
 
 LIVE_DYNASTY = DynastySettings()
 """Placeholder weight and horizon until they are matched to startup ADP."""
@@ -102,19 +104,26 @@ def room_pool(context: DraftContext) -> PlayerPool:
     return context.settings.player_pool
 
 
-def season_equivalent(points: float, seasons: Sequence[float], bar: float, weight: float) -> float:
+def season_equivalent(
+    points: float, seasons: Sequence[float], bar: float, weight: float, spread: float = 0.0
+) -> float:
     """One season's points that stand for a player's dynasty value, so the season-long
     advice can rank by it unchanged::
 
-        min(points, bar) + sum_y weight^y max(0, seasons[y] - bar) / sum_y weight^y
+        min(points, bar) + sum_y weight^y E[max(0, P_y - bar)] / sum_y weight^y
 
-    A player over the bar every season keeps his points; one who fades counts for less
-    and one who rises for more. Under the bar every season, he keeps his own points (the
-    team model still sees a bench player, not a replacement-level one)."""
+    with ``P_y`` the season's points, sure this season and ``spread`` points (one
+    standard deviation) either way after it, as
+    :func:`~ontheclock.dynasty.value.discounted` counts them. Among players over the
+    bar this season, this orders them exactly as
+    :func:`~ontheclock.dynasty.rank.rank_options` does. A player over the bar every
+    season keeps his points; one who fades counts for less and one who rises for more.
+    Under the bar this season, he keeps his own points plus his later chances (the team
+    model still sees a bench player, not a replacement-level one)."""
     if not seasons:
         return points
     total = sum(weight**year for year in range(len(seasons)))
-    return min(points, bar) + discounted(seasons, bar, weight) / total
+    return min(points, bar) + discounted(seasons, bar, weight, spread) / total
 
 
 def dynasty_baselines(
@@ -144,7 +153,8 @@ def dynasty_baselines(
         )
         seasons = project(prospect, curves, settings.horizon)
         bar = levels.of(baseline.position)
-        points = season_equivalent(baseline.points, seasons, bar, settings.weight)
+        spread = curves.spread.get(str(baseline.position), 0.0)
+        points = season_equivalent(baseline.points, seasons, bar, settings.weight, spread)
         out.append(baseline.model_copy(update={"points": points}))
     return out
 
