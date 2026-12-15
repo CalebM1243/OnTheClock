@@ -291,3 +291,12 @@ def test_a_seasons_playoff_rounds_follow_its_field() -> None:
 def test_a_season_no_league_can_have_is_refused(fields: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         SeasonSettings(**fields)
+
+
+def test_a_teams_division_is_a_small_number_or_none() -> None:
+    assert Manager(platform_id="1").division is None
+    assert Manager(platform_id="1", division=0).division == 0
+    assert Manager(platform_id="1", division=3).model_dump(mode="json")["division"] == 3
+    for bad in (-1, 64):
+        with pytest.raises(ValidationError, match="division"):
+            Manager(platform_id="1", division=bad)

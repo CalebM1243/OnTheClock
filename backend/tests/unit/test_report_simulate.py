@@ -343,3 +343,30 @@ def test_a_season_the_league_cannot_hold_is_refused() -> None:
         play_seasons(league, STANDARD, WIRE, QUICK, fmt=SeasonFormat(14, 8))
     with pytest.raises(ValueError, match="past NFL week 18"):
         play_seasons(league, STANDARD, WIRE, QUICK, fmt=SeasonFormat(16, 6))
+
+
+# ------------------------------------------------------------------------ divisions
+
+
+def test_a_lone_divisions_team_always_makes_the_playoffs() -> None:
+    league = [team(1.0 + 0.05 * (5 - i), i) for i in range(12)]
+    divisions = (0,) * 11 + (1,)
+    plain = play_seasons(league, STANDARD, WIRE, QUICK, fmt=SeasonFormat(14, 6))
+    split = play_seasons(
+        league, STANDARD, WIRE, QUICK, fmt=SeasonFormat(14, 6, divisions=divisions)
+    )
+    assert plain.playoffs is not None
+    assert split.playoffs is not None
+    # The worst team wins its division of one: in every season, seeded first or second.
+    assert split.playoffs[11] == 1.0 > 0.2 > plain.playoffs[11]
+    assert (split.seed[:, 11] <= 1).all()
+    assert split.playoffs.sum() == pytest.approx(6.0)
+    # The same weeks are played; only the seeds move.
+    assert np.array_equal(plain.points, split.points)
+    assert np.array_equal(plain.win_rate, split.win_rate)
+
+
+def test_divisions_must_name_one_per_team() -> None:
+    league = [team(1.0, i) for i in range(6)]
+    with pytest.raises(ValueError, match="2 divisions given for 6 teams"):
+        play_seasons(league, STANDARD, WIRE, QUICK, fmt=SeasonFormat(14, 4, divisions=(0, 1)))

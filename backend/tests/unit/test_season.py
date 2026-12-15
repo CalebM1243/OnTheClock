@@ -14,6 +14,7 @@ from ontheclock.backtest.season import (
     all_play,
     bracket_order,
     champion,
+    division_winners_first,
     median_wins,
     round_robin,
     season_odds,
@@ -292,3 +293,42 @@ def test_the_common_format_is_the_league_format_with_its_defaults() -> None:
     common = SeasonFormat.for_league(12, 17)
     own = SeasonSettings(regular_weeks=14, playoff_teams=6)
     assert SeasonFormat.for_settings(own, 12) == common
+
+
+# ------------------------------------------------------------------------ divisions
+
+
+def test_each_divisions_best_team_moves_ahead_of_everyone_else() -> None:
+    order = [0, 1, 2, 3, 4, 5]
+    assert division_winners_first(order, ()) == order
+    # Divisions A (0, 1, 2) and B (3, 4, 5): B's best (3) jumps to second.
+    assert division_winners_first(order, (0, 0, 0, 1, 1, 1)) == [0, 3, 1, 2, 4, 5]
+    # The winners keep their own order: the better record seeds first.
+    assert division_winners_first([4, 0, 1, 5, 2, 3], (0, 0, 0, 1, 1, 1)) == [4, 0, 1, 5, 2, 3]
+    # Three divisions; a team in none never wins one.
+    assert division_winners_first(order, (None, 0, 0, 1, 2, 2)) == [1, 3, 4, 0, 2, 5]
+    # One division: its best team is already first.
+    assert division_winners_first(order, (7,) * 6) == order
+
+
+def test_a_division_winner_with_a_worse_record_is_seeded_ahead() -> None:
+    points = _bracket_points(4, 2)
+    schedule = np.array([[1, 0, 3, 2], [2, 3, 0, 1]])
+    assert seeds(points, schedule, 2) == [0, 1, 2, 3]
+    # Team 3, alone in its division, wins it with no wins at all.
+    assert seeds(points, schedule, 2, divisions=(0, 0, 0, 1)) == [0, 3, 1, 2]
+
+
+def test_a_lone_division_sends_its_team_to_the_playoffs_every_time() -> None:
+    teams, weeks = 10, 17
+    points = _bracket_points(teams, weeks)
+    fmt = SeasonFormat(regular_weeks=14, playoff_teams=4, divisions=(0,) * 9 + (1,))
+    schedules = [round_robin(teams, weeks, np.random.default_rng(s)) for s in range(10)]
+    worst = season_odds(points, teams - 1, fmt, schedules)
+    assert (worst.win_rate, worst.playoffs, worst.title) == (0.0, 1.0, 0.0)
+    # The fourth-best team loses the place it takes to it.
+    plain = SeasonFormat(regular_weeks=14, playoff_teams=4)
+    assert season_odds(points, 3, fmt, schedules).playoffs < 0.5
+    assert season_odds(points, 3, plain, schedules).playoffs > 0.5
+    with pytest.raises(ValueError, match="one per team"):
+        season_odds(points, 0, SeasonFormat(14, 4, divisions=(0, 1)), schedules)

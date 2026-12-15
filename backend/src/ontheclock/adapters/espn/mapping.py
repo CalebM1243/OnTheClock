@@ -20,6 +20,7 @@ from ontheclock.adapters.espn.schemas import EspnDraftPick, EspnLeague, EspnScor
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import (
+    MAX_DIVISION_ID,
     MAX_PLAYOFF_TEAMS,
     MAX_ROUNDS,
     DraftContext,
@@ -246,6 +247,17 @@ DRAFT_TYPES: Mapping[str, DraftType] = {
 MEDIAN_WIN = "WIN_BONUS_TOP_HALF"
 
 
+def map_divisions(league: EspnLeague) -> dict[int, int]:
+    """Each team's division (by team id) when the teams are in two or more, or
+    nothing. A team with no division, or a number no league has, is in none."""
+    divisions = {
+        team.id: team.division_id
+        for team in league.teams
+        if team.division_id is not None and 0 <= team.division_id <= MAX_DIVISION_ID
+    }
+    return divisions if len(set(divisions.values())) >= 2 else {}
+
+
 def map_season(league: EspnLeague) -> SeasonSettings | None:
     """The league's regular season and playoffs, or ``None`` when ESPN doesn't say, or
     says something this can't play (regular matchups of more than a week; anything no
@@ -369,6 +381,7 @@ def build_context(
         ids = sorted(t.id for t in teams)
         slot_map = {slot: str(team_id) for slot, team_id in enumerate(ids, start=1)}
     slot_of = {manager_id: slot for slot, manager_id in slot_map.items()}
+    divisions = map_divisions(league)
     managers = tuple(
         Manager(
             platform_id=str(team.id),
@@ -379,6 +392,7 @@ def build_context(
             # Only a mock lobby room says who is the computer: a team nobody joined
             # has no owner there. In a league an ownerless team is no such thing.
             has_account=team.has_owner if draft.is_mock_lobby else None,
+            division=divisions.get(team.id),
         )
         for team in sorted(teams, key=lambda t: t.id)
     )

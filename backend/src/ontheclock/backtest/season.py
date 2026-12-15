@@ -19,8 +19,10 @@ because the corpus does not keep the real one:
 
 A :class:`SeasonFormat` can also carry a league's own rules (see
 :meth:`SeasonFormat.for_settings`): playoff rounds of two weeks (a round's game is the
-sum of its weeks), re-seeding after each round (the best seed left plays the worst)
-and a game against the league median every regular week (one more win or loss).
+sum of its weeks), re-seeding after each round (the best seed left plays the worst),
+a game against the league median every regular week (one more win or loss) and
+divisions: each division's best team (by the same order) takes one of the top seeds,
+ahead of every other team, as Sleeper and ESPN seed them.
 
 The corpus keeps no playoff settings, so :meth:`SeasonFormat.for_league` uses the
 common defaults: six playoff teams in leagues of ten or more, four otherwise, and the
@@ -32,6 +34,7 @@ schedules, so the advice and the manager it replaces are compared on equal terms
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -47,6 +50,7 @@ __all__ = [
     "all_play",
     "bracket_order",
     "champion",
+    "division_winners_first",
     "median_wins",
     "round_robin",
     "season_odds",
@@ -76,6 +80,8 @@ class SeasonFormat:
     """After each round the best seed left plays the worst, instead of a fixed bracket."""
     median_game: bool = False
     """Every regular week each team also plays the league's median score."""
+    divisions: tuple[int | None, ...] = ()
+    """Each team's division, by team index (``None``: in none). Empty: no divisions."""
 
     def __post_init__(self) -> None:
         if self.regular_weeks < 1:
@@ -183,12 +189,36 @@ def median_wins(points: Points, weeks: int) -> NDArray[np.float64]:
     return won
 
 
+def division_winners_first(order: Sequence[int], divisions: Sequence[int | None]) -> list[int]:
+    """``order`` (best first) with each division's best team moved ahead of every other
+    team, the winners in their own order. No divisions: ``order`` as it is."""
+    if not divisions:
+        return list(order)
+    won: set[int] = set()
+    winners: list[int] = []
+    rest: list[int] = []
+    for team in order:
+        division = divisions[team]
+        if division is not None and division not in won:
+            won.add(division)
+            winners.append(team)
+        else:
+            rest.append(team)
+    return winners + rest
+
+
 def seeds(
-    points: Points, schedule: NDArray[np.int64], weeks: int, *, median_game: bool = False
+    points: Points,
+    schedule: NDArray[np.int64],
+    weeks: int,
+    *,
+    median_game: bool = False,
+    divisions: Sequence[int | None] = (),
 ) -> list[int]:
     """Teams in seed order after ``weeks`` regular weeks of ``schedule``: most wins
     first (a tie is half a win, a bye none; with ``median_game`` a week's score above
-    the league median is one more), then most points, then lower index."""
+    the league median is one more), then most points, then lower index; with
+    ``divisions`` (one per team) each division's best team first."""
     teams = points.shape[0]
     wins = np.zeros(teams)
     for w in range(weeks):
@@ -200,7 +230,8 @@ def seeds(
     if median_game:
         wins += median_wins(points, weeks)
     scored = points[:, :weeks].sum(axis=1)
-    return sorted(range(teams), key=lambda t: (-wins[t], -scored[t], t))
+    order = sorted(range(teams), key=lambda t: (-wins[t], -scored[t], t))
+    return division_winners_first(order, divisions)
 
 
 def bracket_order(size: int) -> list[int]:
@@ -253,9 +284,17 @@ def season_odds(
     ``schedules`` (each from :func:`round_robin`)."""
     if points.shape[1] < fmt.weeks:
         raise ValueError("not enough weeks of points for the playoffs")
+    if fmt.divisions and len(fmt.divisions) != points.shape[0]:
+        raise ValueError("divisions must name one per team")
     made = won = 0
     for schedule in schedules:
-        seeded = seeds(points, schedule, fmt.regular_weeks, median_game=fmt.median_game)
+        seeded = seeds(
+            points,
+            schedule,
+            fmt.regular_weeks,
+            median_game=fmt.median_game,
+            divisions=fmt.divisions,
+        )
         if team in seeded[: fmt.playoff_teams]:
             made += 1
             won += champion(points, seeded, fmt) == team

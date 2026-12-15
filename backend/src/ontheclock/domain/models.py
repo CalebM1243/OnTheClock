@@ -66,6 +66,9 @@ class DomainModel(BaseModel):
 
 # --------------------------------------------------------------------------- people
 
+MAX_DIVISION_ID = 63
+"""Far above any platform's division numbers (Sleeper counts from 1, ESPN from 0)."""
+
 
 class Manager(DomainModel):
     """A team in the draft.
@@ -88,6 +91,10 @@ class Manager(DomainModel):
     lobby room says, where a team nobody joined is the computer's. ``None`` when the
     platform doesn't say (an ESPN league). The pick prediction starts a seat without
     one much nearer to "on autopick"."""
+    division: int | None = Field(default=None, ge=0, le=MAX_DIVISION_ID)
+    """The league division the team plays in, where the league has two or more (the
+    platform's own number); ``None`` otherwise. Division winners take the top playoff
+    seeds."""
 
     @property
     def name(self) -> str:

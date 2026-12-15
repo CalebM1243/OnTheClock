@@ -81,6 +81,7 @@ describe("format", () => {
       displayName: "pat",
       teamName: "  ",
       draftSlot: 4,
+      division: null,
     };
     expect(managerName(manager, 4)).toBe("pat");
     expect(managerName({ ...manager, teamName: "The Team" }, 4)).toBe("The Team");
