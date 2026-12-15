@@ -95,7 +95,7 @@ class WaiverService:
             roster_positions=[
                 p for p in league.get("roster_positions") or [] if isinstance(p, str)
             ],
-            roster=_players(team),
+            roster=_active(team),
             rostered=rostered,
             players=players,
             budget_left=_budget_left(settings, obj(team.get("settings"))),
@@ -148,11 +148,18 @@ class WaiverService:
             return kept
 
 
-def _players(roster: Mapping[str, Any]) -> list[str]:
-    players = roster.get("players")
+def _players(roster: Mapping[str, Any], key: str = "players") -> list[str]:
+    players = roster.get(key)
     return (
         [str(p) for p in players if isinstance(p, str | int)] if isinstance(players, list) else []
     )
+
+
+def _active(roster: Mapping[str, Any]) -> list[str]:
+    """The team's players outside IR and taxi slots: those still count as rostered
+    (never free) but are neither in the lineup nor offered as a drop."""
+    away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
+    return [p for p in _players(roster) if p not in away]
 
 
 def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:

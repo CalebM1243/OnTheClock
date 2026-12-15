@@ -135,3 +135,15 @@ def test_a_failed_trending_read_never_fails_the_advice(league: FakeSleeperAPI) -
     assert response.status_code == 200
     assert response.json()["trending"] == []
     assert response.json()["trendingAt"] is None
+
+
+def test_ir_and_taxi_players_are_kept_but_never_dropped(league: FakeSleeperAPI) -> None:
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0] = rosters[0] | {"reserve": ["r2"], "taxi": ["w2"]}
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert {p["playerId"] for p in body["roster"]} == {"q1", "r1", "w1"}
+    assert all(
+        m["drop"] is None or m["drop"]["playerId"] not in {"r2", "w2"} for m in body["moves"]
+    )
+    assert all(m["add"]["playerId"] not in {"r2", "w2"} for m in body["moves"])

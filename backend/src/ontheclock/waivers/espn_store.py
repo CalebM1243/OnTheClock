@@ -1,0 +1,68 @@
+"""The last ESPN waiver answer per person and league, kept in memory only.
+
+The extension sends a fresh snapshot whenever the person has an ESPN league page
+open; the League page then shows what the server made of it, on any device of the
+same account. Nothing is written to disk: a restart forgets every league until the
+extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
+dropped. What is kept is the advice (player names and numbers), never the snapshot.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+
+from ontheclock.waivers.live import LiveAdvice
+
+KEEP_SECONDS = 7 * 24 * 3600.0
+MAX_LEAGUES_PER_CALLER = 10
+MAX_CALLERS = 1000
+
+
+@dataclass(frozen=True)
+class Kept:
+    league_id: str
+    season: int
+    advice: LiveAdvice
+    read_at: datetime
+    at: float
+
+
+class EspnWaiverStore:
+    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
+        self._monotonic = monotonic
+        self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
+
+    def put(
+        self, caller: str, league_id: str, season: int, advice: LiveAdvice, read_at: datetime
+    ) -> None:
+        leagues = self._by_caller.setdefault(caller, OrderedDict())
+        self._by_caller.move_to_end(caller)
+        leagues[league_id] = Kept(league_id, season, advice, read_at, self._monotonic())
+        leagues.move_to_end(league_id)
+        while len(leagues) > MAX_LEAGUES_PER_CALLER:
+            leagues.popitem(last=False)
+        while len(self._by_caller) > MAX_CALLERS:
+            self._by_caller.popitem(last=False)
+
+    def leagues(self, caller: str) -> list[Kept]:
+        """The caller's leagues, most recently sent first."""
+        self._expire(caller)
+        return list(reversed(self._by_caller.get(caller, OrderedDict()).values()))
+
+    def get(self, caller: str, league_id: str) -> Kept | None:
+        self._expire(caller)
+        return self._by_caller.get(caller, OrderedDict()).get(league_id)
+
+    def _expire(self, caller: str) -> None:
+        leagues = self._by_caller.get(caller)
+        if leagues is None:
+            return
+        now = self._monotonic()
+        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
+            del leagues[league_id]
+        if not leagues:
+            del self._by_caller[caller]

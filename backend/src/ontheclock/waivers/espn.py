@@ -1,0 +1,138 @@
+"""The waiver helper on an ESPN league: from the snapshot the extension sends.
+
+ESPN needs the person's own login for a private league, so the server never reads
+ESPN itself here. The extension reads the league in the person's browser (settings,
+every team's roster, this period's free agents, each with ESPN's projections in the
+league's own scoring) and sends a trimmed snapshot (docs/WAIVERS.md); the same engine
+as for Sleeper ranks the moves.
+
+The snapshot carries no account ids and no manager or team names: teams are numbers,
+players are ESPN's public player ids and names. Shapes were checked on two real
+leagues (15 Dec 2026, /mnt/project-files/waivers/espn-league-shapes-1215.md).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import Field, model_validator
+
+from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
+from ontheclock.domain.models import DomainModel
+from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.stats import GAMES_PER_SEASON
+
+MAX_TEAMS = 32
+MAX_ROSTER = 60
+MAX_PLAYERS = 2000
+IR_SLOT = 21
+
+INJURY: Mapping[str, str] = {
+    "OUT": "Out",
+    "DOUBTFUL": "Doubtful",
+    "QUESTIONABLE": "Questionable",
+    "INJURY_RESERVE": "IR",
+    "SUSPENSION": "Sus",
+}
+"""ESPN's ``injuryStatus`` -> the status the live engine reads (``ACTIVE`` and
+anything else: plays)."""
+
+Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
+
+
+class EspnSnapshotTeam(DomainModel):
+    id: Annotated[int, Field(ge=0, le=1000)]
+    players: Annotated[list[int], Field(max_length=MAX_ROSTER)]
+    reserve: Annotated[list[int], Field(default_factory=list, max_length=MAX_ROSTER)]
+    """Players of ``players`` in an IR slot: still on the team (never free), but
+    neither in the lineup nor offered as a drop."""
+
+
+class EspnSnapshotPlayer(DomainModel):
+    id: int
+    full_name: Annotated[str, Field(max_length=80)]
+    default_position_id: int
+    pro_team_id: int | None = None
+    injury_status: Annotated[str | None, Field(max_length=40)] = None
+    projected: Points | None = None
+    """ESPN's projection for this scoring period, in the league's scoring."""
+    season_projected: Annotated[float, Field(ge=-1000, le=10_000, allow_inf_nan=False)] | None = (
+        None
+    )
+    """ESPN's projection for the whole season, in the league's scoring."""
+
+
+class EspnWaiverSnapshot(DomainModel):
+    """What the extension sends: one ESPN league, read in the person's browser."""
+
+    season: Annotated[int, Field(ge=2000, le=2100)]
+    period: Annotated[int, Field(ge=1, le=25)]
+    """ESPN's current scoring period (the NFL week the league is in)."""
+    team_id: int
+    """The person's own team (from the page's address or the one they picked)."""
+    lineup_slot_counts: Annotated[
+        dict[int, Annotated[int, Field(ge=0, le=20)]], Field(max_length=40)
+    ]
+    faab_budget: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    """The league's FAAB budget, ``None`` when it doesn't use one."""
+    faab_spent: Annotated[int, Field(ge=0, le=100_000)] = 0
+    teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
+    players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
+    """Every rostered player and this period's best free agents."""
+
+    @model_validator(mode="after")
+    def _own_team_listed(self) -> EspnWaiverSnapshot:
+        if not any(t.id == self.team_id for t in self.teams):
+            raise ValueError("the snapshot doesn't list the person's own team")
+        return self
+
+
+def roster_positions(counts: Mapping[int, int]) -> list[str]:
+    """ESPN's lineup slot counts as the engine's slot names (IR kept as ``IR``, slots
+    we have no use for left out)."""
+    names: list[str] = []
+    for slot_id, count in sorted(counts.items()):
+        if slot_id == IR_SLOT:
+            names.extend(["IR"] * count)
+            continue
+        slot = LINEUP_SLOTS.get(slot_id)
+        if slot is not None:
+            names.extend([slot.value] * count)
+    return names
+
+
+def live_player(player: EspnSnapshotPlayer) -> LivePlayer:
+    position = POSITIONS.get(player.default_position_id)
+    team = defense_team(player.id) or nfl_team(player.pro_team_id)
+    status = INJURY.get((player.injury_status or "").upper())
+    return LivePlayer(
+        player_id=str(player.id),
+        name=player.full_name or str(player.id),
+        position=position,
+        team=team,
+        injury=status,
+        this_week=player.projected or 0.0,
+        per_game=(player.season_projected or 0.0) / GAMES_PER_SEASON,
+    )
+
+
+def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
+    """This period's lineup and moves for the person's team. ``read_at``: when the
+    extension read ESPN (the age of everything shown)."""
+    players = {str(p.id): live_player(p) for p in snapshot.players}
+    mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
+    budget = (
+        None if snapshot.faab_budget is None else max(0, snapshot.faab_budget - snapshot.faab_spent)
+    )
+    return advise(
+        week=snapshot.period,
+        roster_positions=roster_positions(snapshot.lineup_slot_counts),
+        roster=[str(p) for p in mine.players if p not in set(mine.reserve)],
+        rostered=rostered,
+        players=players,
+        budget_left=budget,
+        projections_at=read_at,
+    )
