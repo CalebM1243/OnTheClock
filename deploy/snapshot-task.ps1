@@ -66,8 +66,7 @@ switch ($Action) {
         # A .cmd file holds the command (quotes and redirection stay intact); wscript runs it with no window.
         $cmdFile = Join-Path $out "snapshot-run.cmd"
         Set-Content -Path $cmdFile -Value @("@echo off", $command) -Encoding ASCII
-        $launcher = Join-Path $PSScriptRoot "hidden-launch.vbs"
-        $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //Nologo `"$launcher`" `"$cmdFile`"" -WorkingDirectory $RepoRoot
+        $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ("//B //Nologo `"" + (Join-Path $PSScriptRoot "hidden-launch.vbs") + "`" `"$cmdFile`"") -WorkingDirectory $RepoRoot
         $trigger = New-ScheduledTaskTrigger -Daily -At $At
         $settings = New-ScheduledTaskSettingsSet `
             -StartWhenAvailable `
