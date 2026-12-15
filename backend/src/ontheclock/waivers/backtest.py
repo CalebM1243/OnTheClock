@@ -53,7 +53,8 @@ class WaiverBacktestConfig:
     leg_offset: int = 0
     seed: int = 0
     usage: float = 0.0
-    """:attr:`Knowledge.usage` for every strategy (the RB snap-share experiment)."""
+    """:attr:`Knowledge.usage` for every strategy (the RB snap-share experiment): 1 for
+    the fitted gain, 0 for none."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -64,8 +65,8 @@ class WaiverBacktestConfig:
             raise ValueError("max_leagues must be at least 1")
         if self.leg_offset not in (0, 1):
             raise ValueError("leg_offset must be 0 or 1")
-        if not 0 <= self.usage <= 50:
-            raise ValueError("usage must be between 0 and 50")
+        if not 0 <= self.usage <= 5:
+            raise ValueError("usage must be between 0 and 5")
 
 
 @dataclass(frozen=True)

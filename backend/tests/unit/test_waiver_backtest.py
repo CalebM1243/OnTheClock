@@ -23,9 +23,10 @@ from ontheclock.waivers.knowledge import (
     MISSED_LAST,
     NO_GAME_YET,
     PLAYED_LAST,
-    RB_SNAP_GAIN,
+    RB_SNAP_LATER,
     Knowledge,
     News,
+    rb_snap_gain,
 )
 from ontheclock.waivers.replay import (
     EMPTY_SLOT,
@@ -148,6 +149,8 @@ def test_snap_shares_from_payload_rows() -> None:
     assert stats.snap_share("5", 1) is None
     assert stats.snap_share("1", 2) is None  # no such week
     assert stats.snap_share("1", 0) is None
+    assert stats.points_per_reception == 0.0
+    assert SeasonStats.build([rows], [], league_scoring(0.5)).points_per_reception == 0.5
 
 
 def _with_snaps(shares: dict[str, list[float | None]]) -> SeasonStats:
@@ -162,9 +165,17 @@ def _with_snaps(shares: dict[str, list[float | None]]) -> SeasonStats:
 def test_a_running_backs_growing_snap_share_raises_his_estimate() -> None:
     stats = _with_snaps({"r5": [0.2, 0.2, 0.6], "w5": [0.2, 0.2, 0.6]})
     plain = Knowledge(stats)
-    usage = Knowledge(stats, usage=RB_SNAP_GAIN)
+    usage = Knowledge(stats, usage=1.0)
+    gain = rb_snap_gain(0.0)
     # Before week 4 his last game (week 3) was 0.4 above his average before it.
-    assert usage.per_game("r5", 4) == pytest.approx(plain.per_game("r5", 4) + RB_SNAP_GAIN * 0.4)
+    assert usage.per_game("r5", 4) == pytest.approx(plain.per_game("r5", 4) + gain * 0.4)
+    assert usage.per_game("r5", 4, later=True) == pytest.approx(
+        plain.per_game("r5", 4) + RB_SNAP_LATER * gain * 0.4
+    )
+    assert Knowledge(stats, usage=2.0).per_game("r5", 4) == pytest.approx(
+        plain.per_game("r5", 4) + 2 * gain * 0.4
+    )
+    assert usage.per_game("r5", 4) == pytest.approx(usage.per_game("r5", 4))  # cached alike
     assert usage.per_game("w5", 4) == plain.per_game("w5", 4)  # running backs only
     assert usage.per_game("r5", 3) == plain.per_game("r5", 3)  # flat so far
     assert usage.per_game("r5", 2) == plain.per_game("r5", 2)  # one game: no trend
@@ -172,43 +183,69 @@ def test_a_running_backs_growing_snap_share_raises_his_estimate() -> None:
     assert Knowledge(stats, usage=0.0).per_game("r5", 4) == plain.per_game("r5", 4)
 
 
+def test_the_snap_gain_follows_the_leagues_reception_points() -> None:
+    assert rb_snap_gain(0.0) == pytest.approx(6.09)
+    assert rb_snap_gain(0.5) == pytest.approx(6.83)
+    assert rb_snap_gain(1.0) == pytest.approx(7.57)
+    assert rb_snap_gain(2.0) == rb_snap_gain(1.0)  # only the range fitted
+    assert rb_snap_gain(-1.0) == rb_snap_gain(0.0)
+    stats = replace(_with_snaps({"r5": [0.2, 0.2, 0.6]}), points_per_reception=1.0)
+    lift = Knowledge(stats, usage=1.0).per_game("r5", 4) - Knowledge(stats).per_game("r5", 4)
+    assert lift == pytest.approx(7.57 * 0.4)
+
+
+def test_later_games_get_part_of_the_snap_gain() -> None:
+    stats = _with_snaps({"r5": [0.2, 0.6]})
+    plain, usage = Knowledge(stats), Knowledge(stats, usage=1.0)
+    trend = rb_snap_gain(0.0) * 0.4
+    # Deciding week 3: this week's game gets it all, week 4's game half.
+    assert usage.expected("r5", 3) == pytest.approx(
+        plain.expected("r5", 3) + plain.plays("r5", 3) * trend
+    )
+    chance = plain.outlook("r5", 4, 3) / plain.per_game("r5", 3)
+    assert chance > 0
+    assert usage.outlook("r5", 4, 3) == pytest.approx(
+        chance * (plain.per_game("r5", 3) + RB_SNAP_LATER * trend)
+    )
+
+
 def test_the_snap_trend_reads_only_games_before_the_week() -> None:
     stats = _with_snaps({"r5": [0.2, 0.2, 0.2, 0.9]})
-    plain, usage = Knowledge(stats), Knowledge(stats, usage=RB_SNAP_GAIN)
+    plain, usage = Knowledge(stats), Knowledge(stats, usage=1.0)
     assert usage.per_game("r5", 4) == plain.per_game("r5", 4)  # week 4's 0.9 is unseen
 
 
 def test_no_trend_when_his_last_team_game_has_no_snap_count() -> None:
     stats = _with_snaps({"r5": [0.2, 0.6, None]})  # missed his team's last game
-    assert Knowledge(stats, usage=RB_SNAP_GAIN).per_game("r5", 4) == Knowledge(stats).per_game(
-        "r5", 4
-    )
+    assert Knowledge(stats, usage=1.0).per_game("r5", 4) == Knowledge(stats).per_game("r5", 4)
+
+
+def _record_usage(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    built: list[float] = []
+
+    def recording(*args: Any, **kwargs: Any) -> Knowledge:
+        made = Knowledge(*args, **kwargs)
+        built.append(made.usage)
+        return made
+
+    monkeypatch.setattr("ontheclock.waivers.backtest.Knowledge", recording)
+    return built
 
 
 def test_the_backtest_passes_the_usage_weight_on(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="usage"):
         WaiverBacktestConfig(usage=-1.0)
     with pytest.raises(ValueError, match="usage"):
-        WaiverBacktestConfig(usage=51.0)
-    built: list[float] = []
-    real_knowledge = Knowledge
-
-    def recording(*args: Any, **kwargs: Any) -> Knowledge:
-        made = real_knowledge(*args, **kwargs)
-        built.append(made.usage)
-        return made
-
-    monkeypatch.setattr("ontheclock.waivers.backtest.Knowledge", recording)
+        WaiverBacktestConfig(usage=5.5)
+    built = _record_usage(monkeypatch)
     stats = make_stats()
     run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig())
     assert built
     assert set(built) == {0.0}
     built.clear()
-    run_waiver_backtest(
-        _seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig(usage=RB_SNAP_GAIN)
-    )
+    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig(usage=1.0))
     assert built
-    assert set(built) == {RB_SNAP_GAIN}
+    assert set(built) == {1.0}
 
 
 # ------------------------------------------------------------------- the league
@@ -549,6 +586,24 @@ def test_the_command_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[st
         cli.main([*args, "--strategies", "magic"])
     with pytest.raises(SystemExit, match="no 2024 seasons"):
         cli.main([*args[:5], "2024", *args[6:]])
+
+
+def test_the_command_runs_the_usage_experiment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_seasons(tmp_path / "seasons", _seasons(6))
+    projections = _stats_payloads(tmp_path / "weekly")
+    args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
+            "--weekly-stats", str(tmp_path / "weekly"),
+            "--projections", str(projections)]  # fmt: skip
+    built = _record_usage(monkeypatch)
+    assert cli.main(args) == 0
+    assert built
+    assert set(built) == {0.0}
+    built.clear()
+    assert cli.main([*args, "--usage"]) == 0
+    assert built
+    assert set(built) == {1.0}
 
 
 def test_leagues_used_to_tune_can_be_left_out(

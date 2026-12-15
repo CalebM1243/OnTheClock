@@ -145,16 +145,20 @@ leagues left out (`--exclude data\sleeper-seasons-test2`: a later crawl finds th
 again).
 
 **RB usage experiment (`--usage`, off by default).** Most of the gap to real managers
-is running backs (+2.3 points a week): backups whose role grows. `--usage` adds
-`RB_SNAP_GAIN` (7.6) x a running back's snap-share trend (his share of team offensive
-snaps in his last game less his average before it) to his per-game estimate. Fitted on
-2021-2024 weekly stats only; out of sample it cut the next-game error (RMSE 6.44 -> 6.36
-on 2025, 6.25 -> 6.21 on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7
-points a game under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they
-are left out. On the 14 tune leagues it moved the helper only +0.2 (`inactives`) and 0.0
-(`results`) points a week, so it stays off until the full crawl's tune part shows a
-gain. Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/` (`usage.py`,
-`usage_bt.py`, `tuning-1215.txt`).
+is running backs (+2.3 points a week): backups whose role grows. `--usage` adds a
+running back's snap-share trend (his share of team offensive snaps in his last game less
+his average before it) x a fitted gain to his per-game estimate. The gain follows the
+league's scoring: 6.09 points per unit of share in standard, + 1.48 per reception point
+(6.83 half-PPR, 7.57 PPR; leagues read between 0 and 1 point a reception). It is a
+next-game effect, so games after the next one get half of it (`RB_SNAP_LATER`: the
+fitted slope for games 2-5 ahead was about half). Fitted on 2021-2024 weekly stats only;
+out of sample (PPR) it cut the next-game error (RMSE 6.44 -> 6.36 on 2025, 6.25 -> 6.21
+on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7 points a game
+under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they are left out. On
+the 14 tune leagues it moved the helper only +0.25 (`inactives`) and 0.0 (`results`)
+points a week, so it stays off until the full crawl's tune part shows a gain (and goes
+if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
+(`usage.py`, `usage_bt.py`, `tuning-1215.txt`).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported

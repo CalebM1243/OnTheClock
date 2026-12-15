@@ -48,13 +48,28 @@ RECOVERY_PER_WEEK = 0.15
 :data:`PLAYED_LAST`."""
 PRIOR_GAMES = 4.0
 """How many games the preseason projection weighs against games played."""
-RB_SNAP_GAIN = 7.6
-"""Points per game per unit of change in a running back's snap share: his share in his
-last game minus his average share before it. Fitted on 2021-2024 Sleeper weekly stats
-(next-game points less a games-so-far estimate, RBs who played the game before), and
-it held on 2025 and 2026: RBs whose share rose 20 points or more were under-estimated
-by 2.7 and 1.7 points a game, by 0.4 and -0.8 with it. A backup whose role grows after
-an injury shows it in his snaps a week before his points settle in."""
+RB_SNAP_GAIN_STANDARD = 6.09
+"""Points per game per unit of change in a running back's snap share (his share in his
+last game minus his average share before it), for his next game, in standard scoring.
+Fitted on 2021-2024 Sleeper weekly stats (next-game points less a games-so-far
+estimate, RBs who played the game before). The same fit gives 6.83 in half-PPR and 7.57
+in full PPR, so the gain grows by :data:`RB_SNAP_GAIN_PER_RECEPTION` per reception
+point. In PPR it held on 2025 and 2026: RBs whose share rose 20 points or more were
+under-estimated by 2.7 and 1.7 points a game, by 0.4 and -0.8 with it. A backup whose
+role grows after an injury shows it in his snaps a week before his points settle in."""
+RB_SNAP_GAIN_PER_RECEPTION = 1.48
+"""How much :data:`RB_SNAP_GAIN_STANDARD` grows per point a reception scores; leagues
+are read between 0 and 1 point a reception (the range fitted)."""
+RB_SNAP_LATER = 0.5
+"""Share of the next-game gain kept for games after the next one: the fitted slope for
+games 2-5 ahead was about half of the next game's (7.05 next, then 4.05, 4.35, 3.63,
+2.74 on 2021-2024; 5.39, then 3.87, 2.27, 4.29, 0.03 on 2025-2026)."""
+
+
+def rb_snap_gain(points_per_reception: float) -> float:
+    """The next-game snap-share gain in a league scoring ``points_per_reception``."""
+    ppr = min(1.0, max(0.0, points_per_reception))
+    return RB_SNAP_GAIN_STANDARD + RB_SNAP_GAIN_PER_RECEPTION * ppr
 
 
 @dataclass(frozen=True)
@@ -63,22 +78,31 @@ class Knowledge:
     news: News = News.RESULTS
     prior_games: float = PRIOR_GAMES
     usage: float = 0.0
-    """Weight on the running-back snap-share signal (:data:`RB_SNAP_GAIN` to use it,
-    0 for none): an experiment, off until the backtest shows a gain."""
+    """Weight on the running-back snap-share signal: 1 for the fitted gain
+    (:func:`rb_snap_gain` in the league's scoring), 0 for none. An experiment, off until
+    the backtest shows a gain."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
+    _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
 
-    def per_game(self, player_id: str, week: int) -> float:
+    def per_game(self, player_id: str, week: int, *, later: bool = False) -> float:
         """Expected points in a game he plays, from the preseason projection and his
         real games before ``week``, each game counting as much as the projection's
-        ``prior_games`` share."""
+        ``prior_games`` share. ``later``: for a game after week ``week``'s, where the
+        snap-share signal counts :data:`RB_SNAP_LATER` as much."""
         key = (player_id, week)
-        if (known := self._cache.get(key)) is not None:
+        if (known := self._cache.get(key)) is None:
+            known = self._cache[key] = self._base(player_id, week)
+        if self.usage == 0.0:
             return known
-        value = self._per_game(player_id, week)
-        self._cache[key] = value
-        return value
+        if (trend := self._trends.get(key)) is None:
+            trend = self._trends[key] = self.usage * self._gain * self._snap_trend(player_id, week)
+        return known + (RB_SNAP_LATER * trend if later else trend)
 
-    def _per_game(self, player_id: str, week: int) -> float:
+    @property
+    def _gain(self) -> float:
+        return rb_snap_gain(self.stats.points_per_reception)
+
+    def _base(self, player_id: str, week: int) -> float:
         prior = self.stats.preseason.get(player_id)
         played = [
             pts
@@ -86,16 +110,14 @@ class Knowledge:
             if (pts := self.stats.week_points(w).get(player_id)) is not None
         ]
         if prior is None:
-            base = sum(played) / len(played) if played else 0.0
-        else:
-            base = (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
-        return base + self.usage * self._snap_trend(player_id, week)
+            return sum(played) / len(played) if played else 0.0
+        return (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
 
     def _snap_trend(self, player_id: str, week: int) -> float:
         """A running back's snap share in his last game before ``week`` less his
         average before it; 0 for other positions, before two games, or when his last
         game wasn't his team's last one (a missed game says more than his snaps)."""
-        if self.usage == 0.0 or self.stats.positions.get(player_id) is not Position.RB:
+        if self.stats.positions.get(player_id) is not Position.RB:
             return 0.0
         last = next((w for w in range(week - 1, 0, -1) if self.stats.has_game(player_id, w)), None)
         if last is None or (latest := self.stats.snap_share(player_id, last)) is None:
@@ -137,7 +159,7 @@ class Knowledge:
                 player_id, now + 1
             )
         chance = min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
-        return chance * self.per_game(player_id, now)
+        return chance * self.per_game(player_id, now, later=True)
 
     def expected(self, player_id: str, week: int) -> float:
         """Expected points in ``week``."""

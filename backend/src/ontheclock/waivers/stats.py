@@ -37,6 +37,8 @@ class SeasonStats:
     snap_shares: tuple[Mapping[str, float], ...] = ()
     """Week ``w`` is ``snap_shares[w - 1]``: player id -> his share of his team's
     offensive snaps, for those with a snap count (a result, like the points)."""
+    points_per_reception: float = 0.0
+    """The league's points per reception (scales the snap-share signal)."""
 
     @property
     def weeks(self) -> int:
@@ -93,7 +95,15 @@ class SeasonStats:
         season = points_by_player(preseason, ppr=0.0, scoring=scoring) if preseason else {}
         per_game = {p: pts / GAMES_PER_SEASON for p, pts in season.items()}
         teams_seen = {p: tuple(history) for p, history in seen.items()}
-        return cls(tuple(points), positions, tuple(playing), teams_seen, per_game, tuple(snaps))
+        return cls(
+            tuple(points),
+            positions,
+            tuple(playing),
+            teams_seen,
+            per_game,
+            tuple(snaps),
+            scoring.points_per_reception,
+        )
 
 
 def _snap_shares(rows: Sequence[SleeperStatRow]) -> dict[str, float]:
