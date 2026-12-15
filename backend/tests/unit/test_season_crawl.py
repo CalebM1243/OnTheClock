@@ -15,6 +15,7 @@ import pytest
 from ontheclock import cli
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.season_crawl import (
+    MAX_SEED_DRAFTS,
     SeasonCrawlFilter,
     SeasonCrawlLimits,
     SleeperSeasonCrawler,
@@ -276,6 +277,71 @@ async def test_the_crawl_walks_people_and_skips_what_is_not_wanted(
     # Skipped leagues cost no call; each kept one costs rosters, draft, picks, 2 a week.
     league_calls = [c for c in fake_sleeper.calls if c.startswith(("/league/", "/draft/"))]
     assert len(league_calls) == 2 * (3 + 2 * 3)
+
+
+MOCKER = user_id(99)  # ran mocks only: no league in any season
+
+
+def _mock_rooms(fake: FakeSleeperAPI, season: str, rooms: list[list[str]]) -> None:
+    drafts = []
+    for n, drafters in enumerate(rooms):
+        draft_id = f"77{season}{n:04d}"
+        drafts.append({"draft_id": draft_id, "type": "snake", "league_id": None})
+        fake.responses[f"/draft/{draft_id}/picks"] = picks_json(draft_id, drafters)
+    fake.responses[f"/user/{MOCKER}/drafts/nfl/{season}"] = drafts
+
+
+async def test_a_seed_with_no_league_starts_from_the_people_in_its_mock_rooms(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    list_leagues(fake_sleeper, MOCKER, "2025", [])
+    _mock_rooms(fake_sleeper, "2026", [[MOCKER, U[0], "not-an-id"]])
+    # Without the seed's drafts the crawl ends at once, as the first PC run did.
+    stats = await _crawler(client).run([MOCKER], lambda _: None)
+    assert stats.seasons_written == 0
+    assert stats.users_visited == 1
+    kept: list[LeagueSeason] = []
+    found = _filter(seed_draft_seasons=("2026",))
+    stats = await _crawler(client, crawl_filter=found).run([MOCKER], kept.append)
+    assert {s.league_hash for s in kept} == {HASH(L1001), HASH(L1002)}
+    assert all("not-an-id" not in c for c in fake_sleeper.calls)
+
+
+async def test_only_the_seeds_drafts_are_read_and_at_most_fifty_a_season(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    list_leagues(fake_sleeper, MOCKER, "2025", [])
+    _mock_rooms(fake_sleeper, "2026", [[MOCKER, U[0]]] * (MAX_SEED_DRAFTS + 5))
+    found = _filter(seed_draft_seasons=("2026", "2027"))  # 2027: no drafts listed (404)
+    await _crawler(client, crawl_filter=found).run([MOCKER], lambda _: None)
+    picks_read = [c for c in fake_sleeper.calls if c.startswith("/draft/772026")]
+    assert len(picks_read) == MAX_SEED_DRAFTS
+    drafts_listed = [c for c in fake_sleeper.calls if "/drafts/nfl/" in c]
+    assert drafts_listed == [f"/user/{MOCKER}/drafts/nfl/2026", f"/user/{MOCKER}/drafts/nfl/2027"]
+
+
+async def test_odd_seed_or_draft_ids_never_reach_a_url(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    list_leagues(fake_sleeper, MOCKER, "2025", [])
+    _mock_rooms(fake_sleeper, "2026", [[MOCKER, U[0]]])
+    drafts = fake_sleeper.responses[f"/user/{MOCKER}/drafts/nfl/2026"]
+    drafts.insert(0, {"draft_id": "../../user/x"})
+    found = _filter(seed_draft_seasons=("2026",))
+    stats = await _crawler(client, crawl_filter=found).run(["../x", MOCKER], lambda _: None)
+    assert stats.seasons_written == 2  # the good draft still leads on
+    assert all(".." not in c for c in fake_sleeper.calls)
+    assert [c for c in fake_sleeper.calls if "/drafts/nfl/" in c] == [
+        f"/user/{MOCKER}/drafts/nfl/2026"
+    ]
+
+
+def test_seed_draft_seasons_must_look_like_years() -> None:
+    with pytest.raises(ValueError, match="seed draft seasons"):
+        _filter(seed_draft_seasons=("next",))
 
 
 async def test_dynasty_and_best_ball_only_when_asked(

@@ -58,6 +58,10 @@ from ontheclock.inseason.seasons import MAX_WEEK, LeagueKindCode, LeagueSeason, 
 
 log = logging.getLogger(__name__)
 
+MAX_SEED_DRAFTS = 50
+"""Most of a seed's drafts (per season) whose drafters are visited: a handful of mock
+rooms already gives dozens of people, each with their own leagues."""
+
 _SLEEPER_ID = re.compile(r"\d{1,30}")
 """Sleeper's account, league and draft ids are digits; anything else never reaches a
 URL path."""
@@ -73,10 +77,16 @@ class SeasonCrawlFilter:
     """Best ball leagues set lineups by themselves: no start/sit, and waivers matter
     differently. Left out unless asked for."""
     max_week: int = MAX_WEEK
+    seed_draft_seasons: tuple[str, ...] = ()
+    """Seasons of the seed users' own drafts (mock rooms included) whose drafters are
+    visited too. A seed with no league in the crawl's seasons (someone who only ran
+    mocks) would otherwise end the crawl at once."""
 
     def __post_init__(self) -> None:
         if not self.seasons or not all(re.fullmatch(r"20\d{2}", s) for s in self.seasons):
             raise ValueError("need at least one season like 2025")
+        if not all(re.fullmatch(r"20\d{2}", s) for s in self.seed_draft_seasons):
+            raise ValueError("seed draft seasons look like 2026")
         if not self.kinds:
             raise ValueError("need at least one league kind")
         if not 2 <= self.min_teams <= self.max_teams <= 32:
@@ -189,9 +199,12 @@ class SleeperSeasonCrawler:
         self._deadline = self._monotonic() + self._limits.max_seconds
         done = set(skip)
         seen: set[str] = set()
-        self._enqueue(seed_user_ids)
+        seeds = list(seed_user_ids)
+        self._enqueue(seeds)
         with redacting_logs():
             try:
+                for seed in seeds:
+                    await self._drafters_of(seed)
                 while True:
                     self._check_limits()
                     if not self._queue:
@@ -216,6 +229,24 @@ class SleeperSeasonCrawler:
             self._queued.add(user_id)
             self._queue.append(user_id)
         self.stats.users_queued = len(self._queued)
+
+    async def _drafters_of(self, user_id: str) -> None:
+        """Queue the people who drafted with ``user_id`` in the seed draft seasons."""
+        if not _SLEEPER_ID.fullmatch(user_id):
+            return
+        for season in self._filter.seed_draft_seasons:
+            self._check_limits()
+            drafts = await self._call(f"/user/{user_id}/drafts/nfl/{season}")
+            if not isinstance(drafts, list):
+                continue
+            ids = [str(d.get("draft_id") or "") for d in drafts if isinstance(d, dict)]
+            for draft_id in [d for d in ids if _SLEEPER_ID.fullmatch(d)][:MAX_SEED_DRAFTS]:
+                self._check_limits()
+                picks = await self._call(f"/draft/{draft_id}/picks")
+                if isinstance(picks, list):
+                    self._enqueue(
+                        str(p.get("picked_by") or "") for p in picks if isinstance(p, dict)
+                    )
 
     async def _visit(
         self, user_id: str, season: str, seen: set[str], done: set[tuple[str, str]], sink: Sink

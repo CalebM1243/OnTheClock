@@ -49,6 +49,13 @@ def add_parser(
     seasons.add_argument("--seed", action="append", required=True, help="username or user id")
     seasons.add_argument("--season", action="append", required=True, help="e.g. 2025; repeatable")
     seasons.add_argument(
+        "--seed-draft-season",
+        action="append",
+        default=[],
+        help="also visit the people the seeds drafted with (mock rooms too) in this "
+        "season; repeatable (for a seed with no league in the crawl's seasons)",
+    )
+    seasons.add_argument(
         "--out", type=Path, required=True, help="seasons directory; each run adds a new shard"
     )
     seasons.add_argument("--max-seasons", type=int, default=500)
@@ -76,6 +83,7 @@ def _filter(args: argparse.Namespace) -> SeasonCrawlFilter:
             max_teams=args.max_teams,
             include_best_ball=args.include_best_ball,
             max_week=args.max_week,
+            seed_draft_seasons=tuple(args.seed_draft_season),
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None

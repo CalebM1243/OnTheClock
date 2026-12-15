@@ -5201,6 +5201,12 @@
            },
            {
             "type": "integer"
+           },
+           {
+            "items": {
+             "type": "string"
+            },
+            "type": "array"
            }
           ]
          },

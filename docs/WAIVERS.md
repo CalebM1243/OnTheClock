@@ -20,11 +20,16 @@ The draft corpus can't supply them: it keeps league ids only as hashes. So
 ```powershell
 # On the PC (the cloud can't reach Sleeper), or as a queued job (`sleeper seasons`):
 backend\.venv\Scripts\ontheclock.exe -v sleeper seasons --seed CalebM1243 `
-    --season 2025 --out data\sleeper-seasons --max-hours 12 --max-seasons 5000
+    --season 2025 --seed-draft-season 2026 --seed-draft-season 2027 `
+    --out data\sleeper-seasons --max-hours 12 --max-seasons 5000
 ```
 
 It walks people the way the draft crawl does: a seed user's leagues for each season,
-then the managers of every league it keeps, and so on. A league is kept when it is
+then the managers of every league it keeps, and so on. A seed with no league in those
+seasons (an account that only runs mocks: the first PC run, 15 December 2026, ended
+after one call) needs `--seed-draft-season`: the people who drafted with the seed in
+that season's drafts, mock rooms included (at most 50 drafts a season, one picks call
+each), are visited first. A league is kept when it is
 finished (`status: complete`), redraft or keeper (`--include-dynasty` adds dynasty),
 not best ball (`--include-best-ball`), and has 8 to 16 teams (`--min-teams`,
 `--max-teams`). For each one it reads:

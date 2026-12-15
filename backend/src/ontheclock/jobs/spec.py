@@ -282,6 +282,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "seed": _text(r"[A-Za-z0-9_]{1,40}", repeat=True),
             "season": Opt("text", pattern=r"20\d{2}", repeat=True),
             "out": Opt("path_dir"),
+            "seed-draft-season": Opt("text", pattern=r"20\d{2}", repeat=True),
             "max-seasons": _int(1, 1_000_000),
             "max-requests": _int(1, 2_000_000),
             "max-hours": _float(0.01, 14),

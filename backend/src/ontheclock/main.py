@@ -45,6 +45,7 @@ from ontheclock.config import Settings, get_settings
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
+from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
@@ -86,14 +87,18 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
-            AccountStore(
-                settings.accounts_db,
-                always_allowed=settings.admin_email_set,
-                key=_data_key(settings),
-            )
-            if settings.accounts_db is not None
-            else contextlib.nullcontext()
-        ) as accounts:
+            # Errors logged anywhere count toward the server's health alert.
+            counting_errors(_started_monitor(app)),
+            (
+                AccountStore(
+                    settings.accounts_db,
+                    always_allowed=settings.admin_email_set,
+                    key=_data_key(settings),
+                )
+                if settings.accounts_db is not None
+                else contextlib.nullcontext()
+            ) as accounts,
+        ):
             app.state.accounts = app.state.gate.accounts = accounts
             try:
                 async with serving(app):
@@ -146,7 +151,9 @@ def create_app(
             )
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
-            advice, reports = _advice_parts(app, settings, projections, predictions, client)
+            advice, reports = _advice_parts(
+                app, settings, projections, predictions, client, timed=app.state.monitor.advice
+            )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
@@ -307,7 +314,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     app.state.models_status = None
 
     @app.get("/healthz", tags=["ops"])
-    async def healthz(request: Request) -> dict[str, str | int]:
+    async def healthz(request: Request) -> dict[str, str | int | list[str]]:
         """Liveness probe for Railway / Docker."""
         return {
             # Drafts under way that someone follows: an automatic deploy waits for none
@@ -324,7 +331,23 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "models": request.app.state.models_status
             or ("present" if _models_present(settings.models_dir) else "missing"),
             **_captures_health(request.app),
+            **_monitor_health(request.app),
         }
+
+
+def _started_monitor(app: FastAPI) -> Monitor:
+    """A fresh watch on this server (ontheclock.monitor), kept on the app."""
+    app.state.monitor = Monitor()
+    return app.state.monitor  # type: ignore[no-any-return]
+
+
+def _monitor_health(app: FastAPI) -> dict[str, str | list[str]]:
+    """Whether the last hour went well (ontheclock.monitor): "ok" or "degraded", and why,
+    as short names (errors, slowAdvice). Never counts or messages: /healthz is public. A
+    workflow polls it and opens an issue for the owner (.github/workflows/server-health.yml,
+    docs/MONITORING.md)."""
+    found = app.state.monitor.health()
+    return {"health": found.status, "alerts": list(found.alerts)}
 
 
 def _captures_health(app: FastAPI) -> dict[str, str]:
@@ -535,6 +558,7 @@ def _advice_service(
     projections: ProjectionStore | None,
     predictions: PredictionService,
     client: SleeperClient,
+    timed: Callable[[float], None] | None = None,
 ) -> AdviceService:
     """Pick advice from Sleeper's projections (when held) and the research folder's
     checked findings (when there is one). It holds Sleeper's player list (read at most
@@ -550,6 +574,7 @@ def _advice_service(
         if settings.research_dir is not None
         else None,
         players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
+        timed=timed,
     )
 
 
@@ -559,10 +584,12 @@ def _advice_parts(
     projections: ProjectionStore | None,
     predictions: PredictionService,
     client: SleeperClient,
+    *,
+    timed: Callable[[float], None] | None = None,
 ) -> tuple[AdviceService, ReportService]:
     """The advice service and the draft reports worked out from its numbers, both
-    kept on the app."""
-    advice = _advice_service(settings, projections, predictions, client)
+    kept on the app. ``timed`` is told how long each piece of advice took."""
+    advice = _advice_service(settings, projections, predictions, client, timed)
     reports = ReportService(advice)
     app.state.advice = advice
     app.state.reports = reports
