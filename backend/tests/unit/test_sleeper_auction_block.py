@@ -420,3 +420,36 @@ def test_the_watch_command_says_who_is_up() -> None:
         "[block] 4034 up for bids: $3 by slot 2"
     )
     assert _describe(AuctionBlockChanged(block=None, at=None)) == "[block] nobody up for bids"
+
+
+def _block(**metadata: Any) -> AuctionBlock | None:
+    raw = load_sleeper(SCENARIO, "draft")
+    raw["metadata"] = raw["metadata"] | {"nominated_player_id": "5004"} | metadata
+    return map_block(SleeperDraft.model_validate(raw)).block
+
+
+@pytest.mark.parametrize("bid", ["0", "100000"])
+def test_a_bid_from_nothing_to_the_most_there_can_be_is_read(bid: str) -> None:
+    block = _block(highest_offer=bid)
+    assert block is not None
+    assert block.bid == int(bid)
+
+
+@pytest.mark.parametrize(("slot", "read"), [("0", None), ("1", 1), ("64", 64), ("65", None)])
+def test_a_slot_is_read_from_1_to_64(slot: str, read: int | None) -> None:
+    block = _block(highest_offer="3", offering_slot=slot, nominating_slot=slot)
+    assert block is not None
+    assert (block.bidder_slot, block.nominator_slot) == (read, read)
+
+
+def test_an_end_time_is_read_up_to_40_characters() -> None:
+    block = _block(highest_offer="3")
+    assert block is not None
+    assert block.ends_at is None
+    # Both valid times; the second is one character longer than any Sleeper sends.
+    forty = _block(highest_offer="3", timer_end_at="2026-12-13T00:11:17.8356+00:00:00.000000")
+    assert forty is not None
+    assert forty.ends_at == datetime(2026, 12, 13, 0, 11, 17, 835600, tzinfo=UTC)
+    longer = _block(highest_offer="3", timer_end_at="2026-12-13T00:11:17.83563+00:00:00.000000")
+    assert longer is not None
+    assert longer.ends_at is None

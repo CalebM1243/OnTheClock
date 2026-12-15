@@ -9,6 +9,7 @@ import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import (
+    PRO_TEAMS,
     SCORING,
     build_context,
     defense_team,
@@ -442,3 +443,100 @@ def test_an_espn_league_without_two_divisions_has_none() -> None:
     assert set(_team_divisions({}).values()) == {None}
     # One team in another division and the rest in none: still no two divisions.
     assert set(_team_divisions({ids[0]: 1}).values()) == {None}
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def test_every_nfl_team_has_one_espn_id() -> None:
+    assert len(PRO_TEAMS) == 32
+    assert len({nfl_team(pro_team_id) for pro_team_id in PRO_TEAMS}) == 32
+    # ESPN skips 31 and 32: the last ids are read as they are.
+    assert (nfl_team(30), nfl_team(33), nfl_team(34)) == ("JAX", "BAL", "HOU")
+
+
+def test_a_schedule_that_leaves_out_its_matchup_lengths_plays_a_week_each() -> None:
+    schedule = {
+        key: value
+        for key, value in COMMON.items()
+        if key not in ("matchupPeriodLength", "playoffMatchupPeriodLength")
+    }
+    assert _season(schedule) == SeasonSettings(regular_weeks=14, playoff_teams=6)
+
+
+def test_two_playoff_teams_play_one_round() -> None:
+    season = _season({**COMMON, "playoffTeamCount": 2, "playoffMatchupPeriodLength": 2})
+    assert season == SeasonSettings(regular_weeks=14, playoff_teams=2, round_weeks=(2,))
+
+
+def test_sixteen_playoff_teams_play_four_rounds() -> None:
+    schedule = {
+        **COMMON,
+        "matchupPeriodCount": 8,
+        "playoffTeamCount": 16,
+        "playoffMatchupPeriodLength": 2,
+    }
+    season = _season(schedule)
+    assert season == SeasonSettings(regular_weeks=8, playoff_teams=16, round_weeks=(2, 2, 2, 2))
+
+
+def test_a_league_that_lists_a_team_twice_is_refused() -> None:
+    with pytest.raises(UnexpectedPayloadError, match="twice"):
+        context_of(teams=[1, 2, 2], pick_order=[])
+
+
+def test_a_one_player_roster_is_a_one_round_draft() -> None:
+    context, _ = context_of(lineup={"0": 1})
+    assert context.settings.rounds == 1
+
+
+def test_a_roster_as_long_as_the_longest_draft_is_read() -> None:
+    context, _ = context_of(lineup={"20": 99, "0": 1})
+    assert context.settings.rounds == 100
+
+
+def test_a_roster_longer_than_any_draft_is_refused() -> None:
+    with pytest.raises(UnexpectedPayloadError, match="can't be drafted"):
+        context_of(lineup={"20": 100, "0": 1})
+
+
+def test_an_auction_uses_its_own_budget_and_200_when_it_names_none() -> None:
+    raw = espn_league(draft_type="AUCTION")
+    raw["settings"]["draftSettings"]["auctionBudget"] = 300
+    context, _ = build_context(
+        EspnLeague.model_validate(raw), draft_id="espn-x", league_id="1", season="2027"
+    )
+    assert context.settings.auction_budget == 300
+    del raw["settings"]["draftSettings"]["auctionBudget"]
+    context, _ = build_context(
+        EspnLeague.model_validate(raw), draft_id="espn-x", league_id="1", season="2027"
+    )
+    assert context.settings.auction_budget == 200
+
+
+def test_one_keeper_a_team_makes_a_keeper_league() -> None:
+    context, _ = context_of(keeper_count=1)
+    assert context.league_kind is LeagueKind.KEEPER
+
+
+def test_kept_picks_skip_empty_player_ids_but_keep_a_defense() -> None:
+    picks = [
+        {"overallPickNumber": 1, "teamId": 5, "playerId": 0, "keeper": True},
+        {"overallPickNumber": 2, "teamId": 2, "playerId": -1, "keeper": True},
+        {"overallPickNumber": 3, "teamId": 11, "playerId": -16008, "keeper": True},
+        {"overallPickNumber": 0, "teamId": 1, "playerId": 4429795, "keeper": True},
+    ]
+    league = EspnLeague.model_validate(espn_league(keeper_count=1, picks=picks))
+    assert keeper_picks(league) == [(3, 11, -16008, 0)]
+
+
+def test_a_trade_of_the_boards_last_pick_is_read() -> None:
+    # 10 teams, 16 rounds: the snake's last pick, 160, is column 1's (team 5). ESPN
+    # listing team 9 there is a trade. A pick numbered 0 is not on the board.
+    picks = [
+        {"overallPickNumber": 160, "teamId": 9, "playerId": -1},
+        {"overallPickNumber": 0, "teamId": 9, "playerId": -1},
+    ]
+    context, _ = context_of(picks=picks)
+    assert context.owner_of_pick(160) == "9"
+    assert len(context.traded_picks) == 1

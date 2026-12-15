@@ -10,7 +10,13 @@ import pytest
 from pydantic import TypeAdapter
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
-from ontheclock.adapters.sleeper.mapping import build_context, map_picks, map_roster
+from ontheclock.adapters.sleeper.mapping import (
+    build_context,
+    map_picks,
+    map_roster,
+    map_traded_picks,
+    starting_slots,
+)
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperDraftSettings,
@@ -30,6 +36,7 @@ from ontheclock.domain import (
     RosterSlot,
     SeasonSettings,
 )
+from ontheclock.domain.enums import PlayerPool
 from tests.conftest import FIXED_NOW, load_sleeper
 
 PICKS = TypeAdapter(list[SleeperPick])
@@ -639,3 +646,121 @@ def test_odd_season_values_never_stop_a_draft_from_being_read() -> None:
     assert read[0].settings is None
     assert read[1].settings is not None
     assert read[1].settings.division is None
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def _with_league(scenario: str = "league_snake_3rr", **league_settings: Any) -> DraftContext:
+    league = load_sleeper(scenario, "league")
+    league["settings"].update(league_settings)
+    return build_context(
+        SleeperDraft.model_validate(load_sleeper(scenario, "draft")),
+        league=SleeperLeague.model_validate(league),
+    )
+
+
+def test_a_redraft_league_type_is_read_without_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert _with_league(type=0).league_kind is LeagueKind.REDRAFT
+    assert "league type" not in caplog.text
+
+
+@pytest.mark.parametrize("player_type", [None, 0])
+def test_a_draft_that_names_no_player_pool_takes_every_player(player_type: int | None) -> None:
+    settings = load_sleeper("league_snake_3rr", "draft")["settings"] | {"player_type": player_type}
+    assert context_for("league_snake_3rr", settings=settings).settings.player_pool is PlayerPool.ALL
+
+
+def test_a_snake_without_a_reversal_round_or_a_linear_draft_has_none() -> None:
+    settings = load_sleeper("mock_linear", "draft")["settings"] | {"reversal_round": 2}
+    assert context_for("mock_linear", settings=settings).settings.reversal_round == 0
+    settings = load_sleeper("league_snake_3rr", "draft")["settings"] | {"reversal_round": None}
+    assert context_for("league_snake_3rr", settings=settings).settings.reversal_round == 0
+
+
+def test_an_auction_keeps_its_own_budget() -> None:
+    settings = load_sleeper("league_auction", "draft")["settings"] | {"budget": 300}
+    assert context_for("league_auction", settings=settings).settings.auction_budget == 300
+
+
+def test_a_one_team_draft_still_reads() -> None:
+    raw = load_sleeper("mock_linear", "draft")
+    settings = raw["settings"] | {"teams": 1}
+    context = context_for(
+        "mock_linear", settings=settings, draft_order=None, slot_to_roster_id=None
+    )
+    assert context.settings.teams == 1
+
+
+def test_a_league_that_names_no_start_week_starts_in_week_1() -> None:
+    assert _with_league(playoff_week_start=15, playoff_teams=6, start_week=None) == _with_league(
+        playoff_week_start=15, playoff_teams=6, start_week=1
+    )
+    season = _season(playoff_week_start=15, playoff_teams=6, start_week=None)
+    assert season == SeasonSettings(regular_weeks=14, playoff_teams=6)
+
+
+@pytest.mark.parametrize(("teams", "weeks"), [(2, (2,)), (16, (2, 2, 2, 2))])
+def test_two_and_sixteen_playoff_teams_play_one_and_four_rounds(
+    teams: int, weeks: tuple[int, ...]
+) -> None:
+    season = _season(playoff_week_start=9, playoff_teams=teams, playoff_round_type=2)
+    assert season == SeasonSettings(regular_weeks=8, playoff_teams=teams, round_weeks=weeks)
+
+
+def test_injured_reserve_reserve_and_taxi_spots_are_all_kept_out_of_the_draft() -> None:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["roster_positions"] = [*league["roster_positions"], "IR", "TAXI"]
+    league["settings"] |= {"reserve_slots": 2, "taxi_slots": 3}
+    settings = SleeperDraftSettings.model_validate(
+        load_sleeper("league_snake_3rr", "draft")["settings"]
+    )
+    roster = map_roster(SleeperLeague.model_validate(league), settings)
+    assert roster.reserve_slots == 2 + 2 + 3
+    assert roster.size == 16
+    league["settings"] |= {"reserve_slots": None, "taxi_slots": None}
+    assert map_roster(SleeperLeague.model_validate(league), settings).reserve_slots == 2
+
+
+def test_a_draft_with_no_roster_positions_is_refused() -> None:
+    raw = load_sleeper("mock_linear", "draft")["settings"]
+    empty = {key: 0 if key.startswith("slots_") else value for key, value in raw.items()}
+    with pytest.raises(UnexpectedPayloadError, match="no roster positions"):
+        map_roster(None, SleeperDraftSettings.model_validate(empty))
+
+
+def test_starting_slots_counts_only_starters_and_none_when_there_are_none() -> None:
+    raw = load_sleeper("league_snake_3rr", "draft")["settings"]
+    assert starting_slots(SleeperDraftSettings.model_validate(raw)) == 10
+    bench_only = {key: 0 if key.startswith("slots_") else value for key, value in raw.items()}
+    bench_only["slots_bn"] = 6
+    assert starting_slots(SleeperDraftSettings.model_validate(bench_only)) is None
+
+
+@pytest.mark.parametrize(("original", "owner"), [(5, 99), (99, 5)])
+def test_a_traded_pick_with_either_team_unknown_is_left_out(original: int, owner: int) -> None:
+    draft = SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft"))
+    traded = SleeperTradedPick.model_validate(
+        {"owner_id": owner, "roster_id": original, "round": 2, "season": draft.season}
+    )
+    assert map_traded_picks(draft, [traded], {str(n) for n in range(1, 13)}) == ()
+
+
+def test_a_league_pick_by_a_team_sleeper_never_listed_goes_to_the_boards_owner() -> None:
+    ctx = context_for("league_snake_3rr")
+    raw = load_sleeper("league_snake_3rr", "picks")[:3]
+    for pick in raw:
+        pick["roster_id"] = 99
+    picks = map_picks(PICKS.validate_python(raw), ctx, FIXED_NOW)
+    assert [p.manager.platform_id for p in picks] == [ctx.owner_of_pick(n) for n in (1, 2, 3)]
+
+
+def test_an_auctions_sales_count_through_each_round() -> None:
+    ctx = context_for("league_auction")
+    picks = picks_for("league_auction", ctx)
+    teams = ctx.settings.teams
+    assert [p.round_pick for p in picks] == [(p.pick_no - 1) % teams + 1 for p in picks]
+    assert any(p.pick_no > teams for p in picks)
