@@ -397,7 +397,16 @@ def test_fit_reaches_the_optimum_in_a_few_steps(monkeypatch: pytest.MonkeyPatch)
     slope = grad[0] / ex.n + l2 * fitted
     assert np.abs(slope).max() < 2e-5
 
-    # And a general-purpose optimizer on the exact loss ends in the same place.
+
+# The general-purpose optimizer below calls the slow reference loss ~300 times: about 9 s
+# of pure CPU alone, which a loaded parallel CI run stretched past the default 30 s limit
+# (it timed out twice on 2026-12-15). It is its own test, with a limit sized for that.
+@pytest.mark.timeout(180)
+def test_a_general_purpose_optimizer_ends_where_the_fit_does() -> None:
+    ex = _sample_choices(_random_examples(800, c=8, seed=2), Weights.zeros(), seed=3)
+    l2 = 1e-3
+    fitted = fit_logit(ex, l2=l2).vector()
+
     def exact(x: np.ndarray) -> tuple[float, np.ndarray]:
         nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)), hessian=False)
         return float(nll[0] / ex.n + 0.5 * l2 * x @ x), grad[0] / ex.n + l2 * x
