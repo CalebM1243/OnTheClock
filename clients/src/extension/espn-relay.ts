@@ -379,7 +379,10 @@ export class EspnRelay {
       this.tell(port, { kind: "espnProblem", detail, fatal: true });
       return;
     }
-    this.failed(port, capture, reply, () => void this.begin(port, capture));
+    // A 429 names why (for example, the account already follows its limit of drafts):
+    // say that instead of a vague "busy", and keep trying as the place frees up.
+    const why = reply?.status === 429 ? await detailOf(reply) : undefined;
+    this.failed(port, capture, reply, () => void this.begin(port, capture), why);
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {
@@ -459,6 +462,7 @@ export class EspnRelay {
     capture: Capture,
     reply: Reply | null,
     again: () => void,
+    why?: string,
   ): void {
     capture.failures += 1;
     const now = this.deps.timers.now();
@@ -480,7 +484,9 @@ export class EspnRelay {
       detail:
         reply === null
           ? "The server can't be reached; trying again."
-          : "The server is busy; trying again.",
+          : why !== undefined
+            ? `${why}; trying again.`
+            : "The server is busy; trying again.",
       fatal: false,
     });
     this.clearTimer(capture);
