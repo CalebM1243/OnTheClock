@@ -21,7 +21,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ontheclock.dynasty.aging import PlayerSeason
+from ontheclock.dynasty.aging import POSITIONS, PlayerSeason
 from ontheclock.prediction.adp import AdpTable
 
 CAREER_SEASONS = 4
@@ -50,9 +50,15 @@ class Line:
     slope: float
     """Points per unit of log(ADP); below 0 when earlier picks score more."""
     rookies: int
+    first: float = 1.0
+    """The earliest rookie-draft ADP the line was fitted on. An earlier pick is read
+    at this one: a line is never carried past the picks it was measured on (a
+    quarterback taken first in a one-quarterback rookie draft would otherwise be
+    expected to score 470 points)."""
 
     def at(self, adp: float) -> float:
-        return max(0.0, self.level + self.slope * math.log(max(adp, 1.0)))
+        place = max(adp, self.first, 1.0)
+        return max(0.0, self.level + self.slope * math.log(place))
 
 
 @dataclass(frozen=True)
@@ -76,12 +82,13 @@ def rookie_seasons_played(
 ) -> list[RookieSeason]:
     """Every rookie of every class in ``tables`` (rookie draft season -> rookie-draft ADP)
     in each career season up to ``until`` that ``stats`` holds. A rookie missing from a
-    season's stats scored 0 in it (cut, hurt, buried on the depth chart)."""
+    season's stats scored 0 in it (cut, hurt, buried on the depth chart). Only the
+    positions the stats hold (QB, RB, WR, TE) are followed."""
     out: list[RookieSeason] = []
     for drafted, table in sorted(tables.items()):
         for entry in table.entries:
-            if entry.position is None:
-                continue
+            if entry.position is None or str(entry.position) not in POSITIONS:
+                continue  # no position, or a defender (the stats hold none: 0 points)
             for career in range(career_seasons):
                 season = drafted + career
                 if season > until or season not in stats:
@@ -112,7 +119,9 @@ def _fit_line(rows: Sequence[RookieSeason]) -> Line:
         if spread == 0
         else sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / spread
     )
-    return Line(level=mean_y - slope * mean_x, slope=slope, rookies=n)
+    return Line(
+        level=mean_y - slope * mean_x, slope=slope, rookies=n, first=min(r.adp for r in rows)
+    )
 
 
 def fit_rookie_map(rows: Iterable[RookieSeason], *, until: int) -> RookieMap:

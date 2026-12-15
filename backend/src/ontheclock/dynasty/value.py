@@ -29,10 +29,21 @@ agreement over this season alone by 0.012 to 0.048, against 0.006 to 0.021 witho
 This season keeps its projection as is (the season-long advice prices its spread).
 
 ``weight`` (how much a season later counts) and ``horizon`` are not known in advance;
-they are matched to what startup drafts pay first, and moved from there only if a fair
-backtest says so. Rookies' growth before they become starters is not in the age curves
-(they were fitted on players who already were); a rookie's value comes from what past
-rookie classes taken in the same place really scored, measured separately.
+they were matched to what startup drafts pay (``dynasty calibrate``, 12-15): on the
+dynasty crawl's 2025 and 2026 startups (PPR and superflex, 626 to 4,622 drafts each, top
+150 players), the pair with the best mean agreement was horizon 3, weight 0.7 to 0.85
+(mean Spearman 0.879; without the spread 0.872; this season alone 0.844; the old
+guess, 4 and 0.8, 0.877). Each set alone liked horizon 4 in 2025 and 3 in 2026; the
+weights in that range are within 0.001 of each other. A fair backtest may still move
+them. Within quarterbacks the multi-season order agrees less with the market than
+this season's alone (0.77 against 0.84): the market ranks quarterbacks more like
+this season than this value does. A spread that grows with the player's level instead
+of one per position gained 0.001 and was not kept.
+
+Rookies' growth before they become starters is not in the age curves (they were
+fitted on players who already were); a rookie's value comes from what past rookie
+classes taken in the same place really scored, measured separately
+(:mod:`ontheclock.dynasty.rookies`).
 """
 
 from __future__ import annotations
@@ -49,9 +60,9 @@ MAX_HORIZON = 10
 
 @dataclass(frozen=True)
 class DynastySettings:
-    horizon: int = 4
+    horizon: int = 3
     """Seasons counted, this one included."""
-    weight: float = 0.8
+    weight: float = 0.75
     """How much each later season counts against the one before."""
 
     def __post_init__(self) -> None:
