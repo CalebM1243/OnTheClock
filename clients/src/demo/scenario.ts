@@ -336,6 +336,13 @@ function demoContext(): DraftSnapshot["context"] {
     },
     keepers: [],
     startTime: null,
+    seasonSettings: {
+      regularWeeks: 14,
+      playoffTeams: 6,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
+    },
   };
 }
 
@@ -757,6 +764,10 @@ export function demoDraftReport(): ReportMessage {
       seasons: 2000,
       regularWeeks: 14,
       playoffTeams: 6,
+      leagueSettings: true,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
       teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
     },
     projections: DEMO_PROJECTIONS,

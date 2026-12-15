@@ -25,8 +25,12 @@ module plays each roster's season :attr:`SimSettings.seasons` times:
   lineup a hair short of its best.
 
 The weekly points then go to :mod:`ontheclock.backtest.season`'s rules (all-play win
-rate, random round-robin schedules, Sleeper's fixed playoff bracket) for each
-team's weekly win rate, playoff odds and title odds.
+rate, random round-robin schedules, the platforms' fixed playoff bracket) for each
+team's weekly win rate, playoff odds and title odds. The season is the league's own
+when the caller has it (:meth:`~ontheclock.backtest.season.SeasonFormat.for_settings`:
+regular weeks, playoff teams, two-week rounds, re-seeding, a median game), else the
+common one for the league's size. Either way at least :data:`SEASON_WEEKS` weeks are
+played, so a league whose settings match the common format gets the very same odds.
 
 What is left out on purpose: trades, waiver pickups that become starters (the wire
 rate is the same for everyone), and the order of a player's good and bad weeks. They
@@ -42,9 +46,9 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ontheclock.backtest.season import SeasonFormat, champion, round_robin
+from ontheclock.backtest.season import SeasonFormat, champion, median_wins, round_robin
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.domain.models import RosterRequirements
+from ontheclock.domain.models import MAX_SEASON_WEEKS, RosterRequirements
 from ontheclock.valuation.findings import SEASON_GAMES
 from ontheclock.valuation.replacement import OUTCOME_SPREAD
 
@@ -65,7 +69,8 @@ __all__ = [
 ]
 
 SEASON_WEEKS = 17
-"""Weeks of a fantasy season (NFL weeks 1 to 17): the regular season and playoffs."""
+"""Weeks of the common fantasy season (NFL weeks 1 to 17): the regular season and
+playoffs. A league whose season runs into week 18 plays 18."""
 
 BYE_WEEKS = (4, 13)
 """Bye weeks fall between NFL weeks 5 and 14 (indexes 4 to 13, both included)."""
@@ -164,8 +169,8 @@ class SeasonsPlayed:
     """Final regular-season place (0 = first) per season and team, by wins then points
     on that season's schedule."""
     playoffs: NDArray[np.float64] | None
-    """Per team, the share of seasons it made the playoffs (``None``: the league is too
-    small for playoffs by the default format)."""
+    """Per team, the share of seasons it made the playoffs (``None``: no format given
+    and the league is too small for playoffs by the common one)."""
     titles: NDArray[np.float64] | None
     fmt: SeasonFormat | None
 
@@ -194,17 +199,18 @@ def _availability(
     players: Sequence[SimPlayer],
     byes: Mapping[str | None, NDArray[np.int64]],
     seasons: int,
+    span: int,
     rng: np.random.Generator,
 ) -> NDArray[np.bool_]:
-    """Who plays which week: ``out[s, w, p]``."""
-    weeks = np.arange(SEASON_WEEKS)
+    """Who plays which of ``span`` weeks: ``out[s, w, p]``."""
+    weeks = np.arange(span)
     count = len(players)
     missed = _missed(rng, (seasons, count))
     for p, player in enumerate(players):
         if player.position is Position.DEF:
             missed[:, p] = 0
         missed[:, p] = np.maximum(missed[:, p], player.known_missed)
-    start = np.floor(rng.random((seasons, count)) * (SEASON_WEEKS - missed + 1)).astype(np.int64)
+    start = np.floor(rng.random((seasons, count)) * (span - missed + 1)).astype(np.int64)
     out_block = (weeks[None, :, None] >= start[:, None, :]) & (
         weeks[None, :, None] < (start + missed)[:, None, :]
     )
@@ -235,11 +241,12 @@ def _team_weeks(
     wire: Mapping[Position, float],
     byes: Mapping[str | None, NDArray[np.int64]],
     seasons: int,
+    span: int,
     rng: np.random.Generator,
 ) -> NDArray[np.float64]:
-    """One team's lineup points per season and week."""
+    """One team's lineup points per season and week, over ``span`` weeks."""
     players = team.players
-    total = np.zeros((seasons, SEASON_WEEKS))
+    total = np.zeros((seasons, span))
     count = len(players)
     if count:
         spread = np.array(
@@ -252,10 +259,9 @@ def _team_weeks(
         true_rate = rate * np.maximum(0.0, 1.0 + spread * rng.standard_normal((seasons, count)))
         cv = [_cv(p.position) for p in players]
         weekly = (
-            np.stack([_gamma(c, rng, (seasons, SEASON_WEEKS)) for c in cv], axis=2)
-            * true_rate[:, None, :]
+            np.stack([_gamma(c, rng, (seasons, span)) for c in cv], axis=2) * true_rate[:, None, :]
         )
-        free = _availability(players, byes, seasons, rng)
+        free = _availability(players, byes, seasons, span, rng)
         rank = np.broadcast_to(true_rate[:, None, :], free.shape)
     for slot in order:
         options = [(wire[p], p) for p in slot.eligible if p in wire]
@@ -289,10 +295,14 @@ def _byes(
 
 
 def _seed_order(
-    points: NDArray[np.float64], schedule: NDArray[np.int64], weeks: int
+    points: NDArray[np.float64],
+    schedule: NDArray[np.int64],
+    weeks: int,
+    *,
+    median_game: bool = False,
 ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
-    """Teams in seed order after the regular season, and their head-to-head wins: the
-    rule of :func:`ontheclock.backtest.season.seeds`, sorted by numpy."""
+    """Teams in seed order after the regular season, and their wins: the rule of
+    :func:`ontheclock.backtest.season.seeds`, sorted by numpy."""
     teams = points.shape[0]
     wins = np.zeros(teams)
     for w in range(weeks):
@@ -301,6 +311,8 @@ def _seed_order(
         mine = points[:, w]
         theirs = points[np.maximum(opponent, 0), w]
         wins += np.where(played, (mine > theirs) + 0.5 * (mine == theirs), 0.0)
+    if median_game:
+        wins += median_wins(points, weeks)
     scored = points[:, :weeks].sum(axis=1)
     order = np.lexsort((np.arange(teams), -scored, -wins))
     return order, wins
@@ -324,27 +336,39 @@ def play_seasons(
     roster: RosterRequirements,
     wire: Mapping[Position, float],
     settings: SimSettings | None = None,
+    *,
+    fmt: SeasonFormat | None = None,
 ) -> SeasonsPlayed:
     """Play the league's season :attr:`SimSettings.seasons` times. ``wire`` is the
-    weekly points a waiver pickup scores per position (in a game he plays)."""
+    weekly points a waiver pickup scores per position (in a game he plays). ``fmt``:
+    the league's own season (``None``: the common one for its size)."""
     settings = settings or SimSettings()
+    count = len(teams)
+    if fmt is None:
+        fmt = SeasonFormat.for_league(count, SEASON_WEEKS)
+    elif fmt.playoff_teams > count:
+        raise ValueError(f"{fmt.playoff_teams} playoff teams in a league of {count}")
+    span = max(SEASON_WEEKS, fmt.weeks if fmt is not None else 0)
+    if span > MAX_SEASON_WEEKS:
+        raise ValueError(f"the season runs past NFL week {MAX_SEASON_WEEKS}")
     rng = np.random.default_rng(settings.seed)
     seasons = settings.seasons
     order = lineup_order(roster)
     byes = _byes(teams, seasons, rng)
     weekly = np.stack(
-        [_team_weeks(team, order, wire, byes, seasons, rng) for team in teams], axis=1
+        [_team_weeks(team, order, wire, byes, seasons, span, rng) for team in teams], axis=1
     )  # (seasons, teams, weeks)
-    count = len(teams)
-    fmt = SeasonFormat.for_league(count, SEASON_WEEKS)
     regular = fmt.regular_weeks if fmt is not None else SEASON_WEEKS
+    median_game = fmt is not None and fmt.median_game
     win_rate = _all_play(weekly, regular)
     seed = np.zeros((seasons, count), dtype=np.int64)
     made = np.zeros(count)
     won = np.zeros(count)
     schedules = [round_robin(count, regular, rng) for _ in range(min(settings.schedules, seasons))]
     for s in range(seasons):
-        order_s, _wins = _seed_order(weekly[s], schedules[s % len(schedules)], regular)
+        order_s, _wins = _seed_order(
+            weekly[s], schedules[s % len(schedules)], regular, median_game=median_game
+        )
         seed[s, order_s] = np.arange(count)
         if fmt is not None:
             seeded = [int(t) for t in order_s]

@@ -127,6 +127,18 @@ class SleeperLeagueSettings(SleeperModel):
     taxi_slots: LooseInt = None
     best_ball: LooseInt = None
     """1 for a best-ball league (unverified)."""
+    start_week: LooseInt = None
+    """The NFL week the league's season starts."""
+    playoff_week_start: LooseInt = None
+    """The NFL week of the first playoff round."""
+    playoff_teams: LooseInt = None
+    playoff_round_type: LooseInt = None
+    """0 one week a round, 1 a two-week final, 2 two weeks every round (as the community
+    documents it; unverified)."""
+    playoff_seed_type: LooseInt = None
+    """1 re-seeds after each round, 0 keeps the bracket (unverified)."""
+    league_average_match: LooseInt = None
+    """1: each team also plays the league median every week."""
 
 
 class SleeperLeague(SleeperModel):

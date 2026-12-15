@@ -10,11 +10,17 @@ because the corpus does not keep the real one:
 * **Playoffs**: for each of :data:`SCHEDULES` random round-robin schedules, teams are
   seeded by wins (a tied week is half a win), then by points scored; the top
   :attr:`SeasonFormat.playoff_teams` make it.
-* **Title**: single-game playoff rounds on the real points of the weeks after the
-  regular season, in Sleeper's fixed bracket. Six teams: seeds 1 and 2 rest a week
+* **Title**: playoff rounds on the real points of the weeks after the regular season,
+  in the fixed bracket Sleeper and ESPN use. Six teams: seeds 1 and 2 rest a week
   while 4 plays 5 and 3 plays 6; then 1 plays the winner of 4-5 and 2 the winner of
-  3-6. Four teams: 1 plays 4 and 2 plays 3. Then the final. A tied game goes to the
-  higher seed.
+  3-6. Four teams: 1 plays 4 and 2 plays 3. Then the final. Any other number of teams
+  fills the same kind of bracket (1 against the lowest seed, the top seeds resting
+  while the bracket is short of teams). A tied game goes to the higher seed.
+
+A :class:`SeasonFormat` can also carry a league's own rules (see
+:meth:`SeasonFormat.for_settings`): playoff rounds of two weeks (a round's game is the
+sum of its weeks), re-seeding after each round (the best seed left plays the worst)
+and a game against the league median every regular week (one more win or loss).
 
 The corpus keeps no playoff settings, so :meth:`SeasonFormat.for_league` uses the
 common defaults: six playoff teams in leagues of ten or more, four otherwise, and the
@@ -25,10 +31,13 @@ schedules, so the advice and the manager it replaces are compared on equal terms
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
+
+from ontheclock.domain.models import MAX_PLAYOFF_TEAMS, SeasonSettings
 
 __all__ = [
     "PLAYOFF_WEEKS",
@@ -36,7 +45,9 @@ __all__ = [
     "SeasonFormat",
     "SeasonOdds",
     "all_play",
+    "bracket_order",
     "champion",
+    "median_wins",
     "round_robin",
     "season_odds",
     "seeds",
@@ -58,12 +69,60 @@ Points = NDArray[np.float64]
 class SeasonFormat:
     regular_weeks: int
     playoff_teams: int
+    round_weeks: tuple[int, ...] = ()
+    """Weeks each playoff round lasts, first round first (a game is the sum of its
+    weeks). Empty: one week each."""
+    reseed: bool = False
+    """After each round the best seed left plays the worst, instead of a fixed bracket."""
+    median_game: bool = False
+    """Every regular week each team also plays the league's median score."""
 
     def __post_init__(self) -> None:
         if self.regular_weeks < 1:
             raise ValueError("a season needs at least one regular week")
-        if self.playoff_teams not in (4, 6):
-            raise ValueError("playoffs take 4 or 6 teams")
+        if not 2 <= self.playoff_teams <= MAX_PLAYOFF_TEAMS:
+            raise ValueError(f"playoffs take 2 to {MAX_PLAYOFF_TEAMS} teams")
+        if self.round_weeks and len(self.round_weeks) != self.rounds:
+            raise ValueError(f"{self.playoff_teams} playoff teams play {self.rounds} rounds")
+        if any(weeks < 1 for weeks in self.round_weeks):
+            raise ValueError("a playoff round lasts at least one week")
+
+    @property
+    def rounds(self) -> int:
+        """Playoff rounds, the final included."""
+        return math.ceil(math.log2(self.playoff_teams))
+
+    @property
+    def weeks_per_round(self) -> tuple[int, ...]:
+        return self.round_weeks or (1,) * self.rounds
+
+    @property
+    def playoff_weeks(self) -> int:
+        return sum(self.weeks_per_round)
+
+    @property
+    def weeks(self) -> int:
+        """The whole season: regular weeks, then the playoffs."""
+        return self.regular_weeks + self.playoff_weeks
+
+    @classmethod
+    def for_settings(cls, settings: SeasonSettings, teams: int) -> SeasonFormat | None:
+        """The league's own format for ``teams`` teams, or ``None`` when its playoffs
+        don't fit them (fewer than two teams; more playoff teams than teams is all of
+        them)."""
+        playoff_teams = min(settings.playoff_teams, teams)
+        if playoff_teams < 2:
+            return None
+        rounds = math.ceil(math.log2(playoff_teams))
+        # A league short of the teams it planned for plays fewer rounds: the last ones.
+        round_weeks = tuple(settings.round_weeks[-rounds:]) if settings.round_weeks else ()
+        return cls(
+            regular_weeks=settings.regular_weeks,
+            playoff_teams=playoff_teams,
+            round_weeks=round_weeks if len(round_weeks) == rounds else (),
+            reseed=settings.reseed,
+            median_game=settings.median_game,
+        )
 
     @classmethod
     def for_league(cls, teams: int, weeks: int) -> SeasonFormat | None:
@@ -115,9 +174,21 @@ def all_play(points: Points, team: int, weeks: int) -> float:
     return float(wins.mean())
 
 
-def seeds(points: Points, schedule: NDArray[np.int64], weeks: int) -> list[int]:
+def median_wins(points: Points, weeks: int) -> NDArray[np.float64]:
+    """Per team, wins against the league's median score over the first ``weeks``
+    weeks (a tie is half)."""
+    regular = points[:, :weeks]
+    median = np.median(regular, axis=0)
+    won: NDArray[np.float64] = ((regular > median) + 0.5 * (regular == median)).sum(axis=1)
+    return won
+
+
+def seeds(
+    points: Points, schedule: NDArray[np.int64], weeks: int, *, median_game: bool = False
+) -> list[int]:
     """Teams in seed order after ``weeks`` regular weeks of ``schedule``: most wins
-    first (a tie is half a win, a bye none), then most points, then lower index."""
+    first (a tie is half a win, a bye none; with ``median_game`` a week's score above
+    the league median is one more), then most points, then lower index."""
     teams = points.shape[0]
     wins = np.zeros(teams)
     for w in range(weeks):
@@ -126,36 +197,50 @@ def seeds(points: Points, schedule: NDArray[np.int64], weeks: int) -> list[int]:
         mine = points[:, w]
         theirs = np.where(played, points[np.maximum(opponent, 0), w], np.nan)
         wins += np.where(played, (mine > theirs) + 0.5 * (mine == theirs), 0.0)
+    if median_game:
+        wins += median_wins(points, weeks)
     scored = points[:, :weeks].sum(axis=1)
     return sorted(range(teams), key=lambda t: (-wins[t], -scored[t], t))
 
 
-def _game(points: Points, week: int, high: int, low: int) -> int:
-    """The winner of a playoff game; a tie goes to the higher seed ``high``."""
-    return high if points[high, week] >= points[low, week] else low
+def bracket_order(size: int) -> list[int]:
+    """Seed places (0 = first seed) down a fixed bracket of ``size`` (a power of two),
+    neighbours meeting in the first round: 1 plays the last seed and meets 2 only in
+    the final. Eight: ``[0, 7, 3, 4, 1, 6, 2, 5]``."""
+    order = [0]
+    while len(order) < size:
+        last = 2 * len(order) - 1
+        order = [x for seed in order for x in (seed, last - seed)]
+    return order
 
 
 def champion(points: Points, seeded: list[int], fmt: SeasonFormat) -> int:
     """The winner of the playoffs among ``seeded`` (seed order), on the points of the
-    weeks after the regular season."""
-    week = fmt.regular_weeks
-    s = seeded[: fmt.playoff_teams]
-    if fmt.playoff_teams == 6:
-        top, second = s[0], s[1]
-        low_top = _game(points, week, s[3], s[4])
-        low_second = _game(points, week, s[2], s[5])
-        week += 1
-    else:
-        top, low_top, second, low_second = s[0], s[3], s[1], s[2]
+    weeks after the regular season. A short field leaves the top seeds a first-round
+    rest; a tied game goes to the higher seed."""
+    field = seeded[: fmt.playoff_teams]
     rank = {team: i for i, team in enumerate(seeded)}
-
-    def game(w: int, a: int, b: int) -> int:
-        high, low = sorted((a, b), key=rank.__getitem__)
-        return _game(points, w, high, low)
-
-    finalist = game(week, top, low_top)
-    other = game(week, second, low_second)
-    return game(week + 1, finalist, other)
+    size = 1 << fmt.rounds
+    slots: list[int | None] = [field[s] if s < len(field) else None for s in bracket_order(size)]
+    week = fmt.regular_weeks
+    for round_no, length in enumerate(fmt.weeks_per_round):
+        if fmt.reseed and round_no:
+            left = sorted((t for t in slots if t is not None), key=rank.__getitem__)
+            slots = [left[s] for s in bracket_order(len(left))]
+        winners: list[int | None] = []
+        for a, b in zip(slots[::2], slots[1::2], strict=True):
+            if a is None or b is None:
+                winners.append(b if a is None else a)
+                continue
+            high, low = sorted((a, b), key=rank.__getitem__)
+            scored = points[[high, low], week : week + length].sum(axis=1)
+            winners.append(high if scored[0] >= scored[1] else low)
+        slots = winners
+        week += length
+    (winner,) = slots
+    if winner is None:  # a field of two or more always has a winner
+        raise ValueError("the playoffs need at least two teams")
+    return winner
 
 
 def season_odds(
@@ -166,11 +251,11 @@ def season_odds(
 ) -> SeasonOdds:
     """``team``'s weekly win rate, and its playoff and title shares over
     ``schedules`` (each from :func:`round_robin`)."""
-    if points.shape[1] < fmt.regular_weeks + PLAYOFF_WEEKS - (fmt.playoff_teams == 4):
+    if points.shape[1] < fmt.weeks:
         raise ValueError("not enough weeks of points for the playoffs")
     made = won = 0
     for schedule in schedules:
-        seeded = seeds(points, schedule, fmt.regular_weeks)
+        seeded = seeds(points, schedule, fmt.regular_weeks, median_game=fmt.median_game)
         if team in seeded[: fmt.playoff_teams]:
             made += 1
             won += champion(points, seeded, fmt) == team

@@ -129,6 +129,16 @@ const DRAFT_KEYS = [
   "date",
 ] as const;
 const ROSTER_KEYS = ["lineupSlotCounts", "positionLimits"] as const;
+/** How the season runs: regular weeks and playoffs, for the draft report's odds. */
+const SCHEDULE_KEYS = [
+  "matchupPeriodCount",
+  "matchupPeriodLength",
+  "playoffTeamCount",
+  "playoffMatchupPeriodLength",
+  "variablePlayoffMatchupPeriodLength",
+  "playoffMatchupPeriodLengthByRound",
+  "playoffReseed",
+] as const;
 const TEAM_KEYS = ["id", "abbrev", "name", "location", "nickname"] as const;
 const PICK_KEYS = [
   "overallPickNumber",
@@ -161,7 +171,9 @@ export function leagueForServer(league: unknown): Json {
       ...pick(settings, SETTINGS_KEYS),
       draftSettings: pick(settings.draftSettings, DRAFT_KEYS),
       rosterSettings: pick(settings.rosterSettings, ROSTER_KEYS),
+      scheduleSettings: pick(settings.scheduleSettings, SCHEDULE_KEYS),
       scoringSettings: {
+        ...pick(scoring, ["scoringEnhancementType"]),
         scoringItems: items
           .slice(0, 400)
           .map((item) => pick(item, ["statId", "points", "pointsOverrides"])),
