@@ -10,6 +10,7 @@ never submits a claim, and every answer says how old its data is.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -188,7 +189,8 @@ async def espn_waivers_from_snapshot(
     answer is also kept for the League page."""
     snapshot = _parse(EspnWaiverSnapshot, await _body(request, MAX_SNAPSHOT_BYTES))
     read_at = datetime.now(UTC)
-    advice = espn_advice(snapshot, read_at)
+    # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
+    advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at)
     return WaiverAdvice.of(advice)
 

@@ -124,6 +124,10 @@ function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
         the league with your ESPN login and sends it here, then again every half hour while the page
         stays open.
       </p>
+      <p>
+        Sign in with your own account on both the extension and this page: with a shared access key,
+        a phone only sees leagues sent from the same network.
+      </p>
       <button type="button" class="otl-refresh" onClick={props.onRetry}>
         Look again
       </button>

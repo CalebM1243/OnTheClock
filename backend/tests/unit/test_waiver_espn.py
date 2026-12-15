@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -9,11 +10,20 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice, roster_positions
+from ontheclock.waivers import espn as espn_module
+from ontheclock.waivers.espn import (
+    MAX_PER_SLOT,
+    MAX_SEATS,
+    EspnWaiverSnapshot,
+    espn_advice,
+    roster_positions,
+)
 from ontheclock.waivers.espn_store import (
     KEEP_SECONDS,
+    MAX_CALLERS,
     MAX_LEAGUES_PER_CALLER,
     EspnWaiverStore,
 )
@@ -95,6 +105,9 @@ def test_a_free_defense_is_named_by_its_team() -> None:
         {"teams": []},
         {"ownerId": "{GUID}"},  # anything not in the format is refused
         {"lineupSlotCounts": {"0": 99}},
+        {"lineupSlotCounts": {"0": MAX_PER_SLOT + 1}},  # too many of one starting slot
+        # 4 starting slots of 10 is the most; one seat more is refused
+        {"lineupSlotCounts": {"0": 10, "2": 10, "4": 10, "6": 10, "23": 1}},
     ],
 )
 def test_bad_snapshots_are_refused(change: dict[str, Any]) -> None:
@@ -143,3 +156,75 @@ def test_the_routes_answer_and_keep_the_advice() -> None:
         big = api.post(route, content=b"x" * 1_000_001)
         assert big.status_code == 413
         assert api.post("/api/v1/espn/leagues/abc/waivers", content=b"{}").status_code == 422
+
+
+def test_bench_and_ir_are_not_starting_seats() -> None:
+    """The caps count starters only: a deep bench and IR are fine, and the most seats
+    allowed is exactly MAX_SEATS."""
+    counts = {"0": 10, "2": 10, "4": 10, "6": 10, "20": 20, "21": 20, "18": 20}
+    assert sum(v for k, v in counts.items() if k in {"0", "2", "4", "6"}) == MAX_SEATS
+    EspnWaiverSnapshot.model_validate(_snapshot(lineupSlotCounts=counts))
+
+
+def test_the_store_drops_the_least_recently_sending_caller() -> None:
+    store = EspnWaiverStore(lambda: 0.0)
+    advice = espn_advice(EspnWaiverSnapshot.model_validate(_snapshot()), AT)
+    for i in range(MAX_CALLERS):
+        store.put(f"c{i}", LEAGUE, 2026, advice, AT)
+    store.put("c0", LEAGUE, 2026, advice, AT)  # c0 sends again: now the most recent
+    store.put("new", LEAGUE, 2026, advice, AT)  # one caller too many
+    assert store.get("c1", LEAGUE) is None  # the least recent went
+    assert store.get("c0", LEAGUE) is not None
+    assert store.get("new", LEAGUE) is not None
+    assert all(store.get(f"c{i}", LEAGUE) is not None for i in range(2, MAX_CALLERS))
+
+
+def test_each_account_sees_only_its_own_leagues(tmp_path: Any) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as accounts:
+        keys = [accounts.create(name)[1] for name in ("one", "two")]
+    one, two = ({"Authorization": f"Bearer {key}"} for key in keys)
+    route = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
+    settings = Settings(environment="test", api_requests_per_minute=100_000, accounts_db=path)
+    with TestClient(create_app(settings)) as api:
+        assert api.post(route, content=json.dumps(_snapshot()), headers=one).status_code == 200
+        assert api.get(route, headers=one).status_code == 200
+        assert [k["leagueId"] for k in api.get("/api/v1/espn/leagues", headers=one).json()] == [
+            LEAGUE
+        ]
+        assert api.get(route, headers=two).status_code == 404
+        assert api.get("/api/v1/espn/leagues", headers=two).json() == []
+
+
+def test_a_league_id_is_one_to_twelve_digits() -> None:
+    snapshot = json.dumps(_snapshot())
+    with _api() as api:
+        assert api.post("/api/v1/espn/leagues/1/waivers", content=snapshot).status_code == 200
+        twelve = "9" * 12
+        assert (
+            api.post(f"/api/v1/espn/leagues/{twelve}/waivers", content=snapshot).status_code == 200
+        )
+        for bad in ("9" * 13, "-1", "1.5"):
+            assert (
+                api.post(f"/api/v1/espn/leagues/{bad}/waivers", content=snapshot).status_code == 422
+            )
+            assert api.get(f"/api/v1/espn/leagues/{bad}/waivers").status_code == 422
+
+
+def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[bool] = []
+    real = espn_module.espn_advice
+
+    def spy(*args: Any) -> Any:
+        try:
+            asyncio.get_running_loop()
+            seen.append(True)  # on the event loop
+        except RuntimeError:
+            seen.append(False)
+        return real(*args)
+
+    monkeypatch.setattr("ontheclock.api.waivers.espn_advice", spy)
+    with _api() as api:
+        route = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
+        assert api.post(route, content=json.dumps(_snapshot())).status_code == 200
+    assert seen == [False]  # in a worker thread, not holding up other requests

@@ -177,6 +177,14 @@ what the server made of it.
 * **Kept**: the latest advice per account and league, in memory only (at most 10
   leagues an account, dropped after 7 days, forgotten on a restart until the extension
   sends again): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
+  "Per account" is the caller's key: an account key or Google sign-in is the account,
+  but the operator's shared token (or a local server with no keys) is keyed by the
+  client's address, so a phone on another network won't see what the PC's extension
+  sent. Use an account on both the extension and the League page.
+* **Cost**: the advice runs in a worker thread (`asyncio.to_thread`, for Sleeper too),
+  and a lineup may have at most 10 starters of one slot and 40 starting seats
+  (`MAX_PER_SLOT`, `MAX_SEATS`; a Sleeper lineup over 40 is bad data). The biggest
+  snapshot allowed (32 teams of 60, 2,000 players, 40 seats) takes about 0.2 s.
 
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension

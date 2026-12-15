@@ -20,14 +20,17 @@ from typing import Annotated
 from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
+from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import DomainModel
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 MAX_TEAMS = 32
 MAX_ROSTER = 60
 MAX_PLAYERS = 2000
 IR_SLOT = 21
+MAX_PER_SLOT = 10
+"""Most starters of one slot a lineup may have (real leagues have at most a few)."""
 
 INJURY: Mapping[str, str] = {
     "OUT": "Out",
@@ -86,7 +89,18 @@ class EspnWaiverSnapshot(DomainModel):
     def _own_team_listed(self) -> EspnWaiverSnapshot:
         if not any(t.id == self.team_id for t in self.teams):
             raise ValueError("the snapshot doesn't list the person's own team")
+        starting = [n for k, n in self.lineup_slot_counts.items() if _starts(k)]
+        if any(n > MAX_PER_SLOT for n in starting):
+            raise ValueError(f"at most {MAX_PER_SLOT} starters of one lineup slot")
+        if sum(starting) > MAX_SEATS:
+            raise ValueError(f"at most {MAX_SEATS} starting seats")
         return self
+
+
+def _starts(slot_id: int) -> bool:
+    """Whether ESPN's lineup slot is a starting seat (not bench, IR or unknown)."""
+    slot = LINEUP_SLOTS.get(slot_id)
+    return slot is not None and slot is not Slot.BENCH
 
 
 def roster_positions(counts: Mapping[int, int]) -> list[str]:
