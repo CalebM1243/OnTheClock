@@ -752,3 +752,29 @@ export interface UpcomingPickOutlook {
   readonly pickNo: number;
   readonly teamSlot: number;
 }
+
+export interface WaiverAdvice {
+  readonly budgetLeft: number | null;
+  readonly moves: readonly WaiverMove[];
+  readonly projectionsAt: string | null;
+  readonly roster: readonly WaiverPlayer[];
+  readonly starters: readonly string[];
+  readonly week: number;
+}
+
+export interface WaiverMove {
+  readonly add: WaiverPlayer;
+  readonly bid: number | null;
+  readonly drop: WaiverPlayer | null;
+  readonly gain: number;
+}
+
+export interface WaiverPlayer {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly perGame: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly projected: number;
+  readonly team: string | null;
+}

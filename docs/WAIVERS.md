@@ -55,3 +55,89 @@ recognises season shards by name). Format: `ontheclock.inseason.seasons`.
 so replays of 2025 and 2026 see news only through what happened (who played, and how
 much). The server's in-season captures (docs/CAPTURES.md) keep real dated projections
 and injury status from December 2026 on, for later replays.
+
+## The backtest
+
+```powershell
+ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
+    --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
+    --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json]
+```
+
+Each chosen seat of each league is played by every strategy and compared with what
+its real manager did, seat by seat (same league, same rivals, same draft). Package
+`ontheclock.waivers`.
+
+**What a replay keeps real.** Every other team keeps its real roster, lineup, claims
+and bids each week. The seat starts from its real draft, never trades, and its waivers
+and lineups are run by the strategy. Only these change for the rivals: a player the
+seat holds is not on a rival's roster (if he was a rival's starter, the rival's best
+bench player of the same position, chosen with hindsight, plays instead), and a
+contested claim is settled by the rival's real claim in that run: in a FAAB league
+the seat must bid more (ties lose); in a waiver-order league any rival claim in the
+same run beats the seat. A player is free at a run when no team, the seat's real
+manager included, held him at the end of the week before: a player the real manager
+added stays his while the real manager kept him, so the replay can't wait for proof
+and add him later for nothing (and a draftee the replay dropped can't come back while
+the real manager still had him). Two simplifications remain, in opposite directions:
+the hindsight bench sub above favours the rivals, and a rival who loses a contested
+player to the seat does not fall back to another claim (it keeps only the claims it
+really filed), which favours the seat. Which week's games a run comes before is read from the data
+(`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
+
+**No future knowledge.** A strategy decides week `w` from the preseason projections
+(a payload taken before week 1), the games of weeks before `w`, and the schedule
+(which teams play). Its expected points for a player are the projection per game
+blended with his games so far (the projection counts as 4 games), times his chance to
+play. Two news modes:
+
+* `results` (default): the chance to play comes only from games (0.92 if he played
+  his team's last game, 0.25 if he missed it, 0 on a bye).
+* `inactives`: the strategy knows who plays this week, as if all injury and role news
+  were read at once. Real news is noisier, so `inactives - results` is an upper bound
+  on what reacting fast to news is worth.
+
+**Scoring.** Every seat's lineup, the real manager's included, is scored from the
+same weekly stats in the league's own scoring table (`scoring:` line: how often that
+matches the platform's own points). Rivals keep the platform's points. Reported per
+strategy: points per week, wins against the real schedule, all-play win rate (no
+schedule luck), playoff rate (by wins, then points), adds and FAAB spent; and each
+strategy minus the real managers and minus doing nothing, with 95% intervals from
+resampling leagues.
+
+**Baselines.** `nothing`: no moves, best expected lineup each week. `simple`: each
+week the one add (dropping the player with the lowest expected points per game) that
+most raises this week's expected lineup, if by at least a point, for a $0 bid. The
+helper must beat both, and the real managers, before it ships.
+
+**The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
+four free agents per position against the four players the roster misses least) by
+how much they raise the roster's value: expected best-lineup points over this week and
+the next three, later weeks weighed 0.85 per week, from what was known when the week
+was decided (a player who missed his last game is taken to return step by step).
+Claims the best pair worth at least 2 points, then the next on the new roster (two at
+most a week). FAAB bid: $1 per point gained, at most half the budget left. These are
+first settings, to be tuned on the tune part.
+
+**Fairness rules** (as the draft backtest): leagues split by a hash of the league into
+tune and test parts, the sealed share never read; settings tried on tune, reported
+once on test. Two seasons at least (2025, 2026) before any claim of a gain.
+
+## The waiver page
+
+`/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
+and your Sleeper username; the page remembers both in this browser and uses the
+dashboard's access key. It shows this week's best moves from the helper above (add,
+drop, FAAB bid in FAAB leagues, points gained over the next four weeks), the roster
+with this week's projected points and expected lineup, players' injury status, and
+how old the projections are (with a Refresh button). It is read-only: it never makes
+a claim. The moves are not yet shown to beat real managers; the page says so until
+the backtest does.
+
+Server: `GET /api/v1/sleeper/leagues/{league_id}/waivers?user=<username>` (access key
+needed). It reads the league, rosters and NFL state from Sleeper's public API, and
+this week's and next week's projections (with injury status) and the season
+projections, each cached 30 minutes. Answers 404 (league or team not found), 409 (not
+in the regular season, or a past season's league), 502/503 (Sleeper failed).
+Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
+Suspended 0; Doubtful 0.25; Questionable 0.75).

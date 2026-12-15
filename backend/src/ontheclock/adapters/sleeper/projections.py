@@ -190,6 +190,9 @@ class SleeperStatPlayer(SleeperModel):
     position: LooseText = None
     fantasy_positions: Annotated[tuple[str, ...], BeforeValidator(_texts)] = ()
     team: LooseText = None
+    injury_status: LooseText = None
+    """In weekly projections: the status when Sleeper answered (``Questionable``,
+    ``Out``, ``IR`` ...); nothing for a healthy player."""
     years_exp: LooseInt = None
     """Seasons in the league before the one being played when the row was read."""
     metadata: Annotated[SleeperStatMetadata | None, BeforeValidator(_mapping_or_none)] = None

@@ -1,0 +1,199 @@
+"""The waiver helper on a live league: this week's moves for one team.
+
+Reads only what Sleeper says now: the league's settings and rosters, this week's and
+next week's projections (each row carries the player's injury status as Sleeper had it
+when it answered) and the season projections. The same engine as the backtest
+(:class:`~ontheclock.waivers.helper.Helper`) ranks the moves, so what is shown is what
+was measured. Read-only: it never submits a claim.
+
+Every answer says how old its projections are: waiver news moves fast, and a move
+read from day-old projections should look day-old.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
+
+from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
+from ontheclock.domain.enums import Position
+from ontheclock.domain.models import ScoringSettings
+from ontheclock.domain.nfl import normalize_position, normalize_team
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
+from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.stats import GAMES_PER_SEASON
+
+STATUS_CHANCE: Mapping[str, float] = {
+    "out": 0.0,
+    "ir": 0.0,
+    "pup": 0.0,
+    "sus": 0.0,
+    "na": 0.0,
+    "doubtful": 0.25,
+    "questionable": 0.75,
+}
+"""Chance to play by Sleeper's injury status (lower case); anything else plays."""
+HELPER = Helper()
+MOVES_SHOWN = 5
+
+
+@dataclass(frozen=True)
+class LivePlayer:
+    player_id: str
+    name: str
+    position: Position | None
+    team: str | None
+    injury: str | None
+    this_week: float
+    """Projected points this week in the league's scoring (0 if none)."""
+    per_game: float
+    """Season projection per game."""
+    plays_next_week: bool | None = None
+    """``False`` when his team has no game next week; ``None`` if not known."""
+
+    @property
+    def chance(self) -> float:
+        return STATUS_CHANCE.get((self.injury or "").strip().lower(), 1.0)
+
+
+@dataclass(frozen=True)
+class LiveKnowledge:
+    """The live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
+
+    week: int
+    players: Mapping[str, LivePlayer]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        player = self.players.get(player_id)
+        return 0.0 if player is None else player.per_game
+
+    def expected(self, player_id: str, week: int) -> float:
+        player = self.players.get(player_id)
+        # Sleeper's weekly projection already weighs a doubtful or questionable
+        # player; only a player ruled out is set to nothing here.
+        return 0.0 if player is None or player.chance == 0.0 else player.this_week
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        player = self.players.get(player_id)
+        if player is None:
+            return 0.0
+        if week <= now:
+            return self.expected(player_id, now)
+        if week == now + 1 and player.plays_next_week is False:
+            return 0.0
+        chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
+        return chance * player.per_game
+
+
+def live_players(
+    this_week: Sequence[SleeperStatRow],
+    next_week: Sequence[SleeperStatRow] | None,
+    season: Sequence[SleeperStatRow],
+    scoring: ScoringSettings,
+) -> dict[str, LivePlayer]:
+    """Everyone this week's projections list, in the league's scoring."""
+    table = league_table(scoring)
+    per_game = {
+        row.player_id: (pts or 0.0) / GAMES_PER_SEASON
+        for row in season
+        if (pts := league_points(row, table)) is not None
+    }
+    next_teams = None if next_week is None else {_team(r) for r in next_week} - {None}
+    players: dict[str, LivePlayer] = {}
+    for row in this_week:
+        if row.player_id in players or row.player is None:
+            continue
+        p = row.player
+        team = _team(row)
+        players[row.player_id] = LivePlayer(
+            player_id=row.player_id,
+            name=" ".join(x for x in (p.first_name, p.last_name) if x) or row.player_id,
+            position=normalize_position(p.position),
+            team=team,
+            injury=p.injury_status,
+            this_week=league_points(row, table) or 0.0,
+            per_game=per_game.get(row.player_id, 0.0),
+            plays_next_week=None if next_teams is None or team is None else team in next_teams,
+        )
+    return players
+
+
+def _team(row: SleeperStatRow) -> str | None:
+    if row.player is not None and row.player.position == "DEF":
+        return normalize_team(row.player_id)
+    return normalize_team(row.player.team if row.player is not None else None)
+
+
+@dataclass(frozen=True)
+class LiveMove:
+    add: LivePlayer
+    drop: LivePlayer | None
+    gain: float
+    """Expected points added over the next weeks (this week counting most)."""
+    bid: int | None
+    """Suggested FAAB bid; ``None`` in a waiver-order league."""
+
+
+@dataclass(frozen=True)
+class LiveAdvice:
+    week: int
+    starters: tuple[str, ...]
+    roster: tuple[LivePlayer, ...]
+    moves: tuple[LiveMove, ...]
+    budget_left: int | None
+    projections_at: datetime | None
+
+
+def advise(
+    *,
+    week: int,
+    roster_positions: Sequence[str],
+    roster: Sequence[str],
+    rostered: frozenset[str],
+    players: Mapping[str, LivePlayer],
+    budget_left: int | None,
+    projections_at: datetime | None,
+    helper: Helper = HELPER,
+) -> LiveAdvice:
+    """This week's lineup and best moves for a team. ``rostered``: every player on any
+    team in the league (never offered)."""
+    seats = lineup_seats(roster_positions)
+    knowledge = LiveKnowledge(week, players)
+    positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
+    cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
+    view = SeatView(
+        week=week,
+        remaining=tuple(range(week, week + helper.horizon)),
+        roster=frozenset(roster),
+        free=frozenset(players) - rostered,
+        budget=budget_left,
+        roster_cap=cap,
+        seats=seats,
+        positions=positions,
+        knowledge=knowledge,
+    )
+    moves = tuple(
+        _move(c, players, budget_left) for c in replace(helper, max_moves=MOVES_SHOWN).claims(view)
+    )
+    worth = {p: knowledge.expected(p, week) for p in roster}
+    starters = best_lineup(seats, sorted(roster), positions, worth)
+    ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
+    known = tuple(_known(players, p) for p in ordered)
+    return LiveAdvice(week, tuple(starters), known, moves, budget_left, projections_at)
+
+
+def _move(claim: Claim, players: Mapping[str, LivePlayer], budget_left: int | None) -> LiveMove:
+    return LiveMove(
+        add=players[claim.add],
+        drop=_known(players, claim.drop) if claim.drop else None,
+        gain=claim.gain,
+        bid=None if budget_left is None else claim.bid,
+    )
+
+
+def _known(players: Mapping[str, LivePlayer], player_id: str) -> LivePlayer:
+    """The player, or a stand-in for one this week's projections don't list (a
+    player out for the season, or one without a team): he projects nothing."""
+    return players.get(player_id) or LivePlayer(player_id, player_id, None, None, None, 0.0, 0.0)

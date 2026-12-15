@@ -1,0 +1,135 @@
+"""Reads a live Sleeper league and answers this week's waiver advice for one team.
+
+Projections are megabytes and the same for every league, so they are read once per
+season and week and kept for :data:`PROJECTIONS_TTL_SECONDS`; each answer says when
+they were read. A league itself (settings, rosters) is read on every ask: claims and
+drops change it by the minute.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.backtest.scoring import league_scoring
+from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.waivers.live import LiveAdvice, advise, live_players
+
+PROJECTIONS_TTL_SECONDS = 30 * 60.0
+"""Half an hour: fresh enough for injury news on a waiver day, and at most a few big
+reads an hour for every league together."""
+MAX_WEEK = 18
+
+
+class LeagueNotReadyError(ValueError):
+    """The league can't be advised now (not in season, the team not found, ...)."""
+
+
+@dataclass(frozen=True)
+class _Kept:
+    rows: list[SleeperStatRow]
+    read_at: datetime
+    at: float
+
+
+class WaiverService:
+    def __init__(
+        self,
+        client: SleeperClient,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._client = client
+        self._monotonic = monotonic
+        self._clock = clock
+        self._kept: dict[tuple[str, int], _Kept] = {}
+        self._locks: dict[tuple[str, int], asyncio.Lock] = {}
+
+    async def advice(self, league_id: str, username: str) -> LiveAdvice:
+        league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
+        state = obj(await self._client.get_raw_nfl_state())
+        season, week = str(league.get("season") or ""), state.get("week")
+        if state.get("season_type") != "regular" or not isinstance(week, int):
+            raise LeagueNotReadyError("waiver advice is for the regular season")
+        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
+            raise LeagueNotReadyError("this league is not playing this season")
+        if not isinstance(rosters, list):
+            raise UnexpectedPayloadError("rosters are not a list")
+        user = await self._client.get_user(username)
+        team = _team_of(rosters, user.user_id)
+        this_week = await self._rows(season, week)
+        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
+        season_rows = await self._rows(season, 0)
+        settings = finite_numbers(league.get("settings"))
+        scoring = finite_numbers(league.get("scoring_settings"))
+        table = league_scoring(
+            scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
+        )
+        players = live_players(
+            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
+        )
+        rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        return advise(
+            week=week,
+            roster_positions=[
+                p for p in league.get("roster_positions") or [] if isinstance(p, str)
+            ],
+            roster=_players(team),
+            rostered=rostered,
+            players=players,
+            budget_left=_budget_left(settings, obj(team.get("settings"))),
+            projections_at=this_week.read_at,
+        )
+
+    async def _rows(self, season: str, week: int) -> _Kept:
+        """Week ``week``'s projections (0: the season's), kept for a while."""
+        key = (season, week)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            kept = self._kept.get(key)
+            if kept is not None and self._monotonic() - kept.at < PROJECTIONS_TTL_SECONDS:
+                return kept
+            read: Awaitable[Any] = (
+                self._client.get_raw_season_projections(season)
+                if week == 0
+                else self._client.get_raw_week_projections(season, week)
+            )
+            rows = await asyncio.to_thread(STAT_ROWS.validate_python, await read)
+            kept = _Kept(rows, self._clock(), self._monotonic())
+            self._kept[key] = kept
+            return kept
+
+
+def _players(roster: Mapping[str, Any]) -> list[str]:
+    players = roster.get("players")
+    return (
+        [str(p) for p in players if isinstance(p, str | int)] if isinstance(players, list) else []
+    )
+
+
+def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
+    for roster in rosters:
+        if not isinstance(roster, dict):
+            continue
+        owners = [roster.get("owner_id"), *(roster.get("co_owners") or [])]
+        if user_id in [str(o) for o in owners if o is not None]:
+            return roster
+    raise NotFoundError("that user has no team in this league")
+
+
+def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+    if settings.get("waiver_type") != 2:
+        return None
+    used = team.get("waiver_budget_used")
+    budget = int(settings.get("waiver_budget", 0))
+    return max(0, budget - (used if isinstance(used, int) else 0))
