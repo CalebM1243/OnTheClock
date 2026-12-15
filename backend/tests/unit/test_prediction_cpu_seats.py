@@ -115,14 +115,46 @@ def test_in_a_mock_the_autopick_style_is_the_computers_and_empty_seats_start_on_
     )
 
 
-def test_any_other_room_and_a_model_without_autopick_keep_the_model_itself() -> None:
+def test_a_league_room_and_a_model_without_autopick_keep_the_model_itself() -> None:
     model = with_autopick()
     assert model_for_room(model, room(league_id="l1")) is model
-    assert model_for_room(model, room(platform=Platform.ESPN)) is model
     plain = follower(2.0)  # no autopick style: nothing to give the computer
     assert model_for_room(plain, room()) is plain
+    assert model_for_room(plain, room(platform=Platform.ESPN)) is plain
     noise = AdpNoiseModel()
     assert model_for_room(noise, room()) is noise
+    assert model_for_room(noise, room(platform=Platform.ESPN)) is noise
+
+
+@pytest.mark.parametrize("league_id", [None, "l1"])
+def test_an_espn_room_gets_the_computers_style_and_the_usual_start(league_id: str | None) -> None:
+    """ESPN does not say which seats nobody holds, nor that a room is a mock: every
+    seat starts where the model starts anybody, and only the autopick style changes."""
+    model = with_autopick()
+    espn = model_for_room(model, room(platform=Platform.ESPN, league_id=league_id))
+    assert isinstance(espn, LogitMixture)
+    assert espn is not model
+    assert espn.autopick is not None
+    np.testing.assert_array_equal(espn.autopick.vector(), cpu_style().vector())
+    assert espn.empty_seat_autopick is None
+    np.testing.assert_allclose(np.exp(espn.start(empty_seat=True)), [0.9, 0.1])
+    assert espn.components is model.components
+    np.testing.assert_array_equal(espn.log_prior, model.log_prior)
+
+
+def test_an_espn_rooms_picks_are_read_with_the_computers_style() -> None:
+    """Seats that take the top of the list round after round come to be read as on
+    autopick in an ESPN room, from the usual small start; the fitted style of
+    ``contrary`` would have ruled autopick out for good."""
+    live = predictor(contrary())
+    picks = [f"p{i:03d}" for i in range(16)]
+    espn = live.rebuild(engine_with(room(platform=Platform.ESPN, league_id="l1"), picks))
+    league = live.rebuild(engine_with(room(league_id="l1"), picks))
+    assert np.exp(espn.log_posteriors[0][-1]) > 0.5
+    assert np.exp(league.log_posteriors[0][-1]) < 0.01
+    # Before any pick an ESPN seat is no nearer autopick than a league's.
+    start = live.rebuild(engine_with(room(platform=Platform.ESPN, league_id="l1"), []))
+    assert np.exp(start.log_posteriors[0][-1]) == pytest.approx(0.1)
 
 
 # ------------------------------------------------------------ through the predictor

@@ -655,10 +655,26 @@ four mocks, each scored with a style fitted only on the mocks of the other forma
 0.049 before, 0.042 with the start alone, 0.035 with the style as well, lower in each
 mock; through the live predictor on the three mocks saved whole, two turns ahead,
 0.054 to 0.041. For example, a defense the old odds gave 58% to last 17 picks in a
-room of computers (the next defense went three rounds later) gets 98%. League drafts,
-ESPN and the backtest (the corpus holds no mocks) are untouched. Four mocks of one
+room of computers (the next defense went three rounds later) gets 98%. Sleeper league
+drafts and the backtest (the corpus holds no mocks) are untouched. Four mocks of one
 month are a small sample: the style should be refitted when the daily snapshots hold
 more.
+
+**ESPN rooms** use the same style for autopick, with every seat started as usual.
+ESPN's computer goes down ESPN's own ranking much as Sleeper's goes down Sleeper's
+list. The one recorded ESPN mock (eleven computer seats; it had no part in the fit)
+is the check: the style alone takes the availability Brier at the person's turns
+from 0.0550 to 0.0496 (-0.0055, 95% interval -0.0096 to -0.0020 over the 15 turns,
+better at 14) and the others' picks from 2.56 to 2.39 nats, because seats that keep
+taking the top of the ranking are now read as on autopick by the later rounds (belief
+0.62 past round 8, where it was 0.43). With those seats started on autopick it would
+be 0.0386, but an ESPN room says neither that it is a mock nor which seats nobody
+holds; reading that from the room (the league's teams and their owners, as the
+extension already reads the league) is the open half. What was measured and left
+alone: an empty team in a real Sleeper league does not draft like the computer (300
+held-out 2026 league drafts: the style changes nothing, -0.0002 nats a pick, and
+starting such seats at even odds of autopick costs 0.02 to 0.04 on their picks), so
+league rooms on Sleeper keep the fitted style and start.
 
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts

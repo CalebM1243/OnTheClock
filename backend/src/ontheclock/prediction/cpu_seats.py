@@ -1,4 +1,4 @@
-"""The computer's seats in a Sleeper mock draft.
+"""The platform's computer: the seats of a Sleeper mock, and autopick in an ESPN room.
 
 A Sleeper mock fills every seat nobody joined with its computer, and says which seats
 those are before the first pick: the draft has no league and the seat has no account.
@@ -25,8 +25,21 @@ format only, availability odds at the person's own turns (70 players a turn): Br
 style as well; lower in each of the four. The corpus holds no mocks (every draft in it
 has a league), so the backtest neither sees nor is changed by this.
 
-Only Sleeper mocks: an empty team in a real league keeps the model's own start, and
-ESPN does not name accounts in its draft room.
+**ESPN rooms** get the style but not the start. ESPN's computer drafts the same way
+down ESPN's own ranking: on the one recorded ESPN mock (12-team PPR, December 2026,
+eleven computer seats; no part of the fit), the style alone took the availability
+Brier at the person's turns from 0.0550 to 0.0496 (change -0.0055, 95% interval
+-0.0096 to -0.0020 resampling the 15 turns; better at 14 of them) and the others'
+picks from 2.56 to 2.39 nats, because their picks now show them to be on autopick by
+the later rounds. Started on autopick as well, it would be 0.0386, but an ESPN room
+does not say which seats nobody holds (``Manager.has_account`` is ``None`` there) nor
+that it is a mock, so that part waits on reading it from the room.
+
+An empty team in a real Sleeper league keeps the fitted style and the model's own
+start: on 300 held-out 2026 league drafts the computer's style changed nothing (all
+picks -0.0002 nats, the 2,045 picks of seats without an account -0.002) and starting
+those seats at even odds of autopick cost 0.02 to 0.04 there. They are mostly drafted
+by hand.
 """
 
 from __future__ import annotations
@@ -100,9 +113,15 @@ def has_cpu_seats(context: DraftContext) -> bool:
 def model_for_room(model: PickModel, context: DraftContext) -> PickModel:
     """``model`` as it should read ``context``'s room: in a room with computer seats
     (:func:`has_cpu_seats`) its autopick style is the computer's and a seat without an
-    account starts on it; in any other room, and for a model without an autopick
-    style, ``model`` itself. The seats people hold keep their usual start (autopick
-    at the model's small share), so one who leaves is drafted for in the same way."""
-    if not isinstance(model, LogitMixture) or model.autopick is None or not has_cpu_seats(context):
+    account starts on it; in an ESPN room its autopick style is the computer's and
+    every seat starts as usual; in any other room, and for a model without an
+    autopick style, ``model`` itself. The seats people hold keep their usual start
+    (autopick at the model's small share), so one who leaves is drafted for in the
+    same way."""
+    if not isinstance(model, LogitMixture) or model.autopick is None:
         return model
-    return replace(model, autopick=cpu_style(), empty_seat_autopick=SLEEPER_CPU_SHARE)
+    if has_cpu_seats(context):
+        return replace(model, autopick=cpu_style(), empty_seat_autopick=SLEEPER_CPU_SHARE)
+    if context.platform is Platform.ESPN:
+        return replace(model, autopick=cpu_style())
+    return model
