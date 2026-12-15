@@ -548,6 +548,12 @@ player.
   state weights -0.015 (-0.018 to -0.014), value by state -0.010 (-0.013 to -0.008);
   3.169 before the three, 3.128 after, top five 51.8% to 52.7%. The last addition is
   the dear one to fit: the small training run takes 15.7 minutes with it, 9.9 without.
+  A position's own state weights (lineup need, the wait, the league-wide run) also
+  come once more times the stage of the draft (`STATE_BY_STAGE`, 42 weights): an open
+  quarterback slot pulls differently in round 2 than in round 12. Small but steady:
+  -0.003 on the usual 300 drafts (interval -0.0036 to -0.0028) and -0.003 on the fresh
+  300 (-0.0033 to -0.0025); fitting and simulating take the same time. The streaks by
+  stage, and rank weights per position, were probed and left out (a loss, and too small).
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
