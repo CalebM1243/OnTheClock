@@ -66,7 +66,8 @@ and injury status from December 2026 on, for later replays.
 ```powershell
 ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
     --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
-    --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json]
+    --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json] `
+    [--exclude data\sleeper-seasons-test2]
 ```
 
 Each chosen seat of each league is played by every strategy and compared with what
@@ -120,9 +121,23 @@ four free agents per position against the four players the roster misses least) 
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
-Claims the best pair worth at least 2 points, then the next on the new roster (two at
-most a week). FAAB bid: $1 per point gained, at most half the budget left. These are
-first settings, to be tuned on the tune part.
+Claims the best pair worth at least 10 points, then the next on the new roster (two at
+most a week). FAAB bid: $1 per point gained, at most half the budget left.
+
+**Weeks replayed.** From the league's first week with a lineup to the week before its
+playoffs. A league started later in the NFL season (Sleeper's `start_week`, about one
+league in five in the first crawl) lists the weeks before with empty starters; those
+weeks are not replayed (scoring them gave every strategy free points over a real team
+that scored nothing).
+
+**Tuning (15 December 2026).** First crawl: 40 finished 2025 leagues (`a2-seasons-test`,
+reports in the project files under `waivers/backtest-1215/`), tune part 14 leagues and
+158 seats. Moves the helper expected to add 2-10 points lost 5-9 points over the next
+four weeks once played; moves expected above 10 gained 8-16. Floors tried, points per
+week (`inactives` / `results`): 2: 123.1 / 109.9; 5: 124.3 / 110.4; **10: 125.6 /
+111.9**; 15: 125.6 / 111.8; 20: 124.2 / 111.3. Real managers: 125.9. 10 is the default.
+The verdict comes from the full crawl, with the tune leagues left out
+(`--exclude data\sleeper-seasons-test2`: a later crawl finds them again).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported

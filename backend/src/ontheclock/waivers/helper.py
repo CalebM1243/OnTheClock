@@ -32,7 +32,11 @@ class Helper:
     name: str = "helper"
     horizon: int = 4
     discount: float = 0.85
-    min_gain: float = 2.0
+    min_gain: float = 10.0
+    """Points of roster value (over the horizon) a move must add. Tuned on the first
+    real crawl's tune leagues (docs/WAIVERS.md): moves the helper expected to add 2-10
+    points lost points once played, and a floor of 10 beat 2, 5 and 20 in both news
+    modes."""
     max_moves: int = 2
     candidates_per_position: int = 4
     drops_tried: int = 4

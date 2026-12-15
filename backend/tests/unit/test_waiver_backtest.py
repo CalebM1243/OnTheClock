@@ -13,13 +13,14 @@ from ontheclock import cli
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.inseason.seasons import write_seasons
+from ontheclock.inseason.seasons import LeagueSeason, TeamWeek, write_seasons
 from ontheclock.sealed import is_sealed
 from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_waiver_backtest
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import MISSED_LAST, NO_GAME_YET, PLAYED_LAST, Knowledge, News
 from ontheclock.waivers.replay import (
+    EMPTY_SLOT,
     Claim,
     ReplayError,
     ReplayLeague,
@@ -141,7 +142,7 @@ def test_regular_season_stops_before_the_playoffs() -> None:
     [
         ({"roster_positions": ("QB", "WIZARD", "BN")}, "unknown lineup slot"),
         ({"roster_positions": ("BN", "IR")}, "no starting slots"),
-        ({"weeks": ()}, "weeks are missing"),
+        ({"weeks": ()}, "no week was played"),
     ],
 )
 def test_leagues_that_cannot_be_replayed(update: dict[str, object], message: str) -> None:
@@ -149,6 +150,47 @@ def test_leagues_that_cannot_be_replayed(update: dict[str, object], message: str
     season = make_season(stats).model_copy(update=update)
     with pytest.raises(ReplayError, match=message):
         ReplayLeague.build(season, stats)
+
+
+def _late_start(stats: SeasonStats, first: int, **kwargs: object) -> LeagueSeason:
+    """The league's season with no lineups before week ``first`` (a league started
+    later in the NFL season: Sleeper lists those weeks with empty starters)."""
+    season = make_season(stats, **kwargs)  # type: ignore[arg-type]
+
+    def blank(team: TeamWeek) -> TeamWeek:
+        return team.model_copy(update={"starters": (EMPTY_SLOT,) * len(team.starters)})
+
+    weeks = tuple(
+        w if w.week >= first else w.model_copy(update={"teams": tuple(map(blank, w.teams))})
+        for w in season.weeks
+    )
+    return season.model_copy(update={"weeks": weeks})
+
+
+def test_a_league_that_started_late_is_replayed_from_its_first_week() -> None:
+    stats = make_stats()
+    picked_up = ["q1", "r1", "r2", "w1", "w9"]  # added before the league's first week
+    league = ReplayLeague.build(_late_start(stats, 3, rosters={(2, 2): picked_up}), stats)
+    assert league.weeks == (3, 4)
+    assert league.held_before(2, 3) == frozenset(picked_up)  # not free to the seat
+    knowledge = Knowledge(stats)
+    real = real_season(league, 1)
+    nothing = replay(league, 1, DoNothing(), knowledge)
+    assert len(real.points) == len(nothing.points) == 2
+    assert min(real.points) > 0  # never a week the real team didn't play
+
+
+def test_without_a_draft_a_late_league_starts_from_its_first_weeks_roster() -> None:
+    stats = make_stats()
+    rosters = {(1, 3): ["q1", "r1", "r2", "w1"]}
+    season = _late_start(stats, 3, draft=None, rosters=rosters)
+    assert ReplayLeague.build(season, stats).initial[1] == frozenset({"q1", "r1", "r2", "w1"})
+
+
+def test_a_league_with_no_lineup_in_any_week_cannot_be_replayed() -> None:
+    stats = make_stats()
+    with pytest.raises(ReplayError, match="no week was played"):
+        ReplayLeague.build(_late_start(stats, WEEKS + 1), stats)
 
 
 def test_without_a_draft_the_first_week_is_the_start() -> None:
@@ -389,6 +431,27 @@ def test_the_command_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[st
         cli.main([*args[:5], "2024", *args[6:]])
 
 
+def test_leagues_used_to_tune_can_be_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seasons = _seasons(6)
+    write_seasons(tmp_path / "all", seasons)
+    write_seasons(tmp_path / "tuned", seasons[:4])
+    projections = _stats_payloads(tmp_path / "weekly")
+    out = tmp_path / "report.json"
+    args = ["backtest", "waivers", "--seasons", str(tmp_path / "all"), "--season", "2025",
+            "--weekly-stats", str(tmp_path / "weekly"), "--projections", str(projections),
+            "--out", str(out), "--exclude", str(tmp_path / "tuned")]  # fmt: skip
+    assert cli.main(args) == 0
+    assert "left out: 4 seasons" in capsys.readouterr().err
+    kept = {seat["league"] for seat in json.loads(out.read_text())["seats"]}
+    assert kept <= {s.league_hash for s in seasons[4:]}
+    assert kept
+    write_seasons(tmp_path / "every", seasons)
+    with pytest.raises(SystemExit, match="no 2025 seasons"):
+        cli.main([*args[:-1], str(tmp_path / "every")])
+
+
 # ---------------------------------------------------------------------- helper
 
 
@@ -426,6 +489,25 @@ def test_the_helper_waits_when_nothing_is_worth_a_claim() -> None:
     quiet = make_stats(star_from=99)
     league = ReplayLeague.build(make_season(quiet), quiet)
     assert replay(league, 1, Helper(), Knowledge(quiet)).adds == 0
+
+
+def test_a_move_is_claimed_only_when_its_gain_clears_the_floor() -> None:
+    league = _league()
+    knowledge = Knowledge(league.stats)
+    view = SeatView(
+        1, league.weeks, league.initial[1], frozenset(league.stats.positions) - frozenset().union(
+            *(league.held_before(t, 1) for t in league.teams)
+        ), 100, league.roster_cap, league.seats, league.stats.positions, knowledge,
+    )  # fmt: skip
+    (best,) = Helper(min_gain=0.0, max_moves=1).claims(view)
+    assert Helper(min_gain=best.gain, max_moves=1).claims(view)  # at the floor: claimed
+    assert not Helper(min_gain=best.gain + 0.01, max_moves=1).claims(view)
+
+
+def test_the_default_floor_is_the_tuned_one() -> None:
+    """10 points over the horizon: tuned on the first crawl (docs/WAIVERS.md, "Tuning");
+    change the docs with it."""
+    assert Helper().min_gain == 10.0
 
 
 def test_helper_bids() -> None:

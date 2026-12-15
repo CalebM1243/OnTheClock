@@ -35,6 +35,8 @@ from ontheclock.waivers.stats import SeasonStats
 NOT_ROSTER = frozenset({"IR", "TAXI"})
 """Slots that hold players off the active roster."""
 DEFAULT_PLAYOFF_TEAMS = 6
+EMPTY_SLOT = "0"
+"""Sleeper's player id for a starting slot left empty."""
 
 
 class ReplayError(ValueError):
@@ -117,12 +119,13 @@ class ReplayLeague:
         seats = lineup_seats(season.roster_positions)
         cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
         last = int(season.settings.get("playoff_week_start", 15)) - 1
-        weeks = tuple(w.week for w in season.weeks if 1 <= w.week <= min(last, stats.weeks))
-        if not weeks or weeks != tuple(range(1, len(weeks) + 1)):
+        first = _first_played(season)
+        weeks = tuple(w.week for w in season.weeks if first <= w.week <= min(last, stats.weeks))
+        if not weeks or weeks != tuple(range(first, first + len(weeks))):
             raise ReplayError("regular-season weeks are missing")
         team_weeks = {(t.roster_id, w.week): t for w in season.weeks for t in w.teams}
         return cls(
-            season, stats, seats, cap, weeks, _initial(season, team_weeks),
+            season, stats, seats, cap, weeks, _initial(season, team_weeks, first),
             _claims(season, leg_offset), team_weeks,
         )  # fmt: skip
 
@@ -135,7 +138,8 @@ class ReplayLeague:
 
     def held_before(self, roster_id: int, week: int) -> frozenset[str]:
         """The team's real roster at the end of the week before (after the draft for
-        week 1)."""
+        week 1). In a league that started later, the weeks before its first hold the
+        pickups made since the draft, so those count as taken too."""
         if week <= 1:
             return self.initial.get(roster_id, frozenset())
         team = self.team_week(roster_id, week - 1)
@@ -166,11 +170,21 @@ def lineup_seats(positions: Sequence[str]) -> tuple[RosterSlot, ...]:
     return tuple(seats)
 
 
+def _first_played(season: LeagueSeason) -> int:
+    """The league's first week with a lineup: a league started later in the NFL season
+    (Sleeper's ``start_week``) lists the weeks before with no starters, and replaying
+    them would score the draft roster against a real team that scored nothing."""
+    for week in sorted(season.weeks, key=lambda w: w.week):
+        if any(p != EMPTY_SLOT for team in week.teams for p in team.starters):
+            return week.week
+    raise ReplayError("no week was played")
+
+
 def _initial(
-    season: LeagueSeason, team_weeks: Mapping[tuple[int, int], TeamWeek]
+    season: LeagueSeason, team_weeks: Mapping[tuple[int, int], TeamWeek], first: int
 ) -> dict[int, frozenset[str]]:
-    """Each team's roster right after the draft; week 1's roster where the draft does
-    not say who picked."""
+    """Each team's roster right after the draft; the first week's roster where the
+    draft does not say who picked."""
     drafted: dict[int, set[str]] = {}
     if season.draft is not None:
         for pick in season.draft.picks:
@@ -180,8 +194,8 @@ def _initial(
     for team in season.rosters:
         if team.roster_id in drafted:
             out[team.roster_id] = frozenset(drafted[team.roster_id])
-        elif (first := team_weeks.get((team.roster_id, 1))) is not None:
-            out[team.roster_id] = frozenset(first.players)
+        elif (start := team_weeks.get((team.roster_id, first))) is not None:
+            out[team.roster_id] = frozenset(start.players)
     return out
 
 
@@ -293,7 +307,7 @@ def real_season(league: ReplayLeague, seat: int) -> SeatSeason:
         team = league.team_week(seat, week)
         scored = league.stats.week_points(week)
         starters = team.starters if team is not None else ()
-        points.append(sum(scored.get(p, 0.0) for p in starters if p != "0"))
+        points.append(sum(scored.get(p, 0.0) for p in starters if p != EMPTY_SLOT))
     return _season(league, seat, "real", points, {}, 0, 0)
 
 
