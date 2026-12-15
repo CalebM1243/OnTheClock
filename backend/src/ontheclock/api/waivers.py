@@ -16,6 +16,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 
+from ontheclock.account_data import forget_if_deleted
+from ontheclock.accounts import Account
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -45,6 +47,9 @@ class WaiverPlayer(DomainModel):
     projected: float
     """Projected points this week, in the league's scoring."""
     per_game: float
+    updated_at: datetime | None = None
+    """When Sleeper last updated his projection for this week (the age of the news
+    behind a suggestion about him); ``None`` when not given (ESPN)."""
 
 
 class WaiverMove(DomainModel):
@@ -80,6 +85,12 @@ class WaiverAdvice(DomainModel):
     trending: list[WaiverTrend]
     """Most added first; empty when Sleeper's trending list couldn't be read."""
     trending_at: datetime | None
+    news_window: str | None = None
+    """``waiver run`` or ``game day`` when news moves fast and the server reads it
+    more often; ``None`` otherwise."""
+    refresh_seconds: int | None = None
+    """How old this week's projections may get before the server reads them again:
+    the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -109,6 +120,8 @@ class WaiverAdvice(DomainModel):
                 for t in advice.trending
             ],
             trending_at=advice.trending_at,
+            news_window=advice.news_window,
+            refresh_seconds=advice.refresh_seconds,
         )
 
 
@@ -121,6 +134,7 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         injury=p.injury,
         projected=round(p.this_week, 1),
         per_game=round(p.per_game, 1),
+        updated_at=p.updated_at,
     )
 
 
@@ -137,9 +151,12 @@ async def league_waivers(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
+    refresh: Annotated[
+        bool, Query(description="read this week's news again (if a minute old)")
+    ] = False,
 ) -> WaiverAdvice:
     try:
-        return WaiverAdvice.of(await service.advice(league_id, user))
+        return WaiverAdvice.of(await service.advice(league_id, user, refresh=refresh))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -175,6 +192,11 @@ def get_espn_store(request: Request) -> EspnWaiverStore:
     return get_espn_store_of(request.app)
 
 
+def _caller_account(request: Request) -> Account | None:
+    caller = getattr(request.state, "caller", None)
+    return caller.account if isinstance(caller, Caller) else None
+
+
 def _caller_key(request: Request) -> str:
     caller = getattr(request.state, "caller", None)
     return caller.key if isinstance(caller, Caller) else "local"
@@ -196,6 +218,7 @@ async def espn_waivers_from_snapshot(
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
     return WaiverAdvice.of(advice)
 
 

@@ -19,10 +19,14 @@ from ontheclock.prediction.features import (
     N_FEATURES,
     SLOPE_BLOCK,
     SLOPE_NAMES,
+    SPREAD_NAMES,
     STAGE_NAMES,
     STATE_BY_GROUP,
+    STATE_BY_STAGE,
     STATE_NAMES,
     VALUE_CLIP,
+    Z_CLIP,
+    Z_KNOTS,
     Weights,
     alt_features,
     alt_features_by_feature,
@@ -38,6 +42,7 @@ from ontheclock.prediction.features import (
     logsumexp,
     rank_features,
     rank_utility,
+    spread_gap,
     utilities,
 )
 from ontheclock.prediction.state import BatchState, DraftSpec
@@ -73,9 +78,11 @@ def test_feature_names_are_unique_and_sized() -> None:
     assert SLOPE_NAMES[FA] == "value_g1"
     assert SLOPE_NAMES[G * FA + len(STAGE_NAMES) - 1] == "log_rel_spread_x_progress"
     assert SLOPE_NAMES[-1] == "log_rel_spread_x_no_slot"
-    assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP)
-    assert GROUP_NAMES[-len(STATE_BY_GROUP) :] == STATE_BY_GROUP
-    assert len(STATE_BY_GROUP) == 6 * G
+    assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP) - len(STATE_BY_STAGE)
+    assert GROUP_NAMES[-len(STATE_BY_STAGE) :] == STATE_BY_STAGE
+    assert GROUP_NAMES[-2 * len(STATE_BY_GROUP) : -len(STATE_BY_STAGE)] == STATE_BY_GROUP
+    assert len(STATE_BY_GROUP) == len(STATE_BY_STAGE) == 6 * G
+    assert "streak1_x_progress_g0" not in GROUP_NAMES
     assert "streak1_g0" not in GROUP_NAMES
     assert "superflex_qb_g0" not in GROUP_NAMES
     assert GROUP_NAMES[group_feature_index("intercept", 3)] == "intercept_g3"
@@ -122,6 +129,44 @@ def test_alt_features_add_hinges_and_keep_dtype() -> None:
     assert named["value_hinge_+0.5"] == 0.0
     assert features[0, ALT_NAMES.index("rounds_hinge_0")] == 0.0
     assert features[2, ALT_NAMES.index("rounds_hinge_0")] == 3.0
+
+
+def test_the_spread_gap_is_the_distance_from_adp_in_units_of_the_players_spread() -> None:
+    spec = make_spec(teams=4, rounds=6)
+    universe = make_universe(40, sd=3.0)
+    pick_no = 12
+    raw = alt_raw(universe, spec, pick_no)
+    z = spread_gap(raw.value, raw.rel_spread)
+    expected = universe.expected_pick(spec.teams)
+    plain = (expected - pick_no) / (universe.spread(spec.teams) + 1e-3 * expected)
+    assert np.allclose(z, np.clip(plain, -Z_CLIP, Z_CLIP), atol=1e-9)
+    assert z[np.argmin(np.abs(expected - pick_no))] == pytest.approx(0.0, abs=0.5)
+    assert z.min() == -Z_CLIP or z.max() == Z_CLIP  # some player is far enough to clip
+    # A player drafts agree on is further from his ADP, in his own units, than one
+    # they disagree on, at the same distance in picks.
+    sure = alt_raw(make_universe(40, sd=1.0), spec, pick_no)
+    unsure = alt_raw(make_universe(40, sd=6.0), spec, pick_no)
+    near = np.abs(expected - pick_no) < 4
+    assert np.all(
+        np.abs(spread_gap(sure.value, sure.rel_spread))[near]
+        >= np.abs(spread_gap(unsure.value, unsure.rel_spread))[near]
+    )
+
+
+def test_the_spread_features_are_the_gap_its_hinges_and_the_value_numbers_times_spread() -> None:
+    rng = np.random.default_rng(3)
+    value = rng.normal(size=30)
+    rounds = rng.normal(size=30) * 2
+    spread = rng.normal(size=30) - 1.5
+    named = dict(zip(ALT_NAMES, alt_features(value, rounds, spread).T, strict=True))
+    z = spread_gap(value, spread)
+    assert np.array_equal(named["z"], z)
+    for knot in Z_KNOTS:
+        assert np.array_equal(named[f"z_hinge_{knot:+.1f}"], np.maximum(z - knot, 0.0))
+    for name in ALT_NAMES[: ALT_NAMES.index("log_rel_spread")]:
+        assert np.allclose(named[f"{name}_x_spread"], named[name] * spread), name
+    assert ALT_NAMES[-len(SPREAD_NAMES) :] == SPREAD_NAMES
+    assert len(SPREAD_NAMES) == 1 + len(Z_KNOTS) + ALT_NAMES.index("log_rel_spread")
 
 
 def test_alt_utility_matches_the_features() -> None:
@@ -286,6 +331,29 @@ def test_each_shared_state_feature_is_repeated_in_its_positions_own_column() -> 
             assert not others.any(), (name, g)
         seen_nonzero += int(shared.any())
     assert seen_nonzero >= 4  # the state above lights up most of them
+
+
+def test_each_positions_state_feature_also_comes_times_the_stage_of_the_draft() -> None:
+    """The by-stage copy is the position's own copy times the draft's progress, at an
+    early pick and at a late one."""
+    spec = make_spec(teams=2, rounds=8)
+    state = BatchState(spec, universe_size=20, runs=2)
+    state.apply(0, np.array([0, 1]), np.array([RB, WR]))
+    state.apply(1, np.array([2, 3]), np.array([QB, QB]))
+    state.apply(1, np.array([4, 5]), np.array([RB, RB]))
+    state.apply(0, np.array([6, 7]), np.array([RB, TE]))
+    seen_nonzero = 0
+    for pick_no in (5, 13):
+        progress = draft_progress(spec, pick_no)
+        assert progress > 0
+        features = _group_features(state, team=0, pick_no=pick_no)
+        for name in STATE_NAMES:
+            for g in range(G):
+                own = features[:, :, group_feature_index(name, g)]
+                staged = features[:, :, group_feature_index(f"{name}_x_progress", g)]
+                assert np.allclose(staged, own * progress), (name, g, pick_no)
+                seen_nonzero += int(staged.any())
+    assert seen_nonzero >= 20
 
 
 def test_cross_state_reads_each_positions_own_state() -> None:

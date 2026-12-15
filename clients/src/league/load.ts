@@ -75,10 +75,12 @@ export function loadAdvice(
   leagueId: string,
   username: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  refresh = false,
 ): Promise<Loaded> {
   const path =
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
-    `?user=${encodeURIComponent(username.trim())}`;
+    `?user=${encodeURIComponent(username.trim())}` +
+    (refresh ? "&refresh=true" : "");
   return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
 }
 
@@ -178,6 +180,14 @@ export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
 }
 
 /** "12 min old", "3 h old", or "" when unknown. `now` in ms. */
+/** What the page says about a news window the server reported ("" for none). */
+export function newsWindowText(window: string | null, refreshSeconds: number | null): string {
+  if (window === null || refreshSeconds === null) return "";
+  const minutes = Math.max(1, Math.round(refreshSeconds / 60));
+  const what = window === "game day" ? "Game day" : "Waiver run soon";
+  return `${what}: injury news is checked every ${minutes} min while this page is open.`;
+}
+
 export function ageText(when: string | null, now: number): string {
   if (when === null) return "";
   const at = Date.parse(when);

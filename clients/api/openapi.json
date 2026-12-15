@@ -3959,6 +3959,17 @@
       "title": "Moves",
       "type": "array"
      },
+     "newsWindow": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newswindow"
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -3970,6 +3981,17 @@
        }
       ],
       "title": "Projectionsat"
+     },
+     "refreshSeconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refreshseconds"
      },
      "roster": {
       "items": {
@@ -4114,6 +4136,18 @@
        }
       ],
       "title": "Team"
+     },
+     "updatedAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updatedat"
      }
     },
     "required": [
@@ -5240,6 +5274,18 @@
        "title": "User",
        "type": "string"
       }
+     },
+     {
+      "description": "read this week's news again (if a minute old)",
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "read this week's news again (if a minute old)",
+       "title": "Refresh",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -5294,7 +5340,7 @@
   },
   "/healthz": {
    "get": {
-    "description": "Liveness probe for Railway / Docker.",
+    "description": "Liveness probe for Railway / Docker. With ``ONTHECLOCK_STATUS_TOKEN`` set, only\na reader with that token (or the admin or models token) gets the details.",
     "operationId": "healthz_healthz_get",
     "responses": {
      "200": {

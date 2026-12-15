@@ -17,6 +17,7 @@ import {
   loadEspnAdvice,
   loadEspnLeagues,
   loadPlatform,
+  newsWindowText,
   saveChoice,
   savePlatform,
   validUsername,
@@ -84,32 +85,66 @@ function SleeperPanel(props: PanelProps): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState({ n: 0, refresh: false });
+  const [waited, setWaited] = useState(0);
 
   useEffect(() => {
     if (choice === null) return undefined;
     let live = true;
     setLoaded(null);
-    void loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username).then((result) => {
-      if (live) setLoaded(result);
-    });
+    const { leagueId, username } = choice;
+    void loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, attempt.refresh).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, token, choice, attempt]);
 
+  // In a news window, ask again once the server's news may have moved on: quietly
+  // (what is shown stays if the new answer fails) and not while the page is hidden.
+  const every = loaded?.kind === "ok" ? autoRefreshMs(loaded.advice) : null;
+  useEffect(() => {
+    if (choice === null || every === null) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        setWaited((n) => n + 1); // look again after another wait
+        return;
+      }
+      void loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username).then((result) => {
+        if (!live) return;
+        if (result.kind === "ok") setLoaded(result);
+        else setWaited((n) => n + 1);
+      });
+    }, every);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [fetch, serverUrl, token, choice, every, loaded, waited]);
+
   const choose = (next: LeagueChoice): void => {
     saveChoice(storage, next);
     setChoice(next);
-    setAttempt((n) => n + 1);
+    setAttempt((a) => ({ n: a.n + 1, refresh: false }));
   };
-  const retry = (): void => setAttempt((n) => n + 1);
+  const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
   return (
     <>
       <LeagueForm choice={choice} onChoose={choose} />
       {choice !== null && <Body loaded={loaded} now={now()} onKey={props.onKey} onRetry={retry} />}
     </>
   );
+}
+
+/** How long the page waits before asking again on its own: only in a news window,
+ * once the server would read the news again; never more often than once a minute. */
+export function autoRefreshMs(advice: WaiverAdvice): number | null {
+  if (advice.newsWindow === null || advice.refreshSeconds === null) return null;
+  return Math.max(60, advice.refreshSeconds) * 1000;
 }
 
 const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
@@ -290,6 +325,7 @@ export function AdviceView(props: {
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
+  const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
   const starters = new Set(advice.starters);
   return (
     <>
@@ -302,12 +338,13 @@ export function AdviceView(props: {
             Refresh
           </button>
         </p>
+        {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
         {advice.moves.length === 0 ? (
           <p>No add beats your roster by enough to be worth a claim this week.</p>
         ) : (
           <ol class="otl-moves">
             {advice.moves.map((move) => (
-              <MoveItem key={move.add.playerId} move={move} />
+              <MoveItem key={move.add.playerId} move={move} now={props.now} />
             ))}
           </ol>
         )}
@@ -359,7 +396,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
       ) : (
         <ol class="otl-moves">
           {advice.trending.map((trend) => (
-            <TrendItem key={trend.player.playerId} trend={trend} />
+            <TrendItem key={trend.player.playerId} trend={trend} now={props.now} />
           ))}
         </ol>
       )}
@@ -378,7 +415,7 @@ export function trendWorth(trend: WaiverTrend): string {
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
 }
 
-function TrendItem(props: { readonly trend: WaiverTrend }): JSX.Element {
+function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number }): JSX.Element {
   const { trend } = props;
   return (
     <li class="otl-move">
@@ -387,11 +424,12 @@ function TrendItem(props: { readonly trend: WaiverTrend }): JSX.Element {
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">{trendWorth(trend)}</span>
+      <NewsAge player={trend.player} now={props.now} />
     </li>
   );
 }
 
-function MoveItem(props: { readonly move: WaiverMove }): JSX.Element {
+function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
   const { move } = props;
   return (
     <li class="otl-move">
@@ -403,8 +441,16 @@ function MoveItem(props: { readonly move: WaiverMove }): JSX.Element {
         {move.drop === null ? "Into an open spot" : `Drop ${playerLabel(move.drop)}`}
         {move.bid !== null && ` · bid $${move.bid}`}
       </span>
+      <NewsAge player={move.add} now={props.now} />
     </li>
   );
+}
+
+/** How old Sleeper's numbers on a suggested player are: news may have moved since. */
+function NewsAge(props: { readonly player: WaiverPlayer; readonly now: number }) {
+  const age = ageText(props.player.updatedAt, props.now);
+  if (age === "") return null;
+  return <span class="otl-news">Sleeper's projection for him: {age}</span>;
 }
 
 function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {

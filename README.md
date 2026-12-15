@@ -32,7 +32,8 @@ Early development, used in mock drafts. Built so far:
   phone page that the server serves at `/app/`;
 * a deployed server (Railway) with invite-only accounts.
 
-Not checked yet in a real draft room: a private ESPN league, keepers and auctions.
+Not checked yet in a real draft room: keepers, and a draft in a private ESPN league
+(its read is checked; auctions are checked in Sleeper and ESPN mock rooms).
 
 ## Repository
 
@@ -47,6 +48,7 @@ Not checked yet in a real draft room: a private ESPN league, keepers and auction
 | [`docs/SCOREBOARD.md`](docs/SCOREBOARD.md) | The current numbers: advice edge per season, pick prediction accuracy, advice speed. |
 | [`docs/SANITY.md`](docs/SANITY.md) | The sanity checker: simulated drafts that flag silly advice rosters. |
 | [`docs/SNAPSHOTS.md`](docs/SNAPSHOTS.md) | Keeping dated copies of Sleeper's projections and ADP through draft season. |
+| [`docs/BACKLOG.md`](docs/BACKLOG.md) | How work is planned: backlog items as GitHub Issues, labels, claiming an item. |
 
 ## Quick start
 

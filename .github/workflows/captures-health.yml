@@ -8,7 +8,8 @@ name: captures health
 #
 # Runs every morning from September to January. A failed scheduled run emails the
 # repository's owner (GitHub's default for scheduled workflows); nothing else is needed.
-# Reads only the public /healthz; it needs no secret and changes nothing.
+# Reads only /healthz (with the status token, secret OTC_STATUS_TOKEN, when the server
+# has one: issue #225); it changes nothing.
 
 on:
   schedule:
@@ -32,6 +33,8 @@ jobs:
     timeout-minutes: 10
     env:
       OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+      # /healthz's details need the server's status token once it has one (issue #225).
+      OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
     steps:
       - name: Ask the server
         # A pull request only checks that the step runs (the server may be mid-deploy,
@@ -40,9 +43,12 @@ jobs:
         run: |
           set -eu
           body=""
+          auth="$(mktemp)"
+          trap 'rm -f "$auth"' EXIT
+          [ -z "${OTC_STATUS_TOKEN:-}" ] || printf 'Authorization: Bearer %s\n' "$OTC_STATUS_TOKEN" >"$auth"
           # Five tries over about four minutes: a deploy restarts the server.
           for attempt in 1 2 3 4 5; do
-            if body="$(curl --silent --show-error --fail --max-time 20 "$OTC_URL/healthz")"; then
+            if body="$(curl --silent --show-error --fail --max-time 20 -H @"$auth" "$OTC_URL/healthz")"; then
               break
             fi
             body=""
@@ -51,6 +57,10 @@ jobs:
           done
           if [ -z "$body" ]; then
             echo "::error::The server did not answer /healthz, so no captures are being taken."
+            exit 1
+          fi
+          if [ "$(printf '%s' "$body" | jq -c 'keys')" = '["status"]' ]; then
+            echo "::error::/healthz hides its details from this check: the OTC_STATUS_TOKEN secret is missing or not the server's ONTHECLOCK_STATUS_TOKEN (docs/MONITORING.md)."
             exit 1
           fi
           status="$(printf '%s' "$body" | jq -r '.captures // "missing"')"

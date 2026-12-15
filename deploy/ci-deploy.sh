@@ -25,6 +25,9 @@
 #   OTC_FORCE            1: deploy at once, even mid-draft (default 0)
 #   OTC_CONFIG_CHECK     1: stop if the service's settings differ from .railway/railway.ts
 #                        (needs `npm ci --prefix .railway` first); 0: skip (default 1)
+#   OTC_STATUS_TOKEN     the server's ONTHECLOCK_STATUS_TOKEN, sent to /healthz for its
+#                        details (commit, models, drafts under way). Needed once the
+#                        server has one: without it the deploy stops before uploading.
 #   RAILWAY_BIN          the Railway CLI (default railway; the tests use a stand-in)
 #
 # Exit status: 0 deployed and healthy (or nothing to do), 1 failed (rolled back when the
@@ -51,28 +54,45 @@ commit="$(printf '%s' "${OTC_COMMIT:-}" | tr 'A-F' 'a-f')"
 git cat-file -e "$commit^{commit}" 2>/dev/null || die "commit $commit is not in this checkout" 2
 short="${commit:0:12}"
 
+# The status token goes in a header file, so it never shows in a process list.
+auth_file="$(mktemp)"
+chmod 600 "$auth_file"
+trap 'rm -f "$auth_file"' EXIT
+if [ -n "${OTC_STATUS_TOKEN:-}" ]; then
+    printf 'Authorization: Bearer %s\n' "$OTC_STATUS_TOKEN" >"$auth_file"
+fi
+healthz() { curl -fsS -m 10 -H @"$auth_file" "$url/healthz" 2>/dev/null; }
+
 # health: "<commit> <models> <status>" from /healthz, or nothing if it does not answer.
+# "hidden" for the commit: the server shows its details only with a status token.
 health() {
-    curl -fsS -m 10 "$url/healthz" 2>/dev/null | python3 -c '
+    healthz | python3 -c '
 import json, sys
 try:
     body = json.load(sys.stdin)
-    print(body.get("commit", "unknown"), body.get("models", "unknown"), body.get("status", "?"))
+    # Only a status: the details are hidden (an old server without "commit" says more).
+    commit = body.get("commit", "hidden" if set(body) == {"status"} else "unknown")
+    print(commit, body.get("models", "unknown"), body.get("status", "?"))
 except Exception:
     pass
 ' || true
 }
 
-# live_drafts: how many drafts under way the live server follows (0 if it can't say).
+# live_drafts: how many drafts under way the live server follows; "unknown" when it
+# answers but doesn't say (the count hidden, or not a count): then the deploy waits, as
+# for a draft (issue #225). 0 when it doesn't answer at all: nothing to interrupt.
 live_drafts() {
-    curl -fsS -m 10 "$url/healthz" 2>/dev/null | python3 -c '
+    local body
+    body="$(healthz)" || { echo 0; return; }
+    printf '%s' "$body" | python3 -c '
 import json, sys
 try:
-    count = json.load(sys.stdin).get("liveDrafts", 0)
-    print(count if isinstance(count, int) and count > 0 else 0)
+    count = json.load(sys.stdin).get("liveDrafts")
 except Exception:
-    print(0)
-' || echo 0
+    count = None
+ok = isinstance(count, int) and not isinstance(count, bool) and count >= 0
+print(count if ok else "unknown")
+'
 }
 
 # wait_for COMMIT SECONDS: until /healthz says COMMIT runs and is ok; prints its line.
@@ -100,6 +120,9 @@ if [ -z "$before" ]; then
 else
     say "live now: commit ${before_commit:0:12}, models $before_models"
 fi
+if [ "$before_commit" = hidden ]; then
+    die "the live server shows its /healthz details only with its status token: set the GitHub secret OTC_STATUS_TOKEN to its ONTHECLOCK_STATUS_TOKEN (docs/MONITORING.md); nothing was deployed"
+fi
 if [ "$before_commit" = "$commit" ]; then
     say "commit $short is already live; nothing to do"
     exit 0
@@ -120,12 +143,16 @@ else
     draft_deadline=$((SECONDS + draft_wait))
     while :; do
         drafting="$(live_drafts)"
-        [ "$drafting" -gt 0 ] || break
+        [ "$drafting" = unknown ] || [ "$drafting" -gt 0 ] || break
         if [ "$SECONDS" -ge "$draft_deadline" ]; then
             say "WARNING: $drafting draft(s) still under way after ${draft_wait}s of waiting; deploying anyway"
             break
         fi
-        say "$drafting draft(s) under way on the live server; waiting for them to end (a look every ${draft_poll}s, ${draft_wait}s at most)"
+        if [ "$drafting" = unknown ]; then
+            say "the live server doesn't say how many drafts are under way (is OTC_STATUS_TOKEN right?); waiting as for a draft (a look every ${draft_poll}s, ${draft_wait}s at most)"
+        else
+            say "$drafting draft(s) under way on the live server; waiting for them to end (a look every ${draft_poll}s, ${draft_wait}s at most)"
+        fi
         sleep "$draft_poll"
     done
 fi
@@ -165,7 +192,7 @@ fi
 
 # --- 4. upload the commit's code ----------------------------------------------------
 staging="$(mktemp -d)"
-trap 'rm -rf "$staging"' EXIT
+trap 'rm -rf "$staging" "$auth_file"' EXIT
 git -c core.autocrlf=false archive --format=tar "$commit" | tar -xf - -C "$staging"
 mkdir -p "$staging/deploy/bundle"
 # Only the commit: no MANIFEST, so the server keeps the bundle on its volume.

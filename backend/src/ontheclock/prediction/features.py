@@ -5,12 +5,17 @@ A player's utility for the team on the clock is linear in three blocks of featur
 * **alt** (per player): the player's value at this pick, from ADP: the log ratio of the
   pick ADP expects them at to the current pick (with hinges, so the effect can bend),
   the same gap in rounds, and how much drafts disagree about them.
+  Then the same gap in units of the player's own spread (``z``: two picks past ADP
+  is a long way for a player every draft takes at the same spot and nothing for one
+  drafts disagree on), with hinges, and the value and round numbers times the spread
+  (:data:`SPREAD_NAMES`).
 * **group** (per position group, for the picking team): everything that is the same for
   all players of one position: a position intercept, the stage of the draft, lineup
   need, how many the team already has, the team's current streak, how long since it
   took the position, league-wide runs, and how much of the position is left at the top
   of the board. Lineup need, the wait and the league-wide run have one weight for all
-  positions and one more per position (:data:`STATE_BY_GROUP`).
+  positions and one more per position (:data:`STATE_BY_GROUP`), and a third per
+  position that grows with the stage of the draft (:data:`STATE_BY_STAGE`).
 * **rank** (per player): the player's rank among the players still available, by ADP.
 * **slope** (per player): the alt features again, once per position group (a kicker
   past his ADP is not a running back past his), and the three raw value numbers times
@@ -49,12 +54,23 @@ LATE_PROGRESS = 0.75
 """Draft progress past which the per-position ``late`` feature starts to rise (kickers
 and defenses go in the last rounds, more sharply than a quadratic can follow)."""
 
+Z_KNOTS = (-2.0, -1.0, 0.0, 1.0, 2.0)
+Z_CLIP = 4.0
+SPREAD_NAMES: tuple[str, ...] = (
+    "z",
+    *(f"z_hinge_{k:+.1f}" for k in Z_KNOTS),
+    "value_x_spread",
+    *(f"value_hinge_{k:+.1f}_x_spread" for k in VALUE_KNOTS),
+    "rounds_x_spread",
+    "rounds_hinge_0_x_spread",
+)
 ALT_NAMES: tuple[str, ...] = (
     "value",
     *(f"value_hinge_{k:+.1f}" for k in VALUE_KNOTS),
     "rounds",
     "rounds_hinge_0",
     "log_rel_spread",
+    *SPREAD_NAMES,
 )
 RANK_NAMES: tuple[str, ...] = ("log_rank", "rank1", "rank_le3", "rank_le10", "log_rank_past10")
 _PER_GROUP = (
@@ -99,10 +115,17 @@ slot, a long wait or a run does not mean the same for a quarterback, a running b
 and a kicker. (Not the streaks: per position they measured no gain. ``superflex_qb``
 is a quarterback feature already.)"""
 STATE_BY_GROUP: tuple[str, ...] = tuple(f"{name}_g{g}" for name in STATE_NAMES for g in range(G))
+STATE_BY_STAGE: tuple[str, ...] = tuple(
+    f"{name}_x_progress_g{g}" for name in STATE_NAMES for g in range(G)
+)
+"""The same per-position state features times the draft's progress: an open starting
+slot at quarterback pulls differently in round 2 than in round 12, and a long wait for
+a kicker means little until the end. (Not the streaks: by stage they measured a loss.)"""
 GROUP_NAMES: tuple[str, ...] = (
     *(f"{name}_g{g}" for name in _PER_GROUP for g in range(G)),
     *_SHARED,
     *STATE_BY_GROUP,
+    *STATE_BY_STAGE,
 )
 
 STAGE_NAMES: tuple[str, ...] = ("value", "rounds", "log_rel_spread")
@@ -150,6 +173,8 @@ ADDED_FEATURES: frozenset[str] = frozenset(
         *(f"{name}_g{g}" for name in BOARD_FEATURES for g in range(G)),
         *SLOPE_NAMES,
         *STATE_BY_GROUP,
+        *STATE_BY_STAGE,
+        *SPREAD_NAMES,
     )
 )
 """Features added after models were already in use. A model file without them is read
@@ -291,7 +316,20 @@ def alt_features[F: np.floating](
     cols = [value]
     cols += [np.maximum(value - value.dtype.type(k), zero) for k in VALUE_KNOTS]
     cols += [rounds, np.maximum(rounds, zero), rel_spread]
+    z = spread_gap(value, rel_spread)
+    cols += [z, *(np.maximum(z - value.dtype.type(k), zero) for k in Z_KNOTS)]
+    cols += [col * rel_spread for col in cols[: 3 + len(VALUE_KNOTS)]]
     return np.stack(cols, axis=-1)
+
+
+def spread_gap[F: np.floating](value: NDArray[F], rel_spread: NDArray[F]) -> NDArray[F]:
+    """How far past (negative) or short of (positive) his ADP a player is at this pick,
+    in units of how much drafts disagree about him: ``(expected - pick) / spread``,
+    from the two raw numbers, clipped."""
+    one = value.dtype.type(1)
+    z = (one - np.exp(-value)) / np.exp(rel_spread)
+    clipped: NDArray[F] = np.clip(z, -value.dtype.type(Z_CLIP), value.dtype.type(Z_CLIP))
+    return clipped
 
 
 def alt_features_by_feature(
@@ -310,7 +348,15 @@ def alt_features_by_feature(
     first = 1 + len(VALUE_KNOTS)
     out[first] = r
     np.maximum(r, 0.0, out=out[first + 1])
-    out[first + 2] = rel_spread.reshape(-1)
+    s = rel_spread.reshape(-1)
+    out[first + 2] = s
+    at = first + 3
+    out[at] = spread_gap(v, s)
+    for row, knot in enumerate(Z_KNOTS, start=at + 1):
+        np.subtract(out[at], np.float32(knot), out=out[row])
+        np.maximum(out[row], 0.0, out=out[row])
+    at += 1 + len(Z_KNOTS)
+    np.multiply(out[: first + 2], s[None, :], out=out[at:])
     return out
 
 
@@ -444,7 +490,7 @@ def group_features(
     out[:, 0, col] = float(spec.superflex)
     col += 1
     shared((need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0))
-    for values in by_group:
+    for values in (*by_group, *(values * progress for values in by_group)):
         per_group(values)
     if col != FG:  # pragma: no cover - guards against a names/columns mismatch
         raise AssertionError("group feature columns out of step with GROUP_NAMES")

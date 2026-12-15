@@ -66,6 +66,13 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     if body is None:
         return ["Down: the server did not answer /healthz (three tries over two minutes)."]
     found: list[str] = []
+    if set(body) == {"status"}:
+        # A server with ONTHECLOCK_STATUS_TOKEN shows only its status without it (#225).
+        return [
+            "Hidden: /healthz shows no details (models, alerts) to this check: the "
+            "OTC_STATUS_TOKEN secret is missing or not the server's ONTHECLOCK_STATUS_TOKEN "
+            "(docs/MONITORING.md)."
+        ]
     if body.get("status") != "ok":
         found.append(f"Status: /healthz says {str(body.get('status'))[:40]!r}, not 'ok'.")
     models = body.get("models")
@@ -79,12 +86,20 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
 
 
 def read_health(
-    url: str, *, tries: int = 3, wait: float = 60.0, sleep: Callable[[float], None] = time.sleep
+    url: str,
+    *,
+    token: str = "",
+    tries: int = 3,
+    wait: float = 60.0,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any] | None:
-    """/healthz's answer, or None if it gave none in ``tries`` (``wait`` apart)."""
+    """/healthz's answer, or None if it gave none in ``tries`` (``wait`` apart).
+    ``token``: the server's status token, for the details (#225)."""
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    request = urllib.request.Request(f"{url.rstrip('/')}/healthz", headers=headers)  # noqa: S310 (https URL from the workflow)
     for attempt in range(tries):
         try:
-            with urllib.request.urlopen(f"{url.rstrip('/')}/healthz", timeout=20) as answer:  # noqa: S310 (https URL from the workflow)
+            with urllib.request.urlopen(request, timeout=20) as answer:  # noqa: S310 (https URL from the workflow)
                 body = json.loads(answer.read(100_000))
                 if isinstance(body, dict):
                     return body
@@ -211,7 +226,7 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
     now = datetime.now(UTC)
     if len(argv) == 2 and argv[0] == "health":
         url = argv[1]
-        body = read_health(url)
+        body = read_health(url, token=env.get("OTC_STATUS_TOKEN", "").strip())
         problems = problems_in(body)
         detail = f"Checked {url}/healthz" + (
             f" (commit {str(body.get('commit'))[:12]})." if body else "."

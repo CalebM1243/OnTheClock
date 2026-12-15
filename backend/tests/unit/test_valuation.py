@@ -930,3 +930,30 @@ def test_the_wire_holds_the_surprise_starters_that_no_bench_does() -> None:
 def test_the_measured_spread_covers_every_drafted_position() -> None:
     assert set(OUTCOME_SPREAD) == {QB, RB, WR, TE, K, DEF}
     assert all(0.1 < share < 0.7 for share in OUTCOME_SPREAD.values())
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def test_a_one_quarterback_lineup_benches_only_quarterbacks() -> None:
+    assert bench_shares(RosterRequirements.from_slot_list([RosterSlot.QB])) == {QB: 1.0}
+
+
+def test_demand_for_one_team_with_no_bench() -> None:
+    roster = RosterRequirements.from_slot_list([RosterSlot.QB, RosterSlot.RB])
+    demand = Demand.before_the_draft(roster, teams=1)
+    assert (demand.slots, demand.bench) == ({RosterSlot.QB: 1, RosterSlot.RB: 1}, 0)
+
+
+def test_a_demand_at_the_edges_of_sense_is_still_read() -> None:
+    assert Demand({RosterSlot.QB: 0}).total == 0
+    assert Demand({}, bench=1, bench_shares={QB: 0.0}).bench_shares == {QB: 0.0}
+    assert Demand({RosterSlot.RB: 1}, bench=MAX_SLOTS - 1).total == 1
+    pool = [(RB, 100.0), (RB, 50.0)]
+    levels = replacement_levels(pool, Demand({RosterSlot.RB: 1}), bench_filled=MAX_SLOTS)
+    assert levels.points == {RB: 50.0}
+
+
+def test_a_small_spread_still_counts_as_a_chance() -> None:
+    # Level with the bar: any spread above none is worth something.
+    assert expected_over(100.0, 0.5, 100.0) == pytest.approx(0.5 / math.sqrt(2 * math.pi))

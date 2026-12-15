@@ -17,6 +17,32 @@ What it holds and what it doesn't:
 - the mock room's league id is replaced by `424242` (ESPN deleted that league when the
   draft ended).
 
+## `auction-8-team-ppr-2026-12.json`
+
+A real ESPN salary cap (auction) room, recorded on 15 December 2026 in a public 8-team
+PPR mock (budget $200, 16 roster spots), with ESPN's computer teams bidding on every
+lot. `tests/unit/test_espn_recorded_auction.py` replays it and checks every team's
+budget against what ESPN's draft page showed after each sale (46 sales).
+
+- `joined`: the lines from joining before the draft until the tab was reloaded during
+  sale 13; `reloaded`: the reloaded room's `INIT` (its sales as numbers: winning team,
+  sale number, player, price, nominating team; and the team on every record of its
+  board, the nomination order for lots not yet sold), then the lines after it. The
+  first 20 lots after the reload are whole; after them only `NOMINATION` and `SOLD`
+  are kept.
+- Lines are as the extension forwards them (`SOLD`, `BID` and `NOMINATION` cut to the
+  words the server reads). The bid clock ticks every second; only the first tick of
+  each lot is kept. Each line carries the milliseconds since the line before.
+- What the room sends in an auction: `NOMINATION <team> <millis>`, `BID <team> <player>
+  <bid> <timer> <left>` (a bid with under 10 s left puts the clock back to 10 s),
+  `SOLD <team> <player> <slot> <price> 0`, and `CLOCK 2 <left> <team> <player> <bid>`
+  (also `CLOCK 1` while a team chooses whom to put up, and `CLOCK 3` between lots). No
+  `SELECTED` or `SELECTING`. The page also hears `PASSED` and `BID_ACK` for the user's
+  own team; they are not forwarded.
+- The `INIT`'s pick records read `team, sale number, player, lineup slot, price,
+  nominating team`, 45 bytes apart, one per roster spot of the whole auction.
+- The room's league id is replaced by `424242`; no SWID, member id or names are kept.
+
 ## `replay/`
 
 What `tests/unit/test_replay_real_espn_mock.py` needs to replay the recorded mock

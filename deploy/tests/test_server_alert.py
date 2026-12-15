@@ -84,15 +84,21 @@ class WhatIsWrong(unittest.TestCase):
         )
 
     def test_an_older_server_without_alerts_is_fine(self) -> None:
-        self.assertEqual(sa.problems_in({"status": "ok"}), [])
+        self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
+
+    def test_hidden_details_are_a_problem_that_names_the_secret(self) -> None:
+        (problem,) = sa.problems_in({"status": "ok"})
+        self.assertIn("OTC_STATUS_TOKEN", problem)
 
 
 class Asking(unittest.TestCase):
     def serve(self, answers: list[tuple[int, bytes]]) -> str:
         queue = list(answers)
+        seen = self.seen = []  # type: ignore[var-annotated]
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:
+                seen.append(self.headers.get("Authorization"))
                 status, body = queue.pop(0) if queue else (503, b"")
                 self.send_response(status)
                 self.end_headers()
@@ -112,6 +118,12 @@ class Asking(unittest.TestCase):
         waits: list[float] = []
         self.assertEqual(sa.read_health(url, sleep=waits.append), HEALTHY)
         self.assertEqual(waits, [60.0, 60.0])
+
+    def test_sends_the_status_token_only_when_given(self) -> None:
+        url = self.serve([(200, json.dumps(HEALTHY).encode())] * 2)
+        sa.read_health(url, token="status-token", sleep=lambda _: None)
+        sa.read_health(url, sleep=lambda _: None)
+        self.assertEqual(self.seen, ["Bearer status-token", None])
 
     def test_gives_up_after_three(self) -> None:
         url = self.serve([])
@@ -180,12 +192,23 @@ class Commands(unittest.TestCase):
         github = FakeGitHub()
         old_github, old_read = sa.GitHub, sa.read_health
         sa.GitHub = lambda repo, token: github  # type: ignore[assignment,misc]
-        sa.read_health = lambda url: health  # type: ignore[assignment]
+        sa.read_health = lambda url, **_: health  # type: ignore[assignment]
         try:
             self.assertEqual(sa.main(argv, self.ENV), 0)
         finally:
             sa.GitHub, sa.read_health = old_github, old_read  # type: ignore[misc]
         return github
+
+    def test_health_passes_the_status_token(self) -> None:
+        sent: list[str] = []
+        old_github, old_read = sa.GitHub, sa.read_health
+        sa.GitHub = lambda repo, token: FakeGitHub()  # type: ignore[assignment,misc]
+        sa.read_health = lambda url, token="", **_: sent.append(token) or HEALTHY  # type: ignore[assignment,func-returns-value]
+        try:
+            sa.main(["health", "https://x.example"], {**self.ENV, "OTC_STATUS_TOKEN": " s "})
+        finally:
+            sa.GitHub, sa.read_health = old_github, old_read  # type: ignore[misc]
+        self.assertEqual(sent, ["s"])
 
     def test_health_opens_a_server_alert(self) -> None:
         github = self.run_main(["health", "https://x.example"], None)

@@ -226,14 +226,26 @@ share still holds, and the process-wide limiter spaces every call whatever its s
 **ESPN (Built; checked in a real ESPN mock draft in December 2026, now a recorded replay
 in CI. A private league's read checked in December 2026: refused without a login (401),
 read with the page's login. Keepers built against ESPN's documented rules and synthetic
-rooms; not yet seen in a real keeper room or an auction).** ESPN
+rooms; not yet seen in a real keeper room. A salary cap (auction) room recorded in a
+public mock in December 2026, replayed in CI).** ESPN
 publishes picks only after the draft ends, so the extension captures them in the draft
 room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
 `WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
 a socket or opens one (ESPN allows one connection per team). Only the draft lines
-leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`);
-`TOKEN`, `JOINED` and `LEFT` carry the person's account id and never do, and a
-`SELECTED` line is cut to `team player slot`.
+leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`, and
+an auction room's `NOMINATION`, `BID` and `SOLD`); `TOKEN`, `JOINED` and `LEFT` carry
+the person's account id and never do, and `SELECTED`, `SOLD`, `BID` and `NOMINATION`
+lines are cut to the words the server reads (`team player slot`, `team player slot
+price`...).
+
+An auction room sends no `SELECTED`: each sale is `SOLD <team> <player> <slot> <price>`,
+read as a pick (in the order won) with its price, so every team's budget follows the
+room. `NOMINATION <team>` (choosing whom to put up), `BID <team> <player> <bid> <timer>
+<left>` and the bid clock `CLOCK 2 <left> <team> <player> <bid>` say who is on the block
+(an `AuctionBlockChanged`, as Sleeper's feed sends: the panel's on-the-block card). On a
+reload the room's `INIT` lists every sale so far, each pick record carrying the price
+after the lineup slot (then the nominating team), so the prices come back too. The
+board is complete when every roster spot is sold.
 
 The content script reads the league (`mSettings`, `mTeam`, `mDraftDetail`) and ESPN's
 player list from ESPN's read API with the page's own login, cut down to what the
@@ -286,9 +298,8 @@ to 32 hex digits, made in the page: ESPN account ids never leave it. The server 
 each season into a corpus draft (`adapters/espn/history.py`) and `EspnHistory` replays
 them into starting styles with the same weights and caps as Sleeper's league history.
 Past seasons are read side by side, one try each, all within a 6-second budget (a read is cut to the time left), so a feed start, a mid-draft reload included, waits for the slowest season's two reads and at most 6 s. This happens once, when the room opens; no pick waits on history: the server reads past drafts in the background, and each pick's prediction does the same work with or without them (`tests/unit/test_history_speed.py`).
-There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board and auction advice (ESPN's live lines carry no sale
-prices that we know of yet, so every budget there looks full: the advice counts the
-missing prices).
+There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board, the block and auction advice from the room's sale
+prices.
 
 **Imported league drafts** (`backend/src/ontheclock/imports.py`, `api/imports.py`): the
 past seasons a feed brings are also kept for the account that sent them, in
@@ -548,6 +559,23 @@ player.
   state weights -0.015 (-0.018 to -0.014), value by state -0.010 (-0.013 to -0.008);
   3.169 before the three, 3.128 after, top five 51.8% to 52.7%. The last addition is
   the dear one to fit: the small training run takes 15.7 minutes with it, 9.9 without.
+  A position's own state weights (lineup need, the wait, the league-wide run) also
+  come once more times the stage of the draft (`STATE_BY_STAGE`, 42 weights): an open
+  quarterback slot pulls differently in round 2 than in round 12. Small but steady:
+  -0.003 on the usual 300 drafts (interval -0.0036 to -0.0028) and -0.003 on the fresh
+  300 (-0.0033 to -0.0025); fitting and simulating take the same time. The streaks by
+  stage, and rank weights per position, were probed and left out (a loss, and too small).
+  The largest single step came last, from the value features themselves: the gap to
+  ADP in units of the player's own spread (`z = (expected - pick) / spread`, with
+  hinges), and the value and round numbers times the log spread (`SPREAD_NAMES`, 14 alt
+  features, each also per position). Two picks past ADP is a long way for a player
+  every draft takes at the same spot and nothing for one drafts disagree on; the log
+  ratio could not say that. A tree model on the fitted odds pointed there (a third of
+  what it could still gain used only value, rounds, spread and rank). Small model:
+  3.138 to 3.106 on the usual 300 drafts (-0.032, interval -0.037 to -0.026), top five
+  52.0% to 52.5%; on the fresh 300, 3.125 to 3.096 (-0.029, interval -0.034 to
+  -0.024). The small training run takes 23 minutes instead of 16; a 3,000-run
+  simulation call 0.71-0.75 s instead of 0.63-0.64 s.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -41,6 +42,7 @@ from ontheclock.api.security import (
     ClientRateLimit,
     DraftAllowance,
     Gate,
+    bearer,
     may_read_owned,
 )
 from ontheclock.config import Settings, get_settings
@@ -366,7 +368,10 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
 
     @app.get("/healthz", tags=["ops"])
     async def healthz(request: Request) -> dict[str, str | int | list[str]]:
-        """Liveness probe for Railway / Docker."""
+        """Liveness probe for Railway / Docker. With ``ONTHECLOCK_STATUS_TOKEN`` set, only
+        a reader with that token (or the admin or models token) gets the details."""
+        if not _may_see_health_details(request, settings):
+            return {"status": "ok"}
         return {
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
@@ -387,6 +392,23 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             **_captures_health(request.app),
             **_monitor_health(request.app),
         }
+
+
+def _may_see_health_details(request: Request, settings: Settings) -> bool:
+    """Whether /healthz may show this reader more than its status (issue #225): always
+    while no status token is set; otherwise only to the status, admin or models token,
+    compared in constant time."""
+    if settings.status_token is None:
+        return True
+    sent = bearer(request)
+    if not sent:
+        return False
+    tokens = (settings.status_token, settings.admin_token, settings.models_token)
+    return any(
+        token is not None
+        and secrets.compare_digest(sent.encode(), token.get_secret_value().encode())
+        for token in tokens
+    )
 
 
 def _started_monitor(app: FastAPI) -> Monitor:

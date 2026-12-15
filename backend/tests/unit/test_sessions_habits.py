@@ -103,6 +103,71 @@ def test_reaches_against_adp() -> None:
     assert habits_of([draft(BALANCED, adp=on_time)]) == ()
 
 
+# --------------------------------------------------------- each rule's edges
+
+
+def _with(position: Position, round_no: int, rounds: int = 16) -> list[Position]:
+    """A balanced draft whose only ``position`` comes in ``round_no``."""
+    filler = [p for p in BALANCED if p is not position] + [WR] * rounds
+    picks = filler[: rounds - 1]
+    picks.insert(round_no - 1, position)
+    return picks
+
+
+def test_an_early_qb_or_te_is_one_in_rounds_one_to_three() -> None:
+    for position, name in ((QB, "Takes a QB early"), (TE, "Takes a TE early")):
+        assert name in "".join(habits_of([draft(_with(position, 3))]))
+        assert name not in "".join(habits_of([draft(_with(position, 4))]))
+
+
+def test_waiting_on_qb_means_none_before_round_nine() -> None:
+    assert "Waits on QB" in "".join(habits_of([draft(_with(QB, 9))]))
+    assert "Waits on QB" not in "".join(habits_of([draft(_with(QB, 8))]))
+    # A draft of eight rounds can't say whether its manager waits until round nine.
+    short = draft([RB, WR, WR, RB, TE, WR, RB, WR])
+    assert "Waits on QB" not in "".join(habits_of([short]))
+
+
+def test_an_rb_heavy_start_needs_three_in_the_first_five_rounds() -> None:
+    assert habits_of([draft([RB, RB, RB, WR, QB, *BALANCED[5:]])])[0].startswith("Starts RB")
+    assert habits_of([draft([RB, RB, WR, WR, QB, *BALANCED[5:]])]) == ()
+    assert "Starts RB" in "".join(habits_of([draft([RB, WR, RB, WR, RB, *BALANCED[5:]])]))
+    # Fewer than five opening picks (a team that traded picks away) can't say.
+    assert habits_of([draft([RB, RB, RB, WR])]) == ()
+
+
+def test_an_early_kicker_is_one_with_more_than_three_rounds_to_go() -> None:
+    assert "K or D/ST early" in "".join(habits_of([draft(_with(K, 12))]))  # 4 rounds left
+    assert "K or D/ST early" not in "".join(habits_of([draft(_with(K, 13))]))  # 3 left
+    assert "K or D/ST early" in "".join(habits_of([draft(_with(DEF, 12))]))
+
+
+def _adp_with_reaches(count: int, by: float = 15.0) -> dict[str, float]:
+    """ADP for a 10-team draft where ``count`` of rounds 1-8 are taken ``by`` picks
+    early and the rest on time (1.5 rounds of 10 teams is 15 picks: a reach)."""
+    picks = draft(BALANCED).picks
+    return {p.player_id: p.pick_no + (by if p.round <= count else 0.0) for p in picks}
+
+
+def test_reaching_takes_three_picks_a_round_and_a_half_early() -> None:
+    assert habits_of([draft(BALANCED, adp=_adp_with_reaches(3))]) == (
+        "Reaches for players: 1 of 1 past draft",
+    )
+    assert habits_of([draft(BALANCED, adp=_adp_with_reaches(2))]) == ()
+    assert habits_of([draft(BALANCED, adp=_adp_with_reaches(3, by=14.0))]) == ()
+
+
+def test_picks_without_adp_are_skipped_and_too_few_with_it_cant_say() -> None:
+    """Rookies and players the ADP table doesn't know are left out of the count;
+    fewer than four of rounds 1-8 with ADP say nothing either way."""
+    known = _adp_with_reaches(3)
+    for missing in ("p5", "p6", "p7", "p8"):
+        known.pop(missing)
+    assert habits_of([draft(BALANCED, adp=known)]) == ("Reaches for players: 1 of 1 past draft",)
+    known.pop("p4")  # three left with ADP: too few to judge
+    assert habits_of([draft(BALANCED, adp=known)]) == ()
+
+
 def test_at_most_three_habits_most_consistent_first() -> None:
     lots = [QB, TE, K, *BALANCED[3:]]
     one = draft(lots)
@@ -147,6 +212,23 @@ def test_a_kept_player_makes_no_habit() -> None:
 
     assert "Takes a QB early: 1 of 1 past draft" in habits(keeper=False)
     assert not any("QB early" in text for text in habits(keeper=True))
+
+
+def test_only_whole_snake_drafts_of_known_managers_are_read() -> None:
+    season = espn_past_season("2026")
+    index = SleeperIndex.from_payload(sleeper_index_payload())
+    (past,), _ = past_drafts(
+        [EspnPastSeason.model_validate(season)], index, league_id="1", current_season="2027"
+    )
+    accounts = {a for a in past.team_managers.values() if a}
+    assert set(_drafts_of([past], accounts, None)) == accounts
+    # A board with picks missing says nothing about anyone.
+    cut = past.model_copy(update={"picks": past.picks[:-1]})
+    assert _drafts_of([cut], accounts, None) == {}
+    # A team with no manager key (an empty team, an older extension) is nobody's.
+    first = next(iter(past.team_managers))
+    keyless = past.model_copy(update={"team_managers": {**past.team_managers, first: None}})
+    assert len(_drafts_of([keyless], accounts | {""}, None)) == len(accounts) - 1
 
 
 # ------------------------------------------------------------------ in the report

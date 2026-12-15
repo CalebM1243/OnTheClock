@@ -120,6 +120,19 @@ def test_the_shared_token_has_no_account_to_show_or_delete() -> None:
         assert _delete(api, "anything", _bearer(TOKEN)).status_code == 409
 
 
+def test_the_shared_token_beside_accounts_has_none_either(
+    accounts_path: Path, keys: dict[str, str]
+) -> None:
+    """A server with both the operator's shared token and account keys: the token
+    still has no account (409, never a crash on the missing account), and the
+    accounts are untouched by its tries."""
+    settings = Settings(environment="test", api_token=TOKEN, accounts_db=accounts_path)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        assert api.get(ACCOUNT, headers=_bearer(TOKEN)).status_code == 409
+        assert _delete(api, "jake", _bearer(TOKEN)).status_code == 409
+        assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["name"] == "jake"
+
+
 # ------------------------------------------------------------------ deleting
 
 
@@ -393,3 +406,49 @@ def test_holders_run_on_the_event_loop_like_the_live_feeds(
     assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
     assert api.delete("/api/v1/admin/accounts/sam", headers=_bearer(ADMIN)).status_code == 204
     assert seen == [("count", True)] + [("forget", True)] * 4
+
+
+def test_waiver_advice_written_after_the_delete_is_not_kept(
+    app: FastAPI,
+    api: TestClient,
+    keys: dict[str, str],
+    accounts_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #226: the league read was let in before DELETE and stores its advice after
+    the delete's last drop; it is dropped again, not kept under the dead id."""
+    from ontheclock.api import waivers as waivers_api
+    from tests.unit.test_waiver_espn import LEAGUE, _snapshot
+
+    jake = _id(accounts_path, "jake")
+    real = waivers_api.espn_advice  # type: ignore[attr-defined]
+
+    def delete_then_advise(*args: Any) -> Any:
+        app.state.accounts.delete("jake")
+        app.state.account_data.forget(jake)  # the delete's last drop
+        return real(*args)  # the advice is stored after it
+
+    monkeypatch.setattr(waivers_api, "espn_advice", delete_then_advise)
+    import json
+
+    sent = api.post(
+        f"/api/v1/espn/leagues/{LEAGUE}/waivers",
+        content=json.dumps(_snapshot()),
+        headers=_bearer(keys["jake"]),
+    )
+    assert sent.status_code == 200, sent.text
+    assert _espn(app).leagues(caller_key(jake)) == []
+
+
+def test_nothing_is_dropped_for_an_account_that_still_exists(
+    app: FastAPI, api: TestClient, accounts_path: Path
+) -> None:
+    from ontheclock.account_data import forget_if_deleted
+
+    del api  # started: the app holds its accounts
+    jake = _id(accounts_path, "jake")
+    _keep_league(app, jake, "123")
+    account = app.state.accounts.account_by_id(jake)
+    assert not asyncio.run(forget_if_deleted(app, account))
+    assert not asyncio.run(forget_if_deleted(app, None))
+    assert [k.league_id for k in _espn(app).leagues(caller_key(jake))] == ["123"]

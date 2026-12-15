@@ -60,6 +60,56 @@ def test_healthz(api: TestClient) -> None:
     assert response.json()["liveDrafts"] == 0  # nobody is following a draft
 
 
+STATUS = "s" * 40
+
+
+@pytest.mark.parametrize(
+    ("sent", "details"),
+    [
+        (None, False),
+        ("Bearer " + "x" * 40, False),
+        ("Basic " + STATUS, False),
+        ("Bearer " + STATUS, True),
+        ("Bearer " + "a" * 40, True),  # the admin token
+        ("Bearer " + "m" * 40, True),  # the models token
+    ],
+)
+def test_with_a_status_token_healthz_shows_details_only_to_it(
+    fake_sleeper: FakeSleeperAPI, sent: str | None, details: bool
+) -> None:
+    """Issue #225: the drafts under way, health and alerts are not for everyone."""
+    settings = Settings(
+        environment="test",
+        status_token=STATUS,  # type: ignore[arg-type]
+        admin_token="a" * 40,  # type: ignore[arg-type]
+        models_token="m" * 40,  # type: ignore[arg-type]
+    )
+    with TestClient(create_app(settings)) as api:
+        answer = api.get("/healthz", headers={} if sent is None else {"Authorization": sent})
+    assert answer.status_code == 200  # Railway's own probe still sees a healthy server
+    if details:
+        assert answer.json()["liveDrafts"] == 0
+        assert "commit" in answer.json()
+    else:
+        assert answer.json() == {"status": "ok"}
+
+
+def test_a_short_status_token_is_refused_in_production() -> None:
+    settings = Settings(environment="production", status_token="short")  # type: ignore[arg-type]
+    assert "ONTHECLOCK_STATUS_TOKEN" in (settings.api_token_problem or "")
+
+
+def test_the_status_token_may_not_be_the_api_token_in_production() -> None:
+    # It lives in a GitHub secret: the API key there would grant the whole API.
+    key = "k" * 40
+    same = Settings(environment="production", api_token=key, status_token=key)  # type: ignore[arg-type]
+    assert same.api_token_problem == (
+        "ONTHECLOCK_STATUS_TOKEN must not be the same as ONTHECLOCK_API_TOKEN"
+    )
+    other = Settings(environment="production", api_token=key, status_token="s" * 40)  # type: ignore[arg-type]
+    assert other.api_token_problem is None
+
+
 def test_healthz_says_which_commit_answers_and_whether_it_has_models(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

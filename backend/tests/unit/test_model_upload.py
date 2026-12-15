@@ -297,6 +297,32 @@ def test_a_short_models_token_stops_a_production_server() -> None:
     assert "must not be the same" in (same.api_token_problem or "")
 
 
+@pytest.mark.parametrize("stored", ["\ufeff" + MODELS_TOKEN, " \ufeff" + MODELS_TOKEN + "\r\n"])
+def test_a_byte_order_mark_from_windows_powershell_is_not_part_of_the_token(
+    monkeypatch: pytest.MonkeyPatch, stored: str
+) -> None:
+    # Windows PowerShell 5.1 puts a BOM before text it pipes to `railway variable set
+    # --stdin`; the stored variable then never matched what the PC sends (12-15 401s).
+    monkeypatch.setenv("ONTHECLOCK_MODELS_TOKEN", stored)
+    monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", "\ufeff")
+    settings = Settings(environment="test")
+    assert settings.models_token is not None
+    assert settings.models_token.get_secret_value() == MODELS_TOKEN
+    assert settings.admin_token is None  # a lone BOM is no token
+
+
+def test_a_byte_order_mark_in_the_data_key_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The AES key comes from the exact text: a key stored with a BOM must still open
+    # what it sealed.
+    key = "\ufeff" + "k" * 43
+    monkeypatch.setenv("ONTHECLOCK_DATA_KEY", key + "\r\n")
+    settings = Settings(environment="test")
+    assert settings.data_key is not None
+    assert settings.data_key.get_secret_value() == key
+    monkeypatch.setenv("ONTHECLOCK_DATA_KEY", "  ")
+    assert Settings(environment="test").data_key is None
+
+
 # --------------------------------------------------------------------- promote
 
 
@@ -449,7 +475,7 @@ def test_promote_waits_while_a_draft_is_under_way(data: Path) -> None:
     [
         (200, '{"status": "ok", "liveDrafts": 3}', 3),
         (200, '{"status": "ok", "liveDrafts": 0}', 0),
-        (200, '{"status": "ok"}', 0),  # a server too old to count
+        (200, '{"status": "ok"}', None),  # details hidden (token not taken): wait
         (503, '{"liveDrafts": 0}', None),
         (200, "not json", None),
         (200, "[0]", None),
@@ -465,6 +491,7 @@ def test_the_draft_count_is_read_strictly(
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(str(request.url))
+        assert request.headers["Authorization"] == f"Bearer {MODELS_TOKEN}"
         return httpx.Response(status, content=body.encode())
 
     real = httpx.Client

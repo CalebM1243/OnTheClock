@@ -1,0 +1,36 @@
+name: Backlog item
+description: One piece of work with a real purpose, acceptance criteria and how it's measured (docs/BACKLOG.md)
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public: no secrets, emails, private league names or ids, or paths on anyone's computer.
+        Add labels after creating: one `area:`, one `priority:`, one `size:`, one `status:`, plus `needs-PC`, `needs-Caleb` or `blocked-until-2027` when they apply.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The real purpose (V1 gap, measured bug, measured gain, reliability, security, look and feel, easier deploys) and the evidence. No evidence = status idea.
+    validations:
+      required: true
+  - type: textarea
+    id: accept
+    attributes:
+      label: Acceptance criteria (how it's measured)
+      description: A checklist. Name the test, backtest part or number that must move.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: deps
+    attributes:
+      label: Dependencies
+      description: Issues this waits on (#N), or None.
+      value: None.
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Docs, PRs, reports or project files behind the evidence.

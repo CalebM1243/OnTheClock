@@ -58,6 +58,20 @@ def test_slow_advice_is_judged_by_its_90th_percentile_once_there_are_enough() ->
     assert monitor.health().alerts == ()
 
 
+def test_slow_advice_counts_for_an_hour_late_in_the_servers_life_too() -> None:
+    """The window is measured on when advice was timed, not on how long it took: a
+    server up for many hours (a monotonic clock far past the hour) still raises the
+    alert on fresh slow advice, and drops it only once that advice is an hour old."""
+    clock = Clock()
+    clock.now = 50_000.0
+    monitor = Monitor(MonitorLimits(advice_samples=1), clock=clock)
+    monitor.advice(30.0)
+    clock.now += 3599
+    assert monitor.health().alerts == (SLOW_ADVICE,)
+    clock.now += 2
+    assert monitor.health().alerts == ()
+
+
 def test_the_threshold_itself_is_not_slow_and_nonsense_times_are_ignored() -> None:
     monitor = Monitor(MonitorLimits(advice_samples=1))
     monitor.advice(8.0)

@@ -803,7 +803,9 @@ export interface UpcomingPickOutlook {
 export interface WaiverAdvice {
   readonly budgetLeft: number | null;
   readonly moves: readonly WaiverMove[];
+  readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
+  readonly refreshSeconds: number | null;
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
   readonly trending: readonly WaiverTrend[];
@@ -826,6 +828,7 @@ export interface WaiverPlayer {
   readonly position: string | null;
   readonly projected: number;
   readonly team: string | null;
+  readonly updatedAt: string | null;
 }
 
 /**

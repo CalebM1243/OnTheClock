@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.domain.enums import Position
@@ -58,6 +58,9 @@ class LivePlayer:
     """Season projection per game."""
     plays_next_week: bool | None = None
     """``False`` when his team has no game next week; ``None`` if not known."""
+    updated_at: datetime | None = None
+    """When Sleeper last updated his projection for this week (``None`` if not
+    given): how old the numbers behind a suggestion about him are."""
 
     @property
     def chance(self) -> float:
@@ -122,8 +125,19 @@ def live_players(
             this_week=league_points(row, table) or 0.0,
             per_game=per_game.get(row.player_id, 0.0),
             plays_next_week=None if next_teams is None or team is None else team in next_teams,
+            updated_at=_updated(row.updated_at),
         )
     return players
+
+
+LATEST_STAMP_MS = 32_503_680_000_000
+"""Year 3000 in epoch milliseconds: a later (or negative) stamp is not a time."""
+
+
+def _updated(stamp_ms: int | None) -> datetime | None:
+    if stamp_ms is None or not 0 < stamp_ms < LATEST_STAMP_MS:
+        return None
+    return datetime.fromtimestamp(stamp_ms / 1000, UTC)
 
 
 def _team(row: SleeperStatRow) -> str | None:
@@ -176,6 +190,12 @@ class LiveAdvice:
     projections_at: datetime | None
     trending: tuple[Trend, ...] = ()
     trending_at: datetime | None = None
+    news_window: str | None = None
+    """``waiver run`` or ``game day`` when the news moves fast (see
+    :mod:`ontheclock.waivers.news`), else ``None``."""
+    refresh_seconds: int | None = None
+    """How old this week's projections may get before the next ask reads them again
+    (``None`` when the server doesn't read them, as for ESPN)."""
 
 
 def advise(
