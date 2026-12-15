@@ -41,7 +41,7 @@ def _started(epoch_ms: int | None, season: str) -> datetime | None:
     started = from_epoch_ms(epoch_ms)
     if started is None:
         return None
-    if season.isdigit() and abs(started.year - int(season)) > 1:
+    if season.isdecimal() and abs(started.year - int(season)) > 1:
         return None
     return started
 
