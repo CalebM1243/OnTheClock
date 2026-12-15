@@ -659,7 +659,7 @@ async def test_an_older_calculation_that_finishes_last_does_not_replace_the_newe
     hold: Hold,
 ) -> None:
     followed, sleeper = Followed(), Sleeper()
-    limits = AdviceLimits(workers=2, per_client=2, timeout_seconds=5.0)
+    limits = AdviceLimits(workers=2, processes=False, per_client=2, timeout_seconds=5.0)
     service = service_with(sleeper, limits=limits)
     try:
         hold.only_version = 0

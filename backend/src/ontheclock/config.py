@@ -89,6 +89,12 @@ class Settings(BaseSettings):
     sleeper_projections_url: str = "https://api.sleeper.com"
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
     """How long a season's projections are used before they are read again."""
+    advice_workers: int = Field(default=1, ge=0, le=8)
+    """Advice calculations running at once. 1: on a thread of this process (one core
+    server, no extra memory). 2 or more: in that many worker processes, which is what
+    lets advice use more than one core (each process holds the season's rows and costs
+    about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
+    core this process may run on, at most 4."""
     advice_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its advice before it is told to ask again."""
     advice_per_client: int = Field(default=4, ge=1, le=64)

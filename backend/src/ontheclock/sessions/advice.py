@@ -48,6 +48,13 @@ for the simulation.
 **Working it out** takes 20 to 100 ms of processor time, so like the simulations it
 happens on a worker thread, on a copy of the draft's engine:
 
+* **on several processors**: with ``AdviceLimits.workers`` of 2 or more the calculations
+  run in that many worker processes (:class:`_ProcessWorkers`), so advice uses every
+  core the server has, not the one a thread of this process is held to by the
+  interpreter. With 1 (a one core server) they stay on a thread, with no process and no
+  extra memory. Either way the answer is the same. A worker is sent the draft's engine
+  copy and the report; the season's rows go once, through a file every worker reads and
+  keeps (two at most), not with every request;
 * one calculation per draft and team at a time; requests that arrive while it runs
   for the same state get its result;
 * the last advice per draft and team is kept and served until the draft, the odds or
@@ -62,14 +69,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import multiprocessing
+import os
+import pickle
+import shutil
+import tempfile
 import threading
 import time
 from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import NamedTuple
+from pathlib import Path
+from typing import NamedTuple, Protocol
 
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import (
@@ -119,9 +133,26 @@ class AdviceBusyError(Exception):
     """The advice is not ready in time, or too much is waiting. Ask again."""
 
 
+MAX_AUTO_WORKERS = 4
+"""Most advice worker processes chosen by themselves (each costs memory)."""
+
+
+def advice_cores() -> int:
+    """Advice workers for this machine: one per core this process may run on, at most
+    :data:`MAX_AUTO_WORKERS`."""
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except AttributeError:  # not on every system
+        cores = os.cpu_count() or 1
+    return max(1, min(cores, MAX_AUTO_WORKERS))
+
+
 @dataclass(frozen=True)
 class AdviceLimits:
     workers: int = 1
+    processes: bool = True
+    """With 2 or more ``workers``: run them as processes (False: threads of this process,
+    which tests use to hold a calculation)."""
     max_queued: int = 8
     """Calculations that may wait for a worker."""
     per_client: int = 4
@@ -178,6 +209,41 @@ def _scoring_key(scoring: ScoringSettings) -> tuple[object, ...]:
     )
 
 
+class Boards(Protocol):
+    """Something that scores a payload in a league's scoring: a :class:`BoardCache` or
+    the :class:`ProjectionStore`."""
+
+    def board(self, payload: Payload, scoring: ScoringSettings) -> ProjectionBoard: ...
+
+
+class BoardCache:
+    """Payloads in leagues' scorings, the latest ``size`` kept. The store has one, and so
+    has each advice worker process."""
+
+    def __init__(self, size: int) -> None:
+        self._size = size
+        self._boards: OrderedDict[tuple[object, ...], ProjectionBoard] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def board(self, payload: Payload, scoring: ScoringSettings) -> ProjectionBoard:
+        """The payload in one league's scoring. Safe to call from worker threads; two
+        that ask for the same new board at once may both work it out, which is only
+        wasted effort."""
+        key = (payload.stamp, *_scoring_key(scoring))
+        with self._lock:
+            board = self._boards.get(key)
+            if board is not None:
+                self._boards.move_to_end(key)
+                return board
+        board = season_baselines(payload.rows, scoring)
+        with self._lock:
+            self._boards[key] = board
+            self._boards.move_to_end(key)
+            while len(self._boards) > self._size:
+                self._boards.popitem(last=False)
+        return board
+
+
 class ProjectionStore:
     """Season projections, read rarely and shared by every draft (see the module
     docstring)."""
@@ -199,8 +265,7 @@ class ProjectionStore:
         self._displaced_at: float | None = None
         """When a read was last started that pushes a held season out."""
         self._stamp = 0
-        self._boards: OrderedDict[tuple[object, ...], ProjectionBoard] = OrderedDict()
-        self._boards_lock = threading.Lock()
+        self._boards = BoardCache(self.limits.max_boards)
         self.reads = 0
         """How many times the platform was asked (for tests and logs)."""
 
@@ -272,22 +337,8 @@ class ProjectionStore:
         return payload
 
     def board(self, payload: Payload, scoring: ScoringSettings) -> ProjectionBoard:
-        """The payload in one league's scoring. Safe to call from worker threads; two
-        that ask for the same new board at once may both work it out, which is only
-        wasted effort."""
-        key = (payload.stamp, *_scoring_key(scoring))
-        with self._boards_lock:
-            board = self._boards.get(key)
-            if board is not None:
-                self._boards.move_to_end(key)
-                return board
-        board = season_baselines(payload.rows, scoring)
-        with self._boards_lock:
-            self._boards[key] = board
-            self._boards.move_to_end(key)
-            while len(self._boards) > self.limits.max_boards:
-                self._boards.popitem(last=False)
-        return board
+        """The payload in one league's scoring (:meth:`BoardCache.board`)."""
+        return self._boards.board(payload, scoring)
 
     async def close(self) -> None:
         await stop_tasks(*self._reading.values())
@@ -366,13 +417,136 @@ class _Kept:
     served: ServedAdvice
 
 
+_WORKER_BOARDS = BoardCache(4)
+"""In a worker process: the payloads it has scored, in leagues' scorings."""
+_WORKER_PAYLOADS: OrderedDict[str, Payload] = OrderedDict()
+"""In a worker process: the payload files it has read, the newest two."""
+
+
+def _work_remote(
+    payload_file: str,
+    engine: DraftEngine,
+    manager_id: str,
+    researched: Researched | None,
+    report: AvailabilityReport | None,
+    no_odds_because: str | None,
+    settings: AdviceSettings | None,
+    births: Mapping[str, date] | None,
+    places: Mapping[str, float] | None,
+) -> ServedAdvice:
+    """In a worker process: :meth:`AdviceService._work` on the payload in ``payload_file``
+    (read once, then kept)."""
+    payload = _WORKER_PAYLOADS.get(payload_file)
+    if payload is None:
+        with open(payload_file, "rb") as handle:
+            payload = pickle.load(handle)  # noqa: S301 - written by this server
+        _WORKER_PAYLOADS[payload_file] = payload
+        while len(_WORKER_PAYLOADS) > 2:
+            _WORKER_PAYLOADS.popitem(last=False)
+    else:
+        _WORKER_PAYLOADS.move_to_end(payload_file)
+    return AdviceService._work(
+        _WORKER_BOARDS,
+        engine,
+        manager_id,
+        payload,
+        researched,
+        report,
+        no_odds_because,
+        settings,
+        births,
+        places,
+    )
+
+
+class _ProcessWorkers:
+    """Advice calculations in ``workers`` processes, started when first needed (and
+    again after one dies). The payload's rows go to the workers as a file written once
+    per read of the projections, not with every request."""
+
+    KEPT_FILES = 3
+
+    def __init__(self, workers: int) -> None:
+        self._workers = workers
+        self._pool: ProcessPoolExecutor | None = None
+        self._dir: Path | None = None
+        self._files: OrderedDict[int, Path] = OrderedDict()
+
+    def submit(
+        self,
+        payload: Payload,
+        engine: DraftEngine,
+        manager_id: str,
+        researched: Researched | None,
+        report: AvailabilityReport | None,
+        no_odds_because: str | None,
+        settings: AdviceSettings | None,
+        births: Mapping[str, date] | None,
+        places: Mapping[str, float] | None,
+    ) -> Future[ServedAdvice]:
+        args = (
+            str(self._payload_file(payload)),
+            engine,
+            manager_id,
+            researched,
+            report,
+            no_odds_because,
+            settings,
+            births,
+            places,
+        )
+        try:
+            return self._pool_now().submit(_work_remote, *args)
+        except BrokenProcessPool:
+            # A worker died since the last calculation: start new ones.
+            self.reset()
+            return self._pool_now().submit(_work_remote, *args)
+
+    def _pool_now(self) -> ProcessPoolExecutor:
+        if self._pool is None:
+            # Workers come from a fork server that has imported the app once: they share
+            # those pages with it instead of each importing (about 110 MB) its own.
+            context = multiprocessing.get_context("forkserver")
+            context.set_forkserver_preload([__name__])
+            self._pool = ProcessPoolExecutor(max_workers=self._workers, mp_context=context)
+        return self._pool
+
+    def _payload_file(self, payload: Payload) -> Path:
+        path = self._files.get(payload.stamp)
+        if path is not None:
+            self._files.move_to_end(payload.stamp)
+            return path
+        if self._dir is None:
+            self._dir = Path(tempfile.mkdtemp(prefix="otc-advice-"))
+        path = self._dir / f"payload-{payload.stamp}.pkl"
+        part = path.with_suffix(".part")
+        with part.open("wb") as handle:
+            pickle.dump(payload, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(part, path)
+        self._files[payload.stamp] = path
+        while len(self._files) > self.KEPT_FILES:
+            _stamp, old = self._files.popitem(last=False)
+            old.unlink(missing_ok=True)
+        return path
+
+    def reset(self) -> None:
+        """A worker died (the pool is unusable): end the pool; the next calculation
+        starts a new one."""
+        pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def close(self) -> None:
+        self.reset()
+        if self._dir is not None:
+            shutil.rmtree(self._dir, ignore_errors=True)
+            self._dir = None
+        self._files.clear()
+
+
 def _succeeded(done: asyncio.Task[ServedAdvice]) -> bool:
     """Whether a finished calculation has advice to give (not cancelled, no error)."""
     return not done.cancelled() and done.exception() is None
-
-
-async def _result_of(work: Future[ServedAdvice]) -> ServedAdvice:
-    return await asyncio.wrap_future(work)
 
 
 def seasons_with_projections(today: date) -> tuple[str, str]:
@@ -482,9 +656,13 @@ class AdviceService:
         self._births_read = 0
         """Goes up each time the birth dates are taken from a new read of the list."""
         self._settings = settings
-        self._pool = ThreadPoolExecutor(
-            max_workers=self.limits.workers, thread_name_prefix="advice"
+        in_processes = self.limits.workers > 1 and self.limits.processes
+        self._pool = (
+            None
+            if in_processes
+            else ThreadPoolExecutor(max_workers=self.limits.workers, thread_name_prefix="advice")
         )
+        self._processes = _ProcessWorkers(self.limits.workers) if in_processes else None
         self._kept: OrderedDict[tuple[str, str], _Kept] = OrderedDict()
         self._running: dict[tuple[str, str], _Job] = {}
         self._jobs: set[_Job] = set()
@@ -687,21 +865,35 @@ class AdviceService:
         # The copy is the worker's alone; the feed keeps updating the original.
         engine = session.engine.copy()
         key = (session.draft_id, manager_id)
-        work = self._pool.submit(
-            self._work,
-            store,
-            engine,
-            manager_id,
-            payload,
-            researched,
-            report,
-            no_odds_because,
-            self._settings,
-            births,
-            places,
-        )
+        if self._processes is not None:
+            work = self._processes.submit(
+                payload,
+                engine,
+                manager_id,
+                researched,
+                report,
+                no_odds_because,
+                self._settings,
+                births,
+                places,
+            )
+        else:
+            assert self._pool is not None  # noqa: S101 - one or the other
+            work = self._pool.submit(
+                self._work,
+                store,
+                engine,
+                manager_id,
+                payload,
+                researched,
+                report,
+                no_odds_because,
+                self._settings,
+                births,
+                places,
+            )
         self.calculations += 1
-        task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
+        task = asyncio.create_task(self._result_of(work), name=f"advice-{session.draft_id}")
         stamp = (
             payload.stamp,
             researched.stamp if researched is not None else 0,
@@ -737,6 +929,16 @@ class AdviceService:
         self._kept.move_to_end(key)
         while len(self._kept) > self.limits.max_kept:
             self._kept.popitem(last=False)
+
+    async def _result_of(self, work: Future[ServedAdvice]) -> ServedAdvice:
+        try:
+            return await asyncio.wrap_future(work)
+        except BrokenProcessPool:
+            # A worker died (killed for memory, say), which ends the whole pool.
+            log.error("an advice worker process died; starting new ones")
+            if self._processes is not None:
+                self._processes.reset()
+            raise AdviceBusyError("the advice could not be worked out; try again") from None
 
     @staticmethod
     async def _payload_for(
@@ -780,7 +982,7 @@ class AdviceService:
 
     @staticmethod
     def _work(
-        store: ProjectionStore,
+        boards: Boards,
         engine: DraftEngine,
         manager_id: str,
         payload: Payload,
@@ -792,9 +994,9 @@ class AdviceService:
         places: Mapping[str, float] | None = None,
     ) -> ServedAdvice:
         """On a worker thread. Touches nothing but its own copy of the engine, rows and
-        findings that are never changed, and the store's locked table of boards."""
+        findings that are never changed, and the locked table of boards."""
         started = time.monotonic()
-        board = store.board(payload, engine.context.scoring)
+        board = boards.board(payload, engine.context.scoring)
         if not board.baselines:
             raise AdviceUnavailableError(
                 f"there are no projections for the {payload.season} season yet"
@@ -878,4 +1080,7 @@ class AdviceService:
         if self._findings is not None:
             await self._findings.close()
         self._kept.clear()
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+        if self._processes is not None:
+            self._processes.close()
