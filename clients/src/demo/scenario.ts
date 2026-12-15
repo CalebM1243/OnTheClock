@@ -589,13 +589,13 @@ const DEMO_AGES: Readonly<Record<string, number>> = {
 };
 
 /** The same advice as a dynasty draft's: each option's age and points over the next
- * four seasons, falling faster the older he is (a rough stand-in for the server's age
+ * three seasons (the calibrated horizon), falling faster the older he is (a rough stand-in for the server's age
  * curves). A rookie draft reuses the demo's veterans, so it shows no ages. */
 export function demoDynasty(advice: AdviceMessage, kind: "startup" | "rookie"): AdviceMessage {
   const players = advice.advice.advice.options.map((option) => {
     const age = kind === "rookie" ? null : (DEMO_AGES[option.name] ?? null);
     const keep = Math.max(0.6, Math.min(0.98, 1.05 - ((age ?? 22) - 21) * 0.035));
-    const seasons = [0, 1, 2, 3].map((year) => Math.round(option.points * keep ** year * 10) / 10);
+    const seasons = [0, 1, 2].map((year) => Math.round(option.points * keep ** year * 10) / 10);
     return { playerId: option.playerId, age, seasons };
   });
   return {
@@ -605,7 +605,7 @@ export function demoDynasty(advice: AdviceMessage, kind: "startup" | "rookie"): 
       kind,
       pool: kind === "rookie" ? "rookies" : "all",
       calibrated: false,
-      horizon: 4,
+      horizon: 3,
       firstSeason: 2027,
       players,
     },

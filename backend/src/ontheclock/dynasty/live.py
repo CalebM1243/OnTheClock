@@ -48,7 +48,9 @@ LIVE_CURVES = AgeCurves(
 seasons). Refit when a season ends."""
 
 LIVE_DYNASTY = DynastySettings()
-"""Placeholder weight and horizon until they are matched to startup ADP."""
+"""Weight and horizon matched to startup ADP on the dynasty crawl (12-15: horizon 3,
+weight 0.75; see :mod:`ontheclock.dynasty.value`). ``CALIBRATED`` waits on the fair
+backtest."""
 CALIBRATED = False
 """True once weight and horizon are matched and a fair backtest backs them: then a
 startup's advice is ordered by dynasty value (:func:`dynasty_baselines`), and the panel

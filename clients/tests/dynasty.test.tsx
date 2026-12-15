@@ -92,9 +92,9 @@ describe("Panel in a dynasty draft", () => {
     expect(within(banner).getByText("Dynasty startup")).toBeTruthy();
     expect(within(banner).getByText(NOT_CALIBRATED)).toBeTruthy();
     const card = screen.getByLabelText(/Best pick now|Plan for/);
-    expect(within(card).getByText(/^Age \d+ · next 4 seasons/)).toBeTruthy();
+    expect(within(card).getByText(/^Age \d+ · next 3 seasons/)).toBeTruthy();
     const table = screen.getByRole("table", { name: "Other options" });
-    expect(within(table).getAllByText(/^Age \d+ · next 4 seasons/).length).toBeGreaterThan(5);
+    expect(within(table).getAllByText(/^Age \d+ · next 3 seasons/).length).toBeGreaterThan(5);
   });
 
   it("shows the banner and the players' lines in a dynasty auction", () => {
