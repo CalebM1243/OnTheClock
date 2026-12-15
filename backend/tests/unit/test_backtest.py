@@ -792,6 +792,14 @@ def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
     report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert "the pick model was trained on it" not in report.left_out
     assert report.drafts_used == 1
+    # A model that fitted the latest season too (and 2025 whole): 2025 is training.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.left_out["the pick model was trained on it"] == 1
+    # The same split without the earlier seasons never saw 2025.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert "the pick model was trained on it" not in report.left_out
     data.split = None
     with pytest.raises(ValueError, match="split"):
         run_backtest([h.draft()], data, BacktestConfig())
@@ -1068,6 +1076,8 @@ def test_the_seal_opens_only_with_a_model_that_never_saw_its_season(
     for split in (
         Split(test_season=h.SEASON, by_hash=True, test_share=0.2),  # saw the same season
         Split(test_season="2026", by_hash=False, test_share=0.2),  # trained on 2025
+        # fitted 2025 whole and most of 2026
+        Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True),
     ):
         data = replace(season(model=True), split=split)
         with pytest.raises(ValueError, match="never trained on their season"):
