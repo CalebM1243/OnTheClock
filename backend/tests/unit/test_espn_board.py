@@ -351,3 +351,17 @@ def test_an_auction_keeper_costs_what_espn_lists(price: int, amount: int | None)
     board = tracker(draft_type="AUCTION")
     board.keepers([(1, 5, 4429795, price)], NOW)
     assert board.picks[1].auction_amount == amount
+
+
+def test_the_older_init_search_never_reads_team_zero_as_a_pick() -> None:
+    """A record whose team id is 0 is not a pick, and ends a run of them (the older
+    search's lower bound on the team id)."""
+    board = tracker()
+    made = [(int(board.context.owner_of_pick(n)), 6000 + n) for n in range(1, 5)]
+    made[2] = (0, made[2][1])  # pick 3 has no team
+    body = b"\x00" * 7
+    for number, (team, player) in enumerate(made, start=1):
+        record = struct.pack(">iiiii", LEAGUE, team, number, player, 20)
+        body += record + b"\x00" * (45 - len(record))
+    events = feed(board, f"INIT {base64.b64encode(body).decode()}")
+    assert [p[0] for p in picks_of(events)] == [1, 2]

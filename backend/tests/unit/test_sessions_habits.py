@@ -288,3 +288,19 @@ def test_the_espn_reader_adds_habits(models_dir: Path, tmp_path: Path) -> None:
             "Waits on QB: 1 of 1 past draft",
             "Starts WR-heavy: 1 of 1 past draft",
         )
+
+
+def test_a_nine_round_draft_can_say_a_manager_waited_on_qb() -> None:
+    """Round nine is the first a draft can show a late QB in, so a draft of exactly nine
+    rounds with no QB counts."""
+    nine = [RB, WR, WR, RB, TE, WR, RB, WR, RB]
+    assert habits_of([draft(nine)]) == ("Waits on QB: 1 of 1 past draft",)
+
+
+def test_five_opening_picks_are_enough_to_say_and_round_eight_is_the_last_reach() -> None:
+    assert habits_of([draft([RB, RB, RB, WR, WR])]) == ("Starts RB-heavy: 1 of 1 past draft",)
+    picks = draft(BALANCED).picks
+    late = {p.player_id: p.pick_no + (15.0 if 6 <= p.round <= 8 else 0.0) for p in picks}
+    assert habits_of([draft(BALANCED, adp=late)]) == ("Reaches for players: 1 of 1 past draft",)
+    ninth = {p.player_id: p.pick_no + (15.0 if p.round in (1, 2, 9) else 0.0) for p in picks}
+    assert habits_of([draft(BALANCED, adp=ninth)]) == ()  # round 9 is past the window

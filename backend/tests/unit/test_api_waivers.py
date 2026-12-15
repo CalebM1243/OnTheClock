@@ -327,3 +327,53 @@ def test_odd_update_stamps_are_no_time() -> None:
         assert live_module._updated(stamp) is None
     assert live_module._updated(1) == datetime(1970, 1, 1, 0, 0, 0, 1000, tzinfo=UTC)
     assert live_module._updated(live_module.LATEST_STAMP_MS - 1) is not None
+
+
+@pytest.mark.parametrize("week", [0, 19])
+def test_weeks_outside_one_to_eighteen_are_not_advised(league: FakeSleeperAPI, week: int) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": week}
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 409
+
+
+def test_week_eighteen_is_advised_without_reading_a_nineteenth(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 18}
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "me_user"})
+        assert response.status_code == 200, response.text
+        assert response.json()["week"] == 18
+    urls = [
+        str(c.request.url) for c in league.router.calls if "/projections/" in str(c.request.url)
+    ]
+    assert urls
+    assert not any("/19" in u for u in urls), urls
+    assert any("/18" in u for u in urls), urls
+
+
+def test_the_service_timings_and_budget_floor_are_the_documented_ones() -> None:
+    from ontheclock.waivers import service
+
+    assert service.PROJECTIONS_TTL_SECONDS == 1800.0
+    assert service.STALE_FALLBACK_SECONDS == 3600.0
+    assert service.TRENDING_TTL_SECONDS == 900.0
+    assert service.TRENDING_RETRY_SECONDS == 300.0
+    assert service.MAX_WEEK == 18
+    waiver = {"waiver_type": 2.0}
+    assert service._budget_left(waiver, {}) == 0  # no budget set reads as nothing
+    assert service._budget_left({**waiver, "waiver_budget": 100.0}, {}) == 100
+    over = {"waiver_budget_used": 150}
+    assert service._budget_left({**waiver, "waiver_budget": 100.0}, over) == 0
+    assert service._budget_left({"waiver_type": 0.0, "waiver_budget": 100.0}, {}) is None
+
+
+def test_week_one_is_advised_and_only_this_and_next_week_are_read(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 1}
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+    urls = [
+        str(c.request.url) for c in league.router.calls if "/projections/" in str(c.request.url)
+    ]
+    ends = sorted(u.split("?")[0].rsplit("/", 1)[-1] for u in urls)
+    assert ends == ["1", "2", "2026"], urls
+    assert not any(u.split("?")[0].endswith("/3") for u in urls), urls
+    assert any(u.split("?")[0].endswith("/2026") for u in urls), urls  # the season's own list
