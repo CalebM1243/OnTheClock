@@ -37,17 +37,28 @@ makes no regular reads for the draft: the draft is looked at every 2 minutes and
 picks are checked against Sleeper itself once a minute, which is about 1.4 calls a
 minute instead of 54.
 
-* **A feed can only add picks.** If it disagrees with a pick already on the board it is
-  dropped and Sleeper is asked at once, so a wrong or hostile feed can show a wrong pick
-  for at most a minute, never change or remove a pick.
+* **A feed can only add picks, and is not believed after it has been wrong.** If it
+  disagrees with a pick already on the board it is dropped and Sleeper is asked at once.
+  A wrong or hostile feed can show an invented pick for up to one check (60 seconds);
+  when the check removes it, feeds for that draft are refused for 5 minutes
+  (`distrust_seconds`; the answer is `taken: false`, and the server reads Sleeper itself),
+  so the same lie can't come straight back. In an auction the fed draft is used only
+  within a minute of a read of Sleeper's own, and a fed block that Sleeper's read
+  contradicts starts the same 5 minutes. The threat model is in docs/SECURITY.md.
 * **Fallback.** A draft nobody feeds (the phone page without the extension, an old
   extension, a feed that stopped) is read by the server as before, and only those
   count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns
-  into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default).
+  into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default),
+  so if every fed draft went quiet at once there could be up to 15 polled drafts, about
+  800 calls a minute against a live budget of about 420. The shared limiter keeps the
+  server under Sleeper's limit, and what people then see is slower boards (not refused
+  drafts) until the quiet ones are dropped, 5 minutes after their last viewer
+  (`live_idle_seconds`); a draft someone is watching is not dropped.
 * The extension feeds the server before it opens the channel, so the draft is fed from
   its first moment.
 
-Measured with `--fed` (below): 15 Sleeper snake drafts at a pick every 30 seconds,
+Measured with the load harness's `--fed` option (the harness plays the extension; not
+yet with the real extension live on a Sleeper mock): 15 Sleeper snake drafts at a pick every 30 seconds,
 one CPU, made-up small models: no draft refused, no problems, **1.4 Sleeper calls per
 draft per minute**, CPU 0.66, advice 1.4 / 2.3 s (p50 / p90; the max, 18 s, is the
 start, where every draft needs its first odds, as in the runs below). The same 15

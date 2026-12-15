@@ -110,7 +110,11 @@ class PollingConfig:
     fed_draft_seconds: float = 120.0
     """While fed: how often the draft (and its traded picks) is read."""
     verify_seconds: float = 60.0
-    """While fed: how often the picks are read from Sleeper to check the feed."""
+    """While fed: how often the picks (and, in an auction, the draft) are read from
+    Sleeper to check the feed."""
+    distrust_seconds: float = 300.0
+    """How long feeds are refused after Sleeper contradicted one (a pick it supplied is
+    gone or different, or an auction's block was not what Sleeper says)."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -128,6 +132,7 @@ class PollingConfig:
             "fed_fresh_seconds",
             "fed_draft_seconds",
             "verify_seconds",
+            "distrust_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
@@ -222,6 +227,9 @@ class SleeperDraftSource:
         # What the extension handed over last, and when Sleeper itself last had a say
         # on the picks.
         self._fed: _Fed | None = None
+        self._distrust_until = -math.inf
+        self._draft_read_at = -math.inf
+        """When Sleeper itself last answered about the draft (see :meth:`_fed_draft`)."""
         self._verified_at = -math.inf
 
     @property
@@ -249,6 +257,8 @@ class SleeperDraftSource:
         isn't what Sleeper sends is refused with :class:`UnexpectedPayloadError`: the
         data is only ever used in the way the source's own reads are, and a feed that
         is wrong is corrected by the next check against Sleeper."""
+        if self._monotonic() < self._distrust_until:
+            return False  # Sleeper contradicted a feed lately: the server reads for itself
         try:
             parsed = [SleeperPick.model_validate(p) for p in picks]
             parsed_draft = None if draft is None else SleeperDraft.model_validate(draft)
@@ -286,17 +296,41 @@ class SleeperDraftSource:
             return None
         return fed.picks
 
+    def _distrust(self, why: str) -> None:
+        """Sleeper contradicted what was fed: drop it and refuse feeds for a while, so
+        a feed that keeps saying the same wrong thing can't keep it on the board."""
+        log.warning("draft %s: %s; reading Sleeper itself for a while", self._draft_id, why)
+        self._fed = None
+        self._distrust_until = self._monotonic() + self._config.distrust_seconds
+
+    def _check_fed_block(self, real: SleeperDraft) -> None:
+        """A read of the draft that disagrees with a fresh fed one about the block."""
+        fed = self._fed
+        if fed is None or fed.draft is None or not self._fed_fresh():
+            return
+        if self._monotonic() - fed.draft_at < 2 * self._config.picks_seconds and (
+            map_block(fed.draft).block != map_block(real).block
+        ):
+            self._distrust("the fed auction block is not what Sleeper says")
+
     def _fed_draft(self) -> SleeperDraft | None:
         """The fed draft, if it is as new as a read of the draft would be (an auction's
         block changes by the second, so the extension feeds its draft that often)."""
         fed = self._fed
         if fed is None or fed.draft is None or not self._fed_fresh():
             return None
-        fresh = self._monotonic() - fed.draft_at < 2 * self._config.picks_seconds
-        return fed.draft if fresh else None
+        now = self._monotonic()
+        # As new as a read would be, and Sleeper itself has had its say lately.
+        fresh = now - fed.draft_at < 2 * self._config.picks_seconds
+        checked = now - self._draft_read_at <= self._config.verify_seconds
+        return fed.draft if fresh and checked else None
 
     def _draft_interval(self) -> float:
-        return self._config.fed_draft_seconds if self._fed_fresh() else self._config.draft_seconds
+        if not self._fed_fresh():
+            return self._config.draft_seconds
+        if self._is_auction:
+            return self._config.verify_seconds  # its block is fed: check it as often
+        return self._config.fed_draft_seconds
 
     async def wait_synced(self) -> None:
         """Return once :attr:`synced` is true."""
@@ -561,8 +595,9 @@ class SleeperDraftSource:
         if refreshed:
             draft = await self._refresh_context()
             status = self._live_context.status
+            self._check_fed_block(draft)
         elif self._is_auction:
-            draft = self._fed_draft() or await self._client.get_draft(self._draft_id, fresh=True)
+            draft = self._fed_draft() or await self._read_draft()
         if draft is not None and self._is_auction:
             self._note_block(draft)
 
@@ -600,10 +635,15 @@ class SleeperDraftSource:
         if changed or self._picks_tries >= SALE_READS:
             self._picks_mark, self._picks_tries = draft.last_picked, 0
 
+    async def _read_draft(self) -> SleeperDraft:
+        draft = await self._client.get_draft(self._draft_id, fresh=True)
+        self._draft_read_at = self._monotonic()
+        return draft
+
     async def _refresh_context(self) -> SleeperDraft:
         """Read the draft (and its traded picks) again; returns the draft read."""
         old = self._live_context
-        draft = await self._client.get_draft(self._draft_id, fresh=True)
+        draft = await self._read_draft()
         new = await self._context_for(draft)
         self._next_draft_check = self._monotonic() + self._draft_interval()
         self._context = new
@@ -629,6 +669,15 @@ class SleeperDraftSource:
         self._verified_at = self._monotonic()
         return raw
 
+    def _invalidate(self, from_pick_no: int) -> None:
+        """Picks from ``from_pick_no`` were undone or changed. If a feed supplied them,
+        it was wrong (or the commissioner undid them): it is not believed for a while."""
+        log.info("draft %s: picks from %d were undone or changed", self._draft_id, from_pick_no)
+        self._seen = {k: v for k, v in self._seen.items() if k < from_pick_no}
+        self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
+        if self._fed is not None:
+            self._distrust("Sleeper removed a pick that was fed")
+
     async def _read_picks(self) -> None:
         raw = await self._picks_now()
         # A board that had picks and is suddenly empty is more often a glitch than a
@@ -651,10 +700,7 @@ class SleeperDraftSource:
             if pick_no not in current or current[pick_no].player_id != player_id
         ]
         if changed:
-            from_pick_no = min(changed)
-            log.info("draft %s: picks from %d were undone or changed", self._draft_id, from_pick_no)
-            self._seen = {k: v for k, v in self._seen.items() if k < from_pick_no}
-            self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
+            self._invalidate(min(changed))
 
         observed_at = self._clock()
         self._unmapped &= current.keys()
