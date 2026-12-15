@@ -66,6 +66,16 @@ games 2-5 ahead was about half of the next game's (7.05 next, then 4.05, 4.35, 3
 2.74 on 2021-2024; 5.39, then 3.87, 2.27, 4.29, 0.03 on 2025-2026)."""
 
 
+HANDCUFF_SHARE = 0.27
+"""Share of his team's lead running back's points per game that the next back adds
+in a game the lead misses. Fitted on 2021-2024 Sleeper weekly stats (each team's top
+two running backs by points so far, both with two games or more; the second back's
+points less his own average, in games the lead missed against games he played): 0.26
+in PPR, 0.27 half-PPR, 0.28 standard, so one share fits every scoring. It held on 2025
+and 2026: backups whose lead was out were under-estimated by 6.3 and 3.0 PPR points a
+game, by 2.7 and -0.1 with it."""
+
+
 def rb_snap_gain(points_per_reception: float) -> float:
     """The next-game snap-share gain in a league scoring ``points_per_reception``."""
     ppr = min(1.0, max(0.0, points_per_reception))
@@ -81,7 +91,13 @@ class Knowledge:
     """Weight on the running-back snap-share signal: 1 for the fitted gain
     (:func:`rb_snap_gain` in the league's scoring), 0 for none. An experiment, off until
     the backtest shows a gain."""
+    handcuff: float = 0.0
+    """Weight on the lead-back-out signal: 1 for :data:`HANDCUFF_SHARE`, 0 for none. An
+    experiment, off until the backtest shows a gain."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
+    _depth: dict[int, dict[str, tuple[str, ...]]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
     _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
 
     def per_game(self, player_id: str, week: int, *, later: bool = False) -> float:
@@ -147,6 +163,22 @@ class Knowledge:
         back step by step (:data:`RECOVERY_PER_WEEK`)."""
         if week <= now:
             return self.expected(player_id, now)
+        chance = self._chance_later(player_id, week, now)
+        if chance == 0.0:
+            return 0.0
+        return chance * (
+            self.per_game(player_id, now, later=True) + self._handcuff(player_id, week, now)
+        )
+
+    def expected(self, player_id: str, week: int) -> float:
+        """Expected points in ``week``."""
+        chance = self.plays(player_id, week)
+        if chance == 0.0:
+            return 0.0
+        return chance * (self.per_game(player_id, week) + self._handcuff(player_id, week, week))
+
+    def _chance_later(self, player_id: str, week: int, now: int) -> float:
+        """Chance he plays in a ``week`` after ``now``, as known at ``now``."""
         team = self.stats.team_before(player_id, now)
         if team is None or not 1 <= week <= self.stats.weeks:
             return 0.0
@@ -155,13 +187,43 @@ class Knowledge:
         if self.stats.has_game(player_id, now):
             known = self.plays(player_id, now)
         else:  # a bye now: what his last game said
-            known = Knowledge(self.stats, News.RESULTS, self.prior_games, self.usage).plays(
-                player_id, now + 1
-            )
-        chance = min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
-        return chance * self.per_game(player_id, now, later=True)
+            known = Knowledge(self.stats, News.RESULTS, self.prior_games).plays(player_id, now + 1)
+        return min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
 
-    def expected(self, player_id: str, week: int) -> float:
-        """Expected points in ``week``."""
-        chance = self.plays(player_id, week)
-        return 0.0 if chance == 0.0 else chance * self.per_game(player_id, week)
+    def _handcuff(self, player_id: str, week: int, now: int) -> float:
+        """For his team's second running back: :data:`HANDCUFF_SHARE` of the lead
+        back's points per game, times the chance the lead misses ``week`` (as known at
+        ``now``). Lead and second by points in games before ``now``."""
+        if self.handcuff == 0.0 or self.stats.positions.get(player_id) is not Position.RB:
+            return 0.0
+        team = self.stats.team_before(player_id, now)
+        backs = self._backs(now).get(team or "", ())
+        if len(backs) < 2 or backs[1] != player_id:
+            return 0.0
+        lead = backs[0]
+        plays = self.plays(lead, week) if week <= now else self._chance_later(lead, week, now)
+        return self.handcuff * HANDCUFF_SHARE * self._base(lead, now) * (1.0 - plays)
+
+    def _backs(self, now: int) -> dict[str, tuple[str, ...]]:
+        """Each team's running backs with two games or more before ``now``, by their
+        points in those games, most first."""
+        if (known := self._depth.get(now)) is not None:
+            return known
+        totals: dict[str, list[tuple[float, str]]] = {}
+        for player, position in self.stats.positions.items():
+            if position is not Position.RB:
+                continue
+            games = [
+                pts
+                for w in range(1, min(now, self.stats.weeks + 1))
+                if (pts := self.stats.week_points(w).get(player)) is not None
+            ]
+            team = self.stats.team_before(player, now)
+            if len(games) >= 2 and team is not None:
+                totals.setdefault(team, []).append((sum(games), player))
+        depth = {
+            team: tuple(p for _, p in sorted(entries, key=lambda e: (-e[0], e[1])))
+            for team, entries in totals.items()
+        }
+        self._depth[now] = depth
+        return depth

@@ -6,15 +6,19 @@
   that most raises this week's expected lineup, if it raises it by at least a point,
   for the smallest bid. A fair, non-strawman rule: if the helper can't beat it, the
   rule ships instead.
+* :class:`Late`: another strategy that decides its claims on news a week old (its
+  lineups still use the backtest's news). Helper minus late helper is what reacting to
+  news the same week is worth.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ontheclock.domain.enums import Position
-from ontheclock.waivers.replay import Claim, SeatView, best_lineup
+from ontheclock.waivers.knowledge import Knowledge, News
+from ontheclock.waivers.replay import Claim, SeatView, Strategy, best_lineup
 
 CANDIDATES_PER_POSITION = 3
 """Free agents tried per position: the best by expected points this week."""
@@ -52,6 +56,50 @@ class SimpleRule:
         if best is None or best[0] < self.min_gain:
             return ()
         return (best[1],)
+
+
+@dataclass(frozen=True)
+class Late:
+    """``inner``'s claims, decided on what was known ``delay`` weeks earlier: players'
+    estimates and injury news as of then, though the free agents and the roster are
+    this week's. Before week 1 only the preseason view is known."""
+
+    inner: Strategy
+    delay: int = 1
+    name: str = "late"
+
+    def __post_init__(self) -> None:
+        if self.delay < 1:
+            raise ValueError("delay must be at least 1 week")
+
+    def claims(self, view: SeatView) -> Sequence[Claim]:
+        if not isinstance(view.knowledge, Knowledge):
+            raise TypeError("Late runs only in the backtest")
+        return self.inner.claims(replace(view, knowledge=_Lagged(view.knowledge, self.delay)))
+
+
+class _Lagged:
+    """A :class:`Knowledge` read ``delay`` weeks behind."""
+
+    def __init__(self, knowledge: Knowledge, delay: int) -> None:
+        self._knowledge = knowledge
+        self._delay = delay
+        self._preseason = replace(knowledge, news=News.RESULTS, _cache={}, _depth={})
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self._knowledge.per_game(player_id, max(1, week - self._delay))
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self.outlook(player_id, week, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        then = now - self._delay
+        if then >= 1:
+            return self._knowledge.outlook(player_id, week, then)
+        if not self._knowledge.stats.has_game(player_id, week):
+            return 0.0
+        # Before the season: nobody has played, so week 1's view in ``results`` mode.
+        return self._preseason.expected(player_id, 1)
 
 
 def min_bid(view: SeatView) -> int:

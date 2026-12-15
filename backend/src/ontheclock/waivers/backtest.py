@@ -55,6 +55,8 @@ class WaiverBacktestConfig:
     usage: float = 0.0
     """:attr:`Knowledge.usage` for every strategy (the RB snap-share experiment): 1 for
     the fitted gain, 0 for none."""
+    handcuff: float = 0.0
+    """:attr:`Knowledge.handcuff` for every strategy (the lead-back-out experiment)."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -67,6 +69,8 @@ class WaiverBacktestConfig:
             raise ValueError("leg_offset must be 0 or 1")
         if not 0 <= self.usage <= 5:
             raise ValueError("usage must be between 0 and 5")
+        if not 0 <= self.handcuff <= 5:
+            raise ValueError("handcuff must be between 0 and 5")
 
 
 @dataclass(frozen=True)
@@ -194,7 +198,7 @@ def run_waiver_backtest(
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
             continue
-        knowledge = Knowledge(stats, news=config.news, usage=config.usage)
+        knowledge = Knowledge(stats, news=config.news, usage=config.usage, handcuff=config.handcuff)
         seats = [
             t.roster_id for t in season.rosters if t.owner_hash and t.roster_id in league.initial
         ]
