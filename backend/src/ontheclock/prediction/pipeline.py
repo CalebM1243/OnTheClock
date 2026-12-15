@@ -117,7 +117,7 @@ class PipelineConfig:
     drafts a model fitted on 2025 alone beat one fitted on 2024 alone by 0.026 nats a
     pick (see docs/ARCHITECTURE.md). The held-out drafts are then from a season the
     model was fitted on, so its scores are not comparable with a model that held the
-    season out whole, and the advice backtest must not replay that season with it."""
+    season out whole, and the advice backtest refuses to replay that season with it."""
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     choice_set: int = 150
     max_train_drafts: int = 1500

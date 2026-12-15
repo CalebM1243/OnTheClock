@@ -796,6 +796,15 @@ def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
     data.split = Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True)
     report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert report.left_out["the pick model was trained on it"] == 1
+    # Its own test season is refused outright: the held-out fifth is not a fair
+    # replay for a model that was fitted on the rest of that season.
+    data.split = Split(test_season=h.SEASON, by_hash=True, test_share=0.2, earlier_train=True)
+    with pytest.raises(ValueError, match="can't replay that season"):
+        run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    # A later season than the model's own is still replayed: it never saw it.
+    data.split = Split(test_season="2024", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.drafts_used == 1
     # The same split without the earlier seasons never saw 2025.
     data.split = Split(test_season="2026", by_hash=True, test_share=0.2)
     report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))

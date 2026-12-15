@@ -782,7 +782,8 @@ scores 3.201 against 3.214 for the usual run at the same 600 drafts (-0.013, int
 less direct of the two; the year-apart figure above is the forward-looking one. A model
 trained this way is for the server. Its held-out scores are not comparable with a run
 that held the whole season out, and the advice backtest leaves out every draft it was
-fitted on and refuses it for the sealed drafts (it has seen their season).
+fitted on, and refuses to replay the model's own test season or the sealed drafts with it
+(it has seen their season).
 Each draft gets the
 ADP as it stood before its own week (built from ADP drafts of earlier ISO weeks, which
 the corpus records as `start_week`), so a draft is never scored with what later drafts
