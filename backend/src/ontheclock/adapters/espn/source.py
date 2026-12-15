@@ -60,10 +60,13 @@ from ontheclock.adapters.espn.frames import (
     FORWARDED,
     MAX_LINE_CHARS,
     SECRET,
+    Bid,
     Frame,
     Init,
+    Nomination,
     Selected,
     Selecting,
+    Sold,
     Unknown,
     parse_line,
 )
@@ -89,8 +92,9 @@ from ontheclock.prediction.corpus import CorpusDraft
 
 log = logging.getLogger(__name__)
 
-PICK_COMMANDS = frozenset({"SELECTED", "SELECTING"})
-"""Lines that say who picked or who is picking: one we can't read means a change."""
+PICK_COMMANDS = frozenset({"SELECTED", "SELECTING", "SOLD", "NOMINATION", "BID"})
+"""Lines that say who picked or who is picking (in an auction: who won, who is putting
+a player up, who bid): one we can't read means a change."""
 
 FEED_ID_PREFIX = "espn-"
 FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
@@ -360,7 +364,7 @@ class EspnDraftSource:
         if isinstance(frame, Unknown):
             if frame.command in PICK_COMMANDS:
                 self.unreadable += 1
-        elif isinstance(frame, Selected | Selecting | Init):
+        elif isinstance(frame, Selected | Selecting | Init | Sold | Nomination | Bid):
             self.unreadable = 0
             self.last_heard = self._monotonic()
 

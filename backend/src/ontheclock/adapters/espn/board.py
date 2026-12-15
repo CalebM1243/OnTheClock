@@ -30,9 +30,11 @@ out, and it does no I/O. The rules:
 * **No order yet** (the league was read before ESPN set it): once the first round's
   picks are on the board, made by as many different teams as the league has, their
   order is the board's columns.
-* **Auctions** have no pick order: picks are numbered in the order they are won. What
-  a player cost is not in any line seen so far; a keeper's price comes from the
-  league (``bidAmount``).
+* **Auctions** have no pick order: picks are numbered in the order they are won. A
+  sale is a ``SOLD`` line, which carries the price; a keeper's price comes from the
+  league (``bidAmount``). ``NOMINATION`` and ``BID`` lines say who is up for bids
+  (:class:`~ontheclock.domain.events.AuctionBlockChanged`, which is not part of the
+  board). The board is full once every roster spot is sold.
 """
 
 from __future__ import annotations
@@ -40,24 +42,29 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ontheclock.adapters.espn.frames import (
     Autodraft,
+    Bid,
     BoardPick,
     Clock,
     Frame,
     Ignored,
     Init,
     InitPick,
+    Nomination,
     Selected,
     Selecting,
+    Sold,
     State,
     Unknown,
 )
 from ontheclock.adapters.espn.players import PlayerResolver
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.events import (
+    AuctionBlock,
+    AuctionBlockChanged,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -71,6 +78,9 @@ from ontheclock.domain.models import DraftContext, DraftPick, Manager, TradedPic
 log = logging.getLogger(__name__)
 
 MAX_UNKNOWN_KINDS = 32
+
+AUCTION_BID_PHASE = 2
+"""``CLOCK 2 <millis> <team> <player> <bid>``: an auction's bid clock."""
 
 
 @dataclass
@@ -92,6 +102,9 @@ class FrameStats:
     """INITs whose whole board was read (the room's own pick order)."""
     order_changes: int = 0
     """Times the board's order replaced the one we had (a ``ContextLoaded``)."""
+    sales: int = 0
+    """Auction sales read (``SOLD``); each is also counted in ``picks``."""
+    bids: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +131,10 @@ class PickTracker:
         self.status = context.status
         self.clock: Clocked | None = None
         self.autodraft: dict[int, bool] = {}
+        self.nominator: int | None = None
+        """Auction: the team that put the player up (or is choosing whom to)."""
+        self.block: AuctionBlock | None = None
+        """Auction: who is up for bids, as the room last said."""
         self.stats = FrameStats()
         self._missing_reported: tuple[int, ...] = ()
 
@@ -134,8 +151,11 @@ class PickTracker:
 
     @property
     def complete(self) -> bool:
+        """Every pick made; in an auction, every roster spot sold (keepers count)."""
         total = self.total_picks
-        return total is not None and len(self.picks) >= total
+        if total is None:
+            total = self.context.settings.total_picks
+        return len(self.picks) >= total
 
     # ----------------------------------------------------------------- applying
 
@@ -145,7 +165,17 @@ class PickTracker:
         events: list[DraftEvent] = []
         match frame:
             case Selected():
-                events += self._selected(frame, observed_at)
+                events += self._selected(frame.team_id, frame.player_id, observed_at)
+            case Sold():
+                events += self._sold(frame, observed_at)
+            case Nomination():
+                self.nominator = frame.team_id
+                events += self._drafting()
+                events += self._set_block(None, observed_at)
+            case Bid():
+                self.stats.bids += 1
+                events += self._drafting()
+                events += self._set_block(self._block_of(frame, observed_at), observed_at)
             case Init():
                 self.stats.inits += 1
                 if frame.untyped:
@@ -167,7 +197,7 @@ class PickTracker:
             case Autodraft():
                 self.autodraft[frame.team_id] = frame.on
             case Clock():
-                pass
+                events += self._bid_clock(frame, observed_at)
             case Ignored():
                 if frame.command in ("TOKEN", "JOINED", "LEFT"):
                     self.stats.refused += 1
@@ -244,19 +274,74 @@ class PickTracker:
         # Not this team's turn anywhere near here: trust the order the room sent it in.
         return candidates[0]
 
-    def _selected(self, frame: Selected, observed_at: datetime) -> list[DraftEvent]:
+    # ---------------------------------------------------------------- auctions
+
+    def _sold(self, frame: Sold, observed_at: datetime) -> list[DraftEvent]:
+        events = self._selected(frame.team_id, frame.player_id, observed_at, price=frame.price)
+        if events:
+            self.stats.sales += 1
+        return events + self._set_block(None, observed_at)
+
+    def _block_of(self, frame: Bid, observed_at: datetime) -> AuctionBlock:
         player = self.players.resolve(frame.player_id)
+        # The clients find a player by Sleeper id (or by the whole key for a player
+        # with no Sleeper match).
+        sleeper = player.player_key.removeprefix("sleeper:")
+        shown = sleeper if sleeper != player.player_key else player.player_key
+        nominator = None if self.nominator is None else self._manager(self.nominator).draft_slot
+        ends_at = (
+            None
+            if frame.millis_left is None
+            else observed_at + timedelta(milliseconds=frame.millis_left)
+        )
+        return AuctionBlock(
+            platform_id=shown[:12],
+            player_key=player.player_key,
+            bid=frame.amount,
+            bidder_slot=self._manager(frame.team_id).draft_slot,
+            nominator_slot=nominator,
+            ends_at=ends_at,
+        )
+
+    def _bid_clock(self, frame: Clock, observed_at: datetime) -> list[DraftEvent]:
+        """An auction's bid clock names the high bid too: after a reload it is the
+        first word on the block (a ``BID`` comes only with the next bid)."""
+        if (
+            frame.phase != AUCTION_BID_PHASE
+            or frame.team_id is None
+            or frame.player_id is None
+            or frame.amount is None
+            or self.status is not DraftStatus.DRAFTING
+        ):
+            return []
+        bid = Bid(frame.team_id, frame.player_id, frame.amount, frame.millis)
+        return self._set_block(self._block_of(bid, observed_at), observed_at)
+
+    def _set_block(self, block: AuctionBlock | None, observed_at: datetime) -> list[DraftEvent]:
+        if self.context.settings.draft_type is not DraftType.AUCTION or _same_block(
+            block, self.block
+        ):
+            return []
+        self.block = block
+        return [AuctionBlockChanged(block=block, at=observed_at)]
+
+    # ------------------------------------------------------------------ picks
+
+    def _selected(
+        self, team_id: int, player_id: int, observed_at: datetime, *, price: int | None = None
+    ) -> list[DraftEvent]:
+        player = self.players.resolve(player_id)
         if player.player_key in self._pick_of_player or any(
             p.player.platform_id == player.platform_id for p in self.picks.values()
         ):
             self.stats.duplicates += 1
             return []
-        pick_no = self._place(frame.team_id)
+        pick_no = self._place(team_id)
         if pick_no is None:
             log.warning("draft %s: a pick past the end of the board", self.context.draft_id)
             return []
         self._cursor = max(self._cursor, pick_no)
-        pick = self._pick(pick_no, frame.team_id, frame.player_id, observed_at)
+        pick = self._pick(pick_no, team_id, player_id, observed_at, price=price)
         self._store(pick)
         self.stats.picks += 1
         events: list[DraftEvent] = self._drafting()
@@ -271,6 +356,7 @@ class PickTracker:
         observed_at: datetime,
         *,
         is_keeper: bool = False,
+        price: int | None = None,
     ) -> DraftPick:
         context = self.context
         teams = context.settings.teams
@@ -298,6 +384,7 @@ class PickTracker:
             manager=manager,
             player=self.players.resolve(player_id),
             is_keeper=is_keeper,
+            auction_amount=price if context.settings.draft_type is DraftType.AUCTION else None,
             observed_at=observed_at,
         )
 
@@ -404,22 +491,27 @@ class PickTracker:
 
     def _init(self, picks: tuple[InitPick, ...], observed_at: datetime) -> list[DraftEvent]:
         total = self.total_picks
+        auction = self.context.settings.draft_type is DraftType.AUCTION
         wanted: dict[int, tuple[int, int]] = {}
+        prices: dict[int, int] = {}
         for record in picks:
             if total is not None and record.pick_no > total:
                 break
             wanted[record.pick_no] = (record.team_id, record.player_id)
+            if auction and record.price is not None and record.price > 0:
+                prices[record.pick_no] = record.price
         if not wanted:
             return []
         events: list[DraftEvent] = []
-        first_change = self._first_change(wanted)
+        first_change = self._first_change(wanted, prices)
         if first_change is None:
             for pick_no in sorted(wanted):
                 if pick_no in self.picks:
                     continue
                 team_id, player_id = wanted[pick_no]
                 self._add_unless_placed(
-                    self._pick(pick_no, team_id, player_id, observed_at), events
+                    self._pick(pick_no, team_id, player_id, observed_at, price=prices.get(pick_no)),
+                    events,
                 )
         else:
             later = {n: p for n, p in self.picks.items() if n >= first_change}
@@ -430,7 +522,8 @@ class PickTracker:
             for pick_no in sorted(n for n in wanted if n >= first_change):
                 team_id, player_id = wanted[pick_no]
                 self._add_unless_placed(
-                    self._pick(pick_no, team_id, player_id, observed_at), events
+                    self._pick(pick_no, team_id, player_id, observed_at, price=prices.get(pick_no)),
+                    events,
                 )
             for pick_no, pick in sorted(later.items()):
                 if pick_no not in wanted and pick_no not in self.picks:
@@ -439,10 +532,14 @@ class PickTracker:
         self.stats.picks = len(self.picks)
         return events
 
-    def _first_change(self, wanted: dict[int, tuple[int, int]]) -> int | None:
+    def _first_change(
+        self, wanted: dict[int, tuple[int, int]], prices: dict[int, int] | None = None
+    ) -> int | None:
         """The first pick of ``wanted`` (pick number: team id, player id) that differs
-        from the board. A pick we never heard counts only if its player is placed at
-        another pick: it shifts nothing, but that player must move to it."""
+        from the board, or (in an auction) whose price in ``prices`` does. A pick we
+        never heard counts only if its player is placed at another pick: it shifts
+        nothing, but that player must move to it."""
+        prices = prices or {}
         for pick_no in sorted(wanted):
             team_id, player_id = wanted[pick_no]
             have = self.picks.get(pick_no)
@@ -452,11 +549,28 @@ class PickTracker:
                     for n, p in self.picks.items()
                 ):
                     return pick_no
-            elif have.player.platform_id != str(player_id) or (
-                have.manager.platform_id != str(team_id)
+            elif (
+                have.player.platform_id != str(player_id)
+                or have.manager.platform_id != str(team_id)
+                or (pick_no in prices and have.auction_amount != prices[pick_no])
             ):
                 return pick_no
         return None
+
+
+BLOCK_CLOCK_SLACK = timedelta(seconds=2)
+"""Bid clock ticks that move the end of bidding by less than this (the time a line
+takes to arrive) are the same word on the block, not news."""
+
+
+def _same_block(new: AuctionBlock | None, old: AuctionBlock | None) -> bool:
+    if new is None or old is None:
+        return new is old
+    if new.model_copy(update={"ends_at": old.ends_at}) != old:
+        return False
+    if new.ends_at is None or old.ends_at is None:
+        return new.ends_at is old.ends_at
+    return abs(new.ends_at - old.ends_at) < BLOCK_CLOCK_SLACK
 
 
 def _with_order(

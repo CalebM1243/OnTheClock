@@ -59,6 +59,31 @@ describe("forwardable", () => {
     ]);
   });
 
+  it("keeps an auction room's lines, cut to what the server reads", () => {
+    // As a real ESPN salary cap mock sent them (December 2026), plus a member id
+    // appended the way ESPN does on the user's own SELECTED lines.
+    const data = [
+      "NOMINATION 4 25000",
+      "BID 4 4429795 1 25000 25000",
+      "CLOCK 2 24250 4 4429795 1",
+      "BID 3 4429795 7 25000 18998 {ABCD-SWID}",
+      "SOLD 1 4429795 2 46 0",
+      "SOLD 3 4242335 3 45 0 {ABCD-SWID}",
+      "NOMINATION 2 25000 {ABCD-SWID}",
+    ].join("\n");
+    const lines = forwardable(data);
+    expect(lines).toEqual([
+      "NOMINATION 4 25000",
+      "BID 4 4429795 1 25000 25000",
+      "CLOCK 2 24250 4 4429795 1",
+      "BID 3 4429795 7 25000 18998",
+      "SOLD 1 4429795 2 46",
+      "SOLD 3 4242335 3 45",
+      "NOMINATION 2 25000",
+    ]);
+    expect(lines.join("\n")).not.toContain("SWID");
+  });
+
   it("ignores what is not text and lines past the limit", () => {
     expect(forwardable(new ArrayBuffer(4))).toEqual([]);
     expect(forwardable(null)).toEqual([]);

@@ -34,6 +34,21 @@ What a real room sent (a 12-team public ESPN mock, December 2026, socket
 ``PING``/``PONG``                          Keep-alive, every 15 seconds.
 ========================================  ============================================
 
+An auction ("salary cap") room, recorded in a public 8-team PPR mock in December 2026,
+sends no ``SELECTED``. Instead:
+
+========================================  ============================================
+``NOMINATION <team> <millis>``             That team is choosing whom to put up.
+``BID <team> <player> <amount> <total>     A bid (the nomination is the first one, at
+<millis>``                                 $1 or more): the team, the player up, the
+                                           bid in dollars, the bid timer's length and
+                                           what is left of it.
+``SOLD <team> <player> <slot> <price>      A sale: who won, the player, a lineup slot
+<n>``                                      (not read), and the price in dollars.
+``CLOCK 2 <millis> <team> <player>         The bid clock: the team holding the high
+<amount>``                                 bid, the player and the bid.
+========================================  ============================================
+
 ESPN's read API lists no picks while a draft runs (``mDraftDetail`` shows every pick
 empty until the end), so these lines are the only live source.
 """
@@ -55,7 +70,16 @@ only bounds what a client can make the server decode."""
 MAX_TEAM_ID = 64
 """ESPN team ids are small (1 to the league size, with gaps after teams leave)."""
 
-FORWARDED = frozenset({"SELECTED", "SELECTING", "CLOCK", "STATE", "AUTODRAFT", "INIT"})
+MAX_PRICE = 100_000
+"""Far above any auction budget (ESPN's default is $200): a bid or price past it is
+not read."""
+
+MAX_MILLIS = 86_400_000
+"""A day: no clock in a draft room runs longer."""
+
+FORWARDED = frozenset(
+    {"SELECTED", "SELECTING", "CLOCK", "STATE", "AUTODRAFT", "INIT", "NOMINATION", "BID", "SOLD"}
+)
 """The commands the extension forwards and the server reads. Everything else stays in
 the browser."""
 
@@ -95,6 +119,38 @@ class Clock:
     phase: int | None
     millis: int | None
     team_id: int | None
+    player_id: int | None = None
+    """In an auction's bid clock (phase ``2``): the player up."""
+    amount: int | None = None
+    """In an auction's bid clock: the high bid, held by ``team_id``."""
+
+
+@dataclass(frozen=True, slots=True)
+class Nomination:
+    """Auction: a team is choosing whom to put up for bids."""
+
+    team_id: int
+    millis: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Bid:
+    """Auction: a bid on the player up (the nomination is the first)."""
+
+    team_id: int
+    player_id: int
+    amount: int
+    millis_left: int | None
+    """What is left of the bid timer when the room sent it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Sold:
+    """Auction: a player was won. Takes the place of ``SELECTED``."""
+
+    team_id: int
+    player_id: int
+    price: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +169,10 @@ class InitPick:
     pick_no: int
     team_id: int
     player_id: int
+    price: int | None = None
+    """The word after the lineup slot: in an auction room, what the player sold for
+    (``None`` when the record is too short or the word can't be a price). Read only
+    for auctions."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +183,8 @@ class BoardPick:
     team_id: int
     player_id: int | None
     """``None`` for a pick not made yet."""
+    price: int | None = None
+    """As :attr:`InitPick.price`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +219,19 @@ class Unknown:
     command: str
 
 
-Frame = Selected | Selecting | Clock | State | Autodraft | Init | Ignored | Unknown
+Frame = (
+    Selected
+    | Selecting
+    | Clock
+    | State
+    | Autodraft
+    | Init
+    | Nomination
+    | Bid
+    | Sold
+    | Ignored
+    | Unknown
+)
 
 
 def is_player_id(value: int) -> bool:
@@ -220,13 +294,49 @@ def _read_selected(args: list[str]) -> Frame | None:
     return Selected(team, player, _nth(args, 2))
 
 
+def _price(text: str) -> int | None:
+    value = _int(text)
+    return value if value is not None and 0 <= value <= MAX_PRICE else None
+
+
+def _millis(text: str) -> int | None:
+    value = _int(text)
+    return value if value is not None and 0 <= value <= MAX_MILLIS else None
+
+
+def _read_nomination(args: list[str]) -> Frame | None:
+    team = _nth(args, 0, _team)
+    return Nomination(team, _nth(args, 1, _millis)) if team is not None else None
+
+
+def _read_bid(args: list[str]) -> Frame | None:
+    team, player, amount = _nth(args, 0, _team), _nth(args, 1), _nth(args, 2, _price)
+    if team is None or player is None or not is_player_id(player) or amount is None:
+        return None
+    return Bid(team, player, amount, _nth(args, 4, _millis))
+
+
+def _read_sold(args: list[str]) -> Frame | None:
+    team, player, price = _nth(args, 0, _team), _nth(args, 1), _nth(args, 3, _price)
+    if team is None or player is None or not is_player_id(player) or price is None:
+        return None
+    return Sold(team, player, price)
+
+
 def _read_selecting(args: list[str]) -> Frame | None:
     team = _nth(args, 0, _team)
     return Selecting(team, _nth(args, 1)) if team is not None else None
 
 
 def _read_clock(args: list[str]) -> Frame | None:
-    return Clock(_nth(args, 0), _nth(args, 1), _nth(args, 2, _team))
+    player = _nth(args, 3)
+    return Clock(
+        _nth(args, 0),
+        _nth(args, 1),
+        _nth(args, 2, _team),
+        player if player is not None and is_player_id(player) else None,
+        _nth(args, 4, _price),
+    )
 
 
 def _read_state(args: list[str]) -> Frame | None:
@@ -248,6 +358,9 @@ _READERS: dict[str, Callable[[list[str]], Frame | None]] = {
     "CLOCK": _read_clock,
     "STATE": _read_state,
     "AUTODRAFT": _read_autodraft,
+    "NOMINATION": _read_nomination,
+    "BID": _read_bid,
+    "SOLD": _read_sold,
 }
 """How each command other than INIT is read; ``None`` from a reader means the line
 could not be read."""
@@ -285,6 +398,21 @@ def _record(raw: bytes, position: int) -> tuple[int, int, int] | None:
     if not 1 <= team <= MAX_TEAM_ID or not is_player_id(player) or pick_no < 1:
         return None
     return team, pick_no, player
+
+
+_PRICE_OFFSET = 16
+"""From a pick record's team id to its price: team, pick, player, lineup slot, price.
+An auction room's records (December 2026) read ``team, sale number, player, slot,
+price, nominating team``; a snake room's records have the same layout."""
+
+
+def _record_price(raw: bytes, position: int) -> int | None:
+    """The price word of the pick record whose team id is at ``position``."""
+    at = position + _PRICE_OFFSET
+    if at < 0 or at + 4 > len(raw):
+        return None
+    value: int = struct.unpack_from(">i", raw, at)[0]
+    return value if 0 <= value <= MAX_PRICE else None
 
 
 def _league_before(raw: bytes, position: int, league_id: int) -> bool:
@@ -365,7 +493,7 @@ def _search(raw: bytes, league_id: int | None, typed_only: bool) -> tuple[InitPi
         if typed:
             lone = (1, 1)
             if lone > best[0]:
-                best = (lone, (InitPick(1, first[0], first[2]),))
+                best = (lone, (InitPick(1, first[0], first[2], _record_price(raw, offset)),))
         elif league_id is not None and not _league_before(raw, offset, league_id):
             continue  # a known league's picks are preceded by its id
         anchor = _league_word(raw, offset) if league_id is None else league_id
@@ -416,7 +544,7 @@ def read_board(blob: str, *, league_id: int) -> tuple[BoardPick, ...]:
         if player == -1:
             rows.append((position, BoardPick(pick_no, team, None)))
         elif is_player_id(player):
-            rows.append((position, BoardPick(pick_no, team, player)))
+            rows.append((position, BoardPick(pick_no, team, player, _record_price(raw, start))))
         else:
             return ()
         position = raw.find(marker, start)
@@ -457,7 +585,7 @@ def _run(
                 break
         elif league_id is not None and not _league_before(raw, position, league_id):
             break
-        picks.append(InitPick(record[1], record[0], record[2]))
+        picks.append(InitPick(record[1], record[0], record[2], _record_price(raw, position)))
         position += stride
     return tuple(picks)
 
@@ -480,16 +608,19 @@ def encode_init(
     my_team: int | None = None,
     slot: int = 20,
     board_teams: list[int] | None = None,
+    prices: list[int] | None = None,
 ) -> str:
     """An INIT payload holding ``picks`` (team id, player id) in the layout a real
     room sends: pick records ``1, 3, league, team, pick, player, slot``, ``stride``
     bytes apart. ``board_size`` adds the picks not made yet (player ``-1``), as ESPN
     lists every pick on the board: owned as ``board_teams`` says (the owner of every
-    pick of the board, made or not), else by a 12-team snake of teams 1 to 12. ``my_team`` starts
-    the payload with the words a real room starts with (see :data:`_ROOM_HEAD`). For
-    tests and the local replay tool; ESPN's real payload has more in it than this."""
-    if stride < 28:
-        raise ValueError("stride must be at least 28")
+    pick of the board, made or not), else by a 12-team snake of teams 1 to 12.
+    ``prices`` (one per pick in ``picks``) adds the price and the nominating team after
+    the slot, as an auction room does. ``my_team`` starts the payload with the words a
+    real room starts with (see :data:`_ROOM_HEAD`). For tests and the local replay
+    tool; ESPN's real payload has more in it than this."""
+    if stride < (36 if prices is not None else 28):
+        raise ValueError("stride must be at least 28 (36 with prices)")
     body = bytearray(lead)
     if my_team is not None:
         words = [
@@ -505,10 +636,14 @@ def encode_init(
         rows += [(owners[n], -1) for n in range(len(rows), board_size)]
     if rows:
         body += struct.pack(">i", len(rows))
+    if prices is not None and len(prices) != len(picks):
+        raise ValueError("one price per pick")
     for number, (team, player) in enumerate(rows, start=1):
         record = struct.pack(
             ">iiiiiii", 1, _PICK_RECORD_TYPE, league_id, team, number, player, slot
         )
+        if prices is not None and number <= len(prices):
+            record += struct.pack(">ii", prices[number - 1], team)
         body += record + b"\x00" * (stride - len(record))
     body += tail
     return base64.b64encode(bytes(body)).decode()

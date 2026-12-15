@@ -226,14 +226,26 @@ share still holds, and the process-wide limiter spaces every call whatever its s
 **ESPN (Built; checked in a real ESPN mock draft in December 2026, now a recorded replay
 in CI. A private league's read checked in December 2026: refused without a login (401),
 read with the page's login. Keepers built against ESPN's documented rules and synthetic
-rooms; not yet seen in a real keeper room or an auction).** ESPN
+rooms; not yet seen in a real keeper room. A salary cap (auction) room recorded in a
+public mock in December 2026, replayed in CI).** ESPN
 publishes picks only after the draft ends, so the extension captures them in the draft
 room: a script in the page (`espn-tap.ts`, MAIN world, `document_start`) wraps
 `WebSocket` and listens to the draft socket on `fantasydraft.espn.com`. It never sends on
 a socket or opens one (ESPN allows one connection per team). Only the draft lines
-leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`);
-`TOKEN`, `JOINED` and `LEFT` carry the person's account id and never do, and a
-`SELECTED` line is cut to `team player slot`.
+leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`, and
+an auction room's `NOMINATION`, `BID` and `SOLD`); `TOKEN`, `JOINED` and `LEFT` carry
+the person's account id and never do, and `SELECTED`, `SOLD`, `BID` and `NOMINATION`
+lines are cut to the words the server reads (`team player slot`, `team player slot
+price`...).
+
+An auction room sends no `SELECTED`: each sale is `SOLD <team> <player> <slot> <price>`,
+read as a pick (in the order won) with its price, so every team's budget follows the
+room. `NOMINATION <team>` (choosing whom to put up), `BID <team> <player> <bid> <timer>
+<left>` and the bid clock `CLOCK 2 <left> <team> <player> <bid>` say who is on the block
+(an `AuctionBlockChanged`, as Sleeper's feed sends: the panel's on-the-block card). On a
+reload the room's `INIT` lists every sale so far, each pick record carrying the price
+after the lineup slot (then the nominating team), so the prices come back too. The
+board is complete when every roster spot is sold.
 
 The content script reads the league (`mSettings`, `mTeam`, `mDraftDetail`) and ESPN's
 player list from ESPN's read API with the page's own login, cut down to what the
@@ -286,9 +298,8 @@ to 32 hex digits, made in the page: ESPN account ids never leave it. The server 
 each season into a corpus draft (`adapters/espn/history.py`) and `EspnHistory` replays
 them into starting styles with the same weights and caps as Sleeper's league history.
 Past seasons are read side by side, one try each, all within a 6-second budget (a read is cut to the time left), so a feed start, a mid-draft reload included, waits for the slowest season's two reads and at most 6 s. This happens once, when the room opens; no pick waits on history: the server reads past drafts in the background, and each pick's prediction does the same work with or without them (`tests/unit/test_history_speed.py`).
-There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board and auction advice (ESPN's live lines carry no sale
-prices that we know of yet, so every budget there looks full: the advice counts the
-missing prices).
+There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board, the block and auction advice from the room's sale
+prices.
 
 **Imported league drafts** (`backend/src/ontheclock/imports.py`, `api/imports.py`): the
 past seasons a feed brings are also kept for the account that sent them, in

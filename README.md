@@ -32,7 +32,8 @@ Early development, used in mock drafts. Built so far:
   phone page that the server serves at `/app/`;
 * a deployed server (Railway) with invite-only accounts.
 
-Not checked yet in a real draft room: a private ESPN league, keepers and auctions.
+Not checked yet in a real draft room: keepers, and a draft in a private ESPN league
+(its read is checked; auctions are checked in Sleeper and ESPN mock rooms).
 
 ## Repository
 
