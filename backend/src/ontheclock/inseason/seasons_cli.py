@@ -21,8 +21,13 @@ from ontheclock.adapters.sleeper.season_crawl import (
     SeasonCrawlStats,
     SleeperSeasonCrawler,
 )
-from ontheclock.inseason.seasons import LeagueKindCode, SeasonWriter, read_league_hashes
-from ontheclock.prediction.corpus import UserHasher
+from ontheclock.inseason.seasons import (
+    SEASON_SHARD_PREFIX,
+    LeagueKindCode,
+    SeasonWriter,
+    read_league_hashes,
+)
+from ontheclock.prediction.corpus import UserHasher, shard_files
 from ontheclock.prediction.forget import ForgottenList
 
 MAX_PER_MINUTE = 900
@@ -93,6 +98,8 @@ async def crawl(args: argparse.Namespace) -> SeasonCrawlStats:
     crawl_filter, limits = _filter(args), _limits(args)
     if args.out.exists() and not args.out.is_dir():
         raise SystemExit(f"--out must be a directory (each run adds a shard): {args.out}")
+    if any(not s.name.startswith(SEASON_SHARD_PREFIX) for s in shard_files(args.out)):
+        raise SystemExit(f"{args.out} holds draft corpus shards: give seasons their own folder")
     hasher = UserHasher.from_file(args.salt_file)
     # Before any call: without the list, leagues of people who asked out could be kept.
     try:

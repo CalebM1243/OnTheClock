@@ -57,12 +57,16 @@ def league_json(
     }
 
 
-def rosters_json(owners: list[str]) -> list[dict[str, Any]]:
+def rosters_json(
+    owners: list[str], co_owners: dict[int, str] | None = None
+) -> list[dict[str, Any]]:
+    """``co_owners``: roster id -> a co-owner's account id."""
+    co_owners = co_owners or {}
     return [
         {
             "roster_id": i + 1,
             "owner_id": owner,
-            "co_owners": None,
+            "co_owners": [co_owners[i + 1]] if i + 1 in co_owners else None,
             "players": [f"{100 + 10 * i + k}" for k in range(4)],
             "starters": [f"{100 + 10 * i + k}" for k in range(3)],
             "settings": {
@@ -169,11 +173,16 @@ def picks_json(draft_id: str, owners: list[str]) -> list[dict[str, Any]]:
 
 
 def add_league(
-    fake: FakeSleeperAPI, league_id: str, owners: list[str], **kwargs: Any
+    fake: FakeSleeperAPI,
+    league_id: str,
+    owners: list[str],
+    *,
+    co_owners: dict[int, str] | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     league = league_json(league_id, owners, **kwargs)
     fake.responses[f"/league/{league_id}"] = league
-    fake.responses[f"/league/{league_id}/rosters"] = rosters_json(owners)
+    fake.responses[f"/league/{league_id}/rosters"] = rosters_json(owners, co_owners)
     draft_id = league["draft_id"]
     fake.responses[f"/draft/{draft_id}"] = draft_json(
         draft_id, league_id, len(owners), league["season"]

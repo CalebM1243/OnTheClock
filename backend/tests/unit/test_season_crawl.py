@@ -355,10 +355,101 @@ async def test_odd_ids_never_reach_a_url(
 ) -> None:
     league = add_league(fake_sleeper, L1001, U[0:4])
     sneaky = league | {"league_id": "../../user/x"}
-    list_leagues(fake_sleeper, U[0], "2025", [sneaky, league])
-    stats = await _crawler(client).run([U[0], "not-an-id"], lambda _: None)
-    assert stats.seasons_written == 1
+    odd_draft = add_league(fake_sleeper, L1002, U[4:8], draft_id="../draft/x")
+    list_leagues(fake_sleeper, U[0], "2025", [sneaky, league, odd_draft])
+    kept: list[LeagueSeason] = []
+    stats = await _crawler(client).run([U[0], "not-an-id"], kept.append)
+    assert stats.seasons_written == 2
     assert all(".." not in c and "not-an-id" not in c for c in fake_sleeper.calls)
+    no_draft = next(s for s in kept if s.league_hash == HASH(L1002))
+    assert no_draft.draft is None  # the season is kept, without a draft
+
+
+@pytest.mark.parametrize(
+    "broken",
+    ["transactions/2", "matchups/1", "rosters", "draft", "picks"],
+)
+async def test_a_failed_call_leaves_the_whole_season_out(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI, broken: str
+) -> None:
+    """A season with a failed week would read as a week without claims: never stored,
+    so a later run reads it again."""
+    league = add_league(fake_sleeper, L1001, U[0:4])
+    list_leagues(fake_sleeper, U[0], "2025", [league])
+    draft_id = league["draft_id"]
+    path = {
+        "draft": f"/draft/{draft_id}",
+        "picks": f"/draft/{draft_id}/picks",
+    }.get(broken, f"/league/{L1001}/{broken}")
+    fake_sleeper.broken[path] = 500
+    stats = await _crawler(client).run([U[0]], lambda _: None)
+    assert stats.seasons_written == 0
+    if broken != "rosters":  # without rosters nothing more is read at all
+        assert stats.skipped["incomplete"] == 1
+
+
+async def test_an_unfinished_draft_is_kept_without_reading_its_picks(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    league = add_league(fake_sleeper, L1001, U[0:4])
+    draft_id = league["draft_id"]
+    fake_sleeper.responses[f"/draft/{draft_id}"]["status"] = "drafting"
+    list_leagues(fake_sleeper, U[0], "2025", [league])
+    kept: list[LeagueSeason] = []
+    await _crawler(client).run([U[0]], kept.append)
+    assert [s.draft for s in kept] == [None]
+    assert f"/draft/{draft_id}/picks" not in fake_sleeper.calls
+
+
+async def test_a_season_with_no_games_is_skipped(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    league = add_league(fake_sleeper, L1001, U[0:4])
+    for week in range(1, 4):
+        fake_sleeper.responses[f"/league/{L1001}/matchups/{week}"] = []
+    list_leagues(fake_sleeper, U[0], "2025", [league])
+    stats = await _crawler(client).run([U[0]], lambda _: None)
+    assert stats.skipped["no weeks played"] == 1
+    assert stats.seasons_written == 0
+
+
+async def test_a_forgotten_league_or_manager_costs_no_draft_or_week_call(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    forgotten = frozenset({HASH(L1001) or "", HASH(U[5]) or ""})
+    stats = await _crawler(client, forgotten=forgotten).run([U[0], U[3]], lambda _: None)
+    assert stats.skipped["forgotten"] == 2
+    assert not [c for c in fake_sleeper.calls if c.startswith("/draft/") or "/matchups/" in c]
+
+
+async def test_a_forgotten_earlier_season_or_co_owner_leaves_a_season_out(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    earlier = "1180000000000000077"
+    co_owner = user_id(99)
+    a = add_league(fake_sleeper, L1001, U[0:4], previous=earlier)
+    b = add_league(fake_sleeper, L1002, U[4:8], co_owners={2: co_owner})
+    list_leagues(fake_sleeper, U[0], "2025", [a, b])
+    forgotten = frozenset({HASH(earlier) or "", HASH(co_owner) or ""})
+    stats = await _crawler(client, forgotten=forgotten).run([U[0]], lambda _: None)
+    assert stats.seasons_written == 0
+    assert stats.skipped["forgotten"] == 2
+    kept: list[LeagueSeason] = []
+    await _crawler(client).run([U[0]], kept.append)
+    co = next(s for s in kept if s.league_hash == HASH(L1002))
+    assert co.rosters[1].co_owner_hashes == (HASH(co_owner),)
+
+
+async def test_the_queue_of_people_is_capped(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    stats = await _crawler(client, limits=SeasonCrawlLimits(max_queued_users=2)).run(
+        [U[0]], lambda _: None
+    )
+    assert stats.users_queued == 2
+    assert stats.users_visited == 2
 
 
 async def test_no_id_reaches_the_log(
@@ -447,3 +538,32 @@ def test_forget_takes_a_manager_out_of_stored_seasons(
     assert cli.main(args) == 0
     assert "1 season kept, 1 season left out" in capsys.readouterr().out
     assert [s.league_hash for s in read_seasons(tmp_path / "v2")] == [hasher(L1001)]
+    # A co-owner counts like the manager.
+    co = to_league_season(
+        other, rosters_json(U[10:14], {3: U[20]}), {1: (matchups_json(4, 1), [])}, hasher=hasher
+    )
+    write_seasons(tmp_path / "co", [co])
+    args = ["sleeper", "forget", U[20], "--is-id", "--corpus", str(tmp_path / "co"),
+            "--out", str(tmp_path / "co-v2"), "--forgotten", str(tmp_path / "f")]  # fmt: skip
+    assert cli.main(args) == 0
+    assert "0 seasons kept, 1 season left out" in capsys.readouterr().out
+
+
+def test_season_and_draft_shards_are_never_mixed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.prediction.corpus import CorpusWriter
+
+    monkeypatch.setenv("ONTHECLOCK_CORPUS_SALT", "ab" * 16)
+    mixed = tmp_path / "mixed"
+    write_seasons(mixed, [_one_season()])
+    CorpusWriter.new_shard(mixed, prefix="sleeper").close()
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": U[0], "username": "seeduser"}
+    args = ["sleeper", "seasons", "--seed", "seeduser", "--season", "2025", "--out", str(mixed),
+            "--forgotten", str(tmp_path / "f")]  # fmt: skip
+    with pytest.raises(SystemExit, match="draft corpus shards"):
+        cli.main(args)
+    args = ["sleeper", "forget", U[1], "--is-id", "--corpus", str(mixed),
+            "--out", str(tmp_path / "v2"), "--forgotten", str(tmp_path / "f")]  # fmt: skip
+    with pytest.raises(SystemExit, match="mixes draft and season shards"):
+        cli.main(args)

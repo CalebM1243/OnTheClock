@@ -20,6 +20,10 @@ to know whom to visit next and what to read; everything written goes through
 lines and the stop reason have ids redacted. Leagues and accounts on the forgotten list
 are never kept.
 
+**Failed calls.** A season is only stored whole: if its rosters, draft, picks or any
+week's call failed, it is skipped (``incomplete``) and a later run reads it again,
+since a missing week would read as a week with no claims.
+
 **Stop conditions.** The crawl always ends, at the first of: the seasons target
 reached, the request budget spent, the time budget spent, too many consecutive
 failures, the queue of users exhausted, or a cancel from the caller.
@@ -272,17 +276,14 @@ class SleeperSeasonCrawler:
         if self._forgotten & {h for h in hashed if h}:
             self.stats.skipped["forgotten"] += 1
             return
-        draft = picks = None
-        draft_id = str(league.get("draft_id") or "")
-        if _SLEEPER_ID.fullmatch(draft_id) and draft_id != "0":
-            draft = await self._call(f"/draft/{draft_id}")
-            if isinstance(draft, dict) and draft.get("status") == "complete":
-                picks = await self._call(f"/draft/{draft_id}/picks")
-        weeks: dict[int, tuple[Any, Any]] = {}
-        for week in range(1, last_week(league, max_week=self._filter.max_week) + 1):
-            matchups = await self._call(f"/league/{league_id}/matchups/{week}")
-            moves = await self._call(f"/league/{league_id}/transactions/{week}")
-            weeks[week] = (matchups or [], moves or [])
+        read = await self._read_draft(league)
+        weeks = None if read is None else await self._read_weeks(league_id, league)
+        if read is None or weeks is None:
+            # A call failed: storing the season would record a quiet week (or no
+            # draft) where there were claims. Left out, so a later run reads it again.
+            self.stats.skipped["incomplete"] += 1
+            return
+        draft, picks = read
         if not any(matchups for matchups, _ in weeks.values()):
             self.stats.skipped["no weeks played"] += 1
             return
@@ -307,6 +308,35 @@ class SleeperSeasonCrawler:
         self.stats.transactions_written += season.transaction_count
         if self.stats.seasons_written % self._limits.log_every == 0:
             log.info("season crawl progress: %s", self.stats.summary())
+
+    async def _read_draft(self, league: dict[str, Any]) -> tuple[Any, Any] | None:
+        """``(draft, picks)``; ``(None, None)`` for a league with no draft (or one
+        never finished, whose picks are not read); ``None`` if a call failed."""
+        draft_id = str(league.get("draft_id") or "")
+        if not _SLEEPER_ID.fullmatch(draft_id) or draft_id == "0":
+            return None, None
+        draft = await self._call(f"/draft/{draft_id}")
+        if not isinstance(draft, dict):
+            return None
+        if draft.get("status") != "complete":
+            return None, None
+        picks = await self._call(f"/draft/{draft_id}/picks")
+        return (draft, picks) if isinstance(picks, list) else None
+
+    async def _read_weeks(
+        self, league_id: str, league: dict[str, Any]
+    ) -> dict[int, tuple[Any, Any]] | None:
+        """Week -> (matchups, transactions); ``None`` if any call failed."""
+        weeks: dict[int, tuple[Any, Any]] = {}
+        for week in range(1, last_week(league, max_week=self._filter.max_week) + 1):
+            matchups = await self._call(f"/league/{league_id}/matchups/{week}")
+            if not isinstance(matchups, list):
+                return None
+            moves = await self._call(f"/league/{league_id}/transactions/{week}")
+            if not isinstance(moves, list):
+                return None
+            weeks[week] = (matchups, moves)
+        return weeks
 
     # ------------------------------------------------------------ guard rails
 

@@ -144,8 +144,11 @@ def forget_corpus(source: Path, out: Path, forgotten: ForgottenList) -> ForgetRe
     shards = shard_files(source)
     if not shards:
         raise ValueError(f"{source} holds no corpus shards")
-    if all(shard.name.startswith(SEASON_SHARD_PREFIX) for shard in shards):
+    seasons = [shard.name.startswith(SEASON_SHARD_PREFIX) for shard in shards]
+    if all(seasons):
         return _forget_seasons(shards, out, forgotten)
+    if any(seasons):
+        raise ValueError(f"{source} mixes draft and season shards: copy each kind on its own")
     out.mkdir(parents=True)
     kept = dropped = 0
     for shard in shards:
