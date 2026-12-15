@@ -1,0 +1,251 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { WaiverAdvice } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { LeagueApp, playerLabel } from "../src/league/LeagueApp";
+import {
+  ageText,
+  leagueIdFromInput,
+  loadAdvice,
+  loadChoice,
+  looksLikeAdvice,
+  saveChoice,
+  validUsername,
+  type LeagueFetch,
+} from "../src/league/load";
+import { NEEDS_HTTPS } from "../src/stats/load";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+const NOW = Date.parse("2026-10-14T18:00:00Z");
+
+function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][0]> = {}) {
+  return {
+    playerId: id,
+    name,
+    position: "RB",
+    team: "KC",
+    injury: null,
+    perGame: 10,
+    projected: 11.5,
+    ...extra,
+  };
+}
+
+const ADVICE: WaiverAdvice = {
+  week: 6,
+  budgetLeft: 74,
+  projectionsAt: "2026-10-14T16:00:00Z",
+  starters: ["1"],
+  roster: [player("1", "Ann Starter"), player("2", "Ben Bench", { injury: "Out", team: null })],
+  moves: [
+    {
+      add: player("9", "Cal Pickup", { position: "WR" }),
+      drop: player("2", "Ben Bench", { team: null }),
+      bid: 12,
+      gain: 8.25,
+    },
+  ],
+};
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+function server(status = 200) {
+  const calls: { url: string; auth: string | undefined }[] = [];
+  const fetch: LeagueFetch = (url, init) => {
+    const auth = init.headers.Authorization;
+    calls.push({ url, auth });
+    if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
+    return Promise.resolve(answer(status, ADVICE));
+  };
+  return { calls, fetch };
+}
+
+describe("league inputs", () => {
+  it("reads a league id from a link or a number", () => {
+    expect(leagueIdFromInput(` ${LEAGUE} `)).toBe(LEAGUE);
+    expect(leagueIdFromInput(`https://sleeper.com/leagues/${LEAGUE}/team`)).toBe(LEAGUE);
+    expect(leagueIdFromInput(`https://sleeper.com/leagues/${LEAGUE}`)).toBe(LEAGUE);
+    expect(leagueIdFromInput("12345")).toBeNull();
+    expect(leagueIdFromInput("../admin")).toBeNull();
+    expect(leagueIdFromInput(`https://sleeper.com/leagues/${LEAGUE}x`)).toBeNull();
+  });
+
+  it("checks usernames", () => {
+    expect(validUsername("CalebM_1243")).toBe(true);
+    expect(validUsername("")).toBe(false);
+    expect(validUsername("a b")).toBe(false);
+    expect(validUsername("a/../b")).toBe(false);
+  });
+
+  it("remembers only valid choices", () => {
+    const store = new Store();
+    expect(loadChoice(store)).toBeNull();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    expect(loadChoice(store)).toEqual({ leagueId: LEAGUE, username: "someone" });
+    store.setItem("ontheclock.league.v1", JSON.stringify({ leagueId: "1/2", username: "x" }));
+    expect(loadChoice(store)).toBeNull();
+    store.setItem("ontheclock.league.v1", "{not json");
+    expect(loadChoice(store)).toBeNull();
+    store.setItem("ontheclock.league.v1", JSON.stringify({ leagueId: LEAGUE, username: "a b" }));
+    expect(loadChoice(store)).toBeNull();
+  });
+
+  it("says how old the projections are", () => {
+    expect(ageText(null, NOW)).toBe("");
+    expect(ageText("nonsense", NOW)).toBe("");
+    expect(ageText("2026-10-14T17:48:00Z", NOW)).toBe("12 min old");
+    expect(ageText("2026-10-14T15:00:00Z", NOW)).toBe("3 h old");
+    expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("0 min old");
+  });
+
+  it("labels players", () => {
+    expect(playerLabel(player("1", "Ann"))).toBe("Ann (RB, KC)");
+    expect(playerLabel(player("1", "Ann", { position: null, team: null }))).toBe("Ann");
+  });
+});
+
+describe("loadAdvice", () => {
+  it("asks for the league with the key and encodes the username", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, " me ");
+    expect(loaded).toEqual({ kind: "ok", advice: ADVICE });
+    expect(calls).toEqual([
+      {
+        url: `https://x.test/api/v1/sleeper/leagues/${LEAGUE}/waivers?user=me`,
+        auth: `Bearer ${TOKEN}`,
+      },
+    ]);
+  });
+
+  it("never sends the key over plain http to another computer", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadAdvice(fetch, "http://ontheclock.example", TOKEN, LEAGUE, "me");
+    expect(calls[0]?.auth).toBeUndefined();
+    expect(loaded).toEqual({ kind: "problem", message: NEEDS_HTTPS });
+  });
+
+  it.each([
+    [404, "wasn't found"],
+    [409, "regular season"],
+    [429, "Too many"],
+    [503, "503"],
+  ])("explains a %i", async (status, text) => {
+    const { fetch } = server(status);
+    const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me");
+    expect(loaded.kind).toBe("problem");
+    expect(loaded.kind === "problem" && loaded.message).toContain(text);
+  });
+
+  it("refuses an answer of the wrong shape", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, { week: "6" }));
+    const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me");
+    expect(loaded.kind).toBe("problem");
+    expect(looksLikeAdvice(null)).toBe(false);
+    expect(looksLikeAdvice(ADVICE)).toBe(true);
+  });
+
+  it("gives up after the timeout and never throws", async () => {
+    const fetch: LeagueFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me", 5);
+    expect(loaded.kind).toBe("problem");
+    const broken: LeagueFetch = () => Promise.reject(new Error("offline"));
+    expect((await loadAdvice(broken, "https://x.test", "", LEAGUE, "me")).kind).toBe("problem");
+  });
+});
+
+describe("LeagueApp", () => {
+  function app(store: Store, fetch: LeagueFetch) {
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+  }
+
+  it("asks for a league first and loads nothing until then", () => {
+    const { calls, fetch } = server();
+    app(new Store(), fetch);
+    expect(screen.getByLabelText("Sleeper league link or ID")).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a bad league or username without asking the server", () => {
+    const { calls, fetch } = server();
+    app(new Store(), fetch);
+    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+      target: { value: "not a league" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    expect(screen.getByRole("alert").textContent).toContain("league link");
+    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+      target: { value: LEAGUE },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    expect(screen.getByRole("alert").textContent).toContain("username");
+    expect(calls).toEqual([]);
+  });
+
+  it("asks for the key, then shows moves, roster and data age", async () => {
+    const store = new Store();
+    const { calls, fetch } = server();
+    app(store, fetch);
+    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+      target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "me" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    await waitFor(() => screen.getByLabelText("Access key"));
+    expect(loadChoice(store)).toEqual({ leagueId: LEAGUE, username: "me" });
+    fireEvent.input(screen.getByLabelText("Access key"), { target: { value: TOKEN } });
+    fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
+    await waitFor(() => screen.getByText("Week 6 waiver moves"));
+    expect(screen.getByText(/Projections 2 h old\./).textContent).toContain("FAAB left: $74.");
+    expect(screen.getByText("+8.3 pts")).toBeTruthy();
+    expect(screen.getByText(/Drop Ben Bench \(RB\) · bid \$12/)).toBeTruthy();
+    expect(screen.getByText("(Out)")).toBeTruthy();
+    expect(screen.getAllByText("Start")).toHaveLength(1);
+    expect(screen.getAllByText("Bench")).toHaveLength(1);
+    const before = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(calls.length).toBe(before + 1));
+  });
+
+  it("loads the remembered league straight away and says when no move is worth it", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    const fetch: LeagueFetch = () =>
+      Promise.resolve(answer(200, { ...ADVICE, moves: [], projectionsAt: null, budgetLeft: null }));
+    app(store, fetch);
+    await waitFor(() => screen.getByText(/No add beats your roster/));
+    expect(screen.getByText(/Projection age unknown\./).textContent).not.toContain("FAAB");
+  });
+
+  it("shows a problem with a way to try again", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    const { calls, fetch } = server(404);
+    app(store, fetch);
+    await waitFor(() => screen.getByText(/wasn't found/));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(calls.length).toBe(2));
+  });
+});

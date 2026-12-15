@@ -3694,6 +3694,175 @@
     ],
     "title": "ValidationError",
     "type": "object"
+   },
+   "WaiverAdvice": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverMove"
+      },
+      "title": "Moves",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "roster": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "Roster",
+      "type": "array"
+     },
+     "starters": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Starters",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "starters",
+     "roster",
+     "moves",
+     "budgetLeft",
+     "projectionsAt"
+    ],
+    "title": "WaiverAdvice",
+    "type": "object"
+   },
+   "WaiverMove": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     }
+    },
+    "required": [
+     "add",
+     "drop",
+     "gain",
+     "bid"
+    ],
+    "title": "WaiverMove",
+    "type": "object"
+   },
+   "WaiverPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "projected",
+     "perGame"
+    ],
+    "title": "WaiverPlayer",
+    "type": "object"
    }
   }
  },
@@ -4500,6 +4669,61 @@
     "summary": "League Draft Context",
     "tags": [
      "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "league_waivers_api_v1_sleeper_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Waivers",
+    "tags": [
+     "waivers"
     ]
    }
   },

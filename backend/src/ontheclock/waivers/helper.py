@@ -60,7 +60,7 @@ class Helper:
                 break
             gain, add, drop = best
             bid = self._bid(gain, budget)
-            out.append(Claim(add, drop, bid))
+            out.append(Claim(add, drop, bid, gain))
             roster.add(add)
             roster.discard(drop or "")
             free.discard(add)

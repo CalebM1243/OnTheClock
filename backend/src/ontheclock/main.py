@@ -28,6 +28,7 @@ from ontheclock.api import (
     espn,
     sleeper,
     stats,
+    waivers,
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
@@ -217,6 +218,7 @@ def create_app(
     _add_signin(app, settings)
     web.add_security_headers(app, hsts=production)
     app.include_router(sleeper.router)
+    app.include_router(waivers.router)
     app.include_router(channel.router)
     app.include_router(espn.router)
     app.include_router(espn.channel_router)

@@ -15,8 +15,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Protocol
 
 from ontheclock.waivers.stats import SeasonStats
+
+
+class Outlook(Protocol):
+    """What strategies read about players: the backtest's :class:`Knowledge`, or the
+    live league's view (:mod:`ontheclock.waivers.live`)."""
+
+    def per_game(self, player_id: str, week: int) -> float: ...
+
+    def expected(self, player_id: str, week: int) -> float: ...
+
+    def outlook(self, player_id: str, week: int, now: int) -> float: ...
 
 
 class News(StrEnum):

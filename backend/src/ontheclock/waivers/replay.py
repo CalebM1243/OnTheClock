@@ -29,7 +29,7 @@ from typing import Protocol
 from ontheclock.backtest.scoring import _assign
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import LeagueSeason, TeamWeek, TransactionType
-from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.knowledge import Knowledge, Outlook
 from ontheclock.waivers.stats import SeasonStats
 
 NOT_ROSTER = frozenset({"IR", "TAXI"})
@@ -46,6 +46,8 @@ class Claim:
     add: str
     drop: str | None = None
     bid: int = 0
+    gain: float = 0.0
+    """What the strategy expects the move to add (its own units; shown, not used)."""
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ class SeatView:
     roster_cap: int
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
-    knowledge: Knowledge
+    knowledge: Outlook
 
 
 class Strategy(Protocol):
@@ -112,7 +114,7 @@ class ReplayLeague:
         """``leg_offset``: added to a transaction's filed week to get the week whose
         games its waiver run comes before (checked on real data by
         :func:`~ontheclock.waivers.checks.leg_offset_check`)."""
-        seats = _seats(season.roster_positions)
+        seats = lineup_seats(season.roster_positions)
         cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
         last = int(season.settings.get("playoff_week_start", 15)) - 1
         weeks = tuple(w.week for w in season.weeks if 1 <= w.week <= min(last, stats.weeks))
@@ -150,7 +152,7 @@ class ReplayLeague:
         return None
 
 
-def _seats(positions: Sequence[str]) -> tuple[RosterSlot, ...]:
+def lineup_seats(positions: Sequence[str]) -> tuple[RosterSlot, ...]:
     seats = []
     for name in positions:
         if name in NOT_ROSTER or name == RosterSlot.BENCH.value:
