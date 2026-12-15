@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.inseason.seasons import LeagueSeason, read_seasons
+from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_seasons
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
@@ -47,6 +47,14 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--projections", type=Path, required=True, help="preseason season projections payload"
     )
     waivers.add_argument("--part", choices=("tune", "test"))
+    waivers.add_argument(
+        "--exclude",
+        type=Path,
+        action="append",
+        default=[],
+        help="another `sleeper seasons` folder whose leagues are left out (those used to "
+        "tune: a later crawl finds them again); repeatable",
+    )
     waivers.add_argument("--news", choices=[n.value for n in News], default=News.RESULTS.value)
     waivers.add_argument(
         "--strategies",
@@ -138,9 +146,16 @@ def _strategies(text: str) -> list[Strategy]:
 
 def run(args: argparse.Namespace) -> int:
     strategies = _strategies(args.strategies)
-    seasons = [s for s in read_seasons(args.seasons) if s.season == args.season]
+    excluded = set().union(*(read_league_hashes(folder) for folder in args.exclude))
+    seasons = [
+        s
+        for s in read_seasons(args.seasons)
+        if s.season == args.season and (s.league_hash, s.season) not in excluded
+    ]
     if not seasons:
         raise SystemExit(f"no {args.season} seasons in {args.seasons}")
+    if excluded:
+        print(f"left out: {len(excluded)} seasons from --exclude", file=sys.stderr)
     stats_for = _StatsCache(_weekly(args.weekly_stats, args.season), _payload(args.projections))
     legs = leg_offset_check(seasons)
     print(legs.summary(), file=sys.stderr)
