@@ -462,23 +462,32 @@ def test_dynasty_baselines_lift_the_young_and_lower_the_old() -> None:
     assert out["sleeper:99"] == 50.0  # no position: unchanged
 
 
-async def startup_order(calibrated: bool, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+async def advice_order(
+    calibrated: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    draft: RookieDraft,
+    old: int,
+    young: int,
+) -> list[str]:
+    """Options for ``draft`` where backs ``old`` (34) and ``young`` (22) stand well
+    ahead of the other backs, ``old`` a little ahead today."""
     monkeypatch.setattr(dynasty_live, "CALIBRATED", calibrated)
     sleeper = Sleeper()
-    # Backs are players 0, 3, 6...: 0 and 3 well ahead of the rest (the bar).
+    # Backs are players 0, 3, 6...
+    points = {old: 200.0, young: 195.0}
     sleeper.rows = [
-        row
-        if n in (0, 3) or n % 3
-        else row.model_copy(update={"stats": row.stats | {"pts_std": 150.0 - n}})
+        row.model_copy(update={"stats": row.stats | {"pts_std": points.get(n, 150.0 - n)}})
+        if n in points or n % 3 == 0
+        else row
         for n, row in enumerate(rows_with_rookies())
     ]
     store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
 
     async def fetch() -> object:
-        # Player 0, the best back today, is 34; player 3, the next back, is 22.
         return {
-            "0": {"full_name": "Old", "position": "RB", "birth_date": "1993-01-01"},
-            "3": {"full_name": "Young", "position": "RB", "birth_date": "2005-01-01"},
+            str(old): {"full_name": "Old", "position": "RB", "birth_date": "1993-01-01"},
+            str(young): {"full_name": "Young", "position": "RB", "birth_date": "2005-01-01"},
         }
 
     players = SleeperPlayerList(fetch)
@@ -486,13 +495,18 @@ async def startup_order(calibrated: bool, monkeypatch: pytest.MonkeyPatch) -> li
     try:
         players.index_now()
         await settle()
-        served = await service.advice(RookieDraft(PlayerPool.ALL, rounds=10).session, "m1")
+        served = await service.advice(draft.session, "m1")
         assert served.dynasty is not None
         assert served.dynasty.calibrated is calibrated
         return [o.player_id for o in served.advice.advice.options]
     finally:
         await service.close()
         await players.close()
+
+
+async def startup_order(calibrated: bool, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    draft = RookieDraft(PlayerPool.ALL, rounds=10)
+    return await advice_order(calibrated, monkeypatch, draft=draft, old=0, young=3)
 
 
 async def test_a_calibrated_startup_is_ordered_by_dynasty_value(
@@ -502,3 +516,16 @@ async def test_a_calibrated_startup_is_ordered_by_dynasty_value(
     assert today.index("sleeper:0") < today.index("sleeper:3")
     dynasty = await startup_order(True, monkeypatch)
     assert dynasty.index("sleeper:3") < dynasty.index("sleeper:0")
+
+
+async def test_a_calibrated_rookie_draft_keeps_this_seasons_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Rookies are every 4th player; 0 and 12 are rookie backs. A rookie draft is
+    # advised on rookies' own value (the rookie map, once fitted), not reordered by age.
+    order = {}
+    for calibrated in (False, True):
+        options = await advice_order(calibrated, monkeypatch, draft=RookieDraft(), old=0, young=12)
+        order[calibrated] = options
+        assert options.index("sleeper:0") < options.index("sleeper:12")
+    assert order[True] == order[False]
