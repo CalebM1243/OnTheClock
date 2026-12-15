@@ -9,11 +9,19 @@
  * - after a drop the next try waits (a little after a server restart, a minute when
  *   the server says it is full, otherwise 1, 2, 4 ... up to 30 seconds), with some
  *   randomness so a room of clients does not come back in the same instant;
- * - after `maxFailures` tries in a row that did not hold, it stops and says so. A
- *   try holds when the server answered and the connection then lasted
- *   `stableSeconds`; a server that answers and hangs up straight away, again and
- *   again, is therefore backed off from and given up on like one that is down.
- *   `retry()` (a button for the person) starts over;
+ * - it stops and says so only after `maxFailures` tries in a row that did not hold
+ *   *and* `giveUpSeconds` (30 minutes) of trying: a server restarting, or a home
+ *   network that is down for a few minutes, mid-draft, is waited out at the 30-second
+ *   pace rather than left for the person to notice and press Retry. A try holds when
+ *   the server answered and the connection then lasted `stableSeconds`; a server that
+ *   answers and hangs up straight away, again and again, is therefore backed off from
+ *   and given up on like one that is down. `retry()` (a button for the person) starts
+ *   over, and `online()` (the browser saying the network is back) skips the wait;
+ * - a connection that goes silent is dropped and made again. A dead network tells a
+ *   browser nothing: no close arrives, and the socket looks open for minutes while
+ *   the board on the panel goes stale. A server that says `beatSeconds` on its board
+ *   sends something at least that often, so hearing nothing for `QUIET_BEATS` beats
+ *   (at least `QUIET_MIN_MS`) means the connection is gone;
  * - a close code that trying again cannot fix (wrong token, no such draft, a client
  *   bug) stops it at once.
  *
@@ -94,6 +102,7 @@ export interface ChannelOptions {
   readonly connectSeconds?: number;
   readonly maxFailures?: number;
   readonly stableSeconds?: number;
+  readonly giveUpSeconds?: number;
 }
 
 export const DRAFT_ID = /^\d{1,25}$/;
@@ -175,6 +184,13 @@ const realTimers: Timers = {
 
 /** The least time between two `retry()` calls that are acted on. */
 export const RETRY_MIN_MS = 3_000;
+/** Beats heard missing before a connection counts as gone. */
+export const QUIET_BEATS = 3;
+/** ... and never less than this, however short the server's beat. */
+export const QUIET_MIN_MS = 15_000;
+/** The longest a server's beat is believed (a longer one would leave a dead connection
+ * unnoticed for minutes). */
+const BEAT_MAX_SECONDS = 60;
 
 export class ChannelClient {
   private readonly url: string;
@@ -194,6 +210,13 @@ export class ChannelClient {
   private current: ChannelStatus = { phase: "idle" };
   private takesHints = false;
   private hintedAt: number | null = null;
+  private readonly giveUpMs: number;
+  /** When the tries that have not held began (null: the last one held). */
+  private troubleSince: number | null = null;
+  /** Hearing nothing for this long means the connection is gone (null: the server
+   * sends no beats, so silence means nothing). */
+  private quietMs: number | null = null;
+  private quietTimer: unknown = null;
 
   constructor(private readonly options: ChannelOptions) {
     this.url = channelUrl(options.baseUrl, options.draftId);
@@ -203,8 +226,16 @@ export class ChannelClient {
     this.connectMs = (options.connectSeconds ?? 10) * 1000;
     this.maxFailures = options.maxFailures ?? 12;
     this.stableMs = (options.stableSeconds ?? 30) * 1000;
-    if (!(this.connectMs > 0) || !(this.maxFailures >= 1) || !(this.stableMs >= 0)) {
-      throw new RangeError("connectSeconds, maxFailures and stableSeconds must be positive");
+    this.giveUpMs = (options.giveUpSeconds ?? 30 * 60) * 1000;
+    if (
+      !(this.connectMs > 0) ||
+      !(this.maxFailures >= 1) ||
+      !(this.stableMs >= 0) ||
+      !(this.giveUpMs >= 0)
+    ) {
+      throw new RangeError(
+        "connectSeconds, maxFailures, stableSeconds and giveUpSeconds must be positive",
+      );
     }
   }
 
@@ -216,7 +247,22 @@ export class ChannelClient {
   start(): void {
     if (this.current.phase !== "idle" && this.current.phase !== "stopped") return;
     this.failures = 0;
+    this.troubleSince = null;
     this.open();
+  }
+
+  /** The browser says the network is back: try now instead of waiting out the
+   * back-off, or start again if it had given up. An open channel is left alone (if it
+   * died with the network, its silence ends it). */
+  online(): void {
+    const phase = this.current.phase;
+    if (phase === "waiting") {
+      if (this.timer !== null) this.timers.clear(this.timer);
+      this.timer = null;
+      this.open();
+    } else if (phase === "stopped" && this.current.reason === "gaveUp") {
+      this.retry();
+    }
   }
 
   /** Try again now: after it gave up, or to skip the wait before the next try.
@@ -229,6 +275,7 @@ export class ChannelClient {
     this.retriedAt = now;
     this.drop();
     this.failures = 0;
+    this.troubleSince = null;
     this.open();
   }
 
@@ -270,6 +317,7 @@ export class ChannelClient {
   private drop(): void {
     if (this.timer !== null) this.timers.clear(this.timer);
     this.timer = null;
+    this.stopListening();
     const socket = this.socket;
     this.socket = null;
     if (socket !== null) {
@@ -282,9 +330,29 @@ export class ChannelClient {
     }
   }
 
+  /** Stop counting the silence. */
+  private stopListening(): void {
+    if (this.quietTimer !== null) this.timers.clear(this.quietTimer);
+    this.quietTimer = null;
+  }
+
+  /** Something came: start counting the silence again (if the server beats). */
+  private listen(socket: SocketLike): void {
+    this.stopListening();
+    const quietMs = this.quietMs;
+    if (quietMs === null) return;
+    this.quietTimer = this.timers.set(() => {
+      this.quietTimer = null;
+      if (this.socket !== socket) return;
+      this.drop();
+      this.afterClose(1006, "the server went quiet");
+    }, quietMs);
+  }
+
   private open(): void {
     this.heard = false;
     this.takesHints = false;
+    this.quietMs = null;
     if (!this.set({ phase: "connecting", attempt: this.failures + 1 })) return;
     let socket: SocketLike;
     try {
@@ -330,7 +398,12 @@ export class ChannelClient {
         this.timer = null;
         if (!this.set({ phase: "open" })) return;
       }
-      if (result.message.type === "live") this.takesHints = result.message.takesHints === true;
+      if (result.message.type === "live") {
+        this.takesHints = result.message.takesHints === true;
+        this.quietMs = quietFor(result.message.beatSeconds);
+      }
+      this.listen(socket);
+      if (result.message.type === "beat") return; // only says the connection is alive
       this.options.onMessage(result.message);
     };
     socket.onerror = () => {
@@ -341,6 +414,7 @@ export class ChannelClient {
       this.socket = null;
       if (this.timer !== null) this.timers.clear(this.timer);
       this.timer = null;
+      this.stopListening();
       socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
       const code = typeof event.code === "number" ? event.code : 1006;
       const reason = typeof event.reason === "string" ? event.reason.slice(0, 200) : "";
@@ -354,10 +428,16 @@ export class ChannelClient {
       this.set({ phase: "stopped", reason: plan.reason, detail: reason });
       return;
     }
-    const held = this.heard && this.timers.now() - this.heardAt >= this.stableMs;
+    const now = this.timers.now();
+    const held = this.heard && now - this.heardAt >= this.stableMs;
     this.failures = held ? 0 : this.failures + 1;
     this.heard = false;
-    if (this.failures >= this.maxFailures) {
+    if (held || this.troubleSince === null) this.troubleSince = held ? null : now;
+    if (
+      this.failures >= this.maxFailures &&
+      this.troubleSince !== null &&
+      now - this.troubleSince >= this.giveUpMs
+    ) {
       this.set({ phase: "stopped", reason: "gaveUp", detail: reason });
       return;
     }
@@ -383,4 +463,12 @@ export class ChannelClient {
       this.open();
     }, wait);
   }
+}
+
+/** How long a connection to a server that beats every `beatSeconds` may be silent;
+ * null when the server says nothing of beats (an older one: it sends none). */
+export function quietFor(beatSeconds: unknown): number | null {
+  if (typeof beatSeconds !== "number" || !(beatSeconds > 0)) return null;
+  const beat = Math.min(beatSeconds, BEAT_MAX_SECONDS) * 1000;
+  return Math.max(QUIET_MIN_MS, QUIET_BEATS * beat);
 }

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.corpus import to_corpus_draft
 from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
@@ -106,14 +107,19 @@ class TestCorpusDraft:
     def test_new_drafts_carry_the_current_version_and_old_ones_still_read(
         self, tmp_path: Path
     ) -> None:
-        assert make_draft("a").version == CORPUS_VERSION == 2
+        assert make_draft("a").version == CORPUS_VERSION == 3
         old = json.loads(make_draft("old").model_dump_json())
         old["version"] = 1
         del old["scoring_table"]
+        del old["platform_player_type"]
+        v2 = json.loads(make_draft("v2").model_dump_json())
+        v2["version"] = 2
+        del v2["platform_player_type"]
         with gzip.open(tmp_path / "x.jsonl.gz", "wt") as fh:
-            fh.write(json.dumps(old) + "\n")
-        (read,) = read_drafts(tmp_path)
-        assert (read.version, read.scoring_table) == (1, None)
+            fh.write(json.dumps(old) + "\n" + json.dumps(v2) + "\n")
+        first, second = read_drafts(tmp_path)
+        assert (first.version, first.scoring_table, first.platform_player_type) == (1, None, None)
+        assert (second.version, second.platform_player_type) == (2, None)
 
     def test_resume_after_a_hard_kill(self, tmp_path: Path) -> None:
         """A run killed without closing its shard (os._exit) leaves an unterminated gzip
@@ -296,6 +302,13 @@ class TestSleeperConversion:
         corpus = to_corpus_draft(draft, picks, league=None, hasher=HASH)
         assert [(p.pick_no, p.team) for p in corpus.picks] == [(1, 1), (2, 1)]
         assert not corpus.picks[1].picked_by_known
+
+    def test_a_team_count_no_draft_has_is_refused(self) -> None:
+        # The corpus keeps a manager per team: 10^15 of them would never finish.
+        raw = draft_json("D", [user_id(n) for n in range(1, 3)])
+        raw["settings"]["teams"] = 10**15
+        with pytest.raises(UnexpectedPayloadError, match="draft lists 1000000000000000 teams"):
+            to_corpus_draft(SleeperDraft.model_validate(raw), [], league=None, hasher=HASH)
 
     def test_mock_and_auction_fixtures(self) -> None:
         mock = SleeperDraft.model_validate(load_sleeper("mock_linear", "draft"))

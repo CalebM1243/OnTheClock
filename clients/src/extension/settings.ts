@@ -11,12 +11,21 @@
  */
 
 export interface ServerSettings {
-  /** e.g. `https://example.up.railway.app`; empty until the person saves one. */
+  /** e.g. `https://example.up.railway.app`; OnTheClock's own server unless the person
+   * saved another. */
   readonly serverUrl: string;
+  /** What the server is sent as `Authorization: Bearer`: the session from signing in
+   * with Google (`ots_…`), or an access key typed in by hand (`otc_…`). */
   readonly token: string;
+  /** The email signed in with Google, if the token is a sign-in's session. */
+  readonly signedInAs?: string;
 }
 
-export const SERVER_KEYS = ["serverUrl", "token"] as const;
+/** OnTheClock's server, built in so nobody has to type an address. The manifest lets
+ * the extension reach it without asking. */
+export const DEFAULT_SERVER_URL = "https://ontheclock-production.up.railway.app";
+
+export const SERVER_KEYS = ["serverUrl", "token", "signedInAs"] as const;
 
 /** The least of a `chrome.storage` area that is used; tests pass a plain object. */
 export interface KeyValueStore {
@@ -25,12 +34,33 @@ export interface KeyValueStore {
 }
 
 export { checkServerUrl, type UrlCheck } from "../core/server-url";
+import { checkServerUrl } from "../core/server-url";
+
+export const SIGN_IN_FIRST =
+  "Sign in first: open OnTheClock's settings and sign in with Google, or enter your access key there.";
+
+/** Where to connect with these settings, or why not: no server, a bad address, or
+ * OnTheClock's own server without a sign-in (it would only refuse). A server of the
+ * person's own may have no keys, so it is tried without one. */
+export function serverFor(
+  settings: ServerSettings,
+): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly problem: string } {
+  if (settings.serverUrl === "") return { ok: false, problem: "No server has been set up yet." };
+  const checked = checkServerUrl(settings.serverUrl);
+  if (!checked.ok) return checked;
+  if (settings.token === "" && checked.origin === new URL(DEFAULT_SERVER_URL).origin) {
+    return { ok: false, problem: SIGN_IN_FIRST };
+  }
+  return { ok: true, url: checked.url };
+}
 
 export async function loadServerSettings(store: KeyValueStore): Promise<ServerSettings> {
   const raw = await store.get([...SERVER_KEYS]);
+  const saved = typeof raw.serverUrl === "string" ? raw.serverUrl.trim() : "";
   return {
-    serverUrl: typeof raw.serverUrl === "string" ? raw.serverUrl : "",
+    serverUrl: saved === "" ? DEFAULT_SERVER_URL : saved,
     token: typeof raw.token === "string" ? raw.token : "",
+    signedInAs: typeof raw.signedInAs === "string" ? raw.signedInAs : "",
   };
 }
 
@@ -38,7 +68,11 @@ export async function saveServerSettings(
   store: KeyValueStore,
   settings: ServerSettings,
 ): Promise<void> {
-  await store.set({ serverUrl: settings.serverUrl, token: settings.token.trim() });
+  await store.set({
+    serverUrl: settings.serverUrl,
+    token: settings.token.trim(),
+    signedInAs: settings.signedInAs ?? "",
+  });
 }
 
 /** What the panel remembers per draft page: the person's team, and whether the

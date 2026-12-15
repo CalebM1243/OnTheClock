@@ -1,0 +1,73 @@
+# Monitoring: alerts when the live server is in trouble
+
+Draft night allows no second chance. If the server is down, slow or failing, the owner
+needs to hear about it before the next draft, not from a friend in the middle of one.
+Everything here is free: it uses GitHub Actions (free on a public repository) and
+GitHub issues. GitHub emails each new issue and comment, and its phone app sends
+notifications.
+
+## What raises an alert
+
+| Alert | Raised when | Checked by |
+|---|---|---|
+| **Down** | `/healthz` gives no answer after three tries over two minutes (a deploy's restart is shorter) | `server-health.yml`, every 15 min |
+| **Status** | `/healthz` answers with a status other than `ok` | same |
+| **Models** | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order | same |
+| **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
+| **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten took over 8 s from being asked for to being ready (queueing included) | same |
+| **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
+
+The in-season captures have their own daily check (`captures-health.yml`,
+[CAPTURES.md](CAPTURES.md)).
+
+`/healthz` is public, so it shows the server's own alerts only as short names:
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
+shows counts, messages or draft ids. The details are in the server's logs.
+
+## How the alert reaches you
+
+`deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
+server, `deploy-alert` for deploys.
+
+- **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
+  emails it.
+- **Trouble continues:** nothing new is sent while the problem stays the same, so an
+  outage is not an email every 15 minutes. If what is wrong changes (for example, it
+  was down and now only slow), one comment says so.
+- **All is well again:** a comment says when, and the issue closes itself.
+
+You get these emails because you watch the repository, which is the default for its
+owner. To check, open the repository on GitHub and look at the **Watch** button. It
+should show "All Activity", or "Custom" with Issues ticked.
+
+## When an alert fires
+
+1. **Down.** Open the Railway dashboard (project "ontheclock", service "OnTheClock")
+   and look at Deployments and Logs. Railway restarts a server that crashed. If the
+   last deploy is the cause, roll back from the Deployments tab, or run the deploy
+   workflow by hand once a fix is on main.
+2. **Errors.** Read the logs around the time in the issue: on Railway's Logs tab,
+   filter by `ERROR`, or run `railway logs` from the PC in the repository folder. Each
+   error line names what failed.
+3. **Slow advice.** Usually the server is overloaded: more drafts than its one CPU can
+   advise on in time. The logs have one line per piece of advice: `advice for draft …
+   : N s`. Look for long ones, and for many drafts at once.
+4. **Models.** Deploy the models again from the PC:
+   `.\deploy\railway-deploy.ps1 -Models data\models-…`
+   ([DEPLOY.md](DEPLOY.md)).
+5. **Deploy.** Open the run linked in the issue. A failed check on main means the next
+   good commit deploys itself. A rollback means the new server was unwell, and the old
+   one is still serving.
+
+The issue closes itself after the next check that finds all well. Close it by hand
+only if you want it gone sooner.
+
+## Changing it
+
+- Thresholds: `MonitorLimits` in `backend/src/ontheclock/monitor.py`.
+- How often the server is checked: the `cron` line in
+  `.github/workflows/server-health.yml`. GitHub runs scheduled workflows up to several
+  minutes late at busy times.
+- The server checked: the `OTC_URL` repository variable (the default is the
+  production URL).
+- To pause alerts, disable the "server health" workflow in the Actions tab.

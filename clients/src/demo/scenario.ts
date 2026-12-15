@@ -15,6 +15,8 @@ import type {
   Position,
   RosterSlot,
   ServedAdvice,
+  SlotStrength,
+  TeamReport,
   TeamState,
   UpcomingPickOutlook,
 } from "../core/api.gen";
@@ -23,6 +25,7 @@ import type {
   AvailabilityMessage,
   ChannelMessage,
   LiveMessage,
+  ReportMessage,
 } from "../core/messages";
 
 interface DemoPlayer {
@@ -153,6 +156,7 @@ function manager(slot: number): Manager {
     displayName: null,
     teamName: TEAM_NAMES[slot - 1] ?? null,
     draftSlot: slot,
+    division: null,
   };
 }
 
@@ -319,6 +323,7 @@ function demoContext(): DraftSnapshot["context"] {
       reversalRound: 0,
       auctionBudget: null,
       nominationTimerSeconds: null,
+      playerPool: "all",
     },
     managers: Array.from({ length: DEMO_TEAMS }, (_, i) => manager(i + 1)),
     slotToManagerId,
@@ -333,6 +338,13 @@ function demoContext(): DraftSnapshot["context"] {
     },
     keepers: [],
     startTime: null,
+    seasonSettings: {
+      regularWeeks: 14,
+      playoffTeams: 6,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
+    },
   };
 }
 
@@ -417,9 +429,39 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     playersFromList: 0,
     positionLimits: {},
     oddsCorrected: true,
-    history: null,
+    history: DEMO_HISTORY,
   };
 }
+
+/** Two leaguemates the demo league has seen before. */
+const DEMO_HISTORY: AvailabilityReport["history"] = {
+  managersTotal: DEMO_TEAMS,
+  managersMatched: 2,
+  draftsUsed: 2,
+  otherLeagueDrafts: 0,
+  seasons: ["2026", "2025"],
+  notes: [],
+  managers: [
+    {
+      managerId: "m3",
+      matched: true,
+      draftsUsed: 2,
+      picksUsed: 30,
+      weight: 0.45,
+      styleProbabilities: [],
+      habits: ["Takes a QB early: 2 of 2 past drafts", "Starts WR-heavy: 1 of 2 past drafts"],
+    },
+    {
+      managerId: "m9",
+      matched: true,
+      draftsUsed: 1,
+      picksUsed: 15,
+      weight: 0.3,
+      styleProbabilities: [],
+      habits: ["Reaches for players: 1 of 1 past draft"],
+    },
+  ],
+};
 
 /** Where the demo's numbers come from: made up, with research on two players. */
 const DEMO_PROJECTIONS: ServedAdvice["projections"] = {
@@ -518,6 +560,96 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     projections: { ...DEMO_PROJECTIONS, players: DEMO_PLAYERS.length },
     noOddsBecause: null,
     research: { ...DEMO_RESEARCH },
+    dynasty: null,
+  };
+}
+
+/** The demo players' ages on September 1, 2027, from Sleeper's player list (read
+ * 2026-12-14). */
+const DEMO_AGES: Readonly<Record<string, number>> = {
+  "Ja'Marr Chase": 27.5,
+  "Bijan Robinson": 25.6,
+  "Justin Jefferson": 28.2,
+  "Jahmyr Gibbs": 25.5,
+  "CeeDee Lamb": 28.4,
+  "Saquon Barkley": 30.6,
+  "Puka Nacua": 26.3,
+  "Amon-Ra St. Brown": 27.9,
+  "Christian McCaffrey": 31.2,
+  "Malik Nabers": 24.1,
+  "De'Von Achane": 25.9,
+  "Nico Collins": 28.5,
+  "Ashton Jeanty": 23.7,
+  "Brian Thomas Jr.": 24.9,
+  "Derrick Henry": 33.7,
+  "Drake London": 26.1,
+  "Jonathan Taylor": 28.6,
+  "A.J. Brown": 30.2,
+  "Josh Jacobs": 29.6,
+  "Brock Bowers": 24.7,
+  "Josh Allen": 31.3,
+  "Ladd McConkey": 25.8,
+  "Bucky Irving": 25.0,
+  "Lamar Jackson": 30.6,
+  "Tyreek Hill": 33.5,
+  "Chase Brown": 27.4,
+  "Garrett Wilson": 27.1,
+  "Jaxon Smith-Njigba": 25.5,
+  "Kenneth Walker III": 26.9,
+  "Jalen Hurts": 29.1,
+  "Trey McBride": 27.8,
+  "Kyren Williams": 27.0,
+  "Breece Hall": 26.3,
+  "Tee Higgins": 28.6,
+  "James Cook": 27.9,
+  "Jayden Daniels": 26.7,
+  "DJ Moore": 30.4,
+  "Mike Evans": 34.0,
+  "Alvin Kamara": 32.1,
+  "George Kittle": 33.9,
+  "Sam LaPorta": 26.6,
+  "Joe Burrow": 30.7,
+  "Jaylen Waddle": 28.8,
+  "Davante Adams": 34.7,
+  "Omarion Hampton": 24.5,
+  "DK Metcalf": 29.7,
+  "Courtland Sutton": 31.9,
+  "James Conner": 32.3,
+  "Patrick Mahomes": 32.0,
+  "Zay Flowers": 27.0,
+  "TreVeyon Henderson": 24.9,
+  "Terry McLaurin": 32.0,
+  "T.J. Hockenson": 30.2,
+  "David Montgomery": 30.2,
+  "DeVonta Smith": 28.8,
+  "Baker Mayfield": 32.4,
+  "Xavier Worthy": 24.3,
+  "D'Andre Swift": 28.6,
+  "Mark Andrews": 32.0,
+  "Aaron Jones": 32.7,
+};
+
+/** The same advice as a dynasty draft's: each option's age and points over the next
+ * three seasons (the calibrated horizon), falling faster the older he is (a rough stand-in for the server's age
+ * curves). A rookie draft reuses the demo's veterans, so it shows no ages. */
+export function demoDynasty(advice: AdviceMessage, kind: "startup" | "rookie"): AdviceMessage {
+  const players = advice.advice.advice.options.map((option) => {
+    const age = kind === "rookie" ? null : (DEMO_AGES[option.name] ?? null);
+    const keep = Math.max(0.6, Math.min(0.98, 1.05 - ((age ?? 22) - 21) * 0.035));
+    const seasons = [0, 1, 2].map((year) => Math.round(option.points * keep ** year * 10) / 10);
+    return { playerId: option.playerId, age, seasons };
+  });
+  return {
+    ...advice,
+    noOddsBecause: "dynasty drafts are not predicted",
+    dynasty: {
+      kind,
+      pool: kind === "rookie" ? "rookies" : "all",
+      calibrated: false,
+      horizon: 3,
+      firstSeason: 2027,
+      players,
+    },
   };
 }
 
@@ -531,6 +663,7 @@ export function demoMessages(
       feed: "following",
       feedError: null,
       takesHints: true,
+      beatSeconds: 5,
       snapshot: demoSnapshot(options),
     },
     { type: "availability", report: demoReport(options) },
@@ -609,6 +742,7 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
           roomMoney: snapshot.teams.reduce((sum, team) => sum + (team.budgetLeft ?? 0), 0),
           dollarsPerPoint: 0.4,
           myDollarsPerPoint: 0.38,
+          roomHeat: 1.2,
           pricesMissing: 0,
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
           nominate: sheet.filter((row) => row.price > row.worth).slice(0, 3),
@@ -632,4 +766,134 @@ export function demoAuctionBlock(advice: AdviceMessage, nowMs: number): BlockNew
     endsAt: nowMs + 42_000,
   };
   return { block, at: nowMs };
+}
+
+const DEMO_GRADES = ["A", "A-", "B+", "B+", "B", "B", "B-", "C+", "C+", "C", "C-", "D"];
+const DEMO_LINEUP: readonly (readonly [RosterSlot, string])[] = [
+  ["QB", "QB"],
+  ["RB", "RB1"],
+  ["RB", "RB2"],
+  ["WR", "WR1"],
+  ["WR", "WR2"],
+  ["TE", "TE"],
+  ["FLEX", "FLEX"],
+  ["K", "K"],
+  ["DEF", "DEF"],
+  ["BN", "BENCH"],
+];
+
+const DEMO_KICKERS = [
+  "Brandon Aubrey",
+  "Jake Bates",
+  "Cameron Dicker",
+  "Chase McLaughlin",
+  "Ka'imi Fairbairn",
+  "Tyler Bass",
+];
+const DEMO_DEFENCES = [
+  "Broncos",
+  "Ravens",
+  "Steelers",
+  "Eagles",
+  "Texans",
+  "Vikings",
+  "Bills",
+  "Lions",
+];
+
+/** A demo player of the slot's position, different for each team, so the
+ * demo lineup reads true (a QB in the QB slot). */
+function demoPlayerFor(kind: RosterSlot, label: string, slot: number): string | null {
+  if (kind === "BN") return null;
+  if (kind === "K") return DEMO_KICKERS[(slot - 1) % DEMO_KICKERS.length] ?? null;
+  if (kind === "DEF") return `${DEMO_DEFENCES[(slot - 1) % DEMO_DEFENCES.length] ?? "Bills"} D/ST`;
+  const fits = (position: string): boolean =>
+    kind === "FLEX"
+      ? position === "RB" || position === "WR" || position === "TE"
+      : position === kind;
+  const pool = DEMO_PLAYERS.filter((one) => fits(one.position));
+  const depth = label.endsWith("2") ? 1 : kind === "FLEX" ? 2 : 0;
+  return pool.length === 0 ? null : (pool[((slot - 1) * 2 + depth) % pool.length]?.name ?? null);
+}
+
+function demoTeamReport(rank: number, slot: number): TeamReport {
+  const win = 0.585 - rank * 0.014;
+  const points = 1690 + (6.5 - rank) * 22;
+  const lineup: SlotStrength[] = DEMO_LINEUP.map(([kind, label], i) => ({
+    slot: kind,
+    label,
+    playerName: demoPlayerFor(kind, label, slot),
+    points: kind === "BN" ? 40 - rank : 18 - i * 1.2 - rank * 0.15,
+    leagueRank: ((rank + i * 5) % DEMO_TEAMS) + 1,
+  }));
+  return {
+    managerId: `m${slot}`,
+    slot,
+    name: TEAM_NAMES[slot - 1] ?? `Team ${slot}`,
+    powerRank: rank,
+    grade: DEMO_GRADES[rank - 1] ?? "C",
+    points,
+    pointsLow: points - 140,
+    pointsHigh: points + 150,
+    winRate: win,
+    playoffs: Math.max(0.05, 0.86 - rank * 0.065),
+    title: Math.max(0.01, 0.2 - rank * 0.016),
+    finishBest: Math.max(1, rank - 4),
+    finishWorst: Math.min(DEMO_TEAMS, rank + 5),
+    lineup,
+    strengths: lineup.filter((one) => one.leagueRank <= 3).map((one) => one.label),
+    weakSpots: lineup.filter((one) => one.leagueRank >= 10).map((one) => one.label),
+    market: {
+      unit: "picks",
+      gain: 14 - rank * 2,
+      leagueRank: rank,
+      bestValue: {
+        playerName: DEMO_PLAYERS[slot + 40]?.name ?? "A player",
+        position: DEMO_PLAYERS[slot + 40]?.position ?? null,
+        pickNo: 70 + slot,
+        adp: 52 + slot,
+        paid: null,
+        expectedPrice: null,
+        gain: 18,
+      },
+      biggestReach:
+        rank > 6
+          ? {
+              playerName: DEMO_PLAYERS[slot + 60]?.name ?? "A player",
+              position: DEMO_PLAYERS[slot + 60]?.position ?? null,
+              pickNo: 30 + slot,
+              adp: 49 + slot,
+              paid: null,
+              expectedPrice: null,
+              gain: -19,
+            }
+          : null,
+    },
+    withoutProjection: [],
+  };
+}
+
+/** The finished demo draft's report, for the demo page's `?state=report`. The
+ * numbers are invented; only their shape is the server's. */
+export function demoDraftReport(): ReportMessage {
+  const order = [7, 3, 11, 1, 9, 5, 12, 2, 8, 4, 10, 6];
+  return {
+    type: "report",
+    report: {
+      draftId: DEMO_DRAFT_ID,
+      engineVersion: 180,
+      draftType: "snake",
+      seasons: 2000,
+      regularWeeks: 14,
+      playoffTeams: 6,
+      leagueSettings: true,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
+      divisions: 0,
+      teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
+    },
+    projections: DEMO_PROJECTIONS,
+    research: null,
+  };
 }

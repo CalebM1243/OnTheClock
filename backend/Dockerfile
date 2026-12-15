@@ -45,7 +45,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     ONTHECLOCK_ENVIRONMENT=production \
     ONTHECLOCK_DASHBOARD_DIR=/app/dashboard \
-    FORWARDED_ALLOW_IPS="*"
+    FORWARDED_ALLOW_IPS="*" \
+    ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP
 WORKDIR /home/app
 EXPOSE 8000
 
@@ -59,10 +60,14 @@ ENTRYPOINT ["/app/docker-entrypoint.sh"]
 
 # Railway injects $PORT; default to 8000 locally. Client addresses come from the proxy's
 # headers. FORWARDED_ALLOW_IPS="*" trusts any proxy, which is right behind Railway's
-# edge; if the port is ever exposed directly, set it to the proxy's address, or clients
-# could fake their address (accounts are counted by account, not address, either way).
+# edge, but then the web server takes the FIRST X-Forwarded-For entry, which the client
+# writes. So the limits that count by address read ONTHECLOCK_CLIENT_IP_HEADER instead
+# (X-Real-IP: Railway's edge always overwrites it). Elsewhere, set it to your proxy's
+# own header, or unset it and set FORWARDED_ALLOW_IPS to the proxy's address.
+# --no-access-log: a line per request would keep every client's address and draft or
+# feed id in the host's logs; Railway's edge keeps its own HTTP log.
 # --ws-max-size: the only message a client may send on the live channel is its hello
 # (at most 2 KB). The web server reads a whole message into memory before the app can
 # look at its size, and its default limit is 16 MB, so without this anyone could make
 # the server hold 16 MB per connection before being told no.
-CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --ws-max-size 4096"]
+CMD ["sh", "-c", "exec uvicorn ontheclock.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --no-access-log --ws-max-size 4096"]

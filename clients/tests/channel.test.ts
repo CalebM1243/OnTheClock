@@ -4,16 +4,21 @@ import {
   ChannelClient,
   HINT_MIN_MS,
   PICK_SEEN,
+  QUIET_MIN_MS,
   RETRY_MIN_MS,
   channelUrl,
   planFor,
+  quietFor,
   type ChannelStatus,
 } from "../src/core/channel";
 import type { ChannelMessage } from "../src/core/messages";
 import { demoMessages } from "../src/demo/scenario";
 import { FakeSocket, FakeTimers, demo } from "./helpers";
 
-const [live, availability] = demoMessages(demo());
+const [beatingLive, availability] = demoMessages(demo());
+/** The board without `beatSeconds`, so that the silence is not counted: most tests
+ * here move the clock on by minutes while a connection is open and quiet. */
+const { beatSeconds: _beat, ...live } = beatingLive;
 /** The board from a server older than pick hints. */
 const { takesHints: _hints, ...olderLive } = live as ChannelMessage & { takesHints?: boolean };
 
@@ -28,7 +33,7 @@ class Rig {
   react: ((status: ChannelStatus) => void) | null = null;
   readonly client: ChannelClient;
 
-  constructor(extra: { maxFailures?: number; random?: () => number } = {}) {
+  constructor(extra: { maxFailures?: number; giveUpSeconds?: number; random?: () => number } = {}) {
     this.client = new ChannelClient({
       baseUrl: "http://127.0.0.1:8000",
       draftId: "123",
@@ -48,6 +53,7 @@ class Rig {
       timers: this.timers,
       random: extra.random ?? (() => 0.5),
       ...(extra.maxFailures === undefined ? {} : { maxFailures: extra.maxFailures }),
+      ...(extra.giveUpSeconds === undefined ? {} : { giveUpSeconds: extra.giveUpSeconds }),
     });
   }
 
@@ -249,7 +255,7 @@ describe("ChannelClient", () => {
   });
 
   it("stops after too many tries in a row, and starts over when asked", () => {
-    const rig = new Rig({ maxFailures: 3 });
+    const rig = new Rig({ maxFailures: 3, giveUpSeconds: 0 });
     rig.client.start();
     for (let i = 0; i < 3; i += 1) {
       rig.socket.drop(4503, "the draft can't be read right now");
@@ -270,7 +276,7 @@ describe("ChannelClient", () => {
   });
 
   it("backs off from a server that answers and hangs up straight away, and gives up on it", () => {
-    const rig = new Rig({ maxFailures: 4 });
+    const rig = new Rig({ maxFailures: 4, giveUpSeconds: 0 });
     rig.client.start();
     const waits: number[] = [];
     for (let i = 0; i < 4; i += 1) {
@@ -456,7 +462,7 @@ describe("ChannelClient", () => {
   });
 
   it("a retry asked again at once is not acted on, so a loop cannot get round the back-off", () => {
-    const rig = new Rig({ maxFailures: 3 });
+    const rig = new Rig({ maxFailures: 3, giveUpSeconds: 0 });
     rig.client.start();
     rig.socket.drop(1006);
     rig.client.retry();
@@ -496,5 +502,152 @@ describe("ChannelClient", () => {
     expect(() => new ChannelClient({ ...base, hello: { advice: true } })).toThrow(RangeError);
     expect(() => new ChannelClient({ ...base, maxFailures: 0 })).toThrow(RangeError);
     expect(() => new ChannelClient({ ...base, connectSeconds: 0 })).toThrow(RangeError);
+    expect(() => new ChannelClient({ ...base, giveUpSeconds: -1 })).toThrow(RangeError);
+  });
+});
+
+describe("ChannelClient on draft night", () => {
+  /** A board from a server that beats every five seconds. */
+  const beating: ChannelMessage = beatingLive;
+
+  /** One try that fails as a server that is down fails: the socket never opens. */
+  function downFor(rig: Rig, ms: number): number {
+    let tries = 0;
+    const end = rig.timers.time + ms;
+    for (let guard = 0; guard < 10_000 && rig.timers.time < end; guard += 1) {
+      if (rig.status.phase === "connecting") {
+        rig.socket.drop(1006);
+        tries += 1;
+      }
+      const status = rig.status;
+      if (status.phase !== "waiting") break;
+      rig.timers.advance(Math.min(status.retryInMs, end - rig.timers.time));
+    }
+    return tries;
+  }
+
+  it("rides out a server that is down for five minutes, and is back when it is", () => {
+    // A deploy that is slow to come up, or a home router restarting: twelve failed
+    // tries take about four minutes, which used to stop the panel until the person
+    // noticed and pressed Retry.
+    const rig = new Rig();
+    rig.client.start();
+    rig.up();
+    rig.timers.advance(60_000);
+    rig.socket.drop(1012); // the server restarts...
+    const tries = downFor(rig, 5 * 60_000); // ...and stays down five minutes
+    expect(tries).toBeGreaterThan(12);
+    expect(rig.status.phase).not.toBe("stopped");
+    // The server is back: the next try finds it, within one wait of 30 s (+25%).
+    const backAt = rig.timers.time;
+    for (let guard = 0; guard < 1000 && rig.status.phase !== "connecting"; guard += 1) {
+      rig.timers.advance(100);
+    }
+    expect(rig.timers.time - backAt).toBeLessThanOrEqual(37_500);
+    rig.up();
+    expect(rig.status).toEqual({ phase: "open" });
+  });
+
+  it("gives up only once both the tries and the time have run out", () => {
+    const rig = new Rig({ maxFailures: 3, giveUpSeconds: 600 });
+    rig.client.start();
+    downFor(rig, 599_000);
+    expect(rig.status.phase).not.toBe("stopped");
+    downFor(rig, 60_000);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "gaveUp" });
+    expect(rig.timers.waiting).toBe(0);
+  });
+
+  it("drops a connection that goes silent, and connects again", () => {
+    // A dead network says nothing: no close comes, the socket looks open.
+    const rig = new Rig();
+    rig.client.start();
+    rig.socket.open();
+    rig.socket.say(beating);
+    rig.timers.advance(QUIET_MIN_MS - 1);
+    expect(rig.status).toEqual({ phase: "open" });
+    rig.timers.advance(1);
+    expect(rig.sockets[0]?.closedWith).not.toBeNull();
+    expect(rig.status).toMatchObject({ phase: "waiting", why: "the server went quiet" });
+    rig.timers.advance(2_500);
+    expect(rig.sockets).toHaveLength(2);
+  });
+
+  it("is kept open by beats, which are not passed on", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.socket.open();
+    rig.socket.say(beating);
+    for (let i = 0; i < 20; i += 1) {
+      rig.timers.advance(5_000);
+      rig.socket.say({ type: "beat" });
+    }
+    expect(rig.status).toEqual({ phase: "open" });
+    expect(rig.sockets).toHaveLength(1);
+    expect(rig.messages).toEqual([beating]);
+    expect(rig.problems).toEqual([]);
+  });
+
+  it("does not count the silence of an older server, which sends no beats", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.up(); // a board without beatSeconds
+    rig.timers.advance(3_600_000);
+    expect(rig.status).toEqual({ phase: "open" });
+    expect(rig.sockets).toHaveLength(1);
+  });
+
+  it("stops counting the silence of a socket it has let go of", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.socket.open();
+    rig.socket.say(beating);
+    rig.client.stop();
+    rig.timers.advance(QUIET_MIN_MS * 4);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+    expect(rig.timers.waiting).toBe(0);
+  });
+
+  it("tries at once when the browser says the network is back", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.up();
+    rig.timers.advance(60_000);
+    rig.socket.drop(1006);
+    downFor(rig, 120_000); // well into the 30-second waits
+    expect(rig.status).toMatchObject({ phase: "waiting" });
+    const before = rig.sockets.length;
+    rig.client.online();
+    expect(rig.sockets).toHaveLength(before + 1);
+    expect(rig.status.phase).toBe("connecting");
+    rig.client.online(); // already trying: nothing more
+    expect(rig.sockets).toHaveLength(before + 1);
+    rig.up();
+    rig.client.online(); // open: left alone
+    expect(rig.sockets).toHaveLength(before + 1);
+    expect(rig.timers.waiting).toBe(0); // the old wait does not fire as well
+  });
+
+  it("starts over when the network is back after it had given up", () => {
+    const rig = new Rig({ maxFailures: 2, giveUpSeconds: 0 });
+    rig.client.start();
+    downFor(rig, 60_000);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "gaveUp" });
+    rig.client.online();
+    expect(rig.status).toEqual({ phase: "connecting", attempt: 1 });
+    rig.client.stop();
+    rig.client.online(); // stopped on purpose: stays stopped
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+  });
+
+  it("believes a server's beat within bounds", () => {
+    expect(quietFor(undefined)).toBeNull();
+    expect(quietFor(0)).toBeNull();
+    expect(quietFor(-5)).toBeNull();
+    expect(quietFor("5")).toBeNull();
+    expect(quietFor(Number.NaN)).toBeNull();
+    expect(quietFor(1)).toBe(QUIET_MIN_MS);
+    expect(quietFor(10)).toBe(30_000);
+    expect(quietFor(1e9)).toBe(180_000);
   });
 });

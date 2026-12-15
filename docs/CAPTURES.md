@@ -1,0 +1,119 @@
+# In-season captures
+
+## Why
+
+A waiver helper can only be backtested fairly on what was known at the time: the
+projections, injury news and roster status as they stood on a Tuesday night, not as
+they read in December. Sleeper keeps no old copies of any of these (its weekly and
+season projections are rewritten as the season goes, and each projection row carries
+the player's injury status as of the moment it is read). So the only way to have
+them is to save them while the season is played. The waiver helper plan (Dec 2026,
+phase 0) asks for this from the 2027 season on; it runs from the moment it is
+deployed, so it also keeps the end of the 2026 season.
+
+## Where it runs
+
+On the live server, by itself. The server is always on (the PC is not), and every
+automatic deploy restarts it, so nothing needs registering and no one has to do
+anything. Captures go to `/data/captures` on the server's volume (the image's
+entrypoint sets `ONTHECLOCK_CAPTURES_DIR`; without a writable volume nothing is
+captured). `ontheclock sleeper captures --out data/captures` does the same once, by
+hand, anywhere (for a test, or as a stand-in if the server is down).
+
+Once an hour the server reads Sleeper's NFL calendar (`/state/nfl`) and fetches
+whatever is due:
+
+| What | Sleeper endpoint | How often | Kept |
+| --- | --- | --- | --- |
+| NFL calendar | `/v1/state/nfl` (published) | read hourly, kept every 6 h or when it changes | as sent |
+| This week's projections | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished) | every 8 h | rows with projected points, as sent (each with the player's injury status then) |
+| Next week's projections | same, week + 1 | daily | same |
+| Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
+| Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
+| Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
+
+In preseason (`pre`) only week 1's projections are taken; after the regular season
+(`post`, `off`) only the calendar is read. Outside 1 August to 15 February nothing is
+fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
+queue), and a run waits while a draft is under way (at most 4 hours), so captures never
+slow a draft down.
+
+A product that shows trending data must credit Sleeper (its API terms). These
+captures are for backtests, not shown to anyone.
+
+## Proof of when
+
+`manifest.jsonl` has one line per capture that reached Sleeper:
+
+* `takenAt`: when the answer arrived (UTC, the server's clock);
+* `sha256` of the payload, `file`, `rows`;
+* `latestUpdate`: the newest time stamp Sleeper itself put in the payload (a payload
+  can't hold news from after its capture);
+* `prev`: the SHA-256 of the line before it.
+
+The lines form a hash chain: changing, dropping, backdating or slipping in a line
+afterwards breaks it, and `ontheclock sleeper captures --list` (or the admin route
+below) says where. The chain alone can't show that the whole record was not rebuilt
+from line 1, so its head (the hash of the last line) is published too: `/healthz`
+shows it as `capturesHead`, and the daily health workflow writes it into its log on
+GitHub, which the server can't change. A rebuilt record would end in a head that
+doesn't match the logged ones. Within those limits the record is our own evidence for
+our own backtests, not proof to a third party (the server's clock is trusted). A backtest reads captures only through `CaptureStore.as_of(kind,
+key, when)`, which never returns one taken after `when`. A payload identical to the
+last one saved under the same key is not written again: its line says `unchanged` and
+names the earlier file, so the record still shows Sleeper had not moved.
+
+## Storage
+
+About 60-120 KB gzipped per weekly projections file, 80 KB per player list, a few KB
+for the rest: well under 100 MB a season. The store refuses to save past
+`ONTHECLOCK_CAPTURES_MAX_MB` (200) or when the disk has less than
+`ONTHECLOCK_CAPTURES_MIN_FREE_MB` (100) left, so it can never fill the volume the
+accounts and models live on. The files are Sleeper's (from its stats supplier): they
+stay on the volume or in the git-ignored `data/` folder and are never committed.
+
+## Guards
+
+* Each fetch has a 2-minute limit and each run 15 minutes; the client retries a failed
+  call twice with backoff; one fetch failing does not stop the others.
+* A failed fetch writes nothing, so the next hourly run tries again.
+* Every payload is checked before it is kept: shape, a sane size (at least 100
+  projected rows for a week, 500 fantasy players), and the season and week it says it
+  is for.
+* A lock file stops two runs at once; files are written under a temporary name,
+  flushed and renamed; a manifest line cut off by a crash is ignored and cut.
+* A bug in a run is logged and the loop carries on.
+
+## Health and the alert
+
+`/healthz` reports `captures` (`off`, `ok`, `late`, `full`, or `disabled` when the
+server keeps none), `capturesNote` (why, never an error's text: details are in the
+server log and on the admin route) and `capturesHead` (the chain head). It is `late` when, in season, Sleeper's
+calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
+old, player status more than 50 hours old, or any regular-season week since captures
+began has no projections at all ("missed week 5"). It is `full` at 95% of the size
+limit.
+
+`.github/workflows/captures-health.yml` checks it every morning from September to
+January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
+repository's owner.
+
+### When the alert fires
+
+1. Look at the run's error line: it says what is late.
+2. `GET /api/v1/admin/captures` (admin or models token) shows the last run's
+   outcome per item, with Sleeper's error if a fetch failed.
+3. Sleeper down or changed: the hourly runs catch up by themselves once it answers. A
+   changed payload shape needs a code fix; until then, `ontheclock sleeper captures
+   --out data/captures --any-date` on the PC keeps the raw days that would be lost
+   (it checks the same way, so a shape change fails there too; save the raw JSON with
+   `ontheclock sleeper projections --save` meanwhile).
+4. `full`: raise `ONTHECLOCK_CAPTURES_MAX_MB` (the volume is 500 MB) or copy the files
+   off and remove old seasons.
+
+## Getting the files
+
+`GET /api/v1/admin/captures?since=N` lists the manifest (2,000 lines a page) with the
+health and whether the chain is whole; `GET /api/v1/admin/captures/file?path=<file>`
+downloads one file as stored. Both need the admin token or the models token (the PC
+has the latter), and only read.

@@ -97,8 +97,21 @@ class Server:
     """The server's models routes."""
 
     def __init__(self, base: str, token: str) -> None:
+        self.health_url = f"{base}/healthz"
         self.url = f"{base}/api/v1/admin/models"
         self.headers = {"Authorization": f"Bearer {token}"}
+
+    def drafts_under_way(self) -> int | None:
+        """How many drafts the server is following now (its /healthz ``liveDrafts``);
+        ``None``: it could not be asked. A server too old to count says 0."""
+        try:
+            with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
+                response = client.get(self.health_url)
+            count = response.json().get("liveDrafts", 0) if response.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+        ok = isinstance(count, int) and not isinstance(count, bool) and count >= 0
+        return count if ok else None
 
     def call(
         self, method: str, path: str, content: bytes | None = None
@@ -244,6 +257,15 @@ def promote(server: Server, data: Path) -> int:
     )
     if not requests:
         print("no promote requests")
+        return 0
+    # Like an automatic deploy (deploy/ci-deploy.sh), new models wait until no draft is
+    # under way: predictions must not change in the middle of someone's draft.
+    drafts = server.drafts_under_way()
+    if drafts is None:
+        print("waiting: could not ask the server how many drafts are under way")
+        return 1
+    if drafts:
+        print(f"waiting: {drafts} draft(s) under way; the requests stay for the next run")
         return 0
     failed = 0
     for path in requests[:MAX_REQUESTS_PER_RUN]:

@@ -11,13 +11,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ontheclock import cli
+from ontheclock import cli, sealed
+from ontheclock.adapters.sleeper.projections import STANDARD, STAT_ROWS, SleeperStatRow
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.backtest import run as run_module
 from ontheclock.backtest.adp_check import adp_agreement, payload_adp
 from ontheclock.backtest.replay import (
     Ranking,
     ReplayError,
+    TakenPlayerError,
     context_for,
     left_out,
     manager_id,
@@ -36,6 +38,7 @@ from ontheclock.backtest.run import (
 )
 from ontheclock.backtest.scoring import (
     WireWeeks,
+    league_scoring,
     lineup_points,
     points_by_player,
     ranks,
@@ -57,14 +60,14 @@ LIGHT = replace(LIVE_ADVICE, consider=6, look_at=10)
 """The live advice with a narrow look ahead: a replayed draft asks for advice at every
 pick of the seat, and the live width would bring these tests near their time limit."""
 
-LIVE_SEAL_SHARE = run_module.SEAL_SHARE
+LIVE_SEAL_SHARE = sealed.SEAL_SHARE
 
 
 @pytest.fixture(autouse=True)
 def _no_seal(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every made-up draft open: the seal is a hash draw, so it would quietly leave
     some helper drafts out of tests about other things. The seal's own tests set it."""
-    monkeypatch.setattr(run_module, "SEAL_SHARE", 0.0)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 0.0)
 
 
 RB, WR, QB, TE, K, DEF = (
@@ -229,8 +232,9 @@ def test_a_drafter_that_takes_a_taken_player_is_an_error() -> None:
     board = h.draft()
     second_pick_of_seat_1 = 2 * h.TEAMS  # snake: picks 1 and 8
     taken = board.picks[1].player_id  # gone at pick 2
-    with pytest.raises(ReplayError, match="already taken"):
+    with pytest.raises(TakenPlayerError, match="already taken") as raised:
         replay(board, 1, Takes("p1", taken), players=players(), ranking=by_adp())
+    assert isinstance(raised.value, ReplayError)
     assert second_pick_of_seat_1 == 8
 
 
@@ -512,6 +516,7 @@ def test_a_draft_whose_replay_fails_is_left_out_and_counted(
         ({"max_drafts": 0}, "max_drafts"),
         ({"runs": 0}, "runs"),
         ({"bootstrap": -1}, "bootstrap"),
+        ({"schedules": -1}, "schedules"),
         ({"time_budget_s": 0.0}, "time_budget_s"),
         ({"weeks": ("2025-W36", "2025-W34")}, "after the last"),
     ],
@@ -641,6 +646,8 @@ def test_the_command_line_refuses_bad_input(tmp_path: Path) -> None:
         cli.main([*base, "--corpus", str(corpus), "--strategies", "magic"])
     with pytest.raises(SystemExit, match="workers"):
         cli.main([*base, "--corpus", str(corpus), "--workers", "65"])
+    with pytest.raises(SystemExit, match="schedules"):
+        cli.main([*base, "--corpus", str(corpus), "--schedules", "-1"])
     with pytest.raises(SystemExit):
         cli.main([*base, "--corpus", str(corpus), "--weeks", "August"])
 
@@ -785,6 +792,23 @@ def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
     report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert "the pick model was trained on it" not in report.left_out
     assert report.drafts_used == 1
+    # A model that fitted the latest season too (and 2025 whole): 2025 is training.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.left_out["the pick model was trained on it"] == 1
+    # Its own test season is refused outright: the held-out fifth is not a fair
+    # replay for a model that was fitted on the rest of that season.
+    data.split = Split(test_season=h.SEASON, by_hash=True, test_share=0.2, earlier_train=True)
+    with pytest.raises(ValueError, match="can't replay that season"):
+        run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    # A later season than the model's own is still replayed: it never saw it.
+    data.split = Split(test_season="2024", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.drafts_used == 1
+    # The same split without the earlier seasons never saw 2025.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert "the pick model was trained on it" not in report.left_out
     data.split = None
     with pytest.raises(ValueError, match="split"):
         run_backtest([h.draft()], data, BacktestConfig())
@@ -830,6 +854,83 @@ def test_a_player_who_played_and_scored_nothing_still_played() -> None:
     assert team_points(slots, ["star", "backup"], positions, (week,), projected) == 0.0
     # Best ball starts the backup, as before.
     assert team_points(slots, ["star", "backup"], positions, (week,)) == 12.0
+
+
+def _weekly(weeks: int) -> list[list[SleeperStatRow]]:
+    """Weekly stats whose players have good and bad weeks (the season adds to about
+    their actual points)."""
+    return [
+        STAT_ROWS.validate_python(
+            [
+                {
+                    "player_id": f"p{n}",
+                    "week": w,
+                    "stats": {"pts_std": h.actual(n) / 17 * (1 + 0.6 * np.sin(n * w))},
+                }
+                for n in range(1, h.PLAYERS + 1)
+            ]
+        )
+        for w in range(1, weeks + 1)
+    ]
+
+
+def test_a_weekly_run_plays_head_to_head_seasons() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="six", teams=6, rounds=8)]
+    data = season()
+    data.weekly = _weekly(6)
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"),
+        strategies=(ADP, ACTUAL),
+        seats_per_draft=3,
+        bootstrap=200,
+        lineups="wire",
+        schedules=60,
+    )
+    report = run_backtest(drafts, data, config)
+    assert report.drafts_used == 1
+    assert len(report.seats) == 3
+    for row in report.seats:
+        for numbers in (row.win_rate, row.playoffs, row.titles):
+            assert set(numbers) == {ADP, ACTUAL}
+            assert all(0.0 <= x <= 1.0 for x in numbers.values())
+    assert report.overall is not None
+    summary = report.overall.strategies[ACTUAL]
+    assert summary.win_rate is not None
+    assert summary.playoff_share is not None
+    assert summary.title_share is not None
+    (compared,) = [c for c in report.overall.comparisons if (c.first, c.second) == (ADP, ACTUAL)]
+    for gain in (compared.win_rate_gain, compared.playoff_gain, compared.title_gain):
+        assert gain is not None
+        assert gain.low is not None
+        assert gain.high is not None
+        assert gain.low <= gain.value <= gain.high
+    # The real managers' seats, seen from any seat, share the league's titles: three of
+    # six seats hold at most all of them.
+    assert sum(row.titles[ACTUAL] for row in report.seats) <= 1.0 + 1e-9
+    # The same input gives the same seasons; no schedules, no head-to-head numbers.
+    assert run_backtest(drafts, data, config).seats == report.seats
+    off = run_backtest(drafts, data, replace(config, schedules=0))
+    assert all(not row.titles and not row.playoffs for row in off.seats)
+    assert [r.points for r in off.seats] == [r.points for r in report.seats]
+    assert off.overall is not None
+    assert off.overall.strategies[ACTUAL].title_share is None
+    text = backtest_cli.format_report(report)
+    assert "Head to head:" in text
+    assert "head to head: weekly wins" in text
+    assert "head to head" not in backtest_cli.format_report(off).lower()
+
+
+def test_a_league_too_small_for_playoffs_gets_no_head_to_head_numbers() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
+    data = season()
+    data.weekly = _weekly(6)
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"), strategies=(ADP, ACTUAL), seats_per_draft=1
+    )
+    (row,) = run_backtest(drafts, data, config).seats
+    assert h.TEAMS == 4
+    assert row.points
+    assert not row.win_rate
 
 
 def test_weekly_season_data_scores_week_by_week() -> None:
@@ -944,30 +1045,60 @@ def test_tune_and_test_parts_split_the_drafts_and_settings_reach_the_advice() ->
 def test_sealed_drafts_are_left_out_unless_the_seal_is_opened(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(run_module, "SEAL_SHARE", LIVE_SEAL_SHARE)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", LIVE_SEAL_SHARE)
     drafts = [*h.adp_drafts(), *(h.draft(draft_hash=f"s{i}") for i in range(40))]
     ours = {d.draft_hash for d in drafts[len(h.adp_drafts()) :]}
-    sealed = {d for d in ours if run_module.is_sealed(h.draft(draft_hash=d))}
-    assert 0 < len(sealed) < len(ours)
+    shut = {d for d in ours if sealed.is_sealed(h.draft(draft_hash=d))}
+    assert 0 < len(shut) < len(ours)
     config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
     every = run_backtest(drafts, season(), config)
     tune = run_backtest(drafts, season(), replace(config, part="tune"))
     test = run_backtest(drafts, season(), replace(config, part="test"))
     opened = run_backtest(drafts, season(), replace(config, open_seal=True))
     seen = {row.draft for row in every.seats}
-    assert seen == ours - sealed
-    assert every.left_out["sealed for the final test"] == len(sealed)
+    assert seen == ours - shut
+    assert every.left_out["sealed for the final test"] == len(shut)
     assert not every.seal_opened
-    assert {row.draft for row in opened.seats} == sealed
+    assert {row.draft for row in opened.seats} == shut
     assert opened.seal_opened
-    assert opened.left_out["not sealed"] == len(ours - sealed)
+    assert opened.left_out["not sealed"] == len(ours - shut)
     parts = [{row.draft for row in r.seats} for r in (tune, test, opened)]
     assert set().union(*parts) == ours
     assert sum(len(p) for p in parts) == len(ours)
     # No tune-part draft is ever sealed: tuning keeps its share whatever the seal takes.
-    assert not parts[0] & sealed
+    assert not parts[0] & shut
     with pytest.raises(ValueError, match="seal"):
         BacktestConfig(part="test", open_seal=True)
+
+
+def test_the_seal_opens_only_with_a_model_that_never_saw_its_season(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 1.0)
+    monkeypatch.setattr(sealed, "TUNE_SHARE", 0.0)
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="s1")]
+    config = BacktestConfig(
+        strategies=(ADVICE,), runs=20, bootstrap=0, seats_per_draft=1, advice=LIGHT, open_seal=True
+    )
+    # Trained on earlier seasons only: the sealed draft is replayed with odds.
+    assert run_backtest(drafts, season(model=True), config).drafts_used == 1
+    for split in (
+        Split(test_season=h.SEASON, by_hash=True, test_share=0.2),  # saw the same season
+        Split(test_season="2026", by_hash=False, test_share=0.2),  # trained on 2025
+        # fitted 2025 whole and most of 2026
+        Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True),
+    ):
+        data = replace(season(model=True), split=split)
+        with pytest.raises(ValueError, match="never trained on their season"):
+            run_backtest(drafts, data, config)
+    # Routine runs keep their old rule: drafts the model trained on are left out.
+    routine = replace(config, open_seal=False)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 0.0)
+    data = replace(
+        season(model=True), split=Split(test_season="2026", by_hash=False, test_share=0.2)
+    )
+    report = run_backtest(drafts, data, routine)
+    assert report.left_out["the pick model was trained on it"] == 1
 
 
 def test_the_command_line_opens_the_seal_only_when_asked(
@@ -982,14 +1113,73 @@ def test_the_command_line_opens_the_seal_only_when_asked(
     assert cli.main(base) == 0
     assert "SEALED" not in capsys.readouterr().out
     # Every draft counts as sealed here, except the tune part's, which never is.
-    monkeypatch.setattr(run_module, "SEAL_SHARE", 1.0)
-    monkeypatch.setattr(run_module, "TUNE_SHARE", 0.0)
+    monkeypatch.setattr(sealed, "SEAL_SHARE", 1.0)
+    monkeypatch.setattr(sealed, "TUNE_SHARE", 0.0)
     assert cli.main([*base, "--open-seal"]) == 0
     out = capsys.readouterr().out
     assert "2 drafts replayed" in out
     assert "SEALED FINAL-TEST DRAFTS OPENED" in out
     with pytest.raises(SystemExit, match="seal"):
         cli.main([*base, "--open-seal", "--part", "test"])
+
+
+def _passer_and_catcher() -> list[SleeperStatRow]:
+    return STAT_ROWS.validate_python(
+        [
+            {"player_id": "qb", "stats": {"pts_std": 100.0, "pass_td": 10.0}},
+            {"player_id": "wr", "stats": {"pts_std": 100.0, "rec": 50.0}},
+        ]
+    )
+
+
+SIX_POINT_HALF_PPR = {**STANDARD, "pass_td": 6.0, "rec": 0.5}
+
+
+def test_a_league_with_its_own_table_is_scored_by_it() -> None:
+    rows = _passer_and_catcher()
+    assert week_points(rows, ppr=1.0) == {"qb": 100.0, "wr": 150.0}
+    own = league_scoring(1.0, 0.0, SIX_POINT_HALF_PPR)
+    assert week_points(rows, ppr=1.0, scoring=own) == {"qb": 120.0, "wr": 125.0}
+    assert points_by_player(rows, ppr=1.0, scoring=own) == {"qb": 120.0, "wr": 125.0}
+    data = replace(season(), stats=rows, weekly=(rows,))
+    assert data.actual(1.0, 0.0) == ({"qb": 100.0, "wr": 150.0},)
+    assert data.actual(1.0, 0.0, SIX_POINT_HALF_PPR) == ({"qb": 120.0, "wr": 125.0},)
+    # Without weekly stats, the season totals are scored the same way.
+    totals = replace(season(), stats=rows)
+    assert totals.actual(1.0, 0.0, SIX_POINT_HALF_PPR) == ({"qb": 120.0, "wr": 125.0},)
+
+
+def test_a_replay_uses_the_league_table_for_advice_and_points() -> None:
+    table = {**STANDARD, "rec": 1.0, "pass_td": 6.0}
+    own = h.draft(draft_hash="own").model_copy(update={"scoring_table": table})
+    plain = h.draft(draft_hash="plain")
+    assert context_for(own).scoring.raw == table
+    assert context_for(plain).scoring.raw == {}
+    data = season()
+    config = BacktestConfig(strategies=(ADVICE_NO_ODDS,), bootstrap=0, seats_per_draft=1)
+    report = run_backtest([*h.adp_drafts(), own, plain], data, config)
+    assert report.drafts_used == 2
+    assert report.league_tables == 1
+    assert run_module._scoring_key(1.0, 0.0, table) in data._baselines
+    assert run_module._scoring_key(1.0, 0.0, table) in data._actual
+    assert "1 of 2 drafts by their league's own points" in backtest_cli.format_report(report)
+    alone = run_backtest([*h.adp_drafts(), plain], season(), config)
+    assert alone.league_tables == 0
+    assert "League scoring" not in backtest_cli.format_report(alone)
+
+
+def test_only_a_few_league_scorings_are_kept_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_module, "MAX_SCORINGS", 2)
+    data = season()
+    tables = [{**STANDARD, "pass_td": float(n)} for n in (4, 5, 6)]
+    first = data.baselines(1.0, 0.0, tables[0])
+    assert data.baselines(1.0, 0.0, tables[0]) is first
+    data.baselines(1.0, 0.0, tables[1])
+    data.baselines(1.0, 0.0, tables[0])  # used again: now the newest
+    data.baselines(1.0, 0.0, tables[2])
+    kept = list(data._baselines)
+    assert kept == [run_module._scoring_key(1.0, 0.0, t) for t in (tables[0], tables[2])]
+    assert data.baselines(1.0, 0.0, tables[1]) == first  # rebuilt (no passing in these rows)
 
 
 def test_projected_lineups_start_by_projection_and_count_what_happened() -> None:

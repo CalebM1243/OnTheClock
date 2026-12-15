@@ -8,12 +8,12 @@ here, in one place. Fields marked "unverified" have not been checked against a r
 league yet.
 
 Account ids (SWIDs: team ``owners``, ``members``, a pick's ``memberId``) are
-deliberately not modelled, and the extension strips them before sending. What it sends
-instead, per team, is an **owner key**: a SHA-256 of the league id and the team's
-primary owner, cut to 32 hex characters (``core/espn.ts``, ``ownerKey``). It names the
-same person in every season of one league, so past drafts can be matched to this
-season's managers, but it can't be turned back into the account id and doesn't match
-the same person in another league.
+deliberately not modelled, and the extension strips them before sending. It sends only
+whether a team has an owner at all (``hasOwner``) and, per team, an **owner key**: a
+SHA-256 of the league id and the team's primary owner, cut to 32 hex characters
+(``core/espn.ts``, ``ownerKey``). It names the same person in every season of one league,
+so past drafts can be matched to this season's managers, but it can't be turned back
+into the account id and doesn't match the same person in another league.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 MAX_TEAMS_SENT = 64
 MAX_PICKS_SENT = 64 * 100
 MAX_SCORING_ITEMS = 400
+MOCK_LOBBY = "MOCKDRAFT_LOBBY"
 
 
 def _int_or_none(value: Any) -> Any:
@@ -35,7 +36,7 @@ def _int_or_none(value: Any) -> Any:
         return int(value)
     if isinstance(value, str):
         stripped = value.strip()
-        if stripped.lstrip("-").isdigit() and len(stripped) <= 18:
+        if stripped.removeprefix("-").isdecimal() and len(stripped) <= 18:
             return int(stripped)
         return None
     return value
@@ -46,6 +47,11 @@ def _text_or_none(value: Any) -> Any:
         stripped = value.strip()
         return stripped[:120] or None
     return None
+
+
+def _flag(value: Any) -> Any:
+    """``true`` only for JSON ``true``: anything else is no."""
+    return value is True
 
 
 def _count_map(value: Any) -> Any:
@@ -92,8 +98,14 @@ def _owner_key_or_none(value: Any) -> Any:
     return None
 
 
+def _bool_or_none(value: Any) -> Any:
+    return value if isinstance(value, bool) else None
+
+
 LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
 OwnerKey = Annotated[str | None, BeforeValidator(_owner_key_or_none)]
+OwnerFlag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
+Flag = Annotated[bool, BeforeValidator(_flag)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
@@ -113,6 +125,13 @@ class EspnDraftSettings(EspnModel):
     keeper_count: LooseInt = Field(default=None, alias="keeperCount")
     date: LooseInt = None
     """Draft start, epoch milliseconds."""
+    league_sub_type: Text = Field(default=None, alias="leagueSubType")
+    """``MOCKDRAFT_LOBBY`` in a room of ESPN's mock draft lobby (seen, December 2026);
+    not sent by extensions built before it was read."""
+
+    @property
+    def is_mock_lobby(self) -> bool:
+        return self.league_sub_type == MOCK_LOBBY
 
 
 class EspnRosterSettings(EspnModel):
@@ -133,6 +152,32 @@ class EspnScoringSettings(EspnModel):
     scoring_items: list[EspnScoringItem] = Field(
         default_factory=list, alias="scoringItems", max_length=MAX_SCORING_ITEMS
     )
+    scoring_enhancement_type: Text = Field(default=None, alias="scoringEnhancementType")
+    """``WIN_BONUS_TOP_HALF``: a win for each team in the top half of the week's scores
+    (the open-source ``espn-api`` reads it so; unverified)."""
+
+
+class EspnScheduleSettings(EspnModel):
+    """The season's shape (unverified against a real league; the names as the
+    open-source ``espn-api`` package reads them)."""
+
+    matchup_period_count: LooseInt = Field(default=None, alias="matchupPeriodCount")
+    """Regular-season matchups."""
+    matchup_period_length: LooseInt = Field(default=None, alias="matchupPeriodLength")
+    """Weeks a regular-season matchup lasts (assumed)."""
+    playoff_team_count: LooseInt = Field(default=None, alias="playoffTeamCount")
+    playoff_matchup_period_length: LooseInt = Field(
+        default=None, alias="playoffMatchupPeriodLength"
+    )
+    """Weeks each playoff round lasts."""
+    variable_playoff_matchup_period_length: Flag = Field(
+        default=False, alias="variablePlayoffMatchupPeriodLength"
+    )
+    playoff_matchup_period_length_by_round: CountMap = Field(
+        default_factory=dict, alias="playoffMatchupPeriodLengthByRound"
+    )
+    """Weeks by round number, when the rounds differ."""
+    playoff_reseed: Flag = Field(default=False, alias="playoffReseed")
 
 
 class EspnSettings(EspnModel):
@@ -147,6 +192,9 @@ class EspnSettings(EspnModel):
     scoring_settings: EspnScoringSettings = Field(
         default_factory=EspnScoringSettings, alias="scoringSettings"
     )
+    schedule_settings: EspnScheduleSettings = Field(
+        default_factory=EspnScheduleSettings, alias="scheduleSettings"
+    )
 
 
 class EspnTeam(EspnModel):
@@ -155,6 +203,13 @@ class EspnTeam(EspnModel):
     name: Text = None
     location: Text = None
     nickname: Text = None
+    division_id: LooseInt = Field(default=None, alias="divisionId")
+    """The team's division (from 0; a league without divisions has every team in 0)."""
+    has_owner: OwnerFlag = Field(default=None, alias="hasOwner")
+    """Whether any account owns the team, as the extension saw it (``owners`` or
+    ``primaryOwner`` present); never who. ``None`` from an extension built before
+    this was sent. In a mock lobby room the teams nobody joined have no owner (seen:
+    eleven of twelve, named "Team N", drafted by ESPN's computer)."""
     owner_key: OwnerKey = Field(default=None, alias="ownerKey")
     """The team's primary owner as an owner key (see the module docstring); ``None``
     if the extension sent none (older extensions) or the team has no owner."""

@@ -290,6 +290,7 @@ describe("the worker's part", () => {
     retry: () => undefined,
     stop: () => undefined,
     pickSeen: () => true,
+    online: () => undefined,
   });
 
   function relay(fetch: FetchLike | undefined, serverUrl = "https://example.test") {

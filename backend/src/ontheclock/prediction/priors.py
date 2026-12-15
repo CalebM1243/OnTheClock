@@ -265,8 +265,8 @@ def leaning(model: LogitMixture, evidence: StyleEvidence) -> Array:
 def _age(current_season: str, season: str) -> int | None:
     """Seasons further back than the last one (0 for last season or this one), or
     ``None`` for a season after the current one, which can't be history."""
-    if not (current_season.isdigit() and season.isdigit()):
-        return 0
+    if not all(s.isdecimal() and len(s) <= 4 for s in (current_season, season)):
+        return 0  # not a year int() reads (it refuses "²" and past 4,300 digits)
     back = int(current_season) - int(season)
     return None if back < 0 else max(back - 1, 0)
 
@@ -328,6 +328,10 @@ class ManagerStart(DomainModel):
     weight: float = Field(default=0.0, ge=0, le=1)
     """The pull ``W`` of history on this manager's starting point (0 = population)."""
     style_probabilities: tuple[float, ...] = ()
+    habits: tuple[str, ...] = ()
+    """What this manager's past drafts show, in words, for the panel ("Takes a QB
+    early: 2 of 2 past drafts"); set by :mod:`ontheclock.sessions.habits`. Changes no
+    prediction."""
 
 
 class HistoryReport(DomainModel):

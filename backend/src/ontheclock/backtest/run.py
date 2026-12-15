@@ -21,32 +21,48 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter, OrderedDict, defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, season_baselines
+from ontheclock.backtest.auction import (
+    PAY_RULES,
+    AuctionBidder,
+    auction_left_out,
+    replay_auction,
+)
 from ontheclock.backtest.replay import (
     Drafter,
     Ranking,
     context_for,
     left_out,
+    player_key,
     ranking_from,
     replay,
 )
 from ontheclock.backtest.scoring import (
     WireWeeks,
+    league_scoring,
     points_by_player,
     ranks,
-    team_points,
+    team_weeks,
     week_points,
+)
+from ontheclock.backtest.season import (
+    SCHEDULES,
+    SeasonFormat,
+    SeasonOdds,
+    round_robin,
+    season_odds,
 )
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import PlayerRef, ScoringSettings
+from ontheclock.domain.models import PlayerRef
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
@@ -55,6 +71,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.recommend.team import TeamSettings
+from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.valuation.value import Baseline
 from ontheclock.workers import run_jobs
 
@@ -65,14 +82,14 @@ LINEUPS = ("best", "projected", "wire")
 """How a week's lineup is set; see :attr:`BacktestConfig.lineups`."""
 ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
+AUCTION_STRATEGIES = (ADVICE, ACTUAL)
+"""What an auction replay compares: the auction advice (it uses no pick odds) and the
+real manager."""
 
 MAX_SEATS = 20
-TUNE_SHARE = 0.3
-SEAL_SHARE = 0.35
-"""The share of the drafts outside the tune part that is sealed: kept for the final
-test of a major decision (see :func:`is_sealed`). About a quarter of all drafts."""
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
+MAX_SCHEDULES = 10_000
 DRAFT_TIMEOUT_S = 1_800.0
 """Longer than any one draft's replays take (about a minute at most); past it the run
 is stuck, not slow."""
@@ -107,17 +124,33 @@ class BacktestConfig:
     on the roster can fill goes to the best free agent by projection who played)."""
     part: str | None = None
     """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
-    the draft id (:data:`TUNE_SHARE` tune). Choose the advice's settings on the tune
-    part and report on the test part, so the result isn't fitted to its own drafts."""
+    the draft id (:data:`ontheclock.sealed.TUNE_SHARE` tune). Choose the advice's
+    settings on the tune part and report on the test part, so the result isn't fitted
+    to its own drafts."""
     team: TeamSettings | None = None
     """The advice's team settings (``None``: what the live advice uses)."""
     advice: AdviceSettings | None = None
     """The advice's settings (``None``: the live ones). Tests pass a narrow look ahead
     here: the live one makes a replayed draft several times the work."""
+    schedules: int = SCHEDULES
+    """Random schedules each league's season is played over for the head-to-head
+    numbers (weekly win rate, playoffs, titles; see :mod:`ontheclock.backtest.season`).
+    0 leaves them out. They need weekly stats."""
     open_seal: bool = False
     """Replay ONLY the sealed drafts (:func:`is_sealed`). Off, they are left out of
     every run. Open the seal only for a major go/no-go decision, once, after every
     setting has been chosen on other drafts; the report says it was opened."""
+    auction: str | None = None
+    """Replay auctions instead of snake drafts (:mod:`ontheclock.backtest.auction`),
+    the advice paying ``"next"`` ($1 over the real buyer's limit) or ``"max"`` (its
+    own most) for a player it outbids another team for. Only the strategies of
+    :data:`AUCTION_STRATEGIES`."""
+    auction_margin: float | None = None
+    """How far over the real price the team that really bought a player is taken to
+    have been willing to go: ``None`` the headroom measured for his price band
+    (:data:`ontheclock.backtest.auction.HEADROOM`), else a flat share (0.25: a quarter
+    more; ``inf``: without limit, so the advice never outbids anyone). The advice must
+    bid more than that to win him."""
 
     def __post_init__(self) -> None:
         if self.lineups not in LINEUPS:
@@ -131,18 +164,30 @@ class BacktestConfig:
             raise ValueError(f"unknown strategies: {sorted(unknown)} (have {STRATEGIES})")
         if len(set(self.strategies)) != len(self.strategies):
             raise ValueError("a strategy is listed twice")
+        if self.auction is not None:
+            self._check_auction()
         if not 1 <= self.seats_per_draft <= MAX_SEATS:
             raise ValueError(f"seats_per_draft must be in 1..{MAX_SEATS}")
         if self.max_drafts is not None and self.max_drafts < 1:
             raise ValueError("max_drafts must be >= 1")
         if not 1 <= self.runs <= 10_000:
             raise ValueError("runs must be in 1..10000")
+        if not 0 <= self.schedules <= MAX_SCHEDULES:
+            raise ValueError(f"schedules must be in 0..{MAX_SCHEDULES}")
         if not 0 <= self.bootstrap <= MAX_BOOTSTRAP:
             raise ValueError(f"bootstrap must be in 0..{MAX_BOOTSTRAP}")
         if self.time_budget_s is not None and not self.time_budget_s > 0:
             raise ValueError("time_budget_s must be > 0")
         if self.weeks is not None and self.weeks[0] > self.weeks[1]:
             raise ValueError("the first week is after the last")
+
+    def _check_auction(self) -> None:
+        if self.auction not in PAY_RULES:
+            raise ValueError(f"auction must be one of {', '.join(PAY_RULES)}")
+        if self.auction_margin is not None and not self.auction_margin >= 0:
+            raise ValueError("auction_margin must be >= 0")
+        if set(self.strategies) - set(AUCTION_STRATEGIES):
+            raise ValueError(f"an auction replay compares only {', '.join(AUCTION_STRATEGIES)}")
 
 
 class SeatResult(ReportModel):
@@ -162,6 +207,21 @@ class SeatResult(ReportModel):
     kickers_defenses: dict[str, int] = Field(default_factory=dict)
     """Strategy -> kickers and defenses the seat drafted (a sanity check: a team needs
     as many as it has K and DEF slots)."""
+    win_rate: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> the seat's all-play share of regular-season weeks won against the
+    league's real other teams (head-to-head numbers need weekly stats; see
+    :mod:`ontheclock.backtest.season`)."""
+    playoffs: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> share of random schedules in which the seat made the playoffs."""
+    titles: dict[str, float] = Field(default_factory=dict)
+    """Strategy -> share of random schedules in which the seat won the title."""
+    outbid: dict[str, int] = Field(default_factory=dict)
+    """Auctions only. Strategy -> players it bought that another team really bought."""
+    money_left: dict[str, int] = Field(default_factory=dict)
+    """Auctions only. Strategy -> dollars left unspent."""
+    outbid_sales: dict[str, list[tuple[str, int, int]]] = Field(default_factory=dict)
+    """Auctions only. Strategy -> each player it outbid another team for: (player id,
+    what that team really paid, what the strategy paid)."""
 
 
 class StrategySummary(ReportModel):
@@ -173,6 +233,20 @@ class StrategySummary(ReportModel):
     first_share: float
     """Share of seats that finished first in their league."""
     top3_share: float
+    win_rate: float | None = None
+    """Mean all-play weekly win rate (``None`` without head-to-head numbers)."""
+    playoff_share: float | None = None
+    """Mean share of schedules in which the seat made the playoffs."""
+    title_share: float | None = None
+    """Mean share of schedules in which the seat won the title."""
+
+
+class Gain(ReportModel):
+    """A seat-by-seat mean difference with its 95% bootstrap interval."""
+
+    value: float
+    low: float | None
+    high: float | None
 
 
 class Comparison(ReportModel):
@@ -188,6 +262,10 @@ class Comparison(ReportModel):
     """Share of seats where first scored more (a tie counts half)."""
     mean_rank_gain: float
     """Mean of second's place minus first's (above 0: first finishes higher)."""
+    win_rate_gain: Gain | None = None
+    """First's weekly win rate minus second's (head-to-head numbers only)."""
+    playoff_gain: Gain | None = None
+    title_gain: Gain | None = None
 
 
 class GroupResult(ReportModel):
@@ -213,10 +291,43 @@ class BacktestReport(ReportModel):
     """Seat picks the advice had no option for (the ADP drafter made them)."""
     seal_opened: bool = False
     """Whether this run replayed the sealed final-test drafts (and only those)."""
+    auction: str | None = None
+    """Auctions replayed, and how the advice paid for a player it outbid another team
+    for (``None``: snake and linear drafts; see :class:`BacktestConfig`)."""
+    auction_margin: float | None = None
+    """Auctions: how far over the real price the real buyer is taken to have gone
+    (``None``: the headroom measured for each price band)."""
+    league_tables: int = 0
+    """Replayed drafts scored by their league's own table of points per stat (the
+    corpus keeps one since version 2); the rest by standard scoring with their points
+    per reception and TE premium (4 points a passing touchdown)."""
     overall: GroupResult | None
     by_bucket: dict[str, GroupResult]
     by_seat_third: dict[str, GroupResult]
     seats: tuple[SeatResult, ...]
+
+
+ScoringKey = tuple[float, float, tuple[tuple[str, float], ...]]
+
+MAX_SCORINGS = 16
+"""League scorings whose points a :class:`SeasonData` keeps at once. Leagues with their
+own tables can number in the thousands; rebuilding one is fast next to a replay."""
+
+
+def _scoring_key(ppr: float, te: float, table: Mapping[str, float] | None) -> ScoringKey:
+    return (ppr, te, tuple(sorted((table or {}).items())))
+
+
+def _remember[T](cache: OrderedDict[ScoringKey, T], key: ScoringKey, make: Callable[[], T]) -> T:
+    """``cache[key]``, made by ``make`` if missing; the least recently used entry goes
+    once the cache holds more than :data:`MAX_SCORINGS`."""
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    value = cache[key] = make()
+    while len(cache) > MAX_SCORINGS:
+        cache.popitem(last=False)
+    return value
 
 
 @dataclass
@@ -235,17 +346,23 @@ class SeasonData:
     split: Split | None = None
     """Which drafts the pick model was trained on (from its report.json). Required with
     a model: a draft it was trained on is not replayed."""
-    _baselines: dict[tuple[float, float], tuple[Baseline, ...]] = field(default_factory=dict)
-    _actual: dict[tuple[float, float], tuple[dict[str, float], ...]] = field(default_factory=dict)
+    _baselines: OrderedDict[ScoringKey, tuple[Baseline, ...]] = field(default_factory=OrderedDict)
+    _actual: OrderedDict[ScoringKey, tuple[dict[str, float], ...]] = field(
+        default_factory=OrderedDict
+    )
     _players: dict[str, PlayerRef] | None = None
-    _wire: dict[tuple[float, float], WireWeeks] = field(default_factory=dict)
+    _wire: OrderedDict[ScoringKey, WireWeeks] = field(default_factory=OrderedDict)
 
-    def baselines(self, ppr: float, te: float) -> tuple[Baseline, ...]:
-        key = (ppr, te)
-        if key not in self._baselines:
-            scoring = ScoringSettings(points_per_reception=ppr, te_reception_bonus=te)
-            self._baselines[key] = season_baselines(self.projections, scoring).baselines
-        return self._baselines[key]
+    def baselines(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> tuple[Baseline, ...]:
+        """Every player's projection in a league's scoring: its own ``table`` of points
+        per stat where the corpus kept one, else standard with ``ppr`` and ``te``."""
+        return _remember(
+            self._baselines,
+            _scoring_key(ppr, te, table),
+            lambda: season_baselines(self.projections, league_scoring(ppr, te, table)).baselines,
+        )
 
     @property
     def scoring(self) -> str:
@@ -264,29 +381,32 @@ class SeasonData:
             )
         return f"weekly best ball, {len(self.weekly)} weeks"
 
-    def actual(self, ppr: float, te: float) -> tuple[dict[str, float], ...]:
-        """Actual points per player id: one table per week, or one for the season."""
-        key = (ppr, te)
-        if key not in self._actual:
-            if self.weekly:
-                self._actual[key] = tuple(
-                    week_points(rows, ppr=ppr, te_premium=te) for rows in self.weekly
-                )
-            else:
-                self._actual[key] = (points_by_player(self.stats, ppr=ppr, te_premium=te),)
-        return self._actual[key]
+    def actual(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> tuple[dict[str, float], ...]:
+        """Actual points per player id in a league's scoring (as :meth:`baselines`):
+        one table per week, or one for the season."""
+        scoring = league_scoring(ppr, te, table)
 
-    def wire(self, ppr: float, te: float) -> WireWeeks:
+        def make() -> tuple[dict[str, float], ...]:
+            if self.weekly:
+                return tuple(week_points(rows, ppr=ppr, scoring=scoring) for rows in self.weekly)
+            return (points_by_player(self.stats, ppr=ppr, scoring=scoring),)
+
+        return _remember(self._actual, _scoring_key(ppr, te, table), make)
+
+    def wire(self, ppr: float, te: float, table: Mapping[str, float] | None = None) -> WireWeeks:
         """Every week's players by position, best projection first (no one taken)."""
-        key = (ppr, te)
-        if key not in self._wire:
+
+        def make() -> WireWeeks:
             projected = {
                 one.player_id.removeprefix("sleeper:"): one.points
-                for one in self.baselines(ppr, te)
+                for one in self.baselines(ppr, te, table)
             }
             positions = {p: one.position for p, one in self.players().items()}
-            self._wire[key] = WireWeeks.build(self.actual(ppr, te), positions, projected)
-        return self._wire[key]
+            return WireWeeks.build(self.actual(ppr, te, table), positions, projected)
+
+        return _remember(self._wire, _scoring_key(ppr, te, table), make)
 
     def players(self) -> dict[str, PlayerRef]:
         """Every projected player with a position, by Sleeper id."""
@@ -314,6 +434,28 @@ def _seat_third(seat: int, teams: int) -> str:
     return ("early", "middle", "late")[third]
 
 
+def _gain(gains: np.ndarray, config: BacktestConfig, rng: np.random.Generator, digits: int) -> Gain:
+    low = high = None
+    if config.bootstrap and len(gains) > 1:
+        means = rng.choice(gains, size=(config.bootstrap, len(gains))).mean(axis=1)
+        low, high = (round(float(x), digits) for x in np.quantile(means, [0.025, 0.975]))
+    return Gain(value=round(float(gains.mean()), digits), low=low, high=high)
+
+
+def _season_gain(
+    first: str,
+    second: str,
+    rows: Sequence[SeatResult],
+    numbers: Callable[[SeatResult], dict[str, float]],
+    config: BacktestConfig,
+    rng: np.random.Generator,
+) -> Gain | None:
+    """First's head-to-head number minus second's, seat by seat, where both have it."""
+    both = [numbers(r) for r in rows if {first, second} <= numbers(r).keys()]
+    gains = np.array([one[first] - one[second] for one in both])
+    return _gain(gains, config, rng, 4) if len(gains) else None
+
+
 def _comparison(
     first: str,
     second: str,
@@ -329,20 +471,20 @@ def _comparison(
     if not pairs:
         return None
     gains = np.array([a - b for a, b, _, _ in pairs])
-    low = high = None
-    if config.bootstrap and len(gains) > 1:
-        means = rng.choice(gains, size=(config.bootstrap, len(gains))).mean(axis=1)
-        low, high = (float(x) for x in np.quantile(means, [0.025, 0.975]))
+    points = _gain(gains, config, rng, 2)
     better = sum(1.0 if g > 0 else 0.5 if g == 0 else 0.0 for g in gains)
     return Comparison(
         first=first,
         second=second,
         seats=len(pairs),
-        mean_points_gain=round(float(gains.mean()), 2),
-        low=None if low is None else round(low, 2),
-        high=None if high is None else round(high, 2),
+        mean_points_gain=points.value,
+        low=points.low,
+        high=points.high,
         first_better_share=round(better / len(pairs), 4),
         mean_rank_gain=round(float(np.mean([rb - ra for _, _, ra, rb in pairs])), 3),
+        win_rate_gain=_season_gain(first, second, rows, lambda r: r.win_rate, config, rng),
+        playoff_gain=_season_gain(first, second, rows, lambda r: r.playoffs, config, rng),
+        title_gain=_season_gain(first, second, rows, lambda r: r.titles, config, rng),
     )
 
 
@@ -356,6 +498,13 @@ def _group(
         if not points:
             continue
         kd = [r.kickers_defenses[name] for r in rows if name in r.kickers_defenses]
+
+        def mean(
+            numbers: Callable[[SeatResult], dict[str, float]], name: str = name
+        ) -> float | None:
+            values = [numbers(r)[name] for r in rows if name in numbers(r)]
+            return round(float(np.mean(values)), 4) if values else None
+
         summaries[name] = StrategySummary(
             seats=len(points),
             mean_kickers_defenses=round(float(np.mean(kd)), 3) if kd else 0.0,
@@ -363,6 +512,9 @@ def _group(
             mean_rank=round(float(np.mean(places)), 3),
             first_share=round(sum(1 for p in places if p <= 1) / len(places), 4),
             top3_share=round(sum(1 for p in places if p <= 3) / len(places), 4),
+            win_rate=mean(lambda r: r.win_rate),
+            playoff_share=mean(lambda r: r.playoffs),
+            title_share=mean(lambda r: r.titles),
         )
     rng = np.random.default_rng(config.seed)
     comparisons: list[Comparison] = []
@@ -407,7 +559,7 @@ def _drafter(
             team_range=data.team_range,
         )
     advice = AdviceDrafter(
-        data.baselines(draft.ppr, draft.te_premium),
+        data.baselines(draft.ppr, draft.te_premium, draft.scoring_table),
         players,
         adp,
         predictor=predictor,
@@ -418,18 +570,27 @@ def _drafter(
     return advice, advice
 
 
-def _in_tune_part(draft: CorpusDraft) -> bool:
-    return _seed(0, f"part:{draft.draft_hash}") / 2**64 < TUNE_SHARE
-
-
-def is_sealed(draft: CorpusDraft) -> bool:
-    """Whether ``draft`` is in the sealed final-test set: outside the tune part, and in
-    a fixed :data:`SEAL_SHARE` slice of the rest chosen by a hash of the draft id (so a
-    draft is sealed or not for good, whatever corpus or run it is in). Routine runs
-    never replay it, so a result on it is fresh when a major decision needs one."""
-    if _in_tune_part(draft):
-        return False
-    return _seed(0, f"seal:{draft.draft_hash}") / 2**64 < SEAL_SHARE
+def _check_split(data: SeasonData, config: BacktestConfig) -> None:
+    """Refuse a pick model that can't fairly replay ``data``'s season."""
+    split = data.split
+    if split is None:
+        raise ValueError("a pick model needs its split (which drafts it was trained on)")
+    # Fitted on every season up to its test season, most of that one included
+    # (``predict train --fit-latest-season``): its held-out fifth of that season is not
+    # a fair replay, because the model has seen the season's other drafts.
+    if split.earlier_train and data.season == split.test_season:
+        raise ValueError(
+            f"this pick model was fitted on {data.season} drafts"
+            " (predict train --fit-latest-season), so it can't replay that season:"
+            f" train one that holds {data.season} out"
+        )
+    if config.open_seal and (split.by_hash or split.test_season > data.season):
+        raise ValueError(
+            "the sealed drafts need a pick model that never trained on their season"
+            f" (this one held out {split.test_season}"
+            + (" by draft id" if split.by_hash else "")
+            + f"; train one on seasons before {data.season})"
+        )
 
 
 def _usable(
@@ -438,14 +599,15 @@ def _usable(
     reasons: Counter[str] = Counter()
     seen = 0
     usable: list[CorpusDraft] = []
-    predicts = ADVICE in config.strategies and data.model is not None
-    if predicts and data.split is None:
-        raise ValueError("a pick model needs its split (which drafts it was trained on)")
+    predicts = ADVICE in config.strategies and data.model is not None and config.auction is None
+    if predicts:
+        _check_split(data, config)
     for draft in drafts:
         if draft.season != data.season:
             continue
         seen += 1
-        reason = left_out(draft, include_mocks=config.include_mocks, weeks=config.weeks)
+        unusable = left_out if config.auction is None else auction_left_out
+        reason = unusable(draft, include_mocks=config.include_mocks, weeks=config.weeks)
         if reason is None and data.book.table_for(draft) is None:
             reason = "no ADP from earlier weeks"
         if reason is None and predicts and data.split is not None:
@@ -461,7 +623,7 @@ def _usable(
         if reason is None and is_sealed(draft) != config.open_seal:
             reason = "sealed for the final test" if not config.open_seal else "not sealed"
         if reason is None and config.part is not None:
-            tune = _in_tune_part(draft)
+            tune = in_tune_part(draft)
             if tune != (config.part == "tune"):
                 reason = f"in the {'tune' if tune else 'test'} part"
         if reason is None:
@@ -475,81 +637,221 @@ def _usable(
     return usable, seen, reasons
 
 
+def _lineup_inputs(
+    draft: CorpusDraft, data: SeasonData, config: BacktestConfig, baselines: Sequence[Baseline]
+) -> tuple[dict[str, float] | None, WireWeeks | None]:
+    """The projections that set weekly lineups and the free agents of the wire, as
+    ``config.lineups`` asks (``None`` for best ball or season totals)."""
+    if config.lineups not in ("projected", "wire") or not data.weekly:
+        return None, None
+    projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
+    if config.lineups != "wire":
+        return projected, None
+    wire = data.wire(draft.ppr, draft.te_premium, draft.scoring_table).with_taken(
+        frozenset(pick.player_id for pick in draft.picks)
+    )
+    return projected, wire
+
+
+@dataclass(frozen=True)
+class _League:
+    """A draft's real teams' weekly points, and the schedules its seasons are played
+    over (none when there are no head-to-head numbers to give)."""
+
+    weeks: dict[int, list[float]]
+    fmt: SeasonFormat | None
+    schedules: list[NDArray[np.int64]]
+
+    @classmethod
+    def of(
+        cls, draft: CorpusDraft, weeks: dict[int, list[float]], config: BacktestConfig
+    ) -> _League:
+        played = len(next(iter(weeks.values()), []))
+        fmt = None
+        if config.schedules and played > 1:
+            fmt = SeasonFormat.for_league(len(weeks), played)
+        schedules = []
+        if fmt is not None:
+            dice = np.random.default_rng(_seed(config.seed, f"season:{draft.draft_hash}"))
+            schedules = [round_robin(len(weeks), played, dice) for _ in range(config.schedules)]
+        return cls(weeks, fmt, schedules)
+
+    def season(self, seat: int, mine: list[float]) -> SeasonOdds | None:
+        """The seat's head-to-head season with ``mine`` as its weekly points, against
+        the real other teams."""
+        if self.fmt is None:
+            return None
+        teams = sorted(self.weeks)
+        points = np.array([mine if t == seat else self.weeks[t] for t in teams])
+        return season_odds(points, teams.index(seat), self.fmt, self.schedules)
+
+
+@dataclass
+class _Played:
+    """One strategy's team in a seat."""
+
+    roster: Sequence[str]
+    weeks: list[float]
+    substitutions: int = 0
+    gone: int = 0
+    outbid: int | None = None
+    money_left: int | None = None
+    outbid_sales: list[tuple[str, int, int]] | None = None
+
+
+def _seat_result(
+    draft: CorpusDraft,
+    seat: int,
+    played: Mapping[str, _Played],
+    league: _League,
+    positions: Mapping[str, Position | None],
+) -> SeatResult:
+    """The seat's row: each strategy's team placed against the league's real other
+    teams."""
+    real_scores = {team: sum(w) for team, w in league.weeks.items()}
+    points: dict[str, float] = {}
+    place: dict[str, float] = {}
+    season: dict[str, SeasonOdds] = {}
+    for name, team in played.items():
+        mine = sum(team.weeks)
+        points[name] = round(mine, 2)
+        place[name] = ranks({**real_scores, seat: mine})[seat]
+        odds = league.season(seat, team.weeks)
+        if odds is not None:
+            season[name] = odds
+    late = (Position.K, Position.DEF)
+    return SeatResult(
+        draft=draft.draft_hash,
+        week=draft.start_week,
+        bucket=draft.scoring_bucket,
+        teams=draft.teams,
+        seat=seat,
+        points=points,
+        rank=place,
+        substitutions={name: team.substitutions for name, team in played.items()},
+        gone={name: team.gone for name, team in played.items()},
+        kickers_defenses={
+            name: sum(1 for pid in team.roster if positions.get(pid) in late)
+            for name, team in played.items()
+        },
+        win_rate={name: odds.win_rate for name, odds in season.items()},
+        playoffs={name: odds.playoffs for name, odds in season.items()},
+        titles={name: odds.title for name, odds in season.items()},
+        outbid={n: t.outbid for n, t in played.items() if t.outbid is not None},
+        money_left={n: t.money_left for n, t in played.items() if t.money_left is not None},
+        outbid_sales={n: t.outbid_sales for n, t in played.items() if t.outbid_sales},
+    )
+
+
+def _seats(draft: CorpusDraft, config: BacktestConfig) -> list[int]:
+    """The board columns replayed (the same for every strategy)."""
+    picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
+    count = min(config.seats_per_draft, draft.teams)
+    return sorted(int(x) + 1 for x in picker.choice(draft.teams, size=count, replace=False))
+
+
 def replay_draft(
     draft: CorpusDraft, data: SeasonData, config: BacktestConfig, strategies: Sequence[str]
 ) -> tuple[list[SeatResult], int]:
     """Every chosen seat of one draft under every strategy; also how many seat picks
     the advice had no option for."""
+    if config.auction is not None:
+        return _replay_auction(draft, data, config, strategies)
     table = data.book.table_for(draft)
     if table is None:
         raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
     players = data.players()
-    baselines = data.baselines(draft.ppr, draft.te_premium)
-    weeks = data.actual(draft.ppr, draft.te_premium)
+    baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
+    weeks = data.actual(draft.ppr, draft.te_premium, draft.scoring_table)
     ranking = ranking_from(
         (entry.player_id for entry in table.entries),
         players,
         extra=[one.player_id.removeprefix("sleeper:") for one in baselines],
     )
-    positions = {pick.player_id: pick.position for pick in draft.picks}
-    positions.update({pid: player.position for pid, player in players.items()})
+    positions = _positions(draft, players)
+    projected, wire = _lineup_inputs(draft, data, config, baselines)
 
-    projected = None
-    wire = None
-    if config.lineups in ("projected", "wire") and data.weekly:
-        projected = {one.player_id.removeprefix("sleeper:"): one.points for one in baselines}
-        if config.lineups == "wire":
-            wire = data.wire(draft.ppr, draft.te_premium).with_taken(
-                frozenset(pick.player_id for pick in draft.picks)
-            )
-
-    def score(roster: Sequence[str]) -> float:
-        return team_points(draft.roster_slots, roster, positions, weeks, projected, wire)
+    def score_weeks(roster: Sequence[str]) -> list[float]:
+        return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
-    real_scores = {team: score(roster) for team, roster in real.items()}
+    league = _League.of(draft, {team: score_weeks(roster) for team, roster in real.items()}, config)
 
-    picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
-    count = min(config.seats_per_draft, draft.teams)
-    seats = sorted(int(x) + 1 for x in picker.choice(draft.teams, size=count, replace=False))
     rows: list[SeatResult] = []
     fell_back = 0
-    for seat in seats:
-        points: dict[str, float] = {}
-        place: dict[str, float] = {}
-        subs: dict[str, int] = {}
-        gone: dict[str, int] = {}
-        kd: dict[str, int] = {}
+    for seat in _seats(draft, config):
+        played: dict[str, _Played] = {}
         for name in strategies:
             drafter, advice = _drafter(name, draft, seat, data, config, ranking, table)
             if drafter is None:
-                roster = real[seat]
-                mine, subs[name], gone[name] = real_scores[seat], 0, 0
+                played[name] = _Played(real[seat], league.weeks[seat])
             else:
                 result = replay(draft, seat, drafter, players=players, ranking=ranking)
                 roster = result.rosters[seat]
-                mine = score(roster)
-                subs[name], gone[name] = result.substitutions, len(result.gone)
-            kd[name] = sum(1 for pid in roster if positions.get(pid) in (Position.K, Position.DEF))
+                played[name] = _Played(
+                    roster, score_weeks(roster), result.substitutions, len(result.gone)
+                )
             if advice is not None:
                 fell_back += advice.fell_back
-            points[name] = round(mine, 2)
-            place[name] = ranks({**real_scores, seat: mine})[seat]
-        rows.append(
-            SeatResult(
-                draft=draft.draft_hash,
-                week=draft.start_week,
-                bucket=draft.scoring_bucket,
-                teams=draft.teams,
-                seat=seat,
-                points=points,
-                rank=place,
-                substitutions=subs,
-                gone=gone,
-                kickers_defenses=kd,
+        rows.append(_seat_result(draft, seat, played, league, positions))
+    return rows, fell_back
+
+
+def _positions(draft: CorpusDraft, players: Mapping[str, PlayerRef]) -> dict[str, Position | None]:
+    positions = {pick.player_id: pick.position for pick in draft.picks}
+    positions.update({pid: player.position for pid, player in players.items()})
+    return positions
+
+
+def _replay_auction(
+    draft: CorpusDraft, data: SeasonData, config: BacktestConfig, strategies: Sequence[str]
+) -> tuple[list[SeatResult], int]:
+    """Every chosen seat of one auction, bid for by the auction advice
+    (:mod:`ontheclock.backtest.auction`) and as it really went; also how many spots
+    the advice had no option to fill."""
+    table = data.book.table_for(draft)
+    if table is None:
+        raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
+    pay = config.auction or PAY_RULES[0]
+    players = data.players()
+    baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
+    weeks = data.actual(draft.ppr, draft.te_premium, draft.scoring_table)
+    adp = {player_key(entry.player_id): entry.adp for entry in table.entries}
+    positions = _positions(draft, players)
+    projected, wire = _lineup_inputs(draft, data, config, baselines)
+
+    def score_weeks(roster: Sequence[str]) -> list[float]:
+        return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
+
+    real = replay_auction(draft, 1, None, players=players)
+    league = _League.of(
+        draft, {team: score_weeks(roster) for team, roster in real.rosters.items()}, config
+    )
+    rows: list[SeatResult] = []
+    fell_back = 0
+    for seat in _seats(draft, config):
+        played: dict[str, _Played] = {}
+        for name in strategies:
+            bidder = None if name == ACTUAL else AuctionBidder(baselines, adp, team=config.team)
+            result = replay_auction(
+                draft, seat, bidder, players=players, pay=pay, margin=config.auction_margin
             )
-        )
+            roster = result.rosters[seat]
+            my_weeks = league.weeks[seat] if bidder is None else score_weeks(roster)
+            played[name] = _Played(
+                roster,
+                my_weeks,
+                gone=len(result.gone),
+                outbid=len(result.outbid),
+                money_left=result.money_left,
+                outbid_sales=[
+                    (pid, result.outbid_prices[pid], result.paid[pid]) for pid in result.outbid
+                ],
+            )
+            if bidder is not None:
+                fell_back += bidder.fell_back
+        rows.append(_seat_result(draft, seat, played, league, positions))
     return rows, fell_back
 
 
@@ -586,8 +888,9 @@ def run_backtest(
     clock: Callable[[], float] = time.monotonic,
 ) -> BacktestReport:
     """Replay the usable drafts of ``data.season`` among ``drafts`` and compare the
-    strategies of ``config``. Without a pick model, ``advice`` is left out (it would be
-    the same as ``advice-no-odds``).
+    strategies of ``config``. Without a pick model, ``advice`` is left out of a snake
+    backtest (it would be the same as ``advice-no-odds``); an auction's advice uses no
+    odds and is always run.
 
     ``workers`` >= 1 replays drafts in that many processes, and a draft that takes
     longer than ``draft_timeout_s`` ends the workers and raises
@@ -602,7 +905,9 @@ def run_backtest(
         raise ValueError("draft_timeout_s must be > 0")
     start = clock()
     strategies = tuple(
-        name for name in config.strategies if name != ADVICE or data.model is not None
+        name
+        for name in config.strategies
+        if name != ADVICE or data.model is not None or config.auction is not None
     )
     if not strategies:
         raise ValueError("no strategy left to run (advice needs a pick model)")
@@ -652,6 +957,7 @@ def run_backtest(
     if stopped:
         reasons["time budget ran out"] += len(usable) - started
 
+    tabled = {draft.draft_hash for draft in usable if draft.scoring_table}
     by_bucket: dict[str, list[SeatResult]] = defaultdict(list)
     by_third: dict[str, list[SeatResult]] = defaultdict(list)
     for row in rows:
@@ -678,6 +984,9 @@ def run_backtest(
         seconds=round(clock() - start, 1),
         advice_fell_back=fell_back,
         seal_opened=config.open_seal,
+        auction=config.auction,
+        auction_margin=None if config.auction is None else config.auction_margin,
+        league_tables=len({row.draft for row in rows} & tabled),
         overall=_group(rows, strategies, config) if rows else None,
         by_bucket={
             key: _group(group, strategies, config) for key, group in sorted(by_bucket.items())

@@ -9,7 +9,10 @@ because the projections behind pick advice are Sleeper's.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Mapping
+
+from pydantic import ValidationError
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -17,12 +20,15 @@ from ontheclock.adapters.espn.schemas import EspnDraftPick, EspnLeague, EspnScor
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import (
+    MAX_DIVISION_ID,
+    MAX_PLAYOFF_TEAMS,
     MAX_ROUNDS,
     DraftContext,
     DraftSettings,
     Manager,
     RosterRequirements,
     ScoringSettings,
+    SeasonSettings,
     TradedPick,
 )
 from ontheclock.domain.nfl import normalize_team
@@ -238,6 +244,56 @@ DRAFT_TYPES: Mapping[str, DraftType] = {
 }
 
 
+MEDIAN_WIN = "WIN_BONUS_TOP_HALF"
+
+
+def map_divisions(league: EspnLeague) -> dict[int, int]:
+    """Each team's division (by team id) when the teams are in two or more, or
+    nothing. A team with no division, or a number no league has, is in none."""
+    divisions = {
+        team.id: team.division_id
+        for team in league.teams
+        if team.division_id is not None and 0 <= team.division_id <= MAX_DIVISION_ID
+    }
+    return divisions if len(set(divisions.values())) >= 2 else {}
+
+
+def map_season(league: EspnLeague) -> SeasonSettings | None:
+    """The league's regular season and playoffs, or ``None`` when ESPN doesn't say, or
+    says something this can't play (regular matchups of more than a week; anything no
+    season can be, logged): the report then assumes the common format."""
+    schedule = league.settings.schedule_settings
+    regular, teams = schedule.matchup_period_count, schedule.playoff_team_count
+    if regular is None or teams is None or (schedule.matchup_period_length or 1) != 1:
+        return None
+    rounds = math.ceil(math.log2(teams)) if 2 <= teams <= MAX_PLAYOFF_TEAMS else 0
+    by_round = [
+        weeks for _round, weeks in sorted(schedule.playoff_matchup_period_length_by_round.items())
+    ]
+    length = schedule.playoff_matchup_period_length or 1  # missing or 0: a week
+    if schedule.variable_playoff_matchup_period_length and rounds and len(by_round) == rounds:
+        round_weeks = tuple(by_round)
+    else:
+        round_weeks = (length,) * rounds if length != 1 else ()
+    try:
+        return SeasonSettings(
+            regular_weeks=regular,
+            playoff_teams=teams,
+            round_weeks=round_weeks,
+            reseed=schedule.playoff_reseed,
+            median_game=league.settings.scoring_settings.scoring_enhancement_type == MEDIAN_WIN,
+        )
+    except ValidationError:
+        log.warning(
+            "ESPN season settings make no season (%s regular weeks, %s playoff teams,"
+            " rounds of %s weeks); assuming the common format",
+            regular,
+            teams,
+            round_weeks or length,
+        )
+        return None
+
+
 def map_draft_type(raw: str | None) -> DraftType:
     value = (raw or "SNAKE").upper()
     if value == "OFFLINE":
@@ -325,6 +381,7 @@ def build_context(
         ids = sorted(t.id for t in teams)
         slot_map = {slot: str(team_id) for slot, team_id in enumerate(ids, start=1)}
     slot_of = {manager_id: slot for slot, manager_id in slot_map.items()}
+    divisions = map_divisions(league)
     managers = tuple(
         Manager(
             platform_id=str(team.id),
@@ -334,6 +391,10 @@ def build_context(
             display_name=None,
             team_name=team.display_name,
             draft_slot=slot_of.get(str(team.id)),
+            # Only a mock lobby room says who is the computer: a team nobody joined
+            # has no owner there. In a league an ownerless team is no such thing.
+            has_account=team.has_owner if draft.is_mock_lobby else None,
+            division=divisions.get(team.id),
         )
         for team in sorted(teams, key=lambda t: t.id)
     )
@@ -362,6 +423,7 @@ def build_context(
         roster=roster,
         scoring=scoring,
         start_time=from_epoch_ms(draft.date),
+        season_settings=map_season(league),
     )
     traded = map_traded_picks(league, context)
     if traded:

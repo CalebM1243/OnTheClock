@@ -16,6 +16,17 @@ early makes the players left cheaper, and one that holds back makes them dearer.
 Kickers and defenses are priced the same way, with no rule about them: where rooms
 take them late they go for $1 or $2.
 
+**The room's heat.** Rooms differ, and a room keeps to its habits: one that has paid
+over these prices so far goes on paying over them, and one that has paid under goes on
+paying under. Every price is scaled by the room's heat (:func:`room_heat`), worked out
+from what it has paid for the players sold so far against what these prices said at
+each sale. Before the first sale it is 1. In real Sleeper auctions the room's own
+earlier sales say more about its later prices than the stage of the draft, or how
+many teams still need the position, once the money left is counted. The players to
+put up are still chosen at the usual prices: in simulated auctions that ran hot,
+choosing them at the heated prices left the team holding more spare kickers and tight
+ends nobody bid on.
+
 **Worth to a team.** A player's worth to a team is what he adds to its strength
 (:class:`~ontheclock.recommend.team.TeamModel`: his place in the lineup or on the bench,
 against the replacement level of the slot he fills) at the team's own price of a
@@ -27,6 +38,14 @@ at one position are not worth the sum of their worths: each is valued against th
 roster as it is now. Once a team has no more spots than open starting slots, only a
 player who fills one is worth anything to it, and each such player at least $1: anyone
 else would leave a starting slot empty at the end, and the slot must be bought.
+
+**Money left over.** Money still unspent when the auction ends buys nothing, so the
+team's price of a point is never less than the one at which its spare money would buy
+the best players for its open spots twice over (:data:`SPEND_DOWN`; twice, because it
+wins only some of the players it bids on). Early on this changes nothing: the team's
+open spots hold far more points than its money buys at the room's prices. Late, with a
+few spots open and money to spare, it bids up for the best players left instead of
+filling its bench at $1 and keeping the money.
 
 Worth comes from the projections and price from the draft positions, so they differ
 where the two disagree: that difference is the edge, as the pick odds are in a snake
@@ -46,8 +65,10 @@ pick model does not predict auctions.
 
 from __future__ import annotations
 
+import heapq
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import NamedTuple
 
 from pydantic import Field
 
@@ -68,14 +89,47 @@ rosters (see the module docstring), in a one-QB league. Fitted to two 12-team $1
 auctions of experts at CBS (2024 half PPR, 15 players a team, defenses included; 2025
 PPR, 14) against Sleeper's ADP for each format: within about $2 a player (root mean
 square) on a $100 budget, defenses at $1 to $2. Fitted alone they give 0.203 and
-0.226. Real Sleeper one-QB redraft auctions agree: 0.224, 0.216 and 0.214 fitted to
-those of 2024, 2025 and 2026 (104 rooms, ``tests/fixtures/auction/sleeper_rooms.json``)."""
-SUPERFLEX_PRICE_DECAY = 0.26
+0.226. Real Sleeper one-QB redraft auctions agree (1,562 rooms of 2024 to 2026, each
+sale priced from the room as it stood just before it): fitted to those of 2024 and
+2025 it is still 0.215, within $5.81 of $200 a sale on 2026's rooms. Rooms have
+drifted toward their first players (0.22, 0.205 and 0.20 fitted to each season alone),
+but 2026's own best, 0.20, does only $0.22 better there, so it stays where the experts
+put it (the rooms' price curve is ``tests/fixtures/auction/sleeper_rooms.json``)."""
+SUPERFLEX_PRICE_DECAY = 0.24
 """The same in a superflex or two-QB league, where rooms spread their money flatter:
 the first players go for less and the middle of the list for more, as a second
-quarterback starts. Fitted to 103 real Sleeper superflex redraft auctions: 0.271,
-0.253 and 0.256 for those of 2024, 2025 and 2026. With the one-QB decay the first
-twelve players came out about $9 of $200 too dear."""
+quarterback starts. Fitted to 1,162 real Sleeper superflex redraft auctions: 0.24 for
+those of 2024 and 2025 together (0.24, 0.23 and 0.24 for each season alone). On
+2026's rooms it priced within $5.88 of $200 a sale, against $6.04 at 0.26 (fitted to
+103 rooms before) and $6.17 with the one-QB decay. At 0.26 the first 24 players came
+out about $3 of $200 too cheap."""
+ROOM_HEAT_POWER = 1.3
+"""How strongly a room's prices so far carry over to the rest of its auction (see
+:func:`room_heat`). Fitted to 2024's real Sleeper redraft auctions it is 1.3 for
+one-QB rooms and 1.15 for superflex ones, and to 2025's 1.4 and 1.25; one figure for
+both costs almost nothing. On 2026's rooms (577 one-QB, 507 superflex, at most 18
+roster spots; fitted on 2024 and 2025) it cut the price error per sale from $5.81 to
+$4.77 of $200 (root mean square) in one-QB rooms and from $5.88 to $5.32 in superflex
+ones; for the one-QB players priced at $30 or more, from $10.48 to $8.39. 495 of the
+577 one-QB auctions and 409 of the 507 superflex ones came out closer."""
+ROOM_HEAT_LIMITS = (0.5, 2.0)
+"""The least and most a room's heat can be: a guard against a board with odd prices."""
+SPEND_DOWN = 2.0
+"""How many times over a team's price of a point must let its spare money buy the best
+players for its open spots (see :func:`spend_down_rate`). Measured in the fair replay of
+real Sleeper redraft auctions (``backtest run --auction``: the other teams buy what they
+really bought and go up to the headroom measured for each price band, always $1 or more
+over the price; wire lineups), paired against no such floor on the same seats. On the
+tune part (158 auctions of 2025 and 121 of 2026, two seats each) 1 gained 14.0 and 2.5
+points a season, 2 gained 27.4 [18.9, 36.0] and 8.4 [2.2, 14.8] (95% intervals), and 3
+gained 30.4 and 13.3; 3 over 2 is within the noise (3.0 [-6.4, 12.6] and 4.9 [-3.4,
+13.1]) and it already raises the bids of half the teams with 10 to 12 spots open, so 2
+it is. Run once on the test part (218 and 224 auctions) it gained 13.9 [7.3, 20.6] and
+9.9 [4.7, 15.0], and the money a team left fell from $10.0 to $3.1 and from $9.1 to
+$4.0 of $200 (the real managers leave $2.5 and $2.7). With every other team going up
+to 50% over its price instead (tune part) it gained 14.6 [7.3, 22.0] and 7.6 [2.0,
+13.5]. It changes the bids of 2% of the teams with 13 or more spots open and of most
+once fewer than seven are."""
 AUCTION_OPTIONS = 60
 """Players listed, most worth to the team first: enough to find most players someone
 nominates."""
@@ -121,6 +175,9 @@ class AuctionAdvice(DomainModel):
     """The other teams' price of a point over replacement (see the module docstring)."""
     my_dollars_per_point: float = Field(ge=0)
     """The team's own price of a point."""
+    room_heat: float = Field(default=1.0, gt=0)
+    """How far over (above 1) or under the usual prices this room has paid so far
+    (:func:`room_heat`). The prices here already include it."""
     prices_missing: int = 0
     """Players sold whose price the board does not have. Their teams' budgets then look
     fuller than they are, and every price here is too high by about their share."""
@@ -185,6 +242,17 @@ def share_per_point(
     return share / over if over > 0 else 0.0
 
 
+def spend_down_rate(money: int, spots: int, gains: Iterable[float]) -> float:
+    """The price of a point at which a team's spare ``money`` would buy the best players
+    for its ``spots`` open spots :data:`SPEND_DOWN` times over: ``gains`` are what each
+    player the team could use adds to it (as :class:`TeamModel` scores him against the
+    team as it is), and the ``spots`` largest of them count. 0 when there is no money
+    or nobody adds anything."""
+    best = heapq.nlargest(max(0, spots), (gain for gain in gains if gain > 0))
+    total = sum(best)
+    return SPEND_DOWN * money / total if money > 0 and total > 0 else 0.0
+
+
 def spare(team: TeamState) -> int:
     """A team's money above $1 for each open spot (0 if it has no budget known)."""
     if team.budget_left is None:
@@ -201,6 +269,85 @@ def per_spot(teams: Iterable[TeamState]) -> float:
     return money / spots if spots else 0.0
 
 
+class Sale(NamedTuple):
+    """One player won, in the order the room bought them."""
+
+    team: str
+    """The team that won him (any key that is the same for each of its sales)."""
+    player_id: str
+    amount: int | None
+    """What he went for; ``None`` when the board does not say."""
+    keeper: bool = False
+
+
+class _Room:
+    """Every team's money and open spots as an auction goes, from its sales."""
+
+    def __init__(self, teams: int, budget: int, roster_size: int) -> None:
+        self.teams, self.budget, self.size = teams, budget, roster_size
+        self.left: dict[str, int] = {}
+        self.spots: dict[str, int] = {}
+
+    def spare(self) -> int:
+        """All teams' money above $1 for each of their open spots."""
+        unseen = max(0, self.teams - len(self.left))
+        seen = sum(max(0, self.left[t] - self.spots[t]) for t in self.left)
+        return seen + unseen * max(0, self.budget - self.size * MIN_AUCTION_BID)
+
+    def ceiling(self) -> int:
+        """The most any team with a spot open can bid."""
+        bids = [self.left[t] - self.spots[t] + 1 for t in self.left if self.spots[t] > 0]
+        if len(self.left) < self.teams:
+            bids.append(self.budget - self.size + 1)
+        return max(bids, default=MIN_AUCTION_BID)
+
+    def buy(self, team: str, amount: int | None) -> None:
+        self.left[team] = self.left.get(team, self.budget) - (amount or 0)
+        self.spots[team] = self.spots.get(team, self.size) - 1
+
+
+def room_heat(
+    sales: Sequence[Sale],
+    adp: Mapping[str, float],
+    *,
+    teams: int,
+    budget: int,
+    roster_size: int,
+    decay: float = PRICE_DECAY,
+) -> float:
+    """How far over (above 1) or under the usual prices a room has paid: its ``sales``
+    so far, in order, priced at each sale as the module docstring prices players, from
+    ``adp`` (as :func:`money_shares` takes it) and every team's money and open spots
+    then (``teams`` teams of ``roster_size`` spots, ``budget`` each).
+
+    It is the money paid over $1 for the players sold, against the money over $1 the
+    prices said, with one team's budget added to both so that the first few sales move
+    it little, to the power :data:`ROOM_HEAT_POWER`, within :data:`ROOM_HEAT_LIMITS`.
+    Keepers, players on no list and sales with no price known are left out of both
+    sums, but every sale that has a price is still taken off its team's money."""
+    if teams <= 0 or budget <= 0 or roster_size <= 0:
+        return 1.0
+    scale = decay * teams * roster_size
+    weights = {key: math.exp(-place / scale) for key, place in adp.items()}
+    total = sum(weights.values())
+    room = _Room(teams, budget, roster_size)
+    paid = said = 0.0
+    for sale in sales:
+        weight = weights.pop(sale.player_id, None)
+        if weight is not None:
+            if sale.amount is not None and not sale.keeper and total > 0:
+                price = MIN_AUCTION_BID + room.spare() * weight / total
+                paid += sale.amount - MIN_AUCTION_BID
+                said += max(MIN_AUCTION_BID, min(price, room.ceiling())) - MIN_AUCTION_BID
+            total -= weight
+        room.buy(sale.team, sale.amount)
+    if paid + budget <= 0 or said + budget <= 0:
+        return 1.0
+    heat: float = math.pow((paid + budget) / (said + budget), ROOM_HEAT_POWER)
+    low, high = ROOM_HEAT_LIMITS
+    return min(high, max(low, heat))
+
+
 def advise_auction_team(
     model: TeamModel,
     levels: ReplacementLevels,
@@ -214,12 +361,14 @@ def advise_auction_team(
     prices_missing: int = 0,
     options: int = AUCTION_OPTIONS,
     roster: RosterRequirements | None = None,
+    heat: float = 1.0,
 ) -> AuctionAdvice:
     """The auction advice for team ``me`` (holding ``mine``) with ``available`` unsold.
     ``teams`` are all the teams, ``me`` among them; ``adp`` and ``pool`` are as
     :func:`money_shares` takes them. ``roster``: the league's, for the last spots and
     the price decay (see the module docstring); without it no player is held to
-    filling a slot and prices fall off as in a one-QB league."""
+    filling a slot and prices fall off as in a one-QB league. ``heat``: the room's
+    (:func:`room_heat`), which scales every price over $1."""
     if me.budget_left is None or me.max_bid is None:
         raise AuctionUnavailableError("the auction budget is not known")
     others = [team for team in teams if team.manager_id != me.manager_id]
@@ -231,32 +380,46 @@ def advise_auction_team(
     shares = money_shares(available, adp, pool, price_decay(roster))
     per_point = share_per_point(available, levels, shares)
     rate, my_rate = theirs * per_point, own * per_point
-    prices = {
-        asset.player_id: max(
-            MIN_AUCTION_BID,
-            min(MIN_AUCTION_BID + theirs * shares.get(asset.player_id, 0.0), ceiling),
-        )
-        for asset in available
-    }
+
+    def priced(heat: float) -> dict[str, float]:
+        return {
+            asset.player_id: max(
+                MIN_AUCTION_BID,
+                min(MIN_AUCTION_BID + heat * theirs * shares.get(asset.player_id, 0.0), ceiling),
+            )
+            for asset in available
+        }
+
+    prices = priced(heat)
+    # Players to put up are chosen at the usual prices: the heat was measured on what
+    # rooms pay, not on what a team is left holding when nobody bids on its nominee.
+    usual = {key: round(price) for key, price in priced(1.0).items()}
     spots = len(mine) + me.roster_spots_left
     starts_only = _starts_only(roster, mine, me)
     valued: list[AuctionOption] = []
     if me.roster_spots_left > 0:
         base = model.strength(mine, spots)
-        for asset in sorted(available, key=lambda a: (-a.points, a.player_id))[:MAX_VALUED]:
-            if asset.position is None:
-                continue
-            gain = model.strength([*mine, asset], spots) - base
+        gains = [
+            (asset, asset.position, model.strength([*mine, asset], spots) - base)
+            for asset in sorted(available, key=lambda a: (-a.points, a.player_id))[:MAX_VALUED]
+            if asset.position is not None
+        ]
+        # Money left at the end buys nothing: spend it on the best players left.
+        usable = (
+            gain for _, position, gain in gains if starts_only is None or starts_only(position)
+        )
+        my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
+        for asset, position, gain in gains:
             worth = round(MIN_AUCTION_BID + my_rate * gain) if gain > 0 else 0
             if starts_only is not None:
                 # The slot has to be filled, at $1 at least, whatever a later sale
                 # might bring; nobody else is of any use.
-                worth = max(worth, MIN_AUCTION_BID) if starts_only(asset.position) else 0
+                worth = max(worth, MIN_AUCTION_BID) if starts_only(position) else 0
             valued.append(
                 AuctionOption(
                     player_id=asset.player_id,
                     name=asset.name,
-                    position=asset.position,
+                    position=position,
                     points=round(asset.points, 1),
                     gain=round(gain, 2),
                     worth=worth,
@@ -269,17 +432,17 @@ def advise_auction_team(
     # Stuck with him, the team has spent a roster spot on him that the best player the
     # room leaves at $1 could have filled, so only a player who adds at least as much
     # is put up.
-    spot = max((o.gain for o in valued if o.price <= MIN_AUCTION_BID), default=0.0)
+    spot = max((o.gain for o in valued if usual[o.player_id] <= MIN_AUCTION_BID), default=0.0)
     drains = sorted(
         (
             o
             for o in valued
-            if o.price >= NOMINATION_MIN_PRICE
+            if usual[o.player_id] >= NOMINATION_MIN_PRICE
             and o.worth >= MIN_AUCTION_BID
-            and o.price > o.worth
+            and usual[o.player_id] > o.worth
             and o.gain >= spot
         ),
-        key=lambda o: (o.worth - o.price, -o.price, o.player_id),
+        key=lambda o: (o.worth - usual[o.player_id], -usual[o.player_id], o.player_id),
     )
     return AuctionAdvice(
         budget_left=me.budget_left,
@@ -287,6 +450,7 @@ def advise_auction_team(
         max_bid=me.max_bid,
         others_max_bid=ceiling,
         room_money=sum(spare(team) for team in teams),
+        room_heat=round(heat, 3),
         dollars_per_point=round(rate, 4),
         my_dollars_per_point=round(my_rate, 4),
         prices_missing=prices_missing,
@@ -387,6 +551,18 @@ def advise_auction(
     missing = sum(
         1 for pick in snapshot.picks if pick.auction_amount is None and not pick.is_keeper
     )
+    sales = [
+        Sale(pick.manager.platform_id, pick.player.player_key, pick.auction_amount, pick.is_keeper)
+        for pick in sorted(snapshot.picks, key=lambda pick: pick.pick_no)
+    ]
+    heat = room_heat(
+        sales,
+        adp,
+        teams=context.settings.teams,
+        budget=context.settings.auction_budget or 0,
+        roster_size=context.roster.size,
+        decay=price_decay(context.roster),
+    )
     sheet = advise_auction_team(
         TeamModel(context.roster, levels, team),
         levels,
@@ -398,6 +574,7 @@ def advise_auction(
         pool=context.settings.teams * context.roster.size,
         prices_missing=missing,
         roster=context.roster,
+        heat=heat,
     )
 
     def with_team(option: AuctionOption) -> AuctionOption:

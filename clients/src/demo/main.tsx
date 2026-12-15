@@ -15,13 +15,16 @@ import {
   DEMO_TEAMS,
   demoAuctionBlock,
   demoAuctionMessages,
+  demoDraftReport,
+  demoDynasty,
   demoMessages,
 } from "./scenario";
 
 const params = new URLSearchParams(location.search);
 const state = params.get("state") ?? "mine";
 const tabParam = params.get("tab");
-const tab: TabId = tabParam === "odds" || tabParam === "opponents" ? tabParam : "advice";
+const tab: TabId =
+  tabParam === "odds" || tabParam === "opponents" || tabParam === "report" ? tabParam : "advice";
 const frozen = params.get("frozen") === "1";
 const FROZEN_NOW = Date.parse("2027-08-28T18:00:38Z");
 const now = frozen ? () => FROZEN_NOW : Date.now;
@@ -41,6 +44,13 @@ function feed(): void {
     return;
   }
   const [live, availability, advice] = demoMessages(options);
+  if (state === "report") {
+    // The draft is over: the final board, then the draft report.
+    const snapshot = { ...live.snapshot, status: "complete" as const, onTheClock: null };
+    store.dispatch({ kind: "message", message: { ...live, feed: "finished", snapshot } });
+    store.dispatch({ kind: "message", message: demoDraftReport() });
+    return;
+  }
   if (state === "noorder") {
     // Before the draft starts, Sleeper may not have set the order: no team has a column.
     const snapshot = { ...live.snapshot, status: "pre_draft" as const, picks: [], picksMade: 0 };
@@ -88,7 +98,13 @@ function feed(): void {
             detail: "advice is not set up on this server",
           },
         }
-      : { kind: "message", message: advice },
+      : {
+          kind: "message",
+          message:
+            state === "dynasty" || state === "rookie"
+              ? demoDynasty(advice, state === "dynasty" ? "startup" : "rookie")
+              : advice,
+        },
   );
 }
 

@@ -9,6 +9,7 @@ import {
   connectionView,
   estimateSecondsLeft,
   findingViews,
+  heatLine,
   reasonsFor,
 } from "../src/core/view";
 import { demoMessages, demoSnapshot } from "../src/demo/scenario";
@@ -254,6 +255,30 @@ describe("buildView: what can be missing or wrong", () => {
     );
   });
 
+  it("labels a bench option by the open slot he could fill", () => {
+    const state = demoState({ picksMade: 30 });
+    const advice = structuredClone(state.advice!) as any;
+    const [first, second] = advice.advice.advice.options;
+    Object.assign(first, { role: "bench", slot: null, depth: 1, position: "RB" });
+    Object.assign(second, { role: "bench", slot: null, depth: 1, position: "TE" });
+    advice.advice.advice.openSlots = ["RB"];
+    let view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("Could start at RB");
+    expect(view.best?.reasons).toContain(
+      "Could fill your open RB slot, but a better RB is expected later, so he is counted as a backup.",
+    );
+    expect(view.others[0]?.role).toBe("1st backup TE");
+    // Only a flex open: a tight end can fill it too.
+    advice.advice.advice.openSlots = ["FLEX"];
+    view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("Could start at FLEX");
+    expect(view.others[0]?.role).toBe("Could start at FLEX");
+    // Nothing open: the plain backup words.
+    advice.advice.advice.openSlots = [];
+    view = buildView({ ...state, advice }, 7, NOW).advice;
+    expect(view.best?.role).toBe("1st backup RB");
+  });
+
   it("has words for a team with no options or no picks left", () => {
     const state = demoState();
     const advice = structuredClone(state.advice!) as any;
@@ -276,7 +301,7 @@ describe("buildView: what can be missing or wrong", () => {
       (live.snapshot.context as { platform: string }).platform = "espn";
     });
     expect(buildView(espn, 7, NOW).notices).toEqual([
-      "Some updates from the ESPN draft room are missing. This board may be a few picks behind.",
+      "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
     ]);
     const stopped = withLive(demoState(), (live) => {
       live.feed = "stopped";
@@ -370,6 +395,47 @@ describe("buildView: what can be missing or wrong", () => {
   });
 });
 
+describe("leaguemates' habits", () => {
+  function withHabits(habits: Record<string, string[]>) {
+    const state = demoState();
+    const report = {
+      ...state.report!,
+      history: {
+        managersTotal: 12,
+        managersMatched: 2,
+        draftsUsed: 1,
+        otherLeagueDrafts: 0,
+        seasons: ["2026"],
+        notes: [],
+        managers: Object.entries(habits).map(([managerId, list]) => ({
+          managerId,
+          matched: true,
+          draftsUsed: 1,
+          picksUsed: 15,
+          weight: 0.3,
+          styleProbabilities: [],
+          habits: list,
+        })),
+      },
+    };
+    return buildView({ ...state, report }, 7, NOW).opponents.rows;
+  }
+
+  it("shows each opponent's habits, at most three, and none without history", () => {
+    const state = demoState();
+    const [first, second] = buildView(state, 7, NOW).opponents.rows;
+    const rows = withHabits({
+      [first!.managerId]: ["Takes a QB early: 2 of 2 past drafts"],
+      [second!.managerId]: ["a", "b", "c", "d"],
+    });
+    expect(rows[0]?.habits).toEqual(["Takes a QB early: 2 of 2 past drafts"]);
+    expect(rows[1]?.habits).toEqual(["a", "b", "c"]);
+    expect(rows[2]?.habits).toEqual([]);
+    const none = { ...state, report: { ...state.report!, history: null } };
+    expect(buildView(none, 7, NOW).opponents.rows.every((r) => r.habits.length === 0)).toBe(true);
+  });
+});
+
 describe("estimateSecondsLeft", () => {
   const snapshot = demoSnapshot(demo());
   const start = Date.parse(AT);
@@ -451,6 +517,28 @@ describe("reasonsFor", () => {
     );
     expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
       /but still the best value now/,
+    );
+  });
+
+  it("says a bench pick could start when the advice holds his slot open for later", () => {
+    // Live mock 12-14: a second running back with the RB slot still empty read
+    // "1st backup RB"; the advice only expects a better one later.
+    expect(reasonsFor(option, undefined, true, null, null, ["RB"])[1]).toBe(
+      "Could fill your open RB slot, but a better RB is expected later, so he is counted as a backup.",
+    );
+    expect(reasonsFor(option, undefined, true, null, null, ["FLEX"])[1]).toBe(
+      "Could fill your open FLEX slot, but a better player for that slot is expected later, so he is counted as a backup.",
+    );
+    // A slot he can't fill changes nothing.
+    expect(reasonsFor(option, undefined, true, null, null, ["QB", "REC_FLEX"])[1]).toBe(
+      "Bench depth: your 2nd backup RB.",
+    );
+  });
+
+  it("says 1 point, not 1 points", () => {
+    const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
+    expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
+      "1 point of team value ahead of the next option, Next Guy.",
     );
   });
 
@@ -672,6 +760,19 @@ describe("buildView: an auction", () => {
     expect(view.advice.notes[0]).toMatch(/^Worth to you comes from the projections/);
     // No "ranked by today's value" note: an auction is not ranked for a pick.
     expect(view.advice.notes.join(" ")).not.toMatch(/today's value/);
+  });
+
+  it("says when the room pays well over or under the usual prices", () => {
+    expect(buildView(auctionState(), 7, NOW).advice.auction!.heat).toBeNull();
+    expect(buildView(auctionState({ roomHeat: 1.08 }), 7, NOW).advice.auction!.heat).toBeNull();
+    expect(buildView(auctionState({ roomHeat: 1.27 }), 7, NOW).advice.auction!.heat).toBe(
+      "This room pays about 25% over usual prices. Likely prices count it.",
+    );
+    expect(heatLine(0.8)).toBe(
+      "This room pays about 20% under usual prices. Likely prices count it.",
+    );
+    expect(heatLine(0.9)).toMatch(/about 10% under/);
+    expect(heatLine(Number.NaN)).toBeNull();
   });
 
   it("says when the board lacks sale prices, when the roster is full and when nobody is left", () => {

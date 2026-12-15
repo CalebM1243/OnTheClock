@@ -5,19 +5,27 @@ import pytest
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.prediction.features import (
+    ALT_BLOCK,
     ALT_NAMES,
     FA,
     FEATURE_NAMES,
     FG,
     FR,
+    FS,
     GROUP_NAMES,
     N_FEATURES,
+    SLOPE_BLOCK,
+    SLOPE_NAMES,
+    STAGE_NAMES,
     VALUE_CLIP,
     Weights,
     alt_features,
     alt_features_by_feature,
     alt_raw,
     alt_utility,
+    alt_weights_by_group,
+    board_counts,
+    draft_progress,
     group_feature_index,
     group_features,
     logsumexp,
@@ -38,8 +46,22 @@ def _feature(features: np.ndarray, name: str, group: int, of_group: int | None =
     return float(features[0, group, group_feature_index(name, of_group)])
 
 
+def _groups(size: int) -> np.ndarray:
+    """A board whose players take the positions in turn, best ADP first: QB, RB, WR,
+    TE, K, DEF, QB..."""
+    return np.arange(size) % 6
+
+
+def _group_features(state: BatchState, team: int, pick_no: int) -> np.ndarray:
+    return group_features(state, team, pick_no, _groups(state.size))
+
+
 def test_feature_names_are_unique_and_sized() -> None:
-    assert len(set(FEATURE_NAMES)) == len(FEATURE_NAMES) == N_FEATURES == FA + FG + FR
+    assert len(set(FEATURE_NAMES)) == len(FEATURE_NAMES) == N_FEATURES == FA + FG + FR + FS
+    assert G * FA + len(STAGE_NAMES) == FS
+    assert FEATURE_NAMES[SLOPE_BLOCK] == SLOPE_NAMES
+    assert SLOPE_NAMES[FA] == "value_g1"
+    assert SLOPE_NAMES[-1] == "log_rel_spread_x_progress"
     assert group_feature_index("no_slot") == FG - 1
     assert GROUP_NAMES[group_feature_index("intercept", 3)] == "intercept_g3"
 
@@ -90,9 +112,48 @@ def test_alt_features_add_hinges_and_keep_dtype() -> None:
 def test_alt_utility_matches_the_features() -> None:
     universe = make_universe(30)
     raw = alt_raw(universe, make_spec(), 5)
-    w = np.random.default_rng(0).normal(size=FA)
-    expected = alt_features(raw.value, raw.rounds, raw.rel_spread) @ w
-    assert np.allclose(alt_utility(raw, w), expected)
+    rng = np.random.default_rng(0)
+    features = alt_features(raw.value, raw.rounds, raw.rel_spread)
+    by_group = rng.normal(size=(G, FA))
+    expected = [features[p] @ by_group[universe.group[p]] for p in range(universe.size)]
+    assert np.allclose(alt_utility(raw, by_group, universe.group), expected)
+    # Several styles at once give each style's row.
+    styles = rng.normal(size=(3, G, FA))
+    both = alt_utility(raw, styles, universe.group)
+    assert both.shape == (3, universe.size)
+    assert np.allclose(both[1], alt_utility(raw, styles[1], universe.group))
+
+
+def test_each_position_gets_its_own_value_weights_that_move_with_the_draft() -> None:
+    theta = np.zeros(N_FEATURES)
+    names = list(FEATURE_NAMES)
+    theta[names.index("value")] = -1.0
+    theta[names.index("rounds")] = 0.25
+    theta[names.index("value_g3")] = 0.5  # only tight ends
+    theta[names.index("rounds_hinge_0_g5")] = -2.0  # only defenses
+    theta[names.index("value_x_progress")] = 0.4
+    theta[names.index("log_rel_spread_x_progress")] = -0.2
+    weights = Weights.from_vector(theta)
+    value, rounds = ALT_NAMES.index("value"), ALT_NAMES.index("rounds")
+    hinge, spread = ALT_NAMES.index("rounds_hinge_0"), ALT_NAMES.index("log_rel_spread")
+    start = weights.alt_by_group(0.0)
+    assert start.shape == (G, FA)
+    assert start[:, value].tolist() == [-1.0, -1.0, -1.0, -0.5, -1.0, -1.0, -1.0]
+    assert start[:, hinge].tolist() == [0.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0]
+    assert np.all(start[:, rounds] == 0.25)
+    assert np.all(start[:, spread] == 0.0)
+    half = weights.alt_by_group(0.5)
+    assert half[:, value] == pytest.approx(start[:, value] + 0.2)
+    assert half[:, spread] == pytest.approx(-0.1)
+    assert np.array_equal(half[:, hinge], start[:, hinge])  # no stage weight of its own
+    # Without slope weights every position gets the shared ones: the model it was.
+    old = Weights(alt=weights.alt, group=weights.group, rank=weights.rank)
+    assert np.array_equal(old.alt_by_group(0.7), np.tile(weights.alt, (G, 1)))
+    # The same function serves the fits, with several styles in one array.
+    stacked = alt_weights_by_group(theta[None, ALT_BLOCK], theta[None, SLOPE_BLOCK], 0.5)
+    assert np.array_equal(stacked[0], half)
+    assert draft_progress(make_spec(teams=2, rounds=6), 1) == 0.0
+    assert draft_progress(make_spec(teams=2, rounds=6), 12) == 1.0
 
 
 def test_rank_utility_matches_rank_features() -> None:
@@ -110,7 +171,7 @@ def test_rank_utility_matches_rank_features() -> None:
 
 def test_group_features_at_the_first_pick() -> None:
     spec = make_spec(teams=4, rounds=10)
-    features = group_features(BatchState(spec, universe_size=20), team=0, pick_no=1)
+    features = _group_features(BatchState(spec, universe_size=20), team=0, pick_no=1)
     assert features.shape == (1, G, FG)
     assert _feature(features, "intercept", RB, RB) == 1.0
     assert _feature(features, "intercept", RB, WR) == 0.0  # one-hot by position
@@ -130,7 +191,7 @@ def test_group_features_follow_the_roster_and_streaks() -> None:
     state = BatchState(spec, universe_size=40)
     for player, (team, group) in enumerate([(0, RB), (1, QB), (1, WR), (0, RB), (0, RB)]):
         state.apply(team, player, group)
-    features = group_features(state, team=0, pick_no=6)
+    features = _group_features(state, team=0, pick_no=6)
     assert _feature(features, "has_starters", RB, RB) == 1.0
     assert _feature(features, "has_starters", WR, WR) == 0.0
     progress = 5 / 19
@@ -151,7 +212,7 @@ def test_group_features_follow_the_roster_and_streaks() -> None:
     assert _feature(features, "run6", QB, QB) == 1.0
     assert _feature(features, "run12_share", RB) == pytest.approx(3 / 12)
     # The other team sees its own roster.
-    other = group_features(state, team=1, pick_no=6)
+    other = _group_features(state, team=1, pick_no=6)
     assert _feature(other, "has_starters", QB, QB) == 1.0
     assert _feature(other, "streak1", WR) == 1.0
 
@@ -159,33 +220,33 @@ def test_group_features_follow_the_roster_and_streaks() -> None:
 def test_group_features_mark_the_end_of_the_draft_and_full_rosters() -> None:
     spec = make_spec(teams=2, rounds=15)
     state = BatchState(spec, universe_size=40)
-    mid = group_features(state, team=0, pick_no=16)  # round 8 of 15
+    mid = _group_features(state, team=0, pick_no=16)  # round 8 of 15
     assert _feature(mid, "final_two_rounds", K, K) == 0.0
     assert _feature(mid, "late", K, K) == 0.0
-    late = group_features(state, team=0, pick_no=27)  # round 14: the last two rounds
+    late = _group_features(state, team=0, pick_no=27)  # round 14: the last two rounds
     assert _feature(late, "final_two_rounds", K, K) == 1.0
     assert 0.0 < _feature(late, "late", K, K) < 1.0
-    assert _feature(group_features(state, team=0, pick_no=30), "late", K, K) == 1.0
+    assert _feature(_group_features(state, team=0, pick_no=30), "late", K, K) == 1.0
 
     for player in range(4):  # 4 QBs: one starter, three on the bench
         state.apply(0, player, QB)
-    features = group_features(state, team=0, pick_no=9)
+    features = _group_features(state, team=0, pick_no=9)
     assert _feature(features, "two_spare", QB, QB) == 1.0
     assert _feature(features, "streak4", QB) == 1.0
     tiny = DraftSpec.build(teams=2, rounds=2, roster_slots={RosterSlot.QB: 1})
     full = BatchState(tiny, universe_size=4)
     full.apply(0, 0, QB)
-    assert _feature(group_features(full, team=0, pick_no=2), "no_slot", QB) == 1.0
-    assert _feature(group_features(full, team=1, pick_no=2), "no_slot", QB) == 0.0
+    assert _feature(_group_features(full, team=0, pick_no=2), "no_slot", QB) == 1.0
+    assert _feature(_group_features(full, team=1, pick_no=2), "no_slot", QB) == 0.0
     for player in range(5):
         state.apply(0, 10 + player, QB)
-    assert _feature(group_features(state, team=0, pick_no=19), "streak5plus", QB) == 1.0
+    assert _feature(_group_features(state, team=0, pick_no=19), "streak5plus", QB) == 1.0
 
 
 def test_superflex_feature_is_only_on_quarterbacks() -> None:
     lineup = {**LINEUP, RosterSlot.SUPER_FLEX: 1}
     spec = DraftSpec.build(teams=2, rounds=4, roster_slots=lineup)
-    features = group_features(BatchState(spec, universe_size=10), team=0, pick_no=1)
+    features = _group_features(BatchState(spec, universe_size=10), team=0, pick_no=1)
     assert _feature(features, "superflex_qb", QB) == 1.0
     assert _feature(features, "superflex_qb", RB) == 0.0
     assert _feature(features, "open_flex", QB) == 0.5  # the superflex slot
@@ -194,7 +255,7 @@ def test_superflex_feature_is_only_on_quarterbacks() -> None:
 def test_group_features_are_per_run() -> None:
     state = BatchState(make_spec(teams=2, rounds=6), universe_size=10, runs=3)
     state.apply(0, np.array([0, 1, 2]), np.array([RB, WR, RB]))
-    features = group_features(state, team=0, pick_no=3)
+    features = _group_features(state, team=0, pick_no=3)
     column = group_feature_index("streak1")
     assert features[:, RB, column].tolist() == [1.0, 0.0, 1.0]
     assert features[:, WR, column].tolist() == [0.0, 1.0, 0.0]
@@ -208,13 +269,15 @@ def test_utilities_combine_blocks_and_hide_taken_players() -> None:
     rng = np.random.default_rng(2)
     weights = Weights.from_vector(rng.normal(size=N_FEATURES))
     raw = alt_raw(universe, spec, 2)
-    group_f = group_features(state, 1, 2)
-    u = utilities(weights, raw, group_f, state.ranks(), universe.group, state.available)
+    group_f = _group_features(state, 1, 2)
+    progress = draft_progress(spec, 2)
+    u = utilities(weights, raw, group_f, state.ranks(), universe.group, state.available, progress)
     assert u.shape == (1, 12)
     assert u[0, 0] == -np.inf
     j = 7
     expected = (
-        alt_features(raw.value, raw.rounds, raw.rel_spread)[j] @ weights.alt
+        alt_features(raw.value, raw.rounds, raw.rel_spread)[j]
+        @ weights.alt_by_group(progress)[universe.group[j]]
         + group_f[0, universe.group[j]] @ weights.group
         + rank_features(state.ranks())[0, j] @ weights.rank
     )
@@ -242,3 +305,41 @@ def test_the_training_layout_of_the_alt_features_is_the_same_numbers() -> None:
     assert np.array_equal(by_feature.T, by_cell.reshape(77, FA))
     assert (by_cell[:, :, 1:6] > 0).any()  # some hinges are open,
     assert (by_cell[:, :, 1:6] == 0).any()  # and some are shut
+
+
+def test_the_board_features_count_each_position_among_the_best_left() -> None:
+    """Four teams: the best four players left are what counts. On a board that takes
+    the positions in turn they are a QB, an RB, a WR and a TE."""
+    spec = make_spec(teams=4, rounds=10)
+    state = BatchState(spec, universe_size=24)
+    assert board_counts(state, _groups(24)).tolist() == [[1, 1, 1, 1, 0, 0, 0]]
+    features = _group_features(state, team=0, pick_no=1)
+    assert _feature(features, "board_share", RB, RB) == 0.25
+    assert _feature(features, "board_one", RB, RB) == 1.0
+    assert _feature(features, "board_none", RB, RB) == 0.0
+    assert _feature(features, "board_none", K, K) == 1.0
+    assert _feature(features, "board_share", RB, WR) == 0.0  # one-hot by position
+    # The QB and the RB go: the best four are now WR, TE, K, DEF.
+    state.apply(0, 0, QB)
+    state.apply(1, 1, RB)
+    assert board_counts(state, _groups(24)).tolist() == [[0, 0, 1, 1, 1, 1, 0]]
+    features = _group_features(state, team=2, pick_no=3)
+    assert _feature(features, "board_none", RB, RB) == 1.0
+    assert _feature(features, "board_one", K, K) == 1.0
+    # Two of a position near the top: neither "the last one" nor "none".
+    crowded = np.array([RB, RB, RB, WR, QB, TE, K, DEF])
+    counts = board_counts(BatchState(spec, universe_size=8), crowded)
+    assert counts.tolist() == [[0, 3, 1, 0, 0, 0, 0]]
+
+
+def test_the_board_features_are_counted_run_by_run() -> None:
+    spec = make_spec(teams=2, rounds=10)
+    state = BatchState(spec, universe_size=12).copy(runs=2)
+    state.available[1, :2] = False  # in the second run the best two are gone
+    assert board_counts(state, _groups(12)).tolist() == [
+        [1, 1, 0, 0, 0, 0, 0],
+        [0, 0, 1, 1, 0, 0, 0],
+    ]
+    # Fewer players left than one round's worth: all of them count.
+    state.available[0, 1:] = False
+    assert board_counts(state, _groups(12))[0].tolist() == [1, 0, 0, 0, 0, 0, 0]

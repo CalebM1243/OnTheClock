@@ -95,10 +95,20 @@ def _slot_map(value: Any) -> Any:
     return readable
 
 
+def _text_or_nothing(value: Any) -> str | None:
+    """Text as given (a number id as text); a blank or anything else as nothing."""
+    value = _blank_to_none(value)
+    return value if isinstance(value, str) else None
+
+
 SleeperId = Annotated[str, BeforeValidator(_id_to_str)]
 """Ids are strings in Sleeper's docs, but treat numeric ids the same way."""
 OptionalSleeperId = Annotated[str | None, BeforeValidator(_blank_to_none)]
 LooseInt = Annotated[int | None, BeforeValidator(_to_int_or_none)]
+LenientInt = Annotated[int | None, BeforeValidator(_whole_number)]
+"""A whole number, or nothing for anything else: for fields that must never stop a
+draft from being read."""
+LenientText = Annotated[str | None, BeforeValidator(_text_or_nothing)]
 
 
 class SleeperModel(BaseModel):
@@ -109,6 +119,9 @@ class SleeperModel(BaseModel):
 
 
 class SleeperLeagueSettings(SleeperModel):
+    """Fields read only for the draft report's season are :data:`LenientInt`: a value
+    that makes no sense there must not stop the draft from being read."""
+
     num_teams: LooseInt = None
     type: LooseInt = None
     """0 redraft, 1 keeper, 2 dynasty."""
@@ -117,6 +130,20 @@ class SleeperLeagueSettings(SleeperModel):
     taxi_slots: LooseInt = None
     best_ball: LooseInt = None
     """1 for a best-ball league (unverified)."""
+    start_week: LenientInt = None
+    """The NFL week the league's season starts."""
+    playoff_week_start: LenientInt = None
+    """The NFL week of the first playoff round."""
+    playoff_teams: LenientInt = None
+    playoff_round_type: LenientInt = None
+    """0 one week a round, 1 a two-week final, 2 two weeks every round (as the community
+    documents it; unverified)."""
+    playoff_seed_type: LenientInt = None
+    """1 re-seeds after each round, 0 keeps the bracket (unverified)."""
+    league_average_match: LenientInt = None
+    """1: each team also plays the league median every week."""
+    divisions: LenientInt = None
+    """How many divisions the league has (0 or missing: none)."""
 
 
 class SleeperLeague(SleeperModel):
@@ -145,12 +172,24 @@ class SleeperUser(SleeperModel):
     is_owner: bool | None = None
 
 
+class SleeperRosterSettings(SleeperModel):
+    division: LenientInt = None
+    """The team's division, counted from 1, in a league with divisions (unverified)."""
+
+
+def _settings_or_none(value: Any) -> Any:
+    """A roster's settings block, or nothing when it isn't one: only the division is
+    read from it, which must never stop a draft from being read."""
+    return value if isinstance(value, dict) else None
+
+
 class SleeperRoster(SleeperModel):
     roster_id: int
     owner_id: OptionalSleeperId = None
     co_owners: list[SleeperId] | None = None
     players: list[SleeperId] | None = None
     keepers: list[SleeperId] | None = None
+    settings: Annotated[SleeperRosterSettings | None, BeforeValidator(_settings_or_none)] = None
 
 
 # ---------------------------------------------------------------------------- draft
@@ -161,6 +200,10 @@ class SleeperDraftSettings(SleeperModel):
     rounds: int
     pick_timer: LooseInt = None
     reversal_round: LooseInt = None
+    player_type: LooseInt = None
+    """Who the draft room offers, as Sleeper numbers it: 0 every player (unverified
+    for the others: 1 rookies only, 2 veterans only). Kept raw in the corpus so the
+    meaning can be checked against the players actually picked."""
     budget: LooseInt = None
     """Auction budget per team (unverified)."""
     nomination_timer: LooseInt = None
@@ -201,6 +244,22 @@ class SleeperDraftMetadata(SleeperModel):
     scoring_type: str | None = None
     """e.g. ``std``, ``half_ppr``, ``ppr``, ``2qb``, ``idp``, ``dynasty_ppr``."""
     name: str | None = None
+    # Auctions: who is up for bids (recorded from a live auction mock, December 2026;
+    # Sleeper sends the numbers as strings). Read leniently: an odd value here must
+    # not stop the draft from being read, it only means nothing is known of the block.
+    nominated_player_id: LenientText = None
+    """The player up for bids; absent or blank between a sale and the next one."""
+    highest_offer: LenientInt = None
+    """The high bid, in dollars."""
+    offering_slot: LenientInt = None
+    """The draft slot of the team holding the high bid."""
+    nominating_slot: LenientInt = None
+    """The draft slot of the team that put him up (or is to put someone up)."""
+    timer_end_at: LenientText = None
+    """When bidding ends, ISO 8601 UTC."""
+    last_action_at: LenientInt = None
+    """When the last thing happened in the room (a nomination, a bid, a sale, a
+    hover), Unix epoch milliseconds."""
 
 
 class SleeperDraft(SleeperModel):

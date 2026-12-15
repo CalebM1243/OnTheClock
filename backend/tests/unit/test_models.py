@@ -19,6 +19,7 @@ from ontheclock.domain import (
     RosterRequirements,
     RosterSlot,
     ScoringSettings,
+    SeasonSettings,
     TradedPick,
 )
 from tests.conftest import FIXED_NOW
@@ -251,3 +252,51 @@ class TestContextCopy:
     def test_deep_copy(self) -> None:
         ctx = make_context()
         assert ctx.model_copy(deep=True) == ctx
+
+
+# ------------------------------------------------------------- the league's season
+
+
+def test_a_seasons_playoff_rounds_follow_its_field() -> None:
+    season = SeasonSettings(regular_weeks=14, playoff_teams=6)
+    assert (season.rounds, season.weeks) == (3, 17)
+    two_week_final = SeasonSettings(regular_weeks=14, playoff_teams=6, round_weeks=(1, 1, 2))
+    assert two_week_final.weeks == 18
+    assert SeasonSettings(regular_weeks=15, playoff_teams=7).rounds == 3
+    assert SeasonSettings(regular_weeks=14, playoff_teams=2).weeks == 15
+    wire = season.model_dump(mode="json")
+    assert wire == {
+        "regularWeeks": 14,
+        "playoffTeams": 6,
+        "roundWeeks": [],
+        "reseed": False,
+        "medianGame": False,
+    }
+    assert SeasonSettings.model_validate(wire) == season
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"regular_weeks": 0, "playoff_teams": 6}, "greater than or equal to 1"),
+        ({"regular_weeks": 14, "playoff_teams": 1}, "greater than or equal to 2"),
+        ({"regular_weeks": 14, "playoff_teams": 17}, "less than or equal to 16"),
+        ({"regular_weeks": 14, "playoff_teams": 6, "round_weeks": (2, 2)}, "play 3 rounds"),
+        ({"regular_weeks": 14, "playoff_teams": 4, "round_weeks": (1, 0)}, "1 to 4 weeks"),
+        ({"regular_weeks": 13, "playoff_teams": 4, "round_weeks": (1, 5)}, "1 to 4 weeks"),
+        ({"regular_weeks": 16, "playoff_teams": 6}, "past NFL week 18"),
+        ({"regular_weeks": 15, "playoff_teams": 6, "round_weeks": (1, 1, 2)}, "past NFL week 18"),
+    ],
+)
+def test_a_season_no_league_can_have_is_refused(fields: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        SeasonSettings(**fields)
+
+
+def test_a_teams_division_is_a_small_number_or_none() -> None:
+    assert Manager(platform_id="1").division is None
+    assert Manager(platform_id="1", division=0).division == 0
+    assert Manager(platform_id="1", division=3).model_dump(mode="json")["division"] == 3
+    for bad in (-1, 64):
+        with pytest.raises(ValidationError, match="division"):
+            Manager(platform_id="1", division=bad)

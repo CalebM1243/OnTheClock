@@ -115,6 +115,13 @@ export class Overlay {
     this.say({ kind: "pickSeen" });
   }
 
+  /** The browser says the network is back: the worker tries now rather than after
+   * its wait. */
+  online(): void {
+    if (this.dead || this.port === null) return;
+    this.say({ kind: "online" });
+  }
+
   /** The page's socket has told the block in `draftId`'s auction (see
    * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
   block(draftId: string, news: BlockNews): void {
@@ -293,7 +300,11 @@ export class Overlay {
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message")
-        this.store.dispatch({ kind: "message", message: message.message });
+        this.store.dispatch({
+          kind: "message",
+          message: message.message,
+          heardAt: (this.deps.now ?? Date.now)(),
+        });
       else if (message.kind === "presence") this.presenceAnswered(message.result);
     });
     port.onDisconnect(() => {
