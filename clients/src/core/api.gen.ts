@@ -121,6 +121,30 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
+export interface CardMoveOut {
+  readonly kind: "trade" | "waiver" | "free_agent";
+  readonly sides: readonly CardSideOut[];
+  readonly swing: number;
+  readonly week: number;
+  readonly winner: number | null;
+}
+
+export interface CardSideOut {
+  readonly gain: number;
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly team: number;
+  readonly weeks: number;
+}
+
+export interface CardTeamOut {
+  readonly moves: number;
+  readonly team: number;
+  readonly total: number;
+  readonly trades: number;
+  readonly waivers: number;
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -782,6 +806,13 @@ export interface TradedPick {
   readonly originalManagerId: string;
   readonly ownerManagerId: string;
   readonly round: number;
+}
+
+export interface TransactionCard {
+  readonly moves: readonly CardMoveOut[];
+  readonly readAt: string | null;
+  readonly teams: readonly CardTeamOut[];
+  readonly weeksGraded: number;
 }
 
 export interface UpcomingPick {

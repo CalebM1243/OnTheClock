@@ -687,6 +687,129 @@
     "title": "AvailabilityReport",
     "type": "object"
    },
+   "CardMoveOut": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "trade",
+       "waiver",
+       "free_agent"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/CardSideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "swing": {
+      "title": "Swing",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "kind",
+     "week",
+     "sides",
+     "winner",
+     "swing"
+    ],
+    "title": "CardMoveOut",
+    "type": "object"
+   },
+   "CardSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "gets": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Gives",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "gets",
+     "gives",
+     "gain",
+     "weeks"
+    ],
+    "title": "CardSideOut",
+    "type": "object"
+   },
+   "CardTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "moves": {
+      "title": "Moves",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "number"
+     },
+     "waivers": {
+      "title": "Waivers",
+      "type": "number"
+     }
+    },
+    "required": [
+     "team",
+     "trades",
+     "waivers",
+     "total",
+     "moves"
+    ],
+    "title": "CardTeamOut",
+    "type": "object"
+   },
    "DeleteRequest": {
     "additionalProperties": false,
     "properties": {
@@ -3833,6 +3956,48 @@
     "title": "TradedPick",
     "type": "object"
    },
+   "TransactionCard": {
+    "additionalProperties": false,
+    "properties": {
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/CardMoveOut"
+      },
+      "title": "Moves",
+      "type": "array"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/CardTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeksGraded": {
+      "title": "Weeksgraded",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "moves",
+     "teams",
+     "weeksGraded"
+    ],
+    "title": "TransactionCard",
+    "type": "object"
+   },
    "UpcomingPick": {
     "additionalProperties": false,
     "properties": {
@@ -4551,6 +4716,90 @@
     "summary": "Espn Leagues Kept",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/transactions": {
+   "get": {
+    "operationId": "espn_transactions_kept_api_v1_espn_leagues__league_id__transactions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TransactionCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Transactions Kept",
+    "tags": [
+     "transactions"
+    ]
+   },
+   "post": {
+    "operationId": "espn_transactions_from_history_api_v1_espn_leagues__league_id__transactions_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TransactionCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Transactions From History",
+    "tags": [
+     "transactions"
     ]
    }
   },
@@ -5306,6 +5555,49 @@
     "summary": "League Draft Context",
     "tags": [
      "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/transactions": {
+   "get": {
+    "operationId": "sleeper_transactions_api_v1_sleeper_leagues__league_id__transactions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TransactionCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Transactions",
+    "tags": [
+     "transactions"
     ]
    }
   },

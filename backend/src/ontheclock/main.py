@@ -33,6 +33,7 @@ from ontheclock.api import (
     imports,
     sleeper,
     stats,
+    transactions,
     waivers,
     web,
 )
@@ -73,6 +74,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_store import EspnWaiverStore
 
 log = logging.getLogger(__name__)
@@ -251,6 +253,7 @@ def create_app(
     for router in (
         sleeper.router,
         waivers.router,
+        transactions.router,
         channel.router,
         espn.router,
         imports.router,
@@ -287,6 +290,20 @@ def _add_account_data(app: FastAPI) -> None:
     def espn_forget(account_id: int) -> int:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
 
+    app.state.espn_transactions = CardStore()
+
+    def card_count(account_id: int) -> int:
+        return transactions.get_card_store_of(app).count(caller_key(account_id))
+
+    def card_forget(account_id: int) -> int:
+        return transactions.get_card_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-transactions",
+        "ESPN league trades and pickups graded (server memory only)",
+        count=card_count,
+        forget=card_forget,
+    )
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",

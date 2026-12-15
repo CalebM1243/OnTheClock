@@ -1,0 +1,145 @@
+"""The transaction report card routes: a (fake) live Sleeper league and an ESPN history."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+
+LEAGUE = "1180000000000000777"
+ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/transactions"
+POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
+POOL = ["star", "bad1", "bad2", "bad3", "other"]
+
+
+def _row(pid: str) -> dict[str, Any]:
+    return {"player_id": pid, "stats": {"pts_std": 1}, "player": {
+        "first_name": "P", "last_name": pid, "position": "RB", "team": "KC"}}  # fmt: skip
+
+
+def _matchup(roster_id: int, players: list[str]) -> dict[str, Any]:
+    by = sorted(players, key=lambda p: -POINTS[p])
+    return {"roster_id": roster_id, "matchup_id": 1, "points": 0.0, "starters": by[:2],
+            "players": players, "players_points": {p: POINTS[p] for p in players}}  # fmt: skip
+
+
+TRADE = {
+    "type": "trade", "status": "complete", "leg": 1, "roster_ids": [1, 2],
+    "adds": {"star": 1, "bad1": 2, "bad2": 2, "bad3": 2},
+    "drops": {"bad1": 1, "bad2": 1, "bad3": 1, "star": 2},
+}  # fmt: skip
+
+
+@pytest.fixture
+def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
+    before = (["bad1", "bad2", "bad3", "other"], ["star"])
+    after = (["star", "other"], ["bad1", "bad2", "bad3"])
+    r = fake_sleeper.responses
+    r[f"/league/{LEAGUE}"] = {
+        "league_id": LEAGUE, "season": "2026", "total_rosters": 2,
+        "roster_positions": ["RB", "RB", "BN"], "scoring_settings": {},
+        "settings": {"type": 0},
+    }  # fmt: skip
+    r[f"/league/{LEAGUE}/rosters"] = [
+        {"roster_id": 1, "owner_id": "1", "players": after[0], "settings": {}},
+        {"roster_id": 2, "owner_id": "2", "players": after[1], "settings": {}},
+    ]
+    r["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    for week in (1, 2, 3):
+        a, b = before if week == 1 else after
+        r[f"/league/{LEAGUE}/matchups/{week}"] = [_matchup(1, a), _matchup(2, b)]
+        r[f"/league/{LEAGUE}/transactions/{week}"] = [TRADE] if week == 1 else []
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        side_effect=lambda request: httpx.Response(200, json=[_row(p) for p in POOL])
+    )
+    return fake_sleeper
+
+
+def _api() -> TestClient:
+    return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
+
+
+def test_the_sleeper_three_for_one_is_graded_for_the_star(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        response = api.get(ROUTE)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["weeksGraded"] == 3
+        trade = body["moves"][0]
+        assert trade["kind"] == "trade"
+        assert trade["winner"] == 1
+        sides = {s["team"]: s for s in trade["sides"]}
+        assert sides[1]["gets"] == ["P star"]
+        assert sides[1]["gain"] > 0 > sides[2]["gain"]
+        # Team 1: star 20 + other 8 against other 8 + bad1 6 = +14 a week for 2 weeks.
+        # Team 2: bad1 6 + bad2 5 against star 20 alone = -9 a week.
+        assert (sides[1]["gain"], sides[2]["gain"]) == (28.0, -18.0)
+        calls = len(league.calls)
+        assert api.get(ROUTE).status_code == 200
+        assert len(league.calls) == calls  # kept for a few minutes
+
+
+def test_a_league_before_week_one_has_no_card(league: FakeSleeperAPI) -> None:
+    for week in (1, 2, 3):
+        league.responses[f"/league/{LEAGUE}/matchups/{week}"] = []
+    with _api() as api:
+        assert api.get(ROUTE).status_code == 409
+
+
+def test_odd_league_ids_never_reach_sleeper(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert api.get("/api/v1/sleeper/leagues/abc/transactions").status_code == 422
+
+
+def _history() -> dict[str, Any]:
+    def week(n: int, a: list[int], b: list[int]) -> dict[str, Any]:
+        def team(i: int, ps: list[int]) -> dict[str, Any]:
+            pts = {str(p): float(p) for p in ps}
+            return {"id": i, "players": ps, "starters": sorted(ps, reverse=True)[:2], "points": pts}
+
+        return {"week": n, "teams": [team(1, a), team(2, b)]}
+
+    return {
+        "season": 2026,
+        "lineupSlotCounts": {"2": 2, "20": 2},
+        "weeks": [week(1, [1, 2, 3], [20]), week(2, [20, 3], [1, 2])],
+        "moves": [{"kind": "trade", "week": 1, "sides": [
+            {"team": 1, "gets": [20], "gives": [1, 2]},
+            {"team": 2, "gets": [1, 2], "gives": [20]}]}],
+        "players": [{"id": i, "fullName": f"P{i}", "defaultPositionId": 2} for i in (1, 2, 3, 20)],
+    }  # fmt: skip
+
+
+def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.get(url).status_code == 404
+        response = api.post(url, json=_history())
+        assert response.status_code == 200, response.text
+        trade = response.json()["moves"][0]
+        # Week 2: team 1 starts 20 + 3 = 23 against 3 + 2 = 5 (+18); team 2 starts 1 + 2 = 3
+        # against 20 (-17).
+        assert trade["winner"] == 1
+        assert {s["team"]: s["gain"] for s in trade["sides"]} == {1: 18.0, 2: -17.0}
+        assert api.get(url).json()["moves"][0]["winner"] == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"moves": [{"kind": "trade", "week": 1, "sides": []}]},
+        {"lineupSlotCounts": {"20": 3}},
+        {"weeks": []},
+    ],
+)
+def test_unusable_espn_histories_are_refused(change: dict[str, Any]) -> None:
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=_history() | change)
+        assert response.status_code == 422

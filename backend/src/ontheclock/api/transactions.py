@@ -1,0 +1,175 @@
+"""The season transaction report card (docs/TRANSACTIONS.md). Read-only.
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/transactions``: a Sleeper league, read by
+  the server.
+* ``POST /api/v1/espn/leagues/{league_id}/transactions``: an ESPN league from the
+  history the extension read with the person's login; the card is kept (in memory) so
+  the League page can show it (``GET`` the same path).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+
+from ontheclock.account_data import forget_if_deleted
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
+from ontheclock.api.espn import _body, _parse
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.domain.models import DomainModel
+from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input
+from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.report import Card, card_of
+from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
+from ontheclock.transactions.store import CardStore
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["transactions"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+MAX_HISTORY_BYTES = 1_500_000
+
+
+class CardSideOut(DomainModel):
+    team: int
+    gets: list[str]
+    gives: list[str]
+    gain: float
+    """Starting-lineup points this side gained from the move over the weeks counted
+    (negative: lost), against the same team had the move never happened."""
+    weeks: int
+
+
+class CardMoveOut(DomainModel):
+    kind: Literal["trade", "waiver", "free_agent"]
+    week: int
+    sides: list[CardSideOut]
+    winner: int | None
+    swing: float
+
+
+class CardTeamOut(DomainModel):
+    team: int
+    trades: float
+    waivers: float
+    total: float
+    moves: int
+
+
+class TransactionCard(DomainModel):
+    moves: list[CardMoveOut]
+    """Biggest swing first."""
+    teams: list[CardTeamOut]
+    weeks_graded: int
+    read_at: datetime | None = None
+
+    @classmethod
+    def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
+        return cls(
+            moves=[
+                CardMoveOut(
+                    kind=m.kind.value,
+                    week=m.week,
+                    sides=[
+                        CardSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives),
+                                    gain=s.gain, weeks=s.weeks)
+                        for s in m.sides
+                    ],
+                    winner=m.winner,
+                    swing=m.swing,
+                )
+                for m in card.moves
+            ],
+            teams=[
+                CardTeamOut(team=t.team, trades=round(t.trades, 1), waivers=round(t.waivers, 1),
+                            total=round(t.total, 1), moves=t.moves)
+                for t in card.teams
+            ],
+            weeks_graded=card.weeks_graded,
+            read_at=read_at,
+        )  # fmt: skip
+
+
+def get_service(request: Request) -> TransactionService:
+    service: TransactionService | None = getattr(request.app.state, "transactions", None)
+    if service is None:
+        service = TransactionService(request.app.state.sleeper_client)
+        request.app.state.transactions = service
+    return service
+
+
+def get_card_store_of(app: FastAPI) -> CardStore:
+    store: CardStore | None = getattr(app.state, "espn_transactions", None)
+    if store is None:
+        store = CardStore()
+        app.state.espn_transactions = store
+    return store
+
+
+def get_card_store(request: Request) -> CardStore:
+    return get_card_store_of(request.app)
+
+
+@router.get("/sleeper/leagues/{league_id}/transactions", response_model=TransactionCard)
+async def sleeper_transactions(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[TransactionService, Depends(get_service)],
+) -> TransactionCard:
+    try:
+        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TransactionsNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+@router.post("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+async def espn_transactions_from_history(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[CardStore, Depends(get_card_store)],
+) -> TransactionCard:
+    snapshot = _parse(EspnHistorySnapshot, await _body(request, MAX_HISTORY_BYTES))
+    read_at = datetime.now(UTC)
+    try:
+        data, moves, names = espn_input(snapshot)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="unusable league history") from exc
+    if not data.rosters:
+        raise HTTPException(status_code=409, detail="no week has been played yet")
+    report = await asyncio.to_thread(grade_season, data, moves)
+    card = card_of(report, names, len(data.rosters))
+    store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
+    return TransactionCard.of(card, read_at)
+
+
+@router.get("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+def espn_transactions_kept(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[CardStore, Depends(get_card_store)],
+) -> TransactionCard:
+    kept = store.get(_caller_key(request), league_id)
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
+        )
+    return TransactionCard.of(kept.card, kept.read_at)
