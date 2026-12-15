@@ -8,6 +8,7 @@ import {
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
+import { hintForPage, PAGE_HINT_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings } from "./settings";
@@ -24,7 +25,10 @@ void chrome.storage.local
 // above) when the browser starts and when the extension is installed or updated,
 // not only when a draft page first asks for it.
 chrome.runtime.onStartup.addListener(() => undefined);
-chrome.runtime.onInstalled.addListener(() => undefined);
+// A first install opens the settings page with a welcome, so a new person starts there.
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") openSettingsWith("welcome");
+});
 
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
@@ -126,4 +130,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
+/** Open the settings page, which says `hint` once (see page-hint.ts). The kind of page
+ * is kept for the browser session only, never its address. */
+function openSettingsWith(hint: PageHint): void {
+  void chrome.storage.session
+    .set({ [PAGE_HINT_KEY]: hint })
+    .catch(() => undefined)
+    .then(() => chrome.runtime.openOptionsPage());
+}
+
+// The toolbar button: the settings page, saying what the page the person is on is (a
+// draft room, or where to find one). `activeTab` lets the browser name the page for
+// this click only.
+chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url)));

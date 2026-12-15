@@ -14,6 +14,7 @@ and dashboard can share the same shape (see ``docs/ARCHITECTURE.md``).
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
@@ -45,6 +46,7 @@ __all__ = [
     "PlayerRef",
     "RosterRequirements",
     "ScoringSettings",
+    "SeasonSettings",
     "TradedPick",
 ]
 
@@ -82,9 +84,10 @@ class Manager(DomainModel):
     """The draft-board column this team was given, if the order is set."""
     has_account: bool | None = None
     """Whether a person's account holds this seat, where the platform says: on Sleeper
-    an empty team in a league and a CPU seat in a mock have none. ``None`` when the
-    platform doesn't say (ESPN's draft room does not name accounts). The pick
-    prediction starts a seat without one much nearer to "on autopick"."""
+    an empty team in a league and a CPU seat in a mock have none; on ESPN only a mock
+    lobby room says, where a team nobody joined is the computer's. ``None`` when the
+    platform doesn't say (an ESPN league). The pick prediction starts a seat without
+    one much nearer to "on autopick"."""
 
     @property
     def name(self) -> str:
@@ -250,6 +253,51 @@ class ScoringSettings(DomainModel):
     room shows, which is what autopick and many managers follow."""
 
 
+MAX_SEASON_WEEKS = 18
+"""NFL weeks in a season: no fantasy season, playoffs included, runs past them."""
+MAX_PLAYOFF_TEAMS = 16
+"""Far above any real playoff field."""
+MAX_ROUND_WEEKS = 4
+
+
+class SeasonSettings(DomainModel):
+    """How the league's season runs after the draft, as the platform states it."""
+
+    regular_weeks: int = Field(ge=1, le=MAX_SEASON_WEEKS)
+    """Weeks of regular-season games (head to head)."""
+    playoff_teams: int = Field(ge=2, le=MAX_PLAYOFF_TEAMS)
+    round_weeks: tuple[int, ...] = ()
+    """Weeks each playoff round lasts, first round first (a two-week round adds up both
+    weeks). Empty: one week each."""
+    reseed: bool = False
+    """After each playoff round the best seed left plays the worst (else a fixed
+    bracket)."""
+    median_game: bool = False
+    """Every regular week each team also plays the league's median score: one more win
+    or loss a week."""
+
+    @property
+    def rounds(self) -> int:
+        """Playoff rounds, the final included (the top seeds rest while the bracket is
+        short of teams)."""
+        return math.ceil(math.log2(self.playoff_teams))
+
+    @property
+    def weeks(self) -> int:
+        """The whole season, playoffs included."""
+        return self.regular_weeks + (sum(self.round_weeks) if self.round_weeks else self.rounds)
+
+    @model_validator(mode="after")
+    def _check_rounds(self) -> Self:
+        if self.round_weeks and len(self.round_weeks) != self.rounds:
+            raise ValueError(f"{self.playoff_teams} playoff teams play {self.rounds} rounds")
+        if any(not 1 <= weeks <= MAX_ROUND_WEEKS for weeks in self.round_weeks):
+            raise ValueError(f"a playoff round lasts 1 to {MAX_ROUND_WEEKS} weeks")
+        if self.weeks > MAX_SEASON_WEEKS:
+            raise ValueError(f"the season runs past NFL week {MAX_SEASON_WEEKS}")
+        return self
+
+
 # ------------------------------------------------------------------------- ownership
 
 
@@ -297,6 +345,9 @@ class DraftContext(DomainModel):
     scoring: ScoringSettings
     keepers: tuple[Keeper, ...] = ()
     start_time: datetime | None = None
+    season_settings: SeasonSettings | None = None
+    """The league's regular season and playoffs. ``None`` for a mock draft, or when the
+    platform doesn't say: the draft report then assumes the common format."""
 
     # ---------------------------------------------------------------- validation
 

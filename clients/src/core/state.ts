@@ -4,7 +4,13 @@
  * function that folds events into it, so every state the panel can be in can be
  * built in a test.
  */
-import type { AvailabilityReport, Presence, ServedAdvice, TeamPresence } from "./api.gen";
+import type {
+  AvailabilityReport,
+  Presence,
+  ServedAdvice,
+  ServedReport,
+  TeamPresence,
+} from "./api.gen";
 import { blockFromServer, type BlockNews } from "./auction-block";
 import type { ChannelStatus } from "./channel";
 import type { ChannelMessage, LiveMessage } from "./messages";
@@ -18,6 +24,10 @@ export interface DraftState {
   readonly advice: ServedAdvice | null;
   /** Why there is no advice, when the server said so. */
   readonly noAdvice: string | null;
+  /** Once the draft is over: every team graded and the league power-ranked. */
+  readonly draftReport: ServedReport | null;
+  /** Why there is no draft report, when the server said so. */
+  readonly noDraftReport: string | null;
   /** What the person has said about who makes each team's picks, by slot, as the
    * server last answered (teams it does not list are left to the model); null until
    * the person has said anything in this draft. */
@@ -53,6 +63,8 @@ export const EMPTY_STATE: DraftState = {
   noReport: null,
   advice: null,
   noAdvice: null,
+  draftReport: null,
+  noDraftReport: null,
   said: null,
   saidAt: null,
   saying: null,
@@ -85,7 +97,13 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
     case "reset":
       return EMPTY_STATE;
     case "otherTeam":
-      return { ...EMPTY_STATE, block: state.block, sleeperLag: state.sleeperLag };
+      // The draft report is the same for every team: it stays.
+      return {
+        ...EMPTY_STATE,
+        block: state.block,
+        sleeperLag: state.sleeperLag,
+        draftReport: state.draftReport,
+      };
     case "status":
       return { ...state, connection: event.status };
     case "message":
@@ -144,24 +162,27 @@ export function aheadOfSleeper(state: DraftState): number {
   return state.sleeperLag.length === 0 ? 0 : Math.min(...state.sleeperLag);
 }
 
+function liveHeard(state: DraftState, message: LiveMessage): DraftState {
+  const before = state.live?.snapshot;
+  const after = message.snapshot;
+  // When the server starts a new feed for the draft its versions start again
+  // from zero. Reports for the old feed's versions would then look newer than
+  // the board, so they go.
+  const restarted =
+    before !== undefined &&
+    (before.context.draftId !== after.context.draftId || after.version < before.version);
+  if (restarted) return { ...state, live: message, report: null, advice: null };
+  return { ...state, live: message };
+}
+
 function applyMessage(
   state: DraftState,
   message: ChannelMessage,
   heardAt: number | undefined,
 ): DraftState {
   switch (message.type) {
-    case "live": {
-      const before = state.live?.snapshot;
-      const after = message.snapshot;
-      // When the server starts a new feed for the draft its versions start again
-      // from zero. Reports for the old feed's versions would then look newer than
-      // the board, so they go.
-      const restarted =
-        before !== undefined &&
-        (before.context.draftId !== after.context.draftId || after.version < before.version);
-      if (restarted) return { ...state, live: message, report: null, advice: null };
-      return { ...state, live: message };
-    }
+    case "live":
+      return liveHeard(state, message);
     case "availability": {
       const report = { ...state, report: message.report, noReport: null };
       const later = state.saidAt === null || message.report.engineVersion > state.saidAt;
@@ -175,6 +196,13 @@ function applyMessage(
     }
     case "adviceUnavailable":
       return { ...state, advice: null, noAdvice: message.detail };
+    case "report": {
+      const { type: _type, ...served } = message;
+      return { ...state, draftReport: served, noDraftReport: null };
+    }
+    case "reportUnavailable":
+      // A report already in hand (a later connection could not work one out) stays.
+      return state.draftReport !== null ? state : { ...state, noDraftReport: message.detail };
     case "block":
       return blockHeard(state, blockFromServer(message), heardAt, Date.parse(message.sentAt));
   }

@@ -74,7 +74,9 @@ class Rig {
   readonly logs: string[] = [];
   readonly relay: EspnRelay;
 
-  constructor(options: { maxFailures?: number; maxRestarts?: number } = {}) {
+  constructor(
+    options: { maxFailures?: number; maxRestarts?: number; giveUpSeconds?: number } = {},
+  ) {
     this.relay = new EspnRelay({
       loadSettings: () =>
         this.settingsFail ? Promise.reject(new Error("no")) : Promise.resolve(this.settings),
@@ -263,7 +265,7 @@ describe("EspnRelay", () => {
   });
 
   it("tries again later, slower each time, then stops", async () => {
-    const rig = new Rig({ maxFailures: 3 });
+    const rig = new Rig({ maxFailures: 3, giveUpSeconds: 0 });
     const port = await rig.page();
     rig.call.fail();
     await settle();
@@ -302,7 +304,11 @@ describe("EspnRelay", () => {
   });
 
   it.each([
-    [401, undefined, "The server refused the access token."],
+    [
+      401,
+      undefined,
+      "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+    ],
     [422, { detail: "this league can't be followed" }, "this league can't be followed"],
     [400, undefined, "the server answered 400"],
   ])("tells the page when the server refuses the league (%i)", async (status, body, detail) => {
@@ -353,7 +359,10 @@ describe("EspnRelay", () => {
       expect(rig.call.body.lines).toEqual(["B"]);
       rig.call.answer(401, {});
       await settle();
-      expect(port.last).toMatchObject({ detail: "The server refused the access token." });
+      expect(port.last).toMatchObject({
+        detail:
+          "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+      });
     },
   );
 
@@ -380,6 +389,88 @@ describe("EspnRelay", () => {
     rig.call.answer(200, {});
     await settle();
     expect(rig.calls).toHaveLength(4);
+  });
+
+  it("rides out a network down for minutes while the room's clock ticks", async () => {
+    // The room sends a CLOCK line every 5 s, and each new line tries the server at
+    // once: 30 failures came in 2.5 minutes, and a home network down that long ended
+    // the capture until the page was reloaded.
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    for (let second = 0; second < 10 * 60; second += 5) {
+      rig.lines(port, [`CLOCK 6 ${String(30_000 - second * 1000)} 3`]);
+      await rig.tick(FLUSH_DELAY_MS);
+      for (const call of rig.calls) call.fail();
+      await settle();
+      await rig.tick(5000 - FLUSH_DELAY_MS);
+      for (const call of rig.calls) call.fail();
+      await settle();
+    }
+    expect(port.told.filter((m) => m.kind === "espnProblem" && m.fatal)).toEqual([]);
+    const tried = rig.calls.length;
+    expect(tried).toBeLessThan(200); // not a request per tick and more
+    rig.lines(port, ["SELECTED 3 4429795 1"]);
+    await rig.tick(60_000);
+    expect(rig.calls.length).toBeGreaterThan(tried);
+    rig.call.answer(200, {});
+    await settle();
+    expect(rig.call.body.lines).toContain("SELECTED 3 4429795 1");
+  });
+
+  it("counts the half hour from the start of each outage, not the first", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    const outage = async (): Promise<void> => {
+      for (let i = 0; i < 5; i += 1) {
+        rig.lines(port, [`CLOCK ${String(i)}`]);
+        await rig.tick(FLUSH_DELAY_MS);
+        rig.call.fail();
+        await settle();
+      }
+    };
+    await outage(); // a short one, then the server answers again
+    rig.lines(port, ["SELECTED 3 1 1"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(40 * 60_000); // forty quiet minutes of heartbeats
+    for (const call of rig.calls) call.answer(200, {});
+    await settle();
+    await outage(); // a second short one: past maxFailures, but only seconds long
+    expect(port.told.filter((m) => m.kind === "espnProblem" && m.fatal)).toEqual([]);
+  });
+
+  it("counts the half hour afresh after a feed starts", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    rig.call.fail(); // the first start fails, then works
+    await settle();
+    await rig.tick(1000);
+    await rig.startFeed(port);
+    await rig.tick(40 * 60_000);
+    for (let i = 0; i < 5; i += 1) {
+      rig.lines(port, [`CLOCK ${String(i)}`]);
+      await rig.tick(FLUSH_DELAY_MS);
+      rig.call.fail();
+      await settle();
+    }
+    expect(port.told.filter((m) => m.kind === "espnProblem" && m.fatal)).toEqual([]);
+  });
+
+  it("gives up only after maxFailures and half an hour", async () => {
+    const rig = new Rig({ maxFailures: 3 });
+    const port = await rig.page();
+    for (let i = 0; i < 40; i += 1) {
+      rig.call.fail();
+      await settle();
+      if (port.last?.kind === "espnProblem" && port.last.fatal) break;
+      await rig.tick(60_000);
+    }
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+    expect(rig.timers.now()).toBeGreaterThanOrEqual(30 * 60_000);
+    expect(rig.timers.now()).toBeLessThan(32 * 60_000);
   });
 
   it("tells the page when no server is set up or settings can't be read", async () => {

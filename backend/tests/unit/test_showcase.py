@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from ontheclock.api.web import DASHBOARD_CSP
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.showcase import Interval, Scoreboard, load_scoreboard
+from ontheclock.showcase import Interval, Scoreboard, SeasonRate, load_scoreboard
 
 REPO = Path(__file__).resolve().parents[3]
 SCOREBOARD_MD = REPO / "docs" / "SCOREBOARD.md"
@@ -86,6 +86,56 @@ def test_edge_rows_match_the_scoreboard(board: Scoreboard) -> None:
         assert row.without_odds.low <= row.without_odds.value <= row.without_odds.high
 
 
+def _rate(rate: SeasonRate) -> str:
+    gain = (rate.advice - rate.manager) * 100
+    return (
+        f"{_pct1(rate.advice)} vs {_pct1(rate.manager)}"
+        f" ({gain:+.1f} [{rate.low * 100:+.1f}, {rate.high * 100:+.1f}])"
+    )
+
+
+def test_head_to_head_rows_match_the_scoreboard(board: Scoreboard) -> None:
+    assert board.seasons is not None
+    for row in board.seasons.rows:
+        md = _row_starting(f"{row.season}, {row.scope}")
+        assert md[1:] == [
+            f"{row.drafts:,}",
+            f"{row.seats:,}",
+            _rate(row.win_rate),
+            _rate(row.playoffs),
+            _rate(row.title),
+            f"{_pct1(row.chance_playoffs)}, {_pct1(row.chance_title)}",
+        ]
+        assert f"{row.regular_weeks} + {row.playoff_weeks} weeks" in row.scope
+
+
+def _rival(headroom: float | None) -> str:
+    return "measured per price band" if headroom is None else f"{headroom:.0%} over the price"
+
+
+def test_auction_rows_match_the_scoreboard(board: Scoreboard) -> None:
+    assert board.auction is not None
+    for row in board.auction.rows:
+        md = _row_starting(f"{row.season}, {row.scope}")
+        assert md[1:] == [
+            f"{row.auctions:,}",
+            f"{row.seats:,}",
+            _rival(row.headroom),
+            _interval(row.points),
+            _pct(row.better_seat),
+            _rate(row.playoffs),
+            _rate(row.title),
+        ]
+        assert row.points.low <= row.points.value <= row.points.high
+    assert any(row.headroom is None for row in board.auction.rows)
+
+
+def test_a_head_to_head_interval_must_hold_its_difference() -> None:
+    with pytest.raises(ValueError, match="hold the difference"):
+        SeasonRate(advice=0.2, manager=0.1, low=-0.05, high=0.05)
+    assert SeasonRate(advice=0.2, manager=0.1, low=0.05, high=0.15).advice == 0.2
+
+
 def test_prediction_rows_match_the_scoreboard(board: Scoreboard) -> None:
     table = board.prediction
     for row in board.prediction.rows:
@@ -130,7 +180,8 @@ def test_every_highlight_is_backed_by_its_source(board: Scoreboard) -> None:
 
 
 def test_every_section_names_a_real_source(board: Scoreboard) -> None:
-    for section in (board.edge, board.prediction, board.speed):
+    assert board.seasons is not None
+    for section in (board.edge, board.seasons, board.prediction, board.speed):
         assert (REPO / section.source).is_file()
 
 

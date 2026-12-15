@@ -243,6 +243,46 @@ p=()
 [ ! -e "$state/calls" ] || p+=("called Railway without a token")
 check "no token: stops before anything" "${p[@]}"
 
+# Mid-draft: waits for the draft to end, then deploys.
+live() { printf '{"status":"ok","commit":"%s","models":"present","liveDrafts":%s}' "$1" "$2"; }
+scenario "$(live "$c1" 2)" "$(h NEW present)"
+(sleep 1.5; live "$c1" 0 >"$state/health.tmp"; mv "$state/health.tmp" "$state/health") &
+ender=$!
+run "$c2" OTC_DRAFT_POLL=0.2
+wait "$ender"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "2 draft(s) under way" || p+=("should say it waits for the drafts under way")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload once the draft ended")
+[ "$(echo "$out" | grep -n "under way" | tail -1 | cut -d: -f1)" -lt \
+  "$(echo "$out" | grep -n "uploading" | cut -d: -f1)" ] || p+=("uploaded before the draft ended")
+check "a draft under way: waits for it to end, then deploys" "${p[@]}"
+
+scenario "$(live "$c1" 1)" "$(h NEW present)"
+run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "deploying anyway" || p+=("should warn that it deploys mid-draft after the wait")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+check "a draft that never ends (a tab left open): deploys after the longest wait" "${p[@]}"
+
+scenario "$(live "$c1" 1)" "$(h NEW present)"
+run "$c2" OTC_FORCE=1 OTC_DRAFT_POLL=30
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "not waiting" || p+=("should say it does not wait")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+check "OTC_FORCE=1: deploys at once, even mid-draft" "${p[@]}"
+
+for nonsense in '"two"' '-3' 'null' '1.5'; do
+    scenario "$(live "$c1" "$nonsense")" "$(h NEW present)"
+    run "$c2" OTC_DRAFT_POLL=30
+    p=()
+    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+    check "liveDrafts $nonsense: taken as none" "${p[@]}"
+done
+
 for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
     scenario "$(h "$c1" present)" "$(h NEW present)"
     run "$bad"

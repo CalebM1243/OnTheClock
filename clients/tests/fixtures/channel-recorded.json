@@ -1,5 +1,6 @@
 [
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -45,6 +46,7 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
@@ -1339,6 +1341,7 @@
   "type": "advice"
  },
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -1384,6 +1387,7 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
@@ -2637,6 +2641,7 @@
   "type": "advice"
  },
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -2682,6 +2687,7 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
@@ -3990,13 +3996,118 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-14T22:47:31.699070Z",
+  "sentAt": "2026-12-15T04:20:11.069236Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-14T22:47:31.699375Z",
+  "sentAt": "2026-12-15T04:20:11.069341Z",
   "type": "block"
+ },
+ {
+  "projections": {
+   "asOf": "2027-01-15T08:00:00Z",
+   "players": 40,
+   "rulesNotApplied": {},
+   "season": "2027",
+   "source": "madeup",
+   "standardStatsUnpaid": [],
+   "standsInFor": null
+  },
+  "report": {
+   "draftId": "d1",
+   "draftType": "snake",
+   "engineVersion": 7,
+   "leagueSettings": false,
+   "medianGame": false,
+   "playoffTeams": null,
+   "regularWeeks": 17,
+   "reseed": false,
+   "roundWeeks": [],
+   "seasons": 200,
+   "teams": [
+    {
+     "finishBest": 1,
+     "finishWorst": 2,
+     "grade": "B-",
+     "lineup": [
+      {
+       "label": "QB",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 16.6,
+       "slot": "QB"
+      },
+      {
+       "label": "BENCH",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 0.0,
+       "slot": "BN"
+      }
+     ],
+     "managerId": "m2",
+     "market": null,
+     "name": "Team 2",
+     "playoffs": null,
+     "points": 283.5,
+     "pointsHigh": 319.8,
+     "pointsLow": 247.2,
+     "powerRank": 1,
+     "slot": 2,
+     "strengths": [],
+     "title": null,
+     "weakSpots": [],
+     "winRate": 0.5041,
+     "withoutProjection": [
+      "Player p2",
+      "Player p3",
+      "Player p6"
+     ]
+    },
+    {
+     "finishBest": 1,
+     "finishWorst": 2,
+     "grade": "B-",
+     "lineup": [
+      {
+       "label": "QB",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 16.6,
+       "slot": "QB"
+      },
+      {
+       "label": "BENCH",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 0.0,
+       "slot": "BN"
+      }
+     ],
+     "managerId": "m1",
+     "market": null,
+     "name": "Team 1",
+     "playoffs": null,
+     "points": 284.1,
+     "pointsHigh": 323.4,
+     "pointsLow": 246.0,
+     "powerRank": 2,
+     "slot": 1,
+     "strengths": [],
+     "title": null,
+     "weakSpots": [],
+     "winRate": 0.4959,
+     "withoutProjection": [
+      "Player p1",
+      "Player p4",
+      "Player p5"
+     ]
+    }
+   ]
+  },
+  "research": null,
+  "type": "report"
  }
 ]

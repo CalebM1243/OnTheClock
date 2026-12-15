@@ -4,9 +4,11 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Three pages: the draft panel (index.html, at /app/), the
-// stats page (stats/index.html, at /app/stats/) and the privacy notice
-// (privacy/index.html, at /app/privacy/, no script: anyone may be sent its link).
+// serve from its own origin. Four pages: the draft panel (index.html, at /app/), the
+// stats page (stats/index.html, at /app/stats/), the privacy notice
+// (privacy/index.html, at /app/privacy/, no script: anyone may be sent its link) and
+// the user guide (guide/index.html, at /app/guide/, no script either; its pictures
+// come from scripts/guide-screenshots.mjs).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -22,6 +24,7 @@ export default defineConfig({
         main: resolve(root, "index.html"),
         stats: resolve(root, "stats/index.html"),
         privacy: resolve(root, "privacy/index.html"),
+        guide: resolve(root, "guide/index.html"),
       },
     },
   },

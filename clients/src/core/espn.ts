@@ -127,8 +127,19 @@ const DRAFT_KEYS = [
   "auctionBudget",
   "keeperCount",
   "date",
+  "leagueSubType",
 ] as const;
 const ROSTER_KEYS = ["lineupSlotCounts", "positionLimits"] as const;
+/** How the season runs: regular weeks and playoffs, for the draft report's odds. */
+const SCHEDULE_KEYS = [
+  "matchupPeriodCount",
+  "matchupPeriodLength",
+  "playoffTeamCount",
+  "playoffMatchupPeriodLength",
+  "variablePlayoffMatchupPeriodLength",
+  "playoffMatchupPeriodLengthByRound",
+  "playoffReseed",
+] as const;
 const TEAM_KEYS = ["id", "abbrev", "name", "location", "nickname"] as const;
 const PICK_KEYS = [
   "overallPickNumber",
@@ -141,6 +152,18 @@ const PICK_KEYS = [
   "bidAmount",
 ] as const;
 const PLAYER_KEYS = ["id", "fullName", "defaultPositionId", "proTeamId"] as const;
+
+/** A team as the server reads it. Who owns it stays in the page; only whether
+ * anybody does is sent (`hasOwner`), which in a mock tells the computer's teams from
+ * people's: there a team nobody joined has neither `owners` nor `primaryOwner`. */
+function teamForServer(team: unknown): Json {
+  const out = pick(team, TEAM_KEYS);
+  if (!isObject(team)) return out;
+  const owners = Array.isArray(team.owners) ? team.owners.length : 0;
+  const primary = typeof team.primaryOwner === "string" && team.primaryOwner !== "";
+  out.hasOwner = owners > 0 || primary;
+  return out;
+}
 
 /**
  * The league JSON with only what the server reads. Account ids (team `owners`,
@@ -161,13 +184,15 @@ export function leagueForServer(league: unknown): Json {
       ...pick(settings, SETTINGS_KEYS),
       draftSettings: pick(settings.draftSettings, DRAFT_KEYS),
       rosterSettings: pick(settings.rosterSettings, ROSTER_KEYS),
+      scheduleSettings: pick(settings.scheduleSettings, SCHEDULE_KEYS),
       scoringSettings: {
+        ...pick(scoring, ["scoringEnhancementType"]),
         scoringItems: items
           .slice(0, 400)
           .map((item) => pick(item, ["statId", "points", "pointsOverrides"])),
       },
     },
-    teams: teams.slice(0, 64).map((team) => pick(team, TEAM_KEYS)),
+    teams: teams.slice(0, 64).map(teamForServer),
     draftDetail: {
       ...pick(detail, ["drafted", "inProgress"]),
       picks: picks.slice(0, 6400).map((p) => pick(p, PICK_KEYS)),

@@ -140,87 +140,239 @@
             details form {
                 margin-top: 16px;
             }
+            h2 {
+                font-size: 17px;
+                margin: 0;
+            }
+            .step-number {
+                display: inline-grid;
+                place-items: center;
+                width: 24px;
+                height: 24px;
+                margin-right: 8px;
+                border-radius: 50%;
+                background: #2a323d;
+                font-size: 13px;
+            }
+            #hint {
+                border: 1px solid #ffb224;
+                border-radius: 12px;
+                padding: 14px 16px;
+                gap: 6px;
+            }
+            #hint h2 {
+                color: #ffcf70;
+            }
+            section p {
+                margin: 0;
+            }
+            #account-result:empty,
+            #setup-result:empty {
+                min-height: 0;
+            }
+            #setup-result {
+                min-height: 24px;
+                font-size: 14px;
+                color: #a7b1bf;
+                overflow-wrap: anywhere;
+            }
+            #setup-result[data-kind="good"] {
+                color: #5fe3b5;
+            }
+            #setup-result[data-kind="bad"] {
+                color: #ff8a5c;
+            }
+            ul {
+                margin: 0;
+                padding-left: 20px;
+                color: #c9d1dc;
+            }
+            li {
+                margin-bottom: 6px;
+            }
+            a {
+                color: #ffcf70;
+            }
+            a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 32px;
+            }
+            a:focus-visible {
+                outline: 2px solid #8ab8ff;
+                outline-offset: 2px;
+            }
             [hidden] {
                 display: none !important;
             }
         </style>
     </head>
     <body>
-        <h1>
-            <svg
-                width="26"
-                height="26"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                aria-hidden="true"
-            >
-                <circle cx="12" cy="13" r="8" />
-                <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
-            </svg>
-            OnTheClock
-        </h1>
-        <section aria-labelledby="account-title">
-            <h2 id="account-title" hidden>Account</h2>
-            <p id="signed-out">
-                Sign in with the Google account you were invited with. That's all the setup there
-                is.
-            </p>
-            <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
-            <div class="row">
-                <button type="button" id="signin">Sign in with Google</button>
-                <button type="button" id="signout" hidden>Sign out</button>
-            </div>
-            <div id="account-result" role="status" aria-live="polite"></div>
-            <p>
-                <a
-                    id="privacy"
-                    href="https://ontheclock-production.up.railway.app/app/privacy/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >What OnTheClock keeps about you</a
+        <main>
+            <h1>
+                <svg
+                    width="26"
+                    height="26"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    aria-hidden="true"
                 >
-            </p>
-        </section>
-        <details id="advanced">
-            <summary>Another server, or an access key</summary>
-            <p>
-                For a server of your own, or an access key you were given instead of an invite. Both
-                values stay on this computer.
-            </p>
-            <form id="form" novalidate>
-                <label>
-                    Server address
-                    <input
-                        id="serverUrl"
-                        type="url"
-                        inputmode="url"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder="https://ontheclock-production.up.railway.app"
-                    />
-                    <small
-                        >Leave empty for OnTheClock's own server. Use http://127.0.0.1:8000 for one
-                        running on this computer.</small
-                    >
-                </label>
-                <label>
-                    Access token
-                    <input id="token" type="password" autocomplete="off" spellcheck="false" />
-                    <small
-                        >An access key (otc_…). Leave empty to sign in with Google instead, or for a
-                        local server without keys.</small
-                    >
-                </label>
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+                </svg>
+                OnTheClock
+            </h1>
+            <section id="hint" aria-labelledby="hint-title" hidden>
+                <h2 id="hint-title"></h2>
+                <div id="hint-lines"></div>
+            </section>
+            <section aria-labelledby="account-title">
+                <h2 id="account-title">
+                    <span class="step-number" aria-hidden="true">1</span>Sign in
+                </h2>
+                <p id="signed-out">
+                    Sign in with the Google account you were invited with. If you were given an
+                    access key (otc_…) instead, enter it under "Another server, or an access key" at
+                    the bottom.
+                </p>
+                <form id="key-form" novalidate hidden>
+                    <p>
+                        This server lets people in with an access key, not with Google. Paste the
+                        key you were given (it starts with otc_), then save.
+                    </p>
+                    <label>
+                        Access key
+                        <input
+                            id="key-quick"
+                            type="password"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="otc_…"
+                        />
+                    </label>
+                    <div class="row">
+                        <button type="submit" id="save-key">Save key</button>
+                    </div>
+                </form>
+                <p id="key-saved" hidden>
+                    Using the access key you saved. To change it, open "Another server, or an access
+                    key" below.
+                </p>
+                <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
                 <div class="row">
-                    <button type="submit" id="save">Save</button>
-                    <button type="button" id="test">Test connection</button>
+                    <button type="button" id="signin">Sign in with Google</button>
+                    <button type="button" id="signout" hidden>Sign out</button>
                 </div>
-                <div id="result" role="status" aria-live="polite"></div>
-            </form>
-        </details>
+                <div id="account-result" role="status" aria-live="polite"></div>
+            </section>
+            <section aria-labelledby="check-title">
+                <h2 id="check-title">
+                    <span class="step-number" aria-hidden="true">2</span>Check your setup
+                </h2>
+                <p>
+                    Makes sure the server answers and lets you in, so nothing surprises you on the
+                    clock.
+                </p>
+                <div class="row">
+                    <button type="button" id="check">Check my setup</button>
+                </div>
+                <div id="setup-result" role="status" aria-live="polite"></div>
+            </section>
+            <section class="expect" aria-labelledby="expect-title">
+                <h2 id="expect-title">
+                    <span class="step-number" aria-hidden="true">3</span>Open your draft room
+                </h2>
+                <ul>
+                    <li>
+                        <strong>Sleeper:</strong> open the draft page (sleeper.com/draft/nfl/…). The
+                        panel appears on the right. Choose your team in it the first time.
+                    </li>
+                    <li>
+                        <strong>ESPN:</strong> join the draft room from your league page. The panel
+                        finds your team from the room. It uses your ESPN login, which stays in this
+                        browser, to read your league's settings.
+                    </li>
+                    <li>
+                        The panel has three tabs: <strong>Advice</strong> (who to take now and why),
+                        <strong>Who lasts</strong> (the chance each player is still there at your
+                        next pick) and <strong>Opponents</strong> (what the teams before you are
+                        likely to do).
+                    </li>
+                    <li>
+                        Mock drafts work too, and are the best way to try it before your real draft.
+                    </li>
+                    <li>
+                        On a phone, open the web page instead (Sleeper drafts only):
+                        <a
+                            id="phone"
+                            href="https://ontheclock-production.up.railway.app/app/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >OnTheClock on the web</a
+                        >.
+                    </li>
+                </ul>
+            </section>
+            <section aria-label="More help">
+                <p>
+                    <a
+                        id="guide"
+                        href="https://ontheclock-production.up.railway.app/app/guide/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >User guide</a
+                    >
+                    ·
+                    <a
+                        id="privacy"
+                        href="https://ontheclock-production.up.railway.app/app/privacy/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >What OnTheClock keeps about you</a
+                    >
+                </p>
+            </section>
+            <details id="advanced">
+                <summary>Another server, or an access key</summary>
+                <p>
+                    For a server of your own, or an access key you were given instead of an invite.
+                    Both values stay on this computer.
+                </p>
+                <form id="form" novalidate>
+                    <label>
+                        Server address
+                        <input
+                            id="serverUrl"
+                            type="url"
+                            inputmode="url"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="https://ontheclock-production.up.railway.app"
+                        />
+                        <small
+                            >Leave empty for OnTheClock's own server. Use http://127.0.0.1:8000 for
+                            one running on this computer.</small
+                        >
+                    </label>
+                    <label>
+                        Access token
+                        <input id="token" type="password" autocomplete="off" spellcheck="false" />
+                        <small
+                            >An access key (otc_…). Leave empty to sign in with Google instead, or
+                            for a local server without keys.</small
+                        >
+                    </label>
+                    <div class="row">
+                        <button type="submit" id="save">Save</button>
+                        <button type="button" id="test">Test connection</button>
+                    </div>
+                    <div id="result" role="status" aria-live="polite"></div>
+                </form>
+            </details>
+        </main>
         <script type="module" src="./options.ts"></script>
     </body>
 </html>

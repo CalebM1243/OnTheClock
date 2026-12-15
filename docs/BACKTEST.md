@@ -46,6 +46,23 @@ Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (an
    opponents), with a 95% bootstrap interval on the mean difference, the share of
    seats where one beat the other, and the mean change in league place. Results are
    also split by scoring format and by draft slot (early, middle, late third).
+6. **Play the season head to head.** With weekly stats, every team's points in every
+   week (the same lineups as above) are turned into a fantasy season
+   (`backtest/season.py`). The corpus keeps no schedule and no playoff settings, so:
+   * **weekly win rate** is all-play: the share of the league's other teams the seat
+     outscored each regular-season week (a tie is half);
+   * the season is played over `--schedules` (default 400) random round-robin
+     schedules, the same ones for every strategy of a draft; teams are seeded by
+     wins, then points scored;
+   * the last 3 weeks of data are the playoffs: 6 teams in leagues of 10 or more
+     (seeds 1 and 2 rest a week; 4 plays 5 and 3 plays 6, then 1 meets the 4-5
+     winner and 2 the 3-6 winner, Sleeper's fixed bracket), else 4 (1 plays 4, 2
+     plays 3), then the final; a tied game goes to the higher seed;
+   * **playoffs** and **title** are the shares of schedules in which the seat made
+     the playoffs and won the title. Leagues of 4 teams or fewer get none.
+   With 17 weeks that is a 14-week regular season; a season still being played is
+   compressed (13 weeks: 10 + 3). The report shows the means per strategy and the
+   seat-by-seat differences with 95% intervals.
 
 ### Strategies
 
@@ -72,6 +89,68 @@ strategy against the real manager):
 | Opponents weakened by stand-ins make the seat's place look better | Places are counted against the real other teams, not the replay's. Points are the seat's own. |
 | A strawman baseline | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too. |
 | One crashed or stuck draft hiding in the totals | A failing draft is left out and counted; a stuck one stops the run with an error. |
+
+## Auctions
+
+`--auction next` replays **auctions** instead (`backtest/auction.py`): the seat bids as
+a person following the auction panel would, and every other team buys what it really
+bought, at the price it really paid. Strategies: `advice` (the live auction advice;
+it uses no pick odds, so no `--models`) and `actual`.
+
+1. **Auctions used.** Complete auctions of real redraft leagues: every price known, no
+   kept players or defensive-player slots, a budget of $100 to $1,000, no team over
+   it, at least 85% of the room's money spent, and sales in the order they happened (a
+   board typed in team by team after the auction is left out: its order says nothing
+   about when players went). The same weeks, seal and tune/test split as the snake
+   replay.
+2. **Bids.** Before each sale the advice makes its sheet, knowing only the sales so
+   far, and bids up to its most for the player up (`bid_up_to`, if he is among the 30
+   options the panel shows, never more than the team can bid). It never sees the price
+   he went for.
+3. **The seat's real buys.** If its manager bought him for X, the advice buys him for X
+   if its most is X or more; otherwise he leaves the board unsold. As in the snake
+   replay, the advice can't pass on a player its manager paid up for and get him
+   cheap later when nobody else bids.
+4. **The other teams' buys.** A team that bought a player for X would have paid X and
+   maybe more; nobody recorded how much. The replay gives it a limit over X and the
+   advice gets the player only by bidding more than that limit, paying $1 over it
+   (`next`, as an open auction ends) or its own most (`max`, doubly cautious). By
+   default the limit is X plus the headroom measured for X's price band, and always at
+   least X + $1 (`HEADROOM` in `backtest/auction.py`); `--auction-margin` replaces it
+   with one flat share for every price. The headroom is measured, not tuned: the price
+   is the second-highest bidder's limit, so how much the same player's price varies
+   between rooms says how far the winner's limit tends to sit above it. In 1,123
+   Sleeper redraft auctions of 2024 (a season no replay uses), with each room's heat
+   taken out and prices put on a 12-team $200 scale:
+
+   | Price ($200, 12 teams) | Log sd of the price | Winner's median limit over the price |
+   | --- | --- | --- |
+   | $40 and up | 0.19 | 18% |
+   | $20-40 | 0.23 | 23% |
+   | $10-20 | 0.39 | 42% |
+   | $5-10 | 0.70 | 88% |
+   | $3-5 | 0.83 | 111% |
+   | under $3 | 0.66 | 82% |
+
+   (median of the top of 8 bidders' limits over the second; the mean is higher, as a
+   few winners would have paid far more). Rooms differ in scoring and week as well, so
+   the spread between rooms overstates the spread within one: the measured limits
+   lean cautious.
+5. **Spots left after the last sale** are bought for $1 each with the advice's best
+   option nobody bought.
+6. **Score** as above (weekly lineups, the wire, head to head), the seat placed
+   against the league's real other teams. A team the advice outbid keeps the player
+   in its real roster: outbidding never weakens a rival.
+
+The report gives every result with its rival limit, and the limit decides a lot: a
+rival that would have paid more for every player leaves the advice only its own
+manager's buys (`--auction-margin inf`, a floor that wastes most of its money), and one
+that would not have paid a dollar more (`--auction next --auction-margin 0`) is the
+hopeful bound. What the replay can't show: which players the advice would nominate
+(nominations stay in their real order), how a rival it outbid would have spent the
+money it kept (later prices stay as they really were, which flatters the advice a
+little), and the advice's price constants (price decay, room heat), which were fitted on
+2024 and 2025 rooms, so 2026 is the fully clean season.
 
 ## Tune, test and sealed drafts
 
@@ -179,6 +258,10 @@ processes and stops the run with an error instead of hanging it. A model trained
 earlier seasons only: `ontheclock predict train --corpus data/sleeper --test-season
 2025 --out data/models-trained-on-2024`.
 
+Auctions: add `--auction next` (no `--models`; `--auction-margin` defaults to the
+measured 0.25). About 3.5 s per seat on one core: the advice makes a sheet before every
+sale while the seat has spots left.
+
 Weekly stats: `https://api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`,
 saved as `<folder>/<season>-w01.json` ... `-w17.json`.
 
@@ -189,7 +272,8 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
   which is closer to a manager but still knows who played (a late scratch never
   costs a start). `--lineups wire` fills only empty slots from free agents; it does
   not stream a better free agent over a weak starter, pick up breakouts or trade.
-  None plays head-to-head. Drafting is all that is compared.
+  The head-to-head numbers use random schedules and default playoff settings, not
+  the league's own. Drafting is all that is compared.
 * **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
 * **League scoring, in older corpora.** A corpus written since version 2 keeps each

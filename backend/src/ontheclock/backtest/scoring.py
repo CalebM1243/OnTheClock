@@ -89,7 +89,7 @@ def week_points(
     return out
 
 
-def team_points(
+def team_weeks(
     slots: Mapping[RosterSlot, int],
     roster: Sequence[str],
     positions: Mapping[str, Position | None],
@@ -97,8 +97,8 @@ def team_points(
     projected: Mapping[str, float] | None = None,
     wire: WireWeeks | None = None,
     breakdown: dict[str, float] | None = None,
-) -> float:
-    """The roster's points summed over ``weeks`` (each: points per player id who
+) -> list[float]:
+    """The roster's points in each of ``weeks`` (each: points per player id who
     played that week; a player missing from a week did not play).
 
     Without ``projected``: each week's best lineup (best ball). With it (season
@@ -110,7 +110,7 @@ def team_points(
     ``breakdown``, if given, gains the points scored per starting slot (``"RB"``,
     ``"FLEX"``...), the weeks a slot was left empty (``"empty:RB"``) and the free
     agents started (``"wire:RB"``), summed over the weeks."""
-    total = 0.0
+    out: list[float] = []
     seats = _seats(slots)
     on_roster = set(roster)
     for w, week in enumerate(weeks):
@@ -127,6 +127,7 @@ def team_points(
                     ids.append(p)
                     pool.append((positions.get(p), _SEAT + max(projected.get(p, 0.0), 0.0)))
         seated = _assign(seats, pool)
+        total = 0.0
         for i, slot in seated:
             points = week.get(ids[i], 0.0) if projected is not None else max(pool[i][1], 0.0)
             total += points
@@ -135,6 +136,7 @@ def team_points(
                 if projected is not None and i >= free:
                     key = f"wire:{slot.value}"
                     breakdown[key] = breakdown.get(key, 0.0) + 1
+        out.append(total)
         if breakdown is not None:
             filled = Counter(slot for _, slot in seated)
             for slot in set(seats):
@@ -143,7 +145,20 @@ def team_points(
                     breakdown[f"empty:{slot.value}"] = (
                         breakdown.get(f"empty:{slot.value}", 0.0) + empty
                     )
-    return total
+    return out
+
+
+def team_points(
+    slots: Mapping[RosterSlot, int],
+    roster: Sequence[str],
+    positions: Mapping[str, Position | None],
+    weeks: Sequence[Mapping[str, float]],
+    projected: Mapping[str, float] | None = None,
+    wire: WireWeeks | None = None,
+    breakdown: dict[str, float] | None = None,
+) -> float:
+    """The roster's points summed over ``weeks``: see :func:`team_weeks`."""
+    return sum(team_weeks(slots, roster, positions, weeks, projected, wire, breakdown))
 
 
 @dataclass(frozen=True)

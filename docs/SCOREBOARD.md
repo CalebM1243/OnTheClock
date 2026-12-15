@@ -9,7 +9,7 @@ The stats page (`/app/stats/` on the server) shows these numbers from
 Change that file in the same PR as this page: `tests/unit/test_showcase.py` fails when
 the two disagree.
 
-Last updated 2026-12-13, main at e7de469 (advice of PR 112 and later).
+Last updated 2026-12-14, main at e7de469 (advice of PR 112 and later).
 
 ## Advice edge: points per season over the real manager
 
@@ -40,6 +40,119 @@ are 95%, paired bootstrap over seats.
   +70 [+56, +84] (466 drafts), 2026 +43 [+34, +53] (627 drafts).
 * Only 2025 and 2026 projections are preseason-clean; earlier seasons' payloads know
   how the season went and are never used.
+
+## Head to head: weekly wins, playoffs, titles
+
+The same replays played as fantasy seasons ([BACKTEST.md](BACKTEST.md#how-it-works),
+step 6): every team's weekly points, with the same wire lineups, over 400 random
+schedules per league, seeded by wins, with Sleeper's playoff bracket on the real
+points of the last three weeks. Weekly win rate is all-play: the share of the
+league's other teams the seat outscored each regular-season week. The difference
+(advice minus manager, in percentage points) has a 95% paired bootstrap interval.
+
+| Season | Drafts | Seats | Weekly win rate (advice vs manager) | Made the playoffs | Won the title | By luck alone (playoffs, title) |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| 2025, test part, 14 + 3 weeks | 600 | 600 | 53.7% vs 49.6% (+4.1 [+2.9, +5.3]) | 63.2% vs 51.9% (+11.3 [+7.8, +14.7]) | **16.6% vs 8.2% (+8.4 [+6.4, +10.6])** | 52.6%, 9.1% |
+| 2025, 12-team leagues, 14 + 3 weeks | 319 | 319 | 53.2% vs 49.4% (+3.8 [+2.2, +5.4]) | 59.3% vs 48.6% (+10.7 [+6.2, +15.3]) | **15.1% vs 7.4% (+7.7 [+4.9, +10.4])** | 50.0%, 8.3% |
+| 2026, test part, 10 + 3 weeks | 600 | 600 | 54.2% vs 50.6% (+3.6 [+2.3, +4.8]) | 63.2% vs 53.9% (+9.3 [+6.1, +12.3]) | **12.0% vs 8.7% (+3.3 [+1.6, +5.1])** | 52.4%, 9.0% |
+| 2026, 12-team leagues, 10 + 3 weeks | 335 | 335 | 54.1% vs 50.9% (+3.2 [+1.7, +4.9]) | 60.8% vs 52.7% (+8.1 [+3.9, +12.5]) | **11.4% vs 8.8% (+2.6 [-0.0, +5.0])** | 50.0%, 8.3% |
+
+* The drafts: the first 600 of each season's 1,500 test-part drafts above, by draft
+  hash, one seat each; advice with pick odds against the real manager of that seat.
+  Code c84f25f (the head-to-head code; the advice is that of e7de469).
+* The drafts keep no playoff settings: 6 teams make the playoffs in leagues of 10 or
+  more, 4 otherwise. Ten-team leagues send 60% of their teams, so over all league
+  sizes a team makes it about 52% of the time by luck alone; 12-team leagues (50%)
+  are shown on their own.
+* 2026 is still being played: its 13 weeks are a 10-week regular season and 3
+  playoff weeks.
+* No hindsight waiver pickups, trades or real schedules; every team is treated the
+  same way.
+
+## Auction advice: points per season over the real manager
+
+The auction advice bids for one seat of real Sleeper auctions; every other team buys
+what it really bought at the price it really paid ([BACKTEST.md](BACKTEST.md#auctions)).
+The advice buys its manager's player at the real price if it bids that much, and
+gets another team's player only by bidding over what that team would have paid,
+which nobody recorded. The headline takes that as the price plus the headroom
+measured for the price's band (18% for $40+ players, 23% for $20-40, 42% for $10-20,
+80-110% under $10, always at least $1), from how much the same player's price varies
+between rooms (2024 auctions, a season no replay uses). Flat limits of 25%, 50% and
+0% over the price show how much the answer rests on that unknown. Same wire scoring
+and head-to-head seasons as above; intervals are 95%, bootstrap over auctions.
+
+| Season | Auctions | Seats | Rival would pay | Points over the manager | Better seat | Made the playoffs | Won the title |
+| --- | ---: | ---: | --- | --- | ---: | --- | --- |
+| 2025, auctions, test part, weeks 1-17 | 218 | 436 | measured per price band | **+71 [+49, +94]** | 61.5% | 62.6% vs 54.5% (+8.1 [+4.0, +12.3]) | 14.1% vs 9.1% (+5.0 [+2.0, +8.1]) |
+| 2025, auctions, test part, weeks 1-17, flat 25% | 218 | 436 | 25% over the price | +73 [+52, +95] | 63.3% | 65.1% vs 54.5% (+10.6 [+6.7, +14.6]) | 12.7% vs 9.1% (+3.6 [+1.0, +6.4]) |
+| 2025, auctions, test part, weeks 1-17, flat 50% | 218 | 436 | 50% over the price | +36 [+16, +57] | 55.7% | 57.9% vs 54.5% (+3.4 [-0.4, +7.2]) | 10.9% vs 9.1% (+1.8 [-0.5, +4.3]) |
+| 2025, auctions, test part, weeks 1-17, flat 0% | 218 | 436 | 0% over the price | +135 [+109, +161] | 70.6% | 74.4% vs 54.5% (+19.9 [+15.6, +24.4]) | 21.1% vs 9.1% (+12.0 [+8.6, +15.8]) |
+| 2026, auctions, test part, weeks 1-13 | 224 | 448 | measured per price band | **+46 [+29, +65]** | 62.2% | 62.8% vs 53.6% (+9.2 [+5.3, +13.2]) | 12.4% vs 9.9% (+2.5 [+0.1, +4.9]) |
+| 2026, auctions, test part, weeks 1-13, flat 25% | 224 | 448 | 25% over the price | +45 [+29, +62] | 59.8% | 63.1% vs 53.6% (+9.5 [+5.8, +13.1]) | 10.0% vs 9.9% (+0.1 [-2.0, +2.2]) |
+| 2026, auctions, test part, weeks 1-13, flat 50% | 224 | 448 | 50% over the price | +25 [+10, +41] | 56.5% | 58.2% vs 53.6% (+4.6 [+1.0, +8.3]) | 10.1% vs 9.9% (+0.2 [-1.9, +2.3]) |
+| 2026, auctions, test part, weeks 1-13, flat 0% | 224 | 448 | 0% over the price | +122 [+102, +141] | 75.2% | 79.5% vs 53.6% (+25.9 [+21.9, +29.6]) | 18.1% vs 9.9% (+8.2 [+5.1, +11.3]) |
+
+* The auctions: every usable test-part auction of 2025-W35/W36 and 2026-W35/W36 in the
+  99,430-draft crawl (redraft, complete, prices known, no keepers; tune-part and
+  sealed auctions left out), two seats each. Standard scoring with the league's
+  reception points (the auction extract keeps no league tables). Every row is the
+  advice of code a528cc4 (with the spend-down below), run on the test part after the
+  measured limits were fixed; the first run of those limits, code fea0aa3 before the
+  spend-down, gave +58 and +37.
+* The answer leans on that one unknown. If no rival would have paid a dollar more,
+  the edge is +135 (2025) and +122 (2026); at 50% over the price it is +36 and +25;
+  if every rival would have paid any price, the advice can only keep some of its
+  manager's buys and loses (-177 in 2026 at code a33bfb4, leaving $102 unspent).
+  An earlier run with a flat 25% that allowed $0 of headroom on $1-3 players gave
+  +75 and +47: the at-least-$1 rule costs the advice cheap players it used to win.
+* 2026 is the clean season: the advice's price constants were fitted on 2024 and 2025
+  rooms. Its title share moves least in 2026 (+2.5 points [+0.1, +4.9]), while
+  points, weekly wins (54.5% vs 50.6%) and playoffs (+9.2) move more.
+* Nominations stay in their real order, so how the advice nominates is not tested.
+  A rival it outbid keeps that money for later sales whose prices stay as they really
+  were, which flatters the advice a little.
+* Money left unspent: $3.1 vs the managers' $2.5 in 2025, $4.0 vs $2.7 in 2026
+  (before the spend-down below, $10.0 and $9.1).
+
+Outbids in the headline run, per seat, by the rival's price (prices on a 12-team $200
+scale). The advice pays over the rival's limit, so it pays more than the rival did;
+points are each player's actual points over the weeks scored (2026: weeks 1-13).
+
+| Season | Rival's price | Outbids per seat | Rival paid | Advice paid | Season points per player |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2025 | $40 and up | 0.43 | $46.1 | $54.9 | 256.9 |
+| 2025 | $20-40 | 1.86 | $27.3 | $34.0 | 201.8 |
+| 2025 | $10-20 | 1.31 | $13.7 | $20.0 | 163.6 |
+| 2025 | $5-10 | 0.88 | $6.6 | $13.0 | 165.7 |
+| 2025 | under $5 | 5.93 | $1.9 | $4.4 | 144.5 |
+| 2026 | $40 and up | 0.61 | $51.9 | $61.9 | 218.7 |
+| 2026 | $20-40 | 1.49 | $26.9 | $33.6 | 175.9 |
+| 2026 | $10-20 | 1.49 | $13.2 | $19.3 | 131.0 |
+| 2026 | $5-10 | 1.07 | $6.8 | $13.4 | 125.8 |
+| 2026 | under $5 | 5.80 | $1.9 | $4.4 | 111.6 |
+
+### Spend-down: spending the money the advice left
+
+Since PR 175 a team's price of a point never drops below the one at which its spare
+money would buy the best players for its open spots twice over (`SPEND_DOWN`, chosen
+on the tune part over 1 and 3). Run once on the same test-part seats with the
+headline rule (measured per price band), paired against the advice above:
+
+| Season | Auctions | Seats | Spend-down vs before, same seats | Points over the manager | Better seat | Made the playoffs | Won the title | Money left (manager) |
+| --- | ---: | ---: | --- | --- | ---: | --- | --- | --- |
+| 2025, auctions, test part, weeks 1-17, spend-down | 218 | 436 | **+13.9 [+7.3, +20.6]** | +71 [+49, +94] (was +58) | 61.5% | 62.6% vs 54.5% (+2.3 [+0.8, +3.9] over before) | 14.1% vs 9.1% (+0.6 [-0.6, +1.7]) | $3.1 ($2.5) |
+| 2026, auctions, test part, weeks 1-13, spend-down | 224 | 448 | **+9.9 [+4.7, +15.0]** | +46 [+29, +65] (was +37) | 62.2% | 62.8% vs 53.6% (+2.2 [+0.8, +3.6] over before) | 12.4% vs 9.9% (+0.8 [-0.3, +1.9]) | $4.0 ($2.7) |
+
+* Code 4643b6b. The run used main at ffb6309 with this advice change, whose logic
+  4643b6b holds unchanged; "before" is main at ffb6309, whose rows reproduce the
+  headline rows above (the advice has not changed since fea0aa3). Tune part (158 and
+  121 auctions): factor 1 +14.0 and +2.5, 2 +27.4 and +8.4, 3 +30.4 and +13.3 (3 no
+  surer than 2, and it already raises half the bids with 10 to 12 spots open). With
+  every rival going up to 50% over its price (tune part): +14.6 and +7.6.
+* The tables above, `scoreboard.json` and the stats page were rerun in full at
+  a528cc4 (raw files in project files `backtest/auction/raw-v3/`); their headline
+  rows match this table's spend-down column.
 
 ## Sealed final test
 

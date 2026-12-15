@@ -204,6 +204,46 @@ export const PANEL_CSS = `
 .otc-picker button:hover { border-color: var(--accent); }
 .otc-picker button span { color: var(--faint); font-weight: 500; width: 18px; flex-shrink: 0; }
 
+.otc-grade { flex-shrink: 0; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; background: #262e39; color: var(--text); }
+.otc-grade[data-size="big"] { min-width: 56px; height: 56px; border-radius: 14px; font-size: 26px; }
+.otc-grade[data-tone="a"] { background: #123d30; color: #5fe3b5; }
+.otc-grade[data-tone="b"] { background: #16305a; color: #a9cbff; }
+.otc-grade[data-tone="c"] { background: #3b3320; color: #e6d28a; }
+.otc-grade[data-tone="d"] { background: #4a2016; color: #ffb59a; }
+.otc-report-mine { padding: 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--accent-line); display: flex; flex-direction: column; gap: 10px; }
+.otc-report-mine-top { display: flex; gap: 12px; align-items: center; }
+.otc-report-mine-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.otc-report-mine-name { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
+.otc-report-mine-sub { font-size: 12.5px; color: var(--soft); }
+.otc-report-details { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 8px; }
+.otc-report-line { margin: 0; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.otc-odds-grid { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }
+.otc-odds-grid div { padding: 6px 8px; border-radius: 8px; background: var(--row); border: 1px solid var(--line-soft); }
+.otc-odds-grid dt { font-size: 11px; color: var(--muted); }
+.otc-odds-grid dd { margin: 2px 0 0; font-weight: 700; font-size: 15px; }
+.otc-spots { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.otc-spot b { font-weight: 700; }
+.otc-spot[data-tone="strong"] b { color: var(--good); }
+.otc-spot[data-tone="weak"] b { color: var(--low); }
+.otc-lineup { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.otc-lineup th, .otc-lineup td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.otc-lineup thead th { font-size: 11px; font-weight: 600; color: var(--muted); }
+.otc-lineup tbody th { font-weight: 600; white-space: nowrap; }
+.otc-lineup td.num { white-space: nowrap; }
+.otc-lineup tr[data-tone="strong"] th { color: var(--good); }
+.otc-lineup tr[data-tone="weak"] th { color: var(--low); }
+.otc-report-head { display: flex; justify-content: space-between; padding: 0 10px 6px; }
+.otc-report-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.otc-report-team:nth-child(even) .otc-report-row { background: var(--row); }
+.otc-report-team[data-mine="true"] .otc-report-row { border-color: var(--accent-line); }
+.otc-report-row { width: 100%; display: grid; grid-template-columns: 22px auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; }
+.otc-report-row:hover { border-color: var(--line); }
+.otc-report-rank { color: var(--muted); font-weight: 600; text-align: right; }
+.otc-report-name { display: flex; gap: 6px; align-items: center; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.otc-report-stat { font-weight: 700; color: var(--soft); }
+.otc-report-share { display: flex; gap: 10px; align-items: center; padding: 0 2px; }
+.otc-report-said { font-size: 12px; color: var(--muted); }
+
 /* Fingers need bigger targets than a mouse does. */
 @media (pointer: coarse) {
   .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
@@ -216,6 +256,7 @@ export const PANEL_CSS = `
   .otc-why summary { line-height: 40px; }
   .otc-finding-links a { min-height: 40px; }
   .otc-foot { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+  .otc-report-row { min-height: 48px; }
 }
 
 .otc-pill { all: initial; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: #14181f; color: #eef1f5; border: 1px solid #2a323d; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }

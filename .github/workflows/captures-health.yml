@@ -1,0 +1,71 @@
+name: captures health
+
+# Alerts when the live server's in-season captures of Sleeper fall behind
+# (docs/CAPTURES.md): a week's projections not saved, player status gone stale, Sleeper's
+# calendar not read, or the store near its size limit. Data not captured during the
+# season is gone for good (Sleeper keeps no old copies), so a miss must be seen within a
+# day, not in spring.
+#
+# Runs every morning from September to January. A failed scheduled run emails the
+# repository's owner (GitHub's default for scheduled workflows); nothing else is needed.
+# Reads only the public /healthz; it needs no secret and changes nothing.
+
+on:
+  schedule:
+    - cron: "23 14 * 9-12,1 *" # daily, 8:23 AM Central (9:23 in summer time)
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/captures-health.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: captures-health
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: in-season captures keep up
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+    steps:
+      - name: Ask the server
+        # A pull request only checks that the step runs (the server may be mid-deploy,
+        # or not have this code yet): it never fails on the answer.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -eu
+          body=""
+          # Five tries over about four minutes: a deploy restarts the server.
+          for attempt in 1 2 3 4 5; do
+            if body="$(curl --silent --show-error --fail --max-time 20 "$OTC_URL/healthz")"; then
+              break
+            fi
+            body=""
+            echo "try $attempt: no answer from the server"
+            [ "$attempt" = 5 ] || sleep 60
+          done
+          if [ -z "$body" ]; then
+            echo "::error::The server did not answer /healthz, so no captures are being taken."
+            exit 1
+          fi
+          status="$(printf '%s' "$body" | jq -r '.captures // "missing"')"
+          note="$(printf '%s' "$body" | jq -r '.capturesNote // ""')"
+          head="$(printf '%s' "$body" | jq -r '.capturesHead // ""')"
+          echo "captures: $status ${note:+($note)}"
+          # Logged on GitHub, where the server can't rewrite it: the record up to this
+          # head can't later be rebuilt unnoticed (docs/CAPTURES.md, "Proof of when").
+          echo "chain head on $(date -u +%Y-%m-%dT%H:%MZ): ${head:-none}"
+          case "$status" in
+            ok|off) ;;
+            late|full)
+              echo "::error::In-season captures are $status: $note. See docs/CAPTURES.md, 'When the alert fires'."
+              exit 1 ;;
+            *)
+              echo "::error::The server reports captures '$status' (expected ok, off, late or full)."
+              exit 1 ;;
+          esac
