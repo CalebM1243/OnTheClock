@@ -238,6 +238,101 @@ The 2024 payload's points were revised in-season (its ADP still looks preseason)
 and beats ADP in 98% of seats, which no preseason information could do. **Do not use
 the 2024 payload.** For 2025 the advice's edge is modest, as honest advice should be.
 
+## Dynasty drafts
+
+`ontheclock backtest dynasty` replays real **dynasty** drafts (`backtest/dynasty.py`):
+rookie drafts (`--kind rookie`, that year's rookies only) and startups (`--kind
+startup`, every player). The replay is the same as for snake drafts: one seat drafts by
+a strategy, the other teams pick what they really picked (a stand-in by ADP when the
+seat took their player), and the seat's real manager's players leave the board at the
+pick they were taken. Traded picks stay with the team that made them. Strategies:
+`value` (the dynasty value ranking, `dynasty/rank.py`), `market` (best by ADP) and
+`actual`.
+
+`value` takes the top of the ranking each turn and knows nothing of the roster, so in a
+startup it piles onto whichever position ranks highest (in the 2022-24 tune it drafted
+about 15 QBs a seat). It measures the ranking, not the product. Startups also replay
+the **live room's** path, three ways, with the same team-aware advice (`advise_draft`,
+no pick odds) as a redraft:
+
+* `advice`: each player's points are his season equivalent over the horizon
+  (`dynasty/live.py` `dynasty_baselines`, the bar each position's replacement level
+  before the draft), with the age curves' spread, as the live room ranks a startup once
+  its dynasty value is switched on;
+* `advice-sure`: the same with the spread left out (later seasons taken as sure);
+* `season`: this season's market points alone, what the live room advises today.
+
+A strategy that picks a player already taken is a fault in the strategy, and the run
+stops: leaving out just those drafts would bias the comparison. A board that runs out
+of stand-ins is left out for every strategy alike and counted.
+
+**What a draft is worth.** A dynasty team keeps its players for years, so each draft
+is scored on every season from its own to `--last-scored`, on real season totals
+(`stats-<season>.json`, unscaled; a season still being played counts its weeks so far):
+
+* startup: each season, the roster's best starting lineup on that season's totals. Only
+  the drafted roster plays: no later rookie drafts, trades or waiver moves, for any team;
+* rookie draft: the rest of a team's roster is not in the corpus, so the rookies are
+  scored on their own: each season, each one's points over his position's bar (the
+  points of the best player in the whole league, veterans included, past the league's
+  starters at that position that season; a superflex slot counts as one more QB per
+  team), 0 when under it. Kickers and defenses are not scored.
+
+The value strategy sets its own bars the same way on last season's league (not on the
+board, which in a rookie draft is one class and often thinner than the starters).
+
+The report compares strategies seat by seat over the first 1, 2, 3 ... scored
+seasons, overall and by draft season, with 95% intervals that resample whole drafts.
+
+**Keeping the future out:**
+
+1. Every ADP a draft uses (the market strategy, the stand-ins, rookie ADP, this
+   season's market points) comes from dynasty drafts of the same kind held in
+   **earlier weeks** (`AdpBook`); a draft without one is left out. Veterans-only
+   startups (Sleeper `player_type` 2) are a market of their own and are left out.
+2. The dynasty model of a draft in season Y (age curves, rookie map) is fitted on
+   seasons up to Y - 1 only; `rank_options` and the advice strategies refuse anything
+   fitted later.
+3. This season's points come from the market (the ADP order read against last season's
+   points at each place), not projections: saved projections before 2025 know the
+   season they project.
+4. Mock drafts are left out. Tune, test and sealed drafts as above.
+
+What it can't show: what a team does after the draft (later rookie drafts, trades,
+waivers), the rest of a rookie-draft team's roster, or weekly lineups before 2024
+(season totals see no byes and undervalue depth, the same for every strategy).
+
+**What the tune part decided (12-15, tune part only; the test part was not run because
+nothing passed).** Points per seat over the first 1 / 2 / 3 / 4 scored seasons; 95%
+intervals resample drafts. Raw files and scripts are in the project files
+(`dynasty/backtest/`).
+
+* Rookie drafts, classes 2022-24 (2021 has no earlier class to fit the rookie map on),
+  5,111 drafts: `value` vs managers over 3 seasons -27.3 [-30.9, -23.8], `market` +7.3.
+  `value` takes 2.0-2.3 QBs a seat (managers 0.5-0.7): with no rookie near the bar, its
+  value is all spread, and a constant spread per position favours deep QBs. The rookie
+  map alone orders a class about as the market does (Spearman 0.758 vs 0.761 against
+  real points over the bar), so there is nothing to add. The live room advises rookie
+  drafts in their usual order.
+* Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
+
+  | dynasty settings | 1 | 2 | 3 | 4 seasons |
+  |---|---|---|---|---|
+  | horizon 2, weight 0.5 | -56 | -78 | -97 [-133, -59] | -67 |
+  | horizon 3, weight 0.75 (live) | -88 | -121 | -186 [-228, -143] | -139 |
+  | horizon 5, weight 0.9 | -96 | -159 | -263 [-311, -214] | -198 |
+  | horizon 3, weight 0.75, flat age curves | -47 | -108 | -195 [-241, -148] | -152 |
+
+  The more weight on later seasons, the bigger the loss. With no weight (horizon 1),
+  `advice` is `season`. `advice` drafts younger (top-10 age 25.4 vs 26.0) and gives up
+  88 points in year 1 to get back 44 in year 4. The spread helps (`advice` vs
+  `advice-sure` +44 over 3 seasons) but not enough. The curves' levels fall steeply for
+  RBs and TEs (about x0.67 a season for RBs), and the market's order already prices
+  that in. `season` beats `market` by +128 over 3 seasons.
+
+So the dynasty value stays off in the live room (`dynasty/live.py` `CALIBRATED`), and
+startups keep today's season-long advice.
+
 ## Running it
 
 From `backend/`, with the corpus, a trained model folder and the two Sleeper payloads

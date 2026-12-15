@@ -195,6 +195,11 @@ class ReplayError(Exception):
     """A strategy chose a player that can't be taken."""
 
 
+class TakenPlayerError(ReplayError):
+    """The seat's strategy chose a player already taken (a fault in the strategy, not
+    the board running out)."""
+
+
 def replay(
     draft: CorpusDraft,
     seat: int,
@@ -202,11 +207,13 @@ def replay(
     *,
     players: Mapping[str, PlayerRef],
     ranking: Ranking,
+    context: DraftContext | None = None,
 ) -> Replay:
     """Replay ``draft`` with ``drafter`` making the picks of column ``seat``.
 
     ``drafter=None`` replays the draft as it happened. ``players``: what is known of
     every player by id (a player missing from it is built from the corpus pick).
+    ``context``: the draft as the strategy sees it (default :func:`context_for`).
 
     The players the seat's real manager took leave the board at the pick he took
     them, whether or not the strategy took them. Otherwise a strategy could pass on
@@ -217,7 +224,7 @@ def replay(
     """
     if not 1 <= seat <= draft.teams:
         raise ValueError(f"seat {seat} is not a column of a {draft.teams}-team board")
-    context = context_for(draft)
+    context = context or context_for(draft)
     engine = DraftEngine(context)
     taken: set[str] = set()
     result = Replay(seat=seat, rosters={slot: [] for slot in range(1, draft.teams + 1)})
@@ -237,7 +244,9 @@ def replay(
         if pick.team == seat and drafter is not None:
             player = drafter.choose(engine, manager_id(seat), frozenset(gone))
             if player.platform_id in taken:
-                raise ReplayError(f"pick {pick.pick_no}: {player.platform_id} is already taken")
+                raise TakenPlayerError(
+                    f"pick {pick.pick_no}: {player.platform_id} is already taken"
+                )
             known.setdefault(player.platform_id, player)
             result.seat_picks.append(player.platform_id)
             if pick.player_id != player.platform_id and pick.player_id not in taken:
