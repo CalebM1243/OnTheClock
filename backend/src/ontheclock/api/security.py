@@ -327,7 +327,9 @@ class DraftAllowance:
         return drafts
 
     def resume(self, caller: Caller, draft_id: str) -> None:
-        """The draft is followed again (a new session took over): it counts again."""
+        """The draft is followed again (a new session took over): it counts again. (That can
+        leave the account one over its limit: the hub reopens a draft without asking the
+        allowance, and the hub's own limits bound it.)"""
         self._ended.get(caller.key, set()).discard(draft_id)
 
     def _counted(self, key: str, drafts: dict[str, list[float]]) -> int:

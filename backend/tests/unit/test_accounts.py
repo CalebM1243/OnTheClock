@@ -356,6 +356,23 @@ def test_an_ended_draft_stops_counting_even_with_a_channel_open() -> None:
         assert allowance.following(account()) == 2
 
 
+def test_a_forgotten_or_idle_ended_draft_counts_again_when_it_comes_back() -> None:
+    clock = Clock()
+    allowance = DraftAllowance(1, 300, monotonic=clock.monotonic)
+    with allowance.hold(account(), "d1"):
+        allowance.end(account(), "d1")
+    clock.mono += 300  # let go for good once it is idle
+    assert allowance.use(account(), "d1") is None  # the same id comes back
+    assert allowance.use(account(), "d2") is not None  # and counts again
+    allowance.forget(account(), "d1")
+
+    with allowance.hold(account(), "d3"):
+        allowance.end(account(), "d3")
+    allowance.forget(account(), "d3")  # given back
+    assert allowance.use(account(), "d3") is None
+    assert allowance.use(account(), "d4") is not None
+
+
 def test_a_draft_that_could_not_be_followed_is_given_back() -> None:
     allowance = DraftAllowance(1, 300)
     allowance.use(account(), "typo")
