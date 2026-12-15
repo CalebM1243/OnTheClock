@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MarketView, ServedReport } from "../src/core/api.gen";
 import { encodeHello, parseMessage, type ReportMessage } from "../src/core/messages";
-import { reportView, slotLabel } from "../src/core/report-view";
+import { reportView, seasonNote, slotLabel } from "../src/core/report-view";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -171,6 +171,51 @@ describe("reportView", () => {
     const view = reportView(withReport(finished(), auction), team.slot);
     expect(view?.headline).toBe("Grade A · 1st of 1 in the power ranking");
     expect(view?.notes.some((note) => note.startsWith("Assumes"))).toBe(false);
+  });
+
+  it("says whose season the odds come from, in words", () => {
+    const report = demoDraftReport().report;
+    expect(seasonNote(report)).toBe(
+      "Uses your league's season: 14 regular-season weeks and 6 playoff teams.",
+    );
+    expect(seasonNote({ ...report, roundWeeks: [1, 1, 2], reseed: true, medianGame: true })).toBe(
+      "Uses your league's season: 14 regular-season weeks and 6 playoff teams, a two-week final, re-seeded after each round, a game against the league median every week.",
+    );
+    expect(seasonNote({ ...report, playoffTeams: 4, roundWeeks: [2, 2] })).toBe(
+      "Uses your league's season: 14 regular-season weeks and 4 playoff teams, two-week playoff rounds.",
+    );
+    expect(seasonNote({ ...report, roundWeeks: [2, 1, 1] })).toMatch(
+      /, playoff rounds of 2, 1, 1 weeks\.$/,
+    );
+    const assumed =
+      "Assumes 14 regular-season weeks and 6 playoff teams, one week a round (no playoff settings from the league).";
+    expect(seasonNote({ ...report, leagueSettings: false })).toBe(assumed);
+    // A server from before league settings were read sends none of the new fields.
+    const { leagueSettings, roundWeeks, reseed, medianGame, ...older } = report;
+    expect([leagueSettings, roundWeeks, reseed, medianGame]).toEqual([true, [], false, false]);
+    const fromOlder = parseMessage(JSON.stringify({ ...demoDraftReport(), report: older }));
+    expect(fromOlder.ok).toBe(true);
+    expect(seasonNote(older as typeof report)).toBe(assumed);
+    // Too few teams for the common playoffs, and none of its own: nothing to say.
+    expect(seasonNote({ ...report, playoffTeams: null, leagueSettings: false })).toBeNull();
+    const view = reportView(withReport(), 7);
+    expect(view?.notes).toContain(seasonNote(report));
+  });
+
+  it("refuses season fields of the wrong shape", () => {
+    const wrongs: ((copy: any) => void)[] = [
+      (copy) => (copy.report.leagueSettings = "yes"),
+      (copy) => (copy.report.reseed = 1),
+      (copy) => (copy.report.medianGame = "no"),
+      (copy) => (copy.report.roundWeeks = [1, "2"]),
+      (copy) => (copy.report.roundWeeks = 2),
+      (copy) => (copy.report.roundWeeks = [1, 1, 1, 1, 1, 1, 1, 1, 1]),
+    ];
+    for (const wrong of wrongs) {
+      const copy = structuredClone(demoDraftReport());
+      wrong(copy);
+      expect(parseMessage(JSON.stringify(copy)).ok).toBe(false);
+    }
   });
 
   it("says when the projections stand in for a season that has none yet", () => {

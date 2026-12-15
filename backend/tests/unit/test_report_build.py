@@ -10,7 +10,7 @@ import pytest
 
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import DraftContext, Manager
+from ontheclock.domain.models import DraftContext, Manager, SeasonSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import RosterEntry
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -78,10 +78,10 @@ def needs(taken: list[str]) -> list[Position]:
     return order or [RB, WR]
 
 
-def snake(good: str = "m1") -> DraftEngine:
+def snake(good: str = "m1", season: SeasonSettings | None = None) -> DraftEngine:
     """A finished draft: ``good`` takes the best player it needs, everyone else the
     worst one it needs (from the top 30 by points)."""
-    ctx = context()
+    ctx = context(season_settings=season)
     engine = DraftEngine(ctx)
     left = sorted(POOL, key=lambda p: -POOL[p][1])
     rosters: dict[str, list[str]] = {f"m{i}": [] for i in range(1, TEAMS + 1)}
@@ -230,16 +230,24 @@ def test_the_same_draft_gets_the_same_report() -> None:
     assert first == second
 
 
-def test_a_twelve_team_league_has_playoff_and_title_odds() -> None:
+def twelve_teams(season: SeasonSettings | None = None) -> DraftEngine:
+    """A finished twelve-team draft, best players first, in a league with ``season``."""
     teams = 12
     lineup = [S.QB, S.RB, S.WR, S.BENCH]
-    ctx = make_context(teams=teams, rounds=len(lineup), lineup=lineup)
+    ctx = make_context(teams=teams, rounds=len(lineup), lineup=lineup, season_settings=season)
     engine = DraftEngine(ctx)
     order = sorted(POOL, key=lambda p: -POOL[p][1])
     for pick_no, pid in enumerate(order[: teams * len(lineup)], start=1):
         engine.apply(PickMade(pick=make_pick(ctx, pick_no, make_player(pid, POOL[pid][0]))))
-    report = report_draft(engine, BASELINES, adp=ADP, sim=QUICK)
+    return engine
+
+
+def test_a_twelve_team_league_has_playoff_and_title_odds() -> None:
+    report = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
     assert (report.regular_weeks, report.playoff_teams) == (14, 6)
+    # No settings from the league: the common season, and the report says so.
+    assert not report.league_settings
+    assert (report.round_weeks, report.reseed, report.median_game) == ((), False, False)
     playoffs = [team.playoffs for team in report.teams]
     titles = [team.title for team in report.teams]
     assert all(p is not None for p in playoffs)
@@ -414,3 +422,45 @@ def test_research_games_are_kept_within_a_season() -> None:
     assert games(11.5) == 11.5
     assert games(25.0) == 17.0
     assert games(0.0) == 1.0
+
+
+def test_the_leagues_own_season_sets_the_playoff_odds() -> None:
+    own = SeasonSettings(
+        regular_weeks=13, playoff_teams=4, round_weeks=(1, 2), reseed=True, median_game=True
+    )
+    report = report_draft(twelve_teams(own), BASELINES, adp=ADP, sim=QUICK)
+    assert report.league_settings
+    assert (report.regular_weeks, report.playoff_teams) == (13, 4)
+    assert (report.round_weeks, report.reseed, report.median_game) == ((1, 2), True, True)
+    playoffs = [team.playoffs or 0.0 for team in report.teams]
+    assert sum(playoffs) == pytest.approx(4.0, abs=0.01)
+    assert sum(team.title or 0.0 for team in report.teams) == pytest.approx(1.0, abs=0.01)
+
+
+def test_a_league_whose_season_is_the_common_one_gets_the_same_report() -> None:
+    common = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
+    own = report_draft(
+        twelve_teams(SeasonSettings(regular_weeks=14, playoff_teams=6)),
+        BASELINES,
+        adp=ADP,
+        sim=QUICK,
+    )
+    assert own.league_settings
+    assert own.teams == common.teams
+    assert own.model_copy(update={"league_settings": False}) == common
+
+
+def test_a_small_league_with_its_own_playoffs_gets_playoff_odds() -> None:
+    # Four teams: too few for the common playoffs, but this league says two make it.
+    two = SeasonSettings(regular_weeks=14, playoff_teams=2)
+    report = report_draft(snake("m1", two), BASELINES, adp=ADP, sim=QUICK)
+    assert (report.league_settings, report.playoff_teams) == (True, 2)
+    playoffs = [team.playoffs or 0.0 for team in report.teams]
+    assert sum(playoffs) == pytest.approx(2.0, abs=0.01)
+    assert report.teams[0].manager_id == "m1"
+    assert playoffs[0] == max(playoffs)
+    # A field bigger than the league: everyone is in.
+    six = SeasonSettings(regular_weeks=14, playoff_teams=6)
+    everyone = report_draft(snake("m1", six), BASELINES, adp=ADP, sim=QUICK)
+    assert everyone.playoff_teams == TEAMS
+    assert all(team.playoffs == 1.0 for team in everyone.teams)
