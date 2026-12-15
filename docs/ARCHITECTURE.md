@@ -972,6 +972,12 @@ managers were in it (the corpus keeps no link between a league's seasons). On sy
 drafts, where managers keep one style for life, history helps, and shuffling the accounts
 makes the gain vanish; both are tests. Whether it helps on real drafts is an open
 question for the first real corpus, and if it does not, the default should be off.
+To try new weights before they go live, `--weights SCALE,CAP` checks those as the
+current ones, `--baseline SCALE,CAP` (of the weights checked) holds them against fixed
+other weights, such as the live ones, paired over every scored draft and inside the
+strategy-switch breakdown (`history_recovery.py`, "vs base" columns), and
+`--skip-drafts N` scores held-out drafts an earlier run never saw, so weights chosen on
+one run are confirmed on fresh drafts.
 
 **Cross-league profiles (Sleeper).** Many Sleeper players draft in several leagues a
 year, so a manager's other drafts can say more about their style than one season of one

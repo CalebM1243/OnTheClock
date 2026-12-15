@@ -14,6 +14,11 @@ check (:mod:`ontheclock.prediction.history_check`):
 2. score that manager's **later picks** (from their third on) both ways, and report
    the log-loss gap (history minus none) by round band, for each group.
 
+With a **baseline** (other weights fixed in advance, such as the previous live
+weights), each later pick is also scored from it, and each band says how the weights as
+they are compare with it (``gap_vs_baseline``): whether stronger weights hold a manager
+who changed strategy back longer than the old ones did. The groups stay as above.
+
 The group is chosen on picks one and two only and scored on the picks after them, so it
 is not selected on the picks it is scored on. A gap that is positive in the first
 bands and shrinks towards zero is the recovery; a gap that stays positive means history
@@ -64,6 +69,7 @@ class _Cell:
 
     history: float = 0.0
     none: float = 0.0
+    baseline: float = 0.0
     picks: int = 0
 
 
@@ -73,12 +79,14 @@ class DraftRecovery:
 
     cells: dict[tuple[str, str], _Cell] = field(default_factory=dict)
     managers: dict[str, int] = field(default_factory=dict)
+    with_baseline: bool = False
 
 
 @dataclass
 class _Team:
     history: Array
     none: Array
+    baseline: Array | None = None
     judged: list[float] = field(default_factory=lambda: [0.0, 0.0])
     """Summed log p of the judged picks: (from history, from none)."""
     seen: int = 0
@@ -91,6 +99,7 @@ def score_draft(
     table: AdpTable,
     team_evidence: dict[int, list[StyleEvidence]],
     prior: PriorConfig | None,
+    baseline: PriorConfig | None = None,
 ) -> DraftRecovery | None:
     """The breakdown's share of one draft; ``None`` without the live weights."""
     if prior is None:
@@ -99,10 +108,13 @@ def score_draft(
         team: _Team(
             history=model.start(blend(model, items, draft.season, prior)[0]),
             none=model.start(None),
+            baseline=None
+            if baseline is None
+            else model.start(blend(model, items, draft.season, baseline)[0]),
         )
         for team, items in team_evidence.items()
     }
-    out = DraftRecovery()
+    out = DraftRecovery(with_baseline=baseline is not None)
     universe, spec = universe_for(draft, table), spec_for(draft)
     for step in replay(draft, universe, spec):
         team = teams.get(step.team)
@@ -112,14 +124,24 @@ def score_draft(
         seen = per_style[:, 0, step.chosen]
         log_h = max(float(np.logaddexp.reduce(seen + model.weights(team.history))), -MAX_SURPRISE)
         log_n = max(float(np.logaddexp.reduce(seen + model.weights(team.none))), -MAX_SURPRISE)
-        _count(out, team, step.pick.round, log_h, log_n)
+        log_b = 0.0
         known = step.pick.picked_by_known
+        if team.baseline is not None:
+            log_b = max(
+                float(np.logaddexp.reduce(seen + model.weights(team.baseline))), -MAX_SURPRISE
+            )
+            team.baseline = model.update(team.baseline, seen, account_known=known)
+        _count(out, team, step.pick.round, (log_h, log_n, log_b))
         team.history = model.update(team.history, seen, account_known=known)
         team.none = model.update(team.none, seen, account_known=known)
     return out
 
 
-def _count(out: DraftRecovery, team: _Team, round_no: int, log_h: float, log_n: float) -> None:
+def _count(
+    out: DraftRecovery, team: _Team, round_no: int, logs: tuple[float, float, float]
+) -> None:
+    """``logs``: log p of the pick from history, from none, and from the baseline."""
+    log_h, log_n, log_b = logs
     team.seen += 1
     if team.seen <= JUDGED_PICKS:
         team.judged[0] += log_h
@@ -135,6 +157,7 @@ def _count(out: DraftRecovery, team: _Team, round_no: int, log_h: float, log_n: 
     cell = out.cells.setdefault((team.group, band), _Cell())
     cell.history -= log_h
     cell.none -= log_n
+    cell.baseline -= log_b
     cell.picks += 1
 
 
@@ -164,28 +187,54 @@ def summarise(drafts: Sequence[DraftRecovery | None], seed: int = 0) -> dict[str
                 "gap": history - none,
                 "gap_ci95": [low, high],
             }
+            if all(d.with_baseline for d in present):
+                bands[band].update(_vs_baseline(cells, picks, seed + 500 + 10 * g + b))
         out[group] = {"managers": sum(d.managers.get(group, 0) for d in present), "bands": bands}
     return out
+
+
+def _vs_baseline(cells: Sequence[_Cell], picks: NDArray[np.float64], seed: int) -> dict[str, Any]:
+    diff = np.asarray([c.history - c.baseline for c in cells])
+    low, high = bootstrap_interval(diff, picks, picks, seed)
+    return {
+        "log_loss_baseline": sum(c.baseline for c in cells) / picks.sum(),
+        "gap_vs_baseline": float(diff.sum() / picks.sum()),
+        "gap_vs_baseline_ci95": [low, high],
+    }
+
+
+def _interval(low: float, high: float) -> str:
+    return "n/a" if math.isnan(low) or math.isnan(high) else f"[{low:+.4f}, {high:+.4f}]"
 
 
 def report_lines(recovery: dict[str, Any]) -> list[str]:
     """The breakdown as lines for the check's report ([] when it was not run)."""
     if not recovery:
         return []
+    baseline = any(
+        "gap_vs_baseline" in row for data in recovery.values() for row in data["bands"].values()
+    )
+    header = f"{'group':<18} {'rounds':<11} {'picks':>7} {'gap':>9} {'95% interval':>20}"
     lines = [
         "",
         "Managers whose first two picks went against / with their history (weights x1),",
         "their later picks: log-loss with history minus without (negative = history helps)",
-        f"{'group':<18} {'rounds':<11} {'picks':>7} {'gap':>9} {'95% interval':>20}",
     ]
+    if baseline:
+        lines.append("and, last two columns, the weights x1 minus the baseline weights")
+        header += f" {'vs base':>9} {'95% interval':>20}"
+    lines.append(header)
     for group, data in recovery.items():
         lines.append(f"{group} ({data['managers']} managers)")
         for band, row in data["bands"].items():
-            low, high = row["gap_ci95"]
-            interval = (
-                "n/a" if math.isnan(low) or math.isnan(high) else f"[{low:+.4f}, {high:+.4f}]"
+            line = (
+                f"{'':<18} {band:<11} {row['picks']:>7} {row['gap']:>+9.4f} "
+                f"{_interval(*row['gap_ci95']):>20}"
             )
-            lines.append(
-                f"{'':<18} {band:<11} {row['picks']:>7} {row['gap']:>+9.4f} {interval:>20}"
-            )
+            if "gap_vs_baseline" in row:
+                line += (
+                    f" {row['gap_vs_baseline']:>+9.4f} "
+                    f"{_interval(*row['gap_vs_baseline_ci95']):>20}"
+                )
+            lines.append(line)
     return lines

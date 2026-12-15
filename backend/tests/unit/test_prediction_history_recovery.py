@@ -119,11 +119,11 @@ def test_exactly_the_first_two_picks_decide_the_group_and_are_never_scored() -> 
     # together (-3 vs -2), better on pick 3 alone.
     picks = [(1, -1.0, -1.0), (2, -2.0, -1.0), (3, -0.5, -4.0), (5, -1.0, -2.0)]
     for round_no, log_h, log_n in picks[:1]:
-        _count(out, team, round_no, log_h, log_n)
+        _count(out, team, round_no, (log_h, log_n, 0.0))
     assert team.group is None  # one pick decides nothing
     assert out.managers == {}
     for round_no, log_h, log_n in picks[1:]:
-        _count(out, team, round_no, log_h, log_n)
+        _count(out, team, round_no, (log_h, log_n, 0.0))
     assert team.group == AGAINST
     assert out.managers == {AGAINST: 1}
     # Only picks three and four are scored, each in its band; picks one and two never.
@@ -136,7 +136,7 @@ def test_a_tie_on_the_first_two_picks_is_with_history() -> None:
     out = DraftRecovery()
     team = _Team(history=np.zeros(1), none=np.zeros(1))
     for round_no in (1, 2):
-        _count(out, team, round_no, -1.0, -1.0)
+        _count(out, team, round_no, (-1.0, -1.0, 0.0))
     assert team.group == WITH
 
 
@@ -167,3 +167,67 @@ def test_summary_sums_drafts_and_says_when_there_is_no_interval() -> None:
     assert both["bands"]["rounds 3-4"]["gap"] == pytest.approx(0.5)
     assert summarise([None, None]) == {}
     assert report_lines({}) == []
+
+
+# ------------------------------------------------------------ against a baseline
+
+
+def test_a_baseline_equal_to_the_weights_as_they_are_gives_no_gap(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(1.0, CONFIG.prior.max_weight))
+    result = run_history_check(lambda: drafts, model, config)
+    for group in GROUPS:
+        for row in result.recovery[group]["bands"].values():
+            assert row["gap_vs_baseline"] == pytest.approx(0.0, abs=1e-12)
+    current = result.variants["all history x1"]
+    assert current["vs_baseline"] == pytest.approx(0.0, abs=1e-12)
+    assert "Against 'baseline x1, cap 0.6'" in result.verdict
+
+
+def test_a_baseline_is_scored_beside_the_weights_as_they_are(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    plain = run_history_check(lambda: drafts, model, CONFIG)
+    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.5, 0.6))
+    result = run_history_check(lambda: drafts, model, config)
+    # The same groups and gaps against no history: the baseline only adds columns.
+    for group in GROUPS:
+        assert result.recovery[group]["managers"] == plain.recovery[group]["managers"]
+        for band, row in result.recovery[group]["bands"].items():
+            mine = plain.recovery[group]["bands"][band]
+            assert row["gap"] == pytest.approx(mine["gap"])
+            assert row["gap_vs_baseline"] == pytest.approx(
+                row["log_loss_history"] - row["log_loss_baseline"]
+            )
+    # The baseline's own row equals the x0.5 weights' row.
+    assert result.variants["baseline x0.5, cap 0.6"]["log_loss"] == pytest.approx(
+        result.variants["all history x0.5"]["log_loss"]
+    )
+    assert "vs base" in result.report()
+    json.dumps(result.to_dict())
+
+
+def test_skipped_drafts_are_not_scored(
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+) -> None:
+    first = run_history_check(
+        lambda: drafts, model, HistoryCheckConfig(dataset=SMALL_DATASET, max_targets=4)
+    )
+    later = run_history_check(
+        lambda: drafts,
+        model,
+        HistoryCheckConfig(dataset=SMALL_DATASET, max_targets=4, skip_targets=4),
+    )
+    both = run_history_check(
+        lambda: drafts, model, HistoryCheckConfig(dataset=SMALL_DATASET, max_targets=8)
+    )
+    assert first.info["picks_scored"] + later.info["picks_scored"] == both.info["picks_scored"]
+
+
+@pytest.mark.parametrize(
+    "bad", [{"skip_targets": -1}, {"baseline": (0.0, 0.6)}, {"baseline": (1.0, 1.0)}]
+)
+def test_bad_settings_are_refused(bad: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match=r"skip_targets|baseline"):
+        HistoryCheckConfig(dataset=SMALL_DATASET, **bad)  # type: ignore[arg-type]
