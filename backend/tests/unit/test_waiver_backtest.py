@@ -20,6 +20,8 @@ from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_wai
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import (
+    HANDCUFF_PREDICTED_SHARE,
+    HANDCUFF_SHARE,
     MISSED_LAST,
     NO_GAME_YET,
     PLAYED_LAST,
@@ -39,7 +41,7 @@ from ontheclock.waivers.replay import (
     rival_points,
 )
 from ontheclock.waivers.stats import SeasonStats
-from ontheclock.waivers.strategies import DoNothing, SimpleRule, top_free
+from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule, _Lagged, top_free
 from tests.waiver_helpers import (
     DRAFT,
     WEEKS,
@@ -220,12 +222,12 @@ def test_no_trend_when_his_last_team_game_has_no_snap_count() -> None:
     assert Knowledge(stats, usage=1.0).per_game("r5", 4) == Knowledge(stats).per_game("r5", 4)
 
 
-def _record_usage(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+def _record_usage(monkeypatch: pytest.MonkeyPatch, attr: str = "usage") -> list[float]:
     built: list[float] = []
 
     def recording(*args: Any, **kwargs: Any) -> Knowledge:
         made = Knowledge(*args, **kwargs)
-        built.append(made.usage)
+        built.append(getattr(made, attr))
         return made
 
     monkeypatch.setattr("ontheclock.waivers.backtest.Knowledge", recording)
@@ -246,6 +248,178 @@ def test_the_backtest_passes_the_usage_weight_on(monkeypatch: pytest.MonkeyPatch
     run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig(usage=1.0))
     assert built
     assert set(built) == {1.0}
+
+
+def test_the_backtest_passes_the_handcuff_weight_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="handcuff"):
+        WaiverBacktestConfig(handcuff=-0.5)
+    with pytest.raises(ValueError, match="handcuff"):
+        WaiverBacktestConfig(handcuff=5.5)
+    built = _record_usage(monkeypatch, "handcuff")
+    stats = make_stats()
+    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig())
+    assert built
+    assert set(built) == {0.0}
+    built.clear()
+    config = WaiverBacktestConfig(handcuff=1.0)
+    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], config)
+    assert built
+    assert set(built) == {1.0}
+
+
+# ------------------------------------------------------------------- handcuffs
+# Everyone plays for one team. Running backs by points: star (30 a game, once he has
+# played two games), then r1 (13), r2 (12), ...
+
+
+def test_the_second_back_gains_when_the_lead_is_out_that_week() -> None:
+    stats = make_stats(missing={4: {"star"}})
+    plain = Knowledge(stats, News.INACTIVES)
+    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
+    lead = plain.per_game("star", 4)
+    assert lead == pytest.approx(30.0)
+    assert cuffed.expected("r1", 4) == pytest.approx(
+        plain.expected("r1", 4) + HANDCUFF_SHARE * lead
+    )
+    assert Knowledge(stats, News.INACTIVES, handcuff=2.0).expected("r1", 4) == pytest.approx(
+        plain.expected("r1", 4) + 2 * HANDCUFF_SHARE * lead
+    )
+    assert cuffed.expected("r2", 4) == plain.expected("r2", 4)  # the third back: nothing
+    assert cuffed.expected("star", 4) == 0.0
+    assert cuffed.expected("w1", 4) == plain.expected("w1", 4)  # running backs only
+    assert cuffed.expected("r1", 3) == plain.expected("r1", 3)  # the lead plays week 3
+    assert Knowledge(stats, News.INACTIVES).expected("r1", 4) == plain.expected("r1", 4)
+
+
+def test_on_results_news_the_gain_follows_the_chance_the_lead_is_out() -> None:
+    stats = make_stats(missing={3: {"star"}}, star_from=1)
+    plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
+    lead = plain.per_game("star", 4)
+    gain = HANDCUFF_PREDICTED_SHARE * lead  # he missed his last game: the fitted case
+    assert cuffed.expected("r1", 4) == pytest.approx(
+        plain.expected("r1", 4) + plain.plays("r1", 4) * gain
+    )
+
+
+def _predicted(chance_out: float) -> float:
+    return HANDCUFF_PREDICTED_SHARE * chance_out / (1 - MISSED_LAST)
+
+
+def _set_points(stats: SeasonStats, week: int, player: str, points: float) -> SeasonStats:
+    weeks = [dict(w) for w in stats.points]
+    weeks[week - 1][player] = points
+    return replace(stats, points=tuple(weeks))
+
+
+def test_later_weeks_use_the_leads_chance_then() -> None:
+    # star's week-3 game (60) is not known when deciding week 3: his 30 a game is.
+    stats = _set_points(make_stats(star_from=1), 3, "star", 60.0)
+    plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
+    assert plain.per_game("star", 3) == pytest.approx(30.0)
+    chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
+    assert cuffed.outlook("r1", 4, 3) == pytest.approx(
+        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * 30.0
+    )
+    assert cuffed.outlook("r1", WEEKS + 1, 3) == 0.0  # past the season
+
+
+def test_later_weeks_never_read_the_leads_news_from_then() -> None:
+    # Same-day news: star is out in week 4, but deciding week 3 that isn't known yet.
+    stats = make_stats(missing={4: {"star"}}, star_from=1)
+    plain = Knowledge(stats, News.INACTIVES)
+    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
+    chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
+    lead = plain.per_game("star", 3)
+    assert cuffed.outlook("r1", 4, 3) == pytest.approx(
+        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * lead
+    )
+
+
+def test_a_back_needs_two_games_to_rank() -> None:
+    # Before week 3 star has one game: r1 leads, so star's absence gives r1 nothing.
+    stats = make_stats(missing={3: {"star"}})
+    plain = Knowledge(stats, News.INACTIVES)
+    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
+    assert cuffed.expected("r1", 3) == plain.expected("r1", 3)
+    assert cuffed._backs(3)["AAA"][:2] == ("r1", "r2")
+    assert cuffed._backs(5)["AAA"][:2] == ("star", "r1")  # his second game was week 4
+    # Ranked on games before the week only: star's week-3 game doesn't count for week 3.
+    assert Knowledge(make_stats(), handcuff=1.0)._backs(3)["AAA"][0] == "r1"
+
+
+# --------------------------------------------------------------- news a week late
+
+
+def test_late_news_reads_the_week_before() -> None:
+    stats = make_stats(missing={4: {"star"}})
+    knowledge = Knowledge(stats, News.INACTIVES)
+    lagged = _Lagged(knowledge, 1)
+    assert knowledge.expected("star", 4) == 0.0  # same-day news: he is out
+    assert lagged.expected("star", 4) == knowledge.outlook("star", 4, 3) > 0  # a week late
+    assert lagged.outlook("w1", 4, 3) == knowledge.outlook("w1", 4, 2)
+    moving = Knowledge(make_stats(preseason={"w2": 20.0}), News.INACTIVES)
+    assert moving.per_game("w2", 4) != moving.per_game("w2", 3)
+    assert _Lagged(moving, 1).per_game("w2", 4) == moving.per_game("w2", 3)
+    assert lagged.per_game("w2", 1) == knowledge.per_game("w2", 1)
+    preseason = Knowledge(stats, News.RESULTS)
+    assert lagged.expected("w2", 1) == preseason.expected("w2", 1) == NO_GAME_YET * 10.0
+    assert lagged.outlook("w2", 3, 1) == preseason.expected("w2", 1)
+    assert lagged.outlook("w2", WEEKS + 1, 1) == 0.0  # no game
+    assert _Lagged(knowledge, 2).outlook("w1", 4, 2) == lagged.expected("w1", 1)
+    assert _Lagged(knowledge, 2).outlook("w1", 4, 3) == knowledge.outlook("w1", 4, 1)
+
+
+def test_late_news_before_the_season_uses_the_week_1_team() -> None:
+    # w2 is traded to BBB after week 1; BBB has a week-3 bye.
+    stats = make_stats()
+    stats = replace(
+        stats,
+        teams_seen={**stats.teams_seen, "w2": ((0, "AAA"), (2, "BBB"))},
+        teams_playing=tuple(
+            t if w == 3 else t | {"BBB"} for w, t in enumerate(stats.teams_playing, start=1)
+        ),
+    )
+    knowledge = Knowledge(stats)
+    assert stats.team_before("w2", 3) == "BBB"  # what a later look would see
+    lagged = _Lagged(knowledge, 1)
+    assert lagged.outlook("w2", 3, 1) == Knowledge(stats).expected("w2", 1) > 0
+    assert knowledge.outlook("w2", 3, 1) > 0  # the honest view agrees he has a game
+    unknown = replace(stats, teams_seen={**stats.teams_seen, "w2": ((2, "BBB"),)})
+    assert _Lagged(Knowledge(unknown), 1).outlook("w2", 2, 1) == 0.0  # no team yet
+    bye = replace(stats, teams_playing=tuple(
+        frozenset({"BBB"}) if w == 3 else t for w, t in enumerate(stats.teams_playing, start=1)
+    ))  # fmt: skip
+    assert _Lagged(Knowledge(bye), 1).outlook("w1", 3, 1) == 0.0  # AAA's bye
+
+
+@dataclass(frozen=True)
+class _Seen:
+    name: str = "seen"
+
+    def claims(self, view: SeatView) -> Sequence[Claim]:
+        return (Claim(add=f"{type(view.knowledge).__name__}:{view.week}"),)
+
+
+def test_the_late_arm_hands_its_strategy_old_news() -> None:
+    with pytest.raises(ValueError, match="delay"):
+        Late(_Seen(), delay=0)
+    league = _league()
+    view = SeatView(2, (2, 3, 4), league.initial[1], frozenset(), 100, 6, league.seats,
+                    league.stats.positions, Knowledge(league.stats))  # fmt: skip
+    (seen,) = Late(_Seen()).claims(view)
+    assert seen.add == "_Lagged:2"
+    assert Late(_Seen()).name == "late"
+    with pytest.raises(TypeError, match="backtest"):
+        Late(_Seen()).claims(replace(view, knowledge=_Lagged(Knowledge(league.stats), 1)))
+
+
+def test_the_late_arm_reacts_later_than_the_helper() -> None:
+    stats = make_stats(missing={w: {"r1"} for w in (3, 4)})
+    league = ReplayLeague.build(make_season(stats), stats)
+    knowledge = Knowledge(stats, News.INACTIVES)
+    now = replay(league, 1, Helper(min_gain=0.0), knowledge)
+    late = replay(league, 1, Late(Helper(min_gain=0.0)), knowledge)
+    assert now.points != late.points
 
 
 # ------------------------------------------------------------------- the league
@@ -602,6 +776,24 @@ def test_the_command_runs_the_usage_experiment(
     assert set(built) == {0.0}
     built.clear()
     assert cli.main([*args, "--usage"]) == 0
+    assert built
+    assert set(built) == {1.0}
+
+
+def test_the_command_runs_the_handcuff_experiment_and_the_late_arm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_seasons(tmp_path / "seasons", _seasons(6))
+    projections = _stats_payloads(tmp_path / "weekly")
+    args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
+            "--weekly-stats", str(tmp_path / "weekly"),
+            "--projections", str(projections), "--strategies", "helper,late"]  # fmt: skip
+    built = _record_usage(monkeypatch, "handcuff")
+    assert cli.main(args) == 0
+    assert set(built) == {0.0}
+    assert "\nlate " in capsys.readouterr().out
+    built.clear()
+    assert cli.main([*args, "--handcuff"]) == 0
     assert built
     assert set(built) == {1.0}
 

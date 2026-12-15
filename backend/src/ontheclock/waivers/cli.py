@@ -19,16 +19,18 @@ from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import News
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.stats import SeasonStats
-from ontheclock.waivers.strategies import DoNothing, SimpleRule
+from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 STATS_CACHE = 16
 """Scoring tables kept built at once (leagues mostly use a few standard ones)."""
-STRATEGIES: dict[str, type[DoNothing] | type[SimpleRule] | type[Helper]] = {
+STRATEGIES: dict[str, Callable[[], Strategy]] = {
     "nothing": DoNothing,
     "simple": SimpleRule,
     "helper": Helper,
+    "late": lambda: Late(Helper(), name="late"),
 }
+"""``late``: the helper deciding claims on news a week old."""
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -59,7 +61,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     waivers.add_argument(
         "--strategies",
         default="nothing,simple,helper",
-        help="comma-separated: nothing, simple, helper",
+        help="comma-separated: nothing, simple, helper, late (the helper on week-old news)",
     )
     waivers.add_argument("--seats", type=int, help="seats per league (default: every seat)")
     waivers.add_argument("--max-leagues", type=int)
@@ -72,6 +74,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="experiment: estimates also read running backs' snap-share trend "
         "(knowledge.rb_snap_gain, scaled to the league's points per reception)",
+    )
+    waivers.add_argument(
+        "--handcuff",
+        action="store_true",
+        help="experiment: a team's second running back gains when the lead back is out "
+        "(knowledge.HANDCUFF_SHARE of the lead's points per game)",
     )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
 
@@ -174,6 +182,7 @@ def run(args: argparse.Namespace) -> int:
             leg_offset=legs.best_offset if args.leg_offset is None else args.leg_offset,
             seed=args.seed,
             usage=1.0 if args.usage else 0.0,
+            handcuff=1.0 if args.handcuff else 0.0,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None

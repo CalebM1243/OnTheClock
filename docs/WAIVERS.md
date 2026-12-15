@@ -160,6 +160,39 @@ points a week, so it stays off until the full crawl's tune part shows a gain (an
 if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
 (`usage.py`, `usage_bt.py`, `tuning-1215.txt`).
 
+**What same-week news is worth (`--strategies ...,late`).** `late` is the helper
+deciding its claims on news a week old (estimates and injury status as of the week
+before; the free agents and lineups are this week's). Tune leagues, points a week:
+
+| news mode | nothing | helper | late |
+|---|---|---|---|
+| `inactives` | 117.80 | 122.13 | 118.86 |
+| `results` | 107.54 | 108.89 | 107.56 |
+
+In `inactives` the helper knows game-day inactives at claim time, which no live helper
+has at a midweek waiver run, so +3.3 there is an **upper bound** on what fresh news is
+worth. The realistic cost of acting a week late is the `results` gap: **+1.3 points a
+week** (about all the helper adds over doing nothing in that mode). Fresher news helps
+the helper; how much a real news feed earns between those bounds is the next thing to
+measure.
+
+**Handcuff experiment (`--handcuff`, off by default).** When a team's lead running back
+(most points in games before the decision week, two games or more) may be out, the
+second back's estimate rises by a share of the lead's points per game:
+
+* `HANDCUFF_SHARE` (0.27) when the lead's absence is known (same-day news). Fitted on
+  2021-2024 (0.26 PPR, 0.27 half, 0.28 standard); held on 2025 and 2026 (backups whose
+  lead was out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it).
+* `HANDCUFF_PREDICTED_SHARE` (0.09) per the lead's chance to miss, scaled so a lead who
+  missed his team's last game gives 0.09, when it is only predicted (`results` news, and
+  later weeks in either mode). Fitted the same way on games after a lead missed his last
+  game (0.084 / 0.088 / 0.101): many leads come back.
+
+Tune part: helper 122.13 -> 122.46 (`inactives`, playoffs +1.9 pp), 108.89 -> 108.84
+(`results`). Too small on 14 leagues to switch on; the full crawl's tune part decides,
+and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
+`news_bt-1215.txt` in `/mnt/project-files/waivers/backtest-1215/`.
+
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
