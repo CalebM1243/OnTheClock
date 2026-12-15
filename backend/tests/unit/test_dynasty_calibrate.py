@@ -11,10 +11,13 @@ import pytest
 
 from ontheclock import cli
 from ontheclock.domain.enums import Position
+from ontheclock.domain.models import ScoringSettings
 from ontheclock.dynasty.aging import FLAT, AgeCurves, Curve
 from ontheclock.dynasty.calibrate import (
+    PROJECTION_ROWS,
     agreement_of,
     calibrate,
+    candidates_from,
     market_order,
     starters_for,
 )
@@ -106,6 +109,15 @@ def write_inputs(tmp_path: Path) -> list[str]:
                 "player": {"position": position, "first_name": "P", "last_name": pid},
             }
         )
+    # A kicker is projected but never ranked: no lineup bar for him.
+    projections.append(
+        {
+            "player_id": "99",
+            "season": "2025",
+            "stats": {"pts_std": 500},
+            "player": {"position": "K", "first_name": "K", "last_name": "99"},
+        }
+    )
     proj = tmp_path / "proj.json"
     proj.write_text(json.dumps(projections))
     stats = tmp_path / "stats"
@@ -180,3 +192,18 @@ def test_the_calibrate_command(tmp_path: Path, capsys: pytest.CaptureFixture[str
         cli.main([*args, "--veterans"])
     with pytest.raises(SystemExit, match="--top"):
         cli.main([*args, "--top", "2"])
+
+
+def test_candidates_are_the_lineup_positions_with_their_ages() -> None:
+    rows = PROJECTION_ROWS.validate_python(
+        [
+            {"player_id": "1", "stats": {"pts_std": 100}, "player": {"position": "RB"}},
+            {"player_id": "2", "stats": {"pts_std": 300}, "player": {"position": "K"}},
+            {"player_id": "3", "stats": {"pts_std": 90}, "player": {"position": "WR"}},
+        ]
+    )
+    out = candidates_from(rows, ScoringSettings(), {"1": date(2000, 9, 1)}, {"3": 4.5}, season=2025)
+    assert [(c.player_id, c.position) for c in out] == [("1", "RB"), ("3", "WR")]
+    assert out[0].age == pytest.approx(25.0, abs=0.01)
+    assert out[1].age is None
+    assert out[1].rookie_adp == 4.5
