@@ -27,9 +27,12 @@ export const FORWARDED = new Set([
 /** How many words of a line are forwarded, for lines the server reads only the start
  * of: whatever ESPN appends (the picker's member id on the user's own picks) stays in
  * the page. `SELECTED <team> <player> <slot>`, `SOLD <team> <player> <slot> <price>`,
- * `BID <team> <player> <amount> <timer> <left>`, `NOMINATION <team> <millis>`. */
+ * `BID <team> <player> <amount> <timer> <left>`, `NOMINATION <team> <millis>`,
+ * `CLOCK <phase> <millis> <team> <player> <bid>` (an auction's bid clock; shorter
+ * otherwise). */
 export const KEPT_WORDS: Readonly<Record<string, number>> = {
   SELECTED: 4,
+  CLOCK: 6,
   SOLD: 5,
   BID: 6,
   NOMINATION: 3,

@@ -79,6 +79,9 @@ log = logging.getLogger(__name__)
 
 MAX_UNKNOWN_KINDS = 32
 
+MAX_BLOCK_ID_CHARS = 12
+"""The longest player id a block carries (``AuctionBlock.platform_id``)."""
+
 AUCTION_BID_PHASE = 2
 """``CLOCK 2 <millis> <team> <player> <bid>``: an auction's bid clock."""
 
@@ -270,6 +273,8 @@ class PickTracker:
                 return self._drafting() + self._set_block(None, observed_at)
             case Bid():
                 self.stats.bids += 1
+                if self._sold_already(frame.player_id):
+                    return self._drafting()
                 block = self._block_of(frame, observed_at)
                 return self._drafting() + self._set_block(block, observed_at)
 
@@ -279,12 +284,21 @@ class PickTracker:
             self.stats.sales += 1
         return events + self._set_block(None, observed_at)
 
-    def _block_of(self, frame: Bid, observed_at: datetime) -> AuctionBlock:
+    def _sold_already(self, player_id: int) -> bool:
+        """A late bid clock tick or bid for a player already won (lines reordered, or
+        resent after a restart) must not put him back on the block."""
+        return self.players.resolve(player_id).player_key in self._pick_of_player
+
+    def _block_of(self, frame: Bid, observed_at: datetime) -> AuctionBlock | None:
+        """The block a bid leaves, or ``None`` (nobody known to be up) for a player
+        whose id the clients can't be given whole."""
         player = self.players.resolve(frame.player_id)
         # The clients find a player by Sleeper id (or by the whole key for a player
         # with no Sleeper match).
         sleeper = player.player_key.removeprefix("sleeper:")
         shown = sleeper if sleeper != player.player_key else player.player_key
+        if len(shown) > MAX_BLOCK_ID_CHARS:
+            return None
         nominator = None if self.nominator is None else self._manager(self.nominator).draft_slot
         ends_at = (
             None
@@ -292,7 +306,7 @@ class PickTracker:
             else observed_at + timedelta(milliseconds=frame.millis_left)
         )
         return AuctionBlock(
-            platform_id=shown[:12],
+            platform_id=shown,
             player_key=player.player_key,
             bid=frame.amount,
             bidder_slot=self._manager(frame.team_id).draft_slot,
@@ -309,6 +323,7 @@ class PickTracker:
             or frame.player_id is None
             or frame.amount is None
             or self.status is not DraftStatus.DRAFTING
+            or self._sold_already(frame.player_id)
         ):
             return []
         bid = Bid(frame.team_id, frame.player_id, frame.amount, frame.millis)

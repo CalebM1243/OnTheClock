@@ -294,9 +294,13 @@ def _read_selected(args: list[str]) -> Frame | None:
     return Selected(team, player, _nth(args, 2))
 
 
+MIN_LIVE_PRICE = 1
+"""ESPN's lowest bid is $1, so a bid or sale below it is not a reading we trust."""
+
+
 def _price(text: str) -> int | None:
     value = _int(text)
-    return value if value is not None and 0 <= value <= MAX_PRICE else None
+    return value if value is not None and MIN_LIVE_PRICE <= value <= MAX_PRICE else None
 
 
 def _millis(text: str) -> int | None:

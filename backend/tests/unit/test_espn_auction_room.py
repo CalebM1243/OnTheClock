@@ -14,6 +14,7 @@ import pytest
 
 from ontheclock.adapters.espn.board import PickTracker
 from ontheclock.adapters.espn.frames import (
+    MAX_PRICE,
     Bid,
     Clock,
     Nomination,
@@ -106,7 +107,10 @@ def test_auction_lines_read_as_the_room_sent_them() -> None:
         "SOLD 0 4429795 2 46",  # no such team
         "SOLD 1 -1 2 46",  # no player
         "SOLD 1 4429795 2 -5",  # a negative price
+        "SOLD 1 4429795 2 0",  # below ESPN's lowest bid
         "SOLD 1 4429795 2 100001",  # past any budget
+        "BID 1 4429795 0 25000 100",
+        "BID 1 4429795 100001 25000 100",
         "SOLD 1 4429795 2 4.5",
         "BID 1 4429795",
         "BID 99 4429795 3 25000 100",
@@ -118,6 +122,14 @@ def test_unreadable_auction_lines_are_counted_not_guessed(line: str) -> None:
     frame = parse_line(line)
     assert isinstance(frame, Unknown)
     assert frame.command == line.split()[0]
+
+
+def test_prices_are_read_from_a_dollar_to_the_bound() -> None:
+    assert parse_line(f"SOLD 1 4429795 2 {MAX_PRICE}") == Sold(1, 4429795, MAX_PRICE)
+    assert parse_line("SOLD 1 4429795 2 1") == Sold(1, 4429795, 1)
+    assert parse_line(f"BID 1 4429795 {MAX_PRICE} 25000 9") == Bid(1, 4429795, MAX_PRICE, 9)
+    assert parse_line("BID 1 4429795 1 25000 9") == Bid(1, 4429795, 1, 9)
+    assert parse_line(f"CLOCK 2 9 1 4429795 {MAX_PRICE + 1}") == Clock(2, 9, 1, 4429795, None)
 
 
 def test_a_bid_without_a_clock_or_with_a_wild_one_has_no_time_left() -> None:
@@ -249,6 +261,51 @@ def test_bid_clock_ticks_are_not_news_but_a_reload_learns_the_block_from_them() 
     assert (news.block.bid, news.block.bidder_slot) == (9, 7)
 
 
+@pytest.mark.parametrize("phase", [0, 1, 3, 6])
+def test_only_the_bid_clock_names_the_block(phase: int) -> None:
+    board = tracker()
+    feed(board, "STATE 1")
+    assert blocks(feed(board, f"CLOCK {phase} 24250 4 4429795 1")) == []
+
+
+def test_a_sold_player_never_goes_back_on_the_block() -> None:
+    board = tracker()
+    feed(board, "STATE 1", "BID 4 4429795 45 25000 900")
+    assert [b.block for b in blocks(feed(board, "SOLD 4 4429795 2 45"))] == [None]
+    # A late tick or bid for him (reordered or resent lines) is not news.
+    late = feed(board, "CLOCK 2 400 4 4429795 45", "BID 7 4429795 46 25000 300")
+    assert blocks(late) == []
+    assert board.block is None
+    # The next player up is.
+    (news,) = blocks(feed(board, "BID 2 4242335 1 25000 25000"))
+    assert news.block is not None
+    assert news.block.player_key == "espn:4242335"
+
+
+def test_the_end_of_bidding_moving_by_two_seconds_or_more_is_news() -> None:
+    board = tracker()
+    feed(board, "STATE 1", "CLOCK 2 20000 4 4429795 5")
+    # 1.9 s later the clock says 1.9 s less: the same end, within the slack.
+    assert blocks(feed(board, "CLOCK 2 20000 4 4429795 5", at=NOW + timedelta(seconds=1.9))) == []
+    # The same bid with its end 2 s later (a bid under 10 s puts the clock back).
+    (news,) = blocks(feed(board, "CLOCK 2 20000 4 4429795 5", at=NOW + timedelta(seconds=2)))
+    assert news.block is not None
+    assert news.block.ends_at == NOW + timedelta(seconds=22)
+    # And 2 s earlier than the last word, too.
+    (news,) = blocks(feed(board, "CLOCK 2 16000 4 4429795 5", at=NOW + timedelta(seconds=2)))
+    assert news.block is not None
+    assert news.block.ends_at == NOW + timedelta(seconds=18)
+
+
+def test_an_id_too_long_for_the_block_gives_no_block_not_a_cut_one() -> None:
+    board = tracker()
+    feed(board, "STATE 1", "BID 2 4242335 3 25000 20000")
+    assert board.block is not None
+    (news,) = blocks(feed(board, "BID 2 12345678 4 25000 19000"))  # espn:12345678
+    assert news.block is None
+    assert board.block is None
+
+
 def test_clocks_before_the_draft_and_in_snake_rooms_leave_the_block_alone() -> None:
     board = tracker()
     assert blocks(feed(board, "CLOCK 0 70080", "CLOCK 2 24250 4 4429795 1")) == []
@@ -289,6 +346,19 @@ def test_init_records_carry_the_price() -> None:
     assert board[4].price is None
 
 
+@pytest.mark.parametrize(
+    ("price", "read"), [(0, 0), (MAX_PRICE, MAX_PRICE), (MAX_PRICE + 1, None), (-3, None)]
+)
+def test_an_init_price_out_of_range_is_not_read(price: int, read: int | None) -> None:
+    blob = encode_init([(1, 4429795)], league_id=LEAGUE, prices=[price])
+    (pick,) = read_init(blob, league_id=LEAGUE)[0]
+    assert pick.price == read
+    board = tracker()
+    feed(board, f"INIT {blob}")
+    # $0 or unreadable: no price rather than a wrong one.
+    assert board.picks[1].auction_amount == (read or None)
+
+
 def test_a_reload_mid_auction_restores_sales_and_prices() -> None:
     board = tracker()
     engine = DraftEngine(board.context)
@@ -327,6 +397,25 @@ def test_init_without_prices_still_gives_the_sales() -> None:
 
 
 # ------------------------------------------------------------------------ the feed
+
+
+@pytest.mark.parametrize("line", ["SOLD x y", "BID 1", "NOMINATION nobody"])
+async def test_unreadable_auction_lines_raise_the_layout_alarm(line: str) -> None:
+    clock = [0.0]
+    source = EspnDraftSource(context(), PlayerResolver(None, {}), monotonic=lambda: clock[0])
+    source.push(["STATE 1"])
+    limit = source.limits.unreadable_picks
+    source.push([line] * (limit - 1))
+    assert source.unreadable == limit - 1
+    assert source._trouble()[0] is None
+    source.push([line])
+    trouble = source._trouble()[0]
+    assert trouble is not None
+    assert "can't read" in trouble
+    # A sale read clears it.
+    source.push(["SOLD 1 4429795 2 46"])
+    assert source.unreadable == 0
+    assert source._trouble()[0] is None
 
 
 async def test_the_feed_reads_auction_lines_and_counts_them_as_the_room_heard() -> None:
