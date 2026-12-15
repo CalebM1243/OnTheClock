@@ -98,6 +98,9 @@ markers = [
 
 [tool.coverage.run]
 source = ["ontheclock"]
+# Branches too. The fast sys.monitoring core (COVERAGE_CORE=sysmon) would cut the test
+# run by about a fifth (304 s to 247 s, 12-15), but on Python 3.13 it can't measure
+# branches; the branch signal is worth more than the minute. Look again on Python 3.14.
 branch = true
 
 [tool.coverage.report]

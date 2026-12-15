@@ -56,10 +56,11 @@ jobs:
         # tests, 12-15). A hung test is still stopped by its own 30 s limit.
         timeout-minutes: 12
         # On every core; a test file stays on one worker (what its tests share is built once).
-        # The real-draft replay has its own job below.
+        # The real-draft replay has its own job below. Coverage (lines and branches) is 98%
+        # (12-15); the floor is 95.
         run: >-
           uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
-          --cov --cov-report=term --cov-fail-under=90
+          --cov --cov-report=term --cov-fail-under=95
 
   replay:
     # Real Sleeper (two) and ESPN mock drafts (ids replaced), and two ESPN keeper leagues
