@@ -10,9 +10,10 @@ adapter against real drafts.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import (
     AdapterError,
@@ -237,6 +238,72 @@ async def live_draft(
         feed_error=None if session.error is None else str(session.error),
         snapshot=engine.snapshot(),
     )
+
+
+MAX_FEED_BYTES = 1_000_000
+"""A snake draft's picks are about 200 KB; an auction's, with its draft, a little more."""
+
+
+class DraftFeed(DomainModel):
+    """What the extension read from Sleeper's API in the person's own browser: the
+    answers of ``/draft/<id>/picks`` and, optionally, ``/draft/<id>``. Used like the
+    server's own reads, checked the same way, and checked against Sleeper itself (see
+    :mod:`ontheclock.adapters.sleeper.source`)."""
+
+    picks: list[dict[str, Any]] = Field(max_length=1000)
+    draft: dict[str, Any] | None = None
+
+
+class FeedTaken(DomainModel):
+    taken: bool
+    """False when the server can't use it (the draft is over)."""
+
+
+@router.post(
+    "/drafts/{draft_id}/feed",
+    response_model=FeedTaken,
+    responses={
+        413: {"description": "The body is too large."},
+        422: {"description": "Not what Sleeper's API sends for this draft."},
+        429: {"description": "The account follows as many drafts as it may."},
+        503: {"description": "The server is following as many drafts as it allows."},
+    },
+)
+async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> FeedTaken:
+    """The picks of this draft as the extension read them from Sleeper. While they keep
+    coming the server makes (almost) no Sleeper calls of its own for the draft, so this is
+    what lets many drafts run at once. Starts the draft's feed if there is none; nothing
+    in the body is trusted beyond what the server's own reads are."""
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdecimal() or int(declared) > MAX_FEED_BYTES):
+        raise HTTPException(status_code=413, detail="the body is too large")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_FEED_BYTES:
+            raise HTTPException(status_code=413, detail="the body is too large")
+    try:
+        feed = DraftFeed.model_validate_json(bytes(body))
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="unreadable request") from exc
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
+    caller = getattr(request.state, "caller", None)
+    held: tuple[DraftAllowance, Caller] | None = None
+    if allowance is not None and isinstance(caller, Caller):
+        if not allowance.has(caller, draft_id):
+            held = (allowance, caller)  # a place this call takes, given back on failure
+        refused = allowance.use(caller, draft_id)
+        if refused is not None:
+            raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
+    try:
+        session = await hub.open(draft_id, fed=True)
+        return FeedTaken(taken=session.feed(feed.picks, feed.draft))
+    except (UnexpectedPayloadError, AdapterError) as exc:
+        if held is not None:
+            held[0].forget(held[1], draft_id)
+        if isinstance(exc, UnexpectedPayloadError):
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise _to_http(exc) from exc
 
 
 @router.get("/drafts/{draft_id}/block", response_model=AuctionBlockNow)

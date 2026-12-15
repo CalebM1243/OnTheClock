@@ -2,7 +2,7 @@
 advice gets slow? A load test against a server process of its own, never production.
 
     uv run python -m tests.load.run --snake 4 --auction 3 --espn 10 [--cpus 0] \\
-        [--picks 30] [--every 5] [--models DIR] [--sleeper-budget 600] [--out FILE] \\
+        [--fed] [--picks 30] [--every 5] [--models DIR] [--sleeper-budget 600] [--out FILE] \\
         [--server-log FILE]
 
 The server runs as on Railway (``tests.chaos.serve``: the same app and uvicorn options),
@@ -11,7 +11,10 @@ Each simulated person is their own address (``X-Real-IP``, as Railway's edge set
 so per-address limits apply per person, as live:
 
 * ``--snake`` / ``--auction``: Sleeper drafts (copies of the recorded 10-team mock; the
-  auctions with prices), one person following each on its channel;
+  auctions with prices), one person following each on its channel. With ``--fed`` the
+  person's extension also posts each draft's picks to the server (as it does after
+  reading them from Sleeper), so the server need not poll: the output then shows the
+  server's Sleeper calls per draft and minute (``sleeperCallsPerDraftPerMinute``);
 * ``--espn``: ESPN drafts (the recorded 12-team mock), each started and fed by "its
   extension" over HTTP as the real one does, one person following each.
 
@@ -147,10 +150,30 @@ class SleeperDraft:
     draft: dict[str, Any]
     real: list[dict[str, Any]]
     made: int = 0
+    http: httpx.AsyncClient | None = None
+    """Set when the extension feeds the draft (``--fed``): the picks are posted to the
+    server, as the extension does after reading them from Sleeper."""
 
     @property
     def draft_id(self) -> str:
         return str(self.draft["draft_id"])
+
+    async def feed(self) -> None:
+        if self.http is None:
+            return
+        answer = await self.http.post(
+            f"/api/v1/sleeper/drafts/{self.draft_id}/feed",
+            json={"picks": self.real[: self.made], "draft": self.draft},
+            headers={"X-Real-IP": self.person.address},
+        )
+        if answer.status_code != 200 or not answer.json().get("taken"):
+            self.person.problems.append(f"feed: {answer.status_code} {answer.text[:120]}")
+
+    async def heartbeat(self) -> None:
+        """What the extension does while nothing happens: post again every 10 s."""
+        while True:
+            await asyncio.sleep(10)
+            await self.feed()
 
     def serve(self) -> None:
         self.fake.set(f"/draft/{self.draft_id}/picks", self.real[: self.made])
@@ -162,6 +185,7 @@ class SleeperDraft:
         self.made += 1
         self.person.picks[self.made] = Pick(time.monotonic())
         self.serve()
+        await self.feed()
 
 
 def sleeper_draft(fake: FakeSleeper, person: Person) -> SleeperDraft:
@@ -375,6 +399,10 @@ async def _drive(args: argparse.Namespace, fake: FakeSleeper, server: Server) ->
                 slot = 8
             else:
                 draft = sleeper_draft(fake, person)
+                if args.fed:
+                    draft.http = http
+                    await draft.feed()  # before the channel names the draft
+                    tasks.append(asyncio.create_task(draft.heartbeat()))
                 url = f"{ws}/api/v1/sleeper/drafts/{draft.draft_id}/channel"
                 slot = next(iter(draft.draft["draft_order"].values()))
             drafts.append(draft)
@@ -382,17 +410,20 @@ async def _drive(args: argparse.Namespace, fake: FakeSleeper, server: Server) ->
             tasks.append(asyncio.create_task(follow(person, url, hello, stop)))
         await asyncio.sleep(5)  # everyone connected and the first boards read
         cpu_before, started = usage.cpu_seconds(), time.monotonic()
+        calls_before = fake.calls
         offsets = [args.every * i / max(1, len(drafts)) for i in range(len(drafts))]
         await asyncio.gather(*(_picks(d, o, args) for d, o in zip(drafts, offsets, strict=True)))
         await asyncio.sleep(args.settle)
         elapsed = time.monotonic() - started
         cpu = (usage.cpu_seconds() - cpu_before) / elapsed
+        sleeper = args.snake + args.auction
+        calls = (fake.calls - calls_before) / elapsed * 60 / sleeper if sleeper else None
         health = (await http.get("/healthz")).json()
     stop.set()
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
-    return summary(args, people, cpu, usage.peak_rss_mb, health)
+    return summary(args, people, cpu, usage.peak_rss_mb, health, calls)
 
 
 async def _picks(draft: SleeperDraft | EspnDraft, offset: float, args: argparse.Namespace) -> None:
@@ -421,11 +452,14 @@ def summary(
     cpu: float,
     rss: float,
     health: dict[str, Any],
+    sleeper_calls: float | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "drafts": {"snake": args.snake, "auction": args.auction, "espn": args.espn},
         "every": args.every,
         "picks": args.picks,
+        "fed": args.fed,
+        "sleeperCallsPerDraftPerMinute": None if sleeper_calls is None else round(sleeper_calls, 1),
         "cpuCores": round(cpu, 2),
         "peakMemoryMb": round(rss),
         "health": health.get("health"),
@@ -459,6 +493,11 @@ def main() -> None:
     parser.add_argument("--snake", type=int, default=0)
     parser.add_argument("--auction", type=int, default=0)
     parser.add_argument("--espn", type=int, default=0)
+    parser.add_argument(
+        "--fed",
+        action="store_true",
+        help="the Sleeper drafts are fed by the extension (posts of the picks), not only polled",
+    )
     parser.add_argument("--picks", type=int, default=30)
     parser.add_argument("--every", type=float, default=5.0)
     parser.add_argument("--settle", type=float, default=15.0)

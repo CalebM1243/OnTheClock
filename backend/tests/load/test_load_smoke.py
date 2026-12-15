@@ -15,6 +15,7 @@ from tests.load.run import run
 async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
     args = argparse.Namespace(
         snake=1,
+        fed=False,
         auction=1,
         espn=1,
         picks=3,

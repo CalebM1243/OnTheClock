@@ -71,6 +71,88 @@ function rig(
 
 const WATCH = { kind: "watch", draftId: "123", slot: 7 };
 
+describe("DraftRelay handing a Sleeper draft to the server", () => {
+  function fed() {
+    const timers = new FakeTimers();
+    const urls: string[] = [];
+    const order: string[] = [];
+    const clients: Client[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "tok" }),
+      openSettings: () => undefined,
+      createClient: (options) => {
+        const client = new Client(options);
+        const start = client.start.bind(client);
+        client.start = () => {
+          order.push("channel");
+          start();
+        };
+        clients.push(client);
+        return client;
+      },
+      feed: {
+        fetch: (url, init) => {
+          urls.push(url);
+          if (init.method === "POST") order.push("feed");
+          const body = url.includes("sleeper.app") ? "[]" : '{"taken":true}';
+          return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body) });
+        },
+        setTimeout: (callback, ms) => timers.set(callback, ms),
+        clearTimeout: (handle) => timers.clear(handle),
+        now: () => timers.now(),
+      },
+    });
+    return { relay, timers, urls, order, clients };
+  }
+
+  it("feeds the server before it opens the channel, and keeps feeding while the page stays", async () => {
+    const { relay, timers, urls, order } = fed();
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    expect(order).toEqual(["feed", "channel"]);
+    const posted = () => urls.filter((u) => u.endsWith("/api/v1/sleeper/drafts/123/feed")).length;
+    expect(posted()).toBe(1);
+    timers.advance(10_000);
+    await settle();
+    expect(posted()).toBe(2);
+    relay.received(page, { kind: "pickSeen" });
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(3);
+    relay.disconnected(page);
+    timers.advance(60_000);
+    await settle();
+    expect(posted()).toBe(3);
+  });
+
+  it("does not feed an ESPN draft, which the extension already sends frame by frame", async () => {
+    const { relay, urls, clients } = fed();
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "watch", draftId: `espn-${"a".repeat(32)}`, slot: 1 });
+    await settle();
+    expect(urls).toEqual([]);
+    expect(clients).toHaveLength(1);
+  });
+
+  it("starts over, with no old feeder left, when the page asks for another draft", async () => {
+    const { relay, timers, urls } = fed();
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    relay.received(page, { kind: "watch", draftId: "456", slot: 2 });
+    await settle();
+    urls.length = 0;
+    timers.advance(10_000);
+    await settle();
+    expect(urls.filter((u) => u.includes("/drafts/123/"))).toEqual([]);
+    expect(urls.some((u) => u.includes("/drafts/456/feed"))).toBe(true);
+  });
+});
+
 describe("DraftRelay", () => {
   it("opens one channel for a page and passes on what it says", async () => {
     const { relay, clients, log } = rig();

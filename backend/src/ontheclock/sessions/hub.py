@@ -40,7 +40,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ontheclock.adapters.base import DraftSource, HintedSource
+from ontheclock.adapters.base import DraftSource, FedSource, HintedSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
 from ontheclock.domain.events import AuctionBlockChanged, ContextLoaded
 from ontheclock.engine import DraftEngine
@@ -60,6 +60,11 @@ payload value."""
 @dataclass(frozen=True)
 class SessionLimits:
     max_sessions: int = 15
+    max_polled: int | None = None
+    """Of those, how many may be ones the server reads the platform for itself (a draft
+    nobody feeds): that is what the platform's call budget pays for. ``None``: all of
+    them. A draft whose client feeds it (see :class:`~ontheclock.adapters.base.FedSource`)
+    costs next to nothing and only counts against ``max_sessions``."""
     idle_seconds: float = 300.0
     ended_ttl_seconds: float = 600.0
     retry_seconds: float = 10.0
@@ -72,6 +77,8 @@ class SessionLimits:
     def __post_init__(self) -> None:
         if self.max_sessions < 1:
             raise ValueError("max_sessions must be >= 1")
+        if self.max_polled is not None and not 1 <= self.max_polled <= self.max_sessions:
+            raise ValueError("max_polled must be between 1 and max_sessions")
         for name in (
             "idle_seconds",
             "ended_ttl_seconds",
@@ -226,6 +233,22 @@ class DraftSession:
     def touch(self) -> None:
         self.last_used = self._monotonic()
 
+    @property
+    def polling(self) -> bool:
+        """True while the server reads the platform for this draft itself."""
+        if self.ended:
+            return False
+        source = self._source
+        return source.polling if isinstance(source, FedSource) else True
+
+    def feed(self, picks: list[Any], draft: Any | None) -> bool:
+        """Hand over what a client read from the platform, to a source that takes it.
+        True if the source took it; :class:`~ontheclock.adapters.errors.UnexpectedPayloadError`
+        if it isn't what the platform sends."""
+        if self.ended or not isinstance(self._source, FedSource):
+            return False
+        return self._source.accept_feed(picks, draft)
+
     def look_now(self) -> bool:
         """Pass on a hint that a pick was just made, to a source that takes hints and is
         still running. True if the source took it."""
@@ -269,6 +292,12 @@ class DraftHub:
     def following(self) -> int:
         """Sessions whose feed is still running (the ones that cost platform calls)."""
         return sum(1 for session in self._sessions.values() if not session.ended)
+
+    @property
+    def polled(self) -> int:
+        """Sessions the server reads the platform for itself, which the call budget pays
+        for (a fed draft isn't one)."""
+        return sum(1 for session in self._sessions.values() if session.polling)
 
     # ----------------------------------------------------------------- dropping
 
@@ -316,9 +345,11 @@ class DraftHub:
 
     # ------------------------------------------------------------------ opening
 
-    async def open(self, draft_id: str) -> DraftSession:
+    async def open(self, draft_id: str, *, fed: bool = False) -> DraftSession:
         """The session for ``draft_id``, started if there is none. Does not wait for it
-        to be ready (see :meth:`DraftSession.ready`)."""
+        to be ready (see :meth:`DraftSession.ready`). ``fed``: the caller is about to
+        feed it (it is the client that reads the platform), so a new session is not held
+        to the limit on drafts the server reads for itself."""
         async with self._lock:
             if self._closed:
                 raise PlatformUnavailableError("the server is shutting down")
@@ -333,6 +364,13 @@ class DraftHub:
                     raise TooManySessionsError(
                         f"already following {self.following} drafts, which is this "
                         "server's limit; try again in a few minutes"
+                    )
+                limit = self.limits.max_polled
+                if not fed and limit is not None and self.polled >= limit:
+                    raise TooManySessionsError(
+                        f"already reading {self.polled} drafts from the platform, which is "
+                        "this server's limit; the extension, open on the draft page, "
+                        "takes the load off the server. Try again in a few minutes"
                     )
                 # Ended sessions are only kept for their last answer; they must not
                 # pile up either.

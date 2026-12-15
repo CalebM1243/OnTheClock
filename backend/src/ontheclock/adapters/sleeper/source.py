@@ -28,7 +28,18 @@ takes no hints: the draft page's socket talks about every bid and hover, so its 
 would spend the allowance a sale needs, and the draft read every ``picks_seconds``
 already says when a player sold.
 
-That is at most about 54 calls a minute per live draft, snake or auction, far below
+**Fed by the extension.** The extension reads the picks (and the draft) from Sleeper in
+the person's own browser, from their own address, and hands them over
+(:meth:`SleeperDraftSource.accept_feed`). While that data is fresh
+(``fed_fresh_seconds``) the server makes no regular reads of its own: the picks come from
+the feed, the draft is re-read only every ``fed_draft_seconds``, and one picks read in
+``verify_seconds`` checks the feed against Sleeper itself. A feed can only *add* picks
+to the board: a list that disagrees with a pick already on it is dropped and Sleeper is
+asked at once. When the feed goes quiet the source is back to the polling above.
+So a fed draft costs about 3 calls a minute (:attr:`PollingConfig.fed_calls_per_minute`);
+the budget only has to carry the drafts nobody is feeding.
+
+Polling alone is at most about 54 calls a minute per live draft, snake or auction, far below
 Sleeper's 1,000/min/IP limit.
 
 The loop always ends. It stops when the draft completes, when the consumer stops
@@ -47,6 +58,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
@@ -93,6 +105,12 @@ class PollingConfig:
     """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
     (follow-up reads included); in an auction, the picks reads after a sale. 0 turns
     the hints off (and leaves an auction's sales to the regular refresh)."""
+    fed_fresh_seconds: float = 30.0
+    """How long after its last arrival a fed read still counts as fresh."""
+    fed_draft_seconds: float = 120.0
+    """While fed: how often the draft (and its traded picks) is read."""
+    verify_seconds: float = 60.0
+    """While fed: how often the picks are read from Sleeper to check the feed."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -102,7 +120,15 @@ class PollingConfig:
     """Hard cap on how long one ``events()`` stream may run, pre-draft wait included."""
 
     def __post_init__(self) -> None:
-        for name in ("picks_seconds", "draft_seconds", "idle_seconds", "max_backoff_seconds"):
+        for name in (
+            "picks_seconds",
+            "draft_seconds",
+            "idle_seconds",
+            "max_backoff_seconds",
+            "fed_fresh_seconds",
+            "fed_draft_seconds",
+            "verify_seconds",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
         if self.max_watch_seconds <= 0:
@@ -128,6 +154,20 @@ class PollingConfig:
         drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds + hints
         waiting = 2 * 60 / self.idle_seconds + 2 * hints
         return max(drafting, waiting)
+
+    @property
+    def fed_calls_per_minute(self) -> float:
+        """What a fed draft costs a minute: the draft with its traded picks, and the
+        check of the picks."""
+        return 2 * 60 / self.fed_draft_seconds + 60 / self.verify_seconds
+
+
+@dataclass(slots=True)
+class _Fed:
+    picks: list[SleeperPick]
+    draft: SleeperDraft | None
+    at: float
+    draft_at: float
 
 
 @dataclass(slots=True)
@@ -179,6 +219,10 @@ class SleeperDraftSource:
         self._block: AuctionBlock | None = None
         self._picks_mark: int | None = None
         self._picks_tries = 0
+        # What the extension handed over last, and when Sleeper itself last had a say
+        # on the picks.
+        self._fed: _Fed | None = None
+        self._verified_at = -math.inf
 
     @property
     def draft_id(self) -> str:
@@ -189,6 +233,70 @@ class SleeperDraftSource:
         """True once the stream has sent the result of a successful poll: from then on
         a consumer's board is the platform's board as of the last poll."""
         return self._synced.is_set()
+
+    @property
+    def polling(self) -> bool:
+        """True unless a feed from the extension is fresh: only then does this draft
+        cost the server regular platform calls."""
+        return not self._fed_fresh()
+
+    def _fed_fresh(self) -> bool:
+        fed = self._fed
+        return fed is not None and self._monotonic() - fed.at < self._config.fed_fresh_seconds
+
+    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+        """Take the picks (and the draft) a client read from Sleeper. Anything that
+        isn't what Sleeper sends is refused with :class:`UnexpectedPayloadError`: the
+        data is only ever used in the way the source's own reads are, and a feed that
+        is wrong is corrected by the next check against Sleeper."""
+        try:
+            parsed = [SleeperPick.model_validate(p) for p in picks]
+            parsed_draft = None if draft is None else SleeperDraft.model_validate(draft)
+        except ValueError as exc:
+            raise UnexpectedPayloadError("the fed draft data is not what Sleeper sends") from exc
+        if any(p.draft_id != self._draft_id for p in parsed) or (
+            parsed_draft is not None and parsed_draft.draft_id != self._draft_id
+        ):
+            raise UnexpectedPayloadError("the fed data is about another draft")
+        if self._context is not None and self._context.status is DraftStatus.COMPLETE:
+            return False  # nothing left to feed
+        now = self._monotonic()
+        before = self._fed
+        if parsed_draft is not None:
+            self._fed = _Fed(parsed, parsed_draft, now, now)
+        elif before is not None:
+            self._fed = _Fed(parsed, before.draft, now, before.draft_at)
+        else:
+            self._fed = _Fed(parsed, None, now, now)
+        self._wake.set()
+        return True
+
+    def _fed_picks(self) -> list[SleeperPick] | None:
+        """The fed picks to use in place of a read of Sleeper's: only while fresh, not
+        past the time Sleeper is asked to check them, and only if they agree with every
+        pick already on the board (a feed can add picks, never change or take away)."""
+        fed = self._fed
+        if fed is None or not self._fed_fresh():
+            return None
+        if self._monotonic() - self._verified_at >= self._config.verify_seconds:
+            return None
+        by_no = {p.pick_no: p.player_id for p in fed.picks}
+        if any(by_no.get(no) != player for no, player in self._seen.items()):
+            self._fed = None
+            return None
+        return fed.picks
+
+    def _fed_draft(self) -> SleeperDraft | None:
+        """The fed draft, if it is as new as a read of the draft would be (an auction's
+        block changes by the second, so the extension feeds its draft that often)."""
+        fed = self._fed
+        if fed is None or fed.draft is None or not self._fed_fresh():
+            return None
+        fresh = self._monotonic() - fed.draft_at < 2 * self._config.picks_seconds
+        return fed.draft if fresh else None
+
+    def _draft_interval(self) -> float:
+        return self._config.fed_draft_seconds if self._fed_fresh() else self._config.draft_seconds
 
     async def wait_synced(self) -> None:
         """Return once :attr:`synced` is true."""
@@ -311,7 +419,7 @@ class SleeperDraftSource:
         self._polled = False
         self._synced.clear()
         self._block, self._picks_mark, self._picks_tries = None, None, 0
-        self._next_draft_check = self._monotonic() + self._config.draft_seconds
+        self._next_draft_check = self._monotonic() + self._draft_interval()
         yield ContextLoaded(context=context)
 
         failures = 0
@@ -429,7 +537,8 @@ class SleeperDraftSource:
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
             return self._config.picks_seconds
-        return self._config.idle_seconds
+        # Waiting for the draft to start: a fed draft is looked at half as often.
+        return self._config.idle_seconds * (2 if self._fed_fresh() else 1)
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
@@ -453,7 +562,7 @@ class SleeperDraftSource:
             draft = await self._refresh_context()
             status = self._live_context.status
         elif self._is_auction:
-            draft = await self._client.get_draft(self._draft_id, fresh=True)
+            draft = self._fed_draft() or await self._client.get_draft(self._draft_id, fresh=True)
         if draft is not None and self._is_auction:
             self._note_block(draft)
 
@@ -496,7 +605,7 @@ class SleeperDraftSource:
         old = self._live_context
         draft = await self._client.get_draft(self._draft_id, fresh=True)
         new = await self._context_for(draft)
-        self._next_draft_check = self._monotonic() + self._config.draft_seconds
+        self._next_draft_check = self._monotonic() + self._draft_interval()
         self._context = new
         if new.model_copy(update={"status": old.status}) != old:
             self._pending.append(ContextLoaded(context=new))
@@ -511,8 +620,17 @@ class SleeperDraftSource:
         await self._read_picks()
         return any(isinstance(e, PickMade | PicksInvalidated) for e in self._pending[held:])
 
-    async def _read_picks(self) -> None:
+    async def _picks_now(self) -> list[SleeperPick]:
+        """The picks to work from: the fed ones while they can be trusted, else Sleeper's."""
+        fed = self._fed_picks()
+        if fed is not None:
+            return fed
         raw = await self._client.get_draft_picks(self._draft_id, fresh=True)
+        self._verified_at = self._monotonic()
+        return raw
+
+    async def _read_picks(self) -> None:
+        raw = await self._picks_now()
         # A board that had picks and is suddenly empty is more often a glitch than a
         # reset. Believe it only when the next poll says so too.
         if raw or len(self._seen) <= 1:

@@ -293,6 +293,10 @@ export interface FeedStarted {
   readonly writeKey: string;
 }
 
+export interface FeedTaken {
+  readonly taken: boolean;
+}
+
 export interface FramesApplied {
   readonly complete: boolean;
   readonly lines: number;

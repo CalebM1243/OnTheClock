@@ -159,7 +159,8 @@ def create_app(
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
                 SessionLimits(
-                    max_sessions=settings.live_drafts_limit,
+                    max_sessions=settings.max_live_drafts,
+                    max_polled=settings.live_drafts_limit,
                     idle_seconds=settings.live_idle_seconds,
                     ready_timeout_seconds=settings.live_ready_timeout_seconds,
                 ),
@@ -664,7 +665,7 @@ def _prediction_service(
             timeout_seconds=settings.prediction_timeout_seconds,
             # Every draft the server can follow, Sleeper's and ESPN's: one dropped
             # while followed loses its odds and is simulated again at every ask.
-            max_drafts=2 * (settings.live_drafts_limit + settings.espn_max_feeds),
+            max_drafts=2 * (settings.max_live_drafts + settings.espn_max_feeds),
             # ... and none kept once its feed would be dropped as idle (memory).
             idle_seconds=settings.live_idle_seconds,
             per_client=settings.prediction_per_client,

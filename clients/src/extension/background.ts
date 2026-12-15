@@ -36,6 +36,14 @@ const relay = new DraftRelay({
   openSettings: () => void chrome.runtime.openOptionsPage(),
   log: (text) => console.warn(`OnTheClock: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  // Sleeper's picks are read here, from the person's own address, and handed to the
+  // server, so the server's address is not what limits how many drafts can run.
+  feed: {
+    fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    now: () => Date.now(),
+  },
 });
 
 // ESPN draft rooms: the league and the room's lines go to the server from here, where
