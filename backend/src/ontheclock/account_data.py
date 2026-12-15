@@ -7,8 +7,8 @@ data and says how much it dropped. A part added later (a new per-account store) 
 has to register, and both kinds of deletion cover it; ``test_account_api.py`` lists the
 holders a server is expected to have, so a new one is not forgotten silently.
 
-Today the holders are in memory only (ESPN waiver advice); imported league drafts join
-when they are on ``main`` (docs/SECURITY.md).
+The holders: ESPN waiver advice and live ESPN drafts (in memory), and imported
+league drafts (``imports.sqlite3``, :mod:`ontheclock.imports`).
 """
 
 from __future__ import annotations

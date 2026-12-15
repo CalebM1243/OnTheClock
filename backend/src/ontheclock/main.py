@@ -28,6 +28,7 @@ from ontheclock.api import (
     auth,
     channel,
     espn,
+    imports,
     sleeper,
     stats,
     waivers,
@@ -43,6 +44,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
+from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
@@ -105,13 +107,16 @@ def create_app(
                 if settings.accounts_db is not None
                 else contextlib.nullcontext()
             ) as accounts,
+            _import_store(settings) as imported,
         ):
             app.state.accounts = app.state.gate.accounts = accounts
+            app.state.imports = imported
             try:
                 async with serving(app):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
+                app.state.imports = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -222,6 +227,7 @@ def create_app(
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     app.state.accounts = None
+    app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
@@ -234,11 +240,15 @@ def create_app(
         )
     _add_signin(app, settings)
     web.add_security_headers(app, hsts=production)
-    app.include_router(sleeper.router)
-    app.include_router(waivers.router)
-    app.include_router(channel.router)
-    app.include_router(espn.router)
-    app.include_router(espn.channel_router)
+    for router in (
+        sleeper.router,
+        waivers.router,
+        channel.router,
+        espn.router,
+        imports.router,
+        espn.channel_router,
+    ):
+        app.include_router(router)
     stats.add_routes(app)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
@@ -293,6 +303,25 @@ def _add_account_data(app: FastAPI) -> None:
         "ESPN drafts being followed live (server memory only)",
         count=drafts_count,
         forget=drafts_forget,
+    )
+
+    # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
+    def imported() -> ImportStore | None:
+        return getattr(app.state, "imports", None)
+
+    def imports_count(account_id: int) -> int:
+        store = imported()
+        return 0 if store is None else store.count(str(account_id))
+
+    def imports_forget(account_id: int) -> int:
+        store = imported()
+        return 0 if store is None else store.delete_account(str(account_id))
+
+    holders.register(
+        "league-imports",
+        "Past league drafts your extension sent, without names or ids",
+        count=imports_count,
+        forget=imports_forget,
     )
     app.state.account_data = holders
 
@@ -396,6 +425,13 @@ async def _predictions(
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
+
+
+def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
+    """Imported league drafts are kept beside the accounts, for accounts only."""
+    if settings.accounts_db is None:
+        return contextlib.nullcontext()
+    return ImportStore(settings.accounts_db.with_name(IMPORTS_FILE))
 
 
 def _history_on(settings: Settings) -> bool:

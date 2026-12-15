@@ -1715,6 +1715,39 @@
     "title": "HistoryReport",
     "type": "object"
    },
+   "ImportedLeagueOut": {
+    "additionalProperties": false,
+    "properties": {
+     "addedAt": {
+      "format": "date-time",
+      "title": "Addedat",
+      "type": "string"
+     },
+     "league": {
+      "title": "League",
+      "type": "string"
+     },
+     "platform": {
+      "title": "Platform",
+      "type": "string"
+     },
+     "seasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "league",
+     "platform",
+     "seasons",
+     "addedAt"
+    ],
+    "title": "ImportedLeagueOut",
+    "type": "object"
+   },
    "Interval": {
     "additionalProperties": false,
     "description": "A measured value with its 95% interval.",
@@ -4555,6 +4588,72 @@
     "summary": "Espn Waivers From Snapshot",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/imports": {
+   "get": {
+    "description": "The leagues whose past drafts this account's extension sent.",
+    "operationId": "list_imports_api_v1_imports_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ImportedLeagueOut"
+         },
+         "title": "Response List Imports Api V1 Imports Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Imports",
+    "tags": [
+     "imports"
+    ]
+   }
+  },
+  "/api/v1/imports/{league}": {
+   "delete": {
+    "description": "Forget a league's imported drafts (this account's copy).",
+    "operationId": "delete_import_api_v1_imports__league__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "Nothing imported."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Import",
+    "tags": [
+     "imports"
     ]
    }
   },

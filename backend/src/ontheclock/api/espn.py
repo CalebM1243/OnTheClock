@@ -30,6 +30,7 @@ from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import FEED_ID_PATTERN, EspnFeeds, TooManyFeedsError
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.imports import keep_history
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -229,6 +230,8 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
         if isinstance(exc, AdapterError):
             raise _unavailable(exc) from exc
         raise
+    # The account keeps the league's past drafts (without names) for the data set.
+    await keep_history(request, "espn", start.league_id, feed.history)
     return FeedStarted(
         feed_id=feed.feed_id,
         write_key=feed.write_key,
