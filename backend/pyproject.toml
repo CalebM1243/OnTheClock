@@ -98,7 +98,11 @@ markers = [
 
 [tool.coverage.run]
 source = ["ontheclock"]
-branch = true
+# Lines only: with branches, Python 3.13 can't use the fast sys.monitoring core
+# (COVERAGE_CORE=sysmon, set in CI), and the C tracer made the run 22% longer (304 s
+# against 249 s, 12-15). Branch coverage was 98% when this was switched off; set
+# `branch = true` and drop COVERAGE_CORE for a one-off look.
+branch = false
 
 [tool.coverage.report]
 show_missing = true
