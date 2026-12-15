@@ -1,0 +1,365 @@
+"""Replay a real league season with one team's waivers and lineups run by a strategy.
+
+Every other team (a "rival") does exactly what it really did: its real roster each
+week, its real lineup, its real claims and bids. Only these change, each in the
+rival's disfavour never more than the real league would have:
+
+* A player the seat holds is not on any rival's roster that week. If he was one of the
+  rival's real starters, the rival starts its best bench player of the same position
+  instead (chosen with hindsight, which flatters the rival, not the seat).
+* A contested claim is settled by the rival's real claim in that waiver run: in a FAAB
+  league the seat wins only with a higher bid (it loses ties); in a waiver-order league
+  the seat never wins a player a rival claimed in the same run.
+
+A player is free at a week's waiver run when no rival held him at the end of the week
+before (for week 1, after the draft) and the seat does not hold him. The seat starts
+from its real draft (so the test is about the season, not the draft) and never trades.
+
+Lineups: the seat starts the best lineup by expected points (what the strategy's
+:class:`~ontheclock.waivers.knowledge.Knowledge` allows), scored with the real week's
+points in the league's scoring.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from ontheclock.backtest.scoring import _assign
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.inseason.seasons import LeagueSeason, TeamWeek, TransactionType
+from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.stats import SeasonStats
+
+NOT_ROSTER = frozenset({"IR", "TAXI"})
+"""Slots that hold players off the active roster."""
+DEFAULT_PLAYOFF_TEAMS = 6
+
+
+class ReplayError(ValueError):
+    """The season can't be replayed (unknown slot, missing weeks, no draft roster)."""
+
+
+@dataclass(frozen=True)
+class Claim:
+    add: str
+    drop: str | None = None
+    bid: int = 0
+
+
+@dataclass(frozen=True)
+class SeatView:
+    """What a strategy sees at one week's waiver run."""
+
+    week: int
+    remaining: tuple[int, ...]
+    """This week and the regular-season weeks after it."""
+    roster: frozenset[str]
+    free: frozenset[str]
+    budget: int | None
+    """FAAB dollars left; ``None`` in a waiver-order league."""
+    roster_cap: int
+    seats: tuple[RosterSlot, ...]
+    positions: Mapping[str, Position]
+    knowledge: Knowledge
+
+
+class Strategy(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    def claims(self, view: SeatView) -> Sequence[Claim]:
+        """Claims for this run, most wanted first."""
+        ...
+
+
+@dataclass(frozen=True)
+class SeatSeason:
+    strategy: str
+    points: tuple[float, ...]
+    """Per regular-season week."""
+    wins: float
+    """Against the real schedule, ties counting a half."""
+    all_play: float
+    """Share of the other teams outscored, averaged over the weeks (no schedule luck)."""
+    made_playoffs: bool
+    spent: int = 0
+    adds: int = 0
+
+    @property
+    def total(self) -> float:
+        return sum(self.points)
+
+
+@dataclass(frozen=True)
+class ReplayLeague:
+    season: LeagueSeason
+    stats: SeasonStats
+    seats: tuple[RosterSlot, ...]
+    roster_cap: int
+    weeks: tuple[int, ...]
+    initial: Mapping[int, frozenset[str]]
+    claims_by_run: Mapping[int, Mapping[str, tuple[tuple[int, int], ...]]]
+    """Run week -> player -> every real waiver claim on him that run, as
+    ``(roster_id, bid)``, won or lost."""
+    _team_weeks: dict[tuple[int, int], TeamWeek] = field(repr=False)
+
+    @classmethod
+    def build(
+        cls, season: LeagueSeason, stats: SeasonStats, *, leg_offset: int = 0
+    ) -> ReplayLeague:
+        """``leg_offset``: added to a transaction's filed week to get the week whose
+        games its waiver run comes before (checked on real data by
+        :func:`~ontheclock.waivers.checks.leg_offset_check`)."""
+        seats = _seats(season.roster_positions)
+        cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
+        last = int(season.settings.get("playoff_week_start", 15)) - 1
+        weeks = tuple(w.week for w in season.weeks if 1 <= w.week <= min(last, stats.weeks))
+        if not weeks or weeks != tuple(range(1, len(weeks) + 1)):
+            raise ReplayError("regular-season weeks are missing")
+        team_weeks = {(t.roster_id, w.week): t for w in season.weeks for t in w.teams}
+        return cls(
+            season, stats, seats, cap, weeks, _initial(season, team_weeks),
+            _claims(season, leg_offset), team_weeks,
+        )  # fmt: skip
+
+    @property
+    def teams(self) -> tuple[int, ...]:
+        return tuple(r.roster_id for r in self.season.rosters)
+
+    def team_week(self, roster_id: int, week: int) -> TeamWeek | None:
+        return self._team_weeks.get((roster_id, week))
+
+    def held_before(self, roster_id: int, week: int) -> frozenset[str]:
+        """The team's real roster at the end of the week before (after the draft for
+        week 1)."""
+        if week <= 1:
+            return self.initial.get(roster_id, frozenset())
+        team = self.team_week(roster_id, week - 1)
+        return frozenset(team.players) if team is not None else frozenset()
+
+    def opponent(self, roster_id: int, week: int) -> int | None:
+        mine = self.team_week(roster_id, week)
+        if mine is None or mine.matchup_id is None:
+            return None
+        for team in self.teams:
+            other = self.team_week(team, week)
+            if team != roster_id and other is not None and other.matchup_id == mine.matchup_id:
+                return team
+        return None
+
+
+def _seats(positions: Sequence[str]) -> tuple[RosterSlot, ...]:
+    seats = []
+    for name in positions:
+        if name in NOT_ROSTER or name == RosterSlot.BENCH.value:
+            continue
+        try:
+            seats.append(RosterSlot(name))
+        except ValueError:
+            raise ReplayError(f"unknown lineup slot {name!r}") from None
+    if not seats:
+        raise ReplayError("no starting slots")
+    return tuple(seats)
+
+
+def _initial(
+    season: LeagueSeason, team_weeks: Mapping[tuple[int, int], TeamWeek]
+) -> dict[int, frozenset[str]]:
+    """Each team's roster right after the draft; week 1's roster where the draft does
+    not say who picked."""
+    drafted: dict[int, set[str]] = {}
+    if season.draft is not None:
+        for pick in season.draft.picks:
+            if pick.roster_id is not None:
+                drafted.setdefault(pick.roster_id, set()).add(pick.player_id)
+    out: dict[int, frozenset[str]] = {}
+    for team in season.rosters:
+        if team.roster_id in drafted:
+            out[team.roster_id] = frozenset(drafted[team.roster_id])
+        elif (first := team_weeks.get((team.roster_id, 1))) is not None:
+            out[team.roster_id] = frozenset(first.players)
+    return out
+
+
+def _claims(
+    season: LeagueSeason, leg_offset: int
+) -> dict[int, dict[str, tuple[tuple[int, int], ...]]]:
+    runs: dict[int, dict[str, list[tuple[int, int]]]] = {}
+    for week in season.weeks:
+        for move in week.transactions:
+            if move.type is not TransactionType.WAIVER:
+                continue
+            run = runs.setdefault(move.week + leg_offset, {})
+            for player, roster_id in move.adds.items():
+                run.setdefault(player, []).append((roster_id, move.bid or 0))
+    return {w: {p: tuple(c) for p, c in run.items()} for w, run in runs.items()}
+
+
+# ------------------------------------------------------------------- lineups
+
+
+def best_lineup(
+    seats: Sequence[RosterSlot],
+    roster: Sequence[str],
+    positions: Mapping[str, Position],
+    worth: Mapping[str, float],
+) -> list[str]:
+    """The starters the best lineup by ``worth`` would play."""
+    ordered = sorted(roster)
+    players = [(positions.get(p), worth.get(p, 0.0)) for p in ordered]
+    return [ordered[i] for i, _ in _assign(seats, players)]
+
+
+def expected_lineup(
+    seats: Sequence[RosterSlot], roster: Sequence[str], knowledge: Knowledge, week: int
+) -> list[str]:
+    worth = {p: knowledge.expected(p, week) for p in roster}
+    return best_lineup(seats, roster, knowledge.stats.positions, worth)
+
+
+# -------------------------------------------------------------------- replay
+
+
+@dataclass
+class _Seat:
+    roster: set[str]
+    budget: int | None
+    spent: int = 0
+    adds: int = 0
+
+
+def replay(league: ReplayLeague, seat: int, strategy: Strategy, knowledge: Knowledge) -> SeatSeason:
+    """The seat's season with ``strategy`` running its waivers and lineups."""
+    if seat not in league.initial:
+        raise ReplayError("the seat has no starting roster")
+    state = _Seat(set(league.initial[seat]), league.season.faab_budget)
+    pool = frozenset(league.stats.positions)
+    held: dict[int, frozenset[str]] = {}
+    points: list[float] = []
+    for week in league.weeks:
+        taken = frozenset().union(*(league.held_before(t, week) for t in league.teams if t != seat))
+        free = pool - taken - state.roster
+        view = SeatView(
+            week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
+            None if state.budget is None else state.budget - state.spent, league.roster_cap,
+            league.seats, league.stats.positions, knowledge,
+        )  # fmt: skip
+        for claim in strategy.claims(view):
+            _settle(league, seat, week, claim, state, free)
+        lineup = expected_lineup(league.seats, sorted(state.roster), knowledge, week)
+        scored = league.stats.week_points(week)
+        points.append(sum(scored.get(p, 0.0) for p in lineup))
+        held[week] = frozenset(state.roster)
+    return _season(league, seat, strategy.name, points, held, state.spent, state.adds)
+
+
+def _settle(
+    league: ReplayLeague, seat: int, week: int, claim: Claim, state: _Seat, free: frozenset[str]
+) -> bool:
+    if claim.add not in free or claim.add in state.roster or claim.bid < 0:
+        return False
+    if claim.drop is not None and claim.drop not in state.roster:
+        return False
+    if claim.drop is None and len(state.roster) >= league.roster_cap:
+        return False
+    rivals = [c for c in league.claims_by_run.get(week, {}).get(claim.add, ()) if c[0] != seat]
+    if state.budget is not None:
+        if claim.bid > state.budget - state.spent:
+            return False
+        if rivals and claim.bid <= max(bid for _, bid in rivals):
+            return False
+        state.spent += claim.bid
+    elif rivals:
+        return False
+    state.roster.add(claim.add)
+    if claim.drop is not None:
+        state.roster.discard(claim.drop)
+    state.adds += 1
+    return True
+
+
+def real_season(league: ReplayLeague, seat: int) -> SeatSeason:
+    """What the real manager did, scored the same way as a replay (the real starters'
+    points in the league's scoring from the same stats)."""
+    points = []
+    for week in league.weeks:
+        team = league.team_week(seat, week)
+        scored = league.stats.week_points(week)
+        starters = team.starters if team is not None else ()
+        points.append(sum(scored.get(p, 0.0) for p in starters if p != "0"))
+    return _season(league, seat, "real", points, {}, 0, 0)
+
+
+# ------------------------------------------------------------------ standings
+
+
+def rival_points(league: ReplayLeague, rival: int, week: int, seat_roster: frozenset[str]) -> float:
+    """The rival's real points that week, less any starter the seat holds, plus his
+    best bench player of the same position in his place."""
+    team = league.team_week(rival, week)
+    if team is None:
+        return 0.0
+    total = team.points or 0.0
+    lost = [p for p in team.starters if p in seat_roster]
+    if not lost:
+        return total
+    bench = [p for p in team.players if p not in team.starters and p not in seat_roster]
+    positions = league.stats.positions
+    for player in lost:
+        total -= team.player_points.get(player, 0.0)
+        same = [b for b in bench if positions.get(b) == positions.get(player)]
+        if same:
+            sub = max(same, key=lambda b: team.player_points.get(b, 0.0))
+            total += max(0.0, team.player_points.get(sub, 0.0))
+            bench.remove(sub)
+    return total
+
+
+def _season(
+    league: ReplayLeague,
+    seat: int,
+    name: str,
+    points: Sequence[float],
+    held: Mapping[int, frozenset[str]],
+    spent: int,
+    adds: int,
+) -> SeatSeason:
+    weekly: dict[int, list[float]] = {}
+    for i, week in enumerate(league.weeks):
+        roster = held.get(week, frozenset())
+        for team in league.teams:
+            score = points[i] if team == seat else rival_points(league, team, week, roster)
+            weekly.setdefault(team, []).append(score)
+    wins = _wins(league, weekly)
+    all_play = []
+    for i in range(len(league.weeks)):
+        others = [weekly[t][i] for t in league.teams if t != seat]
+        beaten = sum(
+            1.0 if weekly[seat][i] > o else 0.5 if weekly[seat][i] == o else 0.0 for o in others
+        )
+        all_play.append(beaten / len(others) if others else 0.0)
+    playoff_teams = int(league.season.settings.get("playoff_teams", DEFAULT_PLAYOFF_TEAMS))
+    order = sorted(league.teams, key=lambda t: (-wins[t], -sum(weekly[t]), t))
+    return SeatSeason(
+        strategy=name,
+        points=tuple(points),
+        wins=wins[seat],
+        all_play=sum(all_play) / len(all_play) if all_play else 0.0,
+        made_playoffs=seat in order[:playoff_teams],
+        spent=spent,
+        adds=adds,
+    )
+
+
+def _wins(league: ReplayLeague, weekly: Mapping[int, list[float]]) -> dict[int, float]:
+    wins = dict.fromkeys(league.teams, 0.0)
+    for i, week in enumerate(league.weeks):
+        for team in league.teams:
+            other = league.opponent(team, week)
+            if other is None or other not in weekly:
+                continue
+            mine, theirs = weekly[team][i], weekly[other][i]
+            wins[team] += 1.0 if mine > theirs else 0.5 if mine == theirs else 0.0
+    return wins

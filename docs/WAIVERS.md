@@ -55,3 +55,55 @@ recognises season shards by name). Format: `ontheclock.inseason.seasons`.
 so replays of 2025 and 2026 see news only through what happened (who played, and how
 much). The server's in-season captures (docs/CAPTURES.md) keep real dated projections
 and injury status from December 2026 on, for later replays.
+
+## The backtest
+
+```powershell
+ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
+    --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
+    --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json]
+```
+
+Each chosen seat of each league is played by every strategy and compared with what
+its real manager did, seat by seat (same league, same rivals, same draft). Package
+`ontheclock.waivers`.
+
+**What a replay keeps real.** Every other team keeps its real roster, lineup, claims
+and bids each week. The seat starts from its real draft, never trades, and its waivers
+and lineups are run by the strategy. Only these change for the rivals: a player the
+seat holds is not on a rival's roster (if he was a rival's starter, the rival's best
+bench player of the same position, chosen with hindsight, plays instead), and a
+contested claim is settled by the rival's real claim in that run: in a FAAB league
+the seat must bid more (ties lose); in a waiver-order league any rival claim in the
+same run beats the seat. A player is free at a run when no rival held him at the end
+of the week before. Which week's games a run comes before is read from the data
+(`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
+
+**No future knowledge.** A strategy decides week `w` from the preseason projections
+(a payload taken before week 1), the games of weeks before `w`, and the schedule
+(which teams play). Its expected points for a player are the projection per game
+blended with his games so far (the projection counts as 4 games), times his chance to
+play. Two news modes:
+
+* `results` (default): the chance to play comes only from games (0.92 if he played
+  his team's last game, 0.25 if he missed it, 0 on a bye).
+* `inactives`: the strategy knows who plays this week, as if all injury and role news
+  were read at once. Real news is noisier, so `inactives - results` is an upper bound
+  on what reacting fast to news is worth.
+
+**Scoring.** Every seat's lineup, the real manager's included, is scored from the
+same weekly stats in the league's own scoring table (`scoring:` line: how often that
+matches the platform's own points). Rivals keep the platform's points. Reported per
+strategy: points per week, wins against the real schedule, all-play win rate (no
+schedule luck), playoff rate (by wins, then points), adds and FAAB spent; and each
+strategy minus the real managers and minus doing nothing, with 95% intervals from
+resampling leagues.
+
+**Baselines.** `nothing`: no moves, best expected lineup each week. `simple`: each
+week the one add (dropping the player with the lowest expected points per game) that
+most raises this week's expected lineup, if by at least a point, for a $0 bid. The
+helper must beat both, and the real managers, before it ships.
+
+**Fairness rules** (as the draft backtest): leagues split by a hash of the league into
+tune and test parts, the sealed share never read; settings tried on tune, reported
+once on test. Two seasons at least (2025, 2026) before any claim of a gain.
