@@ -2196,6 +2196,16 @@ the league, not against our own advice, and the tab says so.
   message after the final board, before the socket closes (at most
   `ChannelLimits.report_seconds`, beats sent while waiting). Off whenever advice is
   off.
+* **Generous for advice followers**: the person's own team carries a line (`GENEROUS`
+  in `clients/src/core/report-view.ts`) saying its grade runs generous if they followed
+  the advice, since both use the same projections. Measured on 600 real test drafts
+  (advice without odds replayed in one seat): the advice's team got A- or better 74-89%
+  of the time (13% of all teams) and ranked first in 64-86% of leagues; it made the
+  playoffs 62-68% of the time vs 52% for real managers, its odds reading about 9 points
+  high in 2025 and right in 2026. Across all real teams the bands spread A+ 1.5%, A
+  range 13%, D/F 9%; playoff odds stay within 25-75% for about 97% of teams and each
+  bucket came true at its stated rate. Bands unchanged
+  (`/mnt/project-files/draft-report/grade-spread.md`).
 * **Sharing** is "Copy as text" only (the power ranking as plain lines). There is no
   public link or image: that waits for the security steps before anyone else gets
   access.
