@@ -9,8 +9,34 @@
  */
 
 /** The socket lines the server reads. Everything else stays in the browser, above
- * all `TOKEN` (the person's account id and a join code), `JOINED` and `LEFT`. */
-export const FORWARDED = new Set(["SELECTED", "SELECTING", "CLOCK", "STATE", "AUTODRAFT", "INIT"]);
+ * all `TOKEN` (the person's account id and a join code), `JOINED` and `LEFT`.
+ * `NOMINATION`, `BID` and `SOLD` are an auction room's: who puts a player up, each
+ * bid, and each sale with its price (an auction room sends no `SELECTED`). */
+export const FORWARDED = new Set([
+  "SELECTED",
+  "SELECTING",
+  "CLOCK",
+  "STATE",
+  "AUTODRAFT",
+  "INIT",
+  "NOMINATION",
+  "BID",
+  "SOLD",
+]);
+
+/** How many words of a line are forwarded, for lines the server reads only the start
+ * of: whatever ESPN appends (the picker's member id on the user's own picks) stays in
+ * the page. `SELECTED <team> <player> <slot>`, `SOLD <team> <player> <slot> <price>`,
+ * `BID <team> <player> <amount> <timer> <left>`, `NOMINATION <team> <millis>`,
+ * `CLOCK <phase> <millis> <team> <player> <bid>` (an auction's bid clock; shorter
+ * otherwise). */
+export const KEPT_WORDS: Readonly<Record<string, number>> = {
+  SELECTED: 4,
+  CLOCK: 6,
+  SOLD: 5,
+  BID: 6,
+  NOMINATION: 3,
+};
 
 /** The server reads lines up to this long; an INIT is tens of KB. */
 export const MAX_LINE_CHARS = 262_144;
@@ -25,8 +51,8 @@ export function isDraftSocket(url: unknown, base: string): boolean {
   }
 }
 
-/** One socket message's lines that may leave the page, cut to what is read:
- * `SELECTED <team> <player> <slot>` loses the picker's member id that may follow. */
+/** One socket message's lines that may leave the page, cut to what is read (see
+ * `KEPT_WORDS`). */
 export function forwardable(data: unknown): string[] {
   if (typeof data !== "string") return [];
   const out: string[] = [];
@@ -36,7 +62,8 @@ export function forwardable(data: unknown): string[] {
     const words = line.split(/\s+/);
     const command = (words[0] ?? "").toUpperCase();
     if (!FORWARDED.has(command)) continue;
-    out.push(command === "SELECTED" ? words.slice(0, 4).join(" ") : line);
+    const kept = KEPT_WORDS[command];
+    out.push(kept === undefined ? line : words.slice(0, kept).join(" "));
   }
   return out;
 }
