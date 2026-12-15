@@ -25,6 +25,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, WebSocket
 from pydantic import Field, ValidationError
 
+from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
@@ -232,6 +233,9 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
         raise
     # The account keeps the league's past drafts (without names) for the data set.
     await keep_history(request, "espn", start.league_id, feed.history)
+    if await forget_if_deleted(request.app, caller.account if caller is not None else None):
+        # Deleted while this started: the feed and the drafts it kept are gone again.
+        raise HTTPException(status_code=401, detail="This account no longer exists.")
     return FeedStarted(
         feed_id=feed.feed_id,
         write_key=feed.write_key,
