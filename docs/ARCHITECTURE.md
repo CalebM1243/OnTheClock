@@ -554,6 +554,17 @@ player.
   -0.003 on the usual 300 drafts (interval -0.0036 to -0.0028) and -0.003 on the fresh
   300 (-0.0033 to -0.0025); fitting and simulating take the same time. The streaks by
   stage, and rank weights per position, were probed and left out (a loss, and too small).
+  The largest single step came last, from the value features themselves: the gap to
+  ADP in units of the player's own spread (`z = (expected - pick) / spread`, with
+  hinges), and the value and round numbers times the log spread (`SPREAD_NAMES`, 14 alt
+  features, each also per position). Two picks past ADP is a long way for a player
+  every draft takes at the same spot and nothing for one drafts disagree on; the log
+  ratio could not say that. A tree model on the fitted odds pointed there (a third of
+  what it could still gain used only value, rounds, spread and rank). Small model:
+  3.138 to 3.106 on the usual 300 drafts (-0.032, interval -0.037 to -0.026), top five
+  52.0% to 52.5%; on the fresh 300, 3.125 to 3.096 (-0.029, interval -0.034 to
+  -0.024). The small training run takes 23 minutes instead of 16; a 3,000-run
+  simulation call 0.71-0.75 s instead of 0.63-0.64 s.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a

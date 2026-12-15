@@ -472,13 +472,13 @@ def test_fit_recovers_known_weights() -> None:
     truth[0] = -1.5  # value
     log_rank = FEATURE_NAMES.index("log_rank")
     truth[log_rank] = -1.0
-    truth[9 + 2] = 1.2  # one group feature
+    truth[FA + 2] = 1.2  # one group feature
     true_weights = Weights.from_vector(truth)
     ex = _sample_choices(_random_examples(12000, c=8, seed=2), true_weights, seed=3)
     found = fit_logit(ex, l2=1e-4)
     fitted = found.vector()
     assert fitted[log_rank] == pytest.approx(-1.0, abs=0.25)
-    assert fitted[9 + 2] == pytest.approx(1.2, abs=0.2)
+    assert fitted[FA + 2] == pytest.approx(1.2, abs=0.2)
     assert np.abs(fitted - truth)[GROUP_BLOCK].max() < 0.45
     assert np.abs(fitted - truth)[RANK_BLOCK].max() < 0.45
     # A value weight is shared out between the common one and each position's own, and
