@@ -4,7 +4,8 @@ Runs deploy/job-runner-task.ps1 for real on Windows, as the scheduled task would
 Windows PowerShell 5.1: makes the runner copy of -Ref (a worktree of this clone, at a
 path with an apostrophe and a space), installs the backend into it, runs a queued job,
 builds the extension into the clone's clients\dist\extension (and not again while
-clients/ is unchanged), stands aside while another runner holds the queue, and registers and removes the task.
+clients/ is unchanged), stands aside while another runner holds the queue (still building
+the extension in a copy of its own when clients/ changed), and registers and removes the task.
 CI only (it changes the machine); exits 1 on any failed check.
 #>
 param(
@@ -69,7 +70,7 @@ try {
         "from pathlib import Path",
         "from ontheclock.jobs.runner import _exclusive",
         "with _exclusive(Path(sys.argv[1]) / 'jobs' / 'runner.lock'):",
-        "    time.sleep(120)")
+        "    time.sleep(900)")
     $holder = Start-Process -FilePath $python -PassThru -WindowStyle Hidden -ArgumentList @(
         "-I", "`"$holdScript`"", "`"$data`"")
     $busy = $false
@@ -83,6 +84,17 @@ try {
     $code = Invoke-Script (@("-Action", "Tick") + $common)
     Check ($code -eq 0 -and ((Get-Date) - $started).TotalSeconds -lt 60) "a Tick while another runner runs returns at once"
     Check ((Get-Content $log).Count -eq $before) "and writes nothing to the log"
+    # clients/ "changed" (the stamp of what is built is gone) while a runner started by
+    # hand holds the queue and its copy: the extension is built in a copy of its own.
+    $stamp = Join-Path $repo "clients\dist\ontheclock-build.txt"
+    Check (Test-Path $stamp) "the build stamp sits beside the extension folder"
+    Remove-Item $stamp
+    $runnerHead = (& git -C $copy rev-parse HEAD).Trim()
+    $code = Invoke-Script (@("-Action", "Tick") + $common)
+    Check ($code -eq 0) "a Tick while another runner runs still keeps the extension current (exit $code)"
+    Check ((Get-Content -Raw $log) -match "creating the extension copy") "it builds in the extension's own copy"
+    Check ((Test-Path $stamp) -and (Test-Path $manifest)) "and the extension is back in the folder Chrome loads"
+    Check ((& git -C $copy rev-parse HEAD).Trim() -eq $runnerHead) "the runner copy is left alone"
     Stop-Process -Id $holder.Id -Force
 
     $code = Invoke-Script (@("-Action", "Register", "-NoStart", "-TaskName", $taskName) + $common)
@@ -103,6 +115,7 @@ try {
     Check ($code -eq 0) "Unregister works (exit $code)"
     Check ($null -eq (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) "the task is gone"
     Check (-not (Test-Path $copy)) "the runner copy is gone"
+    Check (-not (Test-Path "$copy-extension")) "and so is the extension's copy"
 } finally {
     if (Test-Path $log) {
         Write-Output "----- job-runner.log (last 60 lines)"

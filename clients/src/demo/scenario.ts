@@ -15,6 +15,8 @@ import type {
   Position,
   RosterSlot,
   ServedAdvice,
+  SlotStrength,
+  TeamReport,
   TeamState,
   UpcomingPickOutlook,
 } from "../core/api.gen";
@@ -23,6 +25,7 @@ import type {
   AvailabilityMessage,
   ChannelMessage,
   LiveMessage,
+  ReportMessage,
 } from "../core/messages";
 
 interface DemoPlayer {
@@ -333,6 +336,13 @@ function demoContext(): DraftSnapshot["context"] {
     },
     keepers: [],
     startTime: null,
+    seasonSettings: {
+      regularWeeks: 14,
+      playoffTeams: 6,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
+    },
   };
 }
 
@@ -531,6 +541,7 @@ export function demoMessages(
       feed: "following",
       feedError: null,
       takesHints: true,
+      beatSeconds: 5,
       snapshot: demoSnapshot(options),
     },
     { type: "availability", report: demoReport(options) },
@@ -633,4 +644,133 @@ export function demoAuctionBlock(advice: AdviceMessage, nowMs: number): BlockNew
     endsAt: nowMs + 42_000,
   };
   return { block, at: nowMs };
+}
+
+const DEMO_GRADES = ["A", "A-", "B+", "B+", "B", "B", "B-", "C+", "C+", "C", "C-", "D"];
+const DEMO_LINEUP: readonly (readonly [RosterSlot, string])[] = [
+  ["QB", "QB"],
+  ["RB", "RB1"],
+  ["RB", "RB2"],
+  ["WR", "WR1"],
+  ["WR", "WR2"],
+  ["TE", "TE"],
+  ["FLEX", "FLEX"],
+  ["K", "K"],
+  ["DEF", "DEF"],
+  ["BN", "BENCH"],
+];
+
+const DEMO_KICKERS = [
+  "Brandon Aubrey",
+  "Jake Bates",
+  "Cameron Dicker",
+  "Chase McLaughlin",
+  "Ka'imi Fairbairn",
+  "Tyler Bass",
+];
+const DEMO_DEFENCES = [
+  "Broncos",
+  "Ravens",
+  "Steelers",
+  "Eagles",
+  "Texans",
+  "Vikings",
+  "Bills",
+  "Lions",
+];
+
+/** A demo player of the slot's position, different for each team, so the
+ * demo lineup reads true (a QB in the QB slot). */
+function demoPlayerFor(kind: RosterSlot, label: string, slot: number): string | null {
+  if (kind === "BN") return null;
+  if (kind === "K") return DEMO_KICKERS[(slot - 1) % DEMO_KICKERS.length] ?? null;
+  if (kind === "DEF") return `${DEMO_DEFENCES[(slot - 1) % DEMO_DEFENCES.length] ?? "Bills"} D/ST`;
+  const fits = (position: string): boolean =>
+    kind === "FLEX"
+      ? position === "RB" || position === "WR" || position === "TE"
+      : position === kind;
+  const pool = DEMO_PLAYERS.filter((one) => fits(one.position));
+  const depth = label.endsWith("2") ? 1 : kind === "FLEX" ? 2 : 0;
+  return pool.length === 0 ? null : (pool[((slot - 1) * 2 + depth) % pool.length]?.name ?? null);
+}
+
+function demoTeamReport(rank: number, slot: number): TeamReport {
+  const win = 0.585 - rank * 0.014;
+  const points = 1690 + (6.5 - rank) * 22;
+  const lineup: SlotStrength[] = DEMO_LINEUP.map(([kind, label], i) => ({
+    slot: kind,
+    label,
+    playerName: demoPlayerFor(kind, label, slot),
+    points: kind === "BN" ? 40 - rank : 18 - i * 1.2 - rank * 0.15,
+    leagueRank: ((rank + i * 5) % DEMO_TEAMS) + 1,
+  }));
+  return {
+    managerId: `m${slot}`,
+    slot,
+    name: TEAM_NAMES[slot - 1] ?? `Team ${slot}`,
+    powerRank: rank,
+    grade: DEMO_GRADES[rank - 1] ?? "C",
+    points,
+    pointsLow: points - 140,
+    pointsHigh: points + 150,
+    winRate: win,
+    playoffs: Math.max(0.05, 0.86 - rank * 0.065),
+    title: Math.max(0.01, 0.2 - rank * 0.016),
+    finishBest: Math.max(1, rank - 4),
+    finishWorst: Math.min(DEMO_TEAMS, rank + 5),
+    lineup,
+    strengths: lineup.filter((one) => one.leagueRank <= 3).map((one) => one.label),
+    weakSpots: lineup.filter((one) => one.leagueRank >= 10).map((one) => one.label),
+    market: {
+      unit: "picks",
+      gain: 14 - rank * 2,
+      leagueRank: rank,
+      bestValue: {
+        playerName: DEMO_PLAYERS[slot + 40]?.name ?? "A player",
+        position: DEMO_PLAYERS[slot + 40]?.position ?? null,
+        pickNo: 70 + slot,
+        adp: 52 + slot,
+        paid: null,
+        expectedPrice: null,
+        gain: 18,
+      },
+      biggestReach:
+        rank > 6
+          ? {
+              playerName: DEMO_PLAYERS[slot + 60]?.name ?? "A player",
+              position: DEMO_PLAYERS[slot + 60]?.position ?? null,
+              pickNo: 30 + slot,
+              adp: 49 + slot,
+              paid: null,
+              expectedPrice: null,
+              gain: -19,
+            }
+          : null,
+    },
+    withoutProjection: [],
+  };
+}
+
+/** The finished demo draft's report, for the demo page's `?state=report`. The
+ * numbers are invented; only their shape is the server's. */
+export function demoDraftReport(): ReportMessage {
+  const order = [7, 3, 11, 1, 9, 5, 12, 2, 8, 4, 10, 6];
+  return {
+    type: "report",
+    report: {
+      draftId: DEMO_DRAFT_ID,
+      engineVersion: 180,
+      draftType: "snake",
+      seasons: 2000,
+      regularWeeks: 14,
+      playoffTeams: 6,
+      leagueSettings: true,
+      roundWeeks: [],
+      reseed: false,
+      medianGame: false,
+      teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
+    },
+    projections: DEMO_PROJECTIONS,
+    research: null,
+  };
 }

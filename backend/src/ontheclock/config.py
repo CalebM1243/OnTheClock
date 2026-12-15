@@ -147,6 +147,16 @@ class Settings(BaseSettings):
     """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
     image's entrypoint turns it on when the models folder is the one kept on the volume
     (docs/DEPLOY.md, "New models without a deploy")."""
+    captures_dir: Path | None = None
+    """Where the server keeps its in-season captures of Sleeper (weekly projections,
+    player status, trending adds and drops: docs/CAPTURES.md), on the volume. The
+    image's entrypoint sets it to ``/data/captures``. Not set: nothing is captured."""
+    captures_max_mb: int = Field(default=200, ge=10, le=5000)
+    """The most the captures may take on disk; past it they stop saving (and the
+    health check says so before then)."""
+    captures_min_free_mb: int = Field(default=100, ge=0, le=100_000)
+    """Captures are not saved when the disk has less than this left, so they can
+    never fill the volume the accounts and models live on."""
     live_drafts_per_account: int = Field(default=3, ge=1, le=20)
     """Live drafts one account may have followed at once."""
     channel_connections_per_account: int = Field(default=6, ge=1, le=100)

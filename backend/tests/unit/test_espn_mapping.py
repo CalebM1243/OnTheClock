@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -13,10 +16,10 @@ from ontheclock.adapters.espn.mapping import (
     map_scoring,
     nfl_team,
 )
-from ontheclock.adapters.espn.schemas import EspnLeague, EspnScoringItem
+from ontheclock.adapters.espn.schemas import MOCK_LOBBY, EspnLeague, EspnScoringItem
 from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
-from ontheclock.domain.models import DraftContext
+from ontheclock.domain.models import DraftContext, SeasonSettings
 from ontheclock.sanity.espn_scoring import standard_mock_items
 from tests.espn_helpers import PICK_ORDER, espn_league
 
@@ -56,6 +59,42 @@ def test_a_snake_league() -> None:
     assert unmapped == (37,)
     # Limits are left out until it is known that ESPN's room enforces them.
     assert context.roster.position_limits == {}
+
+
+def accounts(**kwargs: object) -> dict[str, bool | None]:
+    context, _ = context_of(**kwargs)
+    return {manager.platform_id: manager.has_account for manager in context.managers}
+
+
+def test_a_mock_lobby_room_says_which_teams_the_computer_drafts() -> None:
+    """Only the person's team has an owner there; the rest are ESPN's computer."""
+    seats = accounts(teams=[1, 2, 3, 4], pick_order=[1, 2, 3, 4], sub_type=MOCK_LOBBY, owned=[3])
+    assert seats == {"1": False, "2": False, "3": True, "4": False}
+
+
+def test_a_league_does_not_say_who_is_the_computer() -> None:
+    """A league team without an owner is waiting for a manager, not a computer's; and
+    a kind of room not seen yet is not taken for a mock."""
+    for sub_type in (None, "", "NONE", "mockdraft_lobby", "MOCKDRAFT_LOBBY_2"):
+        seats = accounts(sub_type=sub_type, owned=[1, 2])
+        assert set(seats.values()) == {None}, sub_type
+
+
+def test_a_mock_read_by_an_older_extension_says_nothing_about_its_seats() -> None:
+    assert set(accounts(sub_type=MOCK_LOBBY).values()) == {None}  # no hasOwner sent
+    assert set(accounts(owned=[1]).values()) == {None}  # no leagueSubType sent
+
+
+def test_an_odd_owner_flag_says_nothing_about_that_seat() -> None:
+    """Only a plain true or false counts: a seat is not called the computer's (or a
+    person's) on a value that merely looks like one."""
+    raw = espn_league(teams=[1, 2, 3, 4], pick_order=[1, 2, 3, 4], sub_type=MOCK_LOBBY, owned=[4])
+    for team, odd in zip(raw["teams"], (0, "false", None), strict=False):
+        team["hasOwner"] = odd
+    league = EspnLeague.model_validate(raw)
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2027")
+    seats = {manager.platform_id: manager.has_account for manager in context.managers}
+    assert seats == {"1": None, "2": None, "3": None, "4": True}
 
 
 def test_ppr_scoring_in_sleeper_keys() -> None:
@@ -285,3 +324,88 @@ def test_a_defense_projects_its_standard_points_in_espn_scoring() -> None:
     )
     points = league_points(defense, league_table(scoring))
     assert points == pytest.approx(120.0)
+
+
+# ------------------------------------------------------------- the league's season
+
+
+def _season(schedule: dict[str, Any] | None, **scoring: Any) -> SeasonSettings | None:
+    raw = espn_league()
+    if schedule is not None:
+        raw["settings"]["scheduleSettings"] = schedule
+    raw["settings"]["scoringSettings"].update(scoring)
+    context, _ = build_context(
+        EspnLeague.model_validate(raw), draft_id="espn-x", league_id="1", season="2027"
+    )
+    return context.season_settings
+
+
+COMMON = {
+    "matchupPeriodCount": 14,
+    "matchupPeriodLength": 1,
+    "playoffTeamCount": 6,
+    "playoffMatchupPeriodLength": 1,
+    "variablePlayoffMatchupPeriodLength": False,
+    "playoffMatchupPeriodLengthByRound": {},
+    "playoffReseed": False,
+    "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+    "divisions": [{"id": 0, "name": "East", "size": 10}],
+}
+
+
+def test_the_leagues_season_is_read_from_its_schedule_settings() -> None:
+    assert _season(COMMON) == SeasonSettings(regular_weeks=14, playoff_teams=6)
+    assert _season({**COMMON, "matchupPeriodCount": "13", "playoffTeamCount": 4.0}) == (
+        SeasonSettings(regular_weeks=13, playoff_teams=4)
+    )
+    assert _season(
+        {**COMMON, "playoffTeamCount": 4, "playoffMatchupPeriodLength": 2, "playoffReseed": True},
+        scoringEnhancementType="WIN_BONUS_TOP_HALF",
+    ) == SeasonSettings(
+        regular_weeks=14, playoff_teams=4, round_weeks=(2, 2), reseed=True, median_game=True
+    )
+
+
+def test_rounds_of_different_lengths() -> None:
+    by_round = {"1": 1, "3": 2, "2": 1}
+    variable = {
+        **COMMON,
+        "variablePlayoffMatchupPeriodLength": True,
+        "playoffMatchupPeriodLengthByRound": by_round,
+    }
+    season = _season(variable)
+    assert season is not None
+    assert season.round_weeks == (1, 1, 2)
+    # A list that doesn't cover the rounds falls back to the common length.
+    short = _season({**variable, "playoffMatchupPeriodLengthByRound": {"1": 2}})
+    assert short is not None
+    assert short.round_weeks == ()
+
+
+def test_a_league_that_does_not_say_has_no_season() -> None:
+    assert _season(None) is None
+    assert _season({**COMMON, "matchupPeriodCount": None}) is None
+    assert _season({**COMMON, "playoffTeamCount": "six"}) is None
+    # Regular matchups longer than a week aren't played here: the common season instead.
+    assert _season({**COMMON, "matchupPeriodLength": 2}) is None
+    # Odd flags read as no.
+    odd = _season({**COMMON, "playoffReseed": "yes"}, scoringEnhancementType=7)
+    assert odd == SeasonSettings(regular_weeks=14, playoff_teams=6)
+
+
+@pytest.mark.parametrize(
+    "schedule",
+    [
+        {**COMMON, "matchupPeriodCount": 0},
+        {**COMMON, "matchupPeriodCount": 17},
+        {**COMMON, "playoffTeamCount": 1},
+        {**COMMON, "playoffMatchupPeriodLength": -1},
+        {**COMMON, "playoffMatchupPeriodLength": 3},
+    ],
+)
+def test_a_season_no_league_can_have_is_left_out_and_logged(
+    schedule: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert _season(schedule) is None
+    assert "assuming the common format" in caplog.text

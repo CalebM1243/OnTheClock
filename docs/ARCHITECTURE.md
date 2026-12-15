@@ -237,7 +237,8 @@ leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`);
 
 The content script reads the league (`mSettings`, `mTeam`, `mDraftDetail`) and ESPN's
 player list from ESPN's read API with the page's own login, cut down to what the
-server reads (no member or owner ids), and hands them with the lines to the background
+server reads (no member or owner ids; `leagueForServer` keeps the draft, roster,
+scoring and season-schedule settings, the teams' names and the board), and hands them with the lines to the background
 worker. The worker starts a *feed* on the server (`POST /api/v1/espn/feeds`, answered
 with a feed id `espn-<32 hex>` and a write key only the worker holds) and posts the lines
 to it in order (`POST /api/v1/espn/feeds/{id}/frames`). The panel then follows the feed
@@ -633,6 +634,55 @@ will, once they run), so how sharply it follows the list is still the fitted, mo
 players on the room's list that `adp.json` does not have (next year's rookies, for a
 mock held before anyone drafted them) are still unknown to the models; and ESPN's own
 ranking is not read, so ESPN drafts are predicted as before.
+
+**The computer's seats in a Sleeper mock** (`prediction/cpu_seats.py`). A mock is the
+one room where both of the gaps above can be closed without a retrain, because nothing
+is uncertain about it: a draft with no league whose seat has no account is drafted by
+Sleeper's computer from the first pick to the last. No empty-seat share has been
+adopted in training (in league drafts the gain was nil), so such a seat used to start
+like anybody's, about 1% on autopick, and its picks never brought the belief past a
+tenth, because the fitted autopick style explains the computer poorly. In such a room
+the live predictor now reads and simulates with the model's autopick style replaced by
+the computer's own (`SLEEPER_CPU_STYLE`: the same free weights as in training, fitted
+on the 600 computer picks of four real mocks from December 2026) and starts every seat
+without an account at 98% on it (`model_for_room`, kept in `LiveState.model`); the
+seats people hold start as always, and the user's word still wins. What the fit says
+about the computer: it goes down the room's list for the draft's scoring but not
+strictly (the first player left about one pick in four, one of the first five about
+three in four), keeps kickers and defenses for the last rounds unless the list brings
+them up, and seldom takes a spare quarterback or tight end early. Measured on those
+four mocks, each scored with a style fitted only on the mocks of the other format
+(10-team standard against 12-team PPR): availability odds at the person's turns, Brier
+0.049 before, 0.042 with the start alone, 0.035 with the style as well, lower in each
+mock; through the live predictor on the three mocks saved whole, two turns ahead,
+0.054 to 0.041. For example, a defense the old odds gave 58% to last 17 picks in a
+room of computers (the next defense went three rounds later) gets 98%. Sleeper league
+drafts and the backtest (the corpus holds no mocks) are untouched. Four mocks of one
+month are a small sample: the style should be refitted when the daily snapshots hold
+more.
+
+**ESPN rooms** use the same style for autopick, with every seat started as usual.
+ESPN's computer goes down ESPN's own ranking much as Sleeper's goes down Sleeper's
+list. The one recorded ESPN mock (eleven computer seats; it had no part in the fit)
+is the check: the style alone takes the availability Brier at the person's turns
+from 0.0550 to 0.0496 (-0.0055, 95% interval -0.0096 to -0.0020 over the 15 turns,
+better at 14) and the others' picks from 2.56 to 2.39 nats, because seats that keep
+taking the top of the ranking are now read as on autopick by the later rounds (belief
+0.62 past round 8, where it was 0.43). An ESPN mock's computer seats also start at
+98% on it, as Sleeper's do. A room from ESPN's mock lobby says so in its league
+settings (`draftSettings.leagueSubType` is `MOCKDRAFT_LOBBY`) and its computer teams
+have no owner; the extension sends the first as it is and, for each team, only
+whether anybody owns it (`hasOwner`, never who), and the server sets
+`Manager.has_account` from it in a mock lobby room alone (an ownerless team in a real
+league is not the computer's, and an older extension sends neither). On the two
+recorded ESPN mocks (12-team PPR, eleven computer seats each, neither in the fit) the
+start takes the Brier from 0.0496 to 0.0386 and, in the second, from 0.0449 to 0.0343
+(-0.0106, 95% interval -0.0182 to -0.0044 over its 15 turns, better at 12; the
+others' picks from 2.38 to 2.06 nats). What was measured and left
+alone: an empty team in a real Sleeper league does not draft like the computer (300
+held-out 2026 league drafts: the style changes nothing, -0.0002 nats a pick, and
+starting such seats at even odds of autopick costs 0.02 to 0.04 on their picks), so
+league rooms on Sleeper keep the fitted style and start.
 
 Not done yet: evidence from how fast a pick came in, the overlay's button for the
 user's word, and ESPN's own autopick marker. Until a retrain on the real corpus adopts
@@ -1881,6 +1931,18 @@ bid, and up to five players to nominate.
   disagree (the edge), for bench players (a backup worth a few dollars to a team
   still goes for $1), and for the very best players (worth is linear in points, prices
   are not, so a star is worth more than he goes for).
+* *Money left over* (`SPEND_DOWN`, `spend_down_rate`): money unspent at the end buys
+  nothing, so the team's price of a point is never less than the one at which its
+  spare money would buy the best players for its open spots twice over (it wins only
+  some of the players it bids on). It changes no bid at the start of a 12-team
+  auction and acts mostly once fewer than seven spots are open. In the fair replay of
+  real Sleeper auctions (rivals going up to the headroom measured for each price band,
+  always $1 or more over the price; wire lineups) it gained 27.4 [18.9, 36.0] (2025)
+  and 8.4 [2.2, 14.8] (2026) points a season on the tune part, where it was chosen
+  over 1 (14.0, 2.5) and 3 (30.4, 13.3, no surer than 2 and already raising bids with
+  10 to 12 spots open), and 13.9 [7.3, 20.6] and 9.9 [4.7, 15.0] run once on the test
+  part. The money a team leaves fell from $10.0 to $3.1 and from $9.1 to $4.0 there
+  (the real managers leave $2.5 and $2.7).
 * *The last spots*: once a team has no more spots than open starting slots, only a
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
@@ -2068,6 +2130,77 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
+### Draft report (Built): `backend/src/ontheclock/report`, `sessions/report.py`
+
+When a draft ends, the panel and phone page open a **Report** tab: every team's grade,
+power rank, projected points, weekly win rate, playoff and title odds, its lineup slot
+by slot against the league, and the market's view of its picks. It is graded against
+the league, not against our own advice, and the tab says so.
+
+* **Season simulation** (`report/simulate.py`): `play_seasons` plays each finished
+  roster through 2,000 seasons. Each player gets a season-long multiplier
+  (`1 + OUTCOME_SPREAD[position] * z`, the spread advice already uses), a block of
+  missed games drawn from `MISSED` (games missed by 344 drafted player-seasons in
+  2024-25, mean 2.4), a bye week shared by NFL team (weeks 5-14) and gamma weekly
+  noise (`WEEKLY_CV` per position). Each week the best lineup is set by expected
+  rate (fixed slots, then flex slots narrowest first); an empty slot gets the
+  waiver rate (`wire_rates`: the median of the best undrafted players at the
+  position, one per team). Weekly win rate is all-play; playoffs and titles come from
+  200 random round-robin schedules per season and the platforms' fixed bracket
+  (`backtest/season.py`: 1 plays the last seed, the top seeds rest while the field is
+  short of a power of two; a tied game goes to the higher seed). A 16-team league
+  takes under a second.
+* **The league's own season** (`DraftContext.season_settings`, a `SeasonSettings`):
+  regular weeks, playoff teams (2 to 16), weeks per playoff round, re-seeding and a
+  game against the league median each week, read by the adapters. Sleeper: league
+  `settings.playoff_week_start` minus `start_week`, `playoff_teams`,
+  `playoff_round_type` (1 a two-week final, 2 two weeks every round, as the community
+  documents it), `playoff_seed_type` 1 (re-seed), `league_average_match` 1 (median).
+  ESPN: `scheduleSettings.matchupPeriodCount`, `playoffTeamCount`,
+  `playoffMatchupPeriodLength` (or `...ByRound` when variable), `playoffReseed`, and
+  `scoringSettings.scoringEnhancementType` `WIN_BONUS_TOP_HALF` (median); a league
+  with regular matchups longer than a week is left to the common format. Anything no
+  season can be (no regular week, past NFL week 18) is logged and left out. Without
+  settings (mock drafts, a platform that doesn't say) the report assumes the common
+  format (6 playoff teams with 10+ teams, else 4; 14 regular weeks; under 5 teams no
+  playoffs) and the tab says which it used (`DraftReport.league_settings`). A league
+  whose settings are the common ones gets exactly the same odds as before: at least
+  17 weeks are always simulated and the random draws are unchanged. Not modelled:
+  divisions (division winners seeded first) and consolation brackets.
+* **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
+  (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
+  Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
+  slots in the league's top or bottom quarter by expected points; bench depth is the
+  bench's points over waiver pickups.
+* **Market view**: snake picks against ADP (the gain per pick clipped at two rounds,
+  so one late-round flier does not dominate), auction prices against the expected
+  price from ADP money shares (`money_shares`, as auction advice prices). Shown beside the grade, not in
+  it: it measures how the draft looked to the market, which predicts real wins much
+  less well (see below).
+* **Calibration** (fair: tune part first, then the test part once; small corpus,
+  W35-36 drafts, real weekly scores with wire lineups as in `docs/BACKTEST.md`):
+  on 388 test drafts of 2025 (4,326 teams) the slope of real on predicted was 0.98
+  for weekly win rate, 1.00 for playoffs and 1.12 for titles; the top fifth by
+  predicted playoff odds averaged 0.675 predicted vs 0.686 real. On 381 drafts of
+  2026 (13 weeks played) the slopes were 1.02, 1.00 and 0.87. The 80% points range
+  covered 84-88% of real seasons. ADP market gain correlates 0.05-0.13 with the real
+  win rate; our predicted win rate 0.29-0.30. Scripts:
+  `/mnt/project-files/draft-report/cal.py`, `an.py` (not in the repo; they read the
+  corpus, which is never committed).
+* **Serving** (`sessions/report.py`): `ReportService` reuses the advice service's
+  projections, research and board (`AdviceService.inputs`), runs on one worker
+  thread, keeps the last 50 reports by draft and board version, queues at most 4
+  and gives up after 20 s (busy: 503 on the API, a retry on the channel). Route
+  `GET /api/v1/sleeper/drafts/{id}/report` (409 while the draft is on). On the live
+  channel a hello with `"report": true` gets a `report` (or `reportUnavailable`)
+  message after the final board, before the socket closes (at most
+  `ChannelLimits.report_seconds`, beats sent while waiting). Off whenever advice is
+  off.
+* **Sharing** is "Copy as text" only (the power ranking as plain lines). There is no
+  public link or image: that waits for the security steps before anyone else gets
+  access.
+* Not done: divisions in the seeding, keeper costs, trade and waiver suggestions.
+
 ### Clients (Sleeper and ESPN overlay and dashboard page Built): `clients/`
 
 One TypeScript package (Preact, Vite) holds everything a client needs, so the overlay
@@ -2152,7 +2285,7 @@ response shape can therefore not change without the clients' type-check seeing i
 ```
 backend/            Python service
   src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/,
-                    research/, recommend/, api/, backtest/, sanity/; main.py, config.py,
+                    research/, recommend/, report/, api/, backtest/, sanity/; main.py, config.py,
                     accounts.py, privacy.py, workers.py (the process pool the backtest
                     and sanity check share); cli.py with sleeper_cli.py and admin_cli.py
   tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;

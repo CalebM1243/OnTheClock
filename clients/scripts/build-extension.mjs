@@ -4,7 +4,8 @@
 // This is a development build: it reloads itself in Chrome after the next rebuild
 // (src/extension/dev-reload.ts), so a rebuild is all an update takes. With --store
 // (`npm run build:extension:store`) it is a build to publish: no build id, no
-// dev-build.txt, no alarms or tabs permission, never reloads itself.
+// dev-build.txt, no alarms or tabs permission, never reloads itself. --out <folder>
+// builds into another folder than dist/extension.
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
@@ -15,11 +16,15 @@ import { fileURLToPath } from "node:url";
 import preact from "@preact/preset-vite";
 import { build } from "vite";
 
+import { outFolder } from "./out-folder.mjs";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const source = `${root}src/extension`;
-const out = `${root}dist/extension`;
-
 const store = process.argv.includes("--store");
+// --out <folder>: build somewhere else than dist/extension (the folder a developer's
+// Chrome loads unpacked), as packaging does, so a package never replaces that build.
+// It must lie inside dist/: the folder is deleted first (see out-folder.mjs).
+const out = outFolder(root, process.argv.slice(2));
 const buildId = store ? null : `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
 
 rmSync(out, { recursive: true, force: true });

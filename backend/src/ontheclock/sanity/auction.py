@@ -151,7 +151,7 @@ def run_auction(
         sale = _sale(context, teams, available, nominator, sheets, adp, pool, rng)
         winner, price = hammer(sale, order)
         sold = len(engine.picks) + 1
-        engine.apply(_bought(context, sold, winner, sale.player, price))
+        engine.apply(sale_event(context, sold, winner, sale.player, price))
         if winner in advised:
             result = seats[advised[winner]]
             result.picks.append((math.ceil(sold / league.teams), sale.player))
@@ -276,7 +276,7 @@ def hammer(sale: _Sale, order: Sequence[str]) -> tuple[str, int]:
     return winner, max(MIN_AUCTION_BID, min(most, second + 1))
 
 
-def _bought(
+def sale_event(
     context: DraftContext, sold: int, winner: str, player: PlayerRef, price: int
 ) -> PickMade:
     """The event of ``winner`` buying ``player`` for ``price`` as the ``sold``-th sale."""

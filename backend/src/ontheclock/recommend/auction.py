@@ -39,6 +39,14 @@ roster as it is now. Once a team has no more spots than open starting slots, onl
 player who fills one is worth anything to it, and each such player at least $1: anyone
 else would leave a starting slot empty at the end, and the slot must be bought.
 
+**Money left over.** Money still unspent when the auction ends buys nothing, so the
+team's price of a point is never less than the one at which its spare money would buy
+the best players for its open spots twice over (:data:`SPEND_DOWN`; twice, because it
+wins only some of the players it bids on). Early on this changes nothing: the team's
+open spots hold far more points than its money buys at the room's prices. Late, with a
+few spots open and money to spare, it bids up for the best players left instead of
+filling its bench at $1 and keeping the money.
+
 Worth comes from the projections and price from the draft positions, so they differ
 where the two disagree: that difference is the edge, as the pick odds are in a snake
 draft. They differ for other reasons too. A team's worth counts a bench player (what
@@ -57,6 +65,7 @@ pick model does not predict auctions.
 
 from __future__ import annotations
 
+import heapq
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple
@@ -105,6 +114,22 @@ ones; for the one-QB players priced at $30 or more, from $10.48 to $8.39. 495 of
 577 one-QB auctions and 409 of the 507 superflex ones came out closer."""
 ROOM_HEAT_LIMITS = (0.5, 2.0)
 """The least and most a room's heat can be: a guard against a board with odd prices."""
+SPEND_DOWN = 2.0
+"""How many times over a team's price of a point must let its spare money buy the best
+players for its open spots (see :func:`spend_down_rate`). Measured in the fair replay of
+real Sleeper redraft auctions (``backtest run --auction``: the other teams buy what they
+really bought and go up to the headroom measured for each price band, always $1 or more
+over the price; wire lineups), paired against no such floor on the same seats. On the
+tune part (158 auctions of 2025 and 121 of 2026, two seats each) 1 gained 14.0 and 2.5
+points a season, 2 gained 27.4 [18.9, 36.0] and 8.4 [2.2, 14.8] (95% intervals), and 3
+gained 30.4 and 13.3; 3 over 2 is within the noise (3.0 [-6.4, 12.6] and 4.9 [-3.4,
+13.1]) and it already raises the bids of half the teams with 10 to 12 spots open, so 2
+it is. Run once on the test part (218 and 224 auctions) it gained 13.9 [7.3, 20.6] and
+9.9 [4.7, 15.0], and the money a team left fell from $10.0 to $3.1 and from $9.1 to
+$4.0 of $200 (the real managers leave $2.5 and $2.7). With every other team going up
+to 50% over its price instead (tune part) it gained 14.6 [7.3, 22.0] and 7.6 [2.0,
+13.5]. It changes the bids of 2% of the teams with 13 or more spots open and of most
+once fewer than seven are."""
 AUCTION_OPTIONS = 60
 """Players listed, most worth to the team first: enough to find most players someone
 nominates."""
@@ -215,6 +240,17 @@ def share_per_point(
             share += shares.get(asset.player_id, 0.0)
             over += max(0.0, asset.points - bar)
     return share / over if over > 0 else 0.0
+
+
+def spend_down_rate(money: int, spots: int, gains: Iterable[float]) -> float:
+    """The price of a point at which a team's spare ``money`` would buy the best players
+    for its ``spots`` open spots :data:`SPEND_DOWN` times over: ``gains`` are what each
+    player the team could use adds to it (as :class:`TeamModel` scores him against the
+    team as it is), and the ``spots`` largest of them count. 0 when there is no money
+    or nobody adds anything."""
+    best = heapq.nlargest(max(0, spots), (gain for gain in gains if gain > 0))
+    total = sum(best)
+    return SPEND_DOWN * money / total if money > 0 and total > 0 else 0.0
 
 
 def spare(team: TeamState) -> int:
@@ -363,20 +399,27 @@ def advise_auction_team(
     valued: list[AuctionOption] = []
     if me.roster_spots_left > 0:
         base = model.strength(mine, spots)
-        for asset in sorted(available, key=lambda a: (-a.points, a.player_id))[:MAX_VALUED]:
-            if asset.position is None:
-                continue
-            gain = model.strength([*mine, asset], spots) - base
+        gains = [
+            (asset, asset.position, model.strength([*mine, asset], spots) - base)
+            for asset in sorted(available, key=lambda a: (-a.points, a.player_id))[:MAX_VALUED]
+            if asset.position is not None
+        ]
+        # Money left at the end buys nothing: spend it on the best players left.
+        usable = (
+            gain for _, position, gain in gains if starts_only is None or starts_only(position)
+        )
+        my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
+        for asset, position, gain in gains:
             worth = round(MIN_AUCTION_BID + my_rate * gain) if gain > 0 else 0
             if starts_only is not None:
                 # The slot has to be filled, at $1 at least, whatever a later sale
                 # might bring; nobody else is of any use.
-                worth = max(worth, MIN_AUCTION_BID) if starts_only(asset.position) else 0
+                worth = max(worth, MIN_AUCTION_BID) if starts_only(position) else 0
             valued.append(
                 AuctionOption(
                     player_id=asset.player_id,
                     name=asset.name,
-                    position=asset.position,
+                    position=position,
                     points=round(asset.points, 1),
                     gain=round(gain, 2),
                     worth=worth,

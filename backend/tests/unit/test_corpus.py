@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.corpus import to_corpus_draft
 from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
@@ -301,6 +302,13 @@ class TestSleeperConversion:
         corpus = to_corpus_draft(draft, picks, league=None, hasher=HASH)
         assert [(p.pick_no, p.team) for p in corpus.picks] == [(1, 1), (2, 1)]
         assert not corpus.picks[1].picked_by_known
+
+    def test_a_team_count_no_draft_has_is_refused(self) -> None:
+        # The corpus keeps a manager per team: 10^15 of them would never finish.
+        raw = draft_json("D", [user_id(n) for n in range(1, 3)])
+        raw["settings"]["teams"] = 10**15
+        with pytest.raises(UnexpectedPayloadError, match="draft lists 1000000000000000 teams"):
+            to_corpus_draft(SleeperDraft.model_validate(raw), [], league=None, hasher=HASH)
 
     def test_mock_and_auction_fixtures(self) -> None:
         mock = SleeperDraft.model_validate(load_sleeper("mock_linear", "draft"))

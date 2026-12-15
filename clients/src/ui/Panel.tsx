@@ -9,8 +9,8 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
-import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
-import { useId, useState } from "preact/hooks";
+import type { HTMLAttributes, JSX } from "preact";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
@@ -32,8 +32,12 @@ import type {
   TeamChoice,
   UpcomingView,
 } from "../core/view";
+import { Empty, Logo, Notes } from "./common";
+import { ReportTab } from "./ReportTab";
 
-export type TabId = "advice" | "odds" | "opponents";
+export { Logo };
+
+export type TabId = "advice" | "odds" | "opponents" | "report";
 
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
@@ -52,24 +56,6 @@ export interface PanelProps {
 /** How many rows a list shows before "Show more". */
 const FIRST_ROWS = 12;
 const MORE_ROWS = 25;
-
-export function Logo({ size = 22 }: { readonly size?: number }): JSX.Element {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2.2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="13" r="8" />
-      <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
-    </svg>
-  );
-}
 
 function Pos({ position, big }: { readonly position: string | null; readonly big?: boolean }) {
   return (
@@ -122,41 +108,6 @@ function Player(props: {
         {props.sub ? <span class="otc-player-sub">{props.sub}</span> : null}
       </span>
     </span>
-  );
-}
-
-/** Nothing to list yet: a mark (a spinner while waiting), the reason, and any buttons
- * that can help, kept together in the middle of the body. */
-function Empty(props: {
-  readonly busy?: boolean;
-  readonly children: ComponentChildren;
-  readonly actions?: ComponentChildren;
-}) {
-  return (
-    <div class="otc-empty">
-      {props.busy ? (
-        <div class="otc-spinner" aria-hidden="true" />
-      ) : (
-        <span class="otc-empty-mark" aria-hidden="true">
-          <Logo size={20} />
-        </span>
-      )}
-      <div class="otc-empty-text" role="status">
-        {props.children}
-      </div>
-      {props.actions ?? null}
-    </div>
-  );
-}
-
-function Notes({ notes }: { readonly notes: readonly string[] }) {
-  if (notes.length === 0) return null;
-  return (
-    <div class="otc-notes">
-      {notes.map((note) => (
-        <span key={note}>{note}</span>
-      ))}
-    </div>
   );
 }
 
@@ -734,20 +685,40 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "opponents", label: "Opponents" },
 ];
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction. */
+const REPORT_TAB = { id: "report", label: "Report" } as const;
+
+/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
+ * report once the draft is over. */
 function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label: string }[] {
-  return view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const tabs = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  return view.report === null ? tabs : [...tabs, REPORT_TAB];
+}
+
+/** The chosen tab, which jumps to the draft report once, when a report (or the wait
+ * for one) first shows: the report pops up as the draft ends. */
+function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabId) => void] {
+  const [chosen, setTab] = useState<TabId>(initial ?? "advice");
+  const opened = useRef<string | null>(null);
+  const key = view.report?.status === "ready" ? view.report.key : (view.report?.status ?? null);
+  useEffect(() => {
+    if (key === null || opened.current === key) return;
+    // Waiting, then the report itself: one jump when the wait shows, and it stays.
+    const first = opened.current === null;
+    opened.current = key;
+    if (first) setTab("report");
+  }, [key]);
+  return [chosen, setTab];
 }
 
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
-  const [chosen, setTab] = useState<TabId>(props.initialTab ?? "advice");
+  const [chosen, setTab] = useTab(view, props.initialTab);
   const ids = `otc${useId()}`;
   const tabs = tabsFor(view);
   // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
-  const hasTabs = view.hasBoard && !needsTeam;
+  const hasTabs = view.hasBoard && (!needsTeam || view.report !== null);
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
 
   return (
@@ -812,6 +783,7 @@ function bodyFor(
   onChooseSlot: (slot: number) => void,
   onSayPresence: SayPresence | undefined,
 ): JSX.Element {
+  if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
   if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
   if (tab === "advice") {
     return <AdviceTab advice={view.advice} mine={view.clock?.mode === "mine"} />;
@@ -1039,7 +1011,12 @@ export function Pill(props: {
   readonly onExpand: () => void;
 }): JSX.Element {
   const clock = props.view.clock;
-  const text = clock === null ? props.view.connection.label : clock.headline;
+  const ready = props.view.report?.status === "ready";
+  const text = ready
+    ? "Draft report ready"
+    : clock === null
+      ? props.view.connection.label
+      : clock.headline;
   return (
     <button
       type="button"
