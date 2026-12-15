@@ -466,7 +466,7 @@ def test_fit_recovers_known_weights() -> None:
     truth[log_rank] = -1.0
     truth[9 + 2] = 1.2  # one group feature
     true_weights = Weights.from_vector(truth)
-    ex = _sample_choices(_random_examples(6000, c=8, seed=2), true_weights, seed=3)
+    ex = _sample_choices(_random_examples(12000, c=8, seed=2), true_weights, seed=3)
     found = fit_logit(ex, l2=1e-4)
     fitted = found.vector()
     assert fitted[log_rank] == pytest.approx(-1.0, abs=0.25)
@@ -477,7 +477,7 @@ def test_fit_recovers_known_weights() -> None:
     # the hinges can stand in for each other, so those are judged by what they say
     # about picks the fit never saw: nearly as much as the truth does.
     fresh = _sample_choices(_random_examples(6000, c=8, seed=8), true_weights, seed=9)
-    assert mean_log_likelihood(fresh, found) > mean_log_likelihood(fresh, true_weights) - 0.035
+    assert mean_log_likelihood(fresh, found) > mean_log_likelihood(fresh, true_weights) - 0.02
     assert (
         mean_log_likelihood(fresh, true_weights) > mean_log_likelihood(fresh, Weights.zeros()) + 0.3
     )
@@ -493,7 +493,7 @@ def test_the_fit_learns_that_a_position_or_a_stage_weighs_value_differently() ->
     truth[FEATURE_NAMES.index("value_g2")] = 1.5  # position 2: value means nothing
     truth[FEATURE_NAMES.index("rounds_x_progress")] = 1.0
     true_weights = Weights.from_vector(truth)
-    ex = _sample_choices(_random_examples(6000, c=8, seed=11), true_weights, seed=12)
+    ex = _sample_choices(_random_examples(12000, c=8, seed=11), true_weights, seed=12)
     fresh = _sample_choices(_random_examples(6000, c=8, seed=13), true_weights, seed=14)
     free = np.ones((1, N_FEATURES), dtype=bool)
     free[0, SLOPE_BLOCK] = False
@@ -501,7 +501,7 @@ def test_the_fit_learns_that_a_position_or_a_stage_weighs_value_differently() ->
     assert not without.slope.any()
     found = fit_logit(ex, l2=1e-4)
     best = mean_log_likelihood(fresh, true_weights)
-    assert mean_log_likelihood(fresh, found) > best - 0.035
+    assert mean_log_likelihood(fresh, found) > best - 0.02
     assert mean_log_likelihood(fresh, without) < best - 0.05
     by_group = found.alt_by_group(0.0)
     value = sorted(by_group[:, 0].tolist())
