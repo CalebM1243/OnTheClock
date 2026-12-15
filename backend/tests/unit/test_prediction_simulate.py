@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, SLOPE_BLOCK, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
@@ -51,6 +51,29 @@ def test_one_pick_matches_the_models_own_probabilities(model: PickModel) -> None
     assert result.p_available[0] == 0.0  # already taken before the simulation
     assert result.runs == 40_000
     assert result.picks_simulated == 1
+
+
+def test_the_simulation_uses_the_stage_weights_as_the_models_own_odds_do() -> None:
+    """Late in a draft, with weights that count value more as the draft goes on, a
+    simulated pick follows the model's own odds, which are not the odds the same
+    weights give without their stage part."""
+    universe = make_universe(24)
+    spec = make_spec(teams=4, rounds=6)
+    state = BatchState(spec, universe_size=24)
+    theta = _weights(3).vector()
+    theta[SLOPE_BLOCK][-3:] = [-3.0, 0.5, 0.8]  # value, rounds, spread x progress
+    theta[FEATURE_NAMES.index("value_g1")] = 1.5
+    model = LogitMixture.single(Weights.from_vector(theta))
+    team, pick_no = int(spec.order[19]), 20
+    result = simulate_availability(
+        model, universe, state, [(team, pick_no)], runs=40_000, rng=np.random.default_rng(1)
+    )
+    expected = 1 - np.exp(model.log_probs(universe, state, team, pick_no))
+    assert result.p_available == pytest.approx(expected, abs=0.012)
+    theta[SLOPE_BLOCK][-3:] = 0.0
+    staged_out = LogitMixture.single(Weights.from_vector(theta))
+    without = 1 - np.exp(staged_out.log_probs(universe, state, team, pick_no))
+    assert np.abs(without - expected).max() > 0.1
 
 
 @pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
