@@ -21,9 +21,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ontheclock.prediction.features import (
+    CROSS_SLOPES,
     alt_raw,
     alt_utility,
     alt_weights_by_group,
+    cross_state,
+    cross_utility,
     draft_progress,
     group_features,
     rank_features,
@@ -163,6 +166,7 @@ def _run_mixture(
     k = len(comps)
     wa = np.stack([c.alt for c in comps])  # (K, FA)
     ws = np.stack([c.slope for c in comps])  # (K, FS)
+    crossed = bool(ws[:, CROSS_SLOPES].any())  # models from before those weights skip them
     wg = np.stack([c.group for c in comps])  # (K, FG)
     wr = np.stack([c.rank for c in comps])  # (K, FR)
     switching = model.switching
@@ -208,6 +212,9 @@ def _run_mixture(
         group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
         u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]
+        if crossed:
+            state = cross_state(group_f)
+            u += cross_utility(raw, ws[arch], state, universe.group).astype(np.float32)
         allowed = batch.open_to(team, universe.group)
         ranks = batch.ranks(allowed)
         if listed is not None:

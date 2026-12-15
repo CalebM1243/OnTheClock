@@ -105,9 +105,22 @@ GROUP_NAMES: tuple[str, ...] = (
 STAGE_NAMES: tuple[str, ...] = ("value", "rounds", "log_rel_spread")
 """The alt features that also get a weight times the draft's progress."""
 STAGE_COLUMNS: tuple[int, ...] = tuple(ALT_NAMES.index(name) for name in STAGE_NAMES)
+CROSS_STATE: tuple[str, ...] = (
+    "board_share",
+    "board_one",
+    "board_none",
+    "open_dedicated",
+    "open_flex",
+    "no_slot",
+)
+"""What the same three numbers are also weighed by, for the player's position: what
+the top of the board holds of it, and whether the team still has a slot for it. A
+position that is running out, or a starting slot still open, changes how far a manager
+reaches."""
 SLOPE_NAMES: tuple[str, ...] = (
     *(f"{name}_g{g}" for g in range(G) for name in ALT_NAMES),
     *(f"{name}_x_progress" for name in STAGE_NAMES),
+    *(f"{name}_x_{state}" for name in STAGE_NAMES for state in CROSS_STATE),
 )
 
 FA = len(ALT_NAMES)
@@ -115,6 +128,12 @@ FG = len(GROUP_NAMES)
 FR = len(RANK_NAMES)
 FS = len(SLOPE_NAMES)
 FT = len(STAGE_NAMES)
+FX = FT * len(CROSS_STATE)
+_OWN_SLOPES = slice(0, G * FA)
+_STAGE_SLOPES = slice(G * FA, G * FA + FT)
+CROSS_SLOPES = slice(G * FA + FT, FS)
+"""Where the weights of value x state sit in a slope block: one row of
+``len(CROSS_STATE)`` per stage feature."""
 N_FEATURES = FA + FG + FR + FS
 FEATURE_NAMES: tuple[str, ...] = (*ALT_NAMES, *GROUP_NAMES, *RANK_NAMES, *SLOPE_NAMES)
 ALT_BLOCK = slice(0, FA)
@@ -192,9 +211,40 @@ def alt_weights_by_group[F: np.floating](
     weight of each alt feature, plus the position's own, plus ``progress`` times the
     stage weight of the three raw value numbers."""
     shared = alt.copy()
-    shared[..., STAGE_COLUMNS] += alt.dtype.type(progress) * slope[..., G * FA :]
-    own = slope[..., : G * FA].reshape(*slope.shape[:-1], G, FA)
+    shared[..., STAGE_COLUMNS] += alt.dtype.type(progress) * slope[..., _STAGE_SLOPES]
+    own = slope[..., _OWN_SLOPES].reshape(*slope.shape[:-1], G, FA)
     return np.asarray(shared[..., None, :] + own)
+
+
+def _cross_columns() -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """For every (group, state): the row and column of ``group_features`` to read."""
+    rows = np.repeat(np.arange(G), len(CROSS_STATE))
+    cols = [
+        GROUP_NAMES.index(f"{name}_g{g}" if name in _PER_GROUP else name)
+        for g in range(G)
+        for name in CROSS_STATE
+    ]
+    return rows, np.asarray(cols, dtype=np.intp)
+
+
+_CROSS_ROWS, _CROSS_COLS = _cross_columns()
+
+
+def cross_state[F: np.floating](group_f: NDArray[F]) -> NDArray[F]:
+    """(..., G, len(CROSS_STATE)) from group features (..., G, FG): each position's
+    own values of the :data:`CROSS_STATE` features."""
+    picked = group_f[..., _CROSS_ROWS, _CROSS_COLS]
+    return np.asarray(picked.reshape(*group_f.shape[:-2], G, len(CROSS_STATE)))
+
+
+def cross_utility(raw: AltRaw, slope: Array, state: Array, groups: NDArray[np.int64]) -> Array:
+    """(runs, players): what the value x state weights add to every player's utility.
+    ``slope`` is one style's slope block (FS,), or one per run (runs, FS); ``state``
+    is :func:`cross_state` of the picking team's group features, (runs, G, states)."""
+    w = slope[..., CROSS_SLOPES].reshape(*slope.shape[:-1], FT, len(CROSS_STATE))
+    by_group = np.einsum("...ts,rgs->rgt", w, state)  # (runs, G, FT)
+    numbers = np.stack([raw.value, raw.rounds, raw.rel_spread], axis=-1)  # (P, FT)
+    return np.asarray(np.einsum("pt,rpt->rp", numbers, by_group[:, groups, :]))
 
 
 def draft_progress(spec: DraftSpec, pick_no: int) -> float:
@@ -419,7 +469,8 @@ def utilities(
     """(runs, players) utilities, ``-inf`` for unavailable players. ``progress``: see
     :func:`draft_progress`."""
     u_alt = alt_utility(raw, weights.alt_by_group(progress), groups)  # (P,)
+    u_cross = cross_utility(raw, weights.slope, cross_state(group_f), groups)  # (R, P)
     u_group = group_f @ weights.group  # (R, G)
     u_rank = rank_utility(ranks, weights.rank)  # (R, P)
-    u = u_alt[None, :] + u_group[:, groups] + u_rank
+    u = u_alt[None, :] + u_cross + u_group[:, groups] + u_rank
     return np.where(available, u, -np.inf)
