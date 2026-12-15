@@ -392,10 +392,6 @@ NO_AUCTION_ODDS = "an auction has no pick order to predict"
 """Why an auction's advice comes without odds."""
 
 
-ESPN_LIST_MIN = 50
-"""Fewest players ESPN's own ranking must place for an ESPN auction to be priced by it."""
-
-
 def auction_list(
     context: DraftContext,
     rows: Iterable[SleeperStatRow],
@@ -406,7 +402,8 @@ def auction_list(
     player key, which the prices follow; the pick predictions read the same list for a
     room on autopick. In an ESPN room, ``espn_places`` (ESPN's own ranking, as its draft
     room lists players and its computer teams nominate and bid from them) replaces it,
-    when it places enough (:data:`ESPN_LIST_MIN`): measured
+    when it places at least as many players as the league's rosters hold (a player it
+    does not place goes for $1, so a short ranking must not be used): measured
     on a recorded ESPN mock auction the first prices came out $2.3 closer a sale (root
     mean square, $3.6 before). ``None`` for any other draft."""
     if context.settings.draft_type is not DraftType.AUCTION:
@@ -414,7 +411,7 @@ def auction_list(
     sleeper = format_list(context, rows)
     if context.platform is not Platform.ESPN or espn_places is None:
         return sleeper
-    if len(espn_places) < ESPN_LIST_MIN:
+    if len(espn_places) < context.settings.teams * context.roster.size:
         return sleeper
     return {f"sleeper:{key}": place for key, place in espn_places.items()}
 

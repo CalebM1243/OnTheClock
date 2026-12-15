@@ -456,3 +456,18 @@ def test_an_auction_rooms_sales_and_block_reach_the_channel(fake_sleeper: FakeSl
             assert sale["auctionAmount"] == 46
             mine = next(t for t in board["snapshot"]["teams"] if t["managerId"] == team)
             assert (mine["budgetSpent"], mine["budgetLeft"]) == (46, 154)
+
+
+def test_the_advice_service_is_given_espns_ranking_of_a_feeds_players() -> None:
+    from types import SimpleNamespace
+
+    with espn_api() as api:
+        places = api.app.state.advice.espn_places  # type: ignore[attr-defined]
+        assert places is not None
+        feed_id = start(api)["feedId"]
+        feed = api.app.state.espn_feeds.get(feed_id)  # type: ignore[attr-defined]
+        assert feed is not None
+        assert places(SimpleNamespace(draft_id=feed_id)) == {
+            p.player_id: p.place for p in feed.room_list.players
+        }
+        assert places(SimpleNamespace(draft_id="espn-missing")) is None
