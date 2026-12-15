@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
-from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.domain.events import PickMade
-from tests.conftest import FakeSleeperAPI, load_sleeper
+from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
     DRAFT,
@@ -301,6 +301,7 @@ async def test_a_fed_draft_is_used_only_while_fresh_and_lately_checked(
     driver.at(12.0, note("too_old"))  # 11 s since it was fed
     driver.at(14.0, note("again", all_picks[:10], draft))
     driver.at(14.5, note("carried_over", all_picks[:11]))  # no draft: the last is kept
+    driver.at(21.0, note("picks_only_does_not_freshen", all_picks[:11]))
     driver.at(80.0, note("not_checked_lately", all_picks[:11]))
     driver.at(90.0, set_picks(all_picks), set_status("complete"))
     await collect(source)
@@ -310,6 +311,7 @@ async def test_a_fed_draft_is_used_only_while_fresh_and_lately_checked(
         "too_old": False,
         "again": True,
         "carried_over": True,
+        "picks_only_does_not_freshen": False,  # the draft is still the one fed at 14 s
         "not_checked_lately": False,
     }
 
@@ -387,3 +389,93 @@ def test_the_feed_route_caps_the_body_and_the_number_of_picks(
         assert api.post(url, content=chunks).status_code == 413
         assert api.post(url, json={"picks": picks[:1] * 1000}).status_code == 200
         assert api.post(url, json={"picks": picks[:1] * 1001}).status_code == 422
+
+
+# ------------------------------------------------ a fed auction, through the loop
+
+AUCTION = "league_auction"
+AUCTION_ID = "1180000000000000303"
+AUCTION_DRAFT = f"/draft/{AUCTION_ID}"
+AUCTION_PICKS = f"{AUCTION_DRAFT}/picks"
+
+
+@pytest.fixture
+def auction(fake_sleeper: FakeSleeperAPI) -> tuple[Driver, list[dict[str, Any]], dict[str, Any]]:
+    fake_sleeper.load_scenario(AUCTION)
+    picks: list[dict[str, Any]] = load_sleeper(AUCTION, "picks")
+    fake_sleeper.responses[AUCTION_PICKS] = picks[:4]
+    draft = fake_sleeper.responses[AUCTION_DRAFT] | {"status": "drafting"}
+    fake_sleeper.responses[AUCTION_DRAFT] = draft
+    return Driver(fake_sleeper), picks, draft
+
+
+def finish(picks: list[dict[str, Any]]) -> Change:
+    def apply(fake: FakeSleeperAPI) -> None:
+        fake.responses[AUCTION_PICKS] = picks
+        fake.responses[AUCTION_DRAFT] = fake.responses[AUCTION_DRAFT] | {"status": "complete"}
+
+    return apply
+
+
+def on_the_block(draft: dict[str, Any], player: str | None) -> dict[str, Any]:
+    meta = dict(draft.get("metadata") or {})
+    if player is not None:
+        meta |= {"nominated_player_id": player, "highest_offer": "5", "offering_slot": "2"}
+    return draft | {"metadata": meta}
+
+
+def auction_source(driver: Driver, client: SleeperClient) -> SleeperDraftSource:
+    return SleeperDraftSource(
+        client,
+        AUCTION_ID,
+        config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+    )
+
+
+async def test_a_fed_block_that_the_next_draft_read_contradicts_distrusts_the_feed(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    lying = on_the_block(draft, "5004")  # Sleeper's own draft names nobody
+    answers: dict[float, bool] = {}
+
+    def feed_lie(at: float) -> Change:
+        def apply(_f: FakeSleeperAPI) -> None:
+            answers[at] = source.accept_feed(picks[:4], lying)
+
+        return apply
+
+    for i in range(1, 60):  # the extension feeds the draft every 2.5 s
+        driver.at(i * 2.5, feed_lie(i * 2.5))
+    driver.at(200.0, finish(picks))
+    await collect(source)
+
+    assert answers[2.5] is True
+    # The refresh of the draft at about 30 s finds the block is not what Sleeper says.
+    assert next(at for at, taken in answers.items() if not taken) <= 40
+    assert not any(taken for at, taken in answers.items() if 40 <= at <= 140)
+
+
+async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    due: list[float] = []
+
+    def feed(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(picks[:4], on_the_block(draft, None))
+
+    def note(_f: FakeSleeperAPI) -> None:
+        due.append(source._next_draft_check)
+
+    for i in range(1, 40):
+        driver.at(i * 2.5, feed)
+    driver.at(40.0, note)  # after the read at about 30 s, fed all the while
+    driver.at(150.0, finish(picks))
+    await collect(source)
+    assert due[0] <= 40 + 60  # the check after that is a minute on, not 120 s
