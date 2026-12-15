@@ -279,6 +279,18 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(count);
   });
 
+  it("says why when the server refuses to start a feed with a 429", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answer(429, { detail: "your account is already following 3 drafts, its limit" });
+    await settle();
+    expect(port.last).toEqual({
+      kind: "espnProblem",
+      detail: "your account is already following 3 drafts, its limit; trying again.",
+      fatal: false,
+    });
+  });
+
   it("tries again later, slower each time, then stops", async () => {
     const rig = new Rig({ maxFailures: 3, giveUpSeconds: 0 });
     const port = await rig.page();

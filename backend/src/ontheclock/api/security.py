@@ -314,13 +314,33 @@ class DraftAllowance:
         self._monotonic = monotonic
         # account key -> draft id -> [open channels, last used]
         self._drafts: dict[str, dict[str, list[float]]] = {}
+        # account key -> drafts whose feed has ended: still tracked (a panel may stay
+        # open on one) but no longer counted against the limit
+        self._ended: dict[str, set[str]] = {}
 
     def _prune(self, key: str, now: float) -> dict[str, list[float]]:
         drafts = self._drafts.setdefault(key, {})
         for draft_id, (holds, used) in list(drafts.items()):
             if holds <= 0 and now - used >= self.idle_seconds:
                 del drafts[draft_id]
+                self._ended.get(key, set()).discard(draft_id)
         return drafts
+
+    def resume(self, caller: Caller, draft_id: str) -> None:
+        """The draft is followed again (a new session took over): it counts again. (That can
+        leave the account one over its limit: the hub reopens a draft without asking the
+        allowance, and the hub's own limits bound it.)"""
+        self._ended.get(caller.key, set()).discard(draft_id)
+
+    def _counted(self, key: str, drafts: dict[str, list[float]]) -> int:
+        ended = self._ended.get(key, set())
+        return sum(1 for draft_id in drafts if draft_id not in ended)
+
+    def end(self, caller: Caller, draft_id: str) -> None:
+        """The draft's feed has ended (it finished, or the server lost it): it stops
+        counting against the limit even while a panel stays open on it."""
+        if caller.account is not None and draft_id in self._drafts.get(caller.key, {}):
+            self._ended.setdefault(caller.key, set()).add(draft_id)
 
     def use(self, caller: Caller, draft_id: str) -> str | None:
         """Count a request about ``draft_id``; why it is refused, or ``None``."""
@@ -331,9 +351,10 @@ class DraftAllowance:
         if draft_id in drafts:
             drafts[draft_id][1] = now
             return None
-        if len(drafts) >= self.per_account:
+        counted = self._counted(caller.key, drafts)
+        if counted >= self.per_account:
             return (
-                f"your account is already following {len(drafts)} drafts, its limit; "
+                f"your account is already following {counted} drafts, its limit; "
                 "a draft is let go a few minutes after you stop watching it"
             )
         drafts[draft_id] = [0.0, now]
@@ -365,9 +386,11 @@ class DraftAllowance:
         drafts = self._drafts.get(caller.key)
         if drafts is not None and draft_id in drafts and drafts[draft_id][0] <= held:
             del drafts[draft_id]
+            self._ended.get(caller.key, set()).discard(draft_id)
 
     def following(self, caller: Caller) -> int:
-        return len(self._prune(caller.key, self._monotonic()))
+        key = caller.key
+        return self._counted(key, self._prune(key, self._monotonic()))
 
 
 def limit_client(request: Request) -> None:

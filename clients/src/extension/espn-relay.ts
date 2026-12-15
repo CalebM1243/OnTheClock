@@ -187,6 +187,15 @@ async function detailOf(reply: Reply): Promise<string> {
   return `the server answered ${reply.status}`;
 }
 
+async function whyRefused(reply: Reply | null): Promise<string | undefined> {
+  return reply?.status === 429 ? detailOf(reply) : undefined;
+}
+
+function retryNote(reply: Reply | null, why: string | undefined): string {
+  if (reply === null) return "The server can't be reached; trying again.";
+  return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
+}
+
 export class EspnRelay {
   private readonly pages = new Map<CapturePort, Capture>();
   private readonly requestMs: number;
@@ -379,7 +388,15 @@ export class EspnRelay {
       this.tell(port, { kind: "espnProblem", detail, fatal: true });
       return;
     }
-    this.failed(port, capture, reply, () => void this.begin(port, capture));
+    // A 429 names why (for example, the account already follows its limit of drafts):
+    // say that instead of a vague "busy", and keep trying as the place frees up.
+    this.failed(
+      port,
+      capture,
+      reply,
+      () => void this.begin(port, capture),
+      await whyRefused(reply),
+    );
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {
@@ -459,6 +476,7 @@ export class EspnRelay {
     capture: Capture,
     reply: Reply | null,
     again: () => void,
+    why?: string,
   ): void {
     capture.failures += 1;
     const now = this.deps.timers.now();
@@ -475,14 +493,7 @@ export class EspnRelay {
     const after = reply?.headers.get("Retry-After");
     if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
       wait = Math.min(60_000, Number(after) * 1000);
-    this.tell(port, {
-      kind: "espnProblem",
-      detail:
-        reply === null
-          ? "The server can't be reached; trying again."
-          : "The server is busy; trying again.",
-      fatal: false,
-    });
+    this.tell(port, { kind: "espnProblem", detail: retryNote(reply, why), fatal: false });
     this.clearTimer(capture);
     capture.timer = this.deps.timers.set(() => {
       capture.timer = null;

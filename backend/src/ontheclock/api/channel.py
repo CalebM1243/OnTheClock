@@ -617,6 +617,13 @@ class _Connection:
                     bidding = asyncio.create_task(watched.wait_block_changed())
                 if not await self._show():
                     return
+                if channels.drafts is not None:
+                    # A finished or lost draft must not keep holding a place of the
+                    # account's limit just because its panel stays open.
+                    if self.session.ended:
+                        channels.drafts.end(self.caller, self.draft_id)
+                    else:
+                        channels.drafts.resume(self.caller, self.draft_id)
                 if watched is not self.session:
                     continue  # the hub follows the draft as a new session: watch that one
                 if now() - self.sent_at >= limits.beat_seconds:

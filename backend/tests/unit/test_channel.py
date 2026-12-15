@@ -1151,6 +1151,29 @@ async def test_an_account_may_follow_only_so_many_drafts_on_channels() -> None:
         await room.close()
 
 
+async def test_a_draft_whose_feed_stopped_frees_its_place_until_it_is_followed_again() -> None:
+    allowance = DraftAllowance(1, 300)
+    caller = Caller("account:acct-1", ACCOUNT)
+    room = Room(drafts=allowance, retry_seconds=10.0)
+    try:
+        socket = room.connect({"slot": 1, "token": "acct-1"})
+        await socket.until(lambda: socket.of("live"))
+        assert allowance.following(caller) == 1
+        room.world.source("d1").send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await socket.until(lambda: allowance.following(caller) == 0)  # the panel is still open
+        assert socket.closed is None
+        assert allowance.use(caller, "d2") is None  # so another draft is let in
+        allowance.forget(caller, "d2")
+        await room.world.advance(11.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        await socket.until(lambda: allowance.following(caller) == 1)  # counted again
+        socket.leave()
+        await room.quiet()
+    finally:
+        await room.close()
+
+
 async def test_a_flood_of_wrong_keys_is_told_to_wait(room: Room) -> None:
     channels = LiveChannels(
         room.world.hub, room.service, lambda _t, _a: (429, "Too many wrong keys"), QUICK
