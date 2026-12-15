@@ -11,7 +11,7 @@ export const ACCOUNT_CSS = `
 .ota-form { padding: 0; margin: 0; max-width: none; }
 .ota-form .ota-delete { background: #ff8a5c; color: #1d0c05; }
 .ota-form .ota-delete:disabled { background: #3a3f47; color: #cfd6df; cursor: not-allowed; }
-.ots-meaning a { padding: 10px 0; }
+.ots-meaning a { padding: 12px 0; }
 .ota-links { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 24px; }
 .ota-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; }
 .ots-status button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #ffb224; color: #1a1304; font: inherit; font-weight: 700; }
