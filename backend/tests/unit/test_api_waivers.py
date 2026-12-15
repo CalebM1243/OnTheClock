@@ -105,3 +105,72 @@ def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:
             api.get("/api/v1/sleeper/leagues/abc/waivers", params={"user": "a"}).status_code == 422
         )
     assert not any(".." in c for c in league.calls)
+
+
+def _league_with(league: FakeSleeperAPI, **fields: Any) -> None:
+    league.responses[f"/league/{LEAGUE}"] = {**league.responses[f"/league/{LEAGUE}"], **fields}
+
+
+@pytest.mark.parametrize(
+    "lineup",
+    [["QB", "RB", "XFLEX", "BN"], ["BN", "BN", "IR"], [], "QB", 18],
+    ids=["unknown-slot", "no-starters", "empty", "text", "number"],
+)
+def test_a_lineup_the_helper_cant_seat_is_bad_data_from_sleeper(
+    league: FakeSleeperAPI, lineup: Any
+) -> None:
+    _league_with(league, roster_positions=lineup)
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "me_user"})
+    assert response.status_code == 502, response.text
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [[*PROJECTED, 0], [*PROJECTED, {"stats": {}}], {"rows": PROJECTED}, [PROJECTED[0]] * 20_001],
+    ids=["not-a-row", "no-player-id", "not-a-list", "too-many-rows"],
+)
+def test_projections_that_dont_parse_are_bad_data_from_sleeper(
+    league: FakeSleeperAPI, rows: Any
+) -> None:
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=rows)
+        )
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "me_user"})
+    assert response.status_code == 502, response.text
+
+
+def test_a_season_that_isnt_a_year_is_bad_data_from_sleeper(league: FakeSleeperAPI) -> None:
+    _league_with(league, season="next")
+    league.responses["/state/nfl"] = {"season": "next", "season_type": "regular", "week": 15}
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 502
+
+
+@pytest.mark.parametrize("co_owners", [True, 7, "1000", {"a": ME}])
+def test_co_owners_that_arent_a_list_name_nobody(league: FakeSleeperAPI, co_owners: Any) -> None:
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    league.responses[f"/league/{LEAGUE}/rosters"] = [{**r, "co_owners": co_owners} for r in rosters]
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+
+
+def test_rosters_that_arent_a_list_are_bad_data_and_odd_entries_are_skipped(
+    league: FakeSleeperAPI,
+) -> None:
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    with _api() as api:
+        league.responses[f"/league/{LEAGUE}/rosters"] = {"1": rosters[0]}
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 502
+        league.responses[f"/league/{LEAGUE}/rosters"] = [0, "x", *rosters]
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+
+
+def test_a_waiver_order_league_has_no_budget(league: FakeSleeperAPI) -> None:
+    _league_with(league, settings={"waiver_type": 0, "waiver_budget": 100})
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["budgetLeft"] is None
+    assert all(move["bid"] is None for move in body["moves"])

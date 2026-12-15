@@ -9,24 +9,27 @@ drops change it by the minute.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import LiveAdvice, advise, live_players
+from ontheclock.waivers.replay import ReplayError, lineup_seats
 
 PROJECTIONS_TTL_SECONDS = 30 * 60.0
 """Half an hour: fresh enough for injury news on a waiver day, and at most a few big
 reads an hour for every league together."""
 MAX_WEEK = 18
+_SEASON = re.compile(r"\d{4}")
 
 
 class LeagueNotReadyError(ValueError):
@@ -63,10 +66,13 @@ class WaiverService:
             raise LeagueNotReadyError("waiver advice is for the regular season")
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
+        if not _SEASON.fullmatch(season):
+            raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
         user = await self._client.get_user(username)
         team = _team_of(rosters, user.user_id)
+        lineup = _lineup(league)
         this_week = await self._rows(season, week)
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
@@ -81,9 +87,7 @@ class WaiverService:
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         return advise(
             week=week,
-            roster_positions=[
-                p for p in league.get("roster_positions") or [] if isinstance(p, str)
-            ],
+            roster_positions=lineup,
             roster=_players(team),
             rostered=rostered,
             players=players,
@@ -99,12 +103,11 @@ class WaiverService:
             kept = self._kept.get(key)
             if kept is not None and self._monotonic() - kept.at < PROJECTIONS_TTL_SECONDS:
                 return kept
-            read: Awaitable[Any] = (
-                self._client.get_raw_season_projections(season)
+            rows = await (
+                self._client.get_season_projections(season)
                 if week == 0
-                else self._client.get_raw_week_projections(season, week)
+                else self._client.get_week_projections(season, week)
             )
-            rows = await asyncio.to_thread(STAT_ROWS.validate_python, await read)
             kept = _Kept(rows, self._clock(), self._monotonic())
             self._kept[key] = kept
             return kept
@@ -117,11 +120,26 @@ def _players(roster: Mapping[str, Any]) -> list[str]:
     )
 
 
+def _lineup(league: Mapping[str, Any]) -> list[str]:
+    """The league's ``roster_positions``; a lineup the helper can't seat (no starting
+    slot, or a slot it doesn't know) is :class:`UnexpectedPayloadError`."""
+    lineup = [p for p in _list(league.get("roster_positions")) if isinstance(p, str)]
+    try:
+        lineup_seats(lineup)
+    except ReplayError as exc:
+        raise UnexpectedPayloadError(f"league lineup: {exc}") from None
+    return lineup
+
+
+def _list(value: object) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
 def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
     for roster in rosters:
         if not isinstance(roster, dict):
             continue
-        owners = [roster.get("owner_id"), *(roster.get("co_owners") or [])]
+        owners = [roster.get("owner_id"), *_list(roster.get("co_owners"))]
         if user_id in [str(o) for o in owners if o is not None]:
             return roster
     raise NotFoundError("that user has no team in this league")
