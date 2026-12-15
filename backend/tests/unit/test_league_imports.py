@@ -7,6 +7,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,13 +20,16 @@ from ontheclock.imports import (
     IMPORTS_FILE,
     MAX_LEAGUES,
     MAX_SEASONS_PER_LEAGUE,
+    RETENTION,
     SCHEMA_VERSION,
     ImportLimitError,
+    ImportsClosedError,
     ImportStore,
 )
 from ontheclock.main import create_app
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.privacy import ExclusionList
+from ontheclock.sealing import DataKey, SealError, is_sealed
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import espn_past_season, owner_key
 from tests.unit.test_accounts import ADMIN, admin_headers
@@ -143,6 +147,51 @@ def test_deleting(store: ImportStore) -> None:
 def test_nothing_to_keep_writes_nothing(store: ImportStore) -> None:
     assert store.add("1", "espn", LEAGUE, []) == 0
     assert store.leagues("1") == []
+
+
+def age(path: Path, season: str, by: timedelta) -> None:
+    """Make ``season``'s rows look imported ``by`` ago."""
+    when = (datetime.now(UTC) - by).isoformat()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE imports SET added_at = ? WHERE season = ?", (when, season))
+
+
+def test_seasons_untouched_past_the_retention_limit_are_deleted(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path) as store:
+        store.add("1", "espn", LEAGUE, [draft("2023"), draft("2024"), draft("2026")])
+        age(path, "2023", RETENTION + timedelta(days=1))
+        age(path, "2024", RETENTION - timedelta(days=1))
+        assert [lg.seasons for lg in store.leagues("1")] == [("2026", "2024")]
+        assert len(store) == 2
+        # A season imported again starts its clock over.
+        age(path, "2024", RETENTION + timedelta(days=1))
+        store.add("1", "espn", LEAGUE, [draft("2024")])
+        assert len(store) == 2
+        # An old but not yet expired season imported again lives a full term more.
+        age(path, "2026", RETENTION - timedelta(days=1))
+        store.add("1", "espn", LEAGUE, [draft("2026")])
+        assert store.expire(datetime.now(UTC) + timedelta(days=2)) == 0
+        assert len(store) == 2
+        assert store.expire(datetime.now(UTC) + RETENTION + timedelta(days=1)) == 2
+        assert len(store) == 0
+
+
+def test_expired_seasons_go_at_open_and_from_a_store_open_only_to_delete(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path) as store:
+        store.add("1", "espn", LEAGUE, [draft("2024"), draft("2026")])
+        store.add("2", "espn", LEAGUE, [draft("2026")])
+    age(path, "2024", RETENTION + timedelta(days=1))
+    with ImportStore.for_deletion(path) as closed:
+        assert len(closed) == 2  # gone at open, with neither key nor salt
+    age(path, "2026", RETENTION + timedelta(days=1))
+    with ImportStore(path) as store:
+        assert len(store) == 0
+        assert store.leagues("1") == []
+        assert list(store.export()) == []
 
 
 def test_a_newer_file_is_refused(tmp_path: Path) -> None:
@@ -326,3 +375,220 @@ def test_a_league_to_delete_is_named_by_its_hash(
     with imports_api(tmp_path) as api:
         caleb = new_account(api)
         assert api.delete(f"{IMPORTS}/{LEAGUE}", headers=caleb).status_code == 422
+
+
+# ------------------------------------------------------- encryption at rest (H1)
+
+DATA_KEY = "made-up-data-key-0123456789-abcdefghijklmnop"
+SALT = "ab" * 32
+
+
+def raw_drafts(path: Path) -> list[str]:
+    with closing(sqlite3.connect(path)) as db:
+        return [row[0] for row in db.execute("SELECT draft FROM imports")]
+
+
+def test_with_a_key_drafts_are_sealed_on_disk(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2026"), draft("2025")])
+        assert [d.season for d in store.export()] == ["2025", "2026"]
+        (listed,) = store.leagues("1")
+        assert (listed.platform, listed.seasons) == ("espn", ("2026", "2025"))
+    stored = raw_drafts(path)
+    assert len(stored) == 2
+    assert all(is_sealed(text) for text in stored)
+    assert all("espn" not in text and "picks" not in text for text in stored)
+    # The salt came from the settings: no salt file was written beside the store.
+    assert not (tmp_path / "import_salt").exists()
+
+
+def test_drafts_kept_before_the_key_was_set_are_sealed_at_the_next_open(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+    assert not any(is_sealed(text) for text in raw_drafts(path))
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        (kept,) = store.export()
+        assert kept.season == "2026"
+    assert all(is_sealed(text) for text in raw_drafts(path))
+
+
+@pytest.mark.parametrize("key", [None, DATA_KEY + "-another"])
+def test_a_wrong_or_missing_key_is_found_at_open(tmp_path: Path, key: str | None) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+    with pytest.raises(SealError):
+        ImportStore(path, key=None if key is None else DataKey(key), salt=bytes.fromhex(SALT))
+    # Nothing was changed by the failed open.
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        assert len(list(store.export())) == 1
+
+
+def test_a_sealed_draft_moved_to_another_row_does_not_open(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2026"), draft("2025")])
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "UPDATE imports SET draft = (SELECT draft FROM imports WHERE season = '2026') "
+            "WHERE season = '2025'"
+        )
+    with pytest.raises(SealError):
+        ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT))
+
+
+def test_deleting_needs_no_key(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        league = store.league_of("espn", LEAGUE)
+    with closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount == 1
+
+
+def production_api(tmp_path: Path, **settings: object) -> TestClient:
+    return imports_api(
+        tmp_path, environment="production", api_token="t" * 40, admin_token=ADMIN, **settings
+    )
+
+
+@pytest.mark.parametrize(
+    "secrets",
+    [{}, {"data_key": DATA_KEY}, {"import_salt": SALT}],
+    ids=["neither", "no salt", "no key"],
+)
+def test_production_keeps_no_imports_without_the_key_and_salt(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    secrets: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with production_api(tmp_path, **secrets) as api:
+        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        caleb = new_account(api)
+        start_with_history(api, caleb)
+    assert not (tmp_path / IMPORTS_FILE).exists()
+    assert "not kept" in caplog.text
+    assert DATA_KEY not in caplog.text
+    assert SALT not in caplog.text
+
+
+def test_production_with_both_keeps_them_sealed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        caleb = new_account(api)
+        start_with_history(api, caleb)
+        (league,) = api.get(IMPORTS, headers=caleb).json()
+        assert league["seasons"] == ["2026", "2025"]
+    stored = raw_drafts(tmp_path / IMPORTS_FILE)
+    assert stored
+    assert all(is_sealed(text) for text in stored)
+
+
+def test_a_key_that_cant_open_the_store_keeps_the_server_running(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    with production_api(tmp_path, data_key=DATA_KEY + "-lost", import_salt=SALT) as api:
+        # Open for deletion only: nothing is read or added.
+        assert not api.app.state.imports.readable  # type: ignore[attr-defined]
+        assert api.get("/healthz").status_code == 200
+    assert "can't open" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("data_key", "short"), ("import_salt", "not hex"), ("import_salt", "ab")],
+)
+def test_bad_secrets_are_refused(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name.upper()):
+        Settings(environment="test", **{name: value})  # type: ignore[arg-type]
+
+
+# ------------------------------------- deleting while imports are off (review L1)
+
+
+def test_a_store_open_only_to_delete(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, key=DataKey(DATA_KEY), salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        store.add("2", "espn", LEAGUE, [draft()])
+        store.add("2", "espn", "515151", [draft()])
+        league = store.league_of("espn", LEAGUE)
+    with ImportStore.for_deletion(path) as closed:
+        assert not closed.readable
+        assert not closed.can_hash
+        for refused in (
+            lambda: closed.add("1", "espn", LEAGUE, [draft()]),
+            lambda: closed.leagues("1"),
+            lambda: list(closed.export()),
+            lambda: closed.league_of("espn", LEAGUE),
+        ):
+            with pytest.raises(ImportsClosedError):
+                refused()
+        assert closed.delete_account("1") == 1
+        assert closed.delete("2", league) == 1
+    assert not (tmp_path / "import_salt").exists()  # no salt made just to delete
+    with ImportStore.for_deletion(path, salt=bytes.fromhex(SALT)) as closed:
+        assert closed.delete_league(closed.league_of("espn", "515151")) == 1
+    assert raw_drafts(path) == []
+
+
+def test_an_account_is_deleted_with_its_drafts_while_imports_are_off(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api, "caleb"))
+        start_with_history(api, new_account(api, "jake"))
+    assert len(raw_drafts(tmp_path / IMPORTS_FILE)) == 4
+    with production_api(tmp_path, import_salt=SALT) as api:  # the key went missing
+        listed = api.get(IMPORTS, headers=new_account(api, "friend"))
+        assert listed.status_code == 503
+        assert api.get(ADMIN_IMPORTS, headers=admin_headers()).status_code == 503
+        gone = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
+        assert gone.status_code == 204
+        assert len(raw_drafts(tmp_path / IMPORTS_FILE)) == 2
+        # With the salt, the operator can still delete a league for everyone.
+        deleted = api.post(
+            f"{ADMIN_IMPORTS}/delete",
+            json={"platform": "espn", "leagueId": LEAGUE},
+            headers=admin_headers(),
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json()["deleted"] == 2
+    assert raw_drafts(tmp_path / IMPORTS_FILE) == []
+
+
+def test_naming_a_league_needs_the_salt(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    with production_api(tmp_path, data_key=DATA_KEY) as api:  # the salt went missing
+        refused = api.post(
+            f"{ADMIN_IMPORTS}/delete",
+            json={"platform": "espn", "leagueId": LEAGUE},
+            headers=admin_headers(),
+        )
+        assert refused.status_code == 503
+        assert (
+            api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers()).status_code == 204
+        )
+    assert raw_drafts(tmp_path / IMPORTS_FILE) == []
+
+
+def test_an_account_is_kept_when_its_drafts_cant_be_deleted(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with production_api(tmp_path, data_key=DATA_KEY, import_salt=SALT) as api:
+        start_with_history(api, new_account(api))
+    (tmp_path / IMPORTS_FILE).write_bytes(b"not a database, " * 512)  # damaged
+    with production_api(tmp_path, import_salt=SALT) as api:  # and the key is missing
+        assert api.app.state.imports is None  # type: ignore[attr-defined]
+        refused = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
+        assert refused.status_code == 503
+        assert "the account was kept" in refused.json()["detail"]
+        listed = api.get("/api/v1/admin/accounts", headers=admin_headers()).json()
+        assert [a["name"] for a in listed] == ["caleb"]

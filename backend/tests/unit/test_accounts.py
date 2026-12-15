@@ -504,6 +504,16 @@ def test_new_secret_is_long_enough_for_production(capsys: pytest.CaptureFixture[
     assert len(secret) >= 32
 
 
+def test_new_secret_as_hex_is_a_valid_import_salt(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli_main(["admin", "new-secret", "--hex"]) == 0
+    salt = capsys.readouterr().out.strip()
+    assert len(salt) == 64
+    assert Settings(environment="test", import_salt=salt).import_salt is not None  # type: ignore[arg-type]
+    assert cli_main(["admin", "new-secret"]) == 0
+    key = capsys.readouterr().out.strip()
+    assert Settings(environment="test", data_key=key).data_key is not None  # type: ignore[arg-type]
+
+
 def test_the_cli_manages_a_local_accounts_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
