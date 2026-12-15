@@ -475,7 +475,7 @@ def test_promote_waits_while_a_draft_is_under_way(data: Path) -> None:
     [
         (200, '{"status": "ok", "liveDrafts": 3}', 3),
         (200, '{"status": "ok", "liveDrafts": 0}', 0),
-        (200, '{"status": "ok"}', 0),  # a server too old to count
+        (200, '{"status": "ok"}', None),  # details hidden (token not taken): wait
         (503, '{"liveDrafts": 0}', None),
         (200, "not json", None),
         (200, "[0]", None),
@@ -491,6 +491,7 @@ def test_the_draft_count_is_read_strictly(
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(str(request.url))
+        assert request.headers["Authorization"] == f"Bearer {MODELS_TOKEN}"
         return httpx.Response(status, content=body.encode())
 
     real = httpx.Client
