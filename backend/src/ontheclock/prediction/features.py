@@ -242,7 +242,7 @@ def cross_utility(raw: AltRaw, slope: Array, state: Array, groups: NDArray[np.in
     ``slope`` is one style's slope block (FS,), or one per run (runs, FS); ``state``
     is :func:`cross_state` of the picking team's group features, (runs, G, states)."""
     w = slope[..., CROSS_SLOPES].reshape(*slope.shape[:-1], FT, len(CROSS_STATE))
-    by_group = np.einsum("...ts,rgs->rgt", w, state)  # (runs, G, FT)
+    by_group = np.einsum("rts,rgs->rgt" if w.ndim == 3 else "ts,rgs->rgt", w, state)
     numbers = np.stack([raw.value, raw.rounds, raw.rel_spread], axis=-1)  # (P, FT)
     return np.asarray(np.einsum("pt,rpt->rp", numbers, by_group[:, groups, :]))
 
