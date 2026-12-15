@@ -41,7 +41,7 @@ CPUs named (memory counts pages shared between the server's processes once):
 | Drafts | CPUs | Advice workers | CPU used | Advice p50 / p90 / max | Memory peak | Health |
 |---|---|---|---|---|---|---|
 | 20 | 2 | 1 (before) | 0.97 | 0.75 / **5.8** / 141 | 268 MB | ok |
-| 20 | 2 | 2 | n/a | 0.73 / **1.6** / 3.1 | 428 MB | ok |
+| 20 | 2 | 2 | 1.33 | 0.73 / **1.6** / 3.1 | 428 MB | ok |
 | 30 | 3 | 3 | 1.78 | 0.61 / **2.0** / 8.0 | 440 MB | ok |
 
 Before, the second CPU stood idle (0.97 of 2 used) and 20 drafts were already past the

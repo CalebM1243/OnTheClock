@@ -483,7 +483,9 @@ class _ProcessWorkers:
         settings: AdviceSettings | None,
         births: Mapping[str, date] | None,
         places: Mapping[str, float] | None,
-    ) -> Future[ServedAdvice]:
+    ) -> tuple[Future[ServedAdvice], ProcessPoolExecutor]:
+        """The calculation, and the pool it runs in (to end that pool, and no other, if
+        its worker dies)."""
         args = (
             str(self._payload_file(payload)),
             engine,
@@ -495,12 +497,14 @@ class _ProcessWorkers:
             births,
             places,
         )
+        pool = self._pool_now()
         try:
-            return self._pool_now().submit(_work_remote, *args)
+            return pool.submit(_work_remote, *args), pool
         except BrokenProcessPool:
             # A worker died since the last calculation: start new ones.
-            self.reset()
-            return self._pool_now().submit(_work_remote, *args)
+            self.reset(pool)
+            pool = self._pool_now()
+            return pool.submit(_work_remote, *args), pool
 
     def _pool_now(self) -> ProcessPoolExecutor:
         if self._pool is None:
@@ -529,9 +533,14 @@ class _ProcessWorkers:
             old.unlink(missing_ok=True)
         return path
 
-    def reset(self) -> None:
-        """A worker died (the pool is unusable): end the pool; the next calculation
-        starts a new one."""
+    def reset(self, broken: ProcessPoolExecutor | None = None) -> None:
+        """A worker died (its pool is unusable): end that pool; the next calculation
+        starts a new one. Every job of a dead pool fails, one after another: only the
+        pool that failed is ended, never a newer one that took its place. ``None``:
+        whichever pool there is."""
+        if broken is not None and broken is not self._pool:
+            broken.shutdown(wait=False, cancel_futures=True)
+            return
         pool, self._pool = self._pool, None
         if pool is not None:
             pool.shutdown(wait=False, cancel_futures=True)
@@ -865,8 +874,9 @@ class AdviceService:
         # The copy is the worker's alone; the feed keeps updating the original.
         engine = session.engine.copy()
         key = (session.draft_id, manager_id)
+        pool: ProcessPoolExecutor | None = None
         if self._processes is not None:
-            work = self._processes.submit(
+            work, pool = self._processes.submit(
                 payload,
                 engine,
                 manager_id,
@@ -893,7 +903,7 @@ class AdviceService:
                 places,
             )
         self.calculations += 1
-        task = asyncio.create_task(self._result_of(work), name=f"advice-{session.draft_id}")
+        task = asyncio.create_task(self._result_of(work, pool), name=f"advice-{session.draft_id}")
         stamp = (
             payload.stamp,
             researched.stamp if researched is not None else 0,
@@ -930,14 +940,16 @@ class AdviceService:
         while len(self._kept) > self.limits.max_kept:
             self._kept.popitem(last=False)
 
-    async def _result_of(self, work: Future[ServedAdvice]) -> ServedAdvice:
+    async def _result_of(
+        self, work: Future[ServedAdvice], pool: ProcessPoolExecutor | None
+    ) -> ServedAdvice:
         try:
             return await asyncio.wrap_future(work)
         except BrokenProcessPool:
             # A worker died (killed for memory, say), which ends the whole pool.
             log.error("an advice worker process died; starting new ones")
             if self._processes is not None:
-                self._processes.reset()
+                self._processes.reset(pool)
             raise AdviceBusyError("the advice could not be worked out; try again") from None
 
     @staticmethod
