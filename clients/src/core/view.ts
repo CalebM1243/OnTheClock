@@ -264,6 +264,9 @@ export interface OpponentRow {
   /** The likeliest picks of the team on the clock, when the server gave them and they
    * are not in `OpponentsView.upcoming` already. */
   readonly likely: readonly LikelyView[];
+  /** What the manager's past drafts show ("Takes a QB early: 2 of 2 past drafts");
+   * empty without history. */
+  readonly habits: readonly string[];
 }
 
 export interface OpponentsView {
@@ -1339,9 +1342,15 @@ function opponentsView(
       : [];
   const myNext = myNextPickNo(snapshot, managerId, followingPickNo);
   const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
+  const habits = new Map(
+    (report?.history?.managers ?? []).map((m) => [m.managerId, m.habits ?? []]),
+  );
   const settings = snapshot.context.settings;
   return {
-    rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow, words),
+    rows: opponentRows(snapshot, outlook, managerId, myNext, likelyNow, words).map((row) => ({
+      ...row,
+      habits: (habits.get(row.managerId) ?? []).slice(0, 3),
+    })),
     upcoming,
     note: opponentsNote(snapshot, report),
     canSay: settings.draftType !== "auction" && snapshot.status !== "complete",
@@ -1409,6 +1418,7 @@ function opponentRows(
       presence: presenceOf(slot, outlook.get(turn.managerId), words.said),
       saying: slot !== null && words.saying === slot,
       likely: onTheClock ? likelyNow() : [],
+      habits: [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
   }

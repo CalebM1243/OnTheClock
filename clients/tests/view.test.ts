@@ -395,6 +395,47 @@ describe("buildView: what can be missing or wrong", () => {
   });
 });
 
+describe("leaguemates' habits", () => {
+  function withHabits(habits: Record<string, string[]>) {
+    const state = demoState();
+    const report = {
+      ...state.report!,
+      history: {
+        managersTotal: 12,
+        managersMatched: 2,
+        draftsUsed: 1,
+        otherLeagueDrafts: 0,
+        seasons: ["2026"],
+        notes: [],
+        managers: Object.entries(habits).map(([managerId, list]) => ({
+          managerId,
+          matched: true,
+          draftsUsed: 1,
+          picksUsed: 15,
+          weight: 0.3,
+          styleProbabilities: [],
+          habits: list,
+        })),
+      },
+    };
+    return buildView({ ...state, report }, 7, NOW).opponents.rows;
+  }
+
+  it("shows each opponent's habits, at most three, and none without history", () => {
+    const state = demoState();
+    const [first, second] = buildView(state, 7, NOW).opponents.rows;
+    const rows = withHabits({
+      [first!.managerId]: ["Takes a QB early: 2 of 2 past drafts"],
+      [second!.managerId]: ["a", "b", "c", "d"],
+    });
+    expect(rows[0]?.habits).toEqual(["Takes a QB early: 2 of 2 past drafts"]);
+    expect(rows[1]?.habits).toEqual(["a", "b", "c"]);
+    expect(rows[2]?.habits).toEqual([]);
+    const none = { ...state, report: { ...state.report!, history: null } };
+    expect(buildView(none, 7, NOW).opponents.rows.every((r) => r.habits.length === 0)).toBe(true);
+  });
+});
+
 describe("estimateSecondsLeft", () => {
   const snapshot = demoSnapshot(demo());
   const start = Date.parse(AT);

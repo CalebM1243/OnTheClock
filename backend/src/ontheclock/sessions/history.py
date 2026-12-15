@@ -45,6 +45,7 @@ from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.privacy import ExclusionList
+from ontheclock.sessions.habits import with_habits
 
 log = logging.getLogger(__name__)
 
@@ -152,6 +153,7 @@ class SleeperHistory:
         priors, report = await asyncio.to_thread(
             starting_points, model, context, past, book, dataset=dataset, exclude=excluded
         )
+        report = with_habits(report, context, [p.draft for p in past], book, excluded)
         return priors, report.model_copy(update={"notes": (*notes, *report.notes)})
 
 
@@ -192,15 +194,17 @@ class EspnHistory:
             return {}, no_history(
                 context, "the exclusion list could not be read, so no past drafts are used"
             )
+        used = drafts[: self.settings.seasons]
         priors, report = await asyncio.to_thread(
             starting_points,
             model,
             context,
-            [PastDraft(draft) for draft in drafts[: self.settings.seasons]],
+            [PastDraft(draft) for draft in used],
             book,
             dataset=DatasetConfig(max_rounds=max_rounds),
             exclude=excluded,
         )
+        report = with_habits(report, context, used, book, excluded)
         return priors, report.model_copy(update={"notes": (*sent_notes, *report.notes)})
 
 

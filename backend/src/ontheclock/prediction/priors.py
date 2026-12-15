@@ -328,6 +328,10 @@ class ManagerStart(DomainModel):
     weight: float = Field(default=0.0, ge=0, le=1)
     """The pull ``W`` of history on this manager's starting point (0 = population)."""
     style_probabilities: tuple[float, ...] = ()
+    habits: tuple[str, ...] = ()
+    """What this manager's past drafts show, in words, for the panel ("Takes a QB
+    early: 2 of 2 past drafts"); set by :mod:`ontheclock.sessions.habits`. Changes no
+    prediction."""
 
 
 class HistoryReport(DomainModel):
