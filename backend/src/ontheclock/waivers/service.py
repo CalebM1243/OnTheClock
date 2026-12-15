@@ -24,6 +24,8 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import LiveAdvice, Trending, advise, live_players, trending_adds
 
 PROJECTIONS_TTL_SECONDS = 30 * 60.0
+"""Half an hour: fresh enough for injury news on a waiver day, and at most a few big
+reads an hour for every league together."""
 TRENDING_TTL_SECONDS = 15 * 60.0
 """Trending adds move with the news, so they are read again sooner."""
 TRENDING_LIMIT = 200
@@ -32,8 +34,6 @@ TRENDING_READ_SECONDS = 5.0
 holding an answer up for (the client alone can retry for half a minute)."""
 TRENDING_RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long requests go without asking Sleeper again."""
-"""Half an hour: fresh enough for injury news on a waiver day, and at most a few big
-reads an hour for every league together."""
 MAX_WEEK = 18
 
 

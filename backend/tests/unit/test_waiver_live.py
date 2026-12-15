@@ -9,6 +9,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.knowledge import PLAYED_LAST
 from ontheclock.waivers.live import (
+    HELPER,
     LiveKnowledge,
     LivePlayer,
     Trending,
@@ -162,3 +163,28 @@ def test_trending_free_agents_with_their_worth_to_this_roster() -> None:
         week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
         players=players, budget_left=40, projections_at=at,
     ).trending == ()  # fmt: skip
+
+
+def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
+    from dataclasses import replace as with_
+
+    players = {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 14.0, 14.0),
+        "w1": _player("w1", Position.WR, 12.0, 12.0),
+        "fa": _player("fa", Position.WR, 1.0, 1.0),
+    }
+    at = datetime(2026, 12, 15, 12, tzinfo=UTC)
+    roster = ["q1", "r1", "w1"]
+    base = advise(
+        week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
+        players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
+    ).trending[0]  # fmt: skip
+    assert base.gain > 0
+    for floor, worth in ((base.gain, True), (base.gain + 0.01, False)):
+        trend = advise(
+            week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
+            players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
+            helper=with_(HELPER, min_gain=floor),
+        ).trending[0]  # fmt: skip
+        assert trend.worth_claim is worth
