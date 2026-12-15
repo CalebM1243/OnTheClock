@@ -220,3 +220,9 @@ def test_an_espn_drafts_predictions_use_espns_ranking(
     assert reports["with"]["roomListUsed"] is True
     # The list names its players, so the ones the models' table lacks are added.
     assert reports["without"]["playersFromList"] == 0
+
+
+def test_draft_ranks_from_1_to_5000_with_names_up_to_24_characters_are_read() -> None:
+    ranks = {"A": 1, "B" * 24: 5000, "C" * 25: 7, "D": 5001}
+    player = EspnPlayer.model_validate({"id": 1, "draftRanks": ranks})
+    assert player.draft_ranks == {"A": 1, "B" * 24: 5000}

@@ -11,6 +11,7 @@ import pytest
 
 from ontheclock.adapters.espn.frames import (
     MAX_LINE_CHARS,
+    MAX_TEAM_ID,
     Autodraft,
     BoardPick,
     Clock,
@@ -25,6 +26,7 @@ from ontheclock.adapters.espn.frames import (
     encode_init,
     is_player_id,
     parse_line,
+    read_board,
     read_init,
 )
 
@@ -284,3 +286,71 @@ def test_random_lines_never_raise() -> None:
             for _ in range(rng.randint(0, 5))
         ]
         parse_line(" ".join(parts))
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def _typed_rows(rows: list[tuple[int, int, int]], league: int, gaps: list[int]) -> str:
+    """Typed pick records (team, pick number, player) from the payload's first byte,
+    each followed by the given number of padding bytes."""
+    body = b"".join(
+        struct.pack(">iiiiiii", 1, 3, league, team, pick_no, player, 20) + b"\x00" * gap
+        for (team, pick_no, player), gap in zip(rows, gaps, strict=True)
+    )
+    return base64.b64encode(body).decode()
+
+
+def test_a_payload_that_starts_with_a_pick_record_is_read() -> None:
+    blob = _typed_rows([(2, 1, 11), (3, 2, 22)], LEAGUE, [17, 17])
+    assert read_init(blob, league_id=LEAGUE) == ((InitPick(1, 2, 11), InitPick(2, 3, 22)), False)
+    assert read_board(blob, league_id=LEAGUE) == (BoardPick(1, 2, 11), BoardPick(2, 3, 22))
+
+
+def test_the_first_and_last_team_ids_are_read() -> None:
+    blob = encode_init([(1, 11), (MAX_TEAM_ID, 22)], league_id=LEAGUE)
+    assert decode_init(blob, league_id=LEAGUE) == (InitPick(1, 1, 11), InitPick(2, MAX_TEAM_ID, 22))
+
+
+@pytest.mark.parametrize(
+    ("rows", "gaps"),
+    [
+        ([(0, 1, 11), (3, 2, 22)], [17, 17]),  # no team 0
+        ([(2, 1, 11), (MAX_TEAM_ID + 1, 2, 22)], [17, 17]),
+        ([(2, 1, 11), (3, 0, 22)], [17, 17]),  # no pick 0
+        ([(2, 1, 11), (3, 2, 22), (4, 3, 33)], [17, 18, 17]),  # spaced unevenly
+    ],
+)
+def test_a_board_with_one_record_out_of_place_is_not_read(
+    rows: list[tuple[int, int, int]], gaps: list[int]
+) -> None:
+    assert read_board(_typed_rows(rows, LEAGUE, gaps), league_id=LEAGUE) == ()
+
+
+def test_the_older_search_believes_two_records() -> None:
+    blob = old_layout([(3, 33), (4, 44)], LEAGUE)
+    picks, untyped = read_init(blob, league_id=LEAGUE)
+    assert [(p.team_id, p.player_id) for p in picks] == [(3, 33), (4, 44)]
+    assert untyped
+
+
+def test_without_a_league_id_a_run_after_a_large_number_beats_a_longer_one() -> None:
+    # Three records after a zero word (no league), then two after a league-sized one.
+    loose = b"".join(struct.pack(">iiii", 0, 2 + i, i + 1, 700 + i) for i in range(3))
+    anchored = b"".join(struct.pack(">iiii", LEAGUE, 5 + i, i + 1, 900 + i) for i in range(2))
+    # (Four bytes more make a whole number of base64 groups: no padding to drop.)
+    blob = base64.b64encode(loose + anchored + b"\x00" * 4).decode()
+    assert [p.player_id for p in decode_init(blob)] == [900, 901]
+
+
+@pytest.mark.parametrize(
+    ("team", "frame"),
+    [
+        (0, Unknown("SELECTING")),
+        (1, Selecting(1, 30000)),
+        (MAX_TEAM_ID, Selecting(MAX_TEAM_ID, 30000)),
+        (MAX_TEAM_ID + 1, Unknown("SELECTING")),
+    ],
+)
+def test_a_line_names_a_team_from_1_to_the_most_a_league_has(team: int, frame: object) -> None:
+    assert parse_line(f"SELECTING {team} 30000") == frame
