@@ -58,6 +58,9 @@ export interface ReportView {
   readonly mine: ReportTeamRow | null;
   /** One line about the person's team, for the top of the tab. */
   readonly headline: string | null;
+  /** Under the person's own team: why its grade runs generous when they followed
+   * the advice (measured on real drafts, see GENEROUS). */
+  readonly caveat: string | null;
   readonly notes: readonly string[];
   /** The power ranking as plain text, for the person to copy and share. */
   readonly shareText: string;
@@ -180,6 +183,18 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
   };
 }
 
+/**
+ * The grade is worked out on the same projections the pick advice maximizes, so a
+ * team that followed the advice grades well on paper. Measured on 600 real test drafts
+ * of 2025 and 2026 (the advice replayed in one seat, everyone else as they really drafted;
+ * /mnt/project-files/draft-report/grade-spread.md): the advice's team got A- or better
+ * 74-89% of the time, against 13% of all teams; it made the playoffs 62-68% of the time
+ * against 51-52% for real managers; its odds read about 9 points high in 2025 and right
+ * in 2026.
+ */
+export const GENEROUS =
+  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did) and made the playoffs 62-68% of the time (51-52% for the rest): in 2025 about 9 points less often than their odds said, in 2026 about as often.";
+
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;
   const odds = mine.playoffs === null ? "" : ` · ${mine.playoffs} playoff odds`;
@@ -258,6 +273,7 @@ export function reportView(state: DraftState, slot: number | null): ReportView |
     rows,
     mine,
     headline: headline(mine, teams),
+    caveat: mine === null ? null : GENEROUS,
     notes: notes(served),
     shareText: shareText(rows, served),
   };
@@ -271,6 +287,7 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     rows: [],
     mine: null,
     headline: null,
+    caveat: null,
     notes: [],
     shareText: "",
   };
