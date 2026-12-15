@@ -204,6 +204,24 @@ own. It needs the same access key as the dashboard (and finds the one the dashbo
 remembered) unless the server sets `ONTHECLOCK_STATS_PUBLIC=true`. Charts are plain
 SVG drawn at the width they are shown at; below 520 px the labels go above the marks.
 
+### The account, privacy and terms pages
+
+- `account/index.html` at `/app/account/` (`src/account/`): what the server keeps for
+  the signed-in account (`GET /api/v1/account`) and a button that deletes all of it
+  (`DELETE /api/v1/account`, after the person types the account's name). It signs in
+  like the dashboard: Google's cookie, or the remembered key, which it forgets after a
+  delete.
+- `privacy/index.html` (`/app/privacy/`) and `terms/index.html` (`/app/terms/`): static,
+  no script, the privacy policy and terms of use the store listing links to.
+
+## Publishing to the Chrome Web Store
+
+`npm run package:webstore` writes the zip to upload, checked against the store's rules
+and ours (`scripts/webstore.mjs`). `npm run icons` redraws the icons
+(`src/extension/icons/`, checked in; a test compares them), `npm run store:images` the
+listing's pictures (`store/`). The listing's text, the permission justifications, the
+release steps and what is still the operator's to decide: `docs/STORE_LISTING.md`.
+
 ## Not built yet
 
 - Finding the person's team by itself on Sleeper (today: a picker, remembered per

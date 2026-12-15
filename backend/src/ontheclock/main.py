@@ -213,7 +213,6 @@ def create_app(
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
     )
-    _add_account_data(app)
     if production and settings.api_token is None and settings.accounts_db is None:
         logging.getLogger(__name__).warning(
             "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
@@ -266,8 +265,9 @@ def _add_account_data(app: FastAPI) -> None:
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:
-    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`), and the
-    key check a client's setup page makes (:mod:`ontheclock.api.access`). The routes
+    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`), the key
+    check a client's setup page makes (:mod:`ontheclock.api.access`), and a person's own
+    account page (:mod:`ontheclock.api.account`). The routes
     are always there; without Google set up they say so."""
     app.state.signin_limit = ClientRateLimit(auth.SIGNIN_REQUESTS_PER_MINUTE)
     problem = settings.signin_problem
@@ -276,6 +276,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
     app.include_router(access.router)
+    _add_account_data(app)
     app.include_router(account.router)
 
 
