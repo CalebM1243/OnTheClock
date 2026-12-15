@@ -52,6 +52,9 @@ Json = Any
 KIND_CODES = {0: LeagueKindCode.REDRAFT, 1: LeagueKindCode.KEEPER, 2: LeagueKindCode.DYNASTY}
 TRANSACTION_TYPES = {t.value: t for t in TransactionType}
 TRANSACTION_STATUSES = {s.value: s for s in TransactionStatus}
+MAX_DIGITS = 18
+"""Longest number read from text: more than any count or amount Sleeper
+sends, and far under the 4,300 digits int() refuses."""
 
 
 class SeasonProblems(Counter[str]):
@@ -70,8 +73,13 @@ def _int(value: Json) -> int | None:
         return value
     if isinstance(value, float) and math.isfinite(value) and value.is_integer():
         return int(value)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        digits = text.removeprefix("-")
+        # Decimal digits only (int() refuses "²"), one sign at most, and no longer
+        # than any count Sleeper sends (int() refuses past 4,300 digits).
+        if digits.isdecimal() and len(digits) <= MAX_DIGITS:
+            return int(text)
     return None
 
 

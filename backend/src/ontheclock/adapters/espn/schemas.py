@@ -31,7 +31,7 @@ def _int_or_none(value: Any) -> Any:
         return int(value)
     if isinstance(value, str):
         stripped = value.strip()
-        if stripped.lstrip("-").isdigit() and len(stripped) <= 18:
+        if stripped.removeprefix("-").isdecimal() and len(stripped) <= 18:
             return int(stripped)
         return None
     return value

@@ -60,7 +60,7 @@ def rookie_seasons(players: Mapping[str, Mapping[str, object]], snapshot: int) -
     for player_id, player in players.items():
         metadata = player.get("metadata")
         year = metadata.get("rookie_year") if isinstance(metadata, Mapping) else None
-        if isinstance(year, str) and year.isdigit():
+        if isinstance(year, str) and year.isdecimal() and len(year) <= 4:
             seasons[player_id] = int(year)
             continue
         experience = player.get("years_exp")
