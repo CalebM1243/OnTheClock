@@ -444,6 +444,50 @@ def test_promote_waits_while_a_draft_is_under_way(data: Path) -> None:
     assert done(data, "wait")["status"] == "pushed"
 
 
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (200, '{"status": "ok", "liveDrafts": 3}', 3),
+        (200, '{"status": "ok", "liveDrafts": 0}', 0),
+        (200, '{"status": "ok"}', 0),  # a server too old to count
+        (503, '{"liveDrafts": 0}', None),
+        (200, "not json", None),
+        (200, "[0]", None),
+        (200, '{"liveDrafts": -1}', None),
+        (200, '{"liveDrafts": true}', None),
+        (200, '{"liveDrafts": "0"}', None),
+    ],
+)
+def test_the_draft_count_is_read_strictly(
+    monkeypatch: pytest.MonkeyPatch, status: int, body: str, expected: int | None
+) -> None:
+    seen: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(status, content=body.encode())
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+    )
+    assert models_cli.Server("https://x.test", MODELS_TOKEN).drafts_under_way() == expected
+    assert seen == ["https://x.test/healthz"]
+
+
+def test_the_draft_count_is_none_when_the_server_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(refuse), **kw)
+    )
+    assert models_cli.Server("https://x.test", MODELS_TOKEN).drafts_under_way() is None
+
+
 def test_promote_without_requests_does_nothing(data: Path, tmp_path: Path) -> None:
     assert models_cli.promote(FakeServer(), data) == 0  # type: ignore[arg-type]
     assert models_cli.promote(FakeServer(), tmp_path / "nothing") == 0  # type: ignore[arg-type]

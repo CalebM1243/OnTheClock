@@ -110,7 +110,8 @@ class Server:
             count = response.json().get("liveDrafts", 0) if response.status_code == 200 else None
         except (httpx.HTTPError, ValueError, AttributeError):
             return None
-        return count if isinstance(count, int) and count >= 0 else None
+        ok = isinstance(count, int) and not isinstance(count, bool) and count >= 0
+        return count if ok else None
 
     def call(
         self, method: str, path: str, content: bytes | None = None
