@@ -21,6 +21,7 @@ from ontheclock.prediction.features import (
     SLOPE_NAMES,
     STAGE_NAMES,
     STATE_BY_GROUP,
+    STATE_BY_STAGE,
     STATE_NAMES,
     VALUE_CLIP,
     Weights,
@@ -73,9 +74,11 @@ def test_feature_names_are_unique_and_sized() -> None:
     assert SLOPE_NAMES[FA] == "value_g1"
     assert SLOPE_NAMES[G * FA + len(STAGE_NAMES) - 1] == "log_rel_spread_x_progress"
     assert SLOPE_NAMES[-1] == "log_rel_spread_x_no_slot"
-    assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP)
-    assert GROUP_NAMES[-len(STATE_BY_GROUP) :] == STATE_BY_GROUP
-    assert len(STATE_BY_GROUP) == 6 * G
+    assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP) - len(STATE_BY_STAGE)
+    assert GROUP_NAMES[-len(STATE_BY_STAGE) :] == STATE_BY_STAGE
+    assert GROUP_NAMES[-2 * len(STATE_BY_GROUP) : -len(STATE_BY_STAGE)] == STATE_BY_GROUP
+    assert len(STATE_BY_GROUP) == len(STATE_BY_STAGE) == 6 * G
+    assert "streak1_x_progress_g0" not in GROUP_NAMES
     assert "streak1_g0" not in GROUP_NAMES
     assert "superflex_qb_g0" not in GROUP_NAMES
     assert GROUP_NAMES[group_feature_index("intercept", 3)] == "intercept_g3"
@@ -286,6 +289,29 @@ def test_each_shared_state_feature_is_repeated_in_its_positions_own_column() -> 
             assert not others.any(), (name, g)
         seen_nonzero += int(shared.any())
     assert seen_nonzero >= 4  # the state above lights up most of them
+
+
+def test_each_positions_state_feature_also_comes_times_the_stage_of_the_draft() -> None:
+    """The by-stage copy is the position's own copy times the draft's progress, at an
+    early pick and at a late one."""
+    spec = make_spec(teams=2, rounds=8)
+    state = BatchState(spec, universe_size=20, runs=2)
+    state.apply(0, np.array([0, 1]), np.array([RB, WR]))
+    state.apply(1, np.array([2, 3]), np.array([QB, QB]))
+    state.apply(1, np.array([4, 5]), np.array([RB, RB]))
+    state.apply(0, np.array([6, 7]), np.array([RB, TE]))
+    seen_nonzero = 0
+    for pick_no in (5, 13):
+        progress = draft_progress(spec, pick_no)
+        assert progress > 0
+        features = _group_features(state, team=0, pick_no=pick_no)
+        for name in STATE_NAMES:
+            for g in range(G):
+                own = features[:, :, group_feature_index(name, g)]
+                staged = features[:, :, group_feature_index(f"{name}_x_progress", g)]
+                assert np.allclose(staged, own * progress), (name, g, pick_no)
+                seen_nonzero += int(staged.any())
+    assert seen_nonzero >= 20
 
 
 def test_cross_state_reads_each_positions_own_state() -> None:

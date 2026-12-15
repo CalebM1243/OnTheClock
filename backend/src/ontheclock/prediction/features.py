@@ -10,7 +10,8 @@ A player's utility for the team on the clock is linear in three blocks of featur
   need, how many the team already has, the team's current streak, how long since it
   took the position, league-wide runs, and how much of the position is left at the top
   of the board. Lineup need, the wait and the league-wide run have one weight for all
-  positions and one more per position (:data:`STATE_BY_GROUP`).
+  positions and one more per position (:data:`STATE_BY_GROUP`), and a third per
+  position that grows with the stage of the draft (:data:`STATE_BY_STAGE`).
 * **rank** (per player): the player's rank among the players still available, by ADP.
 * **slope** (per player): the alt features again, once per position group (a kicker
   past his ADP is not a running back past his), and the three raw value numbers times
@@ -99,10 +100,17 @@ slot, a long wait or a run does not mean the same for a quarterback, a running b
 and a kicker. (Not the streaks: per position they measured no gain. ``superflex_qb``
 is a quarterback feature already.)"""
 STATE_BY_GROUP: tuple[str, ...] = tuple(f"{name}_g{g}" for name in STATE_NAMES for g in range(G))
+STATE_BY_STAGE: tuple[str, ...] = tuple(
+    f"{name}_x_progress_g{g}" for name in STATE_NAMES for g in range(G)
+)
+"""The same per-position state features times the draft's progress: an open starting
+slot at quarterback pulls differently in round 2 than in round 12, and a long wait for
+a kicker means little until the end. (Not the streaks: by stage they measured a loss.)"""
 GROUP_NAMES: tuple[str, ...] = (
     *(f"{name}_g{g}" for name in _PER_GROUP for g in range(G)),
     *_SHARED,
     *STATE_BY_GROUP,
+    *STATE_BY_STAGE,
 )
 
 STAGE_NAMES: tuple[str, ...] = ("value", "rounds", "log_rel_spread")
@@ -150,6 +158,7 @@ ADDED_FEATURES: frozenset[str] = frozenset(
         *(f"{name}_g{g}" for name in BOARD_FEATURES for g in range(G)),
         *SLOPE_NAMES,
         *STATE_BY_GROUP,
+        *STATE_BY_STAGE,
     )
 )
 """Features added after models were already in use. A model file without them is read
@@ -444,7 +453,7 @@ def group_features(
     out[:, 0, col] = float(spec.superflex)
     col += 1
     shared((need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0))
-    for values in by_group:
+    for values in (*by_group, *(values * progress for values in by_group)):
         per_group(values)
     if col != FG:  # pragma: no cover - guards against a names/columns mismatch
         raise AssertionError("group feature columns out of step with GROUP_NAMES")
