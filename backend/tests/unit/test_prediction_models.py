@@ -248,6 +248,31 @@ def test_a_model_file_from_before_the_slope_weights_loads_as_the_model_it_was() 
     )
 
 
+def test_a_model_file_from_before_the_state_weights_loads_as_the_model_it_was() -> None:
+    """A file with the slope weights but none of a position's own state weights: what
+    the server holds when this code first meets it."""
+    rng = np.random.default_rng(5)
+    newer = np.array([name in STATE_BY_GROUP for name in FEATURE_NAMES])
+    assert newer.sum() == len(STATE_BY_GROUP)
+    vector = np.where(newer, 0.0, rng.normal(size=N_FEATURES))
+    model = LogitMixture.single(Weights.from_vector(vector))
+    data = model.to_dict()
+    keep = np.flatnonzero(~newer)
+    data["feature_names"] = [FEATURE_NAMES[i] for i in keep]
+    data["components"] = [[stored[i] for i in keep] for stored in data["components"]]
+    assert "value_g0" in data["feature_names"]
+    assert "open_dedicated" in data["feature_names"]
+    assert "open_dedicated_g0" not in data["feature_names"]
+    loaded = LogitMixture.from_dict(json.loads(json.dumps(data)))
+    assert np.array_equal(loaded.components[0].vector(), vector)
+    universe = make_universe(30)
+    state = BatchState(make_spec(teams=4, rounds=6), universe.size)
+    assert np.array_equal(
+        loaded.component_log_probs(universe, state, 0, 9),
+        model.component_log_probs(universe, state, 0, 9),
+    )
+
+
 def test_the_slope_weights_change_who_a_style_takes() -> None:
     """A style that pays no mind to value, except that it likes tight ends who are
     past their ADP, takes the best tight end once the draft is past him."""
