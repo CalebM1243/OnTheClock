@@ -559,6 +559,34 @@ async def test_the_final_board_is_sent_and_the_connection_ends(room: Room) -> No
     assert [message["feed"] for message in late.sent] == ["finished"]
 
 
+async def test_drafts_under_way_counts_each_followed_running_draft_once(room: Room) -> None:
+    # What /healthz tells a deploy, which waits for none (a restart mid-draft cuts
+    # every follower off).
+    assert room.channels.drafts_under_way() == 0
+    first, second = room.connect(), room.connect({"slot": 2}, client="c2")
+    for socket in (first, second):
+        await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+    assert first.of("live")[0]["snapshot"]["status"] == "drafting"
+    assert room.channels.drafts_under_way() == 1  # one draft, two followers
+    source = room.world.source("d1")
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.PAUSED))
+    await first.until(lambda: first.of("live")[-1]["snapshot"]["status"] == "paused")
+    assert room.channels.drafts_under_way() == 1  # paused is still mid-draft
+    first.leave()
+    second.leave()
+    await room.quiet()
+    assert room.channels.drafts_under_way() == 0
+
+
+async def test_a_finished_draft_is_no_longer_under_way(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("live"))
+    source = room.world.source("d1")
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+    await socket.until(lambda: socket.of("live")[-1]["snapshot"]["status"] == "complete")
+    assert room.channels.drafts_under_way() == 0
+
+
 async def test_when_the_feed_stops_the_last_board_stays_and_a_new_feed_is_picked_up() -> None:
     room = Room(retry_seconds=10.0)
     try:
@@ -961,6 +989,47 @@ async def test_a_client_that_stops_reading_is_dropped() -> None:
         await room.close()
 
 
+async def test_a_quiet_connection_hears_a_beat_so_the_client_can_tell_it_is_alive() -> None:
+    # A dead network says nothing to a browser; the client counts the silence instead.
+    # The tick is long here: the beat must come on its own time, not the tick's.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0, beat_seconds=0.05))
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        (board,) = socket.of("live")
+        assert board["beatSeconds"] == 0.05  # how long the client may wait for a word
+        await socket.until(lambda: len(socket.of("beat")) >= 3, "no beats")
+        assert socket.of("beat")[0] == {"type": "beat"}
+        assert socket.closed is None
+    finally:
+        await room.close()
+
+
+async def test_a_connection_with_news_sends_no_beat_meanwhile(room: Room) -> None:
+    # The default beat (5 s) is far longer than this test: news alone keeps it quiet.
+    assert room.channels.limits.beat_seconds == 5.0
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    for pick_no in (1, 2):
+        source.send(source.pick(pick_no))
+        await socket.until(lambda n=pick_no: len(socket.of("live")) > n)  # type: ignore[misc]
+    assert socket.of("beat") == []
+
+
+async def test_beats_to_a_client_that_stopped_reading_drop_it() -> None:
+    # Nothing new on the board, yet a client whose network died is still found out: the
+    # beat's send times out like any other.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0, beat_seconds=0.05, send_seconds=0.05))
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        socket.reads = False
+        await room.quiet()
+    finally:
+        await room.close()
+
+
 async def test_no_connection_lives_for_ever() -> None:
     room = Room(limits=ChannelLimits(max_seconds=0.1, tick_seconds=0.03))
     try:
@@ -1024,6 +1093,7 @@ async def test_a_long_reason_still_fits_a_close_frame(room: Room) -> None:
         {"hello_seconds": 0},
         {"send_seconds": 0},
         {"tick_seconds": 0},
+        {"beat_seconds": 0},
         {"retry_seconds": 0},
         {"reopen_seconds": 0},
         {"max_seconds": 0},

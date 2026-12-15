@@ -1,0 +1,150 @@
+name: chrome web store
+
+# The extension as the Chrome Web Store takes it (docs/STORE_LISTING.md).
+#
+# On every push to main that touches clients/: builds dist/ontheclock-webstore-<version>.zip,
+# checks it against the store's rules and ours (clients/scripts/webstore.mjs) and keeps
+# it as this run's artifact, so the zip to upload never needs a build on a PC.
+#
+# Run by hand (Actions, "chrome web store", Run workflow) once the item exists in the
+# store: also uploads that zip to it, and with "publish" ticked submits it for review.
+# Until the `webstore` environment has its secrets (docs/STORE_LISTING.md, "Releasing
+# from GitHub"), the upload step says so and stops; nothing is sent anywhere.
+
+on:
+  push:
+    branches: [main]
+    paths: ["clients/**", ".github/workflows/webstore.yml"]
+  pull_request:
+    paths: ["clients/scripts/**", "clients/src/extension/**", ".github/workflows/webstore.yml"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Submit the uploaded version for review (else upload only, as a draft)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webstore-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: build and check the store zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: clients
+    outputs:
+      version: ${{ steps.zip.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        timeout-minutes: 4
+        run: npm ci --no-audit --no-fund
+      - name: Build, check and zip
+        id: zip
+        timeout-minutes: 4
+        run: |
+          npm run package:webstore
+          version=$(node -p 'require("./package.json").version')
+          zip="dist/ontheclock-webstore-$version.zip"
+          unzip -tq "$zip"
+          # The store wants the manifest at the zip's top.
+          unzip -l "$zip" | awk '{print $4}' | grep -qx 'manifest.json' \
+            || { echo "::error::manifest.json is not at the top of $zip"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ontheclock-webstore-${{ steps.zip.outputs.version }}
+          path: clients/dist/ontheclock-webstore-${{ steps.zip.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  upload:
+    name: upload to the Chrome Web Store
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: webstore
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Build the same zip again (the build is deterministic)
+        working-directory: clients
+        timeout-minutes: 6
+        run: |
+          npm ci --no-audit --no-fund
+          npm run package:webstore
+          test "$(node -p 'require("./package.json").version')" = "${{ needs.package.outputs.version }}"
+      - name: Upload (and submit, if asked)
+        timeout-minutes: 12
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          PUBLISH: ${{ inputs.publish }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLIENT_ID" ] || [ -z "$CLIENT_SECRET" ] || [ -z "$REFRESH_TOKEN" ] \
+             || [ -z "$PUBLISHER_ID" ] || [ -z "$ITEM_ID" ]; then
+            echo "::error::The webstore environment is missing a secret or variable; see docs/STORE_LISTING.md. Nothing was uploaded."
+            exit 1
+          fi
+          case "$PUBLISHER_ID$ITEM_ID" in
+            *[!A-Za-z0-9_-]*) echo "::error::CWS_PUBLISHER_ID or CWS_ITEM_ID has unexpected characters"; exit 1 ;;
+          esac
+          zip="clients/dist/ontheclock-webstore-$VERSION.zip"
+          api="https://chromewebstore.googleapis.com"
+          item="publishers/$PUBLISHER_ID/items/$ITEM_ID"
+          curl_json() { curl --silent --show-error --fail-with-body --max-time 120 --retry 2 "$@"; }
+
+          token=$(curl_json https://oauth2.googleapis.com/token \
+            --data-urlencode "client_id=$CLIENT_ID" \
+            --data-urlencode "client_secret=$CLIENT_SECRET" \
+            --data-urlencode "refresh_token=$REFRESH_TOKEN" \
+            --data-urlencode "grant_type=refresh_token" | jq -r '.access_token // empty')
+          [ -n "$token" ] || { echo "::error::Google gave no access token"; exit 1; }
+          echo "::add-mask::$token"
+          auth="Authorization: Bearer $token"
+
+          answer=$(curl_json -X POST -H "$auth" -H "Content-Type: application/zip" \
+            --data-binary "@$zip" "$api/upload/v2/$item:upload")
+          state=$(jq -r '.uploadState // empty' <<<"$answer")
+          echo "upload: $state"
+          # A big package is processed after the call; ask until it is done (5 min at most).
+          for _ in $(seq 1 30); do
+            [ "$state" = "IN_PROGRESS" ] || break
+            sleep 10
+            state=$(curl_json -H "$auth" "$api/v2/$item:fetchStatus" | jq -r '.lastAsyncUploadState // empty')
+            echo "upload: $state"
+          done
+          if [ "$state" != "SUCCEEDED" ]; then
+            echo "::error::The upload of $VERSION did not succeed ($state): $(jq -c 'del(.publicKey)' <<<"$answer")"
+            exit 1
+          fi
+          echo "Uploaded version $VERSION as a draft." >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PUBLISH" = "true" ]; then
+            answer=$(curl_json -X POST -H "$auth" -H "Content-Type: application/json" \
+              --data '{"publishType": "DEFAULT_PUBLISH"}' "$api/v2/$item:publish")
+            echo "publish: $(jq -c '{state, warningInfo}' <<<"$answer")"
+            echo "Submitted version $VERSION for review: $(jq -r '.state' <<<"$answer")." >> "$GITHUB_STEP_SUMMARY"
+          fi

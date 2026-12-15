@@ -24,6 +24,8 @@ export type ToWorker =
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
   | { readonly kind: "pickSeen" }
+  /** The browser says the network is back: try to connect now, not after the wait. */
+  | { readonly kind: "online" }
   /** The person's word on who makes the picks of the team in `slot`, in the draft
    * being watched. Answered with a `presence` message. */
   | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence };
@@ -49,6 +51,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "ping" };
     case "pickSeen":
       return { kind: "pickSeen" };
+    case "online":
+      return { kind: "online" };
     case "presence":
       return readPresence(message);
     default:

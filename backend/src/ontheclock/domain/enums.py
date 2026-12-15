@@ -19,6 +19,23 @@ class DraftType(StrEnum):
     """No pick order: managers nominate and bid with a budget."""
 
 
+class PlayerPool(StrEnum):
+    """Which players a draft room offers."""
+
+    ALL = "all"
+    ROOKIES = "rookies"
+    """Only players in their rookie season: a dynasty league's yearly rookie draft."""
+    VETERANS = "veterans"
+    """No rookies: a dynasty startup whose rookies go in a separate draft after it."""
+
+
+class DynastyDraftKind(StrEnum):
+    STARTUP = "startup"
+    """A dynasty league's first draft: every player (or every veteran) on the board."""
+    ROOKIE = "rookie"
+    """A dynasty league's yearly draft of that season's rookies."""
+
+
 class DraftStatus(StrEnum):
     PRE_DRAFT = "pre_draft"
     DRAFTING = "drafting"

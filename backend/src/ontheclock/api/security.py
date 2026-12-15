@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException, Request, WebSocket
 from starlette.requests import HTTPConnection
 
+from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account, AccountStore, key_hash, looks_like_session
 from ontheclock.config import Settings
 from ontheclock.signin import SESSION_COOKIE
@@ -161,7 +162,7 @@ class Gate:
             if self.accounts is not None:
                 account = self.accounts.authenticate(sent)
                 if account is not None:
-                    return Caller(f"account:{account.id}", account, key_hash(sent))
+                    return Caller(caller_key(account.id), account, key_hash(sent))
             if settings.api_token is not None:
                 expected = settings.api_token.get_secret_value()
                 # An empty token never matches, whatever the settings hold (they turn a

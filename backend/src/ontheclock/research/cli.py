@@ -205,7 +205,7 @@ def _today() -> date:
 def season_under_way(season: str, today: date) -> bool:
     """Whether ``season``'s games are being played (the first week of September to
     the middle of January, roughly: nothing depends on the exact days)."""
-    if not season.isdigit() or not 2000 <= int(season) <= 2200:
+    if not season.isdecimal() or not 2000 <= int(season) <= 2200:
         return False
     return date(int(season), 9, 1) <= today <= date(int(season) + 1, 1, 15)
 

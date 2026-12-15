@@ -59,11 +59,12 @@ const TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".png": "image/png",
     ".json": "application/json",
 };
 
 const DASHBOARD_CSP =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src data:; " +
+    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
     "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /** Every file under `folder`, by the path it is served at. Read once, up front, so
@@ -87,8 +88,10 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string } }} [options]
+ * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, access?: { token: string, account: string } }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
+ *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
+ *   backend does (api/access.py): `account` to a caller with `token`, 401 else
  * @returns the server (not yet listening), the hellos it has been sent, and what
  *   clients said after their hello
  */
@@ -120,6 +123,13 @@ export function standInServer(recorded, options = {}) {
             const ok = request.headers.authorization === `Bearer ${options.stats.token}`;
             response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });
             response.end(JSON.stringify(ok ? options.stats.body : { detail: "no key" }));
+            return;
+        }
+        if (path === "/api/v1/access" && options.access !== undefined) {
+            const ok = request.headers.authorization === `Bearer ${options.access.token}`;
+            response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });
+            const body = ok ? { account: options.access.account, version: "0" } : { detail: "no" };
+            response.end(JSON.stringify(body));
             return;
         }
         response.writeHead(path === "/healthz" ? 200 : 404, {

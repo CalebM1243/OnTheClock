@@ -1,0 +1,339 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  currentPeriod,
+  freeAgentsRequest,
+  leaguePageFromUrl,
+  leagueViewsUrl,
+  ownTeam,
+  waiverSnapshot,
+} from "../src/core/espn-waivers";
+import {
+  accountId,
+  LEAGUE_MESSAGE,
+  LeagueReader,
+  REFRESH_MS,
+  sendSnapshot,
+  snapshotMessage,
+  type ReaderFetch,
+  type SnapshotMessage,
+} from "../src/extension/espn-league";
+
+const ME = "{0A1B2C3D-0000-4000-8000-ABCDEFABCDEF}";
+const OTHER = "{99999999-0000-4000-8000-ABCDEFABCDEF}";
+const PAGE = { leagueId: "1249989", season: 2026 };
+
+/** A player as ESPN's league answer lists him (shapes seen on 15 Dec 2026). */
+function espnPlayer(id: number, position: number, week: number, season: number, extra = {}) {
+  return {
+    id,
+    fullName: `Player ${id}`,
+    defaultPositionId: position,
+    proTeamId: 12,
+    injuryStatus: "ACTIVE",
+    lastNewsDate: 1797000000000,
+    ownership: { percentOwned: 50, percentChange: 3 },
+    stats: [
+      { seasonId: 2026, scoringPeriodId: 14, statSourceId: 0, statSplitTypeId: 1, appliedTotal: 9 },
+      {
+        seasonId: 2026,
+        scoringPeriodId: 14,
+        statSourceId: 1,
+        statSplitTypeId: 1,
+        appliedTotal: week,
+      },
+      {
+        seasonId: 2026,
+        scoringPeriodId: 0,
+        statSourceId: 1,
+        statSplitTypeId: 0,
+        appliedTotal: season,
+      },
+      {
+        seasonId: 2025,
+        scoringPeriodId: 0,
+        statSourceId: 1,
+        statSplitTypeId: 0,
+        appliedTotal: 999,
+      },
+    ],
+    ...extra,
+  };
+}
+
+function entry(player: unknown, slot = 20) {
+  return { playerId: 0, lineupSlotId: slot, playerPoolEntry: { player } };
+}
+
+const LEAGUE = {
+  id: 1249989,
+  scoringPeriodId: 14,
+  members: [{ id: ME, displayName: "secret" }],
+  settings: {
+    name: "Secret league name",
+    acquisitionSettings: { isUsingAcquisitionBudget: true, acquisitionBudget: 1000 },
+    rosterSettings: { lineupSlotCounts: { "0": 1, "2": 2, "20": 6, "21": 1, x: 3 } },
+  },
+  teams: [
+    {
+      id: 3,
+      name: "My team name",
+      owners: [ME.toLowerCase()],
+      primaryOwner: ME,
+      transactionCounter: { acquisitionBudgetSpent: 120 },
+      roster: {
+        entries: [
+          entry(espnPlayer(1, 1, 20.123, 340)),
+          entry(espnPlayer(2, 2, 14, 238), 2),
+          entry(espnPlayer(6, 2, 0, 200, { injuryStatus: "INJURY_RESERVE" }), 21),
+        ],
+      },
+    },
+    { id: 5, owners: [OTHER], roster: { entries: [entry(espnPlayer(11, 2, 30, 510))] } },
+  ],
+};
+
+const FREE_AGENTS = {
+  players: [
+    { id: 10, status: "FREEAGENT", onTeamId: 0, player: espnPlayer(10, 3, 15, 255) },
+    { id: 11, status: "WAIVERS", player: espnPlayer(11, 2, 30, 510) }, // already listed
+    { id: 12, player: { id: 12, defaultPositionId: 3 } }, // no stats: no projection
+    { id: "bad", player: { id: "x" } },
+  ],
+  positionAgainstOpponent: {},
+};
+
+describe("ESPN league pages", () => {
+  it("reads the league from a league page's address, never a draft room's", () => {
+    const dec = new Date("2026-12-15T00:00:00Z");
+    expect(
+      leaguePageFromUrl("https://fantasy.espn.com/football/team?leagueId=1249989&teamId=3", dec),
+    ).toEqual(PAGE);
+    expect(
+      leaguePageFromUrl(
+        "https://fantasy.espn.com/football/players/add?leagueId=7&seasonId=2025",
+        dec,
+      ),
+    ).toEqual({ leagueId: "7", season: 2025 });
+    const jan = new Date("2027-01-05T00:00:00Z");
+    expect(leaguePageFromUrl("https://fantasy.espn.com/football/league?leagueId=7", jan)).toEqual({
+      leagueId: "7",
+      season: 2026,
+    });
+    for (const href of [
+      "https://fantasy.espn.com/football/draft?leagueId=7",
+      "https://fantasy.espn.com/basketball/team?leagueId=7",
+      "https://fantasy.espn.com/football/team?leagueId=7/../x",
+      "https://evil.example/football/team?leagueId=7",
+      "https://fantasy.espn.com/football/team",
+      "not a url",
+    ]) {
+      expect(leaguePageFromUrl(href, dec)).toBeNull();
+    }
+  });
+
+  it("asks ESPN for the league and this week's free agents with projections", () => {
+    expect(leagueViewsUrl(PAGE)).toBe(
+      "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026/segments/0/leagues/1249989?view=mSettings&view=mRoster&view=mTeam&view=mStatus",
+    );
+    const request = freeAgentsRequest(PAGE, 14);
+    expect(request.url).toContain("view=kona_player_info&scoringPeriodId=14");
+    const filter = JSON.parse(request.filter) as {
+      players: { filterStatus: { value: string[] }; filterStatsForTopScoringPeriodIds: unknown };
+    };
+    expect(filter.players.filterStatus.value).toEqual(["FREEAGENT", "WAIVERS"]);
+    expect(filter.players.filterStatsForTopScoringPeriodIds).toEqual({
+      value: 2,
+      additionalValue: ["102026", "11202614"],
+    });
+  });
+
+  it("finds the person's own team by the account id, in the page", () => {
+    expect(ownTeam(LEAGUE, ME)).toBe(3);
+    expect(ownTeam(LEAGUE, OTHER)).toBe(5);
+    expect(ownTeam(LEAGUE, "{nobody}")).toBeNull();
+    expect(ownTeam(LEAGUE, null)).toBeNull();
+    expect(currentPeriod(LEAGUE)).toBe(14);
+    expect(currentPeriod({ scoringPeriodId: 0 })).toBeNull();
+    expect(accountId(`foo=1; SWID=${encodeURIComponent(ME)}; bar=2`)).toBe(ME);
+    expect(accountId("SWID=junk")).toBeNull();
+    expect(accountId("SWID=%E0%A4%A")).toBeNull();
+    expect(accountId("")).toBeNull();
+  });
+
+  it("trims the league to the snapshot, with no names but players'", () => {
+    const made = waiverSnapshot(LEAGUE, FREE_AGENTS, 3, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    const snap = made.snapshot;
+    expect(snap).toMatchObject({
+      season: 2026,
+      period: 14,
+      teamId: 3,
+      lineupSlotCounts: { "0": 1, "2": 2, "20": 6, "21": 1 },
+      faabBudget: 1000,
+      faabSpent: 120,
+      teams: [
+        { id: 3, players: [1, 2, 6], reserve: [6] },
+        { id: 5, players: [11], reserve: [] },
+      ],
+    });
+    expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);
+    expect(snap.players[0]).toEqual({
+      id: 1,
+      fullName: "Player 1",
+      defaultPositionId: 1,
+      proTeamId: 12,
+      injuryStatus: "ACTIVE",
+      projected: 20.12,
+      seasonProjected: 340,
+    });
+    expect(snap.players.find((p) => p.id === 12)).toMatchObject({
+      projected: null,
+      seasonProjected: null,
+    });
+    const text = JSON.stringify(snap);
+    for (const secret of ["secret", "Secret", "My team", ME, OTHER, "percentOwned", "1797"]) {
+      expect(text).not.toContain(secret);
+    }
+    const noFaab = waiverSnapshot(
+      { ...LEAGUE, settings: { ...LEAGUE.settings, acquisitionSettings: {} } },
+      FREE_AGENTS,
+      3,
+      2026,
+    );
+    expect("snapshot" in noFaab && noFaab.snapshot.faabBudget).toBeNull();
+    expect(waiverSnapshot(LEAGUE, null, 4, 2026)).toEqual({
+      problem: "your team isn't in the league",
+    });
+    expect(waiverSnapshot({}, null, 3, 2026)).toEqual({
+      problem: "no current week in the league",
+    });
+  });
+});
+
+function answer(body: unknown, ok = true) {
+  return Promise.resolve({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) });
+}
+
+function reader(href: string, cookies = `SWID=${ME}`) {
+  const calls: { url: string; headers: Record<string, string> }[] = [];
+  const sent: SnapshotMessage[] = [];
+  let now = 0;
+  const fetch: ReaderFetch = (url, init) => {
+    calls.push({ url, headers: init.headers });
+    expect(init.credentials).toBe("include");
+    return url.includes("kona_player_info") ? answer(FREE_AGENTS) : answer(LEAGUE);
+  };
+  const r = new LeagueReader({
+    href: () => href,
+    cookies: () => cookies,
+    fetch,
+    send: (message) => {
+      sent.push(message);
+      return Promise.resolve("sent");
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => undefined,
+    setInterval: () => 0,
+    now: () => now,
+    today: () => new Date("2026-12-15T00:00:00Z"),
+  });
+  return { r, calls, sent, tick: (ms: number) => (now += ms) };
+}
+
+describe("LeagueReader", () => {
+  const TEAM_PAGE = "https://fantasy.espn.com/football/team?leagueId=1249989";
+
+  it("reads the league and its free agents and sends the snapshot", async () => {
+    const { r, calls, sent } = reader(TEAM_PAGE);
+    await r.check();
+    expect(calls.map((c) => c.url.split("?")[1])).toEqual([
+      "view=mSettings&view=mRoster&view=mTeam&view=mStatus",
+      "view=kona_player_info&scoringPeriodId=14",
+    ]);
+    expect(calls[1]?.headers["X-Fantasy-Filter"]).toContain("FREEAGENT");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.kind).toBe(LEAGUE_MESSAGE);
+    expect(sent[0]?.leagueId).toBe("1249989");
+    expect(sent[0]?.snapshot.teamId).toBe(3);
+    expect(r.outcome).toBe("sent");
+  });
+
+  it("reads again only after half an hour, or for another league", async () => {
+    const { r, calls, tick } = reader(TEAM_PAGE);
+    await r.check();
+    tick(REFRESH_MS - 1);
+    await r.check();
+    expect(calls).toHaveLength(2);
+    tick(1);
+    await r.check();
+    expect(calls).toHaveLength(4);
+  });
+
+  it("sends nothing without the person's team, or off a league page", async () => {
+    const stranger = reader(TEAM_PAGE, `SWID={11111111-0000-4000-8000-ABCDEFABCDEF}`);
+    await stranger.r.check();
+    expect(stranger.sent).toEqual([]);
+    expect(stranger.r.outcome).toContain("none of this league's teams is yours");
+    const draft = reader("https://fantasy.espn.com/football/draft?leagueId=1249989");
+    await draft.r.check();
+    expect(draft.calls).toEqual([]);
+  });
+
+  it("says so when ESPN can't be read", async () => {
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => `SWID=${ME}`,
+      fetch: () => answer(null, false),
+      send: () => Promise.reject(new Error("never")),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+    });
+    await r.check();
+    expect(r.outcome).toContain("couldn't read the league");
+  });
+});
+
+describe("the worker's side", () => {
+  const message: SnapshotMessage = {
+    kind: LEAGUE_MESSAGE,
+    leagueId: "1249989",
+    snapshot: (
+      waiverSnapshot(LEAGUE, FREE_AGENTS, 3, 2026) as { snapshot: SnapshotMessage["snapshot"] }
+    ).snapshot,
+  };
+
+  it("accepts only our own snapshot messages", () => {
+    expect(snapshotMessage(message)).toBe(message);
+    expect(snapshotMessage({ ...message, leagueId: "1/../2" })).toBeNull();
+    expect(snapshotMessage({ ...message, kind: "other" })).toBeNull();
+    expect(snapshotMessage({ ...message, snapshot: null })).toBeNull();
+    expect(snapshotMessage("x")).toBeNull();
+  });
+
+  it("posts the snapshot with the token", async () => {
+    const post = vi.fn(() => Promise.resolve({ status: 200 }));
+    const text = await sendSnapshot({ ok: true, url: "https://s.test", token: "t" }, message, post);
+    expect(text).toContain("sent");
+    const [url, init] = post.mock.calls[0] as unknown as [
+      string,
+      { headers: Record<string, string>; body: string },
+    ];
+    expect(url).toBe("https://s.test/api/v1/espn/leagues/1249989/waivers");
+    expect(init.headers.Authorization).toBe("Bearer t");
+    expect(JSON.parse(init.body)).toEqual(message.snapshot);
+    expect(await sendSnapshot({ ok: false, problem: "Sign in first." }, message, post)).toContain(
+      "Sign in first.",
+    );
+    const down = () => Promise.reject(new Error("offline"));
+    expect(
+      await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, down),
+    ).toContain("couldn't reach");
+    const refused = () => Promise.resolve({ status: 422 });
+    expect(
+      await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, refused),
+    ).toContain("422");
+  });
+});

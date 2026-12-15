@@ -66,6 +66,20 @@ ESPN's draft room (`fantasy.espn.com/football/draft`), and to reach the server a
 you save (asked when you save it). On Sleeper it reads the draft's id from the page's
 address and nothing else from the page.
 
+**Giving it to someone.** `npm run package:extension` makes
+`dist/ontheclock-extension-<version>.zip`: the publishing build (no self-reload, fewest
+permissions) in a folder `OnTheClock-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
+in plain words (`scripts/install-steps.mjs`). The same sources always make the same bytes,
+and CI checks that. Raise `version` in both `package.json` and `src/extension/manifest.json`
+(a test holds them equal) before sending a new zip. The manifest's `key` keeps the
+extension's id the same on every computer, which Google sign-in needs. The person's way in
+is the settings page, which opens by itself on install: sign in, then "Check my setup"
+(`GET /api/v1/access`: does the server answer, and does it let this key in). The toolbar
+button opens the same page and says whether the page the person is on is a draft room,
+and where to find one if not. The user guide for them is `/app/guide/`
+(`src/dashboard/guide/`); its pictures come from `npm run guide:screenshots` after
+`npm run build`.
+
 **ESPN.** Open your league's draft room (a mock draft in your own league works). The
 extension listens to the room's own connection (it never sends anything on it), reads
 the league's settings from ESPN as the page does, with your ESPN login, and passes the
@@ -189,6 +203,24 @@ means, its interval and its source. It reads them from `GET /api/v1/stats`, whic
 own. It needs the same access key as the dashboard (and finds the one the dashboard
 remembered) unless the server sets `ONTHECLOCK_STATS_PUBLIC=true`. Charts are plain
 SVG drawn at the width they are shown at; below 520 px the labels go above the marks.
+
+### The account, privacy and terms pages
+
+- `account/index.html` at `/app/account/` (`src/account/`): what the server keeps for
+  the signed-in account (`GET /api/v1/account`) and a button that deletes all of it
+  (`DELETE /api/v1/account`, after the person types the account's name). It signs in
+  like the dashboard: Google's cookie, or the remembered key, which it forgets after a
+  delete.
+- `privacy/index.html` (`/app/privacy/`) and `terms/index.html` (`/app/terms/`): static,
+  no script, the privacy policy and terms of use the store listing links to.
+
+## Publishing to the Chrome Web Store
+
+`npm run package:webstore` writes the zip to upload, checked against the store's rules
+and ours (`scripts/webstore.mjs`). `npm run icons` redraws the icons
+(`src/extension/icons/`, checked in; a test compares them), `npm run store:images` the
+listing's pictures (`store/`). The listing's text, the permission justifications, the
+release steps and what is still the operator's to decide: `docs/STORE_LISTING.md`.
 
 ## Not built yet
 

@@ -47,6 +47,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
     PredictionsNotSetUpError,
 )
+from ontheclock.sessions.report import ReportService, ServedReport
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -88,6 +89,14 @@ def get_advice(request: Request) -> AdviceService:
 
 
 Advice = Annotated[AdviceService, Depends(get_advice)]
+
+
+def get_reports(request: Request) -> ReportService | None:
+    service: ReportService | None = getattr(request.app.state, "reports", None)
+    return service
+
+
+Reports = Annotated[ReportService | None, Depends(get_reports)]
 
 
 async def _followed(
@@ -410,3 +419,44 @@ async def draft_advice(
     except (AdviceBusyError, PredictionBusyError) as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
     return served.top(top)
+
+
+# ----------------------------------------------------------------------- report
+
+
+@router.get(
+    "/drafts/{draft_id}/report",
+    response_model=ServedReport,
+    responses={
+        409: {
+            "description": "There is no report for this draft (it is not over yet, or "
+            "there is no advice for it); the detail says why."
+        },
+        503: {
+            "description": "Reports are not set up on this server, or (with `Retry-After`) "
+            "the report is still being worked out or the projections can't be read."
+        },
+    },
+)
+async def draft_report(
+    request: Request, draft_id: SleeperIdPath, hub: Hub, reports: Reports
+) -> ServedReport:
+    """Once the draft is over: every team graded and the league power-ranked, from the
+    league's season played out a couple of thousand times (projected points, weekly
+    win rate, playoff and title odds), each team's lineup slot by slot against the
+    league, and the same picks against the platform's ADP."""
+    if reports is None:
+        raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
+    session, _engine = await _followed(request, hub, draft_id)
+    try:
+        return await reports.report(session)
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except AdviceBusyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc

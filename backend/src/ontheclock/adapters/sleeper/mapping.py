@@ -10,9 +10,12 @@ for the season, survives ownership changes, and present on picks even when
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Iterable, Sequence
 from datetime import datetime
+
+from pydantic import ValidationError
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -30,12 +33,16 @@ from ontheclock.domain.enums import (
     DraftType,
     LeagueKind,
     Platform,
+    PlayerPool,
     Position,
     RosterSlot,
 )
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import (
+    MAX_DIVISION_ID,
+    MAX_PLAYOFF_TEAMS,
     MAX_ROUNDS,
+    MAX_TEAMS,
     DraftContext,
     DraftPick,
     DraftSettings,
@@ -44,6 +51,7 @@ from ontheclock.domain.models import (
     PlayerRef,
     RosterRequirements,
     ScoringSettings,
+    SeasonSettings,
     TradedPick,
 )
 from ontheclock.domain.nfl import normalize_position, normalize_team
@@ -59,6 +67,10 @@ _STATUSES = {
     "paused": DraftStatus.PAUSED,
     "complete": DraftStatus.COMPLETE,
 }
+_PLAYER_POOLS = {1: PlayerPool.ROOKIES, 2: PlayerPool.VETERANS}
+"""Sleeper's draft setting ``player_type``: 0 every player, 1 rookies only, 2 veterans
+only. Read off 23,000 dynasty drafts crawled on 2026-12-14: of those with 1, 5,165 were
+short boards (rookie drafts) and 38 full; of those with 2, 770 were full startups."""
 _LEAGUE_KINDS = {0: LeagueKind.REDRAFT, 1: LeagueKind.KEEPER, 2: LeagueKind.DYNASTY}
 
 # Sleeper roster_positions entries that are not draft slots (filled outside the draft).
@@ -149,6 +161,16 @@ def _iso_time(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo is not None else None
 
 
+def team_count(settings: SleeperDraftSettings) -> int:
+    """The draft's number of teams, refused if no draft can have it: a team (or a slot)
+    is made for each, so a count like 10^15 would ask for that many before anything
+    else said no."""
+    teams = settings.teams
+    if not 1 <= teams <= MAX_TEAMS:
+        raise UnexpectedPayloadError(f"draft lists {teams} teams")
+    return teams
+
+
 def map_league_kind(league: SleeperLeague | None) -> LeagueKind:
     if league is None:
         return LeagueKind.MOCK
@@ -178,7 +200,57 @@ def map_settings(draft: SleeperDraft) -> DraftSettings:
         reversal_round=(raw.reversal_round or 0) if draft_type is DraftType.SNAKE else 0,
         auction_budget=budget if draft_type is DraftType.AUCTION else None,
         nomination_timer_seconds=raw.nomination_timer if draft_type is DraftType.AUCTION else None,
+        player_pool=_PLAYER_POOLS.get(raw.player_type or 0, PlayerPool.ALL),
     )
+
+
+def map_season(league: SleeperLeague | None) -> SeasonSettings | None:
+    """The league's regular season and playoffs, or ``None`` when it doesn't say or says
+    something no season can be (logged): the report then assumes the common format."""
+    if league is None:
+        return None
+    raw = league.settings
+    if raw.playoff_week_start is None or raw.playoff_teams is None:
+        return None
+    start = raw.start_week if raw.start_week is not None and raw.start_week >= 1 else 1
+    teams = raw.playoff_teams
+    rounds = math.ceil(math.log2(teams)) if 2 <= teams <= MAX_PLAYOFF_TEAMS else 0
+    # An unknown round type is read as one week a round, Sleeper's default.
+    doubled = {1: (1,) * (rounds - 1) + (2,), 2: (2,) * rounds} if rounds else {}
+    try:
+        return SeasonSettings(
+            regular_weeks=raw.playoff_week_start - start,
+            playoff_teams=teams,
+            round_weeks=doubled.get(raw.playoff_round_type or 0, ()),
+            reseed=raw.playoff_seed_type == 1,
+            median_game=raw.league_average_match == 1,
+        )
+    except ValidationError:
+        log.warning(
+            "league %s: season settings make no season (playoffs from week %s, %s teams,"
+            " start week %s); assuming the common format",
+            league.league_id,
+            raw.playoff_week_start,
+            raw.playoff_teams,
+            raw.start_week,
+        )
+        return None
+
+
+def map_divisions(league: SleeperLeague | None, rosters: Sequence[SleeperRoster]) -> dict[str, int]:
+    """Each team's division (by manager id) in a league of two or more divisions, or
+    nothing. A team with no division, or one past the league's count, is in none."""
+    count = league.settings.divisions if league is not None else None
+    if count is None or count < 2:
+        return {}
+    divisions = {
+        str(roster.roster_id): roster.settings.division
+        for roster in rosters
+        if roster.settings is not None
+        and roster.settings.division is not None
+        and 1 <= roster.settings.division <= min(count, MAX_DIVISION_ID)
+    }
+    return divisions if len(set(divisions.values())) >= 2 else {}
 
 
 def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> RosterRequirements:
@@ -308,7 +380,7 @@ def map_managers(
         return tuple(managers), slot_map
 
     # Mock draft: no rosters, so the draft slot is the manager.
-    teams = draft.settings.teams
+    teams = team_count(draft.settings)
     user_by_slot = {slot: user_id for user_id, slot in order.items()}
     managers = [
         Manager(
@@ -382,6 +454,11 @@ def build_context(
     if draft.sport not in (None, "nfl"):
         raise UnexpectedPayloadError(f"draft {draft.draft_id} is for {draft.sport}, not NFL")
     managers, slot_map = map_managers(draft, users, rosters)
+    divisions = map_divisions(league, rosters)
+    if divisions:
+        managers = tuple(
+            m.model_copy(update={"division": divisions.get(m.platform_id)}) for m in managers
+        )
     manager_ids = {m.platform_id for m in managers}
     return DraftContext(
         platform=Platform.SLEEPER,
@@ -399,6 +476,7 @@ def build_context(
         scoring=map_scoring(league, draft),
         keepers=map_keepers(rosters),
         start_time=from_epoch_ms(draft.start_time),
+        season_settings=map_season(league),
     )
 
 

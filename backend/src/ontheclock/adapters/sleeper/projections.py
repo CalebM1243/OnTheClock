@@ -176,12 +176,26 @@ def _text_or_none(value: Any) -> Any:
 LooseText = Annotated[str | None, BeforeValidator(_text_or_none)]
 
 
+class SleeperStatMetadata(SleeperModel):
+    rookie_year: LooseText = None
+
+
+def _mapping_or_none(value: Any) -> Any:
+    return value if isinstance(value, dict) else None
+
+
 class SleeperStatPlayer(SleeperModel):
     first_name: LooseText = None
     last_name: LooseText = None
     position: LooseText = None
     fantasy_positions: Annotated[tuple[str, ...], BeforeValidator(_texts)] = ()
     team: LooseText = None
+    injury_status: LooseText = None
+    """In weekly projections: the status when Sleeper answered (``Questionable``,
+    ``Out``, ``IR`` ...); nothing for a healthy player."""
+    years_exp: LooseInt = None
+    """Seasons in the league before the one being played when the row was read."""
+    metadata: Annotated[SleeperStatMetadata | None, BeforeValidator(_mapping_or_none)] = None
 
 
 class SleeperStatRow(SleeperModel):
@@ -199,6 +213,28 @@ class SleeperStatRow(SleeperModel):
     """``None`` for a whole season."""
     updated_at: LooseInt = None
     """Epoch milliseconds."""
+
+
+def rookie_season(row: SleeperStatRow) -> int | None:
+    """The player's rookie season: the list's ``rookie_year``, else the row's season
+    less his years in the league. ``None`` when neither is given.
+
+    ``years_exp`` counts to the season being played when the row was read, so the
+    fallback is exact for the season's own projections (what live advice reads) and
+    can be a year or more off for an old payload read later."""
+    player = row.player
+    if player is None:
+        return None
+    year = player.metadata.rookie_year if player.metadata is not None else None
+    # Sleeper gives "0" for some first-year players: not a season, so not given.
+    if year is not None and year.strip().isdecimal() and int(year) > 0:
+        return int(year)
+    if player.years_exp is not None and player.years_exp >= 0 and row.season is not None:
+        try:
+            return int(row.season) - player.years_exp
+        except ValueError:
+            return None
+    return None
 
 
 STAT_ROWS: TypeAdapter[list[SleeperStatRow]] = TypeAdapter(list[SleeperStatRow])
