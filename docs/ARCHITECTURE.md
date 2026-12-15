@@ -180,7 +180,9 @@ The phone does the same with the server's `sentAt` in place of `last_action_at`.
 
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
-means 7 drafts followed at once. League, users and rosters load once per draft. Failures
+means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
+Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
+server about 1.4 calls a minute and doesn't count toward the 7; see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 

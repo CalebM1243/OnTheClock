@@ -86,3 +86,28 @@ the admin page, or they can sign in again and get a new account.
 3. Check the findings list: every High item fixed.
 4. Re-run the dependency audit (`dependency audit` workflow, Run workflow) and read the
    latest run.
+
+## Sleeper picks fed by the extension (threat model)
+
+The extension posts the picks it read from Sleeper's public API to
+`POST /api/v1/sleeper/drafts/<id>/feed`, so the server need not poll (docs/CAPACITY.md).
+It is the one place where a client writes into draft state that other people follow.
+
+* **Who can write.** Any invited account (or the shared token), for any Sleeper draft
+  id: Sleeper drafts are public, and one board is shared by everyone following the draft.
+* **What it can show.** Invented picks, or (in an auction) an invented block, so false
+  "available" lists, odds and advice on other people's boards. It cannot change or remove
+  a pick already on the board, read anything private, or touch ESPN feeds (those are
+  owned by the account that started them).
+* **For how long.** Until the next check against Sleeper itself: at most 60 seconds
+  (`verify_seconds`). The check removes what Sleeper doesn't have, and then feeds for
+  that draft are refused for 5 minutes (`distrust_seconds`), during which the server reads
+  Sleeper itself. A liar can therefore have false picks on the board for about one minute
+  in every six, and costs the draft the saving of the feed for the rest. Picks a feed
+  adds that are true are indistinguishable from honest ones, and are right.
+* **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
+  draft are checked with the models the server's own reads use, and refused if they name
+  another draft; the per-address limit and the account's draft allowance apply.
+* **Not done.** Feeds aren't tied to a league the account belongs to (the server has no
+  way to know). Before opening sign-up to people who aren't vetted, decide whether an
+  account that contradicted a feed twice should lose the right to feed.

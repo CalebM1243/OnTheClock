@@ -10,6 +10,7 @@
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
+import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -34,7 +35,14 @@ export interface RelayDeps {
   readonly log?: (text: string) => void;
   /** For the person's word on a team (`presence`); without it the word is refused. */
   readonly fetch?: FetchLike;
+  /** For handing a Sleeper draft's picks to the server (see `sleeper-feed.ts`): reads
+   * them from Sleeper in this browser. Without it the server reads Sleeper itself. */
+  readonly feed?: Pick<FeedDeps, "fetch" | "setTimeout" | "clearTimeout" | "now">;
 }
+
+/** How long the panel's channel waits for the first hand-over to the server, so the
+ * server knows the draft is fed before it first hears of it. */
+export const PRIME_WAIT_MS = 4_000;
 
 /** Pages served at once. A person has a draft open in a tab or two; this is only a
  * bound on what a misbehaving page could make the worker hold. */
@@ -44,6 +52,7 @@ export const OPTIONS_PER_ADVICE = 40;
 
 interface Served {
   client: ClientLike | null;
+  feeder: SleeperFeeder | null;
   watching: { draftId: string; slot: number | null } | null;
   /** Counts `watch` requests, so a slow settings read for an old one is dropped. */
   generation: number;
@@ -64,7 +73,7 @@ export class DraftRelay {
       port.disconnect();
       return;
     }
-    this.pages.set(port, { client: null, watching: null, generation: 0 });
+    this.pages.set(port, { client: null, feeder: null, watching: null, generation: 0 });
   }
 
   /** A draft page went away (closed, navigated, or the extension reloaded). */
@@ -72,6 +81,7 @@ export class DraftRelay {
     const served = this.pages.get(port);
     this.pages.delete(port);
     served?.client?.stop();
+    served?.feeder?.stop();
   }
 
   /** The server settings changed: every page starts over with the new ones. */
@@ -91,6 +101,7 @@ export class DraftRelay {
         return;
       case "pickSeen":
         served.client?.pickSeen();
+        served.feeder?.pickSeen();
         return;
       case "online":
         served.client?.online();
@@ -131,6 +142,8 @@ export class DraftRelay {
   ): Promise<void> {
     served.client?.stop();
     served.client = null;
+    served.feeder?.stop();
+    served.feeder = null;
     served.watching = watching;
     served.generation += 1;
     const generation = served.generation;
@@ -148,6 +161,13 @@ export class DraftRelay {
       this.unconfigured(port, checked.problem);
       return;
     }
+    const feeder = await this.feedFirst(watching.draftId, settings, checked.url);
+    // Again: the page may have gone, or asked for something else, meanwhile.
+    if (this.pages.get(port) !== served || served.generation !== generation) {
+      feeder?.stop();
+      return;
+    }
+    served.feeder = feeder;
     const hello: Hello =
       watching.slot === null
         ? { token: settings.token, report: true }
@@ -180,6 +200,32 @@ export class DraftRelay {
       const why = error instanceof Error ? error.message : "The connection could not be set up.";
       this.unconfigured(port, why);
     }
+  }
+
+  /** Start handing the draft's picks to the server, and wait (a moment) for the first
+   * to arrive: the server then knows the draft is fed before the channel names it. The
+   * draft is followed either way; this only spares the server its own Sleeper calls. */
+  private async feedFirst(
+    draftId: string,
+    settings: ServerSettings,
+    baseUrl: string,
+  ): Promise<SleeperFeeder | null> {
+    const feed = this.deps.feed;
+    if (feed === undefined || !/^\d{1,25}$/.test(draftId)) return null;
+    const feeder = new SleeperFeeder({ ...feed, baseUrl, token: settings.token }, draftId);
+    let timer: unknown;
+    const late = new Promise<void>((resolve) => {
+      timer = feed.setTimeout(resolve, PRIME_WAIT_MS);
+    });
+    try {
+      await Promise.race([feeder.prime(), late]);
+    } catch {
+      // Not fed: the server reads the draft itself.
+    } finally {
+      feed.clearTimeout(timer);
+    }
+    feeder.start();
+    return feeder;
   }
 
   /** Send the person's word on a team to the server, for the draft the page watches,

@@ -11,7 +11,7 @@ the live channel with advice on, and made a pick every 30 seconds.
 | What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
 |---|---|---|
 | Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s) |
-| Sleeper drafts drafting at once (snake or auction) | **7**; the 8th is told "already following 7 drafts, which is this server's limit" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per draft |
+| Sleeper drafts drafting at once (snake or auction) | **no limit of their own while the extension feeds them** (15 measured, then the CPU limit above). A draft nobody feeds is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft costs the server about 1.4 calls a minute |
 | ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
 | Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
 | Memory | 225 MB at most in every run (512 MB on the plan), about 1 MB more per draft | not a limit yet. The odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started |
@@ -24,6 +24,45 @@ drafts (an estimate from the measured cost, not a run; Sleeper's 7 still applies
 When the server is past its limit, the boards still come at once (they cost almost
 nothing); only advice slows down. The **slowAdvice** alert (docs/MONITORING.md) fires
 when it does: it did at 20 drafts.
+
+## Sleeper drafts fed by the extension (issue 265)
+
+Before this the server read Sleeper for every live draft it followed, so Sleeper's per
+address limit capped it at 7 drafts. Now the extension, open on the draft page, reads
+the picks from Sleeper in the person's own browser (their own address, so their own
+budget) and posts them to the server (`POST /api/v1/sleeper/drafts/<id>/feed`): on every
+pick the page hears, and every 10 seconds otherwise (every 2.5 seconds in an auction,
+whose draft says who is up for bids). While a feed is fresh (30 seconds) the server
+makes no regular reads for the draft: the draft is looked at every 2 minutes and the
+picks are checked against Sleeper itself once a minute, which is about 1.4 calls a
+minute instead of 54.
+
+* **A feed can only add picks, and is not believed after it has been wrong.** If it
+  disagrees with a pick already on the board it is dropped and Sleeper is asked at once.
+  A wrong or hostile feed can show an invented pick for up to one check (60 seconds);
+  when the check removes it, feeds for that draft are refused for 5 minutes
+  (`distrust_seconds`; the answer is `taken: false`, and the server reads Sleeper itself),
+  so the same lie can't come straight back. In an auction the fed draft is used only
+  within a minute of a read of Sleeper's own, and a fed block that Sleeper's read
+  contradicts starts the same 5 minutes. The threat model is in docs/SECURITY.md.
+* **Fallback.** A draft nobody feeds (the phone page without the extension, an old
+  extension, a feed that stopped) is read by the server as before, and only those
+  count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns
+  into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default),
+  so if every fed draft went quiet at once there could be up to 15 polled drafts, about
+  800 calls a minute against a live budget of about 420. The shared limiter keeps the
+  server under Sleeper's limit, and what people then see is slower boards (not refused
+  drafts) until the quiet ones are dropped, 5 minutes after their last viewer
+  (`live_idle_seconds`); a draft someone is watching is not dropped.
+* The extension feeds the server before it opens the channel, so the draft is fed from
+  its first moment.
+
+Measured with the load harness's `--fed` option (the harness plays the extension; not
+yet with the real extension live on a Sleeper mock): 15 Sleeper snake drafts at a pick every 30 seconds,
+one CPU, made-up small models: no draft refused, no problems, **1.4 Sleeper calls per
+draft per minute**, CPU 0.66, advice 1.4 / 2.3 s (p50 / p90; the max, 18 s, is the
+start, where every draft needs its first odds, as in the runs below). The same 15
+drafts at a pick every 6 seconds are past the CPU limit and slow, as above.
 
 ## The runs
 
@@ -69,7 +108,8 @@ From `backend/`:
     uv run python -m tests.load.run --espn 12 --every 30 --picks 15 --cpus 0 \
         --models <folder with models-train2025-*.json> --out results.json
 
-`--cpus 0` pins the server to CPU 0 (one CPU, as on Railway). Without `--models` the
+Add `--fed` to have each simulated extension post its Sleeper draft's picks, as the real
+one does; the output then has `sleeperCallsPerDraftPerMinute`. `--cpus 0` pins the server to CPU 0 (one CPU, as on Railway). Without `--models` the
 small made-up models are used, which makes predictions far cheaper than the real ones:
 use the real ones for capacity numbers. A run takes `picks x every` seconds plus about a
 minute.
@@ -79,6 +119,6 @@ minute.
 * More CPU (a paid Railway plan) helps the pick odds at once (they run in
   `ONTHECLOCK_PREDICTION_WORKERS` processes); advice runs in one thread, so it alone
   can never use more than one CPU (not measured on more than one).
-* More Sleeper drafts needs a larger share of Sleeper's limit
+* More drafts that nobody feeds needs a larger share of Sleeper's limit
   (`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE`, at most about 1,000 a minute from one address)
-  or fewer calls per draft.
+  or fewer calls per draft. Fed drafts need neither.

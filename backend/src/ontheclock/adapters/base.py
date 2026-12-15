@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from ontheclock.domain.events import DraftEvent
 from ontheclock.domain.models import DraftContext, DraftPick
@@ -38,6 +38,23 @@ class DraftSource(Protocol):
     async def wait_synced(self) -> None:
         """Return once :attr:`synced` is true. It may never be (the platform is down):
         wait with a timeout, alongside whatever is consuming :meth:`events`."""
+        ...
+
+
+@runtime_checkable
+class FedSource(Protocol):
+    """A source whose platform data can also be handed to it by a client that read the
+    platform itself (Sleeper: the extension, from the person's own address). While
+    fresh, such data replaces the source's own platform reads, so the server spends no
+    platform calls on the draft; when it stops coming the source polls again."""
+
+    @property
+    def polling(self) -> bool:
+        """True while the source reads the platform itself (it costs platform calls)."""
+        ...
+
+    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+        """Take what a client read. False if the source can't use it now."""
         ...
 
 

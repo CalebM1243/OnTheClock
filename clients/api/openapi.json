@@ -1575,6 +1575,20 @@
     "title": "FeedStarted",
     "type": "object"
    },
+   "FeedTaken": {
+    "additionalProperties": false,
+    "properties": {
+     "taken": {
+      "title": "Taken",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "taken"
+    ],
+    "title": "FeedTaken",
+    "type": "object"
+   },
    "FramesApplied": {
     "additionalProperties": false,
     "properties": {
@@ -4971,6 +4985,52 @@
      }
     },
     "summary": "Draft Context",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/feed": {
+   "post": {
+    "description": "The picks of this draft as the extension read them from Sleeper. While they keep\ncoming the server makes (almost) no Sleeper calls of its own for the draft, so this is\nwhat lets many drafts run at once. Starts the draft's feed if there is none; nothing\nin the body is trusted beyond what the server's own reads are.",
+    "operationId": "feed_draft_api_v1_sleeper_drafts__draft_id__feed_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedTaken"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "description": "Not what Sleeper's API sends for this draft."
+     },
+     "429": {
+      "description": "The account follows as many drafts as it may."
+     },
+     "503": {
+      "description": "The server is following as many drafts as it allows."
+     }
+    },
+    "summary": "Feed Draft",
     "tags": [
      "sleeper"
     ]

@@ -1,0 +1,218 @@
+/**
+ * Reading a Sleeper draft in the person's own browser and handing it to the server.
+ *
+ * Sleeper limits how often one address may call its API. If the server read every
+ * draft itself, the address of the server would be the limit (about seven drafts at
+ * once). The extension is already on the draft page, so it reads the draft's picks
+ * from Sleeper's public API, from the person's own address, and posts them to the server
+ * (`POST /api/v1/sleeper/drafts/<id>/feed`). While they keep coming the server makes
+ * almost no Sleeper calls for the draft; if they stop (the tab closes, the network
+ * drops, an old server without the route) it reads the draft itself again.
+ *
+ * What is read is only what Sleeper's public API returns for the draft: no cookies, no
+ * names of the person. The server treats it as untrusted all the same (it only adds
+ * picks, and checks them against Sleeper itself every minute).
+ */
+import { SLEEPER_API } from "./auction-block";
+import { DRAFT_ID } from "./channel";
+
+/** Picks are sent this often even when nothing changed: the server counts a feed as
+ * live for 30 s after its last one. */
+export const HEARTBEAT_MS = 10_000;
+/** The draft itself (status, and in an auction who is up for bids) this often... */
+export const DRAFT_EVERY_MS = 30_000;
+/** ... or this often in an auction, where the block changes by the second. */
+export const AUCTION_EVERY_MS = 2_500;
+/** After a pick the draft page heard, read again after these waits if it isn't there. */
+export const FOLLOW_UP_MS = [600, 1_200] as const;
+/** The longest a read or a post may take. */
+export const FEED_TIMEOUT_MS = 8_000;
+/** The most of one Sleeper answer that is passed on (the server takes 1 MB). */
+export const MAX_FEED_CHARS = 900_000;
+/** After a refusal or a failure the next try waits this long (doubling, to the cap). */
+export const RETRY_MS = 15_000;
+export const MAX_RETRY_MS = 120_000;
+
+/** The part of `fetch` that is used, for Sleeper (a GET) and the server (a POST). */
+export type FeedFetch = (
+  url: string,
+  init: {
+    method: "GET" | "POST";
+    headers?: Record<string, string>;
+    body?: string;
+    signal: AbortSignal;
+  },
+) => Promise<{ readonly ok: boolean; readonly status: number; text(): Promise<string> }>;
+
+export interface FeedDeps {
+  /** Sends no cookies; for Sleeper's public API. */
+  readonly fetch: FeedFetch;
+  /** The server's address, already checked (no trailing slash). */
+  readonly baseUrl: string;
+  readonly token: string;
+  readonly setTimeout: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout: (handle: unknown) => void;
+  readonly now: () => number;
+}
+
+type Json = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export class SleeperFeeder {
+  private timer: unknown = null;
+  private stopped = false;
+  private busy = false;
+  private again = false;
+  private failures = 0;
+  private lastDraftAt = -Infinity;
+  private auction = false;
+  private followUps: number[] = [];
+  private lastCount = -1;
+
+  constructor(
+    private readonly deps: FeedDeps,
+    readonly draftId: string,
+  ) {
+    if (!DRAFT_ID.test(draftId)) throw new RangeError("a Sleeper draft id is a number");
+  }
+
+  /** One read and post, now: the server should hear of the draft before the panel's
+   * channel opens, so it counts as a fed draft from the start. True if it was taken. */
+  async prime(): Promise<boolean> {
+    return this.cycle();
+  }
+
+  /** Keep feeding until `stop`. */
+  start(): void {
+    if (this.stopped || this.timer !== null) return;
+    this.schedule(this.nextWait());
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer !== null) this.deps.clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** The draft page heard a pick: read now, and again shortly if it isn't there yet. */
+  pickSeen(): void {
+    if (this.stopped) return;
+    this.followUps = [...FOLLOW_UP_MS];
+    this.kick();
+  }
+
+  private kick(): void {
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    this.restart(0);
+  }
+
+  private restart(ms: number): void {
+    if (this.timer !== null) this.deps.clearTimeout(this.timer);
+    this.timer = null;
+    this.schedule(ms);
+  }
+
+  private schedule(ms: number): void {
+    if (this.stopped) return;
+    this.timer = this.deps.setTimeout(() => {
+      this.timer = null;
+      void this.run();
+    }, ms);
+  }
+
+  private async run(): Promise<void> {
+    await this.cycle();
+    if (this.stopped) return;
+    const wait = this.again ? 0 : this.nextWait();
+    this.again = false;
+    this.schedule(wait);
+  }
+
+  private nextWait(): number {
+    if (this.failures > 0) return Math.min(RETRY_MS * 2 ** (this.failures - 1), MAX_RETRY_MS);
+    const next = this.followUps.shift();
+    if (next !== undefined) return next;
+    return this.auction ? AUCTION_EVERY_MS : HEARTBEAT_MS;
+  }
+
+  private async cycle(): Promise<boolean> {
+    if (this.busy) return false;
+    this.busy = true;
+    try {
+      const picks = await this.readSleeper(`/draft/${this.draftId}/picks`);
+      if (!Array.isArray(picks)) return this.fail();
+      const now = this.deps.now();
+      let draft: unknown = undefined;
+      const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
+      if (now - this.lastDraftAt >= every - 100) {
+        const read = await this.readSleeper(`/draft/${this.draftId}`);
+        if (isRecord(read)) {
+          draft = read;
+          this.lastDraftAt = now;
+          this.auction = read.type === "auction";
+        }
+      }
+      if (picks.length > this.lastCount) this.followUps = []; // the pick is in
+      this.lastCount = picks.length;
+      const taken = await this.post(picks, draft);
+      if (taken) this.failures = 0;
+      else this.failures = Math.min(this.failures + 1, 5);
+      return taken;
+    } catch {
+      return this.fail();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private fail(): boolean {
+    this.failures = Math.min(this.failures + 1, 5);
+    return false;
+  }
+
+  private async readSleeper(path: string): Promise<unknown> {
+    const signal = AbortSignal.timeout(FEED_TIMEOUT_MS);
+    const reply = await this.deps.fetch(`${SLEEPER_API}${path}?_=${this.deps.now()}`, {
+      method: "GET",
+      signal,
+    });
+    if (!reply.ok) return null;
+    const text = await reply.text();
+    if (text.length > MAX_FEED_CHARS) return null;
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return null;
+    }
+  }
+
+  private async post(picks: unknown[], draft: unknown): Promise<boolean> {
+    const body = JSON.stringify(draft === undefined ? { picks } : { picks, draft });
+    if (body.length > MAX_FEED_CHARS) return false;
+    const reply = await this.deps.fetch(
+      `${this.deps.baseUrl}/api/v1/sleeper/drafts/${encodeURIComponent(this.draftId)}/feed`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(this.deps.token === "" ? {} : { Authorization: `Bearer ${this.deps.token}` }),
+        },
+        body,
+        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+      },
+    );
+    if (!reply.ok) return false;
+    try {
+      const said = JSON.parse(await reply.text()) as unknown;
+      return isRecord(said) && said.taken === true;
+    } catch {
+      return false;
+    }
+  }
+}
