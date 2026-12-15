@@ -32,9 +32,21 @@ def test_another_key_or_another_row_cant_open_it() -> None:
         DataKey(SECRET).open(sealed, "row 2")
 
 
-@pytest.mark.parametrize("value", ["plain json", PREFIX + "!!!", PREFIX + "AAAA", PREFIX])
-def test_damaged_or_unsealed_values_are_refused(value: str) -> None:
-    with pytest.raises(SealError):
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        ("plain json", "not a sealed value"),
+        (PREFIX + "AAAAA", "not base64"),  # cut mid-character: bad padding
+        (PREFIX + "!!!", "too short"),  # not the alphabet: dropped, nothing left
+        (PREFIX + "AAAA", "too short"),
+        (PREFIX, "too short"),
+        (PREFIX + "A" * 16, "too short"),  # exactly a nonce, nothing sealed after it
+        (PREFIX + "A" * 24, "can't open"),
+    ],
+)
+def test_damaged_or_unsealed_values_are_refused(value: str, reason: str) -> None:
+    """Each kind of damage is refused at its own check, with its own reason."""
+    with pytest.raises(SealError, match=reason):
         DataKey(SECRET).open(value, "row")
 
 
@@ -49,4 +61,7 @@ def test_a_changed_byte_is_found() -> None:
 def test_short_secrets_are_refused_and_the_key_never_shows() -> None:
     with pytest.raises(ValueError, match="at least 32"):
         DataKey("short")
+    with pytest.raises(ValueError, match="at least 32"):
+        DataKey("k" * 31 + "  ")  # spaces around a secret don't count
+    DataKey("k" * 32)  # exactly the shortest allowed
     assert SECRET not in repr(DataKey(SECRET))

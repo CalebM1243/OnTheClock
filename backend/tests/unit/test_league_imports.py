@@ -110,6 +110,19 @@ def test_only_the_newest_seasons_are_kept(store: ImportStore) -> None:
     assert league.seasons == tuple(reversed(seasons))[:MAX_SEASONS_PER_LEAGUE]
 
 
+def test_one_import_of_too_many_seasons_keeps_the_newest(store: ImportStore) -> None:
+    seasons = [str(2000 + n) for n in range(MAX_SEASONS_PER_LEAGUE + 2)]
+    assert store.add("1", "espn", LEAGUE, [draft(s) for s in seasons]) == MAX_SEASONS_PER_LEAGUE
+    (league,) = store.leagues("1")
+    assert league.seasons == tuple(reversed(seasons))[:MAX_SEASONS_PER_LEAGUE]
+
+
+def test_retention_is_the_three_years_the_privacy_notice_promises() -> None:
+    """The privacy notice and docs/SECURITY.md both say three years: a change here
+    must change them too."""
+    assert timedelta(days=3 * 365) == RETENTION
+
+
 def test_an_account_may_keep_only_so_many_leagues(store: ImportStore) -> None:
     for n in range(MAX_LEAGUES):
         store.add("1", "espn", str(n), [draft()])

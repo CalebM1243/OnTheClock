@@ -120,6 +120,19 @@ def test_the_shared_token_has_no_account_to_show_or_delete() -> None:
         assert _delete(api, "anything", _bearer(TOKEN)).status_code == 409
 
 
+def test_the_shared_token_beside_accounts_has_none_either(
+    accounts_path: Path, keys: dict[str, str]
+) -> None:
+    """A server with both the operator's shared token and account keys: the token
+    still has no account (409, never a crash on the missing account), and the
+    accounts are untouched by its tries."""
+    settings = Settings(environment="test", api_token=TOKEN, accounts_db=accounts_path)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        assert api.get(ACCOUNT, headers=_bearer(TOKEN)).status_code == 409
+        assert _delete(api, "jake", _bearer(TOKEN)).status_code == 409
+        assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["name"] == "jake"
+
+
 # ------------------------------------------------------------------ deleting
 
 
