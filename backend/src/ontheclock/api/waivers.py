@@ -16,6 +16,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 
+from ontheclock.account_data import forget_if_deleted
+from ontheclock.accounts import Account
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -190,6 +192,11 @@ def get_espn_store(request: Request) -> EspnWaiverStore:
     return get_espn_store_of(request.app)
 
 
+def _caller_account(request: Request) -> Account | None:
+    caller = getattr(request.state, "caller", None)
+    return caller.account if isinstance(caller, Caller) else None
+
+
 def _caller_key(request: Request) -> str:
     caller = getattr(request.state, "caller", None)
     return caller.key if isinstance(caller, Caller) else "local"
@@ -211,6 +218,7 @@ async def espn_waivers_from_snapshot(
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
     return WaiverAdvice.of(advice)
 
 

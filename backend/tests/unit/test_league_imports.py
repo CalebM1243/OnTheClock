@@ -3,6 +3,7 @@ their owner, exported and deleted by the operator."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3
 from collections.abc import Iterator
@@ -605,3 +606,31 @@ def test_an_account_is_kept_when_its_drafts_cant_be_deleted(
         assert "the account was kept" in refused.json()["detail"]
         listed = api.get("/api/v1/admin/accounts", headers=admin_headers()).json()
         assert [a["name"] for a in listed] == ["caleb"]
+
+
+def test_drafts_kept_by_a_feed_started_while_its_account_is_deleted_are_dropped(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #226: the feed was let in before DELETE, and its history lands after the
+    delete's last drop. The write is undone and the feed ends."""
+    from ontheclock.api import espn as espn_api
+
+    real = espn_api.keep_history  # type: ignore[attr-defined]
+
+    async def delete_first(request: Any, *args: Any) -> int:
+        accounts = request.app.state.accounts
+        account_id = request.state.caller.account.id
+        await asyncio.to_thread(accounts.delete, "caleb")
+        request.app.state.account_data.forget(account_id)  # the delete's last drop
+        return await real(request, *args)  # then the late write
+
+    monkeypatch.setattr(espn_api, "keep_history", delete_first)
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        sent = start_body(owner_keys=True)
+        sent["history"] = [espn_past_season("2026")]
+        started = api.post(FEEDS, json=sent, headers=caleb)
+        assert started.status_code == 401
+        imports = api.app.state.imports  # type: ignore[attr-defined]
+        assert len(imports) == 0
+        assert api.app.state.espn_feeds.of_client("account:1") == []  # type: ignore[attr-defined]
