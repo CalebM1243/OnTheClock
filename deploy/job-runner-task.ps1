@@ -530,7 +530,7 @@ switch ($Action) {
             Write-Output "          (while a runner runs: every $EveryMinutes minutes, built in $ExtensionCheckout)"
         }
         Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
-        Write-Output "Command:  powershell.exe $(Get-TaskArguments)"
+        Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe $(Get-TaskArguments)"
         Write-Output "Log:      $Log"
         Write-Output "Nothing was changed. Use -Action Register to set it up."
     }

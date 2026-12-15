@@ -175,6 +175,7 @@ function Show-Plan {
     Write-Output "Runs:     every 15 minutes and at sign-in, as $([Environment]::UserName), while signed in"
     Write-Output "Does:     if $inbox holds request files: ontheclock admin models promote --data `"$data`" --server $Server"
     Write-Output "Token:    ONTHECLOCK_MODELS_TOKEN, kept encrypted for you at $TokenFile"
+    Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`" -Action Run ..."
     Write-Output "Log:      $log"
     Write-Output "Nothing was changed. Use -Action Register to register it."
 }
