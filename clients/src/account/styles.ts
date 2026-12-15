@@ -4,7 +4,9 @@ export const ACCOUNT_CSS = `
 .ots-frame { max-width: 720px; }
 .ots-card h2 { margin: 0 0 10px; font-size: 19px; }
 .ots-card p { color: #cfd6df; }
-.ota-facts { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 12px; }
+/* A phone has no room for two columns: each value goes under its name. */
+@media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: 10px; } }
 .ota-facts dt { color: #a7b1bf; }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ota-danger { border-color: #5a2c22; }

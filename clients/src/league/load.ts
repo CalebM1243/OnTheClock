@@ -184,7 +184,10 @@ export function ageText(when: string | null, now: number): string {
   if (Number.isNaN(at)) return "";
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
   if (minutes < 60) return `${minutes} min old`;
-  return `${Math.round(minutes / 60)} h old`;
+  const hours = Math.round(minutes / 60);
+  // "1483 h old" means nothing at a glance: past two days, count days.
+  if (hours < 48) return `${hours} h old`;
+  return `${Math.round(hours / 24)} days old`;
 }
 
 /** The league and Sleeper username this browser used last. Its own storage key, apart

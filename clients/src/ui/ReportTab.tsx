@@ -132,8 +132,9 @@ function MyTeam(props: {
           <span class="otc-report-mine-sub">{headline}</span>
         </div>
       </div>
-      {caveat === null ? null : <p class="otc-report-caveat">{caveat}</p>}
       <Details row={row} />
+      {/* After the numbers: what to make of them, once they have been read. */}
+      {caveat === null ? null : <p class="otc-report-caveat">{caveat}</p>}
     </section>
   );
 }
