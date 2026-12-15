@@ -125,19 +125,24 @@ Claims the best pair worth at least 10 points, then the next on the new roster (
 most a week). FAAB bid: $1 per point gained, at most half the budget left.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
-playoffs. A league started later in the NFL season (Sleeper's `start_week`, about one
-league in five in the first crawl) lists the weeks before with empty starters; those
-weeks are not replayed (scoring them gave every strategy free points over a real team
-that scored nothing).
+playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
+leagues in the first crawl) lists the weeks before with empty starters and no players;
+those weeks are not replayed (scoring them gave every strategy free points over a real
+team that scored nothing). For its first week, a rival's draft roster and his roster at
+the end of that week both count as taken, so pickups made before the start are never
+free to the seat.
 
-**Tuning (15 December 2026).** First crawl: 40 finished 2025 leagues (`a2-seasons-test`,
-reports in the project files under `waivers/backtest-1215/`), tune part 14 leagues and
-158 seats. Moves the helper expected to add 2-10 points lost 5-9 points over the next
-four weeks once played; moves expected above 10 gained 8-16. Floors tried, points per
-week (`inactives` / `results`): 2: 123.1 / 109.9; 5: 124.3 / 110.4; **10: 125.6 /
-111.9**; 15: 125.6 / 111.8; 20: 124.2 / 111.3. Real managers: 125.9. 10 is the default.
-The verdict comes from the full crawl, with the tune leagues left out
-(`--exclude data\sleeper-seasons-test2`: a later crawl finds them again).
+**Tuning (15 December 2026).** First crawl: 40 finished 2025 leagues (`a2-seasons-test`;
+crawl file, scripts and reports in the project files under `waivers/backtest-1215/`),
+tune part 14 leagues and 158 seats. Moves the helper expected to add 2-10 points lost
+points over the next four weeks once played. Floors tried, points per week
+(`inactives` / `results`): 2: 119.6 / 106.9; 5: 120.8 / 107.4; **10: 122.1 / 108.9**;
+15: 122.1 / 108.8; 20: 120.7 / 108.5. 10 and 15 tie on points; 10 is the default (more
+wins in both modes). Real managers: 125.9, so on the tune part the helper is **3.8
+points a week behind them** [-5.5, -1.9] (`inactives`), though 4.3 ahead of doing
+nothing: not ready to advise yet. The verdict comes from the full crawl, with the tune
+leagues left out (`--exclude data\sleeper-seasons-test2`: a later crawl finds them
+again).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported

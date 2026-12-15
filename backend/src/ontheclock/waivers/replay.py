@@ -138,11 +138,21 @@ class ReplayLeague:
 
     def held_before(self, roster_id: int, week: int) -> frozenset[str]:
         """The team's real roster at the end of the week before (after the draft for
-        week 1). In a league that started later, the weeks before its first hold the
-        pickups made since the draft, so those count as taken too."""
+        week 1).
+
+        A league that started later (Sleeper's ``start_week``) lists no players in the
+        weeks before its first: for that first week the draft roster and the team's
+        roster at the end of the first week both count as taken, so nobody a rival
+        picked up before the start is free (it also takes that run's real claims off
+        the board: in the rivals' favour, the safe side)."""
         if week <= 1:
             return self.initial.get(roster_id, frozenset())
         team = self.team_week(roster_id, week - 1)
+        if (team is None or not team.players) and week <= self.weeks[0]:
+            start = self.team_week(roster_id, week)
+            return self.initial.get(roster_id, frozenset()) | frozenset(
+                start.players if start is not None else ()
+            )
         return frozenset(team.players) if team is not None else frozenset()
 
     def opponent(self, roster_id: int, week: int) -> int | None:

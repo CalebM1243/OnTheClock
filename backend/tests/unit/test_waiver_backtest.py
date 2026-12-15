@@ -152,13 +152,19 @@ def test_leagues_that_cannot_be_replayed(update: dict[str, object], message: str
         ReplayLeague.build(season, stats)
 
 
-def _late_start(stats: SeasonStats, first: int, **kwargs: object) -> LeagueSeason:
+def _late_start(
+    stats: SeasonStats, first: int, *, keep_players: bool = False, **kwargs: object
+) -> LeagueSeason:
     """The league's season with no lineups before week ``first`` (a league started
-    later in the NFL season: Sleeper lists those weeks with empty starters)."""
+    later in the NFL season). Sleeper lists those weeks with empty starters and no
+    players (the first crawl's 8 late leagues); ``keep_players`` keeps the rosters."""
     season = make_season(stats, **kwargs)  # type: ignore[arg-type]
 
     def blank(team: TeamWeek) -> TeamWeek:
-        return team.model_copy(update={"starters": (EMPTY_SLOT,) * len(team.starters)})
+        update: dict[str, object] = {"starters": (EMPTY_SLOT,) * len(team.starters)}
+        if not keep_players:
+            update["players"] = ()
+        return team.model_copy(update=update)
 
     weeks = tuple(
         w if w.week >= first else w.model_copy(update={"teams": tuple(map(blank, w.teams))})
@@ -170,7 +176,8 @@ def _late_start(stats: SeasonStats, first: int, **kwargs: object) -> LeagueSeaso
 def test_a_league_that_started_late_is_replayed_from_its_first_week() -> None:
     stats = make_stats()
     picked_up = ["q1", "r1", "r2", "w1", "w9"]  # added before the league's first week
-    league = ReplayLeague.build(_late_start(stats, 3, rosters={(2, 2): picked_up}), stats)
+    season = _late_start(stats, 3, keep_players=True, rosters={(2, 2): picked_up})
+    league = ReplayLeague.build(season, stats)
     assert league.weeks == (3, 4)
     assert league.held_before(2, 3) == frozenset(picked_up)  # not free to the seat
     knowledge = Knowledge(stats)
@@ -178,6 +185,25 @@ def test_a_league_that_started_late_is_replayed_from_its_first_week() -> None:
     nothing = replay(league, 1, DoNothing(), knowledge)
     assert len(real.points) == len(nothing.points) == 2
     assert min(real.points) > 0  # never a week the real team didn't play
+
+
+def test_when_sleeper_lists_nobody_before_the_start_draft_and_first_week_are_taken() -> None:
+    stats = make_stats()
+    first_week = ["q1", "r1", "r2", "w1", "w9"]  # w9 picked up before the start
+    season = _late_start(stats, 3, rosters={(2, 3): first_week})
+    league = ReplayLeague.build(season, stats)
+    assert league.team_week(2, 2) is not None
+    assert not league.team_week(2, 2).players  # type: ignore[union-attr]
+    assert league.held_before(2, 3) == league.initial[2] | frozenset(first_week)
+    assert league.held_before(2, 4) == frozenset(first_week)  # later weeks as before
+
+
+def test_a_late_league_missing_a_week_after_its_first_cannot_be_replayed() -> None:
+    stats = make_stats()
+    season = _late_start(stats, 2)
+    season = season.model_copy(update={"weeks": tuple(w for w in season.weeks if w.week != 3)})
+    with pytest.raises(ReplayError, match="weeks are missing"):
+        ReplayLeague.build(season, stats)
 
 
 def test_without_a_draft_a_late_league_starts_from_its_first_weeks_roster() -> None:
