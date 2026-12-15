@@ -79,9 +79,16 @@ from ontheclock.adapters.sleeper.projections import (
     listed_places,
     season_baselines,
 )
-from ontheclock.domain.enums import DraftType, Platform, PlayerPool
+from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool
 from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
-from ontheclock.dynasty.live import DynastyView, dynasty_view, pool_baselines, room_pool
+from ontheclock.dynasty import live as dynasty_live
+from ontheclock.dynasty.live import (
+    DynastyView,
+    dynasty_baselines,
+    dynasty_view,
+    pool_baselines,
+    room_pool,
+)
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -722,8 +729,12 @@ class AdviceService:
                     if pool is PlayerPool.ROOKIES
                     else f"there are no projections for the {payload.season} season yet"
                 )
+        ordered = baselines
+        if dynasty_live.CALIBRATED and context.dynasty_kind is DynastyDraftKind.STARTUP:
+            # Ranked by dynasty value; the view below still shows the season's points.
+            ordered = tuple(dynasty_baselines(context, baselines, births or {}))
         advice = advise_draft(
-            engine, manager_id, baselines, findings, report, settings=settings, adp=adp
+            engine, manager_id, ordered, findings, report, settings=settings, adp=adp
         )
         dynasty = None
         if context.dynasty_kind is not None:

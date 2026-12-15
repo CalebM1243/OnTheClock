@@ -12,7 +12,9 @@ yet**: the curves below were fitted on 2012-2025 seasons (PR 165's method), but 
 much a later season counts and how many count (``weight``, ``horizon``) have not been
 matched to what startup drafts pay, and rookies' growth is not in them. So the view is
 shown beside the advice and the advice's order does not use it: ``calibrated`` says
-which is the case, and the panel says it plainly.
+which is the case, and the panel says it plainly. Once :data:`CALIBRATED` is set, a
+startup's advice is ordered by dynasty value instead (:func:`dynasty_baselines`); the
+options' ``points`` are then the season-equivalent of that value.
 """
 
 from __future__ import annotations
@@ -26,7 +28,8 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow, rookie_seaso
 from ontheclock.domain.enums import DynastyDraftKind, Platform, PlayerPool
 from ontheclock.domain.models import DomainModel, DraftContext
 from ontheclock.dynasty.aging import AgeCurves, Curve, age_on
-from ontheclock.dynasty.value import DynastySettings, Prospect, project
+from ontheclock.dynasty.value import DynastySettings, Prospect, discounted, project
+from ontheclock.valuation.replacement import Demand, replacement_levels
 from ontheclock.valuation.value import Baseline
 
 LIVE_CURVES = AgeCurves(
@@ -45,6 +48,9 @@ LIVE_CURVES = AgeCurves(
 LIVE_DYNASTY = DynastySettings()
 """Placeholder weight and horizon until they are matched to startup ADP."""
 CALIBRATED = False
+"""True once weight and horizon are matched and a fair backtest backs them: then a
+startup's advice is ordered by dynasty value (:func:`dynasty_baselines`), and the panel
+stops calling the numbers a first estimate."""
 
 
 class DynastyPlayer(DomainModel):
@@ -94,6 +100,53 @@ def room_pool(context: DraftContext) -> PlayerPool:
     if context.dynasty_kind is DynastyDraftKind.ROOKIE:
         return PlayerPool.ROOKIES
     return context.settings.player_pool
+
+
+def season_equivalent(points: float, seasons: Sequence[float], bar: float, weight: float) -> float:
+    """One season's points that stand for a player's dynasty value, so the season-long
+    advice can rank by it unchanged::
+
+        min(points, bar) + sum_y weight^y max(0, seasons[y] - bar) / sum_y weight^y
+
+    A player over the bar every season keeps his points; one who fades counts for less
+    and one who rises for more. Under the bar every season, he keeps his own points (the
+    team model still sees a bench player, not a replacement-level one)."""
+    if not seasons:
+        return points
+    total = sum(weight**year for year in range(len(seasons)))
+    return min(points, bar) + discounted(seasons, bar, weight) / total
+
+
+def dynasty_baselines(
+    context: DraftContext,
+    baselines: Sequence[Baseline],
+    births: Mapping[str, date],
+    *,
+    curves: AgeCurves = LIVE_CURVES,
+    settings: DynastySettings = LIVE_DYNASTY,
+) -> list[Baseline]:
+    """``baselines`` with each player's points replaced by :func:`season_equivalent`,
+    the bar being his position's replacement level before the draft (every team's
+    whole lineup), and his seasons carried forward on ``curves`` from his age. A
+    player whose age or position is not known keeps his points."""
+    season = int(context.season)
+    demand = Demand.before_the_draft(context.roster, context.settings.teams)
+    levels = replacement_levels(((b.position, b.points) for b in baselines), demand)
+    out = []
+    for baseline in baselines:
+        sleeper_id = baseline.player_id.split(":", 1)[-1]
+        born = births.get(sleeper_id)
+        if baseline.position is None or born is None:
+            out.append(baseline)
+            continue
+        prospect = Prospect(
+            baseline.player_id, str(baseline.position), baseline.points, age_on(born, season)
+        )
+        seasons = project(prospect, curves, settings.horizon)
+        bar = levels.of(baseline.position)
+        points = season_equivalent(baseline.points, seasons, bar, settings.weight)
+        out.append(baseline.model_copy(update={"points": points}))
+    return out
 
 
 def dynasty_view(

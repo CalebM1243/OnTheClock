@@ -24,7 +24,15 @@ from ontheclock.domain import (
     ScoringSettings,
 )
 from ontheclock.domain.enums import DynastyDraftKind, PlayerPool
-from ontheclock.dynasty.live import LIVE_CURVES, dynasty_view, pool_baselines, room_pool
+from ontheclock.dynasty import live as dynasty_live
+from ontheclock.dynasty.live import (
+    LIVE_CURVES,
+    dynasty_baselines,
+    dynasty_view,
+    pool_baselines,
+    room_pool,
+    season_equivalent,
+)
 from ontheclock.dynasty.value import Prospect, project
 from ontheclock.engine import DraftEngine
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -422,3 +430,75 @@ def test_the_player_list_keeps_birth_dates() -> None:
     assert index.players["2"].birth_date is None
     assert index.players["3"].birth_date is None
     assert index.players["4"].birth_date is None
+
+
+# ------------------------------------------------------------- ordering by dynasty value
+
+
+def test_season_equivalent() -> None:
+    # Over the bar every season, the same each season: his own points.
+    assert season_equivalent(200.0, (200.0, 200.0), 100.0, 0.5) == pytest.approx(200.0)
+    # Fading: 100 over now, 0 over next season -> 100 + (100 + 0) / 1.5.
+    assert season_equivalent(200.0, (200.0, 100.0), 100.0, 0.5) == pytest.approx(166.667, 1e-3)
+    # Rising from under the bar: his own 80, plus the later season's 50 over, weighted.
+    assert season_equivalent(80.0, (80.0, 150.0), 100.0, 0.5) == pytest.approx(80 + 25 / 1.5)
+    # Under the bar every season: his own points.
+    assert season_equivalent(80.0, (80.0, 60.0), 100.0, 0.5) == 80.0
+    assert season_equivalent(80.0, (), 100.0, 0.5) == 80.0
+
+
+def test_dynasty_baselines_lift_the_young_and_lower_the_old() -> None:
+    context = dynasty_context(rounds=10)
+    # Two backs start (2 teams x 1 slot): the bar is the third best, 140.
+    baselines = [
+        Baseline(player_id=f"sleeper:{n}", position=Position.RB, points=points)
+        for n, points in enumerate((200.0, 195.0, 140.0, 110.0, 80.0, 50.0))
+    ] + [Baseline(player_id="sleeper:99", position=None, points=50.0)]
+    births = {"0": date(1994, 1, 1), "1": date(2005, 1, 1), "99": date(2000, 1, 1)}
+    out = {b.player_id: b.points for b in dynasty_baselines(context, baselines, births)}
+    assert out["sleeper:0"] < 200.0  # 33 years old: fades
+    assert out["sleeper:1"] > out["sleeper:0"]  # 22, 5 points behind today: passes him
+    assert out["sleeper:2"] == 140.0  # no birth date: unchanged
+    assert out["sleeper:99"] == 50.0  # no position: unchanged
+
+
+async def startup_order(calibrated: bool, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    monkeypatch.setattr(dynasty_live, "CALIBRATED", calibrated)
+    sleeper = Sleeper()
+    # Backs are players 0, 3, 6...: 0 and 3 well ahead of the rest (the bar).
+    sleeper.rows = [
+        row
+        if n in (0, 3) or n % 3
+        else row.model_copy(update={"stats": row.stats | {"pts_std": 150.0 - n}})
+        for n, row in enumerate(rows_with_rookies())
+    ]
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
+
+    async def fetch() -> object:
+        # Player 0, the best back today, is 34; player 3, the next back, is 22.
+        return {
+            "0": {"full_name": "Old", "position": "RB", "birth_date": "1993-01-01"},
+            "3": {"full_name": "Young", "position": "RB", "birth_date": "2005-01-01"},
+        }
+
+    players = SleeperPlayerList(fetch)
+    service = AdviceService(store, Odds().service, QUICK, today=draft_season, players=players)
+    try:
+        players.index_now()
+        await settle()
+        served = await service.advice(RookieDraft(PlayerPool.ALL, rounds=10).session, "m1")
+        assert served.dynasty is not None
+        assert served.dynasty.calibrated is calibrated
+        return [o.player_id for o in served.advice.advice.options]
+    finally:
+        await service.close()
+        await players.close()
+
+
+async def test_a_calibrated_startup_is_ordered_by_dynasty_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    today = await startup_order(False, monkeypatch)
+    assert today.index("sleeper:0") < today.index("sleeper:3")
+    dynasty = await startup_order(True, monkeypatch)
+    assert dynasty.index("sleeper:3") < dynasty.index("sleeper:0")
