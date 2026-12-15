@@ -570,6 +570,29 @@ def _drafter(
     return advice, advice
 
 
+def _check_split(data: SeasonData, config: BacktestConfig) -> None:
+    """Refuse a pick model that can't fairly replay ``data``'s season."""
+    split = data.split
+    if split is None:
+        raise ValueError("a pick model needs its split (which drafts it was trained on)")
+    # Fitted on every season up to its test season, most of that one included
+    # (``predict train --fit-latest-season``): its held-out fifth of that season is not
+    # a fair replay, because the model has seen the season's other drafts.
+    if split.earlier_train and data.season == split.test_season:
+        raise ValueError(
+            f"this pick model was fitted on {data.season} drafts"
+            " (predict train --fit-latest-season), so it can't replay that season:"
+            f" train one that holds {data.season} out"
+        )
+    if config.open_seal and (split.by_hash or split.test_season > data.season):
+        raise ValueError(
+            "the sealed drafts need a pick model that never trained on their season"
+            f" (this one held out {split.test_season}"
+            + (" by draft id" if split.by_hash else "")
+            + f"; train one on seasons before {data.season})"
+        )
+
+
 def _usable(
     drafts: Iterable[CorpusDraft], data: SeasonData, config: BacktestConfig
 ) -> tuple[list[CorpusDraft], int, Counter[str]]:
@@ -577,17 +600,8 @@ def _usable(
     seen = 0
     usable: list[CorpusDraft] = []
     predicts = ADVICE in config.strategies and data.model is not None and config.auction is None
-    if predicts and data.split is None:
-        raise ValueError("a pick model needs its split (which drafts it was trained on)")
-    if predicts and config.open_seal and data.split is not None:
-        split = data.split
-        if split.by_hash or split.test_season > data.season:
-            raise ValueError(
-                "the sealed drafts need a pick model that never trained on their season"
-                f" (this one held out {split.test_season}"
-                + (" by draft id" if split.by_hash else "")
-                + f"; train one on seasons before {data.season})"
-            )
+    if predicts:
+        _check_split(data, config)
     for draft in drafts:
         if draft.season != data.season:
             continue

@@ -125,6 +125,7 @@ on your own machine: no API calls and no cost.
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
 uv run ontheclock predict formats --corpus data/sleeper    # do its groups draft alike?
 uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict train --corpus data/sleeper --out models-next/ --fit-latest-season   # the server's model
 uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```

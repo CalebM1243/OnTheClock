@@ -109,6 +109,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "corpus": PATH_IN,
             "out": PATH_OUT,
             "test-season": SEASON,
+            "fit-latest-season": FLAG,
             "include-mocks": FLAG,
             "min-adp-drafts": _int(1, 100_000),
             "max-rounds": _int(0, 60),

@@ -765,6 +765,25 @@ final-test drafts (`ontheclock/sealed.py`, docs/BACKTEST.md) have no role at all
 `predict train` neither fits nor scores them and counts them in its report, the split
 its `report.json` records says so (`sealed_out`; a report without it is from before),
 and `predict history` neither scores them nor reads them as anyone's earlier draft.
+
+*The model for next season's drafts should have seen the latest season*, and the usual
+run never fits it (it is the test). How much that matters was measured on the small
+corpus (K=4, 600 training drafts, the same 300 held-out 2026 drafts, 55,129 picks):
+fitted on 2025 drafts alone the pick log-loss is 3.187, on 2024 drafts alone 3.213
+(0.026 worse, 95% interval 0.020 to 0.033 over drafts), on both 3.189. A year of
+distance costs about half of what the board features gained, and weighting the newer
+season more within a mix gains nothing reliable (2025 alone against both: -0.002,
+interval -0.007 to +0.002). So `predict train --fit-latest-season` fits every earlier
+season whole and the latest one too, holding out a fifth of the latest by draft id
+(`PipelineConfig.fit_latest`; the split is recorded as `by_hash` with `earlier_train`).
+On the fifth of 2026 it holds out (134 drafts, 24,364 picks) a model fitted that way
+scores 3.201 against 3.214 for the usual run at the same 600 drafts (-0.013, interval
+-0.019 to -0.008). That comparison is within one season, so it is the smaller and
+less direct of the two; the year-apart figure above is the forward-looking one. A model
+trained this way is for the server. Its held-out scores are not comparable with a run
+that held the whole season out, and the advice backtest leaves out every draft it was
+fitted on, and refuses to replay the model's own test season or the sealed drafts with it
+(it has seen their season).
 Each draft gets the
 ADP as it stood before its own week (built from ADP drafts of earlier ISO weeks, which
 the corpus records as `start_week`), so a draft is never scored with what later drafts
