@@ -304,7 +304,9 @@ def _market(
         ]
         budget = context.settings.auction_budget or 0
         spots = sum(len([e for e in t.entries if not e.is_keeper]) for t in teams)
-        spare = max(0, budget * len(teams) - spots)
+        # Keepers' prices come out of the same budgets: only what is left was bid.
+        kept = sum(e.auction_amount or 0 for t in teams for e in t.entries if e.is_keeper)
+        spare = max(0, budget * len(teams) - kept - spots)
         shares = money_shares(assets, adp, max(1, spots), price_decay(context.roster))
         for team in teams:
             mine = []

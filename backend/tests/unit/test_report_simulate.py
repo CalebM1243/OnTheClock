@@ -207,3 +207,18 @@ def test_a_full_league_is_quick() -> None:
     started = time.monotonic()
     play_seasons(teams, STANDARD, WIRE)
     assert time.monotonic() - started < 6.0  # about 1 s on a laptop, 2,000 seasons
+
+
+def test_a_player_starts_in_one_slot_a_week() -> None:
+    # One star back and nobody else for RB, RB and FLEX: the other two slots go to
+    # waiver pickups, not to the same star three times.
+    star = SimTeam((SimPlayer("r1", RB, 340.0, nfl_team="KC"),))
+    roster = RosterRequirements.from_slot_list([S.RB, S.RB, S.FLEX])
+    wire = {RB: 5.0, WR: 6.0}
+    played = play_seasons([star, SimTeam(())], roster, wire, QUICK)
+    star_points, empty_points = played.points.mean(axis=0)
+    weeks = SEASON_WEEKS
+    assert empty_points == pytest.approx((5.0 + 5.0 + 6.0) * weeks, rel=0.05)
+    # At most the star plus two pickups (he misses some weeks, a pickup fills in).
+    assert star_points < (20.0 + 5.0 + 6.0) * weeks * 1.05
+    assert star_points > (5.0 + 5.0 + 6.0) * weeks

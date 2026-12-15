@@ -3,7 +3,8 @@ against the league, and the market's view of the same picks."""
 
 from __future__ import annotations
 
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -11,10 +12,12 @@ from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Manager
 from ontheclock.engine import DraftEngine
+from ontheclock.engine.state import RosterEntry
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.report.build import (
     GRADES,
     ReportUnavailableError,
+    _sim_player,
     grade_for,
     report_draft,
     wire_rates,
@@ -298,3 +301,116 @@ def test_an_auction_counts_dollars_against_the_price_the_list_implies() -> None:
         if pick is not None and pick.expected_price is not None
     ]
     assert all(price >= 1.0 for price in expected)
+
+
+def test_keepers_are_left_out_of_the_market_view_in_a_snake() -> None:
+    ctx = context()
+    engine = DraftEngine(ctx)
+    left = sorted(POOL, key=lambda p: -POOL[p][1])
+    rosters: dict[str, list[str]] = {f"m{i}": [] for i in range(1, TEAMS + 1)}
+    for pick_no in range(1, TEAMS * ROUNDS + 1):
+        owner = ctx.owner_of_pick(pick_no)
+        fits = [p for p in left if POOL[p][0] in needs(rosters[owner])]
+        # m1's first pick is a keeper: the worst player it could have, far past his ADP.
+        choice = fits[-1] if (owner, len(rosters[owner])) == ("m1", 0) else fits[0]
+        left.remove(choice)
+        rosters[owner].append(choice)
+        player = make_player(choice, POOL[choice][0])
+        keeper = (owner, len(rosters[owner])) == ("m1", 1)
+        engine.apply(PickMade(pick=make_pick(ctx, pick_no, player, is_keeper=keeper)))
+    report = report_draft(engine, BASELINES, adp=ADP, sim=QUICK)
+    m1 = next(team.market for team in report.teams if team.manager_id == "m1")
+    assert m1 is not None
+    kept = rosters["m1"][0].upper()
+    picks = [p for p in (m1.best_value, m1.biggest_reach) if p is not None]
+    assert all(pick.player_name != kept for pick in picks)
+    # Counted, the keeper would have been a reach of two whole rounds.
+    assert m1.biggest_reach is None or m1.biggest_reach.gain > -2 * TEAMS
+
+
+def test_keepers_prices_come_out_of_the_money_left_to_bid() -> None:
+    buys = {
+        "m1": [("q0", 40), ("r0", 40), ("w0", 15)],
+        "m2": [("q1", 30), ("r1", 30), ("w1", 30)],
+        "m3": [("q2", 20), ("r2", 20), ("w2", 20)],
+        "m4": [("q9", 50), ("r9", 30), ("w9", 18)],
+    }
+
+    def prices(keeper_price: int) -> dict[str, float]:
+        """Expected prices shown, with m1's quarterback kept at ``keeper_price``."""
+        lineup = [S.QB, S.RB, S.WR]
+        ctx = make_context(
+            teams=TEAMS, rounds=len(lineup), lineup=lineup, draft_type=DraftType.AUCTION, budget=100
+        )
+        engine = DraftEngine(ctx)
+        pick_no = 0
+        for manager, team in buys.items():
+            for pid, amount in team:
+                pick_no += 1
+                keeper = pid == "q0"
+                pick = make_pick(
+                    ctx,
+                    pick_no,
+                    make_player(pid, POOL[pid][0]),
+                    manager_id=manager,
+                    amount=keeper_price if keeper else amount,
+                    is_keeper=keeper,
+                )
+                engine.apply(PickMade(pick=pick))
+        report = report_draft(engine, BASELINES, adp=ADP, sim=QUICK)
+        return {
+            pick.player_name: pick.expected_price
+            for team in report.teams
+            if team.market is not None
+            for pick in (team.market.best_value, team.market.biggest_reach)
+            if pick is not None and pick.expected_price is not None
+        }
+
+    cheap, dear = prices(1), prices(60)
+    assert "Player q0" not in cheap
+    shared = set(cheap) & set(dear)
+    assert shared
+    # The dearer the keeper, the less money was left to bid: every drafted player's
+    # expected price drops.
+    assert all(dear[name] < cheap[name] for name in shared)
+
+
+def test_best_value_is_only_a_pick_that_beat_its_adp() -> None:
+    # Everyone takes the best player left: no pick beats its ADP by much, and the
+    # worst drafter's picks are all reaches.
+    report = report_draft(snake("m1"), BASELINES, adp=ADP, sim=QUICK)
+    for team in report.teams:
+        market = team.market
+        assert market is not None
+        if market.best_value is not None:
+            assert market.best_value.gain > 0
+        if market.biggest_reach is not None:
+            assert market.biggest_reach.gain < 0
+    worst = next(team.market for team in report.teams if team.manager_id == "m2")
+    assert worst is not None
+    assert worst.best_value is None or worst.best_value.gain > 0
+
+
+def test_a_report_needs_two_teams_with_players() -> None:
+    ctx = make_context(teams=2, rounds=1, lineup=[S.QB])
+    engine = DraftEngine(ctx)
+    for pick_no in (1, 2):
+        player = make_player(f"q{pick_no}", QB)
+        engine.apply(PickMade(pick=make_pick(ctx, pick_no, player, manager_id="m1")))
+    assert engine.is_complete()
+    with pytest.raises(ReportUnavailableError, match="at least two teams"):
+        report_draft(engine, BASELINES, sim=QUICK)
+
+
+def test_research_games_are_kept_within_a_season() -> None:
+    entry = RosterEntry(player=make_player("r0", RB))
+
+    def games(expected: float) -> float:
+        known = SimpleNamespace(
+            baseline=BASELINES[10], points=200.0, adjustment=SimpleNamespace(games=expected)
+        )
+        return _sim_player(entry, cast(Any, known)).games
+
+    assert games(11.5) == 11.5
+    assert games(25.0) == 17.0
+    assert games(0.0) == 1.0

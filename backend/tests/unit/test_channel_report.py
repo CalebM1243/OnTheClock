@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from typing import cast
+from typing import Any, cast
 
+import pytest
+
+from ontheclock.api import channel as channel_module
 from ontheclock.api.channel import DRAFT_OVER, ChannelLimits
 from ontheclock.domain import DraftStatus
 from ontheclock.domain.enums import DraftType
@@ -161,3 +164,22 @@ async def test_beats_go_on_while_the_report_is_worked_out_and_the_wait_is_bounde
     finally:
         reporter.gate.set()
         await room.close()
+
+
+async def test_a_connection_gets_one_report_however_often_it_sees_the_end(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As if the final board were shown twice on the same connection.
+    original = channel_module._Connection._send_report
+
+    async def twice(self: Any, session: DraftSession) -> None:
+        await original(self, session)
+        await original(self, session)
+
+    monkeypatch.setattr(channel_module._Connection, "_send_report", twice)
+    reporter = Reporter(SERVED).into(room)
+    socket = room.connect(HELLO)
+    await ended(room, socket)
+    assert len(socket.of("report")) == 1
+    assert reporter.calls == 1
+    await room.quiet()

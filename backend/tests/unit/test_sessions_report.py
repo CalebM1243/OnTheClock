@@ -6,7 +6,8 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Iterator
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -16,7 +17,12 @@ from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.report.build import report_draft
 from ontheclock.report.simulate import SimSettings
 from ontheclock.sessions import report as report_module
-from ontheclock.sessions.advice import AdviceBusyError, AdviceNotSetUpError, AdviceService
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    Inputs,
+)
 from ontheclock.sessions.report import ReportLimits, ReportService
 from tests.unit.test_sessions_advice import Followed, Odds, Sleeper, draft_season, service_with
 
@@ -209,6 +215,120 @@ async def test_a_closed_service_turns_requests_away() -> None:
     await service.close()
     with pytest.raises(AdviceBusyError, match="shutting down"):
         await service.report(finished().session)
+
+
+async def test_a_failed_calculation_is_not_kept_the_next_ask_starts_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+
+    def flaky(engine: DraftEngine, *args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("the first try fails")
+        return report_draft(engine, *args, **kwargs)
+
+    monkeypatch.setattr(report_module, "report_draft", flaky)
+    followed = finished()
+    service = reports()
+    try:
+        with pytest.raises(RuntimeError, match="first try"):
+            await service.report(followed.session)
+        served = await service.report(followed.session)
+        assert served.report.draft_id == "d1"
+        assert service.calculations == 2
+    finally:
+        await service.close()
+
+
+async def test_a_cancelled_calculation_is_not_kept_either(hold: Hold) -> None:
+    followed = finished()
+    service = reports(timeout_seconds=0.05)
+    try:
+        hold.gate.clear()
+        with pytest.raises(AdviceBusyError, match="still being worked out"):
+            await service.report(followed.session)
+        kept = service._kept["d1"].task
+        kept.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await kept
+        hold.gate.set()
+        for _ in range(200):
+            try:
+                served = await service.report(followed.session)
+            except AdviceBusyError:
+                await asyncio.sleep(0.01)
+                continue
+            break
+        else:
+            raise AssertionError("the report never came")
+        assert served.report.draft_id == "d1"
+        assert service.calculations == 2
+    finally:
+        hold.gate.set()
+        await service.close()
+
+
+async def test_a_running_calculation_is_never_dropped_to_make_room(hold: Hold) -> None:
+    # One kept at most, but both running ones stay: dropping one would let the busy
+    # cap undercount and start a third.
+    service = reports(workers=1, max_queued=1, max_kept=1, timeout_seconds=0.05)
+    drafts = [finished(f"d{n}") for n in range(3)]
+    try:
+        hold.gate.clear()
+        for followed in drafts[:2]:
+            with pytest.raises(AdviceBusyError, match="still being worked out"):
+                await service.report(followed.session)
+        assert list(service._kept) == ["d0", "d1"]
+        with pytest.raises(AdviceBusyError, match="busy with other reports"):
+            await service.report(drafts[2].session)
+        assert service.calculations == 2
+    finally:
+        hold.gate.set()
+        await service.close()
+
+
+async def test_a_new_follow_of_the_same_draft_gets_its_own_calculation() -> None:
+    service = reports()
+    try:
+        await service.report(finished().session)
+        await service.report(finished().session)  # same draft id, same board version
+        assert service.calculations == 2
+    finally:
+        await service.close()
+
+
+async def test_closing_while_the_projections_are_read_turns_the_request_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    advice = service_with(Sleeper())
+    service = reports(advice)
+    read = advice.inputs
+
+    async def closing(session: Any) -> Inputs:
+        inputs = await read(session)
+        await service.close()
+        return inputs
+
+    monkeypatch.setattr(advice, "inputs", closing)
+    try:
+        with pytest.raises(AdviceBusyError, match="shutting down"):
+            await service.report(finished().session)
+        assert service.calculations == 0
+    finally:
+        await service.close()
+        await advice.close()
+
+
+def test_no_projections_for_the_season_is_said_plainly() -> None:
+    board = SimpleNamespace(baselines=[])
+    inputs = Inputs(
+        store=cast(Any, SimpleNamespace(board=lambda payload, scoring: board)),
+        payload=cast(Any, SimpleNamespace(season="2027")),
+        researched=None,
+    )
+    with pytest.raises(AdviceUnavailableError, match="no projections for the 2027 season"):
+        ReportService._work(finished().engine, inputs, SIM)
 
 
 def test_limits_are_checked() -> None:
