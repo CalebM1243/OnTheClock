@@ -82,9 +82,10 @@ class Manager(DomainModel):
     """The draft-board column this team was given, if the order is set."""
     has_account: bool | None = None
     """Whether a person's account holds this seat, where the platform says: on Sleeper
-    an empty team in a league and a CPU seat in a mock have none. ``None`` when the
-    platform doesn't say (ESPN's draft room does not name accounts). The pick
-    prediction starts a seat without one much nearer to "on autopick"."""
+    an empty team in a league and a CPU seat in a mock have none; on ESPN only a mock
+    lobby room says, where a team nobody joined is the computer's. ``None`` when the
+    platform doesn't say (an ESPN league). The pick prediction starts a seat without
+    one much nearer to "on autopick"."""
 
     @property
     def name(self) -> str:

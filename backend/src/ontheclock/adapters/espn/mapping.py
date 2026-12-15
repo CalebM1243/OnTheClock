@@ -376,6 +376,9 @@ def build_context(
             display_name=None,
             team_name=team.display_name,
             draft_slot=slot_of.get(str(team.id)),
+            # Only a mock lobby room says who is the computer: a team nobody joined
+            # has no owner there. In a league an ownerless team is no such thing.
+            has_account=team.has_owner if draft.is_mock_lobby else None,
         )
         for team in sorted(teams, key=lambda t: t.id)
     )

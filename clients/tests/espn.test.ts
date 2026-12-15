@@ -109,7 +109,13 @@ describe("leagueForServer", () => {
     settings: {
       name: "A league",
       size: 10,
-      draftSettings: { type: "SNAKE", pickOrder: [1, 2], timePerSelection: 90, secret: 1 },
+      draftSettings: {
+        type: "SNAKE",
+        pickOrder: [1, 2],
+        timePerSelection: 90,
+        leagueSubType: "MOCKDRAFT_LOBBY",
+        secret: 1,
+      },
       rosterSettings: { lineupSlotCounts: { "0": 1 }, positionLimits: {}, extra: true },
       scheduleSettings: {
         matchupPeriodCount: 14,
@@ -125,7 +131,13 @@ describe("leagueForServer", () => {
       },
       financeSettings: { entryFee: 100 },
     },
-    teams: [{ id: 1, abbrev: "AB", name: "Team", owners: ["{SWID}"], primaryOwner: "{SWID}" }],
+    teams: [
+      { id: 1, abbrev: "AB", name: "Team", owners: ["{SWID}"], primaryOwner: "{SWID}" },
+      { id: 2, abbrev: "TM2", name: "Team 2" },
+      { id: 3, name: "Team 3", owners: [] },
+      { id: 4, name: "Team 4", primaryOwner: "{SWID}" },
+      { id: 5, name: "Team 5", owners: "{SWID}", primaryOwner: 7 },
+    ],
     draftDetail: {
       drafted: false,
       inProgress: true,
@@ -141,7 +153,12 @@ describe("leagueForServer", () => {
       settings: {
         name: "A league",
         size: 10,
-        draftSettings: { type: "SNAKE", pickOrder: [1, 2], timePerSelection: 90 },
+        draftSettings: {
+          type: "SNAKE",
+          pickOrder: [1, 2],
+          timePerSelection: 90,
+          leagueSubType: "MOCKDRAFT_LOBBY",
+        },
         rosterSettings: { lineupSlotCounts: { "0": 1 }, positionLimits: {} },
         scheduleSettings: {
           matchupPeriodCount: 14,
@@ -154,7 +171,14 @@ describe("leagueForServer", () => {
           scoringItems: [{ statId: 53, points: 1, pointsOverrides: { "6": 1.5 } }],
         },
       },
-      teams: [{ id: 1, abbrev: "AB", name: "Team" }],
+      // Whether a team has an owner is sent; who it is never.
+      teams: [
+        { id: 1, abbrev: "AB", name: "Team", hasOwner: true },
+        { id: 2, abbrev: "TM2", name: "Team 2", hasOwner: false },
+        { id: 3, name: "Team 3", hasOwner: false },
+        { id: 4, name: "Team 4", hasOwner: true },
+        { id: 5, name: "Team 5", hasOwner: false },
+      ],
       draftDetail: {
         drafted: false,
         inProgress: true,

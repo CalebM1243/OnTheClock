@@ -16,7 +16,7 @@ from ontheclock.adapters.espn.mapping import (
     map_scoring,
     nfl_team,
 )
-from ontheclock.adapters.espn.schemas import EspnLeague, EspnScoringItem
+from ontheclock.adapters.espn.schemas import MOCK_LOBBY, EspnLeague, EspnScoringItem
 from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, SeasonSettings
@@ -59,6 +59,42 @@ def test_a_snake_league() -> None:
     assert unmapped == (37,)
     # Limits are left out until it is known that ESPN's room enforces them.
     assert context.roster.position_limits == {}
+
+
+def accounts(**kwargs: object) -> dict[str, bool | None]:
+    context, _ = context_of(**kwargs)
+    return {manager.platform_id: manager.has_account for manager in context.managers}
+
+
+def test_a_mock_lobby_room_says_which_teams_the_computer_drafts() -> None:
+    """Only the person's team has an owner there; the rest are ESPN's computer."""
+    seats = accounts(teams=[1, 2, 3, 4], pick_order=[1, 2, 3, 4], sub_type=MOCK_LOBBY, owned=[3])
+    assert seats == {"1": False, "2": False, "3": True, "4": False}
+
+
+def test_a_league_does_not_say_who_is_the_computer() -> None:
+    """A league team without an owner is waiting for a manager, not a computer's; and
+    a kind of room not seen yet is not taken for a mock."""
+    for sub_type in (None, "", "NONE", "mockdraft_lobby", "MOCKDRAFT_LOBBY_2"):
+        seats = accounts(sub_type=sub_type, owned=[1, 2])
+        assert set(seats.values()) == {None}, sub_type
+
+
+def test_a_mock_read_by_an_older_extension_says_nothing_about_its_seats() -> None:
+    assert set(accounts(sub_type=MOCK_LOBBY).values()) == {None}  # no hasOwner sent
+    assert set(accounts(owned=[1]).values()) == {None}  # no leagueSubType sent
+
+
+def test_an_odd_owner_flag_says_nothing_about_that_seat() -> None:
+    """Only a plain true or false counts: a seat is not called the computer's (or a
+    person's) on a value that merely looks like one."""
+    raw = espn_league(teams=[1, 2, 3, 4], pick_order=[1, 2, 3, 4], sub_type=MOCK_LOBBY, owned=[4])
+    for team, odd in zip(raw["teams"], (0, "false", None), strict=False):
+        team["hasOwner"] = odd
+    league = EspnLeague.model_validate(raw)
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2027")
+    seats = {manager.platform_id: manager.has_account for manager in context.managers}
+    assert seats == {"1": None, "2": None, "3": None, "4": True}
 
 
 def test_ppr_scoring_in_sleeper_keys() -> None:
