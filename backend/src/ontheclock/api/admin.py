@@ -19,6 +19,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import SecretStr
 
+from ontheclock.account_data import AccountDataHolders
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
@@ -166,7 +167,21 @@ def enable_account(name: NamePath, store: Store) -> AccountOut:
 
 
 @router.delete("/accounts/{name}", status_code=204)
-def delete_account(name: NamePath, store: Store) -> Response:
+def delete_account(name: NamePath, store: Store, request: Request) -> Response:
+    """The account, its sessions and what other parts of the server keep for it
+    (:mod:`ontheclock.account_data`). If any of those fails, the account is kept (503),
+    so the delete can be run again."""
+    try:
+        account = store.get(name)
+    except AccountError as exc:
+        raise _http(exc) from exc
+    holders: AccountDataHolders | None = getattr(request.app.state, "account_data", None)
+    if holders is not None and holders.forget(account.id).failed:
+        raise HTTPException(
+            status_code=503,
+            detail="Some of the account's data couldn't be deleted; the account was kept. "
+            "Run the delete again.",
+        )
     try:
         store.delete(name)
     except AccountError as exc:

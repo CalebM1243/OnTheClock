@@ -1,0 +1,154 @@
+"""A person's own account: what is kept about it, and deleting it.
+
+``GET /api/v1/account`` shows everything the server keeps for the caller's account;
+``DELETE /api/v1/account`` deletes all of it, with no operator involved (the privacy
+notice and the Chrome Web Store's user-data rules promise both). The dashboard's
+account page (``/app/account/``) is the way in; the extension's settings page links to
+it.
+
+Deleting removes, in this order:
+
+1. what other parts of the server keep for the account
+   (:class:`~ontheclock.account_data.AccountDataHolders`). If any of them fails, the
+   answer is 503 and **the account is kept**, so the person can sign in and try again;
+2. the account itself, its sessions and its email's invite-list entry, in one
+   transaction (:meth:`AccountStore.delete_own`). Live channels it had open notice on
+   their next tick (the key no longer works) and close.
+
+The body must name the account (``{"confirm": "<account name>"}``), so a stray or
+replayed request can't delete one by accident. A browser sends its session cookie
+along, so a request that changes something must come from this server's own pages
+(:func:`~ontheclock.api.security.cookie_session` refuses the rest with 403).
+
+Only an account can be deleted: the operator's shared token, or a local server without
+keys, has no account (409).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import Field
+
+from ontheclock.account_data import AccountDataHolders
+from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, AccountStore
+from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.domain.models import DomainModel
+from ontheclock.signin import SESSION_COOKIE
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["account"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+class SessionOut(DomainModel):
+    kind: str
+    """``web`` (a browser) or ``extension``."""
+    created_at: datetime
+    expires_at: datetime
+
+
+class KeptOut(DomainModel):
+    what: str
+    """In words, for the account page."""
+    count: int
+    """Items kept; -1 if the server couldn't count them just now."""
+
+
+class AccountDataOut(DomainModel):
+    name: str
+    sign_in: Literal["google", "key"]
+    email: str | None
+    created_at: datetime
+    last_seen_at: datetime | None
+    sessions: list[SessionOut]
+    kept: list[KeptOut]
+    """What other parts of the server keep for the account (each kind, even when 0)."""
+
+
+class DeleteRequest(DomainModel):
+    confirm: Annotated[str, Field(min_length=1, max_length=64)]
+    """The account's name, as the account page shows it."""
+
+
+class DeletedOut(DomainModel):
+    sessions_ended: int
+    invite_removed: bool
+    removed: list[KeptOut]
+    """What other parts of the server dropped (only kinds that held something)."""
+
+
+def _holders(request: Request) -> AccountDataHolders:
+    holders: AccountDataHolders | None = getattr(request.app.state, "account_data", None)
+    return holders if holders is not None else AccountDataHolders()
+
+
+def _own_account(request: Request) -> tuple[AccountStore, Account]:
+    caller: Caller = request.state.caller
+    store: AccountStore | None = request.app.state.accounts
+    if caller.account is None or store is None:
+        raise HTTPException(
+            status_code=409,
+            detail="This key isn't an account, so there is no account to show or delete.",
+        )
+    account = store.account_by_id(caller.account.id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="That account no longer exists.")
+    return store, account
+
+
+@router.get("/account", response_model=AccountDataOut)
+def account_data(request: Request) -> AccountDataOut:
+    """Everything the server keeps for the caller's account."""
+    store, account = _own_account(request)
+    holders = _holders(request)
+    return AccountDataOut(
+        name=account.name,
+        sign_in="google" if account.key_hint == GOOGLE_KEY_HINT else "key",
+        email=account.email,
+        created_at=account.created_at,
+        last_seen_at=account.last_seen_at,
+        sessions=[
+            SessionOut(kind=s.kind, created_at=s.created_at, expires_at=s.expires_at)
+            for s in store.sessions_of(account.id)
+        ],
+        kept=[
+            KeptOut(what=holders.label(name), count=count)
+            for name, count in holders.counts(account.id).items()
+        ],
+    )
+
+
+@router.delete("/account", response_model=DeletedOut)
+def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
+    """Delete the caller's account and everything kept for it. Can't be undone."""
+    store, account = _own_account(request)
+    if body.confirm.strip().casefold() != account.name.casefold():
+        raise HTTPException(status_code=422, detail="Type the account's name exactly to confirm.")
+    holders = _holders(request)
+    forgotten = holders.forget(account.id)
+    if forgotten.failed:
+        raise HTTPException(
+            status_code=503,
+            detail="Some of your data couldn't be deleted just now, so your account was "
+            "kept. Try again in a minute.",
+            headers={"Retry-After": "60"},
+        )
+    try:
+        deleted = store.delete_own(account.id)
+    except AccountNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="That account no longer exists.") from exc
+    # A browser that signed in loses its (now dead) cookie too.
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return DeletedOut(
+        sessions_ended=deleted.sessions,
+        invite_removed=deleted.invite_removed,
+        removed=[
+            KeptOut(what=holders.label(name), count=count)
+            for name, count in forgotten.counts.items()
+        ],
+    )

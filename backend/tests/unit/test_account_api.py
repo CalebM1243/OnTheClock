@@ -1,0 +1,268 @@
+"""A person's own account: ``GET /api/v1/account`` and ``DELETE /api/v1/account``."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from ontheclock.account_data import AccountDataHolders, caller_key
+from ontheclock.accounts import AccountStore
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from ontheclock.signin import SESSION_COOKIE
+from ontheclock.waivers.espn_store import EspnWaiverStore
+
+TOKEN = "t" * 40
+ADMIN = "a" * 40
+ACCOUNT = "/api/v1/account"
+OWN_ORIGIN = "http://testserver"
+FRIEND = "friend@example.com"
+
+
+def _bearer(key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _delete(api: TestClient, confirm: str, headers: dict[str, str]) -> Any:
+    return api.request("DELETE", ACCOUNT, json={"confirm": confirm}, headers=headers)
+
+
+def _espn(app: FastAPI) -> EspnWaiverStore:
+    store = app.state.espn_waivers
+    assert isinstance(store, EspnWaiverStore)
+    return store
+
+
+def _keep_league(app: FastAPI, account_id: int, league: str) -> None:
+    advice: Any = object()  # the store never looks inside it
+    _espn(app).put(caller_key(account_id), league, 2026, advice, datetime.now(UTC))
+
+
+@pytest.fixture
+def accounts_path(tmp_path: Path) -> Path:
+    return tmp_path / "accounts.sqlite3"
+
+
+@pytest.fixture
+def keys(accounts_path: Path) -> dict[str, str]:
+    with AccountStore(accounts_path) as store:
+        return {name: store.create(name)[1] for name in ("jake", "sam")}
+
+
+@pytest.fixture
+def app(accounts_path: Path, keys: dict[str, str]) -> FastAPI:
+    del keys
+    return create_app(
+        Settings(environment="production", accounts_db=accounts_path, admin_token=ADMIN)  # type: ignore[arg-type]
+    )
+
+
+@pytest.fixture
+def api(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app) as client:
+        yield client
+
+
+def _id(accounts_path: Path, name: str) -> int:
+    with AccountStore(accounts_path) as store:
+        return store.get(name).id
+
+
+# ------------------------------------------------------------------- reading
+
+
+def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
+    """A new per-account store must register in main._add_account_data, or deleting an
+    account leaves its data behind. Add it here when you add one."""
+    holders = app.state.account_data
+    assert isinstance(holders, AccountDataHolders)
+    assert holders.names == ("espn-waivers",)
+
+
+def test_an_account_sees_what_is_kept_about_it(
+    app: FastAPI, api: TestClient, keys: dict[str, str], accounts_path: Path
+) -> None:
+    jake = _id(accounts_path, "jake")
+    _keep_league(app, jake, "111")
+    _keep_league(app, jake, "222")
+    _keep_league(app, _id(accounts_path, "sam"), "333")
+    answer = api.get(ACCOUNT, headers=_bearer(keys["jake"]))
+    assert answer.status_code == 200
+    body = answer.json()
+    assert body["name"] == "jake"
+    assert body["signIn"] == "key"
+    assert body["email"] is None
+    assert body["sessions"] == []
+    assert body["kept"] == [
+        {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2}
+    ]
+    assert answer.headers["Cache-Control"] == "no-store"
+
+
+def test_without_a_key_nothing_is_shown(api: TestClient) -> None:
+    assert api.get(ACCOUNT).status_code == 401
+    assert api.request("DELETE", ACCOUNT, json={"confirm": "jake"}).status_code == 401
+
+
+def test_the_shared_token_has_no_account_to_show_or_delete() -> None:
+    settings = Settings(environment="test", api_token=TOKEN)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        assert api.get(ACCOUNT, headers=_bearer(TOKEN)).status_code == 409
+        assert _delete(api, "anything", _bearer(TOKEN)).status_code == 409
+
+
+# ------------------------------------------------------------------ deleting
+
+
+def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
+    app: FastAPI, api: TestClient, keys: dict[str, str], accounts_path: Path
+) -> None:
+    jake, sam = _id(accounts_path, "jake"), _id(accounts_path, "sam")
+    _keep_league(app, jake, "111")
+    _keep_league(app, sam, "333")
+    answer = _delete(api, "Jake ", _bearer(keys["jake"]))  # case and spaces don't matter
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {
+        "sessionsEnded": 0,
+        "inviteRemoved": False,
+        "removed": [
+            {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 1}
+        ],
+    }
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
+    assert _espn(app).leagues(caller_key(jake)) == []
+    # Someone else's account and data are untouched.
+    assert len(_espn(app).leagues(caller_key(sam))) == 1
+    assert api.get(ACCOUNT, headers=_bearer(keys["sam"])).json()["name"] == "sam"
+    with AccountStore(accounts_path) as store:
+        assert [a.name for a in store.accounts()] == ["sam"]
+
+
+@pytest.mark.parametrize("confirm", ["sam", "jak", "jake2", " "])
+def test_the_account_must_be_named_to_be_deleted(
+    api: TestClient, keys: dict[str, str], confirm: str
+) -> None:
+    answer = _delete(api, confirm, _bearer(keys["jake"]))
+    assert answer.status_code == 422
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 200
+
+
+def test_a_body_is_required(api: TestClient, keys: dict[str, str]) -> None:
+    assert api.request("DELETE", ACCOUNT, headers=_bearer(keys["jake"])).status_code == 422
+    too_long = _delete(api, "x" * 65, _bearer(keys["jake"]))
+    assert too_long.status_code == 422
+
+
+def test_if_any_data_cant_be_deleted_the_account_is_kept_to_try_again(
+    app: FastAPI, api: TestClient, keys: dict[str, str], accounts_path: Path
+) -> None:
+    jake = _id(accounts_path, "jake")
+    _keep_league(app, jake, "111")
+    broken = {"on": True}
+
+    def flaky(account_id: int) -> int:
+        if broken["on"]:
+            raise RuntimeError("disk is gone")
+        return 0
+
+    app.state.account_data.register("flaky", "Something", count=lambda _: 0, forget=flaky)
+    failed = _delete(api, "jake", _bearer(keys["jake"]))
+    assert failed.status_code == 503
+    assert failed.headers["Retry-After"] == "60"
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 200
+    broken["on"] = False
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
+
+
+def test_a_count_that_fails_shows_as_unknown(
+    app: FastAPI, api: TestClient, keys: dict[str, str]
+) -> None:
+    def broken(_: int) -> int:
+        raise RuntimeError("no")
+
+    app.state.account_data.register("broken", "Broken thing", count=broken, forget=lambda _: 0)
+    kept = api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["kept"]
+    assert {"what": "Broken thing", "count": -1} in kept
+
+
+# --------------------------------------------- a Google account and its cookie
+
+
+def _google_settings(accounts_path: Path) -> Settings:
+    return Settings(environment="production", accounts_db=accounts_path)
+
+
+def _google_account(accounts_path: Path) -> tuple[int, str, str]:
+    """A friend invited and signed in with Google: (id, web session, extension session)."""
+    with AccountStore(accounts_path) as store:
+        store.allow_email(FRIEND)
+        account = store.account_for_google("sub-1", FRIEND)
+        _, web = store.start_session(account.id, "web")
+        _, extension = store.start_session(account.id, "extension")
+        return account.id, web, extension
+
+
+def test_a_signed_in_browser_deletes_from_this_servers_own_page_only(
+    accounts_path: Path, keys: dict[str, str]
+) -> None:
+    del keys
+    _, web, extension = _google_account(accounts_path)
+    with TestClient(create_app(_google_settings(accounts_path))) as api:
+        cookie = {"Cookie": f"{SESSION_COOKIE}={web}"}
+        seen = api.get(ACCOUNT, headers=cookie).json()
+        assert seen["signIn"] == "google"
+        assert seen["email"] == FRIEND
+        assert sorted(s["kind"] for s in seen["sessions"]) == ["extension", "web"]
+        name = seen["name"]
+        # Another site's page can't use the cookie to delete it.
+        cross = _delete(api, name, {**cookie, "Origin": "https://evil.example"})
+        assert cross.status_code == 403
+        no_origin = _delete(api, name, cookie)
+        assert no_origin.status_code == 403
+        assert api.get(ACCOUNT, headers=cookie).status_code == 200
+        answer = _delete(api, name, {**cookie, "Origin": OWN_ORIGIN})
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["sessionsEnded"] == 2
+        assert answer.json()["inviteRemoved"] is True
+        assert SESSION_COOKIE in answer.headers["set-cookie"]
+        assert "Max-Age=0" in answer.headers["set-cookie"]
+        # Both sessions are dead.
+        assert api.get(ACCOUNT, headers=cookie).status_code == 401
+        assert api.get(ACCOUNT, headers=_bearer(extension)).status_code == 401
+    with AccountStore(accounts_path) as store:
+        assert not store.may_sign_in(FRIEND)
+        assert store.allowed_emails() == []
+        assert [a.name for a in store.accounts()] == ["jake", "sam"]
+
+
+# ---------------------------------------------------------------- the operator
+
+
+def test_the_operators_delete_also_drops_what_is_kept_for_the_account(
+    app: FastAPI, api: TestClient, accounts_path: Path
+) -> None:
+    jake = _id(accounts_path, "jake")
+    _keep_league(app, jake, "111")
+    answer = api.delete("/api/v1/admin/accounts/jake", headers=_bearer(ADMIN))
+    assert answer.status_code == 204
+    assert _espn(app).leagues(caller_key(jake)) == []
+
+
+def test_the_operators_delete_keeps_the_account_if_data_cant_be_dropped(
+    app: FastAPI, api: TestClient, accounts_path: Path
+) -> None:
+    def broken(_: int) -> int:
+        raise RuntimeError("no")
+
+    app.state.account_data.register("broken", "Broken", count=lambda _: 0, forget=broken)
+    answer = api.delete("/api/v1/admin/accounts/jake", headers=_bearer(ADMIN))
+    assert answer.status_code == 503
+    with AccountStore(accounts_path) as store:
+        assert store.get("jake").name == "jake"

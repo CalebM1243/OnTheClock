@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 
 from ontheclock import __version__
+from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
@@ -20,6 +21,7 @@ from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.api import (
     access,
+    account,
     admin,
     admin_captures,
     admin_models,
@@ -57,6 +59,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.waivers.espn_store import EspnWaiverStore
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -210,6 +213,7 @@ def create_app(
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
     )
+    _add_account_data(app)
     if production and settings.api_token is None and settings.accounts_db is None:
         logging.getLogger(__name__).warning(
             "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
@@ -239,6 +243,28 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+def _add_account_data(app: FastAPI) -> None:
+    """What the server keeps per account outside the accounts file, so deleting an
+    account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
+    too. A new per-account store registers here (:mod:`ontheclock.account_data`)."""
+    holders = AccountDataHolders()
+    app.state.espn_waivers = EspnWaiverStore()
+
+    def espn_count(account_id: int) -> int:
+        return len(waivers.get_espn_store_of(app).leagues(caller_key(account_id)))
+
+    def espn_forget(account_id: int) -> int:
+        return waivers.get_espn_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-waivers",
+        "ESPN leagues read for waiver advice (server memory only)",
+        count=espn_count,
+        forget=espn_forget,
+    )
+    app.state.account_data = holders
+
+
 def _add_signin(app: FastAPI, settings: Settings) -> None:
     """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`), and the
     key check a client's setup page makes (:mod:`ontheclock.api.access`). The routes
@@ -250,6 +276,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
     app.include_router(access.router)
+    app.include_router(account.router)
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
