@@ -19,6 +19,8 @@ export const LEAGUE_CSS = `
 .otl-move strong { font-size: 16px; }
 .otl-gain { color: #ffb224; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .otl-why { color: #a7b1bf; font-size: 14px; grid-column: 1 / -1; }
+.otl-news { color: #a7b1bf; font-size: 13px; grid-column: 1 / -1; }
+.ots-card .otl-window { color: #ffd27a; font-size: 14px; margin: -4px 0 12px; }
 .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 15px; }
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
