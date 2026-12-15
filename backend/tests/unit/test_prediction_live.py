@@ -16,6 +16,7 @@ from ontheclock.domain import (
     RosterSlot,
     TradedPick,
 )
+from ontheclock.domain.enums import Presence
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import RosterRequirements, ScoringSettings
 from ontheclock.engine import DraftEngine
@@ -31,7 +32,7 @@ from ontheclock.prediction.live import (
     load_predictor,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
-from ontheclock.prediction.simulate import MAX_RUNS
+from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.synthetic import LINEUP
 from ontheclock.prediction.training import replay
@@ -1069,3 +1070,57 @@ def test_players_carry_the_adp_tables_nfl_team() -> None:
     sent = report.model_dump(mode="json")
     assert sent["upcomingPicks"][1]["likely"][0]["nflTeam"] == "KC"
     assert set(sent["upcomingPicks"][0]) == {"pickNo", "managerId", "teamSlot", "likely"}
+
+
+# ------------------------------------------------------- gaps a mutation run found
+
+
+def test_the_best_player_taken_by_a_team_without_a_draft_slot_is_gone_too() -> None:
+    extra = Manager(platform_id="m5")
+    base = context_for()
+    context = base.model_copy(update={"managers": (*base.managers, extra)})
+    engine = DraftEngine(context)
+    stray = make_pick(context, 1, make_player("p000", position_of("p000"))).model_copy(
+        update={"manager": extra}
+    )
+    engine.apply(PickMade(pick=stray))
+    rebuilt = predictor().rebuild(engine)
+    assert rebuilt.state.available[0, :3].tolist() == [False, True, True]
+    assert rebuilt.state.counts[0].sum() == 0
+    assert rebuilt.unknown_players_drafted == 0
+
+
+def test_a_stop_asked_for_before_the_start_does_no_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    live = predictor()
+
+    def never(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the picks so far were read after the stop")
+
+    monkeypatch.setattr(live, "rebuild", never)
+    with pytest.raises(SimulationStopped):
+        live.predict(DraftEngine(context_for()), "m1", rng=rng(), stop=lambda: True)
+
+
+def test_what_the_user_says_about_a_team_is_shown_whatever_the_model() -> None:
+    engine = engine_with(context_for(), ["p000"])
+    said = {"m3": Presence.AUTOPICK, "nobody": Presence.PRESENT}
+    report = predictor(AdpNoiseModel()).predict(engine, "m1", rng=rng(), presence=said)
+    by_manager = {o.manager_id: o for o in report.opponents}
+    assert by_manager["m3"].presence is Presence.AUTOPICK
+    assert by_manager["m2"].presence is Presence.AUTO
+    assert all(o.style_probabilities == () for o in report.opponents)
+
+
+def test_one_likely_pick_can_be_asked_for() -> None:
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = predictor(follower(2.0), likely_picks=1).predict(engine, "m1", rng=rng())
+    assert [p.player_id for p in report.current_pick_likely] == ["p003"]
+
+
+def test_an_upcoming_pick_lists_only_players_the_simulation_saw_taken() -> None:
+    engine = engine_with(context_for(), ["p000", "p001", "p002"])
+    report = predictor(follower(60.0)).predict(engine, "m2", rng=rng())
+    assert report.upcoming_picks
+    for one in report.upcoming_picks:
+        assert all(p.probability > 0 for p in one.likely)
+    assert len(report.upcoming_picks[0].likely) < 3  # a sharp model leaves no doubt

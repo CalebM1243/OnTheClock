@@ -625,3 +625,35 @@ def test_of_two_bench_players_worth_the_same_the_one_let_go_does_not_depend_on_t
         assert lineup.places["pa"].worth == 0.0  # let go: the first by player id
         assert lineup.places["pb"].worth > 0.0
     assert one_way.strength == other_way.strength
+
+
+def test_team_settings_take_both_ends_of_a_share() -> None:
+    for end in (0.0, 1.0):
+        settings = TeamSettings(
+            absence_rate=end, absence={RB: end}, lead_kept={K: end}, breakout_capture=end
+        )
+        assert settings.absence[RB] == end
+    with pytest.raises(ValueError, match="absence_rate must be between 0 and 1"):
+        TeamSettings(absence_rate=1.01)
+    with pytest.raises(ValueError, match="breakout_capture must be between 0 and 1"):
+        TeamSettings(breakout_capture=1.01)
+    with pytest.raises(ValueError, match="absence must be between 0 and 1"):
+        TeamSettings(absence={RB: 1.01})
+    with pytest.raises(ValueError, match="lead_kept must be between 0 and 1"):
+        TeamSettings(lead_kept={K: -0.01})
+
+
+def test_a_lineup_with_no_bench_keeps_no_backup() -> None:
+    lineup = RosterRequirements(slots={RosterSlot.RB: 1, RosterSlot.WR: 1, RosterSlot.TE: 0})
+    model = TeamModel(lineup, LEVELS)
+    backs = [asset("rb1", RB, 150.0), asset("rb2", RB, 120.0)]
+    full = model.lineup(backs, 2)
+    assert full.places["rb1"].role is Role.STARTER
+    # Worth something as a backup anywhere else: here he will be let go for a receiver.
+    assert (full.places["rb2"].role, full.places["rb2"].worth) == (Role.BENCH, 0.0)
+    assert full.unfilled_slots == (RosterSlot.WR,)
+    assert full.strength == 150.0 + 60.0
+    # A team that will end with three players has a spot for him.
+    roomy = model.lineup(backs, 3)
+    assert roomy.places["rb2"].worth > 0
+    assert roomy.open_slots == (RosterSlot.WR,)

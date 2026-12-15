@@ -28,6 +28,7 @@ from ontheclock.recommend.picks import (
     _cases,
     _expected_best,
     _hold_to_the_better,
+    _picks_ahead,
     _Strengths,
     _taken,
     _urgency,
@@ -120,6 +121,7 @@ def test_without_predictions_the_options_are_ranked_by_what_they_add_today(
     assert (first.player_id, first.team_value, first.score) == ("k1", 10.0, 10.0)
     assert (first.role, first.slot, first.depth) == (Role.STARTER, RosterSlot.K, None)
     assert (first.next_best, first.behind_best, first.p_top) == (None, 0.0, None)
+    assert first.replaces is None  # he starts in an open slot: the back keeps his
     assert second.player_id == "rb2"
     assert second.team_value == pytest.approx(AS_BACKUP)
     assert (second.role, second.slot, second.depth) == (Role.BENCH, None, 1)
@@ -294,6 +296,10 @@ def test_taking_the_last_one_allowed_rules_the_position_out_for_the_next_pick() 
     assert limited.options[0].player_id == "rba"
     assert limited.options[0].next_best == pytest.approx(spare_passer)
     assert limited.ruled_out == {}  # today both backs can still be taken
+    # Each pick uses one of the position's places, no more: with two, both backs fit.
+    roomy = advise(model, mine, candidates, spots=4, room={RB: 2}, settings=one_ahead)
+    assert roomy.options[0].player_id == "rba"
+    assert roomy.options[0].next_best == pytest.approx(spare_back)
 
 
 # ------------------------------------------------------------ several picks ahead
@@ -715,6 +721,9 @@ def test_a_position_limit_holds_through_the_turns_ahead() -> None:
     first_limited = next(o for o in limited.options if o.player_id == "d1")
     assert first_free.next_best == pytest.approx(FIRST_BACKUP + THEN_SECOND)
     assert first_limited.next_best == pytest.approx(FIRST_BACKUP)  # one more back, no two
+    roomy = advise(model, MINE, candidates, spots=6, room={RB: 2})
+    first_roomy = next(o for o in roomy.options if o.player_id == "d1")
+    assert first_roomy.next_best == pytest.approx(FIRST_BACKUP + THEN_SECOND)
 
 
 # ---------------------------------------------------------------------- settings
@@ -901,3 +910,162 @@ def test_of_starters_too_close_to_tell_apart_the_one_who_adds_more_today_goes_fi
     sure = [good, Candidate(asset("k2", K, 129.0), 1.0, 0.0)]
     wide = advise(model, MINE, sure, spots=3, settings=AdviceSettings(too_close=1.0))
     assert [option.player_id for option in wide.options] == ["k2", "k1"]
+
+
+# ------------------------------------------------------- what advise refuses
+
+
+def test_a_team_or_a_list_that_cannot_be_right_is_refused(model: TeamModel) -> None:
+    spare = Candidate(asset("rb5", RB, 90.0))
+    with pytest.raises(ValueError, match="more players than its roster holds"):
+        advise(model, [*MINE, KICKER, BACK], [spare], spots=2)
+    with pytest.raises(ValueError, match="on the team twice"):
+        advise(model, [*MINE, *MINE], [spare], spots=3)
+    with pytest.raises(ValueError, match="rb1 is listed twice or is already on the team"):
+        advise(model, MINE, [Candidate(MINE[0])], spots=3)
+    with pytest.raises(ValueError, match="rb5 is listed twice or is already on the team"):
+        advise(model, MINE, [spare, Candidate(KICKER), spare], spots=3)
+    with pytest.raises(ValueError, match="room must be >= 0"):
+        advise(model, MINE, [spare], spots=3, room={RB: -1})
+    with pytest.raises(ValueError, match="later_weight must be"):
+        AdviceSettings(later_weight=1.5)
+    assert AdviceSettings(later_weight=1.0).later_weight == 1.0
+    assert AdviceSettings(later_weight=0.0).later_weight == 0.0
+
+
+def test_the_advice_counts_the_candidates_it_was_given(model: TeamModel) -> None:
+    advice = advise(model, MINE, [Candidate(KICKER), Candidate(BACK)], spots=3)
+    assert advice.candidates == 2
+    assert Advice(options=(), looked_ahead=False).candidates == 0
+
+
+def test_ties_and_players_who_add_nothing_in_who_is_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A player who adds nothing is passed over even when he is the most urgent, and
+    # those after him are still there to take.
+    assert _taken([(0.0, 1.0), (5.0, 1.0)], [2.0, 1.0]) == (5.0, 1, [0.0, 1.0])
+    # Two who carry the same share of the turn: the one taken first stands for it.
+    pairs = [(10.0, 0.5), (10.0, 1.0)]
+    expected, likeliest, chosen = _taken(pairs)
+    assert (expected, likeliest, chosen) == (10.0, 0, [1.0, 0.5])
+    (backs,) = _cases(pairs, [RB, RB], chosen)
+    assert (backs.taken, backs.share) == (0, 1.0)
+    assert backs.others == {1: 0.5}
+    # Finding nobody is followed from exactly the smallest share that counts.
+    monkeypatch.setattr(picks_module, "MIN_CASE", 0.25)
+    only, nobody = _cases([(5.0, 0.75)], [K], [1.0])
+    assert (only.share, nobody.taken, nobody.share) == (0.75, None, 0.25)
+
+
+def test_holding_to_the_better_looks_at_the_odds_two_turns_on() -> None:
+    """The better one is likelier to go by the next turn but, if he lasts, stays; the
+    lesser one mostly lasts one turn and then goes. Two turns on the lesser is the
+    one less likely to be there, so he may still score higher."""
+    better = Candidate(asset("d1", DEF, 100.0), 1.0, 0.5, p_after=0.5)
+    lesser = Candidate(asset("d2", DEF, 100.0), 1.0, 0.9, p_after=0.45)
+    assert (better.lasts(2), lesser.lasts(2)) == pytest.approx((0.5, 0.45))
+    assert better.lasts(3) < lesser.lasts(3)
+    next_best = {0: 5.0, 1: 12.0}
+    _hold_to_the_better(next_best, {0: 15.0, 1: 10.0}, [better, lesser])
+    assert next_best == {0: 5.0, 1: 12.0}
+
+
+def test_crowding_counts_the_bench_players_per_starter_in_the_positions_own_slot() -> None:
+    lineup = RosterRequirements.from_slot_list(
+        [RosterSlot.RB, RosterSlot.FLEX, RosterSlot.K, *[RosterSlot.BENCH] * 4]
+    )
+    flexed = TeamModel(lineup, LEVELS)
+    near = AdviceSettings(too_close=1.0)
+    both = 1 - math.exp(-0.2)  # a spare back's own slot and his third of the flex
+    back = Candidate(asset("rb2", RB, 73.0))  # 3 over the waiver level
+    # A first spare back against a second spare kicker who scores a shade more: the
+    # back's bench is empty, the kicker's has one for its one starter.
+    second = 1 - math.exp(-0.15) * 1.15  # the chance a second spare kicker is needed
+    mine = [*MINE, asset("rb0", RB, 140.0), asset("k0", K, 200.0), asset("k4", K, 190.0)]
+    kicker = Candidate(asset("k1", K, 118.0 + (both * 3.0 + 0.05) / second))
+    by_score = advise(flexed, mine, [back, kicker], spots=7)
+    assert [option.player_id for option in by_score.options] == ["k1", "rb2"]
+    assert by_score.options[0].score == pytest.approx(both * 3.0 + 0.05)
+    assert [option.depth for option in by_score.options] == [2, 1]
+    settled = advise(flexed, mine, [back, kicker], spots=7, settings=near)
+    assert [option.player_id for option in settled.options] == ["rb2", "k1"]
+    # A third spare back (3 for the one back slot: the back in the flex is not in a
+    # slot of his own) against a second spare kicker (2 for 1): the kicker's bench is
+    # the less crowded.
+    deep = [
+        *MINE,
+        asset("rb0", RB, 140.0),
+        asset("k0", K, 140.0),
+        asset("rb5", RB, 100.0),
+        asset("rb6", RB, 95.0),
+        asset("k4", K, 119.0),
+    ]
+    level = Candidate(asset("k5", K, 118.0))
+    assert [o.player_id for o in advise(flexed, deep, [back, level], spots=9).options] == [
+        "rb2",
+        "k5",
+    ]
+    turned = advise(flexed, deep, [back, level], spots=9, settings=near)
+    assert [option.player_id for option in turned.options] == ["k5", "rb2"]
+    # A first spare is never the more crowded one, however little the wire leaves his
+    # position worth: a first spare kicker the wire replaces half the time goes before
+    # a second spare back who adds a shade more.
+    half = ReplacementLevels(
+        points=LEVELS.points, starters={}, waiver=LEVELS.waiver, wire_access={K: 0.5}
+    )
+    one_spare = [*MINE, asset("rb0", RB, 140.0), asset("k0", K, 140.0), asset("rb5", RB, 100.0)]
+    halved = TeamModel(lineup, half)
+    assert [o.player_id for o in advise(halved, one_spare, [back, level], spots=7).options] == [
+        "rb2",
+        "k5",
+    ]
+    first_spare = advise(halved, one_spare, [back, level], spots=7, settings=near)
+    assert [option.player_id for option in first_spare.options] == ["k5", "rb2"]
+    # A receiver has no slot of his own in this lineup (only the flex takes him), so
+    # his bench is as crowded as can be: a second spare kicker goes before him.
+    wide = ReplacementLevels(
+        points={**LEVELS.points, Position.WR: 90.0},
+        starters={},
+        waiver={**LEVELS.waiver, Position.WR: 60.0},
+    )
+    shared = 1 - math.exp(-0.05)  # a third of the flex
+    receiver = Candidate(asset("wr1", Position.WR, 63.0))
+    spare_kicker = Candidate(asset("k1", K, 118.0 + (shared * 3.0 - 0.05) / second))
+    with_flex = TeamModel(lineup, wide)
+    by_score = advise(with_flex, mine, [receiver, spare_kicker], spots=7)
+    assert [option.player_id for option in by_score.options] == ["wr1", "k1"]
+    assert by_score.options[0].score == pytest.approx(shared * 3.0)
+    settled = advise(with_flex, mine, [receiver, spare_kicker], spots=7, settings=near)
+    assert [option.player_id for option in settled.options] == ["k1", "wr1"]
+
+
+def test_an_urgent_turn_goes_by_what_each_position_offers_one_turn_later() -> None:
+    """After a back now: a kicker (12) there half the time at the next turn and, if so,
+    still there at the one after; a defense (15) sure to be there next and there half
+    the time after that. Waiting a turn costs the kicker 6 and the defense 7.5, so an
+    urgent turn takes the defense, and the turn after finds the kicker half the time."""
+    model = TeamModel(DEEP, DEEP_LEVELS)
+    allowed = [
+        Candidate(BACK_130, 1.0, 1.0),
+        Candidate(KICKER_12, 1.0, 0.5, p_after=0.5),
+        Candidate(DEFENSE, 1.0, 1.0, p_after=0.5),
+    ]
+    assert [allowed[1].lasts(n) for n in (1, 2, 3)] == [0.5, 0.5, 0.25]
+    assert [allowed[2].lasts(n) for n in (1, 2, 3)] == [1.0, 0.5, 0.5]
+
+    def ahead(candidates: list[Candidate], turns: int, urgent_turns: int) -> float:
+        return _picks_ahead(
+            _Strengths(model, 6), MINE, candidates, 0, [0, 1, 2], {}, turns, 1.0,
+            urgent_turns=urgent_turns,
+        )  # fmt: skip
+
+    assert ahead(allowed, 2, 1) == pytest.approx(15.0 + 0.5 * 12.0)
+    assert ahead(allowed, 2, 0) == pytest.approx(15.0 + 0.5 * 12.0)  # best first: the same
+    # A kicker who will be gone for good after the next turn is the urgent one: if he
+    # is there he is taken, and the defense waits for the turn after.
+    last_call = [allowed[0], Candidate(KICKER_12, 1.0, 0.5, p_after=0.0), allowed[2]]
+    assert ahead(last_call, 2, 1) == pytest.approx(0.5 * (12.0 + 0.5 * 15.0) + 0.5 * 15.0)
+    # The last turn played out is never urgent: nothing can wait, so the best there
+    # is taken.
+    assert ahead(last_call, 1, 1) == pytest.approx(15.0)
