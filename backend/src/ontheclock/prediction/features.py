@@ -5,6 +5,10 @@ A player's utility for the team on the clock is linear in three blocks of featur
 * **alt** (per player): the player's value at this pick, from ADP: the log ratio of the
   pick ADP expects them at to the current pick (with hinges, so the effect can bend),
   the same gap in rounds, and how much drafts disagree about them.
+  Then the same gap in units of the player's own spread (``z``: two picks past ADP
+  is a long way for a player every draft takes at the same spot and nothing for one
+  drafts disagree on), with hinges, and the value and round numbers times the spread
+  (:data:`SPREAD_NAMES`).
 * **group** (per position group, for the picking team): everything that is the same for
   all players of one position: a position intercept, the stage of the draft, lineup
   need, how many the team already has, the team's current streak, how long since it
@@ -50,12 +54,23 @@ LATE_PROGRESS = 0.75
 """Draft progress past which the per-position ``late`` feature starts to rise (kickers
 and defenses go in the last rounds, more sharply than a quadratic can follow)."""
 
+Z_KNOTS = (-2.0, -1.0, 0.0, 1.0, 2.0)
+Z_CLIP = 4.0
+SPREAD_NAMES: tuple[str, ...] = (
+    "z",
+    *(f"z_hinge_{k:+.1f}" for k in Z_KNOTS),
+    "value_x_spread",
+    *(f"value_hinge_{k:+.1f}_x_spread" for k in VALUE_KNOTS),
+    "rounds_x_spread",
+    "rounds_hinge_0_x_spread",
+)
 ALT_NAMES: tuple[str, ...] = (
     "value",
     *(f"value_hinge_{k:+.1f}" for k in VALUE_KNOTS),
     "rounds",
     "rounds_hinge_0",
     "log_rel_spread",
+    *SPREAD_NAMES,
 )
 RANK_NAMES: tuple[str, ...] = ("log_rank", "rank1", "rank_le3", "rank_le10", "log_rank_past10")
 _PER_GROUP = (
@@ -159,6 +174,7 @@ ADDED_FEATURES: frozenset[str] = frozenset(
         *SLOPE_NAMES,
         *STATE_BY_GROUP,
         *STATE_BY_STAGE,
+        *SPREAD_NAMES,
     )
 )
 """Features added after models were already in use. A model file without them is read
@@ -300,7 +316,20 @@ def alt_features[F: np.floating](
     cols = [value]
     cols += [np.maximum(value - value.dtype.type(k), zero) for k in VALUE_KNOTS]
     cols += [rounds, np.maximum(rounds, zero), rel_spread]
+    z = spread_gap(value, rel_spread)
+    cols += [z, *(np.maximum(z - value.dtype.type(k), zero) for k in Z_KNOTS)]
+    cols += [col * rel_spread for col in cols[: 3 + len(VALUE_KNOTS)]]
     return np.stack(cols, axis=-1)
+
+
+def spread_gap[F: np.floating](value: NDArray[F], rel_spread: NDArray[F]) -> NDArray[F]:
+    """How far past (negative) or short of (positive) his ADP a player is at this pick,
+    in units of how much drafts disagree about him: ``(expected - pick) / spread``,
+    from the two raw numbers, clipped."""
+    one = value.dtype.type(1)
+    z = (one - np.exp(-value)) / np.exp(rel_spread)
+    clipped: NDArray[F] = np.clip(z, -value.dtype.type(Z_CLIP), value.dtype.type(Z_CLIP))
+    return clipped
 
 
 def alt_features_by_feature(
@@ -319,7 +348,15 @@ def alt_features_by_feature(
     first = 1 + len(VALUE_KNOTS)
     out[first] = r
     np.maximum(r, 0.0, out=out[first + 1])
-    out[first + 2] = rel_spread.reshape(-1)
+    s = rel_spread.reshape(-1)
+    out[first + 2] = s
+    at = first + 3
+    out[at] = spread_gap(v, s)
+    for row, knot in enumerate(Z_KNOTS, start=at + 1):
+        np.subtract(out[at], np.float32(knot), out=out[row])
+        np.maximum(out[row], 0.0, out=out[row])
+    at += 1 + len(Z_KNOTS)
+    np.multiply(out[: first + 2], s[None, :], out=out[at:])
     return out
 
 

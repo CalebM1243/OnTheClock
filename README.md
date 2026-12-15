@@ -48,6 +48,7 @@ Not checked yet in a real draft room: keepers, and a draft in a private ESPN lea
 | [`docs/SCOREBOARD.md`](docs/SCOREBOARD.md) | The current numbers: advice edge per season, pick prediction accuracy, advice speed. |
 | [`docs/SANITY.md`](docs/SANITY.md) | The sanity checker: simulated drafts that flag silly advice rosters. |
 | [`docs/SNAPSHOTS.md`](docs/SNAPSHOTS.md) | Keeping dated copies of Sleeper's projections and ADP through draft season. |
+| [`docs/BACKLOG.md`](docs/BACKLOG.md) | How work is planned: backlog items as GitHub Issues, labels, claiming an item. |
 
 ## Quick start
 

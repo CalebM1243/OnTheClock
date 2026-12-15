@@ -19,11 +19,14 @@ from ontheclock.prediction.features import (
     N_FEATURES,
     SLOPE_BLOCK,
     SLOPE_NAMES,
+    SPREAD_NAMES,
     STAGE_NAMES,
     STATE_BY_GROUP,
     STATE_BY_STAGE,
     STATE_NAMES,
     VALUE_CLIP,
+    Z_CLIP,
+    Z_KNOTS,
     Weights,
     alt_features,
     alt_features_by_feature,
@@ -39,6 +42,7 @@ from ontheclock.prediction.features import (
     logsumexp,
     rank_features,
     rank_utility,
+    spread_gap,
     utilities,
 )
 from ontheclock.prediction.state import BatchState, DraftSpec
@@ -125,6 +129,44 @@ def test_alt_features_add_hinges_and_keep_dtype() -> None:
     assert named["value_hinge_+0.5"] == 0.0
     assert features[0, ALT_NAMES.index("rounds_hinge_0")] == 0.0
     assert features[2, ALT_NAMES.index("rounds_hinge_0")] == 3.0
+
+
+def test_the_spread_gap_is_the_distance_from_adp_in_units_of_the_players_spread() -> None:
+    spec = make_spec(teams=4, rounds=6)
+    universe = make_universe(40, sd=3.0)
+    pick_no = 12
+    raw = alt_raw(universe, spec, pick_no)
+    z = spread_gap(raw.value, raw.rel_spread)
+    expected = universe.expected_pick(spec.teams)
+    plain = (expected - pick_no) / (universe.spread(spec.teams) + 1e-3 * expected)
+    assert np.allclose(z, np.clip(plain, -Z_CLIP, Z_CLIP), atol=1e-9)
+    assert z[np.argmin(np.abs(expected - pick_no))] == pytest.approx(0.0, abs=0.5)
+    assert z.min() == -Z_CLIP or z.max() == Z_CLIP  # some player is far enough to clip
+    # A player drafts agree on is further from his ADP, in his own units, than one
+    # they disagree on, at the same distance in picks.
+    sure = alt_raw(make_universe(40, sd=1.0), spec, pick_no)
+    unsure = alt_raw(make_universe(40, sd=6.0), spec, pick_no)
+    near = np.abs(expected - pick_no) < 4
+    assert np.all(
+        np.abs(spread_gap(sure.value, sure.rel_spread))[near]
+        >= np.abs(spread_gap(unsure.value, unsure.rel_spread))[near]
+    )
+
+
+def test_the_spread_features_are_the_gap_its_hinges_and_the_value_numbers_times_spread() -> None:
+    rng = np.random.default_rng(3)
+    value = rng.normal(size=30)
+    rounds = rng.normal(size=30) * 2
+    spread = rng.normal(size=30) - 1.5
+    named = dict(zip(ALT_NAMES, alt_features(value, rounds, spread).T, strict=True))
+    z = spread_gap(value, spread)
+    assert np.array_equal(named["z"], z)
+    for knot in Z_KNOTS:
+        assert np.array_equal(named[f"z_hinge_{knot:+.1f}"], np.maximum(z - knot, 0.0))
+    for name in ALT_NAMES[: ALT_NAMES.index("log_rel_spread")]:
+        assert np.allclose(named[f"{name}_x_spread"], named[name] * spread), name
+    assert ALT_NAMES[-len(SPREAD_NAMES) :] == SPREAD_NAMES
+    assert len(SPREAD_NAMES) == 1 + len(Z_KNOTS) + ALT_NAMES.index("log_rel_spread")
 
 
 def test_alt_utility_matches_the_features() -> None:

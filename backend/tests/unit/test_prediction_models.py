@@ -15,6 +15,7 @@ from ontheclock.prediction.features import (
     RANK_BLOCK,
     SLOPE_BLOCK,
     SLOPE_NAMES,
+    SPREAD_NAMES,
     STATE_BY_GROUP,
     STATE_BY_STAGE,
     Weights,
@@ -29,6 +30,7 @@ from ontheclock.prediction.models import (
     save_model,
 )
 from ontheclock.prediction.state import BatchState
+from ontheclock.prediction.universe import G
 from tests.prediction_helpers import make_spec, make_universe
 
 K, DEF = 4, 5
@@ -247,6 +249,32 @@ def test_a_model_file_from_before_the_slope_weights_loads_as_the_model_it_was() 
     assert np.array_equal(
         loaded.component_log_probs(universe, state, 0, 9),
         model.component_log_probs(universe, state, 0, 9),
+    )
+
+
+def test_a_model_file_from_before_the_spread_features_loads_as_the_model_it_was() -> None:
+    """A file without the value-by-spread features or their per-position copies: what
+    the server holds when this code first meets it."""
+    rng = np.random.default_rng(7)
+    gone = {*SPREAD_NAMES, *(f"{name}_g{g}" for name in SPREAD_NAMES for g in range(G))}
+    newer = np.array([name in gone for name in FEATURE_NAMES])
+    assert newer.sum() == len(SPREAD_NAMES) * (G + 1)
+    vector = np.where(newer, 0.0, rng.normal(size=N_FEATURES))
+    model = LogitMixture.single(Weights.from_vector(vector))
+    data = model.to_dict()
+    keep = np.flatnonzero(~newer)
+    data["feature_names"] = [FEATURE_NAMES[i] for i in keep]
+    data["components"] = [[stored[i] for i in keep] for stored in data["components"]]
+    assert "log_rel_spread" in data["feature_names"]
+    assert "value_g0" in data["feature_names"]
+    assert "z" not in data["feature_names"]
+    loaded = LogitMixture.from_dict(json.loads(json.dumps(data)))
+    assert np.array_equal(loaded.components[0].vector(), vector)
+    universe = make_universe(30)
+    state = BatchState(make_spec(teams=4, rounds=6), universe.size)
+    assert np.array_equal(
+        loaded.component_log_probs(universe, state, 0, 13),
+        model.component_log_probs(universe, state, 0, 13),
     )
 
 

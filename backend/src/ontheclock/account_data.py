@@ -13,9 +13,14 @@ league drafts (``imports.sqlite3``, :mod:`ontheclock.imports`).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ontheclock.accounts import Account
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +91,26 @@ class AccountDataHolders:
             if dropped:
                 counts[name] = dropped
         return Forgotten(counts=counts, failed=tuple(failed))
+
+
+async def forget_if_deleted(app: Any, account: Account | None) -> bool:
+    """After a write for ``account``: if the account was deleted meanwhile, forget what
+    every holder keeps for it again, and say so (security review, issue #226).
+
+    A request let in just before ``DELETE`` can write after the delete's last forget.
+    Writers call this once their write is done: either the write finished before that
+    last forget (which removed it) or the account was already gone before this check
+    (which removes it here), so nothing stays behind. On the event loop, like the
+    delete itself (a holder ends live ESPN feeds); the accounts file in a thread."""
+    accounts = getattr(app.state, "accounts", None)
+    holders: AccountDataHolders | None = getattr(app.state, "account_data", None)
+    if account is None or accounts is None or holders is None:
+        return False
+    if await asyncio.to_thread(accounts.account_by_id, account.id) is not None:
+        return False
+    holders.forget(account.id)
+    log.info("forgot data written for an account deleted meanwhile")
+    return True
 
 
 def caller_key(account_id: int) -> str:
