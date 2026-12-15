@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#0f1318" />
         <meta name="referrer" content="no-referrer" />
-        <title>OnTheClock: what is kept about you</title>
+        <title>OnTheClock privacy policy</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -37,6 +37,8 @@
             }
             a {
                 color: #ffcf70;
+                /* A finger-sized target without moving the text: inline padding. */
+                padding: 10px 0;
             }
             li {
                 margin-bottom: 0.4rem;
@@ -48,7 +50,7 @@
     </head>
     <body>
         <main>
-            <h1>What OnTheClock keeps about you, and how to have it removed</h1>
+            <h1>Privacy policy: what OnTheClock keeps about you, and how to have it removed</h1>
             <p class="updated">Last updated December 15, 2026.</p>
             <p>
                 OnTheClock is a draft helper for fantasy football on Sleeper and ESPN. It guesses
@@ -56,6 +58,39 @@
                 page is for everyone it might know about: the people who use it, and the people they
                 draft with.
             </p>
+
+            <p>
+                In short: it reads fantasy football draft rooms and league pages to give draft and
+                waiver advice, keeps as little as it can, never sells or shares anything, and you
+                can delete your own account and data yourself at any time on the
+                <a href="/app/account/">account page</a>.
+            </p>
+
+            <h2>What the browser extension reads, and when</h2>
+            <ul>
+                <li>
+                    It runs only on Sleeper (sleeper.com, sleeper.app) and on ESPN fantasy football
+                    pages (fantasy.espn.com/football). It reads nothing on any other site.
+                </li>
+                <li>
+                    In a draft room it reads the draft as it happens (the picks, the teams, the
+                    clock, and in an auction the player up for bid and the bids), so it can show its
+                    advice next to the board. It sends the draft's id and picks to the OnTheClock
+                    server, which works out the advice and sends it back.
+                </li>
+                <li>
+                    On an ESPN league page that is not a draft, it reads what the waiver advice
+                    needs (below, under "If you use it").
+                </li>
+                <li>
+                    It keeps its own settings, your sign-in and its panel's layout in the browser's
+                    extension storage. They stay on your computer.
+                </li>
+                <li>
+                    It never reads your browsing history, other tabs, passwords, payment details,
+                    messages or anything you type, and it never changes anything on Sleeper or ESPN.
+                </li>
+            </ul>
 
             <h2>If you draft in a league with someone who uses it</h2>
             <ul>
@@ -116,6 +151,48 @@
                 <li>Deleting your account deletes the league drafts it brought in.</li>
             </ul>
 
+            <h2>Why it keeps what it keeps</h2>
+            <ul>
+                <li>
+                    Your account and sessions: to let you in, and to keep each person's drafts,
+                    leagues and limits apart.
+                </li>
+                <li>
+                    Draft and league data: only to give draft and waiver advice, and to make it
+                    better.
+                </li>
+                <li>
+                    Nothing is used for advertising, credit or lending decisions, or anything other
+                    than the draft and waiver help described here. The operator sees account names
+                    and emails to manage invites; otherwise no person reads your data, unless you
+                    ask for help or the law requires it.
+                </li>
+                <li>
+                    Where it comes from Google sign-in, its use follows the
+                    <a
+                        href="https://developer.chrome.com/docs/webstore/program-policies/limited-use"
+                        >Chrome Web Store User Data Policy, including the Limited Use
+                        requirements</a
+                    >.
+                </li>
+            </ul>
+
+            <h2>Where it is kept, and who else sees it</h2>
+            <ul>
+                <li>
+                    On OnTheClock's server, at a hosting company (Railway) that runs it, over
+                    encrypted connections (https) only. Emails and Google account ids are also
+                    encrypted on its disk.
+                </li>
+                <li>
+                    Sign in with Google goes through Google. Google tells the server your email
+                    address and account id, and nothing else.
+                </li>
+                <li>
+                    No one else: nothing is sold, rented, or given to advertisers or data brokers.
+                </li>
+            </ul>
+
             <h2>What it never does</h2>
             <ul>
                 <li>
@@ -124,6 +201,16 @@
                 <li>It never sells, shares or publishes anything about you.</li>
                 <li>It can't change anything in your league: it only reads.</li>
             </ul>
+
+            <h2>Delete your own data</h2>
+            <p>
+                If you use OnTheClock, open the <a href="/app/account/">account page</a> and sign
+                in. It lists what is kept for your account and has a button that deletes all of it
+                at once: your account, every signed-in browser and extension, what the server keeps
+                for you, and your email's place on the invite list. It can't be undone. Then remove
+                the extension from Chrome (chrome://extensions, Remove), which deletes what it kept
+                on your computer.
+            </p>
 
             <h2>How to opt out or have your data removed</h2>
             <p>
@@ -144,6 +231,19 @@
                     a league's imported drafts are deleted for every account that brought them in.
                 </li>
             </ul>
+
+            <h2>Children</h2>
+            <p>
+                OnTheClock is not meant for anyone under 13 and doesn't knowingly keep their data.
+            </p>
+
+            <h2>Changes to this policy</h2>
+            <p>
+                When this page changes, its date at the top changes too. A change that keeps more
+                about you, or uses it for something new, will be told to the people who use
+                OnTheClock before it takes effect. See also the
+                <a href="/app/terms/">terms of use</a>.
+            </p>
         </main>
     </body>
 </html>

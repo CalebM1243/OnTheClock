@@ -218,6 +218,8 @@ function Setup(props: {
       <p class="otd-privacy">
         <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>
+        <a href="/app/account/">See or delete your data</a>
+        <a href="/app/terms/">Terms of use</a>
       </p>
     </form>
   );

@@ -116,6 +116,8 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   signOutButton.hidden = email === "";
   element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
+  element("account", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/account/");
+  element("terms", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/terms/");
   element("phone", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/");
   if (!show.fields) return;
   serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;

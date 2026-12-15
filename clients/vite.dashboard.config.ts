@@ -4,12 +4,14 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Five pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Seven pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the waiver page (league/index.html,
 // at /app/league/), the privacy notice
 // (privacy/index.html, at /app/privacy/, no script: anyone may be sent its link) and
 // the user guide (guide/index.html, at /app/guide/, no script either; its pictures
-// come from scripts/guide-screenshots.mjs).
+// come from scripts/guide-screenshots.mjs), the terms of use (terms/index.html, at
+// /app/terms/, no script) and the account page (account/index.html, at /app/account/:
+// see or delete what is kept for your account).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -27,6 +29,8 @@ export default defineConfig({
         league: resolve(root, "league/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
+        terms: resolve(root, "terms/index.html"),
+        account: resolve(root, "account/index.html"),
       },
     },
   },
