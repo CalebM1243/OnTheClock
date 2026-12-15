@@ -667,10 +667,17 @@ is the check: the style alone takes the availability Brier at the person's turns
 from 0.0550 to 0.0496 (-0.0055, 95% interval -0.0096 to -0.0020 over the 15 turns,
 better at 14) and the others' picks from 2.56 to 2.39 nats, because seats that keep
 taking the top of the ranking are now read as on autopick by the later rounds (belief
-0.62 past round 8, where it was 0.43). With those seats started on autopick it would
-be 0.0386, but an ESPN room says neither that it is a mock nor which seats nobody
-holds; reading that from the room (the league's teams and their owners, as the
-extension already reads the league) is the open half. What was measured and left
+0.62 past round 8, where it was 0.43). An ESPN mock's computer seats also start at
+98% on it, as Sleeper's do. A room from ESPN's mock lobby says so in its league
+settings (`draftSettings.leagueSubType` is `MOCKDRAFT_LOBBY`) and its computer teams
+have no owner; the extension sends the first as it is and, for each team, only
+whether anybody owns it (`hasOwner`, never who), and the server sets
+`Manager.has_account` from it in a mock lobby room alone (an ownerless team in a real
+league is not the computer's, and an older extension sends neither). On the two
+recorded ESPN mocks (12-team PPR, eleven computer seats each, neither in the fit) the
+start takes the Brier from 0.0496 to 0.0386 and, in the second, from 0.0449 to 0.0343
+(-0.0106, 95% interval -0.0182 to -0.0044 over its 15 turns, better at 12; the
+others' picks from 2.38 to 2.06 nats). What was measured and left
 alone: an empty team in a real Sleeper league does not draft like the computer (300
 held-out 2026 league drafts: the style changes nothing, -0.0002 nats a pick, and
 starting such seats at even odds of autopick costs 0.02 to 0.04 on their picks), so

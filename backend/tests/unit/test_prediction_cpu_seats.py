@@ -1,4 +1,4 @@
-"""The computer's seats in a Sleeper mock: which rooms have them, the style they get
+"""The computer's seats in a Sleeper or ESPN mock: which rooms have them, the style they get
 and where their belief starts, on its own and through the live predictor. Made-up
 players and drafts throughout."""
 
@@ -73,21 +73,25 @@ def test_the_computer_goes_down_the_list_and_leaves_kickers_for_the_end() -> Non
 # ------------------------------------------------------------ which rooms
 
 
-def test_only_a_sleeper_mock_with_a_seat_nobody_holds_has_computer_seats() -> None:
+def test_a_mock_with_a_seat_nobody_holds_has_computer_seats() -> None:
     assert has_cpu_seats(room())
     # An empty team in a real league is often drafted by hand: the model's own start.
     assert not has_cpu_seats(room(league_id="l1"))
-    # ESPN's rooms are read differently; nothing was measured there.
-    assert not has_cpu_seats(room(platform=Platform.ESPN))
+    # An ESPN room always has a league id, and says which seats nobody holds only
+    # when it comes from the mock lobby: there the seats alone decide.
+    assert has_cpu_seats(room(platform=Platform.ESPN, league_id="l1"))
+    assert has_cpu_seats(room(platform=Platform.ESPN))
 
 
-@pytest.mark.parametrize("has_account", [True, None])
-def test_a_mock_where_no_seat_is_known_to_be_empty_has_none(has_account: bool | None) -> None:
-    managers = tuple(
-        Manager(platform_id=f"m{i}", draft_slot=i, has_account=has_account)
-        for i in range(1, TEAMS + 1)
-    )
-    assert not has_cpu_seats(context_for(teams=TEAMS, league_id=None, managers=managers))
+@pytest.mark.parametrize("platform", list(Platform))
+def test_a_room_where_every_seat_is_held_or_unknown_has_none(platform: Platform) -> None:
+    for known in ((True, True), (True, None), (None, None)):
+        managers = tuple(
+            Manager(platform_id=f"m{i}", draft_slot=i, has_account=known[i % 2])
+            for i in range(1, TEAMS + 1)
+        )
+        context = context_for(teams=TEAMS, league_id=None, platform=platform, managers=managers)
+        assert not has_cpu_seats(context)
 
 
 # -------------------------------------------------------------- the room's model
@@ -126,12 +130,24 @@ def test_a_league_room_and_a_model_without_autopick_keep_the_model_itself() -> N
     assert model_for_room(noise, room(platform=Platform.ESPN)) is noise
 
 
-@pytest.mark.parametrize("league_id", [None, "l1"])
-def test_an_espn_room_gets_the_computers_style_and_the_usual_start(league_id: str | None) -> None:
-    """ESPN does not say which seats nobody holds, nor that a room is a mock: every
-    seat starts where the model starts anybody, and only the autopick style changes."""
+def espn_league_room() -> DraftContext:
+    """An ESPN league, or a mock read by an older extension: no seat says whether
+    anybody holds it."""
+    managers = tuple(Manager(platform_id=f"m{i}", draft_slot=i) for i in range(1, TEAMS + 1))
+    return context_for(teams=TEAMS, league_id="l1", platform=Platform.ESPN, managers=managers)
+
+
+def espn_mock() -> DraftContext:
+    """A room of ESPN's mock lobby: it has a league id like any ESPN room, and only
+    :data:`PERSON`'s team has an owner."""
+    return room(platform=Platform.ESPN, league_id="l1")
+
+
+def test_an_espn_league_gets_the_computers_style_and_the_usual_start() -> None:
+    """A league does not say which seats nobody holds: every seat starts where the
+    model starts anybody, and only the autopick style changes."""
     model = with_autopick()
-    espn = model_for_room(model, room(platform=Platform.ESPN, league_id=league_id))
+    espn = model_for_room(model, espn_league_room())
     assert isinstance(espn, LogitMixture)
     assert espn is not model
     assert espn.autopick is not None
@@ -142,18 +158,29 @@ def test_an_espn_room_gets_the_computers_style_and_the_usual_start(league_id: st
     np.testing.assert_array_equal(espn.log_prior, model.log_prior)
 
 
+def test_an_espn_mock_starts_its_computer_seats_on_the_computers_style() -> None:
+    model = with_autopick()
+    mock = model_for_room(model, espn_mock())
+    assert isinstance(mock, LogitMixture)
+    assert mock.autopick is not None
+    np.testing.assert_array_equal(mock.autopick.vector(), cpu_style().vector())
+    assert mock.empty_seat_autopick == SLEEPER_CPU_SHARE
+    np.testing.assert_allclose(np.exp(mock.start()), [0.9, 0.1])
+    assert model.empty_seat_autopick is None
+
+
 def test_an_espn_rooms_picks_are_read_with_the_computers_style() -> None:
     """Seats that take the top of the list round after round come to be read as on
     autopick in an ESPN room, from the usual small start; the fitted style of
     ``contrary`` would have ruled autopick out for good."""
     live = predictor(contrary())
     picks = [f"p{i:03d}" for i in range(16)]
-    espn = live.rebuild(engine_with(room(platform=Platform.ESPN, league_id="l1"), picks))
+    espn = live.rebuild(engine_with(espn_league_room(), picks))
     league = live.rebuild(engine_with(room(league_id="l1"), picks))
     assert np.exp(espn.log_posteriors[0][-1]) > 0.5
     assert np.exp(league.log_posteriors[0][-1]) < 0.01
     # Before any pick an ESPN seat is no nearer autopick than a league's.
-    start = live.rebuild(engine_with(room(platform=Platform.ESPN, league_id="l1"), []))
+    start = live.rebuild(engine_with(espn_league_room(), []))
     assert np.exp(start.log_posteriors[0][-1]) == pytest.approx(0.1)
 
 
@@ -180,6 +207,13 @@ def test_before_the_first_pick_a_mocks_computer_seats_are_on_autopick() -> None:
         assert shares[manager] == pytest.approx(SLEEPER_CPU_SHARE)
     # The same seats in a league start like everybody else.
     assert autopick_shares(live, room(league_id="l1")) == pytest.approx(
+        dict.fromkeys(("m1", "m2", "m3", "m4"), 0.1)
+    )
+    # An ESPN mock's computer seats start there too; an ESPN league's seats do not.
+    assert autopick_shares(live, espn_mock()) == pytest.approx(
+        {"m1": SLEEPER_CPU_SHARE, PERSON: 0.1, "m3": SLEEPER_CPU_SHARE, "m4": SLEEPER_CPU_SHARE}
+    )
+    assert autopick_shares(live, espn_league_room()) == pytest.approx(
         dict.fromkeys(("m1", "m2", "m3", "m4"), 0.1)
     )
     # The predictor's own model is the fitted one still.

@@ -8,7 +8,8 @@ here, in one place. Fields marked "unverified" have not been checked against a r
 league yet.
 
 Account ids (SWIDs: team ``owners``, ``members``) are deliberately not modelled: the
-server has no use for them, and the extension strips them before sending.
+server has no use for them, and the extension strips them before sending. It sends
+only whether a team has an owner at all (``hasOwner``).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 MAX_TEAMS_SENT = 64
 MAX_PICKS_SENT = 64 * 100
 MAX_SCORING_ITEMS = 400
+MOCK_LOBBY = "MOCKDRAFT_LOBBY"
 
 
 def _int_or_none(value: Any) -> Any:
@@ -75,7 +77,12 @@ def _rank_map(value: Any) -> Any:
     return out
 
 
+def _bool_or_none(value: Any) -> Any:
+    return value if isinstance(value, bool) else None
+
+
 LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
+Flag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
@@ -95,6 +102,13 @@ class EspnDraftSettings(EspnModel):
     keeper_count: LooseInt = Field(default=None, alias="keeperCount")
     date: LooseInt = None
     """Draft start, epoch milliseconds."""
+    league_sub_type: Text = Field(default=None, alias="leagueSubType")
+    """``MOCKDRAFT_LOBBY`` in a room of ESPN's mock draft lobby (seen, December 2026);
+    not sent by extensions built before it was read."""
+
+    @property
+    def is_mock_lobby(self) -> bool:
+        return self.league_sub_type == MOCK_LOBBY
 
 
 class EspnRosterSettings(EspnModel):
@@ -137,6 +151,11 @@ class EspnTeam(EspnModel):
     name: Text = None
     location: Text = None
     nickname: Text = None
+    has_owner: Flag = Field(default=None, alias="hasOwner")
+    """Whether any account owns the team, as the extension saw it (``owners`` or
+    ``primaryOwner`` present); never who. ``None`` from an extension built before
+    this was sent. In a mock lobby room the teams nobody joined have no owner (seen:
+    eleven of twelve, named "Team N", drafted by ESPN's computer)."""
 
     @property
     def display_name(self) -> str | None:
