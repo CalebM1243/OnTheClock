@@ -17,6 +17,7 @@ from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.report.build import (
     GRADES,
     ReportUnavailableError,
+    _ranks,
     _sim_player,
     grade_for,
     report_draft,
@@ -504,3 +505,27 @@ def test_a_league_without_divisions_gets_the_same_report() -> None:
     for divisions in ((1,) * 12, (None,) * 11 + (2,)):
         same = report_draft(twelve_teams(divisions=divisions), BASELINES, adp=ADP, sim=QUICK)
         assert same == plain
+
+
+def test_a_pick_taken_exactly_at_its_adp_is_neither_value_nor_reach() -> None:
+    engine = snake("m1")
+    on_the_dot = {
+        entry.player.player_key: float(entry.pick_no or 0)
+        for team in engine.snapshot().teams
+        for entry in team.entries
+    }
+    report = report_draft(engine, BASELINES, adp=on_the_dot, sim=QUICK)
+    for team in report.teams:
+        market = team.market
+        assert market is not None
+        assert market.gain == 0
+        assert market.best_value is None
+        assert market.biggest_reach is None
+        assert market.league_rank == 1  # all tied: they share the best rank
+
+
+def test_ranks_give_ties_the_better_place_and_ignore_float_dust() -> None:
+    assert _ranks([3.0, 5.0, 3.0, 1.0]) == [2, 1, 2, 4]
+    assert _ranks([1.0, 1.0 + 5e-10]) == [1, 1]  # the same number, to a billionth
+    assert _ranks([1.0, 1.0 + 5e-9]) == [2, 1]
+    assert _ranks([]) == []
