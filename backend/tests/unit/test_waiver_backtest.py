@@ -444,7 +444,7 @@ def test_helper_bids() -> None:
         {"dollars_per_point": -1.0},
         {"candidates_per_position": 0},
         {"max_moves": -1},
-    ],  # fmt: skip
+    ],
 )
 def test_bad_helper_settings(kwargs: dict[str, object]) -> None:
     with pytest.raises(ValueError):  # noqa: PT011
