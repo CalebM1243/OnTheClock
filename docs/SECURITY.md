@@ -28,9 +28,9 @@ else access, and whenever someone asks to be removed.
 | Dynasty ADP tables (`dynasty adp`) | project files `dynasty/adp/` | Averages per player; no draft, manager or league ids |
 | Live drafts followed | server memory only | ESPN feeds readable only by the account that started them |
 
-Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_DATA_KEY`,
-`ONTHECLOCK_IMPORT_SALT` and `RAILWAY_TOKEN` (GitHub) live only in Railway's variables or
-GitHub's secrets; the PC keeps the models token DPAPI-encrypted. None is in the repository
+Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS_TOKEN`,
+`ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, and on GitHub `RAILWAY_TOKEN` and
+`OTC_STATUS_TOKEN`, live only in Railway's variables or GitHub's secrets; the PC keeps the models token DPAPI-encrypted. None is in the repository
 (the git history was scanned in December 2026) or printed by any command.
 
 ## Removing someone, on request

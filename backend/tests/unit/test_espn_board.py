@@ -288,3 +288,66 @@ def test_linear_draft_order() -> None:
     assert board.context.settings.draft_type is DraftType.LINEAR
     feed(board, *(owner_line(board, n, 1000 + n) for n in range(1, 13)))
     assert board.picks[11].manager.platform_id == board.picks[1].manager.platform_id
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def test_only_a_state_of_1_starts_the_draft() -> None:
+    board = tracker()
+    assert feed(board, "STATE 0", "STATE 2") == []
+    assert board.status is DraftStatus.PRE_DRAFT
+    events = feed(board, "STATE 1")
+    assert [e.current for e in events if isinstance(e, StatusChanged)] == [DraftStatus.DRAFTING]
+
+
+def test_only_lines_that_carry_account_data_count_as_refused() -> None:
+    board = tracker()
+    feed(board, "TOKEN abc", "JOINED 1 x", "LEFT 1 x", "PING", "AUTOSUGGEST 4429795")
+    assert board.stats.refused == 3
+
+
+def test_the_missing_picks_message_names_one_pick_or_the_first_five() -> None:
+    board = tracker()
+
+    def message(*picks: int) -> list[str]:
+        events = feed(board, *(owner_line(board, n, 1000 + n) for n in picks))
+        return [e.message for e in events if isinstance(e, SourceDegraded)]
+
+    fill = ": the draft room's next update should fill"
+    assert message(1, 3) == [f"missing pick 2{fill} it"]
+    assert message(4, 6) == [f"missing picks 2, 5{fill} them"]
+    assert message(10) == [f"missing picks 2, 5, 7, 8, 9{fill} them"]
+    assert message(15) == [f"missing picks 2, 5, 7, 8, 9...{fill} them"]
+
+
+def test_before_the_order_is_known_a_picks_round_comes_from_its_number() -> None:
+    board = tracker(pick_order=[])
+    events = feed(board, *(f"SELECTED {team} {1000 + team} 20" for team in (5, 2, 11)))
+    assert [(e.pick.round, e.pick.round_pick) for e in events if isinstance(e, PickMade)] == [
+        (1, 1),
+        (1, 2),
+        (1, 3),
+    ]
+
+
+def test_an_auctions_eleventh_sale_starts_its_second_round() -> None:
+    board = tracker(draft_type="AUCTION")
+    feed(board, *(f"SELECTED 5 {1000 + n} 20" for n in range(1, 12)))
+    eleventh = board.picks[11]
+    assert (eleventh.round, eleventh.round_pick) == (2, 1)
+
+
+def test_kept_players_at_the_boards_first_and_last_picks_are_placed() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    kept = [(0, 1, 101), (1, 5, 102), (total, 5, 103), (total + 1, 5, 104)]
+    events = board.keepers(kept, NOW)
+    assert [e.pick.pick_no for e in events if isinstance(e, PickMade)] == [1, total]
+
+
+@pytest.mark.parametrize(("price", "amount"), [(1, 1), (0, None)])
+def test_an_auction_keeper_costs_what_espn_lists(price: int, amount: int | None) -> None:
+    board = tracker(draft_type="AUCTION")
+    board.keepers([(1, 5, 4429795, price)], NOW)
+    assert board.picks[1].auction_amount == amount

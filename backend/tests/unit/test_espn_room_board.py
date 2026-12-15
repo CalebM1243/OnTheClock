@@ -285,3 +285,23 @@ def test_a_snake_keepers_price_is_not_an_auction_amount() -> None:
     board = tracker()
     board.keepers([(1, 5, 4429795, 41)], NOW)
     assert board.picks[1].auction_amount is None
+
+
+# --------------------------------------- edges that mutation testing found unchecked
+
+
+def test_a_first_round_where_a_team_picks_twice_gives_no_order() -> None:
+    # A traded first-round pick: one team twice, another not at all.
+    board = tracker(pick_order=[])
+    teams = [*PICK_ORDER[:-1], PICK_ORDER[0]]
+    feed(board, "STATE 1", *(f"SELECTED {team} {7000 + i} 20" for i, team in enumerate(teams)))
+    assert len(board.picks) == TEAMS
+    assert not board.context.has_pick_order
+
+
+def test_an_init_of_a_finished_draft_places_its_last_pick_too() -> None:
+    board = tracker(in_progress=True)
+    owners = owners_of(board.context)
+    feed(board, init({n: 300 + n for n in range(1, TOTAL + 1)}, owners))
+    assert sorted(board.picks) == list(range(1, TOTAL + 1))
+    assert board.complete

@@ -142,6 +142,9 @@ jobs:
         timeout-minutes: 280
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          # /healthz's details (commit, models, drafts under way) once the server has a
+          # status token (issue #225); without it then, nothing is deployed.
+          OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
           OTC_COMMIT: ${{ env.SHA }}
           OTC_FORCE: ${{ inputs.force && '1' || '0' }}
         run: deploy/ci-deploy.sh

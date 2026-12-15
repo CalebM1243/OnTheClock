@@ -15,6 +15,7 @@ from ontheclock.domain import (
     TradedPick,
 )
 from ontheclock.domain.events import (
+    AuctionBlockChanged,
     ContextLoaded,
     PickMade,
     PicksInvalidated,
@@ -556,3 +557,60 @@ def test_status_rank_covers_every_status() -> None:
     from ontheclock.engine.state import _STATUS_RANK
 
     assert set(_STATUS_RANK) == set(DraftStatus)
+
+
+# ------------------------------------------ edges that mutation testing found unchecked
+
+
+class TestMutationEdges:
+    def test_a_reloaded_pre_draft_context_cannot_undo_a_started_draft(self) -> None:
+        engine = DraftEngine(make_context(status=DraftStatus.PRE_DRAFT))
+        engine.apply(StatusChanged(previous=DraftStatus.PRE_DRAFT, current=DraftStatus.DRAFTING))
+        assert not engine.apply(ContextLoaded(context=make_context(status=DraftStatus.PRE_DRAFT)))
+        assert engine.status is DraftStatus.DRAFTING
+
+    def test_a_keeper_in_the_last_round_occupies_that_pick(self) -> None:
+        # m1 keeps a player in round 3 of a 4-team, 3-round snake: pick #9.
+        keeper = Keeper(manager_id="m1", player_platform_id="k1", round=3)
+        engine = DraftEngine(make_context(keepers=(keeper,)))
+        assert 9 not in [u.pick_no for u in engine.remaining_picks()]
+        assert engine.snapshot().picks_left == 11
+
+    def test_a_snake_draft_without_its_order_is_not_complete(self) -> None:
+        engine = DraftEngine(make_context(slot_to_manager_id={}))
+        assert not engine.is_complete()
+
+    def test_the_auction_block_is_not_a_board_change(self) -> None:
+        engine = DraftEngine(make_context(draft_type=DraftType.AUCTION))
+        assert not engine.apply(AuctionBlockChanged(block=None, at=None))
+        assert engine.snapshot().version == 0
+
+    def test_a_snake_draft_with_a_budget_set_still_shows_no_money(self) -> None:
+        ctx = make_context()
+        ctx = ctx.model_copy(
+            update={"settings": ctx.settings.model_copy(update={"auction_budget": 200})}
+        )
+        team = DraftEngine(ctx).team("m1")
+        assert (team.budget_spent, team.budget_left, team.max_bid) == (None, None, None)
+
+    def test_the_last_open_spot_can_take_all_the_money_left(self) -> None:
+        ctx = make_context(teams=1, rounds=2, draft_type=DraftType.AUCTION, budget=10)
+        engine = DraftEngine(ctx)
+        engine.apply(PickMade(pick=make_pick(ctx, 1, "a", manager_id="m1", amount=3)))
+        team = engine.team("m1")
+        assert (team.roster_spots_left, team.budget_left, team.max_bid) == (1, 7, 7)
+
+    def test_a_full_roster_bids_nothing_even_with_money_left(self) -> None:
+        ctx = make_context(teams=1, rounds=2, draft_type=DraftType.AUCTION, budget=10)
+        engine = DraftEngine(ctx)
+        engine.apply(PickMade(pick=make_pick(ctx, 1, "a", manager_id="m1", amount=3)))
+        engine.apply(PickMade(pick=make_pick(ctx, 2, "b", manager_id="m1", amount=2)))
+        team = engine.team("m1")
+        assert (team.roster_spots_left, team.budget_left, team.max_bid) == (0, 5, 0)
+
+    def test_less_money_than_open_spots_bids_nothing(self) -> None:
+        ctx = make_context(teams=1, rounds=3, draft_type=DraftType.AUCTION, budget=10)
+        engine = DraftEngine(ctx)
+        engine.apply(PickMade(pick=make_pick(ctx, 1, "a", manager_id="m1", amount=10)))
+        team = engine.team("m1")
+        assert (team.roster_spots_left, team.budget_left, team.max_bid) == (2, 0, 0)

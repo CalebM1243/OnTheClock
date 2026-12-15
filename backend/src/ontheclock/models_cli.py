@@ -103,11 +103,13 @@ class Server:
 
     def drafts_under_way(self) -> int | None:
         """How many drafts the server is following now (its /healthz ``liveDrafts``);
-        ``None``: it could not be asked. A server too old to count says 0."""
+        ``None``: it could not be asked, or didn't say (a server that shows its details
+        only with a token, and didn't take this one): the promote then waits (#225).
+        The models token is sent; /healthz takes it as a status token."""
         try:
             with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
-                response = client.get(self.health_url)
-            count = response.json().get("liveDrafts", 0) if response.status_code == 200 else None
+                response = client.get(self.health_url, headers=self.headers)
+            count = response.json().get("liveDrafts") if response.status_code == 200 else None
         except (httpx.HTTPError, ValueError, AttributeError):
             return None
         ok = isinstance(count, int) and not isinstance(count, bool) and count >= 0

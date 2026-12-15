@@ -24,6 +24,44 @@ The in-season captures have their own daily check (`captures-health.yml`,
 `"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
 shows counts, messages or draft ids. The details are in the server's logs.
 
+## The status token
+
+Without a status token, anyone can read `/healthz`, including `liveDrafts` (how many
+drafts the server is following right now, which tells a stranger when someone is
+drafting) and the alert names. With `ONTHECLOCK_STATUS_TOKEN` set on the server,
+`/healthz` answers only `{"status": "ok"}` to everyone else, which is all Railway's own
+health check needs. The details go to a request that sends
+`Authorization: Bearer <status token>`; the admin and models tokens work too, so the
+PC's model-promote task needs no change.
+
+Everything in this repository that reads the details sends the GitHub secret
+`OTC_STATUS_TOKEN`: the deploy workflow, the server health check and the captures check.
+If the secret is missing or wrong once the server hides its details:
+
+- the deploy stops **before uploading anything** and says to set the secret (no false
+  rollback);
+- the health check opens a `server-alert` issue that names the secret;
+- a deploy or a model promote that can't read `liveDrafts` waits as if a draft were under
+  way, so neither can restart the server in the middle of a draft.
+
+To turn it on, from the repository root on the PC (the token is never shown):
+
+1. Make the token and put it on the clipboard:
+   ```powershell
+   $t = backend\.venv\Scripts\ontheclock.exe admin new-secret
+   $t | Set-Clipboard
+   ```
+2. **First** add it to GitHub: the repository's Settings > Secrets and variables >
+   Actions > New repository secret, name `OTC_STATUS_TOKEN`, paste, Add secret.
+3. **Then** set it on the server (this restarts it once):
+   ```powershell
+   $t | railway variable set ONTHECLOCK_STATUS_TOKEN --stdin --service OnTheClock
+   Set-Clipboard -Value ' '; Remove-Variable t
+   ```
+
+In that order nothing breaks in between: a server without the variable still shows its
+details to everyone, token or not. To turn it off, delete the Railway variable.
+
 ## How the alert reaches you
 
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
