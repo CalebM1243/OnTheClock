@@ -132,7 +132,14 @@ describe("leagueForServer", () => {
       financeSettings: { entryFee: 100 },
     },
     teams: [
-      { id: 1, abbrev: "AB", name: "Team", owners: ["{SWID}"], primaryOwner: "{SWID}" },
+      {
+        id: 1,
+        abbrev: "AB",
+        name: "Team",
+        divisionId: 1,
+        owners: ["{SWID}"],
+        primaryOwner: "{SWID}",
+      },
       { id: 2, abbrev: "TM2", name: "Team 2" },
       { id: 3, name: "Team 3", owners: [] },
       { id: 4, name: "Team 4", primaryOwner: "{SWID}" },
@@ -173,7 +180,7 @@ describe("leagueForServer", () => {
       },
       // Whether a team has an owner is sent; who it is never.
       teams: [
-        { id: 1, abbrev: "AB", name: "Team", hasOwner: true },
+        { id: 1, abbrev: "AB", name: "Team", divisionId: 1, hasOwner: true },
         { id: 2, abbrev: "TM2", name: "Team 2", hasOwner: false },
         { id: 3, name: "Team 3", hasOwner: false },
         { id: 4, name: "Team 4", hasOwner: true },

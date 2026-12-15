@@ -16,18 +16,26 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.waivers.live import LiveAdvice, advise, live_players
+from ontheclock.waivers.live import LiveAdvice, Trending, advise, live_players, trending_adds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
 
 PROJECTIONS_TTL_SECONDS = 30 * 60.0
 """Half an hour: fresh enough for injury news on a waiver day, and at most a few big
 reads an hour for every league together."""
+TRENDING_TTL_SECONDS = 15 * 60.0
+"""Trending adds move with the news, so they are read again sooner."""
+TRENDING_LIMIT = 200
+TRENDING_READ_SECONDS = 5.0
+"""The longest the advice waits for the trending list: it is extra, never worth
+holding an answer up for (the client alone can retry for half a minute)."""
+TRENDING_RETRY_SECONDS = 5 * 60.0
+"""After a failed read, how long requests go without asking Sleeper again."""
 MAX_WEEK = 18
 _SEASON = re.compile(r"\d{4}")
 
@@ -56,6 +64,9 @@ class WaiverService:
         self._clock = clock
         self._kept: dict[tuple[str, int], _Kept] = {}
         self._locks: dict[tuple[str, int], asyncio.Lock] = {}
+        self._trending: tuple[Trending, float] | None = None
+        self._trending_lock = asyncio.Lock()
+        self._trending_failed: float | None = None
 
     async def advice(self, league_id: str, username: str) -> LiveAdvice:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
@@ -93,6 +104,7 @@ class WaiverService:
             players=players,
             budget_left=_budget_left(settings, obj(team.get("settings"))),
             projections_at=this_week.read_at,
+            trending=await self._trending_adds(),
         )
 
     async def _rows(self, season: str, week: int) -> _Kept:
@@ -110,6 +122,32 @@ class WaiverService:
             )
             kept = _Kept(rows, self._clock(), self._monotonic())
             self._kept[key] = kept
+            return kept
+
+    async def _trending_adds(self) -> Trending | None:
+        """The players most added across Sleeper in the last day, kept for a while.
+        A failed or slow read shows the last list (or none) rather than failing or
+        holding up the advice, and Sleeper isn't asked again for a few minutes."""
+        async with self._trending_lock:
+            if self._trending is not None:
+                kept, at = self._trending
+                if self._monotonic() - at < TRENDING_TTL_SECONDS:
+                    return kept
+            last = None if self._trending is None else self._trending[0]
+            failed = self._trending_failed
+            if failed is not None and self._monotonic() - failed < TRENDING_RETRY_SECONDS:
+                return last
+            try:
+                raw = await asyncio.wait_for(
+                    self._client.get_raw_trending("add", limit=TRENDING_LIMIT),
+                    TRENDING_READ_SECONDS,
+                )
+            except (AdapterError, TimeoutError):
+                self._trending_failed = self._monotonic()
+                return last
+            self._trending_failed = None
+            kept = Trending(trending_adds(raw), self._clock())
+            self._trending = (kept, self._monotonic())
             return kept
 
 

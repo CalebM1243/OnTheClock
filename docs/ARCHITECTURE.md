@@ -2166,7 +2166,18 @@ the league, not against our own advice, and the tab says so.
   playoffs) and the tab says which it used (`DraftReport.league_settings`). A league
   whose settings are the common ones gets exactly the same odds as before: at least
   17 weeks are always simulated and the random draws are unchanged. Not modelled:
-  divisions (division winners seeded first) and consolation brackets.
+  consolation brackets. Season fields that make no sense read as "not said" and never
+  stop a draft from being read (Sleeper's are `LenientInt`).
+* **Divisions** (`Manager.division`): both platforms give each division's winner one
+  of the top seeds, ahead of every wild card, the winners in record order (Sleeper
+  and ESPN help pages). Sleeper: league `settings.divisions` (2 or more) and each
+  roster's `settings.division` (from 1); ESPN: each team's `divisionId` (the
+  extension forwards it; a league without divisions puts every team in 0). A team
+  only counts when the league has two or more divisions with teams in them. The
+  report seeds by wins then points, then moves each division's best team ahead
+  (`backtest/season.py` `division_winners_first`), with the league's own season or
+  the common one; `DraftReport.divisions` says how many. Division record is not a
+  tiebreak here. A league without divisions plays exactly as before.
 * **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
   (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
   Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
@@ -2209,7 +2220,7 @@ the league, not against our own advice, and the tab says so.
 * **Sharing** is "Copy as text" only (the power ranking as plain lines). There is no
   public link or image: that waits for the security steps before anyone else gets
   access.
-* Not done: divisions in the seeding, keeper costs, trade and waiver suggestions.
+* Not done: keeper costs, trade and waiver suggestions.
 
 ### Clients (Sleeper and ESPN overlay and dashboard page Built): `clients/`
 

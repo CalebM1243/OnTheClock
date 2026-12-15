@@ -174,6 +174,7 @@ export interface DraftPick {
 }
 
 export interface DraftReport {
+  readonly divisions: number;
   readonly draftId: string;
   readonly draftType: DraftType;
   readonly engineVersion: number;
@@ -343,6 +344,7 @@ export interface LiveDraft {
  */
 export interface Manager {
   readonly displayName: string | null;
+  readonly division: number | null;
   readonly draftSlot: number | null;
   readonly hasAccount: boolean | null;
   readonly platformId: string;
@@ -759,6 +761,8 @@ export interface WaiverAdvice {
   readonly projectionsAt: string | null;
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
+  readonly trending: readonly WaiverTrend[];
+  readonly trendingAt: string | null;
   readonly week: number;
 }
 
@@ -777,4 +781,15 @@ export interface WaiverPlayer {
   readonly position: string | null;
   readonly projected: number;
   readonly team: string | null;
+}
+
+/**
+ * A player being added fast across Sleeper who is free in this league.
+ */
+export interface WaiverTrend {
+  readonly adds: number;
+  readonly drop: WaiverPlayer | null;
+  readonly gain: number;
+  readonly player: WaiverPlayer;
+  readonly worthClaim: boolean;
 }

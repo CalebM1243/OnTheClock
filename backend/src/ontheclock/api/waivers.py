@@ -45,6 +45,19 @@ class WaiverMove(DomainModel):
     bid: int | None
 
 
+class WaiverTrend(DomainModel):
+    """A player being added fast across Sleeper who is free in this league."""
+
+    player: WaiverPlayer
+    adds: int
+    """Adds across Sleeper leagues in the last day (data from Sleeper)."""
+    gain: float
+    """What adding him, dropping ``drop``, is worth to this roster (may be below 0)."""
+    drop: WaiverPlayer | None
+    worth_claim: bool
+    """Whether the gain clears the helper's floor for a move (the page says so)."""
+
+
 class WaiverAdvice(DomainModel):
     week: int
     starters: list[str]
@@ -54,6 +67,9 @@ class WaiverAdvice(DomainModel):
     budget_left: int | None
     projections_at: datetime | None
     """When this week's projections (and the injury news in them) were read."""
+    trending: list[WaiverTrend]
+    """Most added first; empty when Sleeper's trending list couldn't be read."""
+    trending_at: datetime | None
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -72,6 +88,17 @@ class WaiverAdvice(DomainModel):
             ],
             budget_left=advice.budget_left,
             projections_at=advice.projections_at,
+            trending=[
+                WaiverTrend(
+                    player=_player(t.player),
+                    adds=t.adds,
+                    gain=round(t.gain, 1),
+                    drop=None if t.drop is None else _player(t.drop),
+                    worth_claim=t.worth_claim,
+                )
+                for t in advice.trending
+            ],
+            trending_at=advice.trending_at,
         )
 
 

@@ -139,5 +139,12 @@ needed). It reads the league, rosters and NFL state from Sleeper's public API, a
 this week's and next week's projections (with injury status) and the season
 projections, each cached 30 minutes. Answers 404 (league or team not found), 409 (not
 in the regular season, or a past season's league), 502/503 (Sleeper failed).
+The answer also lists up to five of the players most added across Sleeper in the
+last day (Sleeper's trending list, read again every 15 minutes) who are free in the
+league and projected this week, each with what adding him is worth to this roster and
+the best drop, from the same helper. A fast-rising add count is often the first sign of
+news, so the page shows it even when the move isn't worth a claim; if the trending read
+fails, the list is left empty and the advice still answers. The page credits Sleeper
+for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).

@@ -28,8 +28,8 @@ The weekly points then go to :mod:`ontheclock.backtest.season`'s rules (all-play
 rate, random round-robin schedules, the platforms' fixed playoff bracket) for each
 team's weekly win rate, playoff odds and title odds. The season is the league's own
 when the caller has it (:meth:`~ontheclock.backtest.season.SeasonFormat.for_settings`:
-regular weeks, playoff teams, two-week rounds, re-seeding, a median game), else the
-common one for the league's size. Either way at least :data:`SEASON_WEEKS` weeks are
+regular weeks, playoff teams, two-week rounds, re-seeding, a median game, divisions),
+else the common one for the league's size. Either way at least :data:`SEASON_WEEKS` weeks are
 played, so a league whose settings match the common format gets the very same odds.
 
 What is left out on purpose: trades, waiver pickups that become starters (the wire
@@ -46,7 +46,13 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ontheclock.backtest.season import SeasonFormat, champion, median_wins, round_robin
+from ontheclock.backtest.season import (
+    SeasonFormat,
+    champion,
+    division_winners_first,
+    median_wins,
+    round_robin,
+)
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import MAX_SEASON_WEEKS, RosterRequirements
 from ontheclock.valuation.findings import SEASON_GAMES
@@ -300,6 +306,7 @@ def _seed_order(
     weeks: int,
     *,
     median_game: bool = False,
+    divisions: Sequence[int | None] = (),
 ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
     """Teams in seed order after the regular season, and their wins: the rule of
     :func:`ontheclock.backtest.season.seeds`, sorted by numpy."""
@@ -315,6 +322,8 @@ def _seed_order(
         wins += median_wins(points, weeks)
     scored = points[:, :weeks].sum(axis=1)
     order = np.lexsort((np.arange(teams), -scored, -wins))
+    if divisions:
+        order = np.array(division_winners_first(order.tolist(), divisions), dtype=np.int64)
     return order, wins
 
 
@@ -348,6 +357,8 @@ def play_seasons(
         fmt = SeasonFormat.for_league(count, SEASON_WEEKS)
     elif fmt.playoff_teams > count:
         raise ValueError(f"{fmt.playoff_teams} playoff teams in a league of {count}")
+    elif fmt.divisions and len(fmt.divisions) != count:
+        raise ValueError(f"{len(fmt.divisions)} divisions given for {count} teams")
     span = max(SEASON_WEEKS, fmt.weeks if fmt is not None else 0)
     if span > MAX_SEASON_WEEKS:
         raise ValueError(f"the season runs past NFL week {MAX_SEASON_WEEKS}")
@@ -367,7 +378,11 @@ def play_seasons(
     schedules = [round_robin(count, regular, rng) for _ in range(min(settings.schedules, seasons))]
     for s in range(seasons):
         order_s, _wins = _seed_order(
-            weekly[s], schedules[s % len(schedules)], regular, median_game=median_game
+            weekly[s],
+            schedules[s % len(schedules)],
+            regular,
+            median_game=median_game,
+            divisions=fmt.divisions if fmt is not None else (),
         )
         seed[s, order_s] = np.arange(count)
         if fmt is not None:

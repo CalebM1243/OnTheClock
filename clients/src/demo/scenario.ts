@@ -156,6 +156,7 @@ function manager(slot: number): Manager {
     displayName: null,
     teamName: TEAM_NAMES[slot - 1] ?? null,
     draftSlot: slot,
+    division: null,
   };
 }
 
@@ -859,6 +860,7 @@ export function demoDraftReport(): ReportMessage {
       roundWeeks: [],
       reseed: false,
       medianGame: false,
+      divisions: 0,
       teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
     },
     projections: DEMO_PROJECTIONS,

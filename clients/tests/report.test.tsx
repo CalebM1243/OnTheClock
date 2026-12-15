@@ -197,8 +197,14 @@ describe("reportView", () => {
       "Assumes 14 regular-season weeks and 6 playoff teams, one week a round (no playoff settings from the league).";
     expect(seasonNote({ ...report, leagueSettings: false })).toBe(assumed);
     // A server from before league settings were read sends none of the new fields.
-    const { leagueSettings, roundWeeks, reseed, medianGame, ...older } = report;
-    expect([leagueSettings, roundWeeks, reseed, medianGame]).toEqual([true, [], false, false]);
+    const { leagueSettings, roundWeeks, reseed, medianGame, divisions, ...older } = report;
+    expect([leagueSettings, roundWeeks, reseed, medianGame, divisions]).toEqual([
+      true,
+      [],
+      false,
+      false,
+      0,
+    ]);
     const fromOlder = parseMessage(JSON.stringify({ ...demoDraftReport(), report: older }));
     expect(fromOlder.ok).toBe(true);
     expect(seasonNote(older as typeof report)).toBe(assumed);
@@ -206,6 +212,19 @@ describe("reportView", () => {
     expect(seasonNote({ ...report, playoffTeams: null, leagueSettings: false })).toBeNull();
     const view = reportView(withReport(), 7);
     expect(view?.notes).toContain(seasonNote(report));
+  });
+
+  it("says when division winners take the top seeds", () => {
+    const report = demoDraftReport().report;
+    expect(seasonNote({ ...report, divisions: 2 })).toBe(
+      "Uses your league's season: 14 regular-season weeks and 6 playoff teams, division winners seeded first.",
+    );
+    expect(seasonNote({ ...report, divisions: 3, medianGame: true })).toBe(
+      "Uses your league's season: 14 regular-season weeks and 6 playoff teams, a game against the league median every week, division winners seeded first.",
+    );
+    expect(seasonNote({ ...report, leagueSettings: false, divisions: 2 })).toBe(
+      "Assumes 14 regular-season weeks and 6 playoff teams, one week a round, division winners seeded first (no playoff settings from the league).",
+    );
   });
 
   it("refuses season fields of the wrong shape", () => {
@@ -216,6 +235,8 @@ describe("reportView", () => {
       (copy) => (copy.report.roundWeeks = [1, "2"]),
       (copy) => (copy.report.roundWeeks = 2),
       (copy) => (copy.report.roundWeeks = [1, 1, 1, 1, 1, 1, 1, 1, 1]),
+      (copy) => (copy.report.divisions = "two"),
+      (copy) => (copy.report.divisions = -1),
     ];
     for (const wrong of wrongs) {
       const copy = structuredClone(demoDraftReport());

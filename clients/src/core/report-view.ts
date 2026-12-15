@@ -215,13 +215,16 @@ export function seasonNote(report: DraftReport): string | null {
   if (report.playoffTeams === null) return null;
   const base = `${report.regularWeeks} regular-season weeks and ${report.playoffTeams} playoff teams`;
   // A server older than this client sends none of these: they read as absent.
+  const divisions = report.divisions > 0 ? "division winners seeded first" : null;
   if (!report.leagueSettings) {
-    return `Assumes ${base}, one week a round (no playoff settings from the league).`;
+    const assumed = ["one week a round", divisions].filter((part) => part !== null);
+    return `Assumes ${base}, ${assumed.join(", ")} (no playoff settings from the league).`;
   }
   const extras = [
     roundWords(report.roundWeeks ?? []),
     report.reseed ? "re-seeded after each round" : null,
     report.medianGame ? "a game against the league median every week" : null,
+    divisions,
   ].filter((part): part is string => part !== null);
   return `Uses your league's season: ${base}${extras.length ? `, ${extras.join(", ")}` : ""}.`;
 }

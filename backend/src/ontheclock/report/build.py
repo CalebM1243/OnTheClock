@@ -29,6 +29,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from typing import Literal
 
 import numpy as np
@@ -192,6 +193,8 @@ class DraftReport(DomainModel):
     reseed: bool = False
     median_game: bool = False
     """Each team also plays the league median every regular week."""
+    divisions: int = Field(default=0, ge=0)
+    """Divisions whose winners take the top playoff seeds (0: no divisions)."""
     teams: tuple[TeamReport, ...]
     """Best first (the power ranking)."""
 
@@ -376,6 +379,12 @@ def _market(
     return out
 
 
+def _divisions(context: DraftContext, teams: Sequence[TeamState]) -> tuple[int | None, ...]:
+    """Each team's division, or nothing when fewer than two divisions have a team."""
+    divisions = tuple(context.manager(team.manager_id).division for team in teams)
+    return divisions if len({d for d in divisions if d is not None}) >= 2 else ()
+
+
 def _board_teams(engine: DraftEngine) -> list[tuple[TeamState, int | None]]:
     context = engine.context
     slot_of = {manager: slot for slot, manager in context.slot_to_manager_id.items()}
@@ -474,12 +483,15 @@ def report_draft(
         if context.season_settings is not None
         else None
     )
+    divisions = _divisions(context, [state for state, _slot in board])
+    common = own or SeasonFormat.for_league(len(board), SEASON_WEEKS)
+    season = replace(common, divisions=divisions) if divisions and common else own
     played = play_seasons(
         [SimTeam(tuple(p for _n, p in players)) for players in sims],
         context.roster,
         wire,
         settings,
-        fmt=own,
+        fmt=season,
     )
     names = {key: one.baseline.name for key, one in everyone.items() if one.baseline.name}
     markets = _market(context, [state for state, _slot in board], names, adp or {})
@@ -531,5 +543,6 @@ def report_draft(
         round_weeks=fmt.round_weeks if fmt is not None else (),
         reseed=fmt is not None and fmt.reseed,
         median_game=fmt is not None and fmt.median_game,
+        divisions=len({d for d in fmt.divisions if d is not None}) if fmt is not None else 0,
         teams=teams,
     )
