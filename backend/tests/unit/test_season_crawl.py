@@ -322,6 +322,23 @@ async def test_only_the_seeds_drafts_are_read_and_at_most_fifty_a_season(
     assert drafts_listed == [f"/user/{MOCKER}/drafts/nfl/2026", f"/user/{MOCKER}/drafts/nfl/2027"]
 
 
+async def test_odd_seed_or_draft_ids_never_reach_a_url(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    build_graph(fake_sleeper)
+    list_leagues(fake_sleeper, MOCKER, "2025", [])
+    _mock_rooms(fake_sleeper, "2026", [[MOCKER, U[0]]])
+    drafts = fake_sleeper.responses[f"/user/{MOCKER}/drafts/nfl/2026"]
+    drafts.insert(0, {"draft_id": "../../user/x"})
+    found = _filter(seed_draft_seasons=("2026",))
+    stats = await _crawler(client, crawl_filter=found).run(["../x", MOCKER], lambda _: None)
+    assert stats.seasons_written == 2  # the good draft still leads on
+    assert all(".." not in c for c in fake_sleeper.calls)
+    assert [c for c in fake_sleeper.calls if "/drafts/nfl/" in c] == [
+        f"/user/{MOCKER}/drafts/nfl/2026"
+    ]
+
+
 def test_seed_draft_seasons_must_look_like_years() -> None:
     with pytest.raises(ValueError, match="seed draft seasons"):
         _filter(seed_draft_seasons=("next",))
