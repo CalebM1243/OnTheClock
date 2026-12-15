@@ -1406,6 +1406,31 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EspnLeagueKept": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "leagueId",
+     "season",
+     "readAt"
+    ],
+    "title": "EspnLeagueKept",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -4191,6 +4216,117 @@
     "summary": "Feed Presence",
     "tags": [
      "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues": {
+   "get": {
+    "description": "The ESPN leagues the extension sent for this person, most recent first.",
+    "operationId": "espn_leagues_kept_api_v1_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnLeagueKept"
+         },
+         "title": "Response Espn Leagues Kept Api V1 Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Leagues Kept",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "espn_waivers_kept_api_v1_espn_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers Kept",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "post": {
+    "description": "Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the\nanswer is also kept for the League page.",
+    "operationId": "espn_waivers_from_snapshot_api_v1_espn_leagues__league_id__waivers_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers From Snapshot",
+    "tags": [
+     "waivers"
     ]
    }
   },

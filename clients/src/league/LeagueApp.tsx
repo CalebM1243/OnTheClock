@@ -14,11 +14,17 @@ import {
   leagueIdFromInput,
   loadAdvice,
   loadChoice,
+  loadEspnAdvice,
+  loadEspnLeagues,
+  loadPlatform,
   saveChoice,
+  savePlatform,
   validUsername,
   type LeagueChoice,
   type LeagueFetch,
   type Loaded,
+  type LoadedLeagues,
+  type Platform,
 } from "./load";
 
 export interface LeagueAppProps {
@@ -29,8 +35,53 @@ export interface LeagueAppProps {
 }
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
-  const { serverUrl, storage, fetch, now } = props;
+  const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
+  const useKey = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setToken(key);
+  };
+  const pick = (next: Platform): void => {
+    savePlatform(storage, next);
+    setPlatform(next);
+  };
+  return (
+    <div class="ots-frame">
+      <header class="ots-header">
+        <h1>
+          <Logo size={26} /> OnTheClock <span>waivers</span>
+        </h1>
+        <a href="../">Open the draft panel</a>
+      </header>
+      <div class="otl-platforms" role="group" aria-label="Platform">
+        {(["sleeper", "espn"] as const).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={platform === name}
+            onClick={() => pick(name)}
+          >
+            {name === "sleeper" ? "Sleeper" : "ESPN"}
+          </button>
+        ))}
+      </div>
+      {platform === "sleeper" ? (
+        <SleeperPanel {...props} token={token} onKey={useKey} />
+      ) : (
+        <EspnPanel {...props} token={token} onKey={useKey} />
+      )}
+    </div>
+  );
+}
+
+interface PanelProps extends LeagueAppProps {
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+}
+
+function SleeperPanel(props: PanelProps): JSX.Element {
+  const { serverUrl, storage, fetch, now, token } = props;
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -47,29 +98,108 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, choice, attempt]);
 
-  const useKey = (key: string): void => {
-    saveRemembered(storage, { ...loadRemembered(storage), token: key });
-    setToken(key);
-    setAttempt((n) => n + 1);
-  };
   const choose = (next: LeagueChoice): void => {
     saveChoice(storage, next);
     setChoice(next);
     setAttempt((n) => n + 1);
   };
   const retry = (): void => setAttempt((n) => n + 1);
-
   return (
-    <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>waivers</span>
-        </h1>
-        <a href="../">Open the draft panel</a>
-      </header>
+    <>
       <LeagueForm choice={choice} onChoose={choose} />
-      {choice !== null && <Body loaded={loaded} now={now()} onKey={useKey} onRetry={retry} />}
-    </div>
+      {choice !== null && <Body loaded={loaded} now={now()} onKey={props.onKey} onRetry={retry} />}
+    </>
+  );
+}
+
+const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
+
+function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otl-espn-title">
+      <h2 id="otl-espn-title">No ESPN league yet</h2>
+      <p>
+        ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
+        league home or the free agents page) in a browser where the extension is signed in. It reads
+        the league with your ESPN login and sends it here, then again every half hour while the page
+        stays open.
+      </p>
+      <button type="button" class="otl-refresh" onClick={props.onRetry}>
+        Look again
+      </button>
+    </section>
+  );
+}
+
+function EspnPanel(props: PanelProps): JSX.Element {
+  const { serverUrl, storage, fetch, now, token } = props;
+  const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
+  const [chosen, setChosen] = useState<string | null>(() => {
+    const kept = storage.getItem(ESPN_CHOICE_KEY);
+    return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
+  });
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setLeagues(null);
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (live) setLeagues(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, attempt]);
+
+  const known = leagues?.kind === "ok" ? leagues.leagues : [];
+  const league = known.find((k) => k.leagueId === chosen) ?? known[0] ?? null;
+  const leagueId = league?.leagueId ?? null;
+  useEffect(() => {
+    if (leagueId === null) return undefined;
+    let live = true;
+    setLoaded(null);
+    void loadEspnAdvice(fetch, serverUrl, token, leagueId).then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId, attempt]);
+
+  const retry = (): void => setAttempt((n) => n + 1);
+  if (leagues === null) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagues.kind !== "ok") {
+    return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
+  }
+  if (league === null) return <NoEspnLeague onRetry={retry} />;
+  return (
+    <>
+      {known.length > 1 && (
+        <label class="otl-pick">
+          ESPN league
+          <select
+            value={league.leagueId}
+            onChange={(event) => {
+              const next = (event.target as HTMLSelectElement).value;
+              storage.setItem(ESPN_CHOICE_KEY, next);
+              setChosen(next);
+            }}
+          >
+            {known.map((k) => (
+              <option key={k.leagueId} value={k.leagueId}>
+                League {k.leagueId} ({k.season})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p class="otl-note">
+        ESPN data is as fresh as the last time this league was open on ESPN with the extension
+        {ageText(league.readAt, now()) === "" ? "" : ` (${ageText(league.readAt, now())})`}.
+      </p>
+      <Body loaded={loaded} now={now()} onKey={props.onKey} onRetry={retry} />
+    </>
   );
 }
 

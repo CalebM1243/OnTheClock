@@ -167,6 +167,50 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
   };
 }
 
+function slotCounts(settings: Json): Record<string, number> {
+  const rosterSettings = isObject(settings.rosterSettings) ? settings.rosterSettings : {};
+  const counts = isObject(rosterSettings.lineupSlotCounts) ? rosterSettings.lineupSlotCounts : {};
+  const out: Record<string, number> = {};
+  for (const [slot, count] of Object.entries(counts).slice(0, 40)) {
+    const n = int(count);
+    if (/^\d{1,2}$/.test(slot) && n !== null && n >= 0 && n <= 20) out[slot] = n;
+  }
+  return out;
+}
+
+interface Teams {
+  readonly teams: WaiverSnapshot["teams"];
+  readonly players: Map<number, SnapshotPlayer>;
+  readonly faabSpent: number;
+}
+
+/** Every team's roster (IR slots marked) and the players on them. */
+function teamsFrom(league: Json, teamId: number, season: number, period: number): Teams {
+  const players = new Map<number, SnapshotPlayer>();
+  const teams: WaiverSnapshot["teams"] = [];
+  let faabSpent = 0;
+  for (const team of list(league.teams).slice(0, 32)) {
+    const id = isObject(team) ? int(team.id) : null;
+    if (id === null || !isObject(team)) continue;
+    const ids: number[] = [];
+    const reserve: number[] = [];
+    for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
+      const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
+      const player = playerFrom(pool.player, season, period);
+      if (player === null) continue;
+      players.set(player.id, player);
+      ids.push(player.id);
+      if ((entry as Json).lineupSlotId === IR_SLOT) reserve.push(player.id);
+    }
+    teams.push({ id, players: ids, reserve });
+    if (id === teamId) {
+      const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
+      faabSpent = Math.max(0, int(counter.acquisitionBudgetSpent) ?? 0);
+    }
+  }
+  return { teams, players, faabSpent };
+}
+
 /**
  * The snapshot the server reads, from the league answer (`leagueViewsUrl`) and the
  * free agents answer (`freeAgentsRequest`), or a reason it can't be made.
@@ -180,53 +224,23 @@ export function waiverSnapshot(
   const period = currentPeriod(league);
   if (!isObject(league) || period === null) return { problem: "no current week in the league" };
   const settings = isObject(league.settings) ? league.settings : {};
-  const rosterSettings = isObject(settings.rosterSettings) ? settings.rosterSettings : {};
-  const counts = isObject(rosterSettings.lineupSlotCounts) ? rosterSettings.lineupSlotCounts : {};
-  const lineupSlotCounts: Record<string, number> = {};
-  for (const [slot, count] of Object.entries(counts).slice(0, 40)) {
-    const n = int(count);
-    if (/^\d{1,2}$/.test(slot) && n !== null && n >= 0 && n <= 20) lineupSlotCounts[slot] = n;
-  }
-  const acquisition = isObject(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
-  const faab = acquisition.isUsingAcquisitionBudget === true;
-  const players = new Map<number, SnapshotPlayer>();
-  const teams: WaiverSnapshot["teams"] = [];
-  let faabSpent = 0;
-  for (const team of list(league.teams).slice(0, 32)) {
-    if (!isObject(team) || int(team.id) === null) continue;
-    const roster = isObject(team.roster) ? list(team.roster.entries) : [];
-    const ids: number[] = [];
-    const reserve: number[] = [];
-    for (const entry of roster.slice(0, 60)) {
-      if (!isObject(entry)) continue;
-      const pool = isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
-      const player = playerFrom(pool.player, season, period);
-      if (player === null) continue;
-      players.set(player.id, player);
-      ids.push(player.id);
-      if (entry.lineupSlotId === IR_SLOT) reserve.push(player.id);
-    }
-    teams.push({ id: team.id as number, players: ids, reserve });
-    if (team.id === teamId) {
-      const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
-      faabSpent = Math.max(0, int(counter.acquisitionBudgetSpent) ?? 0);
-    }
-  }
+  const { teams, players, faabSpent } = teamsFrom(league, teamId, season, period);
   if (!teams.some((t) => t.id === teamId)) return { problem: "your team isn't in the league" };
   const entries = isObject(freeAgents) ? list(freeAgents.players) : [];
   for (const entry of entries.slice(0, 2 * FREE_AGENTS)) {
-    if (!isObject(entry)) continue;
-    const player = playerFrom(entry.player, season, period);
+    const player = isObject(entry) ? playerFrom(entry.player, season, period) : null;
     if (player !== null && !players.has(player.id)) players.set(player.id, player);
   }
+  const acquisition = isObject(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
   const budget = int(acquisition.acquisitionBudget);
+  const faab = acquisition.isUsingAcquisitionBudget === true && budget !== null && budget >= 0;
   return {
     snapshot: {
       season,
       period,
       teamId,
-      lineupSlotCounts,
-      faabBudget: faab && budget !== null && budget >= 0 ? budget : null,
+      lineupSlotCounts: slotCounts(settings),
+      faabBudget: faab ? budget : null,
       faabSpent,
       teams,
       players: [...players.values()],

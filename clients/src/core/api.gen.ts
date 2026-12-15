@@ -260,6 +260,12 @@ export interface EdgeRow {
   readonly withoutOdds: Interval;
 }
 
+export interface EspnLeagueKept {
+  readonly leagueId: string;
+  readonly readAt: string;
+  readonly season: number;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
