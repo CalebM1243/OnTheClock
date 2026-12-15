@@ -277,8 +277,9 @@ def test_a_curve_that_is_right_has_no_spread() -> None:
 def test_the_spread_is_how_far_the_forecasts_miss() -> None:
     seasons, births = made_up()
     curves = fit_curves(seasons, births, until=2024, top={"RB": 10_000})
-    # Each season ends 30 points off the true path, up and down in turn: a forecast an
-    # odd number of seasons ahead misses by about 60, an even number by about 0.
+    # Each season ends 30 points off the true path, up and down in turn. A forecast an
+    # odd number of seasons ahead misses by up to 60 (51 at one season, less as the
+    # curve shrinks the base's 30), an even number by little (14 to 17).
     shaken = {
         season: {
             pid: PlayerSeason(row.position, row.points + (30.0 if season % 2 else -30.0))
@@ -287,8 +288,8 @@ def test_the_spread_is_how_far_the_forecasts_miss() -> None:
         for season, rows in seasons.items()
     }
     spread = fit_spread(curves, shaken, births, top={"RB": 10_000})
-    # Pooled over gaps 1-5 (3 odd, 2 even): about sqrt(3/5) x 60 = 46.
-    assert spread["RB"] == pytest.approx(math.sqrt(3 / 5) * 60, abs=8)
+    # Pooled over gaps 1-5: about 35. One season ahead alone would be 51.
+    assert spread["RB"] == pytest.approx(35.4, abs=4)
     assert spread["RB"] > curves.spread["RB"] + 20
 
 
