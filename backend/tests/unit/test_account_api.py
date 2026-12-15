@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -345,3 +346,49 @@ def test_an_account_deleted_by_someone_else_mid_request_is_a_404(
 
     store.delete_own = already_gone  # type: ignore[method-assign]
     assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 404
+
+
+def test_the_operators_delete_drops_what_landed_mid_delete(
+    app: FastAPI, api: TestClient, accounts_path: Path
+) -> None:
+    jake = _id(accounts_path, "jake")
+    store: AccountStore = app.state.accounts
+    real = store.delete
+
+    def late_write_then_delete(name: str) -> None:
+        _keep_league(app, jake, "999")  # lands after the first drop
+        real(name)
+
+    store.delete = late_write_then_delete  # type: ignore[method-assign]
+    assert api.delete("/api/v1/admin/accounts/jake", headers=_bearer(ADMIN)).status_code == 204
+    assert _espn(app).leagues(caller_key(jake)) == []
+
+
+def _on_the_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_holders_run_on_the_event_loop_like_the_live_feeds(
+    app: FastAPI, api: TestClient, keys: dict[str, str]
+) -> None:
+    """Ending a live ESPN feed sets an asyncio event: a holder must never run in a
+    worker thread, where the loop wouldn't notice (review L3 on PR 201)."""
+    seen: list[tuple[str, bool]] = []
+
+    def count(_: int) -> int:
+        seen.append(("count", _on_the_loop()))
+        return 0
+
+    def forget(_: int) -> int:
+        seen.append(("forget", _on_the_loop()))
+        return 0
+
+    app.state.account_data.register("probe", "Probe", count=count, forget=forget)
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 200
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
+    assert api.delete("/api/v1/admin/accounts/sam", headers=_bearer(ADMIN)).status_code == 204
+    assert seen == [("count", True)] + [("forget", True)] * 4

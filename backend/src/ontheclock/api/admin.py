@@ -12,6 +12,7 @@ in the database (which keeps its hash).
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import datetime
 from typing import Annotated
@@ -167,12 +168,13 @@ def enable_account(name: NamePath, store: Store) -> AccountOut:
 
 
 @router.delete("/accounts/{name}", status_code=204)
-def delete_account(name: NamePath, store: Store, request: Request) -> Response:
+async def delete_account(name: NamePath, store: Store, request: Request) -> Response:
     """The account, its sessions and what other parts of the server keep for it
     (:mod:`ontheclock.account_data`). If any of those fails, the account is kept (503),
-    so the delete can be run again."""
+    so the delete can be run again. On the event loop, like every other user of the
+    live ESPN feeds (a holder ends them); the accounts file in a worker thread."""
     try:
-        account = store.get(name)
+        account = await asyncio.to_thread(store.get, name)
     except AccountError as exc:
         raise _http(exc) from exc
     holders: AccountDataHolders | None = getattr(request.app.state, "account_data", None)
@@ -183,7 +185,7 @@ def delete_account(name: NamePath, store: Store, request: Request) -> Response:
             "Run the delete again.",
         )
     try:
-        store.delete(name)
+        await asyncio.to_thread(store.delete, name)
     except AccountError as exc:
         raise _http(exc) from exc
     if holders is not None:  # what a request let in just before stored meanwhile

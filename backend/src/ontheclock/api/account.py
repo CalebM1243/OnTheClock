@@ -23,12 +23,17 @@ replayed request can't delete one by accident. A browser sends its session cooki
 along, so a request that changes something must come from this server's own pages
 (:func:`~ontheclock.api.security.cookie_session` refuses the rest with 403).
 
+The routes run on the event loop, as every other user of the live ESPN feeds does:
+the holders touch asyncio objects (ending a feed sets its event) and are quick, in
+memory. Only the accounts file is read and written in a worker thread.
+
 Only an account can be deleted: the operator's shared token, or a local server without
 keys, has no account (409).
 """
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -90,7 +95,7 @@ def _holders(request: Request) -> AccountDataHolders:
     return holders if holders is not None else AccountDataHolders()
 
 
-def _own_account(request: Request) -> tuple[AccountStore, Account]:
+async def _own_account(request: Request) -> tuple[AccountStore, Account]:
     caller: Caller = request.state.caller
     store: AccountStore | None = request.app.state.accounts
     if caller.account is None or store is None:
@@ -98,17 +103,18 @@ def _own_account(request: Request) -> tuple[AccountStore, Account]:
             status_code=409,
             detail="This key isn't an account, so there is no account to show or delete.",
         )
-    account = store.account_by_id(caller.account.id)
+    account = await asyncio.to_thread(store.account_by_id, caller.account.id)
     if account is None:
         raise HTTPException(status_code=404, detail="That account no longer exists.")
     return store, account
 
 
 @router.get("/account", response_model=AccountDataOut)
-def account_data(request: Request) -> AccountDataOut:
+async def account_data(request: Request) -> AccountDataOut:
     """Everything the server keeps for the caller's account."""
-    store, account = _own_account(request)
+    store, account = await _own_account(request)
     holders = _holders(request)
+    sessions = await asyncio.to_thread(store.sessions_of, account.id)
     return AccountDataOut(
         name=account.name,
         sign_in="google" if account.key_hint == GOOGLE_KEY_HINT else "key",
@@ -117,7 +123,7 @@ def account_data(request: Request) -> AccountDataOut:
         last_seen_at=account.last_seen_at,
         sessions=[
             SessionOut(kind=s.kind, created_at=s.created_at, expires_at=s.expires_at)
-            for s in store.sessions_of(account.id)
+            for s in sessions
         ],
         kept=[
             KeptOut(what=holders.label(name), count=count)
@@ -127,9 +133,9 @@ def account_data(request: Request) -> AccountDataOut:
 
 
 @router.delete("/account", response_model=DeletedOut)
-def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
+async def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
     """Delete the caller's account and everything kept for it. Can't be undone."""
-    store, account = _own_account(request)
+    store, account = await _own_account(request)
     if body.confirm.strip().casefold() != account.name.casefold():
         raise HTTPException(status_code=422, detail="Type the account's name exactly to confirm.")
     holders = _holders(request)
@@ -142,7 +148,7 @@ def delete_account(request: Request, body: DeleteRequest, response: Response) ->
             headers={"Retry-After": "60"},
         )
     try:
-        deleted = store.delete_own(account.id)
+        deleted = await asyncio.to_thread(store.delete_own, account.id)
     except AccountNotFoundError as exc:
         raise HTTPException(status_code=404, detail="That account no longer exists.") from exc
     # A request let in just before the delete may have stored something since step 1.
