@@ -90,6 +90,9 @@ describe("the install steps", () => {
       "Check my setup",
       "/app/guide/",
       "/app/privacy/",
+      "/app/terms/",
+      "/app/account/",
+      "Remove",
     ])
       expect(text).toContain(step);
   });

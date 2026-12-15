@@ -20,6 +20,12 @@ is published: no rebuild on anyone's computer.
     manifest with one;
   - `http://localhost/*` and `http://127.0.0.1/*` are asked for only when someone
     points the extension at a server on their own computer, not at install.
+- **For a friend before the listing exists, send `npm run package:extension`'s zip, never
+  the store zip.** The store zip has no `"key"`, so an unpacked copy of it gets a random
+  id and Google sign-in refuses it. The hand-install zip passes the same store rules
+  (checked the same way when it is packaged) apart from its key and the localhost
+  addresses, and its HOW-TO-INSTALL.txt links the guide, the privacy policy, the terms
+  and the account page.
 - The packaging refuses to write the zip when the build breaks a store rule or ours:
   a permission without a justification below, a page outside Sleeper or ESPN fantasy
   football, a host other than OnTheClock's server at install, `<all_urls>`, a missing

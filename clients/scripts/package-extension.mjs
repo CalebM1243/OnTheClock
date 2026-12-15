@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { installSteps } from "./install-steps.mjs";
 import { readPng } from "./png.mjs";
-import { codeProblems, storeProblems } from "./webstore.mjs";
+import { codeProblems, forWebStore, storeProblems } from "./webstore.mjs";
 import { zip } from "./zip.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -55,20 +55,23 @@ for (const devOnly of ["dev-build.txt"]) {
 }
 
 const names = walk(built).map((path) => relative(built, path).split(sep).join("/"));
-if (webstore) {
+// Both zips meet the store's rules: the hand-install one (for a friend, before the
+// listing exists) differs only in keeping its "key" (a fixed id, which Google sign-in
+// needs) and the localhost addresses at install, which forWebStore takes out to check.
+{
     const iconSizes = Object.fromEntries(
         names
             .filter((name) => name.endsWith(".png"))
             .map((name) => [name, readPng(readFileSync(join(built, name))).width]),
     );
     const problems = [
-        ...storeProblems(manifest, names, iconSizes),
+        ...storeProblems(webstore ? manifest : forWebStore(manifest), names, iconSizes),
         ...names
             .filter((name) => /\.(js|html)$/.test(name))
             .flatMap((name) => codeProblems(name, readFileSync(join(built, name), "utf8"))),
     ];
     if (problems.length > 0)
-        throw new Error(`the Chrome Web Store build isn't ready:\n  ${problems.join("\n  ")}`);
+        throw new Error(`the extension build isn't store-ready:\n  ${problems.join("\n  ")}`);
 }
 
 const folder = webstore ? "" : `OnTheClock-${manifest.version}/`;
