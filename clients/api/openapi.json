@@ -948,6 +948,59 @@
     "title": "DraftPick",
     "type": "object"
    },
+   "DraftReport": {
+    "additionalProperties": false,
+    "properties": {
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "draftType": {
+      "$ref": "#/components/schemas/DraftType"
+     },
+     "engineVersion": {
+      "title": "Engineversion",
+      "type": "integer"
+     },
+     "playoffTeams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playoffteams"
+     },
+     "regularWeeks": {
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamReport"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "draftId",
+     "engineVersion",
+     "draftType",
+     "seasons",
+     "regularWeeks",
+     "playoffTeams",
+     "teams"
+    ],
+    "title": "DraftReport",
+    "type": "object"
+   },
    "DraftSettings": {
     "additionalProperties": false,
     "properties": {
@@ -1699,6 +1752,123 @@
      "picksBefore"
     ],
     "title": "ManagerTurn",
+    "type": "object"
+   },
+   "MarketPick": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "expectedPrice": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expectedprice"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "paid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paid"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "playerName": {
+      "title": "Playername",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "playerName",
+     "position",
+     "adp",
+     "gain"
+    ],
+    "title": "MarketPick",
+    "type": "object"
+   },
+   "MarketView": {
+    "additionalProperties": false,
+    "properties": {
+     "bestValue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "biggestReach": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "leagueRank": {
+      "minimum": 1.0,
+      "title": "Leaguerank",
+      "type": "integer"
+     },
+     "unit": {
+      "enum": [
+       "picks",
+       "dollars"
+      ],
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "unit",
+     "gain",
+     "leagueRank"
+    ],
+    "title": "MarketView",
     "type": "object"
    },
    "OpponentOutlook": {
@@ -2807,6 +2977,74 @@
     "title": "ServedAdvice",
     "type": "object"
    },
+   "ServedReport": {
+    "additionalProperties": false,
+    "properties": {
+     "projections": {
+      "$ref": "#/components/schemas/ProjectionsUsed"
+     },
+     "report": {
+      "$ref": "#/components/schemas/DraftReport"
+     },
+     "research": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ResearchUsed"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "report",
+     "projections"
+    ],
+    "title": "ServedReport",
+    "type": "object"
+   },
+   "SlotStrength": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "leagueRank": {
+      "minimum": 1.0,
+      "title": "Leaguerank",
+      "type": "integer"
+     },
+     "playerName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playername"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "slot": {
+      "$ref": "#/components/schemas/RosterSlot"
+     }
+    },
+    "required": [
+     "slot",
+     "label",
+     "playerName",
+     "points",
+     "leagueRank"
+    ],
+    "title": "SlotStrength",
+    "type": "object"
+   },
    "Speed": {
     "additionalProperties": false,
     "properties": {
@@ -2900,6 +3138,147 @@
      "presence"
     ],
     "title": "TeamPresence",
+    "type": "object"
+   },
+   "TeamReport": {
+    "additionalProperties": false,
+    "properties": {
+     "finishBest": {
+      "minimum": 1.0,
+      "title": "Finishbest",
+      "type": "integer"
+     },
+     "finishWorst": {
+      "minimum": 1.0,
+      "title": "Finishworst",
+      "type": "integer"
+     },
+     "grade": {
+      "title": "Grade",
+      "type": "string"
+     },
+     "lineup": {
+      "items": {
+       "$ref": "#/components/schemas/SlotStrength"
+      },
+      "title": "Lineup",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "market": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playoffs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playoffs"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "pointsHigh": {
+      "title": "Pointshigh",
+      "type": "number"
+     },
+     "pointsLow": {
+      "title": "Pointslow",
+      "type": "number"
+     },
+     "powerRank": {
+      "minimum": 1.0,
+      "title": "Powerrank",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "strengths": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Strengths",
+      "type": "array"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "weakSpots": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Weakspots",
+      "type": "array"
+     },
+     "winRate": {
+      "title": "Winrate",
+      "type": "number"
+     },
+     "withoutProjection": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Withoutprojection",
+      "type": "array"
+     }
+    },
+    "required": [
+     "managerId",
+     "slot",
+     "name",
+     "powerRank",
+     "grade",
+     "points",
+     "pointsLow",
+     "pointsHigh",
+     "winRate",
+     "playoffs",
+     "title",
+     "finishBest",
+     "finishWorst",
+     "lineup",
+     "strengths",
+     "weakSpots",
+     "market"
+    ],
+    "title": "TeamReport",
     "type": "object"
    },
    "TeamState": {
@@ -3844,6 +4223,56 @@
      }
     },
     "summary": "Draft Presence",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/report": {
+   "get": {
+    "description": "Once the draft is over: every team graded and the league power-ranked, from the\nleague's season played out a couple of thousand times (projected points, weekly\nwin rate, playoff and title odds), each team's lineup slot by slot against the\nleague, and the same picks against the platform's ADP.",
+    "operationId": "draft_report_api_v1_sleeper_drafts__draft_id__report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServedReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no report for this draft (it is not over yet, or there is no advice for it); the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Reports are not set up on this server, or (with `Retry-After`) the report is still being worked out or the projections can't be read."
+     }
+    },
+    "summary": "Draft Report",
     "tags": [
      "sleeper"
     ]

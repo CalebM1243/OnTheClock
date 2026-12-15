@@ -223,11 +223,19 @@ function Setup(props: {
   );
 }
 
-/** What the dashboard asks of the server: with a team, its report and advice too. */
+/** What the dashboard asks of the server: with a team, its report and advice too; the
+ * draft report once the draft is over either way. */
 function helloFor(token: string, slot: number | null): Hello {
   return slot === null
-    ? { token }
-    : { token, slot, top: PLAYERS_PER_REPORT, advice: true, adviceTop: OPTIONS_PER_ADVICE };
+    ? { token, report: true }
+    : {
+        token,
+        slot,
+        top: PLAYERS_PER_REPORT,
+        advice: true,
+        adviceTop: OPTIONS_PER_ADVICE,
+        report: true,
+      };
 }
 
 /** A channel client for `options`, not started; or null, with the reason given to

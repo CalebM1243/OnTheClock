@@ -21,9 +21,11 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const DEFAULT_SERVER = "https://ontheclock-production.up.railway.app";
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const extension = join(root, "dist/extension");
+// The recording ends with the draft report the backend sends once a draft is over.
+// These tests follow a draft under way, so the stand-in server leaves it out.
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
-);
+).filter((message) => message.type !== "report");
 const TOKEN = "e2e-token-0123456789";
 const WAIT = 20_000;
 
@@ -336,7 +338,7 @@ async function main() {
         check(
             hellos.length === 1 &&
                 hellos[0].path === "/api/v1/sleeper/drafts/123/channel" &&
-                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN }),
+                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN, report: true }),
             "it asks the server for the draft's board, with the token in the hello",
         );
 
