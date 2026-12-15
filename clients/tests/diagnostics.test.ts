@@ -76,6 +76,35 @@ describe("buildDiagnostics", () => {
   });
 });
 
+describe("the real server's address", () => {
+  it("is kept whole in the report (it is the line that finds a wrong address)", () => {
+    const out = buildDiagnostics({
+      status: { phase: "open" },
+      facts: { server: "https://ontheclock-production.up.railway.app", feed: "ok" },
+      build: "0.1.0",
+      site: "espn",
+      now: NOW,
+    });
+    expect(out).toContain("server: https://ontheclock-production.up.railway.app");
+    expect(out).toContain("page: espn");
+  });
+
+  it("shows what the server said, and a stop's detail, with keys cut out", () => {
+    const waiting = text({
+      phase: "waiting",
+      attempt: 1,
+      retryInMs: 1,
+      why: "going away",
+      code: 1001,
+    });
+    expect(waiting).toContain("server said: going away");
+    expect(text({ phase: "stopped", reason: "refused", detail: `no ${KEY}` })).toContain(
+      "detail: no [removed]",
+    );
+    expect(text({ phase: "stopped", reason: "refused", detail: "" })).toContain("detail: (none)");
+  });
+});
+
 describe("scrub", () => {
   it("removes bearer headers and long token-like runs but leaves words", () => {
     expect(scrub("Authorization: Bearer abc.def")).toBe("Authorization: Bearer [removed]");

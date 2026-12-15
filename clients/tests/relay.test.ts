@@ -76,13 +76,14 @@ function rig(
 const WATCH = { kind: "watch", draftId: "123", slot: 7 };
 
 describe("DraftRelay handing a Sleeper draft to the server", () => {
-  function fed() {
+  function fed(serverUrl = "https://example.test") {
+    const fail = { server: 0 };
     const timers = new FakeTimers();
     const urls: string[] = [];
     const order: string[] = [];
     const clients: Client[] = [];
     const relay = new DraftRelay({
-      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "tok" }),
+      loadSettings: () => Promise.resolve({ serverUrl, token: "tok" }),
       openSettings: () => undefined,
       createClient: (options) => {
         const client = new Client(options);
@@ -99,6 +100,12 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
           urls.push(url);
           if (init.method === "POST") order.push("feed");
           const body = url.includes("sleeper.app") ? "[]" : '{"taken":true}';
+          if (!url.includes("sleeper.app") && fail.server > 0)
+            return Promise.resolve({
+              ok: false,
+              status: fail.server,
+              text: () => Promise.resolve(""),
+            });
           return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body) });
         },
         setTimeout: (callback, ms) => timers.set(callback, ms),
@@ -106,7 +113,7 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
         now: () => timers.now(),
       },
     });
-    return { relay, timers, urls, order, clients };
+    return { relay, timers, urls, order, clients, fail };
   }
 
   it("feeds the server before it opens the channel, and keeps feeding while the page stays", async () => {
@@ -129,6 +136,26 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     timers.advance(60_000);
     await settle();
     expect(posted()).toBe(3);
+  });
+
+  it("tells the page the server's origin and the feed's state, and again when the feed's state changes", async () => {
+    const { relay, timers, fail } = fed("https://ontheclock-production.up.railway.app");
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    expect(page.facts.at(-1)).toEqual({
+      server: "https://ontheclock-production.up.railway.app",
+      feed: "ok",
+    });
+    fail.server = 503;
+    timers.advance(10_000);
+    await settle();
+    expect(page.facts.at(-1)?.feed).toBe("the server answered 503 to the feed");
+    fail.server = 0;
+    timers.advance(60_000);
+    await settle();
+    expect(page.facts.at(-1)?.feed).toBe("ok");
   });
 
   it("does not feed an ESPN draft, which the extension already sends frame by frame", async () => {

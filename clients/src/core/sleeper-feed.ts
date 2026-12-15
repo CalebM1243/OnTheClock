@@ -71,13 +71,15 @@ export class SleeperFeeder {
   private auction = false;
   private followUps: number[] = [];
   private lastCount = -1;
-  private lastProblem = "no try yet";
+  private problem = "no try yet";
   private sleeperProblem = "Sleeper's picks were not a list";
   private serverProblem = "the server did not take the picks";
 
   constructor(
     private readonly deps: FeedDeps,
     readonly draftId: string,
+    /** Told when `state` changes (the diagnostics keep up with the feed). */
+    private readonly onState?: (state: string) => void,
   ) {
     if (!DRAFT_ID.test(draftId)) throw new RangeError("a Sleeper draft id is a number");
   }
@@ -85,7 +87,13 @@ export class SleeperFeeder {
   /** How the last try went, in words for a bug report: "ok", or what failed. Holds no
    * address, id or key. */
   get state(): string {
-    return this.lastProblem;
+    return this.problem;
+  }
+
+  private set lastProblem(value: string) {
+    if (value === this.problem) return;
+    this.problem = value;
+    this.onState?.(value);
   }
 
   /** One read and post, now: the server should hear of the draft before the panel's

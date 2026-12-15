@@ -177,3 +177,61 @@ describe("saying how the feed went (for diagnostics)", () => {
     expect(feeder.state).not.toContain("sleeper.app");
   });
 });
+
+describe("feed state words", () => {
+  function failing(error: Error | null, body?: string) {
+    return new SleeperFeeder(
+      {
+        fetch: () =>
+          body === undefined
+            ? Promise.reject(error ?? new Error("x"))
+            : Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body) }),
+        baseUrl: "https://server.test",
+        token: "tok",
+        setTimeout: () => 0,
+        clearTimeout: () => undefined,
+        now: () => 0,
+      },
+      DRAFT,
+    );
+  }
+
+  it.each(["TimeoutError", "AbortError"])("calls a %s a timeout", async (name) => {
+    const error = new Error("x");
+    error.name = name;
+    const feeder = failing(error);
+    await feeder.prime();
+    expect(feeder.state).toBe("timed out");
+  });
+
+  it("says an answer too large to pass on is too large", async () => {
+    const feeder = failing(null, "x".repeat(900_001));
+    await feeder.prime();
+    expect(feeder.state).toBe("Sleeper's answer was too large");
+  });
+
+  it("says an answer that isn't JSON isn't", async () => {
+    const feeder = failing(null, "<html>");
+    await feeder.prime();
+    expect(feeder.state).toBe("Sleeper's answer was not JSON");
+  });
+
+  it("tells its listener each change of state once", async () => {
+    const seen: string[] = [];
+    const feeder = new SleeperFeeder(
+      {
+        fetch: () => Promise.reject(new TypeError("x")),
+        baseUrl: "https://server.test",
+        token: "tok",
+        setTimeout: () => 0,
+        clearTimeout: () => undefined,
+        now: () => 0,
+      },
+      DRAFT,
+      (state) => seen.push(state),
+    );
+    await feeder.prime();
+    await feeder.prime();
+    expect(seen).toHaveLength(1);
+  });
+});

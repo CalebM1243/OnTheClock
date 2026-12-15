@@ -40,10 +40,13 @@ function connection(status: ChannelStatus): string[] {
         `connection: waiting to retry (try ${status.attempt})`,
         `close code: ${status.code ?? "none"}`,
         `reason: ${waitingReason(status.code)}`,
-        `server said: ${status.why === "" ? "(nothing)" : status.why}`,
+        `server said: ${status.why === "" ? "(nothing)" : scrub(status.why)}`,
       ];
     case "stopped":
-      return [`connection: stopped (${status.reason})`, `detail: ${status.detail || "(none)"}`];
+      return [
+        `connection: stopped (${status.reason})`,
+        `detail: ${status.detail === "" ? "(none)" : scrub(status.detail)}`,
+      ];
     case "connecting":
       return [`connection: connecting (try ${status.attempt})`];
     default:
@@ -51,8 +54,10 @@ function connection(status: ChannelStatus): string[] {
   }
 }
 
-/** Text with every secret-looking run removed (long tokens, bearer headers) as a
- * second line of defence; the inputs above hold none by construction. */
+/** Text from outside (a server's close reason, a stop detail) with every
+ * secret-looking run removed (long tokens, bearer headers) as a second line of defence.
+ * Applied to those lines only: the server's address is a long run too, and is the most
+ * useful line to keep. */
 export function scrub(text: string): string {
   return text
     .replace(/Bearer\s+\S+/gi, "Bearer [removed]")
@@ -70,5 +75,5 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
     ...connection(status),
     `picks feed: ${facts === null ? "(unknown)" : facts.feed}`,
   ];
-  return scrub(lines.join("\n"));
+  return lines.join("\n");
 }

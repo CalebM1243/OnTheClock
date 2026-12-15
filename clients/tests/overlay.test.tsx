@@ -367,6 +367,47 @@ describe("Overlay", () => {
     expect(copied[0]).toContain("close code: 1006");
   });
 
+  it.each([
+    ["https://fantasy.espn.com/football/draft?leagueId=1", "page: espn"],
+    ["https://sleeper.com/draft/nfl/123", "page: sleeper"],
+  ])("names the page in the diagnostics (%s)", async (href, line) => {
+    const copied: string[] = [];
+    const r = rig({
+      copy: (text) => (copied.push(text), Promise.resolve(true)),
+      draftId: () => "123",
+    });
+    r.href = href;
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    (await r.button("Copy diagnostics")).click();
+    await r.see("Copied");
+    expect(copied[0]).toContain(line);
+  });
+
+  it("offers the copy button over a board that has gone stale, and by itself on the start screen", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "stopped", reason: "notFound", detail: "" },
+    });
+    await settle();
+    await r.button("Copy diagnostics");
+    r.feed();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    await r.see("Lost the connection");
+    await r.button("Copy diagnostics");
+  });
+
   it("says when the copy didn't work", async () => {
     const r = rig({ copy: () => Promise.reject(new Error("no clipboard")) });
     await r.start();
