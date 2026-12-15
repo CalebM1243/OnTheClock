@@ -20,6 +20,19 @@ format::
 
 ``--snapshot`` is the season the player list was saved in (for players whose list
 entry gives only years of experience). ``--out`` must not exist yet.
+
+``dynasty calibrate`` finds the value's weight and horizon that best match one season's
+startup ADP (:mod:`ontheclock.dynasty.calibrate`)::
+
+    ontheclock dynasty calibrate --adp data/dynasty-adp --season 2025 \
+        --projections projections-2025.json --stats data/stats-history \
+        --players players.json
+
+It ranks the season's projected players (Sleeper's preseason projections, in the
+bucket's scoring) with age curves fitted up to the season before, and rookies by a
+rookie map fitted on earlier rookie classes (``--no-rookie-map``: rookies age like
+everyone else). Later seasons are read from full-PPR stats, so only the PPR buckets
+are offered.
 """
 
 from __future__ import annotations
@@ -29,6 +42,7 @@ import json
 import re
 from pathlib import Path
 
+from ontheclock.dynasty import calibrate as calibration
 from ontheclock.dynasty.aging import (
     POSITIONS,
     PlayerSeason,
@@ -73,6 +87,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     adp.add_argument(
         "--min-drafts", type=int, default=20, help="fewest drafts a table needs (default 20)"
     )
+    calibration.add_parser(commands)
 
 
 def _games(values: list[str]) -> dict[int, int]:
@@ -107,6 +122,8 @@ def load_folder(folder: Path, games: dict[int, int]) -> dict[int, dict[str, Play
 def run(args: argparse.Namespace) -> int:
     if args.command == "adp":
         return _adp(args)
+    if args.command == "calibrate":
+        return calibration.run(args, load_folder(args.stats, _games(args.games)))
     return _curves(args)
 
 

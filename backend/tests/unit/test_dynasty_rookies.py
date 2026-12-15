@@ -79,3 +79,16 @@ def test_check_scores_a_class_on_what_was_known_before() -> None:
     assert check.flat_error > 30
     with pytest.raises(ValueError, match="nothing to check"):
         check_class(rows, 2021, 0)
+
+
+def test_the_flat_mean_never_includes_the_season_being_scored() -> None:
+    # Class 2021 scored 100 each; class 2022 scored 300 each. Scoring 2022 may only
+    # compare against 2021's mean (100), not a mean that already holds 2022's points.
+    rows = [
+        RookieSeason(f"{drafted}-{n}", "RB", drafted, float(n + 1), 0, points)
+        for drafted, points in ((2021, 100.0), (2022, 300.0))
+        for n in range(9)
+    ]
+    check = check_class(rows, 2022, 0)
+    assert check.flat_error == pytest.approx(200.0)
+    assert check.map_error == pytest.approx(200.0)

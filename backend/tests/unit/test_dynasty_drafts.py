@@ -33,18 +33,33 @@ def draft(ids: list[str], **kwargs: object):  # type: ignore[no-untyped-def]
 
 
 def test_rookie_seasons_from_metadata_then_experience() -> None:
-    players = {
+    players: dict[str, dict[str, object]] = {
         "a": {"metadata": {"rookie_year": "2019"}, "years_exp": 3},
         "b": {"years_exp": 2},
         "c": {"metadata": None, "years_exp": None},
         "d": {"metadata": {"rookie_year": ""}, "years_exp": True},
+        "e": {"years_exp": -1},
+        "f": {"years_exp": 0},
     }
-    assert rookie_seasons(players, 2026) == {"a": 2019, "b": 2024}
+    assert rookie_seasons(players, 2026) == {"a": 2019, "b": 2024, "f": 2026}
 
 
 def test_share_counts_rookies_of_the_drafts_season_only() -> None:
     assert rookie_share(draft(["r1", "r2", "v1", "x"]), ROOKIES) == 0.5
     assert rookie_share(draft(["r1", "r2"], season="2026"), ROOKIES) == 0.0
+
+
+def test_kept_players_are_set_aside() -> None:
+    # The kept rookie is no pick: 0 of the 3 real picks are rookies, not 1 of 4.
+    kept = draft(["r1", "v1", "v2", "v3"], keepers=frozenset({1}))
+    assert rookie_share(kept, ROOKIES) == 0.0
+
+
+def test_exactly_the_rookie_share_is_a_rookie_draft() -> None:
+    rookies = {f"r{n}": 2025 for n in range(8)}
+    eight_of_ten = draft([*rookies, "v1", "v2"])
+    assert rookie_share(eight_of_ten, rookies) == 0.8
+    assert classify(eight_of_ten, rookies) is DraftKind.ROOKIE
 
 
 def test_kinds() -> None:
