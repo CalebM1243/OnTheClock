@@ -225,9 +225,25 @@ def test_the_report_splits_log_loss_by_league_size() -> None:
 
 
 def test_every_scored_draft_records_its_league_size(scores: dict[str, ModelScore]) -> None:
+    """Each row carries its own draft's size, in the drafts' order, with drafts of
+    three sizes scored together."""
+    universe = make_universe(60)
+    prepared = []
+    for teams, rounds in ((4, 6), (6, 4), (4, 5), (3, 6)):
+        players = [(universe.player_ids[i], POSITION_CYCLE[i % 6]) for i in range(teams * rounds)]
+        draft = make_draft(players, teams=teams, rounds=rounds, draft_hash=f"s{teams}{rounds}")
+        prepared.append((draft, universe, spec_for(draft)))
+    mixed = evaluate({"sharp": _follower(8.0)}, prepared, EvalConfig(sim_runs=40))["sharp"]
+    assert [row.teams for row in mixed.per_draft] == [4, 6, 4, 3]
+    assert {size: (picks, drafts) for size, (_, picks, drafts) in mixed.by_league_size.items()} == {
+        3: (18, 1),
+        4: (24 + 20, 2),
+        6: (24, 1),
+    }
+    assert "log-loss sharp by league size: 3 teams" in format_report({"sharp": mixed}, [])
+    expected = [spec.teams for _, _, spec in small_prepared()[:6]]
     for score in scores.values():
-        assert score.per_draft
-        assert all(row.teams >= 2 for row in score.per_draft)
+        assert [row.teams for row in score.per_draft] == expected
         sizes = score.by_league_size
         assert sum(picks for _, picks, _ in sizes.values()) == score.picks
         assert sum(drafts for _, _, drafts in sizes.values()) == len(
