@@ -56,6 +56,7 @@ from ontheclock.domain.events import (
 )
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
 from ontheclock.inseason.capture import capture_once
 from ontheclock.inseason.capture import failed as capture_failed
@@ -848,8 +849,9 @@ def _forget(args: argparse.Namespace) -> None:
         except (OSError, ValueError) as exc:
             raise SystemExit(f"cannot copy the corpus: {exc}") from None
         print(
-            f"wrote {args.out}: {_count(result.kept, 'draft')} kept, "
-            f"{_count(result.dropped, 'draft')} left out, from {_count(result.shards, 'shard')}. "
+            f"wrote {args.out}: {_count(result.kept, result.unit)} kept, "
+            f"{_count(result.dropped, result.unit)} left out, "
+            f"from {_count(result.shards, 'shard')}. "
             "Check it, train from it, then delete the old corpus."
         )
 
@@ -865,6 +867,11 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    seasons_cli.add_parser(
+        commands,
+        default_salt=DEFAULT_SALT_FILE,
+        default_forgotten=forget_list.DEFAULT_FORGOTTEN_FILE,
+    )
     _add_forget_parser(commands)
     _add_predict_parser(commands)
     exclude = commands.add_parser(
@@ -947,6 +954,9 @@ def run(args: argparse.Namespace) -> int:
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         stats = asyncio.run(_crawl(args))
         print(stats.summary())
+    elif args.command == "seasons":
+        seasons_cli.quiet_http_logs()
+        print(asyncio.run(seasons_cli.crawl(args)).summary())
     elif args.command == "forget":
         _forget(args)
     elif args.command == "exclude":

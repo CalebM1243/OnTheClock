@@ -271,6 +271,27 @@ COMMANDS: dict[str, CommandSpec] = {
             "no-league": FLAG,
         },
     ),
+    "sleeper seasons": CommandSpec(
+        argv=("sleeper", "seasons"),
+        required=frozenset({"seed", "season", "out", "max-hours"}),
+        hours_from="max-hours",
+        max_hours=14.5,
+        fixed=("-v",),
+        options={
+            "seed": _text(r"[A-Za-z0-9_]{1,40}", repeat=True),
+            "season": Opt("text", pattern=r"20\d{2}", repeat=True),
+            "out": Opt("path_dir"),
+            "max-seasons": _int(1, 1_000_000),
+            "max-requests": _int(1, 2_000_000),
+            "max-hours": _float(0.01, 14),
+            "per-minute": _float(1, 600),
+            "min-teams": _int(2, 32),
+            "max-teams": _int(2, 32),
+            "max-week": _int(1, 18),
+            "include-dynasty": FLAG,
+            "include-best-ball": FLAG,
+        },
+    ),
 }
 """Everything the queue runs. ``fixed`` arguments go before the command words."""
 
