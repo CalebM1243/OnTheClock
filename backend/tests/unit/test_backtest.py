@@ -19,6 +19,7 @@ from ontheclock.backtest.adp_check import adp_agreement, payload_adp
 from ontheclock.backtest.replay import (
     Ranking,
     ReplayError,
+    TakenPlayerError,
     context_for,
     left_out,
     manager_id,
@@ -231,8 +232,9 @@ def test_a_drafter_that_takes_a_taken_player_is_an_error() -> None:
     board = h.draft()
     second_pick_of_seat_1 = 2 * h.TEAMS  # snake: picks 1 and 8
     taken = board.picks[1].player_id  # gone at pick 2
-    with pytest.raises(ReplayError, match="already taken"):
+    with pytest.raises(TakenPlayerError, match="already taken") as raised:
         replay(board, 1, Takes("p1", taken), players=players(), ranking=by_adp())
+    assert isinstance(raised.value, ReplayError)
     assert second_pick_of_seat_1 == 8
 
 
