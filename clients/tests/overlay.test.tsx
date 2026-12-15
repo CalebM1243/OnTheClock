@@ -11,6 +11,7 @@ import {
   type OverlayDeps,
   type WorkerPort,
 } from "../src/extension/overlay";
+import { DOCK_GAP, DOCK_STYLE_ID, ESPN_DOCK, PANEL_WIDTH, pageCss } from "../src/extension/dock";
 import type { ToPage, ToWorker } from "../src/extension/protocol";
 import { FakeStorage, FakeTimers, demo, settle } from "./helpers";
 
@@ -616,5 +617,115 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     r.overlay.block("123", up("1"));
     await settle();
     expect(card(r)).toBeNull();
+  });
+});
+
+describe("Overlay docked beside the page (ESPN)", () => {
+  const FEED = `espn-${"0a".repeat(16)}`;
+  const realWidth = window.innerWidth;
+  const setWidth = (width: number): void => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  };
+  const pageStyle = (): string | null =>
+    document.getElementById(DOCK_STYLE_ID)?.textContent ?? null;
+
+  afterEach(() => {
+    setWidth(realWidth);
+    document.getElementById(DOCK_STYLE_ID)?.remove();
+  });
+
+  async function espn(width: number): Promise<Rig> {
+    setWidth(width);
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, dock: ESPN_DOCK };
+    const r = rig();
+    await r.start();
+    return r;
+  }
+
+  it("makes room on the page for the open panel", async () => {
+    const r = await espn(1920);
+    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(r.host?.style.width).toBe(`${PANEL_WIDTH}px`);
+    expect(document.querySelectorAll(`#${DOCK_STYLE_ID}`)).toHaveLength(1);
+  });
+
+  it("narrows the panel in a laptop window so the page keeps its width", async () => {
+    const r = await espn(1366);
+    const width = 1366 - ESPN_DOCK.minPageWidth - 2 * DOCK_GAP;
+    expect(r.host?.style.width).toBe(`${width}px`);
+    expect(pageStyle()).toBe(pageCss(width));
+  });
+
+  it("follows the window as it is resized, and floats when it gets too narrow", async () => {
+    const r = await espn(1920);
+    setWidth(1366);
+    window.dispatchEvent(new Event("resize"));
+    expect(r.host?.style.width).toBe(`${1366 - ESPN_DOCK.minPageWidth - 2 * DOCK_GAP}px`);
+    setWidth(900);
+    window.dispatchEvent(new Event("resize"));
+    expect(pageStyle()).toBeNull();
+    expect(r.host?.style.cssText).toContain("max-width");
+    setWidth(1920);
+    window.dispatchEvent(new Event("resize"));
+    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+  });
+
+  it("gives the page its width back when folded, and takes it again when opened", async () => {
+    const r = await espn(1920);
+    r.feed();
+    await settle();
+    (await r.button("Collapse panel")).click();
+    await settle();
+    expect(pageStyle()).toBeNull();
+    expect(r.host?.style.cssText).not.toContain("top");
+    window.dispatchEvent(new Event("resize"));
+    expect(pageStyle()).toBeNull();
+    (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
+    await settle();
+    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+  });
+
+  it("starts folded without taking room when it was left folded", async () => {
+    setWidth(1920);
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, dock: ESPN_DOCK };
+    const r = rig();
+    r.storage.data = { collapsed: true };
+    await r.start();
+    expect(r.host).not.toBeNull();
+    expect(pageStyle()).toBeNull();
+  });
+
+  it("puts the room back if the page drops it, and removes it when the panel goes", async () => {
+    const r = await espn(1920);
+    document.getElementById(DOCK_STYLE_ID)?.remove();
+    r.overlay.sync();
+    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    r.overlay.stop();
+    expect(pageStyle()).toBeNull();
+    window.dispatchEvent(new Event("resize"));
+    expect(pageStyle()).toBeNull();
+  });
+
+  it("leaves the page alone when the draft ends", async () => {
+    let feed: string | null = FEED;
+    setWidth(1920);
+    extraDeps = { draftId: () => feed, defaultSlot: () => 4, dock: ESPN_DOCK };
+    const r = rig();
+    await r.start();
+    expect(pageStyle()).not.toBeNull();
+    feed = null;
+    r.overlay.sync();
+    expect(r.host).toBeNull();
+    expect(pageStyle()).toBeNull();
+  });
+
+  it("never touches a page that does not dock (Sleeper)", async () => {
+    setWidth(1920);
+    const r = rig();
+    await r.start();
+    expect(r.host).not.toBeNull();
+    window.dispatchEvent(new Event("resize"));
+    expect(pageStyle()).toBeNull();
+    expect(r.host?.style.cssText).toContain("max-width");
   });
 });

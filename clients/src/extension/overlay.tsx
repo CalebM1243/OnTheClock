@@ -20,6 +20,7 @@ import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
+import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
 import type { ToPage, ToWorker } from "./protocol";
 import { loadPanelMemory, rememberCollapsed, rememberSlot, type KeyValueStore } from "./settings";
 
@@ -55,6 +56,9 @@ export interface OverlayDeps {
   readonly readDraft?: (draftId: string) => Promise<unknown>;
   /** The clock (epoch ms); `Date.now` unless a test sets it. */
   readonly now?: () => number;
+  /** Make room on the page for the open panel instead of floating over it (ESPN:
+   * its offer controls and pick list sit under the panel otherwise). */
+  readonly dock?: DockSpec;
 }
 
 export const HOST_ID = "ontheclock-overlay";
@@ -85,6 +89,7 @@ export class Overlay {
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
   private dead = false;
+  private readonly onResize = (): void => this.layout();
 
   constructor(private readonly deps: OverlayDeps) {}
 
@@ -142,6 +147,8 @@ export class Overlay {
       // Some pages rebuild their <body>; put the panel back if it was dropped.
       if (this.host !== null && !this.host.isConnected)
         this.deps.document.documentElement.append(this.host);
+      // ...and the page's room for it, if the page dropped that too.
+      if (this.deps.dock !== undefined) this.layout();
       return;
     }
     this.unmount();
@@ -173,6 +180,8 @@ export class Overlay {
     // page cannot get at this reference either).
     this.root = host.attachShadow({ mode: "closed" });
     this.deps.document.documentElement.append(host);
+    if (this.deps.dock !== undefined)
+      this.deps.document.defaultView?.addEventListener("resize", this.onResize);
     this.draw();
     this.openPort();
     void this.readBlock(draftId, generation);
@@ -203,12 +212,14 @@ export class Overlay {
     this.host?.remove();
     this.host = null;
     this.root = null;
+    this.deps.document.defaultView?.removeEventListener("resize", this.onResize);
+    this.undock();
     this.store.dispatch({ kind: "reset" });
   }
 
   private draw(): void {
     if (this.root === null || this.host === null) return;
-    this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
+    this.layout();
     render(
       <>
         <style>{PANEL_CSS}</style>
@@ -226,6 +237,35 @@ export class Overlay {
       </>,
       this.root,
     );
+  }
+
+  /** Place the panel: folded in the corner, docked beside the page, or floating. */
+  private layout(): void {
+    if (this.host === null) return;
+    const width =
+      this.deps.dock === undefined || this.collapsed
+        ? null
+        : dockWidth(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
+    if (width === null) {
+      this.undock();
+      this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
+      return;
+    }
+    this.host.style.cssText = dockedHostCss(width);
+    const doc = this.deps.document;
+    let style = doc.getElementById(DOCK_STYLE_ID);
+    if (style === null) {
+      style = doc.createElement("style");
+      style.id = DOCK_STYLE_ID;
+      (doc.head ?? doc.documentElement).append(style);
+    }
+    const css = pageCss(width);
+    if (style.textContent !== css) style.textContent = css;
+  }
+
+  /** Give the page its whole width back. */
+  private undock(): void {
+    this.deps.document.getElementById(DOCK_STYLE_ID)?.remove();
   }
 
   private chooseSlot(slot: number): void {
