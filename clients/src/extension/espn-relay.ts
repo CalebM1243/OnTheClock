@@ -187,6 +187,10 @@ async function detailOf(reply: Reply): Promise<string> {
   return `the server answered ${reply.status}`;
 }
 
+async function whyRefused(reply: Reply | null): Promise<string | undefined> {
+  return reply?.status === 429 ? detailOf(reply) : undefined;
+}
+
 function retryNote(reply: Reply | null, why: string | undefined): string {
   if (reply === null) return "The server can't be reached; trying again.";
   return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
@@ -386,8 +390,13 @@ export class EspnRelay {
     }
     // A 429 names why (for example, the account already follows its limit of drafts):
     // say that instead of a vague "busy", and keep trying as the place frees up.
-    const why = reply?.status === 429 ? await detailOf(reply) : undefined;
-    this.failed(port, capture, reply, () => void this.begin(port, capture), why);
+    this.failed(
+      port,
+      capture,
+      reply,
+      () => void this.begin(port, capture),
+      await whyRefused(reply),
+    );
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {
