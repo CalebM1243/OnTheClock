@@ -37,12 +37,20 @@ Not working? Click the OnTheClock button in the toolbar on the page you're on: t
 settings page says what's wrong and what to do.
 
 User guide: https://ontheclock-production.up.railway.app/app/guide/
-What OnTheClock keeps about you: https://ontheclock-production.up.railway.app/app/privacy/
+Privacy policy: https://ontheclock-production.up.railway.app/app/privacy/
+Terms of use: https://ontheclock-production.up.railway.app/app/terms/
+See or delete your data: https://ontheclock-production.up.railway.app/app/account/
 
 Updating to a new version
 -------------------------
 Unzip the new version, replace the old folder's contents with the new folder's, then
 on chrome://extensions click the round reload arrow on OnTheClock. You stay signed in.
+
+Removing it
+-----------
+On chrome://extensions click "Remove" on OnTheClock, then delete the folder. To delete
+your account and everything kept for it too, open the "See or delete your data" page
+above and sign in first.
 
 Good to know
 ------------
