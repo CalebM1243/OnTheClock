@@ -186,4 +186,6 @@ def delete_account(name: NamePath, store: Store, request: Request) -> Response:
         store.delete(name)
     except AccountError as exc:
         raise _http(exc) from exc
+    if holders is not None:  # what a request let in just before stored meanwhile
+        holders.forget(account.id)
     return Response(status_code=204)

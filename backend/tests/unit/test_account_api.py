@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.account_data import AccountDataHolders, caller_key
-from ontheclock.accounts import AccountStore
+from ontheclock.accounts import AccountNotFoundError, AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.signin import SESSION_COOKIE
@@ -82,7 +82,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     account leaves its data behind. Add it here when you add one."""
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
-    assert holders.names == ("espn-waivers",)
+    assert holders.names == ("espn-live-drafts", "espn-waivers")
 
 
 def test_an_account_sees_what_is_kept_about_it(
@@ -100,7 +100,8 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
-        {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2}
+        {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
+        {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
     ]
     assert answer.headers["Cache-Control"] == "no-store"
 
@@ -266,3 +267,81 @@ def test_the_operators_delete_keeps_the_account_if_data_cant_be_dropped(
     assert answer.status_code == 503
     with AccountStore(accounts_path) as store:
         assert store.get("jake").name == "jake"
+
+
+class FakeFeeds:
+    """The live ESPN feeds, as the account's holder uses them."""
+
+    def __init__(self, clients: list[str]) -> None:
+        self.clients = clients
+
+    def of_client(self, client: str) -> list[str]:
+        return [c for c in self.clients if c == client]
+
+    def end_client(self, client: str) -> int:
+        mine = self.of_client(client)
+        self.clients = [c for c in self.clients if c != client]
+        return len(mine)
+
+
+def test_deleting_ends_the_accounts_live_espn_drafts_only(
+    app: FastAPI, api: TestClient, keys: dict[str, str], accounts_path: Path
+) -> None:
+    jake, sam = caller_key(_id(accounts_path, "jake")), caller_key(_id(accounts_path, "sam"))
+    feeds = FakeFeeds([jake, jake, sam])
+    app.state.espn_feeds = feeds
+    kept = api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["kept"]
+    assert {"what": "ESPN drafts being followed live (server memory only)", "count": 2} in kept
+    answer = _delete(api, "jake", _bearer(keys["jake"]))
+    assert answer.status_code == 200
+    assert {
+        "what": "ESPN drafts being followed live (server memory only)",
+        "count": 2,
+    } in answer.json()["removed"]
+    assert feeds.clients == [sam]
+
+
+def test_what_is_stored_between_the_first_drop_and_the_delete_is_dropped_too(
+    app: FastAPI, api: TestClient, keys: dict[str, str], accounts_path: Path
+) -> None:
+    """A request let in just before the delete (the extension's league read) can store
+    something after the first drop; the delete drops it again once the account is gone."""
+    jake = _id(accounts_path, "jake")
+    store: AccountStore = app.state.accounts
+    real = store.delete_own
+
+    def late_write_then_delete(account_id: int) -> Any:
+        _keep_league(app, jake, "999")  # lands after the first drop
+        return real(account_id)
+
+    store.delete_own = late_write_then_delete  # type: ignore[method-assign]
+    answer = _delete(api, "jake", _bearer(keys["jake"]))
+    assert answer.status_code == 200
+    assert _espn(app).leagues(caller_key(jake)) == []
+    assert {
+        "what": "ESPN leagues read for waiver advice (server memory only)",
+        "count": 1,
+    } in answer.json()["removed"]
+
+
+def test_an_account_gone_after_its_key_was_checked_is_a_404_not_a_crash(
+    app: FastAPI, api: TestClient, keys: dict[str, str]
+) -> None:
+    store: AccountStore = app.state.accounts
+    store.account_by_id = lambda account_id: None  # type: ignore[method-assign]
+    assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 404
+    gone = _delete(api, "jake", _bearer(keys["jake"]))
+    assert gone.status_code == 404
+    assert gone.json()["detail"] == "That account no longer exists."
+
+
+def test_an_account_deleted_by_someone_else_mid_request_is_a_404(
+    app: FastAPI, api: TestClient, keys: dict[str, str]
+) -> None:
+    store: AccountStore = app.state.accounts
+
+    def already_gone(account_id: int) -> Any:
+        raise AccountNotFoundError("that account no longer exists")
+
+    store.delete_own = already_gone  # type: ignore[method-assign]
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 404

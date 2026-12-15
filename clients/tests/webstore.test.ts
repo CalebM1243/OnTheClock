@@ -171,6 +171,15 @@ describe("the store's rules catch", () => {
     expect(problemsWith(change).join("\n")).toMatch(expected);
   });
 
+  it("<all_urls> anywhere, even where another rule would miss it", () => {
+    const optional = problemsWith((m) => m.optional_host_permissions.push("<all_urls>"));
+    expect(optional).toContain("<all_urls> is never needed");
+    const elsewhere = problemsWith(
+      (m) => (m.web_accessible_resources = [{ matches: ["<all_urls>"] }]),
+    );
+    expect(elsewhere).toEqual(["<all_urls> is never needed"]);
+  });
+
   it("an icon of the wrong size, a missing file and a development build", () => {
     const sizes = { ...sizesOf(good), "icons/icon-48.png": 47 };
     expect(storeProblems(good, files, sizes).join("\n")).toMatch(/47 px, not 48/);

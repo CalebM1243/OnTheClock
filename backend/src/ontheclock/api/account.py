@@ -12,8 +12,11 @@ Deleting removes, in this order:
    (:class:`~ontheclock.account_data.AccountDataHolders`). If any of them fails, the
    answer is 503 and **the account is kept**, so the person can sign in and try again;
 2. the account itself, its sessions and its email's invite-list entry, in one
-   transaction (:meth:`AccountStore.delete_own`). Live channels it had open notice on
-   their next tick (the key no longer works) and close.
+   transaction (:meth:`AccountStore.delete_own`). ESPN drafts it was following end in
+   step 1 (their boards are dropped); live channels it had open notice on their next
+   tick (the key no longer works) and close;
+3. step 1 once more, for anything a request already let in before the delete managed
+   to store in between (such as the extension's ESPN league read).
 
 The body must name the account (``{"confirm": "<account name>"}``), so a stray or
 replayed request can't delete one by accident. A browser sends its session cookie
@@ -142,6 +145,9 @@ def delete_account(request: Request, body: DeleteRequest, response: Response) ->
         deleted = store.delete_own(account.id)
     except AccountNotFoundError as exc:
         raise HTTPException(status_code=404, detail="That account no longer exists.") from exc
+    # A request let in just before the delete may have stored something since step 1.
+    for name, count in holders.forget(account.id).counts.items():
+        forgotten.counts[name] = forgotten.counts.get(name, 0) + count
     # A browser that signed in loses its (now dead) cookie too.
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return DeletedOut(

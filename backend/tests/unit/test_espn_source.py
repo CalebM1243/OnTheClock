@@ -423,6 +423,26 @@ async def test_a_new_feed_for_the_same_league_replaces_the_clients_old_one() -> 
     assert ended[-1] == second.context.draft_id
 
 
+async def test_a_deleted_accounts_feeds_all_end_and_no_one_elses() -> None:
+    ended: list[str] = []
+    feeds = EspnFeeds(FeedLimits(), on_end=lambda feed: ended.append(feed.feed_id))
+    first = start(feeds, client="account:7", league_id="1")
+    second = start(feeds, client="account:7", league_id="2")
+    other = start(feeds, client="account:8", league_id="1")
+    assert [f.feed_id for f in feeds.of_client("account:7")] == [
+        first.context.draft_id,
+        second.context.draft_id,
+    ]
+    assert feeds.end_client("account:7") == 2
+    assert first.closed
+    assert second.closed
+    assert not other.closed
+    assert sorted(ended) == sorted([first.context.draft_id, second.context.draft_id])
+    assert feeds.of_client("account:7") == []
+    assert feeds.end_client("account:7") == 0
+    assert len(feeds) == 1
+
+
 async def test_a_failing_on_end_does_not_stop_a_feed_ending() -> None:
     def broken(feed: object) -> None:
         raise RuntimeError("boom")

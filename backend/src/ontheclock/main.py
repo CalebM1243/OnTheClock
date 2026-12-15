@@ -261,6 +261,25 @@ def _add_account_data(app: FastAPI) -> None:
         count=espn_count,
         forget=espn_forget,
     )
+
+    # A live ESPN draft keeps the room's board in memory while it is followed.
+    def feeds() -> EspnFeeds | None:
+        return getattr(app.state, "espn_feeds", None)
+
+    def drafts_count(account_id: int) -> int:
+        live = feeds()
+        return 0 if live is None else len(live.of_client(caller_key(account_id)))
+
+    def drafts_forget(account_id: int) -> int:
+        live = feeds()
+        return 0 if live is None else live.end_client(caller_key(account_id))
+
+    holders.register(
+        "espn-live-drafts",
+        "ESPN drafts being followed live (server memory only)",
+        count=drafts_count,
+        forget=drafts_forget,
+    )
     app.state.account_data = holders
 
 
