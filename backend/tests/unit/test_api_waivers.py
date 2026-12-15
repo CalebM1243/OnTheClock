@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -17,6 +18,7 @@ from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.waivers import live as live_module
 from ontheclock.waivers.live import MAX_SEATS
+from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "1180000000000000555"
@@ -24,8 +26,12 @@ ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/waivers"
 ME = "100000000000000001"
 
 
+UPDATED_MS = 1_797_000_000_000
+"""A projection's update stamp (epoch ms): 2026-12-11 14:40 UTC."""
+
+
 def _row(pid: str, pos: str, pts: float, status: str | None = None) -> dict[str, Any]:
-    return {"player_id": pid, "stats": {"pts_std": pts},
+    return {"player_id": pid, "stats": {"pts_std": pts}, "updated_at": UPDATED_MS,
             "player": {"first_name": "P", "last_name": pid, "position": pos, "team": "KC",
                        "injury_status": status}}  # fmt: skip
 
@@ -246,3 +252,78 @@ def test_ir_and_taxi_players_are_kept_but_never_dropped(league: FakeSleeperAPI) 
         m["drop"] is None or m["drop"]["playerId"] not in {"r2", "w2"} for m in body["moves"]
     )
     assert all(m["add"]["playerId"] not in {"r2", "w2"} for m in body["moves"])
+
+
+def _timed(api: TestClient, at: datetime, now: list[float]) -> None:
+    """The app's waiver service on a fixed wall clock and a hand-moved monotonic one."""
+    api.app.state.waivers = WaiverService(  # type: ignore[attr-defined]
+        api.app.state.sleeper_client,  # type: ignore[attr-defined]
+        monotonic=lambda: now[0],
+        clock=lambda: at,
+    )
+
+
+def _projection_reads(league: FakeSleeperAPI, since: int) -> int:
+    return sum(
+        1 for c in league.router.calls[since:] if "/projections/nfl/2026/15" in str(c.request.url)
+    )
+
+
+def test_news_is_read_every_five_minutes_the_day_before_the_waiver_run(
+    league: FakeSleeperAPI,
+) -> None:
+    now = [0.0]
+    with _api() as api:
+        _timed(api, datetime(2026, 12, 15, 20, 0, tzinfo=UTC), now)  # Tuesday: Wednesday run
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+        assert body["newsWindow"] == "waiver run"
+        assert body["refreshSeconds"] == 300
+        player = body["roster"][0]
+        assert player["updatedAt"] == "2026-12-11T14:40:00Z"
+        calls = len(league.router.calls)
+        now[0] = 299
+        api.get(ROUTE, params={"user": "me_user"})
+        assert _projection_reads(league, calls) == 0
+        now[0] = 300
+        api.get(ROUTE, params={"user": "me_user"})
+        assert _projection_reads(league, calls) == 1
+
+
+def test_the_leagues_waiver_day_and_calm_days(league: FakeSleeperAPI) -> None:
+    friday = datetime(2026, 12, 18, 17, 0, tzinfo=UTC)
+    with _api() as api:
+        _timed(api, friday, [0.0])
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+        assert (body["newsWindow"], body["refreshSeconds"]) == (None, 1800)
+    _league_with(league, settings={"waiver_type": 2, "waiver_budget": 100,
+                                   "waiver_day_of_week": 5})  # fmt: skip
+    with _api() as api:
+        _timed(api, friday, [0.0])  # Saturday 3 AM run: Friday noon is the day before
+        assert api.get(ROUTE, params={"user": "me_user"}).json()["newsWindow"] == "waiver run"
+    _league_with(league, settings={"waiver_type": 2, "waiver_budget": 100, "daily_waivers": 1})
+    with _api() as api:
+        _timed(api, datetime(2026, 12, 19, 3, 0, tzinfo=UTC), [0.0])  # Friday 10 PM ET
+        assert api.get(ROUTE, params={"user": "me_user"}).json()["newsWindow"] == "waiver run"
+
+
+def test_refresh_reads_the_news_again_once_a_minute_old(league: FakeSleeperAPI) -> None:
+    now = [0.0]
+    with _api() as api:
+        _timed(api, datetime(2026, 12, 18, 17, 0, tzinfo=UTC), now)  # calm: 30 minutes
+        api.get(ROUTE, params={"user": "me_user"})
+        calls = len(league.router.calls)
+        now[0] = 59
+        api.get(ROUTE, params={"user": "me_user", "refresh": "true"})
+        assert _projection_reads(league, calls) == 0
+        now[0] = 60
+        api.get(ROUTE, params={"user": "me_user"})
+        assert _projection_reads(league, calls) == 0  # no Refresh: kept
+        api.get(ROUTE, params={"user": "me_user", "refresh": "true"})
+        assert _projection_reads(league, calls) == 1
+
+
+def test_odd_update_stamps_are_no_time() -> None:
+    for stamp in (None, 0, -5, live_module.LATEST_STAMP_MS):
+        assert live_module._updated(stamp) is None
+    assert live_module._updated(1) == datetime(1970, 1, 1, 0, 0, 0, 1000, tzinfo=UTC)
+    assert live_module._updated(live_module.LATEST_STAMP_MS - 1) is not None

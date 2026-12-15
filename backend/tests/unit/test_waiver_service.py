@@ -11,6 +11,7 @@ import pytest
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.waivers import service as service_module
 from ontheclock.waivers.service import (
+    FORCED_MIN_SECONDS,
     PROJECTIONS_TTL_SECONDS,
     TRENDING_RETRY_SECONDS,
     TRENDING_TTL_SECONDS,
@@ -65,6 +66,28 @@ def test_projections_are_read_again_after_half_an_hour() -> None:
         assert client.week_calls == 2
         await service._rows("2026", 0)  # the season's own key
         assert (client.week_calls, client.season_calls) == (2, 1)
+
+    asyncio.run(run())
+
+
+def test_this_weeks_news_can_be_kept_for_less_and_a_refresh_reads_it_again() -> None:
+    client, now = _Client(), [0.0]
+    service = _service(client, now)
+
+    async def run() -> None:
+        await service._rows("2026", 15, max_age=300)
+        now[0] = 299
+        await service._rows("2026", 15, max_age=300)
+        assert client.week_calls == 1
+        now[0] = 300  # a news window: five minutes
+        await service._rows("2026", 15, max_age=300)
+        assert client.week_calls == 2
+        now[0] = 300 + FORCED_MIN_SECONDS - 1  # Refresh, but read under a minute ago
+        await service._rows("2026", 15, min_age=FORCED_MIN_SECONDS)
+        assert client.week_calls == 2
+        now[0] = 300 + FORCED_MIN_SECONDS
+        await service._rows("2026", 15, min_age=FORCED_MIN_SECONDS)
+        assert client.week_calls == 3
 
     asyncio.run(run())
 

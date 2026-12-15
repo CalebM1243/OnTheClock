@@ -1,9 +1,11 @@
 """Reads a live Sleeper league and answers this week's waiver advice for one team.
 
 Projections are megabytes and the same for every league, so they are read once per
-season and week and kept for :data:`PROJECTIONS_TTL_SECONDS`; each answer says when
-they were read. A league itself (settings, rosters) is read on every ask: claims and
-drops change it by the minute.
+season and week and kept a while; each answer says when they were read. This week's
+(which carry the injury news) are read again after 5 minutes in a news window (the day
+before the league's waiver run, game days: :mod:`ontheclock.waivers.news`) and after
+30 otherwise, or on a Refresh once they are a minute old. A league itself (settings,
+rosters) is read on every ask: claims and drops change it by the minute.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -30,11 +32,14 @@ from ontheclock.waivers.live import (
     live_players,
     trending_adds,
 )
+from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
 
-PROJECTIONS_TTL_SECONDS = 30 * 60.0
-"""Half an hour: fresh enough for injury news on a waiver day, and at most a few big
-reads an hour for every league together."""
+PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
+"""Next week's and the season's projections: half an hour (no news hangs on them)."""
+FORCED_MIN_SECONDS = 60.0
+"""A Refresh reads this week's projections again only once they are this old, so a
+row of Refresh taps costs Sleeper one big read a minute at most."""
 TRENDING_TTL_SECONDS = 15 * 60.0
 """Trending adds move with the news, so they are read again sooner."""
 TRENDING_LIMIT = 200
@@ -75,7 +80,9 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
 
-    async def advice(self, league_id: str, username: str) -> LiveAdvice:
+    async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
+        """``refresh``: the person asked for the newest news (Refresh), so this week's
+        projections are read again if a minute old."""
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         state = obj(await self._client.get_raw_nfl_state())
@@ -91,10 +98,19 @@ class WaiverService:
         user = await self._client.get_user(username)
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
-        this_week = await self._rows(season, week)
+        settings = finite_numbers(league.get("settings"))
+        run_day = settings.get("waiver_day_of_week")
+        window = news_window(
+            self._clock(),
+            run_day=None if run_day is None else int(run_day),
+            daily=bool(settings.get("daily_waivers")),
+        )
+        fresh = refresh_seconds(window)
+        this_week = await self._rows(
+            season, week, max_age=fresh, min_age=FORCED_MIN_SECONDS if refresh else None
+        )
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
-        settings = finite_numbers(league.get("settings"))
         scoring = finite_numbers(league.get("scoring_settings"))
         table = league_scoring(
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
@@ -104,7 +120,7 @@ class WaiverService:
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
-        return await asyncio.to_thread(
+        advice = await asyncio.to_thread(
             advise,
             week=week,
             roster_positions=lineup,
@@ -115,15 +131,28 @@ class WaiverService:
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
         )
+        return replace(
+            advice, news_window=None if window is None else window.value, refresh_seconds=fresh
+        )
 
-    async def _rows(self, season: str, week: int) -> _Kept:
-        """Week ``week``'s projections (0: the season's), kept for a while."""
+    async def _rows(
+        self,
+        season: str,
+        week: int,
+        *,
+        max_age: float = PROJECTIONS_TTL_SECONDS,
+        min_age: float | None = None,
+    ) -> _Kept:
+        """Week ``week``'s projections (0: the season's), kept up to ``max_age``
+        seconds; with ``min_age``, read again once that old (a Refresh)."""
         key = (season, week)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             kept = self._kept.get(key)
-            if kept is not None and self._monotonic() - kept.at < PROJECTIONS_TTL_SECONDS:
-                return kept
+            if kept is not None:
+                age = self._monotonic() - kept.at
+                if age < max_age and (min_age is None or age < min_age):
+                    return kept
             rows = await (
                 self._client.get_season_projections(season)
                 if week == 0

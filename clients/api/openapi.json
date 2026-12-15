@@ -3959,6 +3959,17 @@
       "title": "Moves",
       "type": "array"
      },
+     "newsWindow": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newswindow"
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -3970,6 +3981,17 @@
        }
       ],
       "title": "Projectionsat"
+     },
+     "refreshSeconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refreshseconds"
      },
      "roster": {
       "items": {
@@ -4114,6 +4136,18 @@
        }
       ],
       "title": "Team"
+     },
+     "updatedAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updatedat"
      }
     },
     "required": [
@@ -5239,6 +5273,18 @@
        "pattern": "^[A-Za-z0-9_]{1,40}$",
        "title": "User",
        "type": "string"
+      }
+     },
+     {
+      "description": "read this week's news again (if a minute old)",
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "read this week's news again (if a minute old)",
+       "title": "Refresh",
+       "type": "boolean"
       }
      }
     ],

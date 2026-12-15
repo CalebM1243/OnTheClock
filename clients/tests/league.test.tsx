@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
+import { autoRefreshMs, LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
 import {
   ageText,
   leagueIdFromInput,
@@ -12,6 +12,7 @@ import {
   loadEspnLeagues,
   loadPlatform,
   looksLikeAdvice,
+  newsWindowText,
   saveChoice,
   validUsername,
   type LeagueFetch,
@@ -32,6 +33,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
     team: "KC",
     injury: null,
     perGame: 10,
+    updatedAt: null,
     projected: 11.5,
     ...extra,
   };
@@ -45,16 +47,18 @@ const ADVICE: WaiverAdvice = {
   roster: [player("1", "Ann Starter"), player("2", "Ben Bench", { injury: "Out", team: null })],
   moves: [
     {
-      add: player("9", "Cal Pickup", { position: "WR" }),
+      add: player("9", "Cal Pickup", { position: "WR", updatedAt: "2026-10-14T15:00:00Z" }),
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
       gain: 8.25,
     },
   ],
   trendingAt: "2026-10-14T17:30:00Z",
+  newsWindow: null,
+  refreshSeconds: null,
   trending: [
     {
-      player: player("8", "Dee Hot", { position: "WR" }),
+      player: player("8", "Dee Hot", { position: "WR", updatedAt: "2026-10-14T17:48:00Z" }),
       adds: 12345,
       gain: 4.5,
       worthClaim: true,
@@ -258,8 +262,13 @@ describe("LeagueApp", () => {
     expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
     expect(screen.getByText("Wouldn't improve your lineup")).toBeTruthy();
     const before = calls.length;
+    expect(screen.getByText("Sleeper's projection for him: 3 h old")).toBeTruthy();
+    expect(screen.getByText("Sleeper's projection for him: 12 min old")).toBeTruthy();
+    expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
+    expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls.length).toBe(before + 1));
+    expect(calls.at(-1)?.url).toContain("&refresh=true"); // Refresh asks for the newest news
   });
 
   it("loads the remembered league straight away and says when no move is worth it", async () => {
@@ -292,6 +301,93 @@ describe("LeagueApp", () => {
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(calls.length).toBe(2));
+  });
+});
+
+describe("news windows", () => {
+  const WINDOW = { ...ADVICE, newsWindow: "waiver run", refreshSeconds: 300 };
+
+  it("says when news is checked often, and how often the page asks", () => {
+    expect(newsWindowText(null, 300)).toBe("");
+    expect(newsWindowText("waiver run", null)).toBe("");
+    expect(newsWindowText("waiver run", 300)).toBe(
+      "Waiver run soon: injury news is checked every 5 min while this page is open.",
+    );
+    expect(newsWindowText("game day", 20)).toBe(
+      "Game day: injury news is checked every 1 min while this page is open.",
+    );
+    expect(autoRefreshMs(ADVICE)).toBeNull();
+    expect(autoRefreshMs({ ...ADVICE, refreshSeconds: 300 })).toBeNull();
+    expect(autoRefreshMs({ ...ADVICE, newsWindow: "game day" })).toBeNull();
+    expect(autoRefreshMs(WINDOW)).toBe(300_000);
+    expect(autoRefreshMs({ ...WINDOW, refreshSeconds: 5 })).toBe(60_000); // at most once a minute
+  });
+
+  it("asks for a refreshed answer only when told to", async () => {
+    const { calls, fetch } = server();
+    await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me", undefined, true);
+    expect(calls[0]?.url).toBe(
+      `https://x.test/api/v1/sleeper/leagues/${LEAGUE}/waivers?user=me&refresh=true`,
+    );
+  });
+
+  function visibility(state: "visible" | "hidden"): void {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    visibility("visible");
+  });
+
+  function remembered(): Store {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    return store;
+  }
+
+  it("checks the news on its own in a window, quietly and not while hidden", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const urls: string[] = [];
+    let status = 200;
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return Promise.resolve(answer(status, WINDOW));
+    };
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={remembered()} fetch={fetch} now={() => NOW} />,
+    );
+    await vi.waitFor(() => screen.getByText(/Waiver run soon: injury news is checked every 5 min/));
+    expect(urls).toHaveLength(1);
+    visibility("hidden");
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(urls).toHaveLength(1); // a hidden page waits
+    visibility("visible");
+    status = 503;
+    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.waitFor(() => expect(urls).toHaveLength(2));
+    expect(urls[1]).not.toContain("refresh");
+    expect(screen.getByText("Week 6 waiver moves")).toBeTruthy(); // a failed check keeps the page
+    status = 200;
+    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.waitFor(() => expect(urls).toHaveLength(3));
+    expect(screen.getByText("Week 6 waiver moves")).toBeTruthy();
+  });
+
+  it("leaves the page alone outside a window", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return Promise.resolve(answer(200, ADVICE));
+    };
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={remembered()} fetch={fetch} now={() => NOW} />,
+    );
+    await vi.waitFor(() => screen.getByText("Week 6 waiver moves"));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(urls).toHaveLength(1);
   });
 });
 

@@ -1,0 +1,83 @@
+"""When the live helper reads waiver news more often (ontheclock.waivers.news)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from ontheclock.waivers.news import (
+    CALM_SECONDS,
+    EASTERN,
+    QUICK_SECONDS,
+    NewsWindow,
+    news_window,
+    refresh_seconds,
+)
+
+RUN = NewsWindow.WAIVER_RUN
+GAME = NewsWindow.GAME_DAY
+
+
+def _et(day: int, hour: int, minute: int = 0) -> datetime:
+    """December 2026: the 14th is a Monday, so day 14..20 is Monday..Sunday."""
+    return datetime(2026, 12, day, hour, minute, tzinfo=EASTERN)
+
+
+@pytest.mark.parametrize(
+    ("at", "expected"),
+    [
+        (_et(15, 2, 59), None),  # Tuesday, a minute over a day before the run
+        (_et(15, 3, 0), RUN),  # Tuesday 3 AM: the day before Wednesday's run
+        (_et(15, 20, 0), RUN),
+        (_et(16, 3, 0), RUN),  # the run itself
+        (_et(16, 3, 1), None),  # just after: next week's run is far off
+        (_et(17, 16, 59), None),  # Thursday before the evening news
+        (_et(17, 17, 0), GAME),
+        (_et(17, 20, 59), GAME),
+        (_et(17, 21, 0), None),
+        (_et(18, 12, 0), None),  # Friday
+        (_et(20, 7, 59), None),  # Sunday morning, before the reports
+        (_et(20, 8, 0), GAME),
+        (_et(20, 20, 59), GAME),
+        (_et(20, 21, 0), None),
+        (_et(14, 16, 59), None),  # Monday before the evening game
+        (_et(14, 18, 0), GAME),
+    ],
+)
+def test_the_default_wednesday_league(at: datetime, expected: NewsWindow | None) -> None:
+    assert news_window(at) is expected
+
+
+def test_the_leagues_own_run_day() -> None:
+    monday_noon = _et(14, 12, 0)
+    assert news_window(monday_noon) is None
+    assert news_window(monday_noon, run_day=1) is RUN  # Tuesday 3 AM run
+    assert news_window(_et(15, 20, 0), run_day=1) is None  # after Tuesday's run
+    assert news_window(_et(20, 12, 0), run_day=0) is RUN  # Monday's run beats game day
+    for odd in (-1, 7):
+        assert news_window(_et(15, 20, 0), run_day=odd) is RUN  # read as Wednesday
+
+
+def test_daily_waivers_open_every_evening() -> None:
+    friday = _et(18, 21, 0)  # six hours before Saturday's 3 AM run
+    assert news_window(friday) is None
+    assert news_window(friday, daily=True) is RUN
+    assert news_window(_et(18, 20, 59), daily=True) is None
+    assert news_window(_et(19, 3, 0), daily=True) is RUN
+    assert news_window(_et(19, 3, 1), daily=True) is None
+
+
+def test_any_time_zone_and_daylight_saving() -> None:
+    # Wednesday 3 AM is 08:00 UTC in winter and 07:00 UTC in summer.
+    assert news_window(datetime(2026, 12, 16, 8, 0, tzinfo=UTC)) is RUN
+    assert news_window(datetime(2026, 12, 16, 8, 1, tzinfo=UTC)) is None
+    assert news_window(datetime(2027, 3, 17, 7, 0, tzinfo=UTC)) is RUN  # after DST began
+    assert news_window(datetime(2027, 3, 17, 7, 1, tzinfo=UTC)) is None
+    with pytest.raises(ValueError, match="time zone"):
+        news_window(datetime(2026, 12, 15, 12, 0))  # noqa: DTZ001
+
+
+def test_how_often_the_news_is_read() -> None:
+    assert refresh_seconds(RUN) == refresh_seconds(GAME) == QUICK_SECONDS == 300
+    assert refresh_seconds(None) == CALM_SECONDS == 1800

@@ -208,6 +208,25 @@ how old the projections are (with a Refresh button). It is read-only: it never m
 a claim. The moves are not yet shown to beat real managers; the page says so until
 the backtest does.
 
+**News freshness.** Acting on news a week late cost the helper about 1.3 points a
+week in the backtest, so the server reads this week's projections (which carry Sleeper's
+injury status) more often when news moves fast (`waivers/news.py`, US Eastern time):
+
+* the day before the league's waiver run (Sleeper runs claims at about 3 AM on the
+  league's `waiver_day_of_week`, Monday = 0; on 40 crawled 2025 leagues 80% of claims ran
+  Wednesday 3 AM, and day-1 leagues ran Tuesday 3 AM), plus the six hours before each
+  3 AM run in leagues with daily waivers;
+* game days: Thursday and Monday 5-9 PM, Sunday 8 AM-9 PM.
+
+In a window this week's projections are read again after 5 minutes (else 30), the
+answer says which window it is (`newsWindow`, `refreshSeconds`), and the page asks
+again on its own at that pace while it is open and visible (a failed check keeps
+what is shown). Refresh sends `refresh=true`, which reads the news again once it is a
+minute old (so tapping it costs Sleeper at most one big read a minute). Each suggested
+player shows how old Sleeper's projection for him is (`updatedAt`, from the row's
+`updated_at`), since news may have moved since. Sleeper is read directly rather than
+from the hourly captures, which are only as fresh as the last hour.
+
 Server: `GET /api/v1/sleeper/leagues/{league_id}/waivers?user=<username>` (access key
 needed). It reads the league, rosters and NFL state from Sleeper's public API, and
 this week's and next week's projections (with injury status) and the season
