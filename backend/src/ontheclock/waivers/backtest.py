@@ -52,6 +52,8 @@ class WaiverBacktestConfig:
     max_leagues: int | None = None
     leg_offset: int = 0
     seed: int = 0
+    usage: float = 0.0
+    """:attr:`Knowledge.usage` for every strategy (the RB snap-share experiment)."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -62,6 +64,8 @@ class WaiverBacktestConfig:
             raise ValueError("max_leagues must be at least 1")
         if self.leg_offset not in (0, 1):
             raise ValueError("leg_offset must be 0 or 1")
+        if not 0 <= self.usage <= 50:
+            raise ValueError("usage must be between 0 and 50")
 
 
 @dataclass(frozen=True)
@@ -189,7 +193,7 @@ def run_waiver_backtest(
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
             continue
-        knowledge = Knowledge(stats, news=config.news)
+        knowledge = Knowledge(stats, news=config.news, usage=config.usage)
         seats = [
             t.roster_id for t in season.rosters if t.owner_hash and t.roster_id in league.initial
         ]

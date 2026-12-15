@@ -16,7 +16,7 @@ from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_s
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import News
+from ontheclock.waivers.knowledge import RB_SNAP_GAIN, News
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, SimpleRule
@@ -67,6 +67,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--leg-offset", type=int, choices=(0, 1), help="default: what the data check finds"
     )
     waivers.add_argument("--seed", type=int, default=0)
+    waivers.add_argument(
+        "--usage",
+        action="store_true",
+        help="experiment: estimates also read running backs' snap-share trend "
+        "(knowledge.RB_SNAP_GAIN)",
+    )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
 
 
@@ -167,6 +173,7 @@ def run(args: argparse.Namespace) -> int:
             max_leagues=args.max_leagues,
             leg_offset=legs.best_offset if args.leg_offset is None else args.leg_offset,
             seed=args.seed,
+            usage=RB_SNAP_GAIN if args.usage else 0.0,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None

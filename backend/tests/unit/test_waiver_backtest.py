@@ -6,6 +6,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,7 +19,14 @@ from ontheclock.sealed import is_sealed
 from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_waiver_backtest
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import MISSED_LAST, NO_GAME_YET, PLAYED_LAST, Knowledge, News
+from ontheclock.waivers.knowledge import (
+    MISSED_LAST,
+    NO_GAME_YET,
+    PLAYED_LAST,
+    RB_SNAP_GAIN,
+    Knowledge,
+    News,
+)
 from ontheclock.waivers.replay import (
     EMPTY_SLOT,
     Claim,
@@ -31,7 +39,14 @@ from ontheclock.waivers.replay import (
 )
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, SimpleRule, top_free
-from tests.waiver_helpers import DRAFT, WEEKS, base_points, claim, make_season, make_stats
+from tests.waiver_helpers import (
+    DRAFT,
+    WEEKS,
+    base_points,
+    claim,
+    make_season,
+    make_stats,
+)
 
 
 @dataclass(frozen=True)
@@ -115,6 +130,85 @@ def test_season_stats_from_payload_rows() -> None:
     assert stats.team_before("1", 3) == "BUF"
     assert stats.has_game("1", 2) is False  # KC has no game in week 2's stats
     assert stats.has_game("nobody", 1) is False
+
+
+def test_snap_shares_from_payload_rows() -> None:
+    rows = STAT_ROWS.validate_python([
+        {"player_id": "1", "stats": {"pts_std": 9, "off_snp": 30, "tm_off_snp": 60}},
+        {"player_id": "2", "stats": {"pts_std": 4, "off_snp": 5, "tm_off_snp": 0}},  # no team count
+        {"player_id": "3", "stats": {"pts_std": 2}},  # no snaps at all
+        {"player_id": "4", "stats": {"off_snp": 70, "tm_off_snp": 60}},  # bad data: capped
+        {"player_id": "5", "stats": {"off_snp": 10, "tm_off_snp": -60}},  # bad team count
+    ])  # fmt: skip
+    stats = SeasonStats.build([rows], [], league_scoring(0.0))
+    assert stats.snap_share("1", 1) == pytest.approx(0.5)
+    assert stats.snap_share("2", 1) is None
+    assert stats.snap_share("3", 1) is None
+    assert stats.snap_share("4", 1) == 1.0
+    assert stats.snap_share("5", 1) is None
+    assert stats.snap_share("1", 2) is None  # no such week
+    assert stats.snap_share("1", 0) is None
+
+
+def _with_snaps(shares: dict[str, list[float | None]]) -> SeasonStats:
+    stats = make_stats()
+    weeks = [
+        {p: s[w] for p, s in shares.items() if w < len(s) and s[w] is not None}
+        for w in range(WEEKS)
+    ]
+    return replace(stats, snap_shares=tuple(weeks))  # type: ignore[arg-type]
+
+
+def test_a_running_backs_growing_snap_share_raises_his_estimate() -> None:
+    stats = _with_snaps({"r5": [0.2, 0.2, 0.6], "w5": [0.2, 0.2, 0.6]})
+    plain = Knowledge(stats)
+    usage = Knowledge(stats, usage=RB_SNAP_GAIN)
+    # Before week 4 his last game (week 3) was 0.4 above his average before it.
+    assert usage.per_game("r5", 4) == pytest.approx(plain.per_game("r5", 4) + RB_SNAP_GAIN * 0.4)
+    assert usage.per_game("w5", 4) == plain.per_game("w5", 4)  # running backs only
+    assert usage.per_game("r5", 3) == plain.per_game("r5", 3)  # flat so far
+    assert usage.per_game("r5", 2) == plain.per_game("r5", 2)  # one game: no trend
+    assert usage.per_game("r6", 4) == plain.per_game("r6", 4)  # no snap counts
+    assert Knowledge(stats, usage=0.0).per_game("r5", 4) == plain.per_game("r5", 4)
+
+
+def test_the_snap_trend_reads_only_games_before_the_week() -> None:
+    stats = _with_snaps({"r5": [0.2, 0.2, 0.2, 0.9]})
+    plain, usage = Knowledge(stats), Knowledge(stats, usage=RB_SNAP_GAIN)
+    assert usage.per_game("r5", 4) == plain.per_game("r5", 4)  # week 4's 0.9 is unseen
+
+
+def test_no_trend_when_his_last_team_game_has_no_snap_count() -> None:
+    stats = _with_snaps({"r5": [0.2, 0.6, None]})  # missed his team's last game
+    assert Knowledge(stats, usage=RB_SNAP_GAIN).per_game("r5", 4) == Knowledge(stats).per_game(
+        "r5", 4
+    )
+
+
+def test_the_backtest_passes_the_usage_weight_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="usage"):
+        WaiverBacktestConfig(usage=-1.0)
+    with pytest.raises(ValueError, match="usage"):
+        WaiverBacktestConfig(usage=51.0)
+    built: list[float] = []
+    real_knowledge = Knowledge
+
+    def recording(*args: Any, **kwargs: Any) -> Knowledge:
+        made = real_knowledge(*args, **kwargs)
+        built.append(made.usage)
+        return made
+
+    monkeypatch.setattr("ontheclock.waivers.backtest.Knowledge", recording)
+    stats = make_stats()
+    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig())
+    assert built
+    assert set(built) == {0.0}
+    built.clear()
+    run_waiver_backtest(
+        _seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig(usage=RB_SNAP_GAIN)
+    )
+    assert built
+    assert set(built) == {RB_SNAP_GAIN}
 
 
 # ------------------------------------------------------------------- the league

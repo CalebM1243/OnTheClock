@@ -34,6 +34,9 @@ class SeasonStats:
     projections, in order. Defences are their own team."""
     preseason: Mapping[str, float]
     """Preseason projected points per game."""
+    snap_shares: tuple[Mapping[str, float], ...] = ()
+    """Week ``w`` is ``snap_shares[w - 1]``: player id -> his share of his team's
+    offensive snaps, for those with a snap count (a result, like the points)."""
 
     @property
     def weeks(self) -> int:
@@ -41,6 +44,11 @@ class SeasonStats:
 
     def week_points(self, week: int) -> Mapping[str, float]:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}
+
+    def snap_share(self, player_id: str, week: int) -> float | None:
+        if not 1 <= week <= len(self.snap_shares):
+            return None
+        return self.snap_shares[week - 1].get(player_id)
 
     def team_before(self, player_id: str, week: int) -> str | None:
         """The player's team as last seen before ``week`` (a trade shows only once he
@@ -73,17 +81,29 @@ class SeasonStats:
         seen: dict[str, list[tuple[int, str]]] = {}
         _note_players(preseason, 0, positions, seen)
         points: list[dict[str, float]] = []
+        snaps: list[dict[str, float]] = []
         playing: list[frozenset[str]] = []
         for number, rows in enumerate(weekly, start=1):
             _note_players(rows, number, positions, seen)
             week = week_points(rows, ppr=0.0, scoring=scoring)
             points.append(week)
+            snaps.append(_snap_shares(rows))
             teams = {t for r in rows if r.player_id in week and (t := _team(r)) is not None}
             playing.append(frozenset(teams))
         season = points_by_player(preseason, ppr=0.0, scoring=scoring) if preseason else {}
         per_game = {p: pts / GAMES_PER_SEASON for p, pts in season.items()}
         teams_seen = {p: tuple(history) for p, history in seen.items()}
-        return cls(tuple(points), positions, tuple(playing), teams_seen, per_game)
+        return cls(tuple(points), positions, tuple(playing), teams_seen, per_game, tuple(snaps))
+
+
+def _snap_shares(rows: Sequence[SleeperStatRow]) -> dict[str, float]:
+    shares: dict[str, float] = {}
+    for row in rows:
+        team = row.stats.get("tm_off_snp", 0.0)
+        mine = row.stats.get("off_snp")
+        if mine is not None and team > 0:
+            shares[row.player_id] = min(1.0, max(0.0, mine / team))
+    return shares
 
 
 def _team(row: SleeperStatRow) -> str | None:

@@ -144,6 +144,18 @@ nothing: not ready to advise yet. The verdict comes from the full crawl, with th
 leagues left out (`--exclude data\sleeper-seasons-test2`: a later crawl finds them
 again).
 
+**RB usage experiment (`--usage`, off by default).** Most of the gap to real managers
+is running backs (+2.3 points a week): backups whose role grows. `--usage` adds
+`RB_SNAP_GAIN` (7.6) x a running back's snap-share trend (his share of team offensive
+snaps in his last game less his average before it) to his per-game estimate. Fitted on
+2021-2024 weekly stats only; out of sample it cut the next-game error (RMSE 6.44 -> 6.36
+on 2025, 6.25 -> 6.21 on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7
+points a game under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they
+are left out. On the 14 tune leagues it moved the helper only +0.2 (`inactives`) and 0.0
+(`results`) points a week, so it stays off until the full crawl's tune part shows a
+gain. Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/` (`usage.py`,
+`usage_bt.py`, `tuning-1215.txt`).
+
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
+from ontheclock.domain.enums import Position
 from ontheclock.waivers.stats import SeasonStats
 
 
@@ -47,6 +48,13 @@ RECOVERY_PER_WEEK = 0.15
 :data:`PLAYED_LAST`."""
 PRIOR_GAMES = 4.0
 """How many games the preseason projection weighs against games played."""
+RB_SNAP_GAIN = 7.6
+"""Points per game per unit of change in a running back's snap share: his share in his
+last game minus his average share before it. Fitted on 2021-2024 Sleeper weekly stats
+(next-game points less a games-so-far estimate, RBs who played the game before), and
+it held on 2025 and 2026: RBs whose share rose 20 points or more were under-estimated
+by 2.7 and 1.7 points a game, by 0.4 and -0.8 with it. A backup whose role grows after
+an injury shows it in his snaps a week before his points settle in."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,9 @@ class Knowledge:
     stats: SeasonStats
     news: News = News.RESULTS
     prior_games: float = PRIOR_GAMES
+    usage: float = 0.0
+    """Weight on the running-back snap-share signal (:data:`RB_SNAP_GAIN` to use it,
+    0 for none): an experiment, off until the backtest shows a gain."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
 
     def per_game(self, player_id: str, week: int) -> float:
@@ -75,8 +86,26 @@ class Knowledge:
             if (pts := self.stats.week_points(w).get(player_id)) is not None
         ]
         if prior is None:
-            return sum(played) / len(played) if played else 0.0
-        return (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
+            base = sum(played) / len(played) if played else 0.0
+        else:
+            base = (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
+        return base + self.usage * self._snap_trend(player_id, week)
+
+    def _snap_trend(self, player_id: str, week: int) -> float:
+        """A running back's snap share in his last game before ``week`` less his
+        average before it; 0 for other positions, before two games, or when his last
+        game wasn't his team's last one (a missed game says more than his snaps)."""
+        if self.usage == 0.0 or self.stats.positions.get(player_id) is not Position.RB:
+            return 0.0
+        last = next((w for w in range(week - 1, 0, -1) if self.stats.has_game(player_id, w)), None)
+        if last is None or (latest := self.stats.snap_share(player_id, last)) is None:
+            return 0.0
+        earlier = [
+            share
+            for w in range(1, last)
+            if (share := self.stats.snap_share(player_id, w)) is not None
+        ]
+        return latest - sum(earlier) / len(earlier) if earlier else 0.0
 
     def plays(self, player_id: str, week: int) -> float:
         """Chance he plays in ``week``: 0 on a bye; otherwise by the news mode."""
@@ -104,7 +133,9 @@ class Knowledge:
         if self.stats.has_game(player_id, now):
             known = self.plays(player_id, now)
         else:  # a bye now: what his last game said
-            known = Knowledge(self.stats, News.RESULTS, self.prior_games).plays(player_id, now + 1)
+            known = Knowledge(self.stats, News.RESULTS, self.prior_games, self.usage).plays(
+                player_id, now + 1
+            )
         chance = min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
         return chance * self.per_game(player_id, now)
 
