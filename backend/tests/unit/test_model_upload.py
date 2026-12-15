@@ -303,10 +303,16 @@ def test_a_short_models_token_stops_a_production_server() -> None:
 class FakeServer:
     """The server's models routes, in memory: holds the last folder's digest."""
 
-    def __init__(self, digest: str | None = None, *, reachable: bool = True) -> None:
+    def __init__(
+        self, digest: str | None = None, *, reachable: bool = True, drafts: int | None = 0
+    ) -> None:
         self.digest = digest
         self.reachable = reachable
+        self.drafts = drafts
         self.uploads = 0
+
+    def drafts_under_way(self) -> int | None:
+        return self.drafts if self.reachable else None
 
     def call(
         self, method: str, path: str, content: bytes | None = None
@@ -423,6 +429,21 @@ def test_promote_keeps_a_request_the_server_could_not_get(data: Path) -> None:
     assert not (data / "promote" / "done").exists()
 
 
+def test_promote_waits_while_a_draft_is_under_way(data: Path) -> None:
+    request(data, "wait", models="models-good")
+    server = FakeServer(drafts=2)
+    assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
+    assert server.uploads == 0
+    assert (data / "promote" / "wait.json").exists()  # tried again next run
+    server.drafts = None  # the server can't say: wait too, and say so
+    assert models_cli.promote(server, data) == 1  # type: ignore[arg-type]
+    assert server.uploads == 0
+    server.drafts = 0
+    assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
+    assert server.uploads == 1
+    assert done(data, "wait")["status"] == "pushed"
+
+
 def test_promote_without_requests_does_nothing(data: Path, tmp_path: Path) -> None:
     assert models_cli.promote(FakeServer(), data) == 0  # type: ignore[arg-type]
     assert models_cli.promote(FakeServer(), tmp_path / "nothing") == 0  # type: ignore[arg-type]
@@ -466,6 +487,8 @@ def test_the_cli_pushes_checks_and_rolls_back_through_the_api(
     assert folder_digest(new)[1] in capsys.readouterr().out
     assert main([*base, "rollback", *where]) == 0
     assert main([*base, "push", str(tmp_path / "nothing"), *where]) == 1
+    # promote reads the server's own draft count from /healthz
+    assert models_cli.Server("http://localhost", MODELS_TOKEN).drafts_under_way() == 0
 
 
 def test_the_cli_needs_a_token_and_https(monkeypatch: pytest.MonkeyPatch) -> None:
