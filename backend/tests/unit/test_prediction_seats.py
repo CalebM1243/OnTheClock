@@ -495,6 +495,7 @@ def test_an_adopted_share_is_saved_and_the_switching_fit_starts_from_it(
     assert seen[0].shape == starts.shape
 
 
+@pytest.mark.timeout(90)
 def test_the_share_can_be_switched_off_and_needs_the_autopick_style() -> None:
     drafts = _drafts(60)
     off = run_pipeline(lambda: drafts, _config(empty_seats=False))
