@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper.projections import MAX_ROWS, STAT_ROWS, SleeperStatRow
 from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
-from ontheclock.domain.models import ScoringSettings
+from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import (
     AvailabilityReport,
@@ -36,6 +36,7 @@ from ontheclock.sessions import DraftSession
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.advice import (
+    ESPN_LIST_MIN,
     NO_AUCTION_ODDS,
     AdviceBusyError,
     AdviceLimits,
@@ -872,6 +873,37 @@ def test_an_auction_is_priced_by_the_list_the_room_shows_for_its_format(
     )
     assert auction_list(context, rows) == {"sleeper:1": 3.5}
     assert auction_list(make_context(lineup=lineup), rows) is None  # not an auction
+
+
+def test_an_espn_auction_is_priced_by_espns_own_ranking_when_it_places_enough() -> None:
+    espn = make_context(draft_type=DraftType.AUCTION, platform=Platform.ESPN)
+    sleeper = make_context(draft_type=DraftType.AUCTION)
+    rows = STAT_ROWS.validate_python([{"player_id": "1", "stats": {"adp_std": 3.5}}])
+    ranking = {str(n): float(n) for n in range(1, ESPN_LIST_MIN + 1)}
+    assert auction_list(espn, rows, ranking) == {
+        f"sleeper:{n}": place for n, place in ranking.items()
+    }
+    # too short a ranking, or none: the Sleeper list, as before
+    assert auction_list(espn, rows, {"1": 1.0}) == {"sleeper:1": 3.5}
+    assert auction_list(espn, rows, None) == {"sleeper:1": 3.5}
+    # Sleeper's own auctions never take it
+    assert auction_list(sleeper, rows, ranking) == {"sleeper:1": 3.5}
+
+
+def test_the_service_asks_for_espns_ranking_only_for_an_espn_auction() -> None:
+    asked: list[str] = []
+
+    def ranking(context: DraftContext) -> dict[str, float]:
+        asked.append(context.draft_id)
+        return {"1": 1.0}
+
+    service = service_with(Sleeper())
+    service.espn_places = ranking
+    espn_auction = make_context(draft_type=DraftType.AUCTION, platform=Platform.ESPN)
+    assert service._espn_places(espn_auction) == {"1": 1.0}
+    assert service._espn_places(make_context(draft_type=DraftType.AUCTION)) is None
+    assert service._espn_places(make_context(platform=Platform.ESPN)) is None  # a snake
+    assert asked == [espn_auction.draft_id]
 
 
 async def test_an_auction_with_no_draft_positions_has_no_advice() -> None:

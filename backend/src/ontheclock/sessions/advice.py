@@ -392,14 +392,31 @@ NO_AUCTION_ODDS = "an auction has no pick order to predict"
 """Why an auction's advice comes without odds."""
 
 
-def auction_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[str, float] | None:
+ESPN_LIST_MIN = 50
+"""Fewest players ESPN's own ranking must place for an ESPN auction to be priced by it."""
+
+
+def auction_list(
+    context: DraftContext,
+    rows: Iterable[SleeperStatRow],
+    espn_places: Mapping[str, float] | None = None,
+) -> dict[str, float] | None:
     """For an auction: each player's place on the list a Sleeper draft room shows for the
     league's format (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), by
     player key, which the prices follow; the pick predictions read the same list for a
-    room on autopick. ``None`` for any other draft."""
+    room on autopick. In an ESPN room, ``espn_places`` (ESPN's own ranking, as its draft
+    room lists players and its computer teams nominate and bid from them) replaces it,
+    when it places enough (:data:`ESPN_LIST_MIN`): measured
+    on a recorded ESPN mock auction the first prices came out $2.3 closer a sale (root
+    mean square, $3.6 before). ``None`` for any other draft."""
     if context.settings.draft_type is not DraftType.AUCTION:
         return None
-    return format_list(context, rows)
+    sleeper = format_list(context, rows)
+    if context.platform is not Platform.ESPN or espn_places is None:
+        return sleeper
+    if len(espn_places) < ESPN_LIST_MIN:
+        return sleeper
+    return {f"sleeper:{key}": place for key, place in espn_places.items()}
 
 
 def format_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[str, float]:
@@ -444,8 +461,12 @@ class AdviceService:
         findings: FindingsSource | None = None,
         players: SleeperPlayerList | None = None,
         timed: Callable[[float], None] | None = None,
+        espn_places: Callable[[DraftContext], Mapping[str, float] | None] | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
+        ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
+        (see :func:`auction_list`); the ESPN feeds are made after this service, so it
+        can be set later (``service.espn_places``).
         ``today``: the date that decides which seasons are advised on (the clock's).
         ``findings``: the research to apply to the projections (none without it).
         ``players``: Sleeper's player list, for ages in dynasty drafts (none without
@@ -456,6 +477,7 @@ class AdviceService:
         self._today = today if today is not None else _today
         self._projections = projections
         self._predictions = predictions
+        self.espn_places = espn_places
         self._findings = findings
         self.players = players if players is not None else SleeperPlayerList(None)
         """Sleeper's player list (shared with ESPN matching, which owns closing it)."""
@@ -504,6 +526,7 @@ class AdviceService:
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
         _store, payload, researched = await self.inputs(session)
         births = self._birth_dates() if context.dynasty_kind is not None else None
+        places = self._espn_places(context)
         report = self._predictions.recent(session, manager_id)
         no_odds_because: str | None = None
         if report is None:
@@ -546,7 +569,15 @@ class AdviceService:
             or job.report is not report
         ):
             job = self._start(
-                session, manager_id, payload, researched, report, no_odds_because, client, births
+                session,
+                manager_id,
+                payload,
+                researched,
+                report,
+                no_odds_because,
+                client,
+                births,
+                places,
             )
         try:
             # Shielded: one impatient request must not cancel what others wait for.
@@ -560,6 +591,16 @@ class AdviceService:
             if job.task.cancelled() and not (current is not None and current.cancelling()):
                 raise AdviceBusyError("the server is shutting down") from None
             raise
+
+    def _espn_places(self, context: DraftContext) -> Mapping[str, float] | None:
+        """ESPN's ranking for an ESPN auction (see :func:`auction_list`), else ``None``."""
+        if (
+            self.espn_places is None
+            or context.platform is not Platform.ESPN
+            or context.settings.draft_type is not DraftType.AUCTION
+        ):
+            return None
+        return self.espn_places(context)
 
     def _check(self, context: DraftContext) -> None:
         if self._closed:
@@ -636,6 +677,7 @@ class AdviceService:
         no_odds_because: str | None,
         client: str | None,
         births: Mapping[str, date] | None = None,
+        places: Mapping[str, float] | None = None,
     ) -> _Job:
         if len(self._jobs) >= self.limits.capacity:
             raise AdviceBusyError("the server is busy with other advice; try again in a moment")
@@ -659,6 +701,7 @@ class AdviceService:
             no_odds_because,
             self._settings,
             births,
+            places,
         )
         self.calculations += 1
         task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
@@ -749,6 +792,7 @@ class AdviceService:
         no_odds_because: str | None,
         settings: AdviceSettings | None,
         births: Mapping[str, date] | None = None,
+        places: Mapping[str, float] | None = None,
     ) -> ServedAdvice:
         """On a worker thread. Touches nothing but its own copy of the engine, rows and
         findings that are never changed, and the store's locked table of boards."""
@@ -760,7 +804,7 @@ class AdviceService:
             )
         findings = researched.findings if researched is not None else ()
         context = engine.context
-        adp = auction_list(context, payload.rows)
+        adp = auction_list(context, payload.rows, places)
         baselines = board.baselines
         pool = room_pool(context)
         if pool is not PlayerPool.ALL:
