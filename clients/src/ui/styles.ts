@@ -217,7 +217,7 @@ export const PANEL_CSS = `
 .otc-report-mine-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .otc-report-mine-name { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
 .otc-report-mine-sub { font-size: 12.5px; color: var(--soft); }
-.otc-report-caveat { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--soft); }
+.otc-report-caveat { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 12px; line-height: 1.45; color: var(--soft); }
 .otc-report-details { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 8px; }
 .otc-report-line { margin: 0; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
 .otc-odds-grid { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }

@@ -92,18 +92,110 @@ const ACCOUNT_STATES = {
     "shared-key": answering(409, { detail: "This key isn't an account." }),
 };
 
+/** A league's waiver advice, as the server answers it. */
+const player = (id, name, extra = {}) => ({
+    playerId: id,
+    name,
+    position: "RB",
+    team: "KC",
+    injury: null,
+    perGame: 10,
+    projected: 11.5,
+    ...extra,
+});
+const WAIVERS = {
+    week: 6,
+    budgetLeft: 74,
+    projectionsAt: "2026-10-14T16:00:00Z",
+    starters: ["1"],
+    roster: [player("1", "Ann Starter"), player("2", "Ben Bench", { injury: "Out", team: null })],
+    moves: [
+        {
+            add: player("9", "Cal Pickup", { position: "WR" }),
+            drop: player("2", "Ben Bench", { team: null }),
+            bid: 12,
+            gain: 8.25,
+        },
+    ],
+    trendingAt: "2026-10-14T17:30:00Z",
+    trending: [
+        {
+            player: player("8", "Dee Hot", { position: "WR" }),
+            adds: 12345,
+            gain: 4.5,
+            worthClaim: true,
+            drop: player("2", "Ben Bench", { team: null }),
+        },
+        { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null, worthClaim: false },
+    ],
+};
+/** The waiver page with a league's advice on it: a key remembered, the form sent. */
+const leagueShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(WAIVERS),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            ),
+        );
+        await page.reload();
+        await page.getByLabel("Sleeper league link or ID").fill("1180208371531350016");
+        await page.getByLabel("Your Sleeper username").fill("someone");
+        await page.getByRole("button", { name: "Show waiver moves" }).click();
+        await page.getByRole("heading", { name: "Week 6 waiver moves" }).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 /** axe's findings on `url` (within `selector`, or the whole page), as lines.
- * `prepare(page)` runs before the page loads (to answer its API calls). */
-async function audit(browser, url, device, selector, prepare = null) {
+ * `prepare(page)` runs before the page loads (to answer its API calls), `act(page)`
+ * after (to fill in a form). A whole page must also fit the screen's width (nothing
+ * to scroll sideways), and a fact on the account page must have room to be read. */
+async function audit(browser, url, device, selector, prepare = null, act = null) {
     const page = await browser.newPage(device);
     page.setDefaultTimeout(WAIT);
     try {
         if (prepare !== null) await prepare(page);
         await page.goto(url);
         await page.waitForTimeout(250);
+        if (act !== null) await act(page);
+        const layout = await page.evaluate(
+            (scope) => [
+                ...(scope === null &&
+                document.documentElement.scrollWidth > globalThis.innerWidth + 1
+                    ? [
+                          `layout: the page is ${document.documentElement.scrollWidth} px wide on a ${globalThis.innerWidth} px screen`,
+                      ]
+                    : []),
+                // Content pushed off the left edge can't be scrolled to at all.
+                ...[...document.querySelectorAll("body *")]
+                    .filter(
+                        (element) => scope === null && element.getBoundingClientRect().left < -1,
+                    )
+                    .slice(0, 3)
+                    .map(
+                        (element) =>
+                            `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
+                    ),
+                ...[...document.querySelectorAll(".ota-facts dd")]
+                    .filter((dd) => dd.getBoundingClientRect().width < 120)
+                    .map(
+                        (dd) =>
+                            `layout: "${dd.textContent.slice(0, 20)}" is squeezed to ${Math.round(dd.getBoundingClientRect().width)} px`,
+                    ),
+            ],
+            selector,
+        );
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
             (scope) =>
@@ -131,7 +223,7 @@ async function audit(browser, url, device, selector, prepare = null) {
                     ),
             { scope: selector, touch: device === PHONE },
         );
-        return [...found, ...small.map((line) => `target-size: ${line}`)];
+        return [...layout, ...found, ...small.map((line) => `target-size: ${line}`)];
     } finally {
         await page.close();
     }
@@ -168,6 +260,17 @@ async function main() {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
+        // The waiver page with a league's moves, roster and trending players on it.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = leagueShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ with advice ${name}: ${line}`);
+            screens += 1;
+        }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
             for (const [name, device] of [
