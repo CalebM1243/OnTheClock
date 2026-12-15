@@ -56,7 +56,12 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
-from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
+from ontheclock.sessions.advice import (
+    AdviceLimits,
+    AdviceService,
+    ProjectionStore,
+    advice_cores,
+)
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
@@ -617,6 +622,7 @@ def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:
 
 def _advice_limits(settings: Settings) -> AdviceLimits:
     return AdviceLimits(
+        workers=settings.advice_workers or advice_cores(),
         timeout_seconds=settings.advice_timeout_seconds,
         per_client=settings.advice_per_client,
         projections_ttl_seconds=settings.advice_projections_hours * 3600,

@@ -22,6 +22,7 @@ async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
         every=2.0,
         settle=5.0,
         cpus="",
+        advice_workers=1,
         models=None,
         server_log=None,
         sleeper_budget=600,

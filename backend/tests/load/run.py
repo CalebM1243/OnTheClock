@@ -307,9 +307,14 @@ class Usage:
         total = 0.0
         for pid in self._tree():
             with contextlib.suppress(OSError):
-                for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-                    if line.startswith("VmRSS:"):
-                        total += int(line.split()[1]) / 1024
+                # Pss: pages shared between the server's processes (a fork server's
+                # workers) count once between them, as the plan's limit counts them.
+                for name, path in (("Pss:", "smaps_rollup"), ("VmRSS:", "status")):
+                    lines = Path(f"/proc/{pid}/{path}").read_text().splitlines()
+                    kb = [int(ln.split()[1]) for ln in lines if ln.startswith(name)]
+                    if kb:
+                        total += kb[0] / 1024
+                        break
         return total
 
     def _tree(self) -> list[int]:
@@ -357,6 +362,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE": str(args.sleeper_budget),
             "ONTHECLOCK_MAX_LIVE_DRAFTS": str(min(100, args.snake + args.auction + 1)),
         }
+        env["ONTHECLOCK_ADVICE_WORKERS"] = str(args.advice_workers)
         if args.cpus:
             env["OTC_CHAOS_SERVER_CPUS"] = args.cpus
         server = Server(
@@ -502,6 +508,12 @@ def main() -> None:
     parser.add_argument("--every", type=float, default=5.0)
     parser.add_argument("--settle", type=float, default=15.0)
     parser.add_argument("--cpus", default="0")
+    parser.add_argument(
+        "--advice-workers",
+        type=int,
+        default=0,
+        help="advice processes (0: one per CPU the server is pinned to; 1: a thread)",
+    )
     parser.add_argument("--models", type=Path)
     parser.add_argument("--server-log", type=Path, help="keep the server's log here")
     parser.add_argument("--sleeper-budget", type=float, default=600)
