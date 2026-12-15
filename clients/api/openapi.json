@@ -5340,7 +5340,7 @@
   },
   "/healthz": {
    "get": {
-    "description": "Liveness probe for Railway / Docker.",
+    "description": "Liveness probe for Railway / Docker. With ``ONTHECLOCK_STATUS_TOKEN`` set, only\na reader with that token (or the admin or models token) gets the details.",
     "operationId": "healthz_healthz_get",
     "responses": {
      "200": {
