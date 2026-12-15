@@ -6,8 +6,8 @@ name: server health
 # emails it, and its phone app notifies), comments only when what is wrong changes,
 # and closes it once all is well (deploy/server_alert.py, docs/MONITORING.md).
 #
-# Every 15 minutes, all year: drafts happen in mock season too. Reads only the public
-# /healthz. Free: the repository is public, so Actions minutes cost nothing.
+# Every 15 minutes, all year: drafts happen in mock season too. Reads only /healthz
+# (with the status token, secret OTC_STATUS_TOKEN, when the server has one). Free: the repository is public, so Actions minutes cost nothing.
 
 on:
   schedule:
@@ -46,4 +46,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+          # The server's ONTHECLOCK_STATUS_TOKEN: /healthz shows its details only with it
+          # once that is set (issue #225, docs/MONITORING.md). Empty: details are public.
+          OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
         run: python3 deploy/server_alert.py health "$OTC_URL"

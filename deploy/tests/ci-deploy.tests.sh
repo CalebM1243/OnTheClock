@@ -33,10 +33,14 @@ mkdir -p "$state"
 cat >"$work/server.py" <<'PY'
 import http.server, sys, pathlib
 health = pathlib.Path(sys.argv[2])
+token = health.with_name("status-token")
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/healthz" and health.is_file():
             body = health.read_bytes()
+            # Like ONTHECLOCK_STATUS_TOKEN: the details only for the right token.
+            if token.is_file() and self.headers.get("Authorization") != "Bearer " + token.read_text():
+                body = b'{"status":"ok"}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -83,7 +87,7 @@ chmod +x "$work/railway"
 
 # scenario BEFORE_HEALTH NEW_HEALTH [up-exit] [plan-exit]: sets the stage.
 scenario() {
-    rm -f "$state/calls" "$state/health"
+    rm -f "$state/calls" "$state/health" "$state/status-token"
     rm -rf "$state/uploaded"
     printf '%s' "$1" >"$state/before-health"
     [ "$1" = none ] || printf '%s' "$1" >"$state/health"
@@ -124,7 +128,7 @@ check() {  # check NAME CONDITION-DESCRIPTION... (conditions evaluated by the ca
     fi
 }
 
-h() { printf '{"status":"ok","commit":"%s","models":"%s"}' "$1" "$2"; }
+h() { printf '{"status":"ok","commit":"%s","models":"%s","liveDrafts":0}' "$1" "$2"; }
 
 # --------------------------------------------------------------------------------------
 scenario "$(h "$c1" present)" "$(h NEW present)"
@@ -177,7 +181,7 @@ p=()
 check "new code cannot read the kept models: rolls back" "${p[@]}"
 
 scenario '{"status":"ok","version":"0.1.0","environment":"production"}' "$(h NEW missing)"
-run "$c2"
+run "$c2" OTC_FORCE=1  # predates liveDrafts too: not about waiting
 p=()
 [ "$code" = 1 ] || p+=("exit $code, expected 1")
 [ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback")
@@ -274,14 +278,50 @@ echo "$out" | grep -q "not waiting" || p+=("should say it does not wait")
 [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
 check "OTC_FORCE=1: deploys at once, even mid-draft" "${p[@]}"
 
-for nonsense in '"two"' '-3' 'null' '1.5'; do
+for nonsense in '"two"' '-3' 'null' '1.5' 'true'; do
     scenario "$(live "$c1" "$nonsense")" "$(h NEW present)"
-    run "$c2" OTC_DRAFT_POLL=30
+    run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
     p=()
     [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    echo "$out" | grep -q "doesn't say how many drafts" || p+=("should wait as for a draft")
+    echo "$out" | grep -q "deploying anyway" || p+=("should deploy only after the longest wait")
     [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
-    check "liveDrafts $nonsense: taken as none" "${p[@]}"
+    check "liveDrafts $nonsense: waited on like a draft (issue #225)" "${p[@]}"
 done
+
+scenario "$(printf '{"status":"ok","commit":"%s","models":"present"}' "$c1")" "$(h NEW present)"
+run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
+p=()
+echo "$out" | grep -q "doesn't say how many drafts" || p+=("a missing count should be waited on")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload after the wait")
+check "no liveDrafts at all: waited on like a draft" "${p[@]}"
+
+# A server with a status token (issue #225).
+scenario "$(live "$c1" 0)" "$(h NEW present)"
+printf 'right-token' >"$state/status-token"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+echo "$out" | grep -q "OTC_STATUS_TOKEN" || p+=("should name the missing secret")
+[ ! -e "$state/calls" ] || p+=("called Railway")
+check "details hidden and no status token: stops before uploading" "${p[@]}"
+
+scenario "$(live "$c1" 0)" "$(h NEW present)"
+printf 'right-token' >"$state/status-token"
+run "$c2" OTC_STATUS_TOKEN=wrong-token
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ ! -e "$state/calls" ] || p+=("called Railway")
+check "a wrong status token: stops before uploading" "${p[@]}"
+
+scenario "$(live "$c1" 0)" "$(h NEW present)"
+printf 'right-token' >"$state/status-token"
+run "$c2" OTC_STATUS_TOKEN=right-token
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+echo "$out" | grep -q "right-token" && p+=("printed the token")
+check "the right status token: deploys and checks the new server" "${p[@]}"
 
 for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
     scenario "$(h "$c1" present)" "$(h NEW present)"

@@ -138,6 +138,12 @@ class Settings(BaseSettings):
     """Lets the operator's PC replace the server's models (``/api/v1/admin/models``,
     ``ontheclock admin models``) and nothing else: no accounts, no drafts. The admin
     token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
+    status_token: SecretStr | None = None
+    """Lets a reader see /healthz's details (the commit, models, drafts under way,
+    health and alerts); without it, /healthz answers only ``{"status": "ok"}`` (security
+    review I2, issue #225). The admin and models tokens work too. Not set: the details
+    stay public, as before. The deploy, the health workflows and the PC's promote task
+    send it (docs/MONITORING.md, "The status token")."""
     data_key: SecretStr | None = None
     """Seals what the server keeps about people at rest (:mod:`ontheclock.sealing`):
     imported league drafts, and Google sign-in emails and ids in the accounts file. At
@@ -223,6 +229,7 @@ class Settings(BaseSettings):
         "api_token",
         "admin_token",
         "models_token",
+        "status_token",
         "google_client_secret",
         "import_salt",
         mode="before",
@@ -359,14 +366,15 @@ class Settings(BaseSettings):
 
     @property
     def api_token_problem(self) -> str | None:
-        """In production: why a configured secret (the API token, the admin token)
-        can't be used, if one can't. Never includes the secret."""
+        """In production: why a configured secret (the API, admin, models or status
+        token) can't be used, if one can't. Never includes the secret."""
         if self.environment != "production":
             return None
         for name, secret in (
             ("ONTHECLOCK_API_TOKEN", self.api_token),
             ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
             ("ONTHECLOCK_MODELS_TOKEN", self.models_token),
+            ("ONTHECLOCK_STATUS_TOKEN", self.status_token),
         ):
             if secret is None:
                 continue
@@ -381,6 +389,9 @@ class Settings(BaseSettings):
             for name, secret in (
                 ("ONTHECLOCK_ADMIN_TOKEN", self.admin_token),
                 ("ONTHECLOCK_MODELS_TOKEN", self.models_token),
+                # It sits in a GitHub secret read by three workflows: the API key there
+                # would quietly grant the whole API.
+                ("ONTHECLOCK_STATUS_TOKEN", self.status_token),
             ):
                 if secret is not None and secret.get_secret_value() == api:
                     return f"{name} must not be the same as ONTHECLOCK_API_TOKEN"

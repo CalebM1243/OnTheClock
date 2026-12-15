@@ -170,6 +170,10 @@ Open `https://<your domain>/healthz`. It should say `"status":"ok"`,
 `"environment":"production"`, `"models":"present"` and the commit you deployed. Until
 step 9, every API call answers 401: the server is up, and closed.
 
+Once `ONTHECLOCK_STATUS_TOKEN` is set ([MONITORING.md](MONITORING.md), "The status
+token"), a browser sees only `"status":"ok"`: the rest of `/healthz` goes only to a
+request with that token (or the admin or models token).
+
 ### What a deploy brings along
 
 The models, research findings and exclusion list never go to GitHub, so only a deploy
