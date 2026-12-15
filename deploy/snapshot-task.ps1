@@ -63,7 +63,11 @@ switch ($Action) {
             throw "$exe is missing: set up the backend first (see backend\README.md)."
         }
         New-Item -ItemType Directory -Force -Path $out | Out-Null
-        $taskAction = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$command`"" -WorkingDirectory $RepoRoot
+        # A .cmd file holds the command (quotes and redirection stay intact); wscript runs it with no window.
+        $cmdFile = Join-Path $out "snapshot-run.cmd"
+        Set-Content -Path $cmdFile -Value @("@echo off", $command) -Encoding ASCII
+        $launcher = Join-Path $PSScriptRoot "hidden-launch.vbs"
+        $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //Nologo `"$launcher`" `"$cmdFile`"" -WorkingDirectory $RepoRoot
         $trigger = New-ScheduledTaskTrigger -Daily -At $At
         $settings = New-ScheduledTaskSettingsSet `
             -StartWhenAvailable `
