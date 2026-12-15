@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -50,7 +51,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.sealing import DataKey
+from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -70,6 +71,8 @@ from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
 from ontheclock.waivers.espn_store import EspnWaiverStore
+
+log = logging.getLogger(__name__)
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -309,13 +312,25 @@ def _add_account_data(app: FastAPI) -> None:
     def imported() -> ImportStore | None:
         return getattr(app.state, "imports", None)
 
+    def unopened() -> int:
+        """No store: nothing kept, unless there is a file this server couldn't open
+        even to delete from (see the log). Then an account must not be deleted without
+        its drafts, which nobody could name afterwards: raising makes the delete answer
+        503 and keep the account (security review, PR 156)."""
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None and (
+            settings.accounts_db.with_name(IMPORTS_FILE).exists()
+        ):
+            raise RuntimeError("the imported drafts file can't be opened")
+        return 0
+
     def imports_count(account_id: int) -> int:
         store = imported()
-        return 0 if store is None else store.count(str(account_id))
+        return unopened() if store is None else store.count(str(account_id))
 
     def imports_forget(account_id: int) -> int:
         store = imported()
-        return 0 if store is None else store.delete_account(str(account_id))
+        return unopened() if store is None else store.delete_account(str(account_id))
 
     holders.register(
         "league-imports",
@@ -428,10 +443,50 @@ async def _predictions(
 
 
 def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
-    """Imported league drafts are kept beside the accounts, for accounts only."""
+    """Imported league drafts are kept beside the accounts, for accounts only.
+
+    In production only sealed, with the data key and the hashing salt from the host's
+    variables (security review H1); without them, or if the key can't open what is
+    stored, nothing new is kept or read and the server still runs (imports are a bonus,
+    never what a draft needs). What is already stored can still be deleted then
+    (:meth:`ImportStore.for_deletion`). The reason is logged, never a secret."""
     if settings.accounts_db is None:
         return contextlib.nullcontext()
-    return ImportStore(settings.accounts_db.with_name(IMPORTS_FILE))
+    path = settings.accounts_db.with_name(IMPORTS_FILE)
+    salt = (
+        None
+        if settings.import_salt is None
+        else bytes.fromhex(settings.import_salt.get_secret_value())
+    )
+    missing = [
+        name
+        for name, value in (
+            ("ONTHECLOCK_DATA_KEY", settings.data_key),
+            ("ONTHECLOCK_IMPORT_SALT", settings.import_salt),
+        )
+        if value is None
+    ]
+    if settings.environment == "production" and missing:
+        log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
+        return _imports_for_deletion(path, salt)
+    try:
+        return ImportStore(path, salt=salt, key=_data_key(settings))
+    except SealError as exc:
+        log.error("imported league drafts are not kept: %s", exc)
+        return _imports_for_deletion(path, salt)
+
+
+def _imports_for_deletion(
+    path: Path, salt: bytes | None
+) -> contextlib.AbstractContextManager[ImportStore | None]:
+    """What is stored stays deletable while imports are off. No file: nothing to do."""
+    if not path.exists():
+        return contextlib.nullcontext()
+    try:
+        return ImportStore.for_deletion(path, salt=salt)
+    except (sqlite3.Error, RuntimeError) as exc:
+        log.error("imported league drafts can't even be deleted (%s)", type(exc).__name__)
+        return contextlib.nullcontext()
 
 
 def _history_on(settings: Settings) -> bool:

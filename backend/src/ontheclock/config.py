@@ -140,9 +140,16 @@ class Settings(BaseSettings):
     token works there too. Set by ``deploy/model-promote-task.ps1 -Action Register``."""
     data_key: SecretStr | None = None
     """Seals what the server keeps about people at rest (:mod:`ontheclock.sealing`):
-    Google sign-in emails and ids in the accounts file. At least 32 characters, from
-    ``secrets.token_urlsafe(32)``. Keep it in the host's variables, never on the volume,
-    and never lose it (what it sealed can't be read without it). Not set: kept plain."""
+    imported league drafts, and Google sign-in emails and ids in the accounts file. At
+    least 32 characters, from ``ontheclock admin new-secret``. Keep it in the host's
+    variables, never on the volume, and never lose it (what it sealed can't be read
+    without it). In production no imports are kept without it; sign-in data is kept
+    plain until it is set."""
+    import_salt: SecretStr | None = None
+    """The secret (hex, from ``ontheclock admin new-secret --hex``) that imported
+    drafts' league and manager ids are hashed with. Not set: a file beside the imports
+    (fine locally). In production no imports are kept without it, so the volume alone
+    can't confirm a guessed league or person."""
     model_uploads: bool = False
     """Whether the models folder may be replaced through ``/api/v1/admin/models``. The
     image's entrypoint turns it on when the models folder is the one kept on the volume
@@ -218,6 +225,7 @@ class Settings(BaseSettings):
         "models_token",
         "google_client_secret",
         "data_key",
+        "import_salt",
         mode="before",
     )
     @classmethod
@@ -236,6 +244,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"ONTHECLOCK_DATA_KEY needs at least {MIN_PRODUCTION_TOKEN_LENGTH} characters"
             )
+        return value
+
+    @field_validator("import_salt")
+    @classmethod
+    def _salt_is_hex(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not re.fullmatch(
+            r"(?:[0-9a-fA-F]{2}){16,64}", value.get_secret_value()
+        ):
+            raise ValueError("ONTHECLOCK_IMPORT_SALT must be 32 to 128 hex digits")
         return value
 
     @field_validator("deployed_commit", mode="before")

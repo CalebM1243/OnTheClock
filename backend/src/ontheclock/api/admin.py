@@ -204,12 +204,22 @@ def _imports(request: Request) -> ImportStore:
     return imports
 
 
+def _closed() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="Imported drafts are open only for deletion: ONTHECLOCK_DATA_KEY or "
+        "ONTHECLOCK_IMPORT_SALT is missing or can't open them (see the server log).",
+    )
+
+
 Imports = Annotated[ImportStore, Depends(_imports)]
 
 
 @router.get("/imports")
 def export_imports(imports: Imports) -> Response:
     """Every imported draft once, as corpus lines (JSON Lines), without names or ids."""
+    if not imports.readable:
+        raise _closed()
     body = "".join(draft.model_dump_json() + "\n" for draft in imports.export())
     return Response(content=body, media_type="application/x-ndjson")
 
@@ -229,5 +239,7 @@ def delete_imported_league(body: ImportedLeagueQuery, imports: Imports) -> Delet
     """Forget a league's imported drafts for every account (a league member asked).
     Takes the platform's league id, which the server never stores: it is hashed the way
     the store hashes it and the matching drafts are deleted."""
+    if not imports.can_hash:
+        raise _closed()
     league = imports.league_of(body.platform, body.league_id)
     return DeletedDrafts(league=league, deleted=imports.delete_league(league))

@@ -110,6 +110,20 @@ Optional, for predictions that use managers' past drafts: deploy with `-Exclusio
 %USERPROFILE%\.ontheclock\profile_salt>`. Without both, the server predicts from the
 draft alone.
 
+Imported league drafts (a private league's past seasons, sent by the extension) are
+kept only **sealed** in production, with two secrets that live in Railway's variables and
+never on the volume. Without them the server keeps none (it says so in its log) and
+works as before. To set them, from the repository root in PowerShell, once (the secrets
+go straight to Railway and are never shown; the server restarts once):
+
+```powershell
+backend\.venv\Scripts\ontheclock.exe admin new-secret | railway variable set ONTHECLOCK_DATA_KEY --stdin --service OnTheClock
+backend\.venv\Scripts\ontheclock.exe admin new-secret --hex | railway variable set ONTHECLOCK_IMPORT_SALT --stdin --service OnTheClock
+```
+
+Never change or delete them afterwards: drafts sealed with a lost key can't be read
+again (the server then keeps no imports until the file is removed, and still runs).
+
 The stats page (`<server>/app/stats/`) asks for an access key like everything else.
 To show it to anyone, add `ONTHECLOCK_STATS_PUBLIC=true`: that opens only its data
 (`/api/v1/stats`, the checked-in scoreboard numbers), nothing about accounts or drafts.

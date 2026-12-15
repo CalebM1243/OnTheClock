@@ -40,7 +40,12 @@ NO_NAME = ("list", "drop-unreadable")
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     admin = groups.add_parser("admin", help="manage a deployed server's accounts")
     commands = admin.add_subparsers(dest="command", required=True)
-    commands.add_parser("new-secret", help="print a random secret (for the admin token)")
+    secret = commands.add_parser(
+        "new-secret", help="print a random secret (tokens, ONTHECLOCK_DATA_KEY)"
+    )
+    secret.add_argument(
+        "--hex", action="store_true", help="as hex digits (for ONTHECLOCK_IMPORT_SALT)"
+    )
     accounts = commands.add_parser("accounts", help="list, create or change accounts")
     accounts.add_argument("action", choices=ACTIONS)
     accounts.add_argument("name", nargs="?", help="the account (not for list)")
@@ -52,7 +57,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
 def run(args: argparse.Namespace) -> int:
     if args.command == "new-secret":
-        print(secrets.token_urlsafe(32))
+        print(secrets.token_hex(32) if args.hex else secrets.token_urlsafe(32))
         return 0
     if args.command == "models":
         server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
