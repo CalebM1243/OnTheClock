@@ -16,6 +16,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import write_seasons
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
+from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import MISSED_LAST, NO_GAME_YET, PLAYED_LAST, Knowledge, News
 from ontheclock.waivers.replay import (
     Claim,
@@ -385,3 +386,76 @@ def test_the_command_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[st
         cli.main([*args, "--strategies", "magic"])
     with pytest.raises(SystemExit, match="no 2024 seasons"):
         cli.main([*args[:5], "2024", *args[6:]])
+
+
+# ---------------------------------------------------------------------- helper
+
+
+def test_the_outlook_reads_nothing_from_the_week_decided_or_later() -> None:
+    plain = Knowledge(make_stats())
+    changed = Knowledge(make_stats(missing={3: {"r1"}, 4: {"r1", "w2"}}))
+    for player in ("r1", "w2"):
+        for week in (3, 4):
+            assert plain.outlook(player, week, 3) == changed.outlook(player, week, 3)
+
+
+def test_the_outlook_sees_byes_and_recovery() -> None:
+    stats = make_stats(missing={2: {"r1"}})
+    knowledge = Knowledge(stats)
+    later = [knowledge.outlook("r1", w, 3) for w in (3, 4)]
+    assert later[0] < later[1]  # coming back from a missed game
+    assert knowledge.outlook("r2", 4, 3) == pytest.approx(PLAYED_LAST * base_points("r2"))
+    bye = replace(stats, teams_playing=(*stats.teams_playing[:3], frozenset()))
+    assert Knowledge(bye).outlook("r2", 4, 3) == 0.0
+    assert knowledge.outlook("nobody", 4, 3) == 0.0
+
+
+def test_the_helper_claims_a_proven_star_and_bids_for_him() -> None:
+    league = _league()
+    result = replay(
+        league, 1, Helper(dollars_per_point=1.0, max_share=0.5), Knowledge(league.stats)
+    )
+    assert result.adds >= 1
+    assert 0 < result.spent <= 50
+    nothing = replay(league, 1, DoNothing(), Knowledge(league.stats))
+    assert result.total > nothing.total
+
+
+def test_the_helper_waits_when_nothing_is_worth_a_claim() -> None:
+    quiet = make_stats(star_from=99)
+    league = ReplayLeague.build(make_season(quiet), quiet)
+    assert replay(league, 1, Helper(), Knowledge(quiet)).adds == 0
+
+
+def test_helper_bids() -> None:
+    helper = Helper(dollars_per_point=2.0, max_share=0.25)
+    assert helper._bid(10.0, None) == 0  # a waiver-order league
+    assert helper._bid(10.0, 0) == 0
+    assert helper._bid(10.0, 100) == 20
+    assert helper._bid(100.0, 100) == 25
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"horizon": 0},
+        {"discount": 0.0},
+        {"max_share": 1.5},
+        {"dollars_per_point": -1.0},
+        {"candidates_per_position": 0},
+        {"max_moves": -1},
+    ],  # fmt: skip
+)
+def test_bad_helper_settings(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):  # noqa: PT011
+        Helper(**kwargs)  # type: ignore[arg-type]
+
+
+def test_the_helper_beats_doing_nothing_when_starters_go_missing() -> None:
+    stats = make_stats(missing={w: {"w1", "w3"} for w in (1, 2, 3, 4)})
+    report = run_waiver_backtest(
+        _seasons(20), lambda _: stats, [DoNothing(), Helper()], WaiverBacktestConfig()
+    )
+    mean, low, _ = report.difference("helper", "nothing", "per_week")
+    assert mean > 0
+    assert low > 0

@@ -14,6 +14,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason, read_seasons
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
+from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import News
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.stats import SeasonStats
@@ -22,9 +23,10 @@ from ontheclock.waivers.strategies import DoNothing, SimpleRule
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 STATS_CACHE = 16
 """Scoring tables kept built at once (leagues mostly use a few standard ones)."""
-STRATEGIES: dict[str, type[DoNothing] | type[SimpleRule]] = {
+STRATEGIES: dict[str, type[DoNothing] | type[SimpleRule] | type[Helper]] = {
     "nothing": DoNothing,
     "simple": SimpleRule,
+    "helper": Helper,
 }
 
 
@@ -46,7 +48,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     waivers.add_argument("--part", choices=("tune", "test"))
     waivers.add_argument("--news", choices=[n.value for n in News], default=News.RESULTS.value)
     waivers.add_argument(
-        "--strategies", default="nothing,simple", help="comma-separated: nothing, simple"
+        "--strategies",
+        default="nothing,simple,helper",
+        help="comma-separated: nothing, simple, helper",
     )
     waivers.add_argument("--seats", type=int, help="seats per league (default: every seat)")
     waivers.add_argument("--max-leagues", type=int)

@@ -104,6 +104,15 @@ week the one add (dropping the player with the lowest expected points per game) 
 most raises this week's expected lineup, if by at least a point, for a $0 bid. The
 helper must beat both, and the real managers, before it ships.
 
+**The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
+four free agents per position against the four players the roster misses least) by
+how much they raise the roster's value: expected best-lineup points over this week and
+the next three, later weeks weighed 0.85 per week, from what was known when the week
+was decided (a player who missed his last game is taken to return step by step).
+Claims the best pair worth at least 2 points, then the next on the new roster (two at
+most a week). FAAB bid: $1 per point gained, at most half the budget left. These are
+first settings, to be tuned on the tune part.
+
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.

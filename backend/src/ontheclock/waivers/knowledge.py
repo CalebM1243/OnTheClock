@@ -30,6 +30,9 @@ MISSED_LAST = 0.25
 """... and for one who missed it."""
 NO_GAME_YET = 0.9
 """Week 1, or no game of his team seen yet: the preseason view."""
+RECOVERY_PER_WEEK = 0.15
+"""How much a missing player's chance to play grows per week ahead, up to
+:data:`PLAYED_LAST`."""
 PRIOR_GAMES = 4.0
 """How many games the preseason projection weighs against games played."""
 
@@ -73,6 +76,25 @@ class Knowledge:
             if self.stats.has_game(player_id, w):
                 return PLAYED_LAST if player_id in self.stats.week_points(w) else MISSED_LAST
         return NO_GAME_YET
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        """Expected points in a later ``week``, as known when deciding week ``now``:
+        nothing from week ``now`` on is read (his team as last seen before ``now``,
+        his games before ``now``). A player who missed his last game is taken to come
+        back step by step (:data:`RECOVERY_PER_WEEK`)."""
+        if week <= now:
+            return self.expected(player_id, now)
+        team = self.stats.team_before(player_id, now)
+        if team is None or not 1 <= week <= self.stats.weeks:
+            return 0.0
+        if team not in self.stats.teams_playing[week - 1]:
+            return 0.0
+        if self.stats.has_game(player_id, now):
+            known = self.plays(player_id, now)
+        else:  # a bye now: what his last game said
+            known = Knowledge(self.stats, News.RESULTS, self.prior_games).plays(player_id, now + 1)
+        chance = min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
+        return chance * self.per_game(player_id, now)
 
     def expected(self, player_id: str, week: int) -> float:
         """Expected points in ``week``."""
