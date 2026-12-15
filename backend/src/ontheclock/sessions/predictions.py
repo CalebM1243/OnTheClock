@@ -110,6 +110,10 @@ class PredictionLimits:
     workers: int = 2
     timeout_seconds: float = 10.0
     max_drafts: int = 30
+    idle_seconds: float = 300.0
+    """A draft not asked about for this long (and not being simulated) is dropped with
+    its reports: by then the hub has stopped following it. The live server sets it to
+    ``live_idle_seconds``. ``max_drafts`` bounds the rest."""
     max_queued: int | None = None
     """Simulations that may wait for a worker. ``None``: twice the workers."""
     per_client: int = 2
@@ -149,6 +153,8 @@ class PredictionLimits:
             raise ValueError("list_retry_seconds must be > 0")
         if self.max_drafts < 1:
             raise ValueError("max_drafts must be >= 1")
+        if self.idle_seconds <= 0:
+            raise ValueError("idle_seconds must be > 0")
         if self.max_queued is not None and self.max_queued < 0:
             raise ValueError("max_queued must be >= 0")
         if self.per_client < 1:
@@ -331,6 +337,8 @@ class _Draft:
     """The latest read of that list, once one has been started."""
     unlisted_at: float | None = None
     """When the latest read ended without a list (it is read again some time later)."""
+    asked_at: float = 0.0
+    """When a report for it was last asked for (it is dropped once idle)."""
 
 
 class PredictionService:
@@ -379,10 +387,15 @@ class PredictionService:
             draft = _Draft(session)
             self._drafts[session.draft_id] = draft
         self._drafts.move_to_end(session.draft_id)
+        now = self._clock()
+        draft.asked_at = now
+        # Oldest asked first. Dropped: those idle (left alone since; each holds its
+        # session and reports), then the oldest while there are too many.
         for draft_id in list(self._drafts):
-            if len(self._drafts) <= self.limits.max_drafts:
-                break
             old = self._drafts[draft_id]
+            idle = now - old.asked_at >= self.limits.idle_seconds
+            if not idle and len(self._drafts) <= self.limits.max_drafts:
+                break
             if old is not draft and not old.running:
                 self._forget(old)  # a read of its past drafts may still be going
                 del self._drafts[draft_id]

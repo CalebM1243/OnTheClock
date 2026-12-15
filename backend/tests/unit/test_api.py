@@ -1115,6 +1115,7 @@ def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
         # keep sessions): an ESPN draft dropped while followed is simulated again
         # at every ask.
         assert limits.max_drafts == 2 * (4 + 10)
+        assert limits.idle_seconds == 300  # live_idle_seconds: none kept once idle
         assert (limits.per_client, limits.capacity) == (5, 9)  # 3 working, 6 waiting
 
 

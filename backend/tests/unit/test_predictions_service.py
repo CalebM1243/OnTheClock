@@ -455,6 +455,54 @@ async def test_reports_are_kept_for_only_so_many_drafts() -> None:
         await service.close()
 
 
+async def test_drafts_left_alone_are_dropped_with_their_reports() -> None:
+    """Each kept draft holds its session and reports: one nobody has asked about for a
+    while (the hub has stopped following it) goes, however few there are."""
+    workshop, now = Workshop(), [1000.0]
+    limits = PredictionLimits(runs=200, workers=2, max_drafts=50, idle_seconds=300.0)
+    service = PredictionService(workshop.predictor_for, limits, clock=lambda: now[0])
+    try:
+        drafts = [Followed(f"d{n}") for n in range(4)]
+        for draft in drafts[:3]:
+            await service.availability(draft.session, "m1")
+        now[0] += 200.0
+        await service.availability(drafts[0].session, "m1")  # d0 asked about again
+        now[0] += 150.0  # d1 and d2: 350 s alone; d0: 150 s
+        await service.availability(drafts[3].session, "m1")
+        assert list(service._drafts) == ["d0", "d3"]
+        now[0] += 149.0  # d0: 299 s alone
+        await service.availability(drafts[3].session, "m1")
+        assert list(service._drafts) == ["d0", "d3"]
+        now[0] += 1.0  # 300 s
+        await service.availability(drafts[3].session, "m1")
+        assert list(service._drafts) == ["d3"]
+    finally:
+        await service.close()
+
+
+async def test_an_idle_draft_being_simulated_is_kept_until_it_is_done() -> None:
+    workshop, now = Workshop(), [1000.0]
+    limits = PredictionLimits(runs=200, workers=4, max_drafts=50, idle_seconds=300.0)
+    service = PredictionService(workshop.predictor_for, limits, clock=lambda: now[0])
+    try:
+        busy, other = Followed("busy"), Followed("other")
+        workshop.hold()
+        running = asyncio.create_task(service.availability(busy.session, "m1"))
+        await workshop.wait_started()
+        now[0] += 400.0
+        asking = asyncio.create_task(service.availability(other.session, "m1"))
+        await settle()
+        assert list(service._drafts) == ["busy", "other"]
+        workshop.gate.set()
+        await asyncio.gather(running, asking)
+        now[0] += 1.0
+        await service.availability(other.session, "m1")
+        assert list(service._drafts) == ["other"]
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
 async def test_a_server_without_models_says_predictions_are_not_set_up() -> None:
     service = PredictionService(None, QUICK)
     try:
@@ -492,6 +540,7 @@ async def test_closing_drops_what_is_running_and_refuses_what_comes_after() -> N
         {"workers": 17},
         {"timeout_seconds": 0},
         {"max_drafts": 0},
+        {"idle_seconds": 0},
         {"max_queued": -1},
         {"history_timeout_seconds": 0},
         {"per_client": 0},

@@ -14,7 +14,7 @@ the live channel with advice on, and made a pick every 30 seconds.
 | Sleeper drafts drafting at once (snake or auction) | **7**; the 8th is told "already following 7 drafts, which is this server's limit" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per draft |
 | ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
 | Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
-| Memory | 225 MB at most in every run (512 MB on the plan) | not a limit yet |
+| Memory | 225 MB at most in every run (512 MB on the plan), about 1 MB more per draft | not a limit yet. The odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started |
 
 Real drafts are usually slower than a pick every 30 seconds (60 to 90 second clocks),
 and the CPU cost follows picks per second, not drafts: the server handles about **0.5
@@ -51,7 +51,9 @@ Raw results: the project's files, `load-test/f-*.json`.
   on the live server), but ESPN drafts use it too. Past 14 drafts at once, a followed
   draft's odds were dropped and simulated again every few seconds, so the CPU filled
   with repeated work. With 12 drafts (and a small cache) advice p90 went from 46 s to
-  1.6 s once the cache counts ESPN feeds too.
+  1.6 s once the cache counts ESPN feeds too. Its bound is now 2 x (Sleeper limit +
+  ESPN feeds), and a draft left alone for `live_idle_seconds` is dropped from it, so
+  memory follows the drafts followed now.
 * **The slow-advice alert could not see an overloaded server.** It timed each advice
   calculation, which stays short; people waited 80 s while the server said "ok". It now
   times what people wait: from a new board on the live channel to the first advice on
