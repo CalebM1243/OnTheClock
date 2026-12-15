@@ -16,6 +16,7 @@ from ontheclock.prediction.features import (
     FEATURE_NAMES,
     FG,
     FR,
+    FX,
     GROUP_BLOCK,
     N_FEATURES,
     RANK_BLOCK,
@@ -23,6 +24,7 @@ from ontheclock.prediction.features import (
     STAGE_COLUMNS,
     Weights,
     alt_features,
+    cross_state,
     group_feature_index,
     logsumexp,
     rank_features,
@@ -86,7 +88,13 @@ def _dense(ex: Examples) -> np.ndarray:
         own[:, :, g, :] = np.where((ex.group == g)[:, :, None], alt, 0.0)
     progress = ex.xg.astype(np.float64)[:, 0, group_feature_index("progress", 0)]
     stage = alt[:, :, list(STAGE_COLUMNS)] * progress[:, None, None]
-    dense = np.concatenate([alt, group, rank, own.reshape(ex.n, c, G * FA), stage], axis=2)
+    # Then the same three numbers times each state feature of the alternative's own
+    # position at that pick.
+    state = cross_state(ex.xg.astype(np.float64))[
+        np.arange(ex.n)[:, None], ex.group.astype(np.intp)
+    ]
+    crossed = (alt[:, :, list(STAGE_COLUMNS), None] * state[:, :, None, :]).reshape(ex.n, c, FX)
+    dense = np.concatenate([alt, group, rank, own.reshape(ex.n, c, G * FA), stage, crossed], axis=2)
     assert dense.shape == (ex.n, c, N_FEATURES)
     return dense
 

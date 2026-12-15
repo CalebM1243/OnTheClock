@@ -5,7 +5,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, SLOPE_BLOCK, Weights
+from ontheclock.prediction.features import (
+    CROSS_SLOPES,
+    FEATURE_NAMES,
+    N_FEATURES,
+    SLOPE_BLOCK,
+    Weights,
+)
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
@@ -73,6 +79,31 @@ def test_the_simulation_uses_the_stage_weights_as_the_models_own_odds_do() -> No
     theta[SLOPE_BLOCK][-3:] = 0.0
     staged_out = LogitMixture.single(Weights.from_vector(theta))
     without = 1 - np.exp(staged_out.log_probs(universe, state, team, pick_no))
+    assert np.abs(without - expected).max() > 0.1
+
+
+def test_the_simulation_uses_the_value_by_state_weights_as_the_models_own_odds_do() -> None:
+    """With weights that make a team reach for a position it has an open slot for, a
+    simulated pick follows the model's own odds, which are not the odds the same
+    weights give without that part."""
+    universe = make_universe(24)
+    spec = make_spec(teams=4, rounds=6)
+    state = BatchState(spec, universe_size=24)
+    theta = _weights(4).vector()
+    names = list(FEATURE_NAMES)
+    theta[names.index("value_x_open_dedicated")] = 2.5
+    theta[names.index("rounds_x_board_share")] = -1.5
+    theta[names.index("log_rel_spread_x_open_flex")] = 1.0
+    model = LogitMixture.single(Weights.from_vector(theta))
+    team, pick_no = int(spec.order[9]), 10
+    result = simulate_availability(
+        model, universe, state, [(team, pick_no)], runs=40_000, rng=np.random.default_rng(2)
+    )
+    expected = 1 - np.exp(model.log_probs(universe, state, team, pick_no))
+    assert result.p_available == pytest.approx(expected, abs=0.012)
+    theta[SLOPE_BLOCK][CROSS_SLOPES] = 0.0
+    plain = LogitMixture.single(Weights.from_vector(theta))
+    without = 1 - np.exp(plain.log_probs(universe, state, team, pick_no))
     assert np.abs(without - expected).max() > 0.1
 
 

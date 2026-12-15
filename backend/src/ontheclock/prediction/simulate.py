@@ -21,9 +21,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ontheclock.prediction.features import (
+    CROSS_SLOPES,
+    AltRaw,
     alt_raw,
     alt_utility,
     alt_weights_by_group,
+    cross_state,
+    cross_utility,
     draft_progress,
     group_features,
     rank_features,
@@ -202,11 +206,10 @@ def _run_mixture(
             flip = rng.random(batch.runs) < np.where(gone, switching.back, switching.leave)
             away[team] = gone ^ flip
         raw = alt_raw(universe, batch.spec, pick_no)
-        by_group = alt_weights_by_group(wa, ws, draft_progress(batch.spec, pick_no))
-        alt_u = alt_utility(raw, by_group, universe.group)  # (K, P)
+        progress = draft_progress(batch.spec, pick_no)
         group_f = group_features(batch, team, pick_no, universe.group)  # (R, G, FG)
+        u = _value_utilities(wa, ws, arch, raw, group_f, progress, universe.group)
         group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
-        u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]
         allowed = batch.open_to(team, universe.group)
         ranks = batch.ranks(allowed)
@@ -221,6 +224,27 @@ def _run_mixture(
         u -= np.log(np.maximum(noise, _TINY))
         u[~allowed] = -np.inf
         record(done, _apply_choice(batch, universe, team, np.argmax(u, axis=1)))
+
+
+def _value_utilities(
+    wa: Array,
+    ws: Array,
+    arch: NDArray[np.int64],
+    raw: AltRaw,
+    group_f: Array,
+    progress: float,
+    groups: NDArray[np.int64],
+) -> NDArray[np.float32]:
+    """(runs, players): the value features' part of every player's utility, under each
+    run's style ``arch`` (``wa``, ``ws``: every style's alt and slope weights). The
+    weights per position are the same in every run of a style; the value x state part
+    follows each run's own board and roster, and is skipped by models from before
+    those weights."""
+    alt_u = alt_utility(raw, alt_weights_by_group(wa, ws, progress), groups)  # (K, P)
+    u = alt_u.astype(np.float32)[arch]
+    if ws[:, CROSS_SLOPES].any():
+        u += cross_utility(raw, ws[arch], cross_state(group_f), groups).astype(np.float32)
+    return np.asarray(u)
 
 
 def _apply_choice(

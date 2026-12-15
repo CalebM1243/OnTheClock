@@ -9,6 +9,7 @@ import pytest
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.features import (
     ADDED_FEATURES,
+    CROSS_SLOPES,
     FEATURE_NAMES,
     N_FEATURES,
     RANK_BLOCK,
@@ -263,6 +264,30 @@ def test_a_model_file_from_before_the_state_weights_loads_as_the_model_it_was() 
     assert "value_g0" in data["feature_names"]
     assert "open_dedicated" in data["feature_names"]
     assert "open_dedicated_g0" not in data["feature_names"]
+    loaded = LogitMixture.from_dict(json.loads(json.dumps(data)))
+    assert np.array_equal(loaded.components[0].vector(), vector)
+    universe = make_universe(30)
+    state = BatchState(make_spec(teams=4, rounds=6), universe.size)
+    assert np.array_equal(
+        loaded.component_log_probs(universe, state, 0, 9),
+        model.component_log_probs(universe, state, 0, 9),
+    )
+
+
+def test_a_model_file_from_before_the_value_by_state_weights_loads_as_the_model_it_was() -> None:
+    rng = np.random.default_rng(6)
+    cross_names = FEATURE_NAMES[SLOPE_BLOCK][CROSS_SLOPES]
+    newer = np.array([name in cross_names for name in FEATURE_NAMES])
+    assert newer.sum() == len(cross_names) == 18
+    vector = np.where(newer, 0.0, rng.normal(size=N_FEATURES))
+    model = LogitMixture.single(Weights.from_vector(vector))
+    data = model.to_dict()
+    keep = np.flatnonzero(~newer)
+    data["feature_names"] = [FEATURE_NAMES[i] for i in keep]
+    data["components"] = [[stored[i] for i in keep] for stored in data["components"]]
+    assert "value_x_progress" in data["feature_names"]
+    assert "open_dedicated_g0" in data["feature_names"]
+    assert "value_x_open_dedicated" not in data["feature_names"]
     loaded = LogitMixture.from_dict(json.loads(json.dumps(data)))
     assert np.array_equal(loaded.components[0].vector(), vector)
     universe = make_universe(30)

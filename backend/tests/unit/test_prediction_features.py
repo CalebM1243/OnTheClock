@@ -7,11 +7,14 @@ from ontheclock.domain.enums import RosterSlot
 from ontheclock.prediction.features import (
     ALT_BLOCK,
     ALT_NAMES,
+    CROSS_SLOPES,
+    CROSS_STATE,
     FA,
     FEATURE_NAMES,
     FG,
     FR,
     FS,
+    FX,
     GROUP_NAMES,
     N_FEATURES,
     SLOPE_BLOCK,
@@ -27,6 +30,8 @@ from ontheclock.prediction.features import (
     alt_utility,
     alt_weights_by_group,
     board_counts,
+    cross_state,
+    cross_utility,
     draft_progress,
     group_feature_index,
     group_features,
@@ -60,10 +65,14 @@ def _group_features(state: BatchState, team: int, pick_no: int) -> np.ndarray:
 
 def test_feature_names_are_unique_and_sized() -> None:
     assert len(set(FEATURE_NAMES)) == len(FEATURE_NAMES) == N_FEATURES == FA + FG + FR + FS
-    assert G * FA + len(STAGE_NAMES) == FS
+    assert G * FA + len(STAGE_NAMES) + FX == FS
+    assert len(STAGE_NAMES) * len(CROSS_STATE) == FX
+    assert FEATURE_NAMES[SLOPE_BLOCK][CROSS_SLOPES] == SLOPE_NAMES[-FX:]
+    assert SLOPE_NAMES[-FX] == "value_x_board_share"
     assert FEATURE_NAMES[SLOPE_BLOCK] == SLOPE_NAMES
     assert SLOPE_NAMES[FA] == "value_g1"
-    assert SLOPE_NAMES[-1] == "log_rel_spread_x_progress"
+    assert SLOPE_NAMES[G * FA + len(STAGE_NAMES) - 1] == "log_rel_spread_x_progress"
+    assert SLOPE_NAMES[-1] == "log_rel_spread_x_no_slot"
     assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP)
     assert GROUP_NAMES[-len(STATE_BY_GROUP) :] == STATE_BY_GROUP
     assert len(STATE_BY_GROUP) == 6 * G
@@ -279,6 +288,34 @@ def test_each_shared_state_feature_is_repeated_in_its_positions_own_column() -> 
     assert seen_nonzero >= 4  # the state above lights up most of them
 
 
+def test_cross_state_reads_each_positions_own_state() -> None:
+    state = BatchState(make_spec(teams=2, rounds=8), universe_size=20, runs=2)
+    state.apply(0, np.array([0, 1]), np.array([RB, WR]))
+    state.apply(1, np.array([2, 3]), np.array([QB, QB]))
+    features = _group_features(state, team=0, pick_no=3)
+    picked = cross_state(features)
+    assert picked.shape == (2, G, len(CROSS_STATE))
+    for g in range(G):
+        for i, name in enumerate(CROSS_STATE):
+            own_column = name.startswith("board")
+            column = group_feature_index(name, g if own_column else None)
+            assert np.array_equal(picked[:, g, i], features[:, g, column]), (name, g)
+    assert picked.any()
+    # One style's weights, or one row of weights per run, give the same numbers.
+    universe = make_universe(20)
+    raw = alt_raw(universe, state.spec, 3)
+    slope = np.random.default_rng(4).normal(size=FS)
+    one = cross_utility(raw, slope, picked, universe.group)
+    assert one.shape == (2, 20)
+    per_run = cross_utility(raw, np.stack([slope, np.zeros(FS)]), picked, universe.group)
+    assert np.allclose(per_run[0], one[0])
+    assert not per_run[1].any()
+    # Only the value x state part of the block counts here.
+    other = slope.copy()
+    other[: CROSS_SLOPES.start] = 0.0
+    assert np.array_equal(cross_utility(raw, other, picked, universe.group), one)
+
+
 def test_group_features_are_per_run() -> None:
     state = BatchState(make_spec(teams=2, rounds=6), universe_size=10, runs=3)
     state.apply(0, np.array([0, 1, 2]), np.array([RB, WR, RB]))
@@ -302,9 +339,21 @@ def test_utilities_combine_blocks_and_hide_taken_players() -> None:
     assert u.shape == (1, 12)
     assert u[0, 0] == -np.inf
     j = 7
+    # Value x state, the slow way: every (number, state) pair times its named weight.
+    named = weights.named()
+    numbers = {"value": raw.value[j], "rounds": raw.rounds[j], "log_rel_spread": raw.rel_spread[j]}
+    row = group_f[0, universe.group[j]]
+    crossed = 0.0
+    for number, x in numbers.items():
+        for state_name in CROSS_STATE:
+            per_group = state_name.startswith("board")
+            column = group_feature_index(state_name, int(universe.group[j]) if per_group else None)
+            crossed += named[f"{number}_x_{state_name}"] * x * row[column]
+    assert abs(crossed) > 1e-3
     expected = (
         alt_features(raw.value, raw.rounds, raw.rel_spread)[j]
         @ weights.alt_by_group(progress)[universe.group[j]]
+        + crossed
         + group_f[0, universe.group[j]] @ weights.group
         + rank_features(state.ranks())[0, j] @ weights.rank
     )

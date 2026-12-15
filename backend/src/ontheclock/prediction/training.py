@@ -37,6 +37,7 @@ from ontheclock.prediction.features import (
     FG,
     FR,
     FT,
+    FX,
     GROUP_BLOCK,
     N_FEATURES,
     RANK_BLOCK,
@@ -46,6 +47,7 @@ from ontheclock.prediction.features import (
     alt_features_by_feature,
     alt_raw,
     alt_weights_by_group,
+    cross_state,
     group_feature_index,
     group_features,
     rank_features,
@@ -312,9 +314,10 @@ small weights and features can't turn into denormals either. (Padding, whose uti
 is ``-inf``, ends up here too.)"""
 
 
-FE = FA + FT
+FE = FA + FT + FX
 """A cell's own columns in the fits: its alt features, then its three raw value numbers
-times the draft's progress."""
+times the draft's progress, then the same three times each state feature of its
+position (the order of a slope block after the per-position part)."""
 _PROGRESS_COLUMN = group_feature_index("progress", 0)
 
 
@@ -369,7 +372,15 @@ def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
             ex.rel_spread[sl].reshape(n * c)[order],
         )
         progress = np.repeat(ex.xg[sl, 0, _PROGRESS_COLUMN], c)[order]
-        np.multiply(ext_t[list(STAGE_COLUMNS)], progress[None, :], out=ext_t[FA:])
+        stage = ext_t[list(STAGE_COLUMNS)]  # (FT, cells) the three raw value numbers
+        np.multiply(stage, progress[None, :], out=ext_t[FA : FA + FT])
+        cell_group = (rows[:, None] * np.int32(G) + ex.group[sl]).reshape(n * c)
+        # (states, cells): each cell's position's state at its pick.
+        state = cross_state(ex.xg[sl]).reshape(n * G, -1)[cell_group[order]].T
+        states = state.shape[0]
+        np.multiply(
+            stage[:, None, :], state[None, :, :], out=ext_t[FA + FT :].reshape(FT, states, n * c)
+        )
         yield (
             sl,
             _Chunk(
@@ -378,7 +389,7 @@ def _chunks(ex: Examples, k: int) -> Iterator[tuple[slice, _Chunk]]:
                 order=order,
                 bounds=np.searchsorted(group[order], np.arange(G + 1)),
                 xg=np.ascontiguousarray(ex.xg[sl].reshape(n * G, FG)),
-                cell_group=(rows[:, None] * np.int32(G) + ex.group[sl]).reshape(n * c),
+                cell_group=cell_group,
                 padding=np.flatnonzero(~ex.valid(sl).reshape(n * c)),
                 y=y,
                 chosen=rows.astype(np.intp) * c + y,
@@ -401,7 +412,8 @@ class _Theta:
         t = theta.astype(np.float32)
         slope = t[:, SLOPE_BLOCK]
         ext = np.empty((t.shape[0], G, FE), dtype=np.float32)
-        # The stage weights multiply the progress columns, so none is folded in here.
+        # The stage and state weights multiply columns of their own, so none is folded
+        # in here.
         ext[:, :, :FA] = alt_weights_by_group(t[:, ALT_BLOCK], slope, 0.0)
         ext[:, :, FA:] = slope[:, None, G * FA :]
         return cls(ext, np.ascontiguousarray(t[:, GROUP_BLOCK]), t[:, RANK_BLOCK] @ rank_table.T)

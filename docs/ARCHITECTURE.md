@@ -537,6 +537,17 @@ player.
   same 300 drafts, against the model with the slope weights: 3.166 to 3.151 (-0.015,
   interval -0.017 to -0.014), top five 51.4% to 51.7%. The streak features got no
   copies: per position they measured no gain.
+  Last, the three raw value numbers are also weighed by six state features of the
+  player's position at that pick (what the top of the board holds of it, and whether
+  the team has a starting slot, a flex slot or any room for it): 18 weights, the only
+  ones that make the value part of a utility differ from run to run in a simulation.
+  On the usual 300 drafts: 3.151 to 3.141 (-0.010, interval -0.012 to -0.007), top
+  five 51.7% to 51.9%. Because three additions in a row were chosen on those 300
+  drafts, all were scored again on the next 300 held-out drafts by hash, which nothing
+  had been chosen on (54,604 picks): slope weights -0.016 (interval -0.020 to -0.012),
+  state weights -0.015 (-0.018 to -0.014), value by state -0.010 (-0.013 to -0.008);
+  3.169 before the three, 3.128 after, top five 51.8% to 52.7%. The last addition is
+  the dear one to fit: the small training run takes 15.7 minutes with it, 9.9 without.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
