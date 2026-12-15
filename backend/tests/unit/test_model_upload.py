@@ -297,6 +297,20 @@ def test_a_short_models_token_stops_a_production_server() -> None:
     assert "must not be the same" in (same.api_token_problem or "")
 
 
+@pytest.mark.parametrize("stored", ["\ufeff" + MODELS_TOKEN, " \ufeff" + MODELS_TOKEN + "\r\n"])
+def test_a_byte_order_mark_from_windows_powershell_is_not_part_of_the_token(
+    monkeypatch: pytest.MonkeyPatch, stored: str
+) -> None:
+    # Windows PowerShell 5.1 puts a BOM before text it pipes to `railway variable set
+    # --stdin`; the stored variable then never matched what the PC sends (12-15 401s).
+    monkeypatch.setenv("ONTHECLOCK_MODELS_TOKEN", stored)
+    monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", "\ufeff")
+    settings = Settings(environment="test")
+    assert settings.models_token is not None
+    assert settings.models_token.get_secret_value() == MODELS_TOKEN
+    assert settings.admin_token is None  # a lone BOM is no token
+
+
 # --------------------------------------------------------------------- promote
 
 
