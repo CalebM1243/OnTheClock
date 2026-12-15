@@ -578,3 +578,64 @@ def test_a_season_no_league_can_have_is_left_out_and_logged(
     with caplog.at_level(logging.WARNING):
         assert _season(**settings) is None
     assert "assuming the common format" in caplog.text
+
+
+# ------------------------------------------------------------------------ divisions
+
+
+def _divisions(count: Any, of_roster: dict[int, Any]) -> dict[str, int | None]:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["settings"]["divisions"] = count
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    for roster in rosters:
+        if roster["roster_id"] in of_roster:
+            roster["settings"] = {
+                **(roster["settings"] or {}),
+                "division": of_roster[roster["roster_id"]],
+            }
+    context = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(league),
+        users=TypeAdapter(list[SleeperUser]).validate_python(
+            load_sleeper("league_snake_3rr", "users")
+        ),
+        rosters=TypeAdapter(list[SleeperRoster]).validate_python(rosters),
+    )
+    return {m.platform_id: m.division for m in context.managers}
+
+
+def test_each_team_is_in_its_rosters_division() -> None:
+    two = {r: 1 + (r > 6) for r in range(1, 13)}
+    divisions = _divisions(2, two)
+    assert divisions == {str(r): d for r, d in two.items()}
+    # Read leniently: a number as text counts, nonsense is in no division.
+    odd = _divisions("2", {**two, 3: "x", 4: 3, 5: 0})
+    assert (odd["1"], odd["3"], odd["4"], odd["5"], odd["12"]) == (1, None, None, None, 2)
+
+
+def test_a_league_without_two_divisions_has_none() -> None:
+    two = {r: 1 + (r > 6) for r in range(1, 13)}
+    for count in (None, 0, 1):
+        assert set(_divisions(count, two).values()) == {None}
+    # Two divisions said, but every team in the same one.
+    assert set(_divisions(2, dict.fromkeys(range(1, 13), 1)).values()) == {None}
+    # A roster without settings at all is in none.
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    rosters[0]["settings"] = None
+    assert TypeAdapter(list[SleeperRoster]).validate_python(rosters)[0].settings is None
+    assert set(_divisions(2, {}).values()) == {None}
+    assert context_for("mock_linear").managers[0].division is None
+
+
+def test_odd_season_values_never_stop_a_draft_from_being_read() -> None:
+    # Fields read only for the report's season: nonsense reads as "not said".
+    assert _season(playoff_week_start="soon", playoff_teams=6, divisions=[2], start_week={}) is None
+    weird = _season(playoff_week_start=15, playoff_teams=6.0, playoff_round_type="x")
+    assert weird == SeasonSettings(regular_weeks=14, playoff_teams=6)
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    rosters[0]["settings"] = ["not", "settings"]
+    rosters[1]["settings"] = {"division": {"id": 1}}
+    read = TypeAdapter(list[SleeperRoster]).validate_python(rosters)
+    assert read[0].settings is None
+    assert read[1].settings is not None
+    assert read[1].settings.division is None

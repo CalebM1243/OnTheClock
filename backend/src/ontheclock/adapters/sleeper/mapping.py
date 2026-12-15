@@ -39,6 +39,7 @@ from ontheclock.domain.enums import (
 )
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import (
+    MAX_DIVISION_ID,
     MAX_PLAYOFF_TEAMS,
     MAX_ROUNDS,
     MAX_TEAMS,
@@ -234,6 +235,22 @@ def map_season(league: SleeperLeague | None) -> SeasonSettings | None:
             raw.start_week,
         )
         return None
+
+
+def map_divisions(league: SleeperLeague | None, rosters: Sequence[SleeperRoster]) -> dict[str, int]:
+    """Each team's division (by manager id) in a league of two or more divisions, or
+    nothing. A team with no division, or one past the league's count, is in none."""
+    count = league.settings.divisions if league is not None else None
+    if count is None or count < 2:
+        return {}
+    divisions = {
+        str(roster.roster_id): roster.settings.division
+        for roster in rosters
+        if roster.settings is not None
+        and roster.settings.division is not None
+        and 1 <= roster.settings.division <= min(count, MAX_DIVISION_ID)
+    }
+    return divisions if len(set(divisions.values())) >= 2 else {}
 
 
 def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> RosterRequirements:
@@ -437,6 +454,11 @@ def build_context(
     if draft.sport not in (None, "nfl"):
         raise UnexpectedPayloadError(f"draft {draft.draft_id} is for {draft.sport}, not NFL")
     managers, slot_map = map_managers(draft, users, rosters)
+    divisions = map_divisions(league, rosters)
+    if divisions:
+        managers = tuple(
+            m.model_copy(update={"division": divisions.get(m.platform_id)}) for m in managers
+        )
     manager_ids = {m.platform_id for m in managers}
     return DraftContext(
         platform=Platform.SLEEPER,

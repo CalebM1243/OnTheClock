@@ -230,11 +230,20 @@ def test_the_same_draft_gets_the_same_report() -> None:
     assert first == second
 
 
-def twelve_teams(season: SeasonSettings | None = None) -> DraftEngine:
-    """A finished twelve-team draft, best players first, in a league with ``season``."""
+def twelve_teams(
+    season: SeasonSettings | None = None, divisions: tuple[int | None, ...] = ()
+) -> DraftEngine:
+    """A finished twelve-team draft, best players first, in a league with ``season``
+    and, if given, a division for each team (in board order)."""
     teams = 12
     lineup = [S.QB, S.RB, S.WR, S.BENCH]
-    ctx = make_context(teams=teams, rounds=len(lineup), lineup=lineup, season_settings=season)
+    managers = tuple(
+        Manager(platform_id=f"m{i}", draft_slot=i, division=divisions[i - 1] if divisions else None)
+        for i in range(1, teams + 1)
+    )
+    ctx = make_context(
+        teams=teams, rounds=len(lineup), lineup=lineup, season_settings=season, managers=managers
+    )
     engine = DraftEngine(ctx)
     order = sorted(POOL, key=lambda p: -POOL[p][1])
     for pick_no, pid in enumerate(order[: teams * len(lineup)], start=1):
@@ -464,3 +473,34 @@ def test_a_small_league_with_its_own_playoffs_gets_playoff_odds() -> None:
     everyone = report_draft(snake("m1", six), BASELINES, adp=ADP, sim=QUICK)
     assert everyone.playoff_teams == TEAMS
     assert all(team.playoffs == 1.0 for team in everyone.teams)
+
+
+def test_division_winners_take_the_top_seeds() -> None:
+    plain = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
+    assert plain.divisions == 0
+    # The twelfth team alone in its division wins it every season.
+    split = report_draft(twelve_teams(divisions=(1,) * 11 + (2,)), BASELINES, adp=ADP, sim=QUICK)
+    assert split.divisions == 2
+    assert not split.league_settings  # divisions alone don't make the season the league's
+    lone = next(team for team in split.teams if team.manager_id == "m12")
+    before = next(team for team in plain.teams if team.manager_id == "m12")
+    assert lone.playoffs == 1.0
+    assert before.playoffs is not None
+    assert before.playoffs < 1.0
+    assert lone.finish_worst <= 2
+    assert sum(team.playoffs or 0.0 for team in split.teams) == pytest.approx(6.0, abs=0.01)
+    # With the league's own season too.
+    own = SeasonSettings(regular_weeks=14, playoff_teams=4)
+    both = report_draft(
+        twelve_teams(own, divisions=(1,) * 11 + (2,)), BASELINES, adp=ADP, sim=QUICK
+    )
+    assert (both.league_settings, both.playoff_teams, both.divisions) == (True, 4, 2)
+
+
+def test_a_league_without_divisions_gets_the_same_report() -> None:
+    plain = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
+    # Every team in one division, or one team in a second and the rest in none: no
+    # two divisions with teams, so no division seeding.
+    for divisions in ((1,) * 12, (None,) * 11 + (2,)):
+        same = report_draft(twelve_teams(divisions=divisions), BASELINES, adp=ADP, sim=QUICK)
+        assert same == plain

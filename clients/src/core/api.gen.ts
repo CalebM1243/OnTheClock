@@ -174,6 +174,7 @@ export interface DraftPick {
 }
 
 export interface DraftReport {
+  readonly divisions: number;
   readonly draftId: string;
   readonly draftType: DraftType;
   readonly engineVersion: number;
@@ -343,6 +344,7 @@ export interface LiveDraft {
  */
 export interface Manager {
   readonly displayName: string | null;
+  readonly division: number | null;
   readonly draftSlot: number | null;
   readonly hasAccount: boolean | null;
   readonly platformId: string;

@@ -140,7 +140,7 @@ const SCHEDULE_KEYS = [
   "playoffMatchupPeriodLengthByRound",
   "playoffReseed",
 ] as const;
-const TEAM_KEYS = ["id", "abbrev", "name", "location", "nickname"] as const;
+const TEAM_KEYS = ["id", "abbrev", "name", "location", "nickname", "divisionId"] as const;
 const PICK_KEYS = [
   "overallPickNumber",
   "roundId",

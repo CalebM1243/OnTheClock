@@ -414,6 +414,7 @@ function checkDraftReport(problems: string[], message: Json): void {
     ),
     "report.roundWeeks",
   );
+  need(problems, isMissingOr(report.divisions, isCount), "report.divisions");
   each(problems, report.teams, "report.teams", (team, where) =>
     checkTeamReport(problems, team, where),
   );

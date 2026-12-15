@@ -186,6 +186,8 @@ class EspnTeam(EspnModel):
     name: Text = None
     location: Text = None
     nickname: Text = None
+    division_id: LooseInt = Field(default=None, alias="divisionId")
+    """The team's division (from 0; a league without divisions has every team in 0)."""
     has_owner: OwnerFlag = Field(default=None, alias="hasOwner")
     """Whether any account owns the team, as the extension saw it (``owners`` or
     ``primaryOwner`` present); never who. ``None`` from an extension built before

@@ -409,3 +409,36 @@ def test_a_season_no_league_can_have_is_left_out_and_logged(
     with caplog.at_level(logging.WARNING):
         assert _season(schedule) is None
     assert "assuming the common format" in caplog.text
+
+
+# ------------------------------------------------------------------------ divisions
+
+
+def _team_divisions(of_team: dict[int, Any]) -> dict[str, int | None]:
+    raw = espn_league()
+    for team in raw["teams"]:
+        if team["id"] in of_team:
+            team["divisionId"] = of_team[team["id"]]
+    context, _ = build_context(
+        EspnLeague.model_validate(raw), draft_id="espn-x", league_id="1", season="2027"
+    )
+    return {m.platform_id: m.division for m in context.managers}
+
+
+def test_each_team_is_in_its_espn_division() -> None:
+    ids = [team["id"] for team in espn_league()["teams"]]
+    two = {team_id: int(i >= len(ids) // 2) for i, team_id in enumerate(ids)}
+    assert _team_divisions(two) == {str(t): d for t, d in two.items()}
+    # Read leniently: text numbers count, nonsense is in no division.
+    first, second, third = ids[:3]
+    odd = _team_divisions({**two, first: "1", second: "east", third: 99})
+    assert (odd[str(first)], odd[str(second)], odd[str(third)]) == (1, None, None)
+
+
+def test_an_espn_league_without_two_divisions_has_none() -> None:
+    ids = [team["id"] for team in espn_league()["teams"]]
+    # A league without divisions lists every team in division 0.
+    assert set(_team_divisions(dict.fromkeys(ids, 0)).values()) == {None}
+    assert set(_team_divisions({}).values()) == {None}
+    # One team in another division and the rest in none: still no two divisions.
+    assert set(_team_divisions({ids[0]: 1}).values()) == {None}

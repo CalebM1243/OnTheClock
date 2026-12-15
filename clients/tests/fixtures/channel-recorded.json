@@ -14,6 +14,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -22,6 +23,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -1355,6 +1357,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -1363,6 +1366,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -1423,6 +1427,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2655,6 +2660,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2663,6 +2669,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -2723,6 +2730,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2752,6 +2760,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -3996,13 +4005,13 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-15T04:20:11.069236Z",
+  "sentAt": "2026-12-15T07:04:09.710281Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-15T04:20:11.069341Z",
+  "sentAt": "2026-12-15T07:04:09.710413Z",
   "type": "block"
  },
  {
@@ -4016,6 +4025,7 @@
    "standsInFor": null
   },
   "report": {
+   "divisions": 0,
    "draftId": "d1",
    "draftType": "snake",
    "engineVersion": 7,

@@ -961,6 +961,12 @@
    "DraftReport": {
     "additionalProperties": false,
     "properties": {
+     "divisions": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Divisions",
+      "type": "integer"
+     },
      "draftId": {
       "title": "Draftid",
       "type": "string"
@@ -1735,6 +1741,19 @@
        }
       ],
       "title": "Displayname"
+     },
+     "division": {
+      "anyOf": [
+       {
+        "maximum": 63.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Division"
      },
      "draftSlot": {
       "anyOf": [
