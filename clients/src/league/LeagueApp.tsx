@@ -213,9 +213,6 @@ export function AdviceView(props: {
   );
 }
 
-/** The helper's smallest move worth a claim (`Helper.min_gain` on the server). */
-export const MIN_GAIN = 2;
-
 function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
   const { advice } = props;
   if (advice.trendingAt === null) return null;
@@ -244,7 +241,7 @@ export function trendWorth(trend: WaiverTrend): string {
   const drop = trend.drop === null ? "" : `, dropping ${playerLabel(trend.drop)}`;
   if (trend.gain <= 0) return "Wouldn't improve your lineup";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
-  return trend.gain < MIN_GAIN ? `${points}: not worth a claim yet` : points;
+  return trend.worthClaim ? points : `${points}: not worth a claim yet`;
 }
 
 function TrendItem(props: { readonly trend: WaiverTrend }): JSX.Element {

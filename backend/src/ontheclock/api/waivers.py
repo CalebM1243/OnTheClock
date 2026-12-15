@@ -54,6 +54,8 @@ class WaiverTrend(DomainModel):
     gain: float
     """What adding him, dropping ``drop``, is worth to this roster (may be below 0)."""
     drop: WaiverPlayer | None
+    worth_claim: bool
+    """Whether the gain clears the helper's floor for a move (the page says so)."""
 
 
 class WaiverAdvice(DomainModel):
@@ -92,6 +94,7 @@ class WaiverAdvice(DomainModel):
                     adds=t.adds,
                     gain=round(t.gain, 1),
                     drop=None if t.drop is None else _player(t.drop),
+                    worth_claim=t.worth_claim,
                 )
                 for t in advice.trending
             ],

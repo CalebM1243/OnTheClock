@@ -789,4 +789,5 @@ export interface WaiverTrend {
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
   readonly player: WaiverPlayer;
+  readonly worthClaim: boolean;
 }

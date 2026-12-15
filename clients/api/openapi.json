@@ -3909,13 +3909,18 @@
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "worthClaim": {
+      "title": "Worthclaim",
+      "type": "boolean"
      }
     },
     "required": [
      "player",
      "adds",
      "gain",
-     "drop"
+     "drop",
+     "worthClaim"
     ],
     "title": "WaiverTrend",
     "type": "object"

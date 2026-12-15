@@ -151,6 +151,8 @@ class Trend:
     """What adding him (with ``drop``) is worth to this roster, as for a move; may be
     small or below 0 when he doesn't fit."""
     drop: LivePlayer | None
+    worth_claim: bool = False
+    """Whether the gain clears the helper's floor for a move (``Helper.min_gain``)."""
 
 
 @dataclass(frozen=True)
@@ -233,6 +235,7 @@ def _trends(
                 trending.adds[player],
                 gain,
                 _known(players, drop) if drop else None,
+                worth_claim=gain >= helper.min_gain,
             )
         )
     return tuple(out)

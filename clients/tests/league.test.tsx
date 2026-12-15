@@ -55,10 +55,11 @@ const ADVICE: WaiverAdvice = {
       player: player("8", "Dee Hot", { position: "WR" }),
       adds: 12345,
       gain: 4.5,
+      worthClaim: true,
       drop: player("2", "Ben Bench", { team: null }),
     },
-    { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null },
-    { player: player("6", "Fay No"), adds: 800, gain: 0, drop: null },
+    { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null, worthClaim: false },
+    { player: player("6", "Fay No"), adds: 800, gain: 0, drop: null, worthClaim: false },
   ],
 };
 
@@ -127,9 +128,14 @@ describe("league inputs", () => {
 
   it("says what a trending player is worth to this roster", () => {
     const base = { player: player("1", "Ann"), adds: 5, drop: null };
-    expect(trendWorth({ ...base, gain: -1 })).toBe("Wouldn't improve your lineup");
-    expect(trendWorth({ ...base, gain: 2 })).toBe("+2.0 pts for you");
-    expect(trendWorth({ ...base, gain: 1.99 })).toBe("+2.0 pts for you: not worth a claim yet");
+    expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
+      "Wouldn't improve your lineup",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: true })).toBe("+2.0 pts for you");
+    // The server says whether it clears the floor; a rounded 2.0 may not.
+    expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
+      "+2.0 pts for you: not worth a claim yet",
+    );
   });
 
   it("labels players", () => {

@@ -124,6 +124,7 @@ def test_players_trending_across_sleeper_and_free_here(league: FakeSleeperAPI) -
     hot = body["trending"][0]
     first = body["moves"][0]
     assert (hot["gain"], hot["drop"]["playerId"]) == (first["gain"], first["drop"]["playerId"])
+    assert hot["worthClaim"] is True
     assert body["trendingAt"] is not None
 
 

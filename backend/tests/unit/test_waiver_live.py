@@ -148,6 +148,7 @@ def test_trending_free_agents_with_their_worth_to_this_roster() -> None:
     assert [t.adds for t in advice.trending] == [107, 106, 105, 104, 103]
     weak = advice.trending[-1]
     assert weak.gain == 0.0  # a 4-point WR never starts: no worth over a bench player
+    assert not weak.worth_claim
     assert weak.drop is not None
     alone = advise(
         week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
@@ -156,6 +157,7 @@ def test_trending_free_agents_with_their_worth_to_this_roster() -> None:
     hot = alone.trending[0]
     assert hot.gain == alone.moves[0].gain > 0
     assert hot.drop == alone.moves[0].drop
+    assert hot.worth_claim
     assert advise(
         week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
         players=players, budget_left=40, projections_at=at,
