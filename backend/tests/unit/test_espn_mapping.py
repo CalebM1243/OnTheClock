@@ -17,7 +17,14 @@ from ontheclock.adapters.espn.mapping import (
     map_scoring,
     nfl_team,
 )
-from ontheclock.adapters.espn.schemas import MOCK_LOBBY, EspnLeague, EspnScoringItem
+from ontheclock.adapters.espn.schemas import (
+    MOCK_LOBBY,
+    EspnDraftPick,
+    EspnLeague,
+    EspnRosterSettings,
+    EspnScoringItem,
+    EspnTeam,
+)
 from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, SeasonSettings
@@ -540,3 +547,43 @@ def test_a_trade_of_the_boards_last_pick_is_read() -> None:
     context, _ = context_of(picks=picks)
     assert context.owner_of_pick(160) == "9"
     assert len(context.traded_picks) == 1
+
+
+def test_numbers_are_read_from_text_of_up_to_18_characters() -> None:
+    def pick_no(text: str) -> int | None:
+        return EspnDraftPick.model_validate({"overallPickNumber": text}).overall_pick_number
+
+    assert pick_no("9" * 18) == int("9" * 18)
+    assert pick_no("-" + "9" * 17) == -int("9" * 17)
+    assert pick_no("9" * 19) is None
+    assert pick_no("-" + "9" * 18) is None
+
+
+def test_slot_counts_from_0_to_100_are_kept() -> None:
+    counts = {"0": 0, "2": 100, "4": 101, "6": -1}
+    roster = EspnRosterSettings.model_validate({"lineupSlotCounts": counts})
+    assert roster.lineup_slot_counts == {0: 0, 2: 100}
+
+
+def test_a_team_name_is_cut_to_120_characters() -> None:
+    team = EspnTeam.model_validate({"id": 1, "location": "x" * 130})
+    assert team.location == "x" * 120
+
+
+def test_flags_espn_leaves_out_read_as_no() -> None:
+    raw = espn_league(picks=[{"overallPickNumber": 25, "teamId": 1, "playerId": 4429795}])
+    del raw["draftDetail"]["drafted"], raw["draftDetail"]["inProgress"]
+    raw["settings"]["scheduleSettings"] = {
+        key: value
+        for key, value in COMMON.items()
+        if key not in ("variablePlayoffMatchupPeriodLength", "playoffReseed")
+    }
+    league = EspnLeague.model_validate(raw)
+    detail, schedule = league.draft_detail, league.settings.schedule_settings
+    assert (detail.drafted, detail.in_progress) == (False, False)
+    assert (schedule.variable_playoff_matchup_period_length, schedule.playoff_reseed) == (
+        False,
+        False,
+    )
+    assert (detail.picks[0].keeper, detail.picks[0].reserved_for_keeper) == (False, False)
+    assert keeper_picks(league) == []
