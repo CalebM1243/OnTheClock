@@ -24,13 +24,20 @@ from ontheclock.backtest.dynasty import (
     rookie_points,
     run_dynasty,
     season_bars,
+    stand_ins,
     starters_by_position,
     summary,
     usable_drafts,
     value_order,
 )
-from ontheclock.backtest.dynasty_data import SeasonPoints, fit_models, of_kind, rookie_tables
-from ontheclock.backtest.replay import ranking_from
+from ontheclock.backtest.dynasty_data import (
+    SeasonPoints,
+    fit_models,
+    load_positions,
+    of_kind,
+    rookie_tables,
+)
+from ontheclock.backtest.replay import ReplayError, ranking_from
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import PlayerRef
 from ontheclock.dynasty.aging import FLAT, AgeCurves, PlayerSeason
@@ -241,7 +248,7 @@ def test_the_list_drafter_skips_taken_and_gone_players_then_falls_back() -> None
     assert drafter.choose(engine, "m1").platform_id == "r1"
     assert drafter.choose(engine, "m1", frozenset({"r1"})).platform_id == "r2"
     assert drafter.choose(engine, "m1", frozenset({"r1", "r2"})).platform_id == "r3"
-    with pytest.raises(ValueError, match="nobody"):
+    with pytest.raises(ReplayError, match="nobody"):
         drafter.choose(engine, "m1", frozenset(MARKET_ORDER))
 
 
@@ -612,3 +619,76 @@ def test_kickers_and_defenses_score_nothing_in_a_rookie_draft() -> None:
     positions = {"k": Position.K, "d": Position.DEF, "r": RB}
     points = {"k": 150.0, "d": 140.0, "r": 50.0}
     assert rookie_points(["k", "d", "r"], positions, points, {"RB": 0.0}) == 50.0
+
+
+def test_leagues_with_defensive_players_stay_out_of_the_adp() -> None:
+    idp = board(REAL, roster_slots={**LINEUP, RosterSlot.DL: 1})
+    assert list(of_kind([idp, board(REAL)], ROOKIE_YEARS, DraftKind.ROOKIE)) == [board(REAL)]
+
+
+def test_stand_ins_come_after_the_adp_and_the_board() -> None:
+    world = data(
+        positions={"late": RB, "idp": Position.DL, "v1": RB},
+        rookies={**ROOKIE_YEARS, "late": 2023, "idp": 2023},
+        seasons={2022: {"v1": PlayerSeason("RB", 10.0), "v2": PlayerSeason("WR", 20.0)}},
+    )
+    one = board(REAL)
+    assert stand_ins(one, world, DraftKind.ROOKIE) == ["late"]
+    assert stand_ins(one, world, DraftKind.STARTUP) == ["v1"]  # v2's position is unknown
+
+
+def test_a_deep_board_gets_stand_ins_past_the_adp_table() -> None:
+    # The ADP table knows six rookies; the board takes all eight. A seat that takes a
+    # player another team took leaves that team to a stand-in off the table.
+    deep = board(MARKET_ORDER, rounds=4)
+    six = AdpBook.build(
+        [earlier(n, order=MARKET_ORDER[:6]) for n in range(3)], DatasetConfig(min_adp_drafts=1)
+    )
+    world = data(books={DraftKind.ROOKIE: six, DraftKind.STARTUP: AdpBook()})
+    world.positions = {"r9": RB, "r10": WR}
+    world.rookies = {**ROOKIE_YEARS, "r9": 2023, "r10": 2023}
+    rows = replay_dynasty(deep, world, CONFIG)
+    assert all(len(row.players) == 4 for row in rows)
+
+
+def test_a_draft_nobody_can_stand_in_for_is_counted_not_fatal() -> None:
+    deep = board(MARKET_ORDER, rounds=4)
+    six = AdpBook.build(
+        [earlier(n, order=MARKET_ORDER[:6]) for n in range(3)], DatasetConfig(min_adp_drafts=1)
+    )
+    world = data(books={DraftKind.ROOKIE: six, DraftKind.STARTUP: AdpBook()})
+    report = run_dynasty([deep], world, DynastyConfig(seasons=(2023, 2023), last_scored=2025))
+    assert report.drafts_used + report.left_out["no stand-in left"] == 1
+
+
+def test_defensive_players_are_never_on_the_replayed_board() -> None:
+    order = ["d1", *MARKET_ORDER]
+    POSITIONS["d1"] = Position.LB
+    try:
+        book = AdpBook.build(
+            [board(order, rounds=4, draft_hash=f"i{n}", start_week="2023-W18") for n in range(3)],
+            DatasetConfig(min_adp_drafts=1),
+        )
+    finally:
+        del POSITIONS["d1"]
+    world = data(books={DraftKind.ROOKIE: book, DraftKind.STARTUP: AdpBook()})
+    rows = replay_dynasty(board(REAL), world, CONFIG)
+    assert "d1" not in {p for row in rows if row.strategy == MARKET for p in row.players}
+
+
+def test_positions_come_from_the_player_list(tmp_path: Path) -> None:
+    path = tmp_path / "players.json"
+    path.write_text(json.dumps({"1": {"position": "WR"}, "2": {"position": "OL"}, "3": None}))
+    assert load_positions(path) == {"1": Position.WR}
+    path.write_text("[]")
+    with pytest.raises(ValueError, match="player list"):
+        load_positions(path)
+
+
+def test_an_oversized_stats_file_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "stats-2023.json").write_text("[]")
+    monkeypatch.setattr("ontheclock.backtest.dynasty_data.MAX_STATS_BYTES", 1)
+    with pytest.raises(SystemExit, match="too large"):
+        SeasonPoints.load(tmp_path, [2023])

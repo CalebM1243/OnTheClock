@@ -14,8 +14,9 @@ from datetime import date
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
-from ontheclock.backtest.dynasty import KINDS, DynastyData, Points
+from ontheclock.backtest.dynasty import KINDS, DynastyData, Points, has_idp
 from ontheclock.backtest.scoring import points_by_player
+from ontheclock.domain.enums import Position
 from ontheclock.dynasty.aging import PlayerSeason, fit_curves, load_births
 from ontheclock.dynasty.cli import STATS_FILE, load_folder
 from ontheclock.dynasty.drafts import VETERANS_ONLY, DraftKind, classify, load_rookie_seasons
@@ -33,9 +34,9 @@ def of_kind(
     drafts: Iterable[CorpusDraft], rookies: Mapping[str, int], kind: DraftKind
 ) -> Iterable[CorpusDraft]:
     """The drafts of ``kind`` (veterans-only startups are a market of their own and
-    left out of the startup one)."""
+    left out of the startup one; leagues with defensive players are left out)."""
     for draft in drafts:
-        if classify(draft, rookies) is not kind:
+        if has_idp(draft) or classify(draft, rookies) is not kind:
             continue
         if kind is DraftKind.STARTUP and draft.platform_player_type == VETERANS_ONLY:
             continue
@@ -110,6 +111,20 @@ class SeasonPoints:
         return cls(rows)
 
 
+def load_positions(path: Path) -> dict[str, Position]:
+    """Player id -> position from Sleeper's player list (unknown positions left out)."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path} is not Sleeper's player list")
+    names = {position.value for position in Position}
+    out: dict[str, Position] = {}
+    for player_id, player in raw.items():
+        value = player.get("position") if isinstance(player, dict) else None
+        if value in names:
+            out[str(player_id)] = Position(value)
+    return out
+
+
 def load_dynasty_data(
     *,
     corpus: Path,
@@ -133,4 +148,5 @@ def load_dynasty_data(
         births=births,
         rookies=rookies,
         models=fit_models(seasons, births, books[DraftKind.ROOKIE], draft_seasons, settings),
+        positions=load_positions(players),
     )

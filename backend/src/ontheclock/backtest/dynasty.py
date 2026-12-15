@@ -50,6 +50,7 @@ from ontheclock.backtest.replay import (
     MAX_TEAMS,
     Ranking,
     Replay,
+    ReplayError,
     context_for,
     manager_id,
     player_key,
@@ -79,6 +80,8 @@ STRATEGIES = (VALUE, MARKET, ACTUAL)
 KINDS = (DraftKind.ROOKIE, DraftKind.STARTUP)
 OFFENSE = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
 POSITION_NAMES = frozenset(position.value for position in Position)
+BOARD = OFFENSE | {Position.K, Position.DEF}
+"""Positions a replayed (non-IDP) league drafts."""
 SUPERFLEX_QB = 1
 """A superflex slot counts as one more QB per team when a rookie bar is set."""
 MAX_SEATS = 4
@@ -111,11 +114,16 @@ def dynasty_left_out(
         return "start week unknown"
     if not 2 <= draft.teams <= MAX_TEAMS or draft.rounds > MAX_ROUNDS:
         return "board too large"
-    if any(draft.roster_slots.get(slot) for slot in IDP_SLOTS) or "idp" in (
-        (draft.scoring_type or "").lower()
-    ):
+    if has_idp(draft):
         return "defensive-player slots"
     return _board_left_out(draft)
+
+
+def has_idp(draft: CorpusDraft) -> bool:
+    """Whether the league starts defensive players (its drafts are left out of both the
+    replay and the ADP: their boards mix in players other leagues never take)."""
+    label = (draft.scoring_type or "").lower()
+    return any(draft.roster_slots.get(slot) for slot in IDP_SLOTS) or "idp" in label
 
 
 def _board_left_out(draft: CorpusDraft) -> str | None:
@@ -164,7 +172,7 @@ class ListDrafter:
                 return self.players[player_id]
         best = self.fallback.best(taken, allow=self.players.__contains__)
         if best is None:
-            raise ValueError("nobody is left on the board")
+            raise ReplayError("nobody is left on the board")
         return self.players[best]
 
 
@@ -295,6 +303,8 @@ class DynastyData:
     """Player id -> rookie season."""
     models: Mapping[int, DynastyModel]
     """Draft season -> the dynasty model fitted up to the season before."""
+    positions: Mapping[str, Position] = field(default_factory=dict)
+    """Player id -> position from Sleeper's player list (for stand-ins off the ADP)."""
 
 
 @dataclass(frozen=True)
@@ -428,8 +438,37 @@ def value_order(
     return tuple(rank_options(candidates, model, bars, season=season))
 
 
-def _players(draft: CorpusDraft, table: AdpTable) -> dict[str, PlayerRef]:
+def stand_ins(draft: CorpusDraft, data: DynastyData, kind: DraftKind) -> list[str]:
+    """Who stands in, after the ADP table and the draft's own picks, when a team's real
+    player was taken by the seat: this season's other rookies (rookie draft) or last
+    season's players best first (startup). All of it known before the draft."""
+    season = int(draft.season)
+    if kind is DraftKind.ROOKIE:
+        return sorted(
+            pid
+            for pid, year in data.rookies.items()
+            if year == season and data.positions.get(pid) in OFFENSE
+        )
+    last = data.seasons.get(season - 1, {})
+    ranked = sorted(last.items(), key=lambda item: (-item[1].points, item[0]))
+    return [pid for pid, _ in ranked if data.positions.get(pid) in OFFENSE]
+
+
+def _players(
+    draft: CorpusDraft,
+    table: AdpTable,
+    extra: Iterable[str] = (),
+    known: Mapping[str, Position] = {},
+) -> dict[str, PlayerRef]:
     players: dict[str, PlayerRef] = {}
+    for player_id in extra:
+        players[player_id] = PlayerRef(
+            platform_id=player_id,
+            player_key=player_key(player_id),
+            name=player_id,
+            position=known.get(player_id),
+            nfl_team=None,
+        )
     for entry in table.entries:
         players[entry.player_id] = PlayerRef(
             platform_id=entry.player_id,
@@ -487,9 +526,14 @@ def replay_dynasty(
     table = data.books[config.kind].table_for(draft)
     if table is None:
         raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
-    players = _players(draft, table)
+    extra = stand_ins(draft, data, config.kind)
+    players = _players(draft, table, extra, data.positions)
     positions = {pid: player.position for pid, player in players.items()}
-    ranking = ranking_from((entry.player_id for entry in table.entries), players)
+    ranking = ranking_from(
+        (entry.player_id for entry in table.entries if entry.position in BOARD),
+        players,
+        extra=[*(pick.player_id for pick in draft.picks), *extra],
+    )
     context = dynasty_context(draft)
     score = _scorer(draft, data, config, positions)
     real = replay(draft, 1, None, players=players, ranking=ranking, context=context).rosters
@@ -534,9 +578,13 @@ def run_dynasty(
 ) -> DynastyReport:
     report = DynastyReport(config=config)
     usable = usable_drafts(drafts, data, config, report)
-    report.drafts_used = len(usable)
     for draft in usable:
-        report.seats.extend(replay_dynasty(draft, data, config))
+        try:
+            report.seats.extend(replay_dynasty(draft, data, config))
+        except ReplayError:
+            report.left_out["no stand-in left"] += 1
+            continue
+        report.drafts_used += 1
     return report
 
 
