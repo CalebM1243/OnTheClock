@@ -52,8 +52,14 @@ def espn_league(
     in_progress: bool = False,
     drafted: bool = False,
     owner_keys: bool = False,
+    sub_type: str | None = None,
+    owned: list[int] | None = None,
 ) -> dict[str, Any]:
+    """``sub_type`` is the room's ``leagueSubType`` (left out when ``None``, as older
+    extensions did); ``owned`` the teams with an owner, which gives every team a
+    ``hasOwner`` (left out when ``None``)."""
     team_ids = TEAM_IDS if teams is None else teams
+    sub = {} if sub_type is None else {"leagueSubType": sub_type}
     league: dict[str, Any] = {
         "id": 424242,
         "seasonId": 2027,
@@ -67,6 +73,7 @@ def espn_league(
                 "auctionBudget": 200,
                 "keeperCount": keeper_count,
                 "date": 1819324800000,
+                **sub,
             },
             "rosterSettings": {
                 "lineupSlotCounts": copy.deepcopy(LINEUP if lineup is None else lineup),
@@ -82,6 +89,7 @@ def espn_league(
                 "abbrev": f"T{team_id}",
                 "location": "Team",
                 "nickname": f"Number {team_id}",
+                **({} if owned is None else {"hasOwner": team_id in owned}),
             }
             for team_id in team_ids
         ],

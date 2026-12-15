@@ -16,9 +16,11 @@ import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const dashboard = join(root, "dist/dashboard");
+// The recording ends with the draft report the backend sends once a draft is over.
+// These tests follow a draft under way, so the stand-in server leaves it out.
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
-);
+).filter((message) => message.type !== "report");
 /** The stats the backend serves (the stats page's data). */
 const scoreboard = JSON.parse(
     readFileSync(join(root, "../backend/src/ontheclock/showcase/scoreboard.json"), "utf8"),
@@ -111,7 +113,7 @@ async function main() {
         check(
             hellos.length === 1 &&
                 hellos[0].path === "/api/v1/sleeper/drafts/123/channel" &&
-                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN }),
+                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN, report: true }),
             "it asks its own server for the draft's board, with the token in the hello",
         );
         check(
@@ -172,9 +174,9 @@ async function main() {
 
         // The stats page, with the key the dashboard remembered, fits a phone.
         await page.goto(`${serverUrl}/stats/index.html`);
-        await page.getByText("Points per season over the real manager").waitFor();
+        await page.getByText("Points per season over the real manager", { exact: true }).waitFor();
         check(
-            (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 5,
+            (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 8,
             "the stats page uses the remembered key, draws its charts and fits a phone",
         );
         await page.goto(`${serverUrl}/?draft=123`);

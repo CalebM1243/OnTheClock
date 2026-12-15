@@ -65,11 +65,13 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from typing import NamedTuple
 
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import (
     LIST_FIELDS,
     MAX_ROWS,
@@ -78,13 +80,22 @@ from ontheclock.adapters.sleeper.projections import (
     listed_places,
     season_baselines,
 )
-from ontheclock.domain.enums import DraftType, Platform
+from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool
 from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
+from ontheclock.dynasty import live as dynasty_live
+from ontheclock.dynasty.live import (
+    DynastyView,
+    dynasty_baselines,
+    dynasty_view,
+    pool_baselines,
+    room_pool,
+)
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
@@ -310,6 +321,9 @@ class ServedAdvice(DomainModel):
     research: ResearchUsed | None = None
     """The research findings behind the players' numbers, or why there are none.
     ``None``: this server has no research folder."""
+    dynasty: DynastyView | None = None
+    """In a dynasty draft: which one (startup or rookie draft), and the options' ages
+    and points over the next seasons. ``None`` in any other draft."""
 
     def top(self, options: int) -> ServedAdvice:
         """This advice with its best ``options`` options only (in an auction, the
@@ -326,13 +340,23 @@ class ServedAdvice(DomainModel):
         return self if advice is self.advice else self.model_copy(update={"advice": advice})
 
 
+class Inputs(NamedTuple):
+    """What advice on a draft is worked out from (see :meth:`AdviceService.inputs`)."""
+
+    store: ProjectionStore
+    payload: Payload
+    researched: Researched | None
+
+
 @dataclass(eq=False)
 class _Job:
     version: int
     report: AvailabilityReport | None
-    stamp: tuple[int, int]
+    stamp: tuple[int, int, int]
     client: str | None
     task: asyncio.Task[ServedAdvice]
+    asked_at: float = field(default_factory=time.monotonic)
+    """When it was asked for: the person waits from here, queueing included."""
 
 
 @dataclass(eq=False)
@@ -340,7 +364,7 @@ class _Kept:
     session: DraftSession
     version: int
     report: AvailabilityReport | None
-    stamp: tuple[int, int]
+    stamp: tuple[int, int, int]
     served: ServedAdvice
 
 
@@ -377,6 +401,12 @@ def auction_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[
     room on autopick. ``None`` for any other draft."""
     if context.settings.draft_type is not DraftType.AUCTION:
         return None
+    return format_list(context, rows)
+
+
+def format_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[str, float]:
+    """Each player's place on the list a Sleeper draft room shows for the league's format
+    (:data:`~ontheclock.adapters.sleeper.projections.LIST_FIELDS`), by player key."""
     bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
     places = listed_places(rows, LIST_FIELDS[bucket])
     return {f"sleeper:{player_id}": place for player_id, place in places.items()}
@@ -414,15 +444,26 @@ class AdviceService:
         settings: AdviceSettings | None = None,
         today: Callable[[], date] | None = None,
         findings: FindingsSource | None = None,
+        players: SleeperPlayerList | None = None,
+        timed: Callable[[float], None] | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
         ``today``: the date that decides which seasons are advised on (the clock's).
-        ``findings``: the research to apply to the projections (none without it)."""
+        ``findings``: the research to apply to the projections (none without it).
+        ``players``: Sleeper's player list, for ages in dynasty drafts (none without
+        it: the dynasty view then shows no ages).
+        ``timed``: told how many seconds each piece of advice took from being asked for
+        to being ready (the server's monitor, ``ontheclock.monitor``)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
         self._predictions = predictions
         self._findings = findings
+        self.players = players if players is not None else SleeperPlayerList(None)
+        """Sleeper's player list (shared with ESPN matching, which owns closing it)."""
+        self._births: tuple[SleeperIndex, dict[str, date]] | None = None
+        self._births_read = 0
+        """Goes up each time the birth dates are taken from a new read of the list."""
         self._settings = settings
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="advice"
@@ -433,6 +474,7 @@ class AdviceService:
         self._by_client: Counter[str] = Counter()
         self._refreshing: dict[tuple[str, str], asyncio.Task[AvailabilityReport]] = {}
         self._closed = False
+        self._timed = timed
         self.calculations = 0
         """How many were started (for tests and logs)."""
 
@@ -449,29 +491,12 @@ class AdviceService:
         :class:`ProjectionsUnavailableError`, :class:`AdviceBusyError` or
         ``PredictionBusyError`` (ask again), or ``KeyError`` (no such manager).
         """
-        if self._closed:
-            raise AdviceBusyError("the server is shutting down")
-        store = self._projections
-        if store is None:
-            raise AdviceNotSetUpError("pick advice is not set up on this server")
         context = session.engine.context
-        check_advisable(context)
-        # Before anything is read: which seasons the server reads is not the caller's
-        # choice (a draft of any season can be asked about).
-        seasons = seasons_with_projections(self._today())
-        if context.season not in seasons:
-            raise AdviceUnavailableError(
-                f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
-            )
+        self._check(context)
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        payload = await self._payload_for(store, context.season, seasons)
-        researched = None
-        if self._findings is not None:
-            # Findings adjust the projections they were made on: the payload's season.
-            researched = await self._findings.researched(
-                payload.season, payload.rows, payload.stamp
-            )
+        _store, payload, researched = await self.inputs(session)
+        births = self._birth_dates() if context.dynasty_kind is not None else None
         report = self._predictions.recent(session, manager_id)
         no_odds_because: str | None = None
         if report is None:
@@ -486,7 +511,13 @@ class AdviceService:
         # The board as it is now, after the waits above.
         version = session.engine.version
         # What the numbers come from: the projections and the findings on top of them.
-        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
+        # The third part: which read of the player list the ages come from (0: none),
+        # so advice worked out before the list arrived is not reused once it has.
+        stamp = (
+            payload.stamp,
+            researched.stamp if researched is not None else 0,
+            self._births_read if births else 0,
+        )
         key = (session.draft_id, manager_id)
         kept = self._kept.get(key)
         if (
@@ -508,7 +539,7 @@ class AdviceService:
             or job.report is not report
         ):
             job = self._start(
-                session, manager_id, payload, researched, report, no_odds_because, client
+                session, manager_id, payload, researched, report, no_odds_because, client, births
             )
         try:
             # Shielded: one impatient request must not cancel what others wait for.
@@ -522,6 +553,38 @@ class AdviceService:
             if job.task.cancelled() and not (current is not None and current.cancelling()):
                 raise AdviceBusyError("the server is shutting down") from None
             raise
+
+    def _check(self, context: DraftContext) -> None:
+        if self._closed:
+            raise AdviceBusyError("the server is shutting down")
+        if self._projections is None:
+            raise AdviceNotSetUpError("pick advice is not set up on this server")
+        check_advisable(context)
+        # Before anything is read: which seasons the server reads is not the caller's
+        # choice (a draft of any season can be asked about).
+        seasons = seasons_with_projections(self._today())
+        if context.season not in seasons:
+            raise AdviceUnavailableError(
+                f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
+            )
+
+    async def inputs(self, session: DraftSession) -> Inputs:
+        """What advice on the session's draft is worked out from: the projections (and
+        the store that scores them in a league's scoring) and the research on top, after
+        the same checks as :meth:`advice`. The draft report uses the same numbers."""
+        context = session.engine.context
+        self._check(context)
+        store = self._projections
+        assert store is not None  # noqa: S101 - _check made sure
+        seasons = seasons_with_projections(self._today())
+        payload = await self._payload_for(store, context.season, seasons)
+        researched = None
+        if self._findings is not None:
+            # Findings adjust the projections they were made on: the payload's season.
+            researched = await self._findings.researched(
+                payload.season, payload.rows, payload.stamp
+            )
+        return Inputs(store, payload, researched)
 
     def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
         """Start the report for the board as it is now, without waiting for it (one at a
@@ -565,6 +628,7 @@ class AdviceService:
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         client: str | None,
+        births: Mapping[str, date] | None = None,
     ) -> _Job:
         if len(self._jobs) >= self.limits.capacity:
             raise AdviceBusyError("the server is busy with other advice; try again in a moment")
@@ -587,10 +651,15 @@ class AdviceService:
             report,
             no_odds_because,
             self._settings,
+            births,
         )
         self.calculations += 1
         task = asyncio.create_task(_result_of(work), name=f"advice-{session.draft_id}")
-        stamp = (payload.stamp, researched.stamp if researched is not None else 0)
+        stamp = (
+            payload.stamp,
+            researched.stamp if researched is not None else 0,
+            self._births_read if births else 0,
+        )
         job = _Job(engine.version, report, stamp, client, task)
         self._running[key] = job
         self._jobs.add(job)
@@ -614,6 +683,8 @@ class AdviceService:
             if not isinstance(error, (AdviceUnavailableError, KeyError)):
                 log.error("advice for draft %s failed (%s)", key[0], type(error).__name__)
             return
+        if self._timed is not None:
+            self._timed(time.monotonic() - job.asked_at)
         kept = self._kept.get(key)
         if kept is not None and kept.session is session and kept.version > job.version:
             return  # a newer one finished first
@@ -672,6 +743,7 @@ class AdviceService:
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         settings: AdviceSettings | None,
+        births: Mapping[str, date] | None = None,
     ) -> ServedAdvice:
         """On a worker thread. Touches nothing but its own copy of the engine, rows and
         findings that are never changed, and the store's locked table of boards."""
@@ -684,9 +756,30 @@ class AdviceService:
         findings = researched.findings if researched is not None else ()
         context = engine.context
         adp = auction_list(context, payload.rows)
+        baselines = board.baselines
+        pool = room_pool(context)
+        if pool is not PlayerPool.ALL:
+            baselines = tuple(pool_baselines(baselines, payload.rows, pool, int(context.season)))
+            if not baselines:
+                raise AdviceUnavailableError(
+                    f"there are no projections for the {context.season} rookies yet"
+                    if pool is PlayerPool.ROOKIES
+                    else f"there are no projections for the {payload.season} season yet"
+                )
+        ordered = baselines
+        if dynasty_live.CALIBRATED and context.dynasty_kind is DynastyDraftKind.STARTUP:
+            # Ranked by dynasty value; the view below still shows the season's points.
+            ordered = tuple(dynasty_baselines(context, baselines, births or {}))
         advice = advise_draft(
-            engine, manager_id, board.baselines, findings, report, settings=settings, adp=adp
+            engine, manager_id, ordered, findings, report, settings=settings, adp=adp
         )
+        dynasty = None
+        if context.dynasty_kind is not None:
+            by_key = {b.player_id: b for b in baselines}
+            shown = [o.player_id for o in advice.advice.options]
+            if advice.auction is not None:
+                shown = [o.player_id for o in advice.auction.options]
+            dynasty = dynasty_view(context, shown, by_key, births or {})
         log.info(
             "advice for draft %s at version %d (odds from %s): %.2f s",
             engine.context.draft_id,
@@ -709,7 +802,25 @@ class AdviceService:
             ),
             no_odds_because=no_odds_because,
             research=researched.summary if researched is not None else None,
+            dynasty=dynasty,
         )
+
+    def _birth_dates(self) -> dict[str, date]:
+        """Birth dates by Sleeper id from the shared player list, without waiting for it
+        (read at most once a day): empty until the first read lands, when the advice
+        after it shows ages."""
+        index = self.players.index_now()
+        if index is None:
+            return {}
+        if self._births is None or self._births[0] is not index:
+            born = {
+                player_id: player.birth_date
+                for player_id, player in index.players.items()
+                if player.birth_date is not None
+            }
+            self._births = (index, born)
+            self._births_read += 1
+        return self._births[1]
 
     async def close(self) -> None:
         """Stop taking requests. Calculations under way finish on their threads (each

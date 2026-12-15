@@ -205,7 +205,9 @@ small file there:
 ```
 
 The task uploads only a folder named `models-...` directly in `data\`, only if it loads
-on the PC first, and skips one the server already has. What happened goes to
+on the PC first, and skips one the server already has. Like an automatic deploy, it
+waits while a draft is under way (the server's `/healthz` `liveDrafts`): the request
+stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
@@ -238,17 +240,26 @@ backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<you
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself
-(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`):
+(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
+or rolls back opens a `deploy-alert` issue, which GitHub emails
+([MONITORING.md](MONITORING.md)). The steps:
 
 1. it waits until **every** check on the merged commit has passed (it deploys nothing
    if one failed), and skips a commit when main has already moved on to newer server
    code;
-2. it uploads that commit's code (no models) with the Railway CLI, the same way the
+2. it waits while a draft is under way: `/healthz` says how many running (or paused)
+   drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
+   a volume means a short outage and everyone's board and advice gone until it is back.
+   It looks every minute, for four hours at most (then deploys anyway, so a tab left
+   open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
+   purpose: **Actions**, **deploy**, **Run workflow**, tick **Deploy now even if a
+   draft is under way**;
+3. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
-3. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
+4. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
    server loads its models at startup, so models this code can't read show as
    `"unreadable"`);
-4. if the new server does not answer, or answers without the models the old one had,
+5. if the new server does not answer, or answers without the models the old one had,
    it **rolls back** to the deployment that was live before and fails, so you see a red
    run in **Actions**. If Railway's own health check already refused the new server, the
    old one never stopped, and nothing needs rolling back.
@@ -354,6 +365,67 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Sign in with Google (replaces handing out keys)
+
+Once this is set up, nobody types a server address or a key: the extension already knows
+the server, and both it and the phone page have a **Sign in with Google** button. Only
+emails on your invite list (and your own) get in; anyone else sees an "invite only" page.
+Sessions renew themselves while used, end after 30 days unused (180 days at most), and
+end at once when you remove someone. Keys (`otc_...`) keep working for scripts.
+
+### 10. Create the Google OAuth client (free, about 10 minutes)
+
+1. Open <https://console.cloud.google.com/auth/overview> signed in as yourself. Create a
+   project when asked (name it `OnTheClock`). No billing account is needed.
+2. **Get started** (Branding): app name `OnTheClock`, your email as the support email,
+   Audience **External**, your email as the contact. Agree and create.
+3. **Clients** > **Create client**: type **Web application**, name `OnTheClock server`.
+   Under **Authorized redirect URIs** add exactly
+   `https://ontheclock-production.up.railway.app/auth/google/callback`. Create.
+4. Copy the **Client ID** and **Client secret** it shows (the secret is shown once; you
+   can make a new one later).
+5. **Audience** > **Publish app**. The app only asks for a person's email (no sensitive
+   scopes), so Google does not review it. (Left in "Testing", only people you also add
+   as test users there could sign in.)
+
+### 11. Give them to the server
+
+In Railway, open the service **OnTheClock** > **Variables** > **New Variable**, and add:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_GOOGLE_CLIENT_ID` | the client id |
+| `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | the client secret |
+| `ONTHECLOCK_ADMIN_EMAILS` | your Gmail address |
+
+Deploy the change Railway offers; the server restarts. It works out
+its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
+`ONTHECLOCK_PUBLIC_URL=https://<your domain>` only for a custom domain.
+
+### 12. Use it
+
+* **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
+  sign people out, or turn accounts off. Only `ONTHECLOCK_ADMIN_EMAILS` can open it.
+* **Extension**: load the new build once with **Remove**, then **Load unpacked** (its id
+  is now fixed by the manifest's `key`, so every copy, a friend's too, has the id
+  `cjmjobcinpmnllffdhhbledmoggcebai` that sign-in accepts). Open its settings and press
+  **Sign in with Google**.
+* **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
+* **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
+  anyone else gets access" are done): add their email to the invite list, then run
+  `npm run package:extension` in `clients/` and send them
+  `clients/dist/ontheclock-extension-<version>.zip`. It holds `HOW-TO-INSTALL.txt`; the
+  settings page opens on install and walks them through signing in and checking their
+  setup. Point them at `https://<your domain>/app/guide/` for how to read the panel.
+
+How it is kept safe: the server runs Google's code flow itself with state, PKCE and a
+nonce; a browser's session is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie that page
+scripts can't read, and anything that changes something with it must come from the
+server's own pages; the extension gets a one-use code at its own
+`chromiumapp.org` address that only it can trade (with its own PKCE secret) for a
+session. The database keeps only hashes of sessions, like keys. Details:
+`backend/src/ontheclock/signin.py` and `api/auth.py`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
@@ -382,11 +454,26 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
+* **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
+  `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's
+  log says which). **Google says `redirect_uri_mismatch`**: the redirect URI in step 10
+  must match the server's address exactly, `https://` and `/auth/google/callback`
+  included.
 * **Admin commands say "no admin routes"**: `ONTHECLOCK_ADMIN_TOKEN` is not set on the
   service. Railway holds variable changes until you press **Deploy** on the banner it
   shows.
 * **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
   are not affected.
+* **"sign-in data is sealed with a data key this server doesn't have"**: the server's
+  `ONTHECLOCK_DATA_KEY` was removed or changed. If you still have the old key, set the
+  variable back to it and nothing is lost. **Lost the data key** for good: Google
+  sign-in and invite-list changes stay refused until you give up on what it sealed:
+  `ontheclock admin accounts drop-unreadable --server https://...` (admin token as in
+  step 9). It forgets the emails, Google ids and invite-list entries the server can't
+  open and prints only how many. Accounts keep working by access key; a person who
+  signed in with Google gets a new account at their next sign-in, once you add their
+  email to the invite list again (the whole list has to be entered again). Imported
+  league drafts sealed with the lost key can't be read either; see SECURITY.md.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models

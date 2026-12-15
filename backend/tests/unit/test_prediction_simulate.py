@@ -5,11 +5,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, SLOPE_BLOCK, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, autopick_init
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
 from tests.prediction_helpers import follower, make_spec, make_universe
+
+_LOG_RANK = FEATURE_NAMES.index("log_rank")
 
 
 def _weights(seed: int, scale: float = 0.5) -> Weights:
@@ -51,6 +53,29 @@ def test_one_pick_matches_the_models_own_probabilities(model: PickModel) -> None
     assert result.picks_simulated == 1
 
 
+def test_the_simulation_uses_the_stage_weights_as_the_models_own_odds_do() -> None:
+    """Late in a draft, with weights that count value more as the draft goes on, a
+    simulated pick follows the model's own odds, which are not the odds the same
+    weights give without their stage part."""
+    universe = make_universe(24)
+    spec = make_spec(teams=4, rounds=6)
+    state = BatchState(spec, universe_size=24)
+    theta = _weights(3).vector()
+    theta[SLOPE_BLOCK][-3:] = [-3.0, 0.5, 0.8]  # value, rounds, spread x progress
+    theta[FEATURE_NAMES.index("value_g1")] = 1.5
+    model = LogitMixture.single(Weights.from_vector(theta))
+    team, pick_no = int(spec.order[19]), 20
+    result = simulate_availability(
+        model, universe, state, [(team, pick_no)], runs=40_000, rng=np.random.default_rng(1)
+    )
+    expected = 1 - np.exp(model.log_probs(universe, state, team, pick_no))
+    assert result.p_available == pytest.approx(expected, abs=0.012)
+    theta[SLOPE_BLOCK][-3:] = 0.0
+    staged_out = LogitMixture.single(Weights.from_vector(theta))
+    without = 1 - np.exp(staged_out.log_probs(universe, state, team, pick_no))
+    assert np.abs(without - expected).max() > 0.1
+
+
 @pytest.mark.parametrize("model", MODELS, ids=["baseline", "choice", "archetypes"])
 def test_each_simulated_pick_removes_exactly_one_player(model: PickModel) -> None:
     universe = make_universe(24)
@@ -88,7 +113,7 @@ def test_archetype_probabilities_steer_the_simulation() -> None:
     universe = make_universe(24)
     state, upcoming = _setup()
     follower = np.zeros(N_FEATURES)
-    follower[-5] = -6.0  # log_rank: all but certain to take the best available
+    follower[_LOG_RANK] = -6.0  # log_rank: all but certain to take the best available
     model = LogitMixture(
         components=[Weights.from_vector(follower), Weights.zeros()], log_prior=np.log([0.5, 0.5])
     )
@@ -121,9 +146,9 @@ def test_a_team_keeps_one_style_for_the_whole_run() -> None:
     spec = make_spec(teams=2, rounds=5)
     state = BatchState(spec, universe_size=10)
     best = np.zeros(N_FEATURES)
-    best[-5] = -400.0
+    best[_LOG_RANK] = -400.0
     worst = np.zeros(N_FEATURES)
-    worst[-5] = 400.0
+    worst[_LOG_RANK] = 400.0
     model = LogitMixture(
         components=[Weights.from_vector(best), Weights.from_vector(worst)],
         log_prior=np.log([0.5, 0.5]),

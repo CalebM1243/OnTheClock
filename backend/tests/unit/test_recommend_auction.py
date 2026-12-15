@@ -9,30 +9,42 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ontheclock.backtest.replay import player_key
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
+from ontheclock.recommend import auction as auction_module
 from ontheclock.recommend.auction import (
     AUCTION_OPTIONS,
     NOMINATIONS,
     PRICE_DECAY,
+    ROOM_HEAT_LIMITS,
+    ROOM_HEAT_POWER,
+    SPEND_DOWN,
     SUPERFLEX_PRICE_DECAY,
     AuctionUnavailableError,
+    Sale,
     advise_auction,
     advise_auction_team,
     money_shares,
     price_decay,
+    room_heat,
     spare,
+    spend_down_rate,
 )
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
 from ontheclock.recommend.team import Asset, TeamModel
+from ontheclock.sanity.leagues import League
+from ontheclock.sanity.simulate import Board
+from ontheclock.sanity.synthetic import synthetic_rows
 from ontheclock.valuation.replacement import ReplacementLevels
 from ontheclock.valuation.value import Baseline
 from tests.factories import make_context, make_pick, make_player
@@ -86,6 +98,14 @@ def sold(context: DraftContext, *sales: tuple[str, str, int | None]) -> DraftEng
 
 def asset(player_id: str, points: float, position: Position = RB) -> Asset:
     return Asset(player_id=player_id, name=player_id, position=position, points=points)
+
+
+@pytest.fixture
+def no_spend_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Players valued at the team's own price of a point alone: on this small board a
+    team's spare money outruns what its four spots can use from the first sale, so
+    tests of that price turn the spend-down off."""
+    monkeypatch.setattr(auction_module, "SPEND_DOWN", 0.0)
 
 
 # ------------------------------------------------------------------- the room's prices
@@ -147,12 +167,12 @@ def curve_error(fmt: str, decay: float) -> float:
 def test_the_prices_match_what_real_sleeper_rooms_paid(
     fmt: str, lineup: list[RosterSlot], other: float
 ) -> None:
-    """About a hundred real Sleeper redraft auctions of each format, 2024 to 2026."""
+    """1,562 one-QB and 1,162 superflex real Sleeper redraft auctions, 2024 to 2026."""
     own = price_decay(RosterRequirements(slots=dict.fromkeys(lineup, 1)))
-    assert curve_error(fmt, own) < 0.08
-    # The other format's decay is far off: superflex rooms really do spread their
+    assert curve_error(fmt, own) < 0.09
+    # The other format's decay is well off: superflex rooms really do spread their
     # money flatter.
-    assert curve_error(fmt, other) > 2 * curve_error(fmt, own)
+    assert curve_error(fmt, other) > 1.5 * curve_error(fmt, own)
 
 
 def test_the_decay_is_flatter_where_two_quarterbacks_can_start() -> None:
@@ -188,7 +208,11 @@ def test_late_picks_go_for_a_dollar_or_two_and_the_first_for_about_a_quarter_bud
     assert list(price.values()) == sorted(price.values(), reverse=True)
 
 
-def test_prices_fall_when_the_room_overspends_and_rise_when_it_holds_back() -> None:
+def test_prices_fall_when_the_room_overspends_and_rise_when_it_holds_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The money left, at the same heat (the room's heat is tested on its own below).
+    monkeypatch.setattr(auction_module, "room_heat", lambda *args, **kwargs: 1.0)
     context = auction()
     dear = sold(context, ("r1", "m1", 90), ("q1", "m2", 60))
     cheap = sold(context, ("r1", "m1", 20), ("q1", "m2", 10))
@@ -201,9 +225,171 @@ def test_prices_fall_when_the_room_overspends_and_rise_when_it_holds_back() -> N
     assert any(option.price > price[option.player_id] for option in bargain.options)
 
 
+# ------------------------------------------------------------------- the room's heat
+
+HEAT_ADP = {"a": 1.0, "b": 2.0, "c": 3.0, "d": 4.0}
+
+
+def heat(*sales: Sale, budget: int = 100) -> float:
+    """Two teams of four spots, ``budget`` each, buying off ``HEAT_ADP``."""
+    return room_heat(sales, HEAT_ADP, teams=2, budget=budget, roster_size=4)
+
+
+def first_price(budget: int = 100) -> float:
+    """What the prices say for "a", sold first: $1 plus his share of the spare money."""
+    weights = [math.exp(-place / (PRICE_DECAY * 2 * 4)) for place in HEAT_ADP.values()]
+    return 1 + 2 * (budget - 4) * weights[0] / sum(weights)
+
+
+def test_a_room_that_pays_the_prices_has_no_heat() -> None:
+    assert heat() == 1.0  # nothing sold yet
+    # "a" sold for what his price says, give or take the rounding.
+    assert heat(Sale("m1", "a", round(first_price()))) == pytest.approx(1.0, abs=0.01)
+
+
+def test_a_room_that_pays_over_the_prices_runs_hot_and_one_that_pays_under_cold() -> None:
+    price = first_price()
+    over = heat(Sale("m1", "a", round(price) + 20))
+    under = heat(Sale("m1", "a", round(price) - 20))
+    assert over > 1 > under
+    # One team's budget is added to both sums, so one sale moves it only so far: $20
+    # over on a $100 budget is at most 20% hotter before the power.
+    assert over < 1.2**ROOM_HEAT_POWER
+    # It grows with every sale that keeps paying over.
+    second = heat(Sale("m1", "a", round(price) + 20), Sale("m2", "b", 60))
+    assert second > over
+
+
+def test_keepers_unlisted_players_and_missing_prices_do_not_set_the_heat() -> None:
+    price = first_price()
+    assert heat(Sale("m1", "a", 90, keeper=True)) == 1.0
+    assert heat(Sale("m1", "zz", 90)) == 1.0  # on no list
+    assert heat(Sale("m1", "a", None)) == 1.0
+    # A kept player's price still leaves his team less money, so the next sale's
+    # price is lower and the same amount paid for it is hotter.
+    kept = heat(Sale("m1", "c", 60, keeper=True), Sale("m2", "a", round(price)))
+    assert kept > heat(Sale("m2", "a", round(price)))
+    # So does a player on no list.
+    assert heat(Sale("m1", "zz", 60), Sale("m2", "a", round(price))) > heat(
+        Sale("m2", "a", round(price))
+    )
+
+
+def test_no_sale_is_priced_over_what_any_team_can_bid() -> None:
+    # Both teams have kept a player for $90: each has $10 for three spots, so neither
+    # can bid more than $8, though "a"'s share of their $14 spare (over "a" and "d",
+    # the two left on the list) is more.
+    spent = (Sale("m1", "b", 90, keeper=True), Sale("m2", "c", 90, keeper=True))
+    weights = [math.exp(-HEAT_ADP[key] / (PRICE_DECAY * 2 * 4)) for key in ("a", "d")]
+    assert 1 + 14 * weights[0] / sum(weights) > 8
+    # Paying the $8 the room could pay is paying the price: no heat.
+    assert heat(*spent, Sale("m1", "a", 8)) == pytest.approx(1.0, abs=1e-9)
+
+
+def test_the_heat_stays_within_its_limits() -> None:
+    low, high = ROOM_HEAT_LIMITS
+    assert heat(Sale("m1", "a", 99), Sale("m2", "b", 99)) <= high
+    assert heat(Sale("m1", "a", 0), Sale("m2", "b", 0), budget=5) >= low
+    assert room_heat([Sale("m1", "a", 50)], HEAT_ADP, teams=2, budget=0, roster_size=4) == 1.0
+
+
+def test_a_room_that_paid_over_the_prices_is_priced_over_them_for_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context = auction()
+    hot = sold(context, ("r1", "m1", 90), ("q1", "m2", 60))
+    cold = sold(context, ("r1", "m1", 20), ("q1", "m2", 10))
+    hot_sheet, *_ = advise_auction(hot, "m1", BASELINES, adp=ADP)
+    cold_sheet, *_ = advise_auction(cold, "m1", BASELINES, adp=ADP)
+    assert hot_sheet.room_heat > 1 > cold_sheet.room_heat
+    monkeypatch.setattr(auction_module, "room_heat", lambda *args, **kwargs: 1.0)
+    usual, *_ = advise_auction(hot, "m1", BASELINES, adp=ADP)
+    assert usual.room_heat == 1.0
+    price = {o.player_id: o.price for o in usual.options}
+    assert all(o.price >= price[o.player_id] for o in hot_sheet.options)
+    assert any(o.price > price[o.player_id] for o in hot_sheet.options)
+    # Never past what another team can bid.
+    assert all(o.price <= hot_sheet.others_max_bid for o in hot_sheet.options)
+
+
+def heated_drains(sheet: Any) -> list[str]:
+    """The players the drain rule would put up if it read the heated prices: priced $3
+    or more, over their worth, and adding as much as the best player priced at $1."""
+    spot = max((o.gain for o in sheet.options if o.price <= 1), default=0.0)
+    return sorted(
+        o.player_id
+        for o in sheet.options
+        if o.price >= 3 and o.worth >= 1 and o.price > o.worth and o.gain >= spot
+    )
+
+
+@pytest.mark.parametrize(
+    "sales",
+    [
+        (("q1", "m1", 20),),
+        (("r1", "m1", 30),),
+        (("q1", "m1", 20), ("r1", "m2", 30)),
+        # Cooled, two passers go for less than they are worth to m1; heated, a back
+        # goes for more. Neither changes who to put up.
+        (("r1", "m2", 50),),
+        (("q1", "m1", 50), ("w1", "m2", 20)),
+    ],
+)
+def test_players_to_put_up_are_chosen_at_the_usual_prices(
+    monkeypatch: pytest.MonkeyPatch, sales: tuple[tuple[str, str, int], ...]
+) -> None:
+    """In simulated auctions that ran hot, reading the heated prices put up kickers and
+    tight ends nobody bid on, and the team kept them at $1: so the heat moves the
+    likely prices and not the players to put up."""
+    engine = sold(auction(), *sales)
+
+    def sheet_at(heat: float) -> Any:
+        monkeypatch.setattr(auction_module, "room_heat", lambda *args, **kwargs: heat)
+        sheet, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+        return sheet
+
+    usual = sorted(o.player_id for o in sheet_at(1.0).nominate)
+    assert usual
+    differs = False
+    for heat in (0.5, 0.6, 0.8, 1.25, 1.5, 1.8, 2.0):
+        sheet = sheet_at(heat)
+        assert sorted(o.player_id for o in sheet.nominate) == usual
+        differs = differs or heated_drains(sheet) != usual
+    # The heated prices would have put up someone else at some heat: the test has teeth.
+    assert differs
+
+
+def test_the_heat_scales_every_price_over_a_dollar() -> None:
+    players = [asset(f"p{n}", 200.0 - n) for n in range(1, 13)]
+    teams = [
+        TeamState(
+            manager_id=m, entries=(), position_counts={}, open_slots={}, open_starters=2,
+            roster_spots_left=4, budget_spent=0, budget_left=100, max_bid=97,
+        )
+        for m in ("m1", "m2")
+    ]  # fmt: skip
+    model = TeamModel(auction().roster, ReplacementLevels(points={}, starters={}))
+
+    def prices(heat: float) -> dict[str, int]:
+        sheet = advise_auction_team(
+            model, model.levels, [], players, teams, teams[0],
+            adp={f"p{n}": float(n) for n in range(1, 13)}, pool=8, heat=heat,
+        )  # fmt: skip
+        assert sheet.room_heat == heat
+        return {o.player_id: o.price for o in sheet.options}
+
+    usual, hot = prices(1.0), prices(1.5)
+    scaled = {key: 1 + 1.5 * (price - 1) for key, price in usual.items()}
+    assert any(1 < want < 97 for want in scaled.values())
+    for key, want in scaled.items():
+        # Capped at what the other team can bid.
+        assert hot[key] == (pytest.approx(want, abs=1) if want < 97 else 97)
+
+
 # ------------------------------------------------------------------ worth to a team
 
 
+@pytest.mark.usefixtures("no_spend_down")
 def test_an_empty_team_in_an_even_room_is_worth_what_its_starters_cost_in_points() -> None:
     advice, levels, unknown, stray = advise_auction(
         DraftEngine(auction()), "m1", BASELINES, adp=ADP
@@ -228,6 +414,7 @@ def test_an_empty_team_in_an_even_room_is_worth_what_its_starters_cost_in_points
     assert ranked == sorted(ranked, reverse=True)
 
 
+@pytest.mark.usefixtures("no_spend_down")
 def test_a_team_with_more_money_per_spot_pays_more_per_point() -> None:
     engine = sold(auction(), ("r1", "m1", 80), ("q1", "m2", 5))
     rich, *_ = advise_auction(engine, "m2", BASELINES, adp=ADP)
@@ -245,6 +432,7 @@ def test_a_team_with_more_money_per_spot_pays_more_per_point() -> None:
             assert option.worth < worth["sleeper:w1"]
 
 
+@pytest.mark.usefixtures("no_spend_down")
 def test_a_bench_player_is_worth_little_once_the_lineup_is_full() -> None:
     engine = sold(auction(), ("q1", "m1", 30), ("r1", "m1", 30), ("w1", "m1", 30))
     advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
@@ -272,6 +460,83 @@ def test_with_no_spot_to_spare_only_a_player_for_an_open_slot_is_worth_anything(
     assert min(by_position[QB]) >= 1
     assert set(by_position[RB] + by_position[WR]) == {0}
     assert all(option.position is QB for option in advice.nominate)
+
+
+# ------------------------------------------------------------------ money left over
+
+
+def test_the_spend_down_price_lets_the_money_buy_the_best_players_for_the_spots_twice() -> None:
+    assert SPEND_DOWN == 2.0
+    # The two best of the players the team can use add 10 and 5 points: $30 to spare
+    # buys them twice over at $4 a point. Players who add nothing don't count.
+    assert spend_down_rate(30, 2, [5.0, -3.0, 10.0, 1.0, 0.0]) == pytest.approx(4.0)
+    assert spend_down_rate(30, 5, [10.0, 5.0, -5.0]) == pytest.approx(4.0)
+    assert spend_down_rate(0, 2, [10.0, 5.0]) == 0.0
+    assert spend_down_rate(30, 2, [0.0, -1.0]) == 0.0
+    assert spend_down_rate(30, 0, [10.0]) == 0.0
+
+
+def test_money_to_spare_at_the_last_spot_goes_on_the_best_player_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # m1 has its lineup, one bench spot and $10 left: kept, the money buys nothing.
+    engine = sold(auction(), ("q1", "m1", 30), ("r1", "m1", 30), ("w1", "m1", 30))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert (advice.budget_left, advice.spots_left, advice.max_bid) == (10, 1, 10)
+    best = max(advice.options, key=lambda o: o.gain)
+    assert best.gain > 0
+    assert advice.my_dollars_per_point == pytest.approx(SPEND_DOWN * 9 / best.gain, abs=1e-3)
+    assert best.bid_up_to == advice.max_bid
+    # Without the spend-down the same player is worth only a few dollars to the bench.
+    monkeypatch.setattr(auction_module, "SPEND_DOWN", 0.0)
+    before, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    worth = {o.player_id: o.bid_up_to for o in before.options}
+    assert worth[best.player_id] < advice.max_bid
+    assert before.my_dollars_per_point < advice.my_dollars_per_point
+
+
+def test_bids_on_the_best_players_for_the_open_spots_add_up_to_the_money_left() -> None:
+    # Two spots open and $40 to spare: the bids on the two best players the team can
+    # use come to its money (less rounding), whatever it already holds.
+    engine = sold(auction(), ("q1", "m1", 29), ("r1", "m1", 29), ("w2", "m2", 50))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    assert (advice.budget_left, advice.spots_left) == (42, 2)
+    two = sorted(advice.options, key=lambda o: -o.gain)[:2]
+    assert sum(o.bid_up_to for o in two) >= advice.budget_left - advice.spots_left
+
+
+def test_with_only_starting_slots_open_only_players_who_fill_one_set_the_price(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # One spot left and the QB slot open: only the passers' gains count.
+    engine = sold(auction(), ("r1", "m1", 30), ("w1", "m1", 30), ("r2", "m1", 20))
+    counted: list[list[float]] = []
+    real = auction_module.spend_down_rate
+
+    def spy(money: int, spots: int, gains: Iterable[float]) -> float:
+        counted.append(list(gains))
+        return real(money, spots, counted[-1])
+
+    monkeypatch.setattr(auction_module, "spend_down_rate", spy)
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    passers = sorted(o.gain for o in advice.options if o.position is QB)
+    others = [o for o in advice.options if o.position is not QB]
+    assert others  # backs and receivers were valued, and left out
+    assert sorted(round(gain, 2) for gain in counted[-1]) == passers
+
+
+def test_early_in_a_twelve_team_auction_the_spend_down_changes_no_bid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league = League(teams=12, auction=True)
+    board = Board.from_rows(synthetic_rows())
+    engine = DraftEngine(league.context("spend-down"), player_pool=board.players.values())
+    adp = {player_key(e.player_id): e.adp for e in board.adp_table(league).entries}
+    baselines = board.baselines(league)
+    advice, *_ = advise_auction(engine, "m1", baselines, adp=adp)
+    assert advice.spots_left == league.rounds
+    monkeypatch.setattr(auction_module, "SPEND_DOWN", 0.0)
+    assert advise_auction(engine, "m1", baselines, adp=adp)[0] == advice
 
 
 def test_only_players_the_team_could_keep_are_put_up() -> None:

@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -54,14 +54,31 @@ jobs:
           if grep -Eq '^(import|export) ' dist/extension/content.js; then
             echo "content.js still has module syntax"; exit 1
           fi
+          test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
+      - name: The extension packages into an installable zip, the same bytes every time
+        timeout-minutes: 3
+        run: |
+          # The development build (made by "Build" above) must be left as it was.
+          dev_build=$(cat dist/extension/dev-build.txt)
+          npm run package:extension
+          test "$dev_build" = "$(cat dist/extension/dev-build.txt)" \
+            || { echo "packaging replaced the development build in dist/extension"; exit 1; }
+          zip="dist/ontheclock-extension-$(node -p 'require("./package.json").version').zip"
+          first=$(sha256sum "$zip" | cut -d' ' -f1)
+          unzip -tq "$zip"
+          unzip -l "$zip" | grep -q 'HOW-TO-INSTALL.txt' || { echo "no install steps"; exit 1; }
+          unzip -l "$zip" | grep -Eq 'OnTheClock-[0-9.]+/manifest.json' || { echo "no manifest"; exit 1; }
+          if unzip -l "$zip" | grep -q 'dev-build.txt'; then echo "a development build was packaged"; exit 1; fi
+          npm run package:extension
+          test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
   e2e:
     name: the extension and the dashboard in a real browser
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -78,9 +95,9 @@ jobs:
           sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
             | xargs -r sudo rm -f || true
           npx playwright-core install --with-deps chromium
-      - name: Build the extension and the dashboard
+      - name: Build the extension, the dashboard and the demo
         timeout-minutes: 3
-        run: npm run build:extension && npm run build:dashboard
+        run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
         timeout-minutes: 4
         run: npm run test:e2e
@@ -90,12 +107,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm

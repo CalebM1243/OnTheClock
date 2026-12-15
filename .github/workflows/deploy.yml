@@ -1,7 +1,8 @@
 name: deploy
 
-# Deploys main's code to Railway once every check on that commit has passed, then checks
-# /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
+# Deploys main's code to Railway once every check on that commit has passed and no draft
+# is under way on the live server (a restart mid-draft cuts everyone drafting off), then
+# checks /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
 # only: the models stay on the server's volume, put there by the last deploy from the PC
 # (docs/DEPLOY.md, "Automatic deploys").
 #
@@ -18,6 +19,11 @@ on:
     branches: [main]
   # By hand (Actions, deploy, Run workflow): deploys main's newest commit.
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Deploy now even if a draft is under way (it restarts the server mid-draft)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +43,11 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    outputs:
+      deployed: ${{ steps.deploy.outcome == 'success' }}
+    # Up to four hours waiting for a draft under way to end (deploy/ci-deploy.sh), plus
+    # the checks and the deploy itself.
+    timeout-minutes: 330
     environment:
       name: production
       url: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
@@ -57,7 +67,7 @@ jobs:
             echo "on=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         if: steps.setup.outputs.on == 'true'
         with:
           ref: ${{ env.SHA }}
@@ -110,7 +120,7 @@ jobs:
             sleep 20
           done
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.checks.outputs.go == 'true'
         with:
           node-version: 22
@@ -126,10 +136,38 @@ jobs:
           railway --version
           npm ci --prefix .railway --no-audit --no-fund
 
-      - name: Deploy, check /healthz, roll back if needed
+      - name: Wait for no draft under way, deploy, check /healthz, roll back if needed
+        id: deploy
         if: steps.checks.outputs.go == 'true'
-        timeout-minutes: 40
+        timeout-minutes: 280
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           OTC_COMMIT: ${{ env.SHA }}
+          OTC_FORCE: ${{ inputs.force && '1' || '0' }}
         run: deploy/ci-deploy.sh
+
+  # Tells the owner when a deploy fails or rolls back, through ONE GitHub issue labelled
+  # "deploy-alert" (GitHub emails it), and closes it after the next deploy that works
+  # (deploy/server_alert.py, docs/MONITORING.md). Runs only when a deploy was tried:
+  # no token, or a run that found nothing to deploy, says nothing.
+  alert:
+    name: deploy alert
+    needs: deploy
+    if: >-
+      always() && (needs.deploy.result == 'failure' ||
+      (needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: Open or close the deploy alert
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.deploy.result == 'failure' && 'failed' || 'ok' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py deploy "$RESULT" "$RUN"

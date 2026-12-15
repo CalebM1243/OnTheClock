@@ -9,7 +9,8 @@ adapter against real drafts.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from datetime import UTC, datetime
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
@@ -28,6 +29,7 @@ from ontheclock.api.security import (
     require_token,
 )
 from ontheclock.domain.enums import Presence
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
 from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -45,6 +47,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
     PredictionsNotSetUpError,
 )
+from ontheclock.sessions.report import ReportService, ServedReport
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -86,6 +89,14 @@ def get_advice(request: Request) -> AdviceService:
 
 
 Advice = Annotated[AdviceService, Depends(get_advice)]
+
+
+def get_reports(request: Request) -> ReportService | None:
+    service: ReportService | None = getattr(request.app.state, "reports", None)
+    return service
+
+
+Reports = Annotated[ReportService | None, Depends(get_reports)]
 
 
 async def _followed(
@@ -170,6 +181,29 @@ class LiveDraft(DomainModel):
     snapshot: DraftSnapshot
 
 
+class AuctionBlockNow(DomainModel):
+    """Who is up for bids in a Sleeper auction, as the draft's feed last read it."""
+
+    block: AuctionBlock | None
+    """``None``: nobody is up (a team is choosing whom to put up, the draft isn't
+    running, or it isn't an auction)."""
+    at: datetime | None
+    """Sleeper's time for the action that left the block so: of two words on the
+    block, the later one holds."""
+    sent_at: datetime
+    """The server's clock as this was sent. ``block.endsAt`` is Sleeper's clock, which
+    the server's keeps close to: count down to it by your own clock less how far that
+    runs ahead of this one."""
+
+    @classmethod
+    def of(cls, news: AuctionBlockChanged | None) -> Self:
+        return cls(
+            block=None if news is None else news.block,
+            at=None if news is None else news.at,
+            sent_at=datetime.now(UTC),
+        )
+
+
 def feed_state(session: DraftSession) -> Literal["following", "finished", "stopped"]:
     if not session.ended:
         return "following"
@@ -203,6 +237,16 @@ async def live_draft(
         feed_error=None if session.error is None else str(session.error),
         snapshot=engine.snapshot(),
     )
+
+
+@router.get("/drafts/{draft_id}/block", response_model=AuctionBlockNow)
+async def auction_block(request: Request, draft_id: SleeperIdPath, hub: Hub) -> AuctionBlockNow:
+    """In an auction: who is up for bids, the high bid and which team holds it, from the
+    feed everyone watching this draft shares (it reads an auction's draft every couple
+    of seconds). Starts the feed like ``/live``. The live channel sends the same body
+    as each change comes in (``type: "block"``)."""
+    session, _engine = await _followed(request, hub, draft_id)
+    return AuctionBlockNow.of(session.block)
 
 
 # ------------------------------------------------------------------ predictions
@@ -375,3 +419,44 @@ async def draft_advice(
     except (AdviceBusyError, PredictionBusyError) as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
     return served.top(top)
+
+
+# ----------------------------------------------------------------------- report
+
+
+@router.get(
+    "/drafts/{draft_id}/report",
+    response_model=ServedReport,
+    responses={
+        409: {
+            "description": "There is no report for this draft (it is not over yet, or "
+            "there is no advice for it); the detail says why."
+        },
+        503: {
+            "description": "Reports are not set up on this server, or (with `Retry-After`) "
+            "the report is still being worked out or the projections can't be read."
+        },
+    },
+)
+async def draft_report(
+    request: Request, draft_id: SleeperIdPath, hub: Hub, reports: Reports
+) -> ServedReport:
+    """Once the draft is over: every team graded and the league power-ranked, from the
+    league's season played out a couple of thousand times (projected points, weekly
+    win rate, playoff and title odds), each team's lineup slot by slot against the
+    league, and the same picks against the platform's ADP."""
+    if reports is None:
+        raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
+    session, _engine = await _followed(request, hub, draft_id)
+    try:
+        return await reports.report(session)
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except AdviceBusyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc

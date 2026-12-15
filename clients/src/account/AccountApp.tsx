@@ -1,0 +1,300 @@
+/**
+ * The account page (`/app/account/`): everything the server keeps for this account,
+ * and a button that deletes all of it. The privacy notice and the Chrome Web Store's
+ * user-data rules promise that a person can do this themselves.
+ *
+ * Deleting asks the person to type the account's name first (the server checks it
+ * too). Afterwards the key this page remembered is forgotten, since it no longer works.
+ */
+import { Fragment, type JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { AccountDataOut, DeletedOut } from "../core/api.gen";
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { Logo } from "../ui/Panel";
+import {
+  confirms,
+  dayText,
+  deleteAccount,
+  loadAccount,
+  type AccountFetch,
+  type LoadedAccount,
+} from "./load";
+
+export const SIGN_IN_HREF = `/auth/google/start?${new URLSearchParams({ next: "/app/account/" })}`;
+
+export interface AccountAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: AccountFetch;
+}
+
+export function AccountApp(props: AccountAppProps): JSX.Element {
+  const { serverUrl, storage, fetch } = props;
+  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [loaded, setLoaded] = useState<LoadedAccount | null>(null);
+  const [deleted, setDeleted] = useState<DeletedOut | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (deleted !== null) return undefined;
+    let live = true;
+    setLoaded(null);
+    void loadAccount(fetch, serverUrl, token).then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, attempt, deleted]);
+
+  const useKey = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setToken(key);
+    setAttempt((n) => n + 1);
+  };
+  const onDeleted = (result: DeletedOut): void => {
+    // The key no longer works anywhere: don't keep it on this device.
+    saveRemembered(storage, { ...loadRemembered(storage), token: "" });
+    setToken("");
+    setDeleted(result);
+  };
+
+  return (
+    <div class="ots-frame">
+      <header class="ots-header">
+        <h1>
+          <Logo size={26} /> OnTheClock <span>your account</span>
+        </h1>
+        <a href="../">Open the draft panel</a>
+      </header>
+      {deleted !== null ? (
+        <Deleted result={deleted} />
+      ) : (
+        <Body
+          loaded={loaded}
+          onKey={useKey}
+          onRetry={() => setAttempt((n) => n + 1)}
+          onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
+          onDeleted={onDeleted}
+        />
+      )}
+      <p class="ota-links">
+        <a href="../privacy/">Privacy policy</a>
+        <a href="../terms/">Terms of use</a>
+      </p>
+    </div>
+  );
+}
+
+function Body(props: {
+  readonly loaded: LoadedAccount | null;
+  readonly onKey: (key: string) => void;
+  readonly onRetry: () => void;
+  readonly onDelete: DeleteCall;
+  readonly onDeleted: (result: DeletedOut) => void;
+}): JSX.Element {
+  const { loaded } = props;
+  if (loaded === null) return <p class="ots-status">Loading your account…</p>;
+  if (loaded.kind === "ok")
+    return <Account data={loaded.data} onDelete={props.onDelete} onDeleted={props.onDeleted} />;
+  if (loaded.kind === "needs-key") return <SignIn wrongKey={loaded.wrongKey} onKey={props.onKey} />;
+  if (loaded.kind === "no-account")
+    return (
+      <div class="ots-card">
+        <h2>No account here</h2>
+        <p>
+          This page is using the operator's shared key, which isn't anyone's account, so there is
+          nothing of yours to show or delete. Sign in with your own account to see it.
+        </p>
+        <a class="otd-google" href={SIGN_IN_HREF}>
+          Sign in with Google
+        </a>
+      </div>
+    );
+  return (
+    <div class="ots-status">
+      <p class="otd-problem" role="alert">
+        {loaded.message}
+      </p>
+      <button type="button" onClick={props.onRetry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
+
+function Account(props: {
+  readonly data: AccountDataOut;
+  readonly onDelete: DeleteCall;
+  readonly onDeleted: (result: DeletedOut) => void;
+}): JSX.Element {
+  const { data } = props;
+  const signedIn = data.sessions.length;
+  return (
+    <div class="ots-page">
+      <section class="ots-card" aria-labelledby="ota-kept">
+        <h2 id="ota-kept">What OnTheClock keeps about you</h2>
+        <dl class="ota-facts">
+          <dt>Account name</dt>
+          <dd>{data.name}</dd>
+          <dt>Signs in with</dt>
+          <dd>{data.signIn === "google" ? "Google" : "an access key"}</dd>
+          {data.email !== null && (
+            <>
+              <dt>Email</dt>
+              <dd>{data.email}</dd>
+            </>
+          )}
+          <dt>Made</dt>
+          <dd>{dayText(data.createdAt)}</dd>
+          <dt>Last used</dt>
+          <dd>{data.lastSeenAt === null ? "never" : dayText(data.lastSeenAt)}</dd>
+          <dt>Signed in on</dt>
+          <dd>
+            {signedIn === 0
+              ? "no browser or extension"
+              : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
+          </dd>
+          {data.kept.map((kept) => (
+            <Fragment key={kept.what}>
+              <dt>{kept.what}</dt>
+              <dd>{kept.count < 0 ? "couldn't be counted just now" : kept.count}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        <p class="ots-meaning">
+          Your access key and sign-in cookies are never stored, only a fingerprint of them. The{" "}
+          <a href="../privacy/">privacy policy</a> says what else is kept and why.
+        </p>
+      </section>
+      <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
+    </div>
+  );
+}
+
+function DeleteSection(props: {
+  readonly name: string;
+  readonly onDelete: DeleteCall;
+  readonly onDeleted: (result: DeletedOut) => void;
+}): JSX.Element {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ready = confirms(typed, props.name) && !busy;
+  return (
+    <section class="ots-card ota-danger" aria-labelledby="ota-delete">
+      <h2 id="ota-delete">Delete your account and data</h2>
+      <p>
+        This deletes your account, signs you out everywhere (this browser, your phone and the
+        extension) and deletes everything listed above. Your email comes off the invite list, so
+        coming back takes a new invite. It can't be undone.
+      </p>
+      <form
+        class="otd-setup ota-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ready) return;
+          setBusy(true);
+          setProblem(null);
+          void props.onDelete(typed.trim()).then((result) => {
+            setBusy(false);
+            if (result.kind === "deleted") props.onDeleted(result.result);
+            else if (result.kind === "problem") setProblem(result.message);
+            else if (result.kind === "needs-key")
+              setProblem("You're no longer signed in. Reload the page and sign in again.");
+            else setProblem("This key isn't an account, so there is nothing to delete.");
+          });
+        }}
+      >
+        <label>
+          Type your account name, {props.name}, to confirm
+          <input
+            name="confirm"
+            autocomplete="off"
+            spellcheck={false}
+            maxLength={64}
+            value={typed}
+            onInput={(event) => setTyped(event.currentTarget.value)}
+          />
+        </label>
+        {problem !== null && (
+          <p class="otd-problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <button type="submit" class="ota-delete" disabled={!ready} aria-disabled={!ready}>
+          {busy ? "Deleting…" : "Delete my account and data"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
+  const { result } = props;
+  return (
+    <section class="ots-card" aria-labelledby="ota-done" role="status">
+      <h2 id="ota-done">Your account is deleted</h2>
+      <ul class="ots-notes">
+        <li>Your account, its name, email and key fingerprint are gone.</li>
+        <li>
+          {result.sessionsEnded === 0
+            ? "No browser or extension was signed in."
+            : `${result.sessionsEnded} signed-in ${result.sessionsEnded === 1 ? "browser or extension was" : "browsers and extensions were"} signed out.`}
+        </li>
+        {result.removed.map((removed) => (
+          <li key={removed.what}>
+            {removed.what}: {removed.count} deleted.
+          </li>
+        ))}
+        {result.inviteRemoved && <li>Your email is off the invite list.</li>}
+        <li>
+          The extension on your computer no longer works with this account. Remove it from Chrome if
+          you won't use it again.
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function SignIn(props: {
+  readonly wrongKey: boolean;
+  readonly onKey: (key: string) => void;
+}): JSX.Element {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      class="otd-setup"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const key = value.trim();
+        if (key !== "") props.onKey(key);
+      }}
+    >
+      <p>Sign in to see what OnTheClock keeps about you, or to delete it.</p>
+      <a class="otd-google" href={SIGN_IN_HREF}>
+        Sign in with Google
+      </a>
+      <label>
+        Or use your access key
+        <input
+          name="key"
+          type="password"
+          autocomplete="off"
+          maxLength={512}
+          value={value}
+          onInput={(event) => setValue(event.currentTarget.value)}
+        />
+      </label>
+      {props.wrongKey && (
+        <p class="otd-problem" role="alert">
+          That key didn't work.
+        </p>
+      )}
+      <button type="submit">Show my account</button>
+    </form>
+  );
+}

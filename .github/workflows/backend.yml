@@ -38,8 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -58,7 +58,7 @@ jobs:
         # On every core; a test file stays on one worker (what its tests share is built once).
         # The real-draft replay has its own job below.
         run: >-
-          uv run pytest -n auto --dist loadfile -m "not replay"
+          uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
           --cov --cov-report=term --cov-fail-under=90
 
   replay:
@@ -72,8 +72,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 23
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -91,6 +91,45 @@ jobs:
           OTC_REPLAY_FRESH_ADVICE_SECONDS: "5"
         run: taskset -c 0 uv run pytest -m replay -s -p no:cacheprovider
 
+  chaos:
+    # Draft night with everything going wrong, on a timer: the real server in its own
+    # process (pinned to one CPU, as on Railway's free plan) against a fake Sleeper over
+    # HTTP, and the extension's own channel client (built for Node) behind a proxy that
+    # can kill the network. Sleeper lists a pick twice, undoes picks, fails, hangs; the
+    # server is restarted and killed; the network dies silently; the tab is reloaded.
+    # That runs for a snake and an auction draft, and an ESPN draft goes through the
+    # extension's ESPN relay (feeds started again after each restart) the same way.
+    # After each, the panel must show the true board and fresh advice within a budget.
+    # The times go to the run's summary page (tests/chaos/).
+    name: draft night chaos, timed
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: uv sync --locked
+      - name: Build the extension's channel client and ESPN relay for Node
+        working-directory: clients
+        timeout-minutes: 5
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/build-chaos-client.mjs "$RUNNER_TEMP/chaos-client"
+      - name: Draft night (about five minutes; each test stops itself at ten)
+        timeout-minutes: 20
+        env:
+          OTC_CHAOS_CLIENT: ${{ runner.temp }}/chaos-client/client.mjs
+          OTC_CHAOS_SERVER_CPUS: "0"
+        run: uv run pytest -m chaos -s -p no:cacheprovider
+
   sanity:
     # Whole simulated drafts with the pick advice across league settings; fails on
     # silly rosters (docs/SANITY.md). Seeded, so a run is the same every time.
@@ -98,8 +137,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -121,7 +160,7 @@ jobs:
           fi
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sanity-report
           path: backend/sanity-report.json
@@ -135,10 +174,10 @@ jobs:
       run:
         working-directory: .
     steps:
-      - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           # The repository root: the image also builds the dashboard from clients/.
           context: .
@@ -154,6 +193,9 @@ jobs:
       - name: The automatic deploy deploys, checks and rolls back
         timeout-minutes: 3
         run: deploy/tests/ci-deploy.tests.sh
+      - name: The server alert opens, updates and closes one issue
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
       - name: The deploy script parses
         shell: pwsh
         run: |
@@ -221,8 +263,8 @@ jobs:
       run:
         working-directory: .
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - name: Set up the runner, run a job, stand aside, register and remove the task
@@ -231,6 +273,12 @@ jobs:
         shell: powershell
         timeout-minutes: 15
         run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.sha }}"
+      - name: The job runner task script's own checks, under Windows PowerShell
+        # The same checks as on Linux, plus those only Windows can make (a log another
+        # program holds for appending is noticed before Register needs it).
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\job-runner-task.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)
@@ -240,8 +288,8 @@ jobs:
       run:
         working-directory: .railway
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm

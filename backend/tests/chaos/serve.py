@@ -1,0 +1,48 @@
+"""Run the server for the chaos test, as the Dockerfile runs it, in its own process.
+
+    python -m tests.chaos.serve PORT SLEEPER_URL MODELS_DIR
+
+The same app and uvicorn options as production (``--ws-max-size 4096``), test settings,
+and today's date pinned to the off-season the recorded mock was drafted in (no
+projections for its own season yet; 2026's stand in), so a run is the same any day.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+from pathlib import Path
+
+import uvicorn
+
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from ontheclock.sessions import advice as advice_module
+
+
+def main() -> None:
+    port, sleeper, models = int(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    advice_module._today = lambda: date(2026, 12, 12)
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        sleeper_base_url=f"{sleeper}/v1",
+        sleeper_projections_url=sleeper,
+        sleeper_retry_backoff_seconds=0,
+        advice_projections="sleeper",
+        models_dir=models,
+        prediction_workers=1,  # as on Railway's free plan
+        log_level="WARNING",
+    )
+    uvicorn.run(
+        create_app(settings),
+        host="127.0.0.1",
+        port=port,
+        ws_max_size=4096,
+        access_log=False,
+        log_level="warning",
+    )
+
+
+if __name__ == "__main__":
+    main()

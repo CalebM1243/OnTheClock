@@ -353,6 +353,15 @@ describe("EspnCapture", () => {
       return rig;
     }
 
+    function rigWithThreeSeasons(): Rig {
+      const rig = rigWithPast();
+      for (const season of ["2025", "2024"]) {
+        rig.answers[`/seasons/${season}/segments`] = json(pastLeague);
+        rig.answers[`/seasons/${season}/players`] = json(pastPlayers);
+      }
+      return rig;
+    }
+
     function started(rig: Rig): Extract<CaptureToWorker, { kind: "espnStart" }> {
       const start = rig.port.said[0];
       if (start?.kind !== "espnStart") throw new Error("no start");
@@ -393,54 +402,44 @@ describe("EspnCapture", () => {
       expect(sent).toContain('"autoDraftTypeId":0');
     });
 
-    it("stops starting seasons once its time is up, and still starts the feed", async () => {
-      const rig = rigWithPast();
-      rig.answers["/seasons/2026/players"] = () => {
-        rig.clock += 60_000;
-        return Promise.reject(new Error("slow"));
-      };
+    it("keeps a season whose players can't be read, without their names", async () => {
+      const rig = rigWithThreeSeasons();
+      rig.answers["/seasons/2026/players"] = () => Promise.reject(new Error("slow"));
       rig.capture.begin();
       await settle();
       const start = started(rig);
-      // 2026 is kept without its players' names; 2025 and 2024 were never started.
-      expect(start.history).toHaveLength(1);
+      expect(start.history?.map((h) => h.season)).toEqual(["2026", "2025", "2024"]);
       expect(start.history?.[0]).toMatchObject({ season: "2026", players: [] });
-      expect(rig.reads.some((r) => r.url.includes("/2025/") || r.url.includes("/2024/"))).toBe(
-        false,
-      );
     });
 
-    it("cuts each read to the budget left, so the start waits at most the budget", async () => {
-      const rig = rigWithPast();
+    it("reads the seasons side by side, each cut to the budget", async () => {
+      const rig = rigWithThreeSeasons();
       rig.hangs = "/seasons/2026/"; // the newest past season never answers
       rig.capture.begin();
       await settle();
       expect(rig.port.said).toHaveLength(0); // still waiting on 2026
-      const [first] = rig.reads.filter((r) => r.url.includes("/seasons/2026/"));
-      expect(first).toBeDefined();
+      // The older seasons did not wait for it.
+      for (const season of ["2025", "2024"]) {
+        expect(rig.reads.some((r) => r.url.includes(`/seasons/${season}/players`))).toBe(true);
+      }
       await rig.tick(HISTORY_BUDGET_MS - 1);
       expect(rig.port.said).toHaveLength(0);
       await rig.tick(1); // the budget is spent: 2026's read is cut off there
       await settle();
-      expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", history: [] });
-      // Nothing past the budget was started.
-      expect(rig.reads.filter((r) => /\/seasons\/202[3-6]\//.test(r.url))).toHaveLength(1);
+      const start = started(rig);
+      expect(start.history?.map((h) => h.season)).toEqual(["2025", "2024"]);
+      expect(rig.reads.filter((r) => r.url.includes("/seasons/2026/"))).toHaveLength(1);
     });
 
-    it("gives a later season only the time that is left", async () => {
-      const rig = rigWithPast();
+    it("starts the feed at the budget without a season that never answers", async () => {
+      const rig = rigWithThreeSeasons();
       rig.hangs = "/seasons/2025/";
-      rig.answers["/seasons/2026/players"] = () => {
-        rig.clock += 4_000; // 2026 took four seconds
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
-      };
       rig.capture.begin();
       await settle();
       expect(rig.port.said).toHaveLength(0); // waiting on 2025
-      await rig.tick(HISTORY_BUDGET_MS - 4_000);
+      await rig.tick(HISTORY_BUDGET_MS);
       await settle();
-      expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", history: [{ season: "2026" }] });
-      expect(rig.reads.some((r) => r.url.includes("/seasons/2024/"))).toBe(false);
+      expect(started(rig).history?.map((h) => h.season)).toEqual(["2026", "2024"]);
     });
 
     it("sends no history for a league in its first season", async () => {

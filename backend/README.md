@@ -125,6 +125,7 @@ on your own machine: no API calls and no cost.
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
 uv run ontheclock predict formats --corpus data/sleeper    # do its groups draft alike?
 uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict train --corpus data/sleeper --out models-next/ --fit-latest-season   # the server's model
 uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```
@@ -308,6 +309,12 @@ a second, so allow up to about 12 seconds. The rules it keeps to:
   includes a list read with a different secret than it was written with (for example
   `ONTHECLOCK_PROFILE_SALT` set to something else), which is refused instead of being
   read as empty. `--remove` takes an account off again.
+- Being left out of profiles is not being taken out of the training corpus. That is
+  `uv run ontheclock sleeper forget <username> --corpus <dir> --out <new dir>`: the
+  account goes on the forgotten list (`~/.ontheclock/corpus_forgotten`, keyed hashes
+  under the corpus salt), which every later crawl reads, and the corpus is copied
+  without the drafts it was in (`--league` does the same for a league id). The full
+  removal runbook is in `docs/SECURITY.md`.
 - The exclusion list covers these profiles only. It does not remove anyone's drafts
   from the training corpus (ids there are hashed with a different secret, so the two
   can't be matched); that is a separate step that is not built yet.
@@ -335,11 +342,16 @@ changed (uv if installed, else pip pinned to `uv.lock`), and starts
 main it first rebuilds the browser extension in its copy (`npm ci`, `npm run
 build:extension`) and swaps it into `clients\dist\extension` in your clone, the folder
 Chrome loads (same folder, so the extension keeps its id and settings). It skips that
-while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off. The runner only stops between
+while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off.
+Crawls and retrains hold the runner copy for hours, so while the runner runs the task
+looks at main every 15 minutes and, when `clients/` changed, builds the extension in a
+second copy of its own (`%LOCALAPPDATA%\OnTheClock\job-runner-extension`) and swaps it
+in the same way; a runner started by hand gets the same. The extension is never more
+than about 15 minutes behind main, and two builds never swap the folder at once. The runner only stops between
 jobs, so new code on main reaches the queue within about an hour without cutting a
 job short. Log: `data\logs\job-runner.log`. `-Action Status` shows the task, the
 copy's commit, the queue and the last log lines; `-Action Unregister -RemoveCheckout`
-removes it all. To pause the queue, create `data\jobs\STOP` (delete it to resume).
+removes it all (both copies). To pause the queue, create `data\jobs\STOP` (delete it to resume).
 `ontheclock jobs status --data data` says whether a runner is running (exit 3) and
 what waits.
 
@@ -617,6 +629,12 @@ curl http://127.0.0.1:8000/api/v1/sleeper/drafts/<draft_id>/live
 * A draft nobody has asked about for 5 minutes is dropped, and the server follows at
   most 15 drafts at once. One more gets `503` with `Retry-After`. So does a draft whose
   first read is not done after 15 seconds; ask again.
+* In an auction, `GET /api/v1/sleeper/drafts/<draft_id>/block` says who is up for bids,
+  from the same feed (it reads an auction's draft every 2 seconds):
+  `{"block": {"platformId": "4034", "playerKey": "sleeper:4034", "bid": 7,
+  "bidderSlot": 2, "nominatorSlot": 5, "endsAt": "..."}, "at": "...", "sentAt": "..."}`,
+  with `block` null when nobody is up (and in a snake draft). The live channel below
+  sends the same body as it changes.
 
 ### Predictions for a team
 
@@ -772,6 +790,18 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
    * `adviceUnavailable`: `detail` says why there is no advice (what `/advice` answers
      `409` or `503` with, or that it could not be worked out for this pick). Sent once
      per reason; the board and the predictions keep coming.
+   * `block` (Sleeper auctions): who is up for bids. `block` is `null` when nobody is
+     (a team is choosing whom to put up), else `platformId`, `playerKey`, `bid`,
+     `bidderSlot`, `nominatorSlot` and `endsAt` (Sleeper's clock). `at` is Sleeper's
+     time for the action behind it, `sentAt` the server's clock as it was sent: count
+     down to `endsAt` by your own clock less how far it runs ahead of `sentAt`. Sent
+     when the feed reads a change (it reads an auction's draft every 2 s); it is not
+     part of the board, so no new `live`, `availability` or `advice` follows it.
+   * `beat`: nothing new; the connection is alive. Sent whenever the connection has
+     had nothing for `beatSeconds` (5 s, given on every `live`). A dead network tells a
+     browser nothing (no close comes and the socket looks open for minutes), so a client
+     that hears nothing for three beats (at least 15 s) should drop the connection and
+     connect again. The extension and the phone page do.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 
@@ -872,7 +902,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_LOG_LEVEL` | `INFO` | |
 | `ONTHECLOCK_SLEEPER_BASE_URL` | `https://api.sleeper.app/v1` | |
 | `ONTHECLOCK_ACCOUNTS_DB` | none | The SQLite file of user accounts (invite only; created if missing). Each account sends its own key (`Authorization: Bearer otc_...`, or in the channel's hello) and has its own limits. On Railway it must be on the volume: `/data/accounts.sqlite3`. See `docs/DEPLOY.md` |
-| `ONTHECLOCK_DATA_KEY` | none | Seals imported league drafts at rest (AES-256-GCM; at least 32 characters, from `ontheclock admin new-secret`). Keep it in the host's variables, never on the volume. In production no imports are kept without it and `ONTHECLOCK_IMPORT_SALT` |
+| `ONTHECLOCK_DATA_KEY` | none | Seals imported league drafts and Google sign-in emails and ids at rest (AES-256-GCM; at least 32 characters, from `ontheclock admin new-secret`). Keep it in the host's variables, never on the volume. In production no imports are kept without it and `ONTHECLOCK_IMPORT_SALT` |
 | `ONTHECLOCK_IMPORT_SALT` | none (a file beside the imports) | Hex secret that imported drafts' league and manager ids are hashed with (`ontheclock admin new-secret --hex`). Required in production for imports to be kept |
 | `ONTHECLOCK_ADMIN_TOKEN` | none | Turns on `/api/v1/admin/accounts` for `ontheclock admin accounts ...`. Not set: those routes don't exist. At least 32 characters in production, and not the same as the API token. It can't read drafts |
 | `ONTHECLOCK_API_TOKEN` | none | One shared key for the operator (local use, or beside accounts). **In production the API needs accounts or this token**: with neither (or with the token left blank) it answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
@@ -909,9 +939,10 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_MAX_FEEDS` | `200` | ESPN drafts followed at once, all clients together |
 | `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one account (or address, with the shared token) may hold; a fifth replaces its oldest. Each feed is also one of the account's live drafts |
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
-| `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's |
+| `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
+| `ONTHECLOCK_CLIENT_IP_HEADER` | `X-Real-IP` in the image, none otherwise | The header the host's own proxy sets to the client's address (Railway's edge always overwrites `X-Real-IP`). The wrong-key and per-address limits count it, not the first `X-Forwarded-For` entry, which the client writes. Elsewhere, set it to your proxy's header, or unset it |
 
 For deploying and accounts, follow `docs/DEPLOY.md`. For a shared token on your own
 computer, choose a long random one, for example `uv run ontheclock admin new-secret`,

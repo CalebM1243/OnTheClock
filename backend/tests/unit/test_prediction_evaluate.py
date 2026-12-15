@@ -34,7 +34,7 @@ from ontheclock.prediction.evaluate import (
     evaluate,
     format_report,
 )
-from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
@@ -72,7 +72,7 @@ def _score(
 
 def _follower(strength: float) -> LogitMixture:
     theta = np.zeros(N_FEATURES)
-    theta[-5] = -strength
+    theta[FEATURE_NAMES.index("log_rank")] = -strength
     return LogitMixture.single(Weights.from_vector(theta), name=f"follower{strength}")
 
 

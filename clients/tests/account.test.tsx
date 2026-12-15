@@ -1,0 +1,306 @@
+/** The account page (`/app/account/`): what is kept, and deleting it. */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { AccountApp, SIGN_IN_HREF } from "../src/account/AccountApp";
+import {
+  ACCOUNT_PATH,
+  confirms,
+  dayText,
+  deleteAccount,
+  loadAccount,
+  looksLikeAccountData,
+  type AccountFetch,
+} from "../src/account/load";
+import type { AccountDataOut, DeletedOut } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { NEEDS_HTTPS } from "../src/stats/load";
+
+afterEach(cleanup);
+
+const KEY = "ontheclock.dashboard.v1";
+const TOKEN = "otc_account-token-0123456789";
+const BASE = "https://x.test";
+
+const DATA: AccountDataOut = {
+  name: "jake",
+  signIn: "google",
+  email: "jake@example.com",
+  createdAt: "2026-12-01T10:00:00Z",
+  lastSeenAt: "2026-12-14T22:00:00Z",
+  sessions: [
+    { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+    { kind: "extension", createdAt: "2026-12-10T22:00:00Z", expiresAt: "2027-01-09T22:00:00Z" },
+  ],
+  kept: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+};
+
+const DELETED: DeletedOut = {
+  sessionsEnded: 2,
+  inviteRemoved: true,
+  removed: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+};
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+type Call = Parameters<AccountFetch>[1] & { url: string };
+
+/** A server that knows `TOKEN`'s account; `onDelete` answers the delete. */
+function server(
+  onDelete: (body: unknown) => { status: number; body: unknown } = () => ({
+    status: 200,
+    body: DELETED,
+  }),
+) {
+  const calls: Call[] = [];
+  let deleted = false;
+  const fetch: AccountFetch = (url, init) => {
+    calls.push({ url, ...init });
+    if (init.headers.Authorization !== `Bearer ${TOKEN}` || deleted)
+      return Promise.resolve(answer(401, { detail: "Missing or wrong API key." }));
+    if (init.method === "DELETE") {
+      const result = onDelete(JSON.parse(init.body ?? "null"));
+      deleted = result.status === 200;
+      return Promise.resolve(answer(result.status, result.body));
+    }
+    return Promise.resolve(answer(200, DATA));
+  };
+  return { calls, fetch };
+}
+
+describe("loading the account", () => {
+  it("sends the key, the cookie (same origin only) and reads what is kept", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadAccount(fetch, BASE, TOKEN);
+    expect(loaded).toEqual({ kind: "ok", data: DATA });
+    expect(calls[0]?.url).toBe(`${BASE}${ACCOUNT_PATH}`);
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.credentials).toBe("same-origin");
+    expect(calls[0]?.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("sends no key header without a key (a signed-in browser's cookie is enough)", async () => {
+    const { calls, fetch } = server();
+    expect(await loadAccount(fetch, BASE, "")).toEqual({ kind: "needs-key", wrongKey: false });
+    expect(calls[0]?.headers.Authorization).toBeUndefined();
+  });
+
+  it("says a key was wrong", async () => {
+    const { fetch } = server();
+    expect(await loadAccount(fetch, BASE, "otc_wrong")).toEqual({
+      kind: "needs-key",
+      wrongKey: true,
+    });
+  });
+
+  it("never sends the key over plain http to another computer", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadAccount(fetch, "http://ontheclock.example", TOKEN);
+    expect(calls[0]?.headers.Authorization).toBeUndefined();
+    expect(loaded).toEqual({ kind: "problem", message: NEEDS_HTTPS });
+  });
+
+  it.each([
+    [409, { kind: "no-account" }],
+    [429, { kind: "problem", message: "Too many requests. Wait a minute." }],
+    [500, { kind: "problem", message: "The server answered 500." }],
+  ])("reads a %i", async (status, expected) => {
+    const loaded = await loadAccount(() => Promise.resolve(answer(status, null)), BASE, TOKEN);
+    expect(loaded).toEqual(expected);
+  });
+
+  it("refuses an answer that isn't an account", async () => {
+    for (const body of ["<html>", { ...DATA, signIn: "magic" }, { ...DATA, kept: [{}] }, null]) {
+      const loaded = await loadAccount(() => Promise.resolve(answer(200, body)), BASE, TOKEN);
+      expect(loaded.kind).toBe("problem");
+    }
+    expect(looksLikeAccountData(DATA)).toBe(true);
+  });
+
+  it("never throws: a failed network or an unreadable body", async () => {
+    expect((await loadAccount(() => Promise.reject(new Error("down")), BASE, "")).kind).toBe(
+      "problem",
+    );
+    const broken = () => Promise.resolve({ status: 500, json: () => Promise.reject(new Error()) });
+    expect(await loadAccount(broken, BASE, "")).toEqual({
+      kind: "problem",
+      message: "The server answered 500.",
+    });
+  });
+
+  it("gives up after its timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch: AccountFetch = (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      const pending = loadAccount(fetch, BASE, "", 50);
+      await vi.advanceTimersByTimeAsync(60);
+      expect((await pending).kind).toBe("problem");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("deleting the account", () => {
+  it("sends DELETE with the typed name as JSON", async () => {
+    const { calls, fetch } = server();
+    const result = await deleteAccount(fetch, BASE, TOKEN, "jake");
+    expect(result).toEqual({ kind: "deleted", result: DELETED });
+    const call = calls[0];
+    expect(call?.method).toBe("DELETE");
+    expect(call?.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(call?.body ?? "")).toEqual({ confirm: "jake" });
+    expect(call?.credentials).toBe("same-origin");
+  });
+
+  it("shows the server's own words for a refusal it explains", async () => {
+    const { fetch } = server(() => ({
+      status: 503,
+      body: { detail: "Some of your data couldn't be deleted just now, so your account was kept." },
+    }));
+    const result = await deleteAccount(fetch, BASE, TOKEN, "jake");
+    expect(result.kind === "problem" && result.message).toContain("your account was kept");
+  });
+
+  it("doesn't show a long or odd detail", async () => {
+    for (const body of [{ detail: "x".repeat(301) }, { detail: 5 }, "<html>"]) {
+      const result = await deleteAccount(
+        () => Promise.resolve(answer(422, body)),
+        BASE,
+        TOKEN,
+        "jake",
+      );
+      expect(result).toEqual({ kind: "problem", message: "The server answered 422." });
+    }
+  });
+
+  it("reads a cross-site refusal as a reload", async () => {
+    const result = await deleteAccount(() => Promise.resolve(answer(403)), BASE, TOKEN, "jake");
+    expect(result.kind === "problem" && result.message).toContain("Reload");
+  });
+});
+
+describe("the small helpers", () => {
+  it("confirms the name as the server does: case and outer spaces don't matter", () => {
+    expect(confirms(" Jake ", "jake")).toBe(true);
+    expect(confirms("jak", "jake")).toBe(false);
+    expect(confirms("", "jake")).toBe(false);
+  });
+
+  it("writes days the same on every machine", () => {
+    expect(dayText("2026-12-01T23:59:00Z")).toBe("Dec 1, 2026");
+    expect(dayText("nonsense")).toBe("unknown");
+  });
+});
+
+describe("the page", () => {
+  function remembered(store: Store): string {
+    return (JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token ?? "";
+  }
+
+  it("asks a signed-out person to sign in with Google or a key, then shows the account", async () => {
+    const store = new Store();
+    const { fetch } = server();
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    const google = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(google.getAttribute("href")).toBe(SIGN_IN_HREF);
+    expect(SIGN_IN_HREF).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
+    fireEvent.input(screen.getByLabelText("Or use your access key"), {
+      target: { value: ` ${TOKEN} ` },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show my account" }));
+    await screen.findByText("jake@example.com");
+    expect(remembered(store)).toBe(TOKEN);
+    expect(screen.getByText("Google")).toBeTruthy();
+    expect(screen.getByText("Dec 1, 2026")).toBeTruthy();
+    expect(screen.getByText("2 browsers and extensions")).toBeTruthy();
+    expect(
+      screen.getByText("ESPN leagues read for waiver advice (server memory only)"),
+    ).toBeTruthy();
+  });
+
+  it("deletes only once the name is typed, then forgets the key", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    const seen: unknown[] = [];
+    const { calls, fetch } = server((body) => {
+      seen.push(body);
+      return { status: 200, body: DELETED };
+    });
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    const button = await screen.findByRole("button", { name: "Delete my account and data" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    const field = screen.getByLabelText(/Type your account name, jake, to confirm/);
+    fireEvent.input(field, { target: { value: "jak" } });
+    fireEvent.submit(button.closest("form") as HTMLFormElement);
+    expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(0);
+    fireEvent.input(field, { target: { value: "Jake" } });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    await screen.findByRole("heading", { name: "Your account is deleted" });
+    expect(seen).toEqual([{ confirm: "Jake" }]);
+    expect(screen.getByText("2 signed-in browsers and extensions were signed out.")).toBeTruthy();
+    expect(screen.getByText("Your email is off the invite list.")).toBeTruthy();
+    expect(remembered(store)).toBe("");
+    // It doesn't go back to the server to load an account that is gone.
+    expect(calls.filter((call) => call.method === "GET")).toHaveLength(1);
+  });
+
+  it("keeps the account on screen and says why when the delete fails", async () => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    const { fetch } = server(() => ({
+      status: 503,
+      body: { detail: "Some of your data couldn't be deleted just now, so your account was kept." },
+    }));
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.input(await screen.findByLabelText(/to confirm/), { target: { value: "jake" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account and data" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("your account was kept");
+    expect(remembered(store)).toBe(TOKEN);
+    expect(screen.getByRole("button", { name: "Delete my account and data" })).toBeTruthy();
+  });
+
+  it("explains that the shared key has no account", async () => {
+    const fetch: AccountFetch = () => Promise.resolve(answer(409, { detail: "x" }));
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    await screen.findByRole("heading", { name: "No account here" });
+    expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
+  });
+
+  it("offers to try again when the server can't be reached", async () => {
+    let up = false;
+    const fetch: AccountFetch = () =>
+      up ? Promise.resolve(answer(200, DATA)) : Promise.reject(new Error("down"));
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    await screen.findByRole("alert");
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByText("jake@example.com")).toBeTruthy());
+  });
+
+  it("links the privacy policy and the terms", async () => {
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
+    const links = await screen.findAllByRole("link", { name: "Privacy policy" });
+    expect(links[0]?.getAttribute("href")).toBe("../privacy/");
+    expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(
+      "../terms/",
+    );
+  });
+});

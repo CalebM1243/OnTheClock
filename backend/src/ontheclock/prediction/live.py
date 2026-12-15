@@ -43,6 +43,7 @@ from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.adp import AdpTable, RoomList, fill_from_list
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import scoring_bucket
+from ontheclock.prediction.cpu_seats import model_for_room
 from ontheclock.prediction.dataset import (
     IDP_SLOTS,
     MAX_ROUNDS,
@@ -367,6 +368,10 @@ class LiveState:
     """Team index -> the model's belief about the team given its picks (see
     :meth:`LogitMixture.start`; empty for models without styles)."""
     unknown_players_drafted: int
+    model: PickModel
+    """The model as it reads this room: the predictor's own, or in a room with
+    computer seats that model with the computer's style
+    (:func:`~ontheclock.prediction.cpu_seats.model_for_room`)."""
 
 
 class LivePredictor:
@@ -480,7 +485,7 @@ class LivePredictor:
                     {position.value: n for position, n in spec.position_limits.items()},
                 )
         priors = priors or {}
-        model = self.model
+        model = model_for_room(self.model, context)
         state = BatchState(spec, universe.size)
         posteriors: dict[int, Array] = {}
         if isinstance(model, LogitMixture):
@@ -511,8 +516,8 @@ class LivePredictor:
                 )
                 state.seed_roster(owner, index, group)
         for pick in engine.picks:
-            unknown += self._record(universe, state, teams, posteriors, pick)
-        return LiveState(universe, spec, teams, state, posteriors, unknown)
+            unknown += self._record(model, universe, state, teams, posteriors, pick)
+        return LiveState(universe, spec, teams, state, posteriors, unknown, model)
 
     def advance(self, live: LiveState, picks: Iterable[DraftPick]) -> LiveState:
         """``live`` after ``picks`` as well: the picks made since it was rebuilt, in
@@ -523,13 +528,14 @@ class LivePredictor:
         posteriors = dict(live.log_posteriors)
         unknown = live.unknown_players_drafted
         for pick in picks:
-            unknown += self._record(live.universe, state, live.teams, posteriors, pick)
+            unknown += self._record(live.model, live.universe, state, live.teams, posteriors, pick)
         return replace(
             live, state=state, log_posteriors=posteriors, unknown_players_drafted=unknown
         )
 
     def _record(
         self,
+        model: PickModel,
         universe: Universe,
         state: BatchState,
         teams: Mapping[str, int],
@@ -548,7 +554,6 @@ class LivePredictor:
             if index >= 0:
                 state.available[:, index] = False
             return 0
-        model = self.model
         if index >= 0 and isinstance(model, LogitMixture):
             per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
             posteriors[owner] = model.update(
@@ -594,13 +599,13 @@ class LivePredictor:
         if stop is not None and stop():
             raise SimulationStopped  # before the pass over the picks so far, too
         live = self.rebuild(engine, priors, room_list)
-        teams, universe, spec = live.teams, live.universe, live.spec
+        teams, universe, spec, model = live.teams, live.universe, live.spec, live.model
         if manager_id not in teams:
             raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
         me = teams[manager_id]
         state = live.state
         said = {teams[m]: word for m, word in (presence or {}).items() if m in teams}
-        posteriors = self._held(live.log_posteriors, said)
+        posteriors = self._held(model, live.log_posteriors, said)
 
         first, second, third, my_picks = _turns(engine, teams, me)
         current = engine.on_the_clock()
@@ -610,16 +615,14 @@ class LivePredictor:
         after_pick_no = my_picks[2] if len(my_picks) > 2 else None
         ahead = [*first, *second, *third]
 
-        correction = (
-            self.model.availability_calibration if isinstance(self.model, LogitMixture) else None
-        )
+        correction = model.availability_calibration if isinstance(model, LogitMixture) else None
         picked: Array | None = None
         p_next = np.ones(universe.size)
         p_following: Array | None = None
         p_after: Array | None = None
         if next_pick_no is not None:
             result = simulate_availability(
-                self.model,
+                model,
                 universe,
                 state,
                 ahead,
@@ -662,8 +665,8 @@ class LivePredictor:
             model_name=self.model.name,
             adp_key=self.adp.key,
             room_list_used=universe.list_order is not None
-            and isinstance(self.model, LogitMixture)
-            and self.model.autopick is not None,
+            and isinstance(model, LogitMixture)
+            and model.autopick is not None,
             runs=self.runs if next_pick_no is not None else 0,
             on_the_clock=on_the_clock,
             next_pick_no=next_pick_no,
@@ -673,8 +676,8 @@ class LivePredictor:
             after_pick_no=after_pick_no,
             picks_before_after=len(ahead) if after_pick_no else None,
             players=players,
-            opponents=self._opponents(teams, me, first, posteriors, said),
-            current_pick_likely=self._likely(engine, universe, state, teams, me, posteriors),
+            opponents=self._opponents(model, teams, me, first, posteriors, said),
+            current_pick_likely=self._likely(model, engine, universe, state, teams, me, posteriors),
             upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
             players_from_list=sum(pid not in self._known for pid in universe.player_ids),
@@ -683,11 +686,11 @@ class LivePredictor:
             history=history,
         )
 
+    @staticmethod
     def _held(
-        self, posteriors: Mapping[int, Array], said: Mapping[int, Presence]
+        model: PickModel, posteriors: Mapping[int, Array], said: Mapping[int, Presence]
     ) -> Mapping[int, Array]:
         """The beliefs with the user's word about a team put over the model's own."""
-        model = self.model
         if not said or not isinstance(model, LogitMixture):
             return posteriors
         return {
@@ -695,15 +698,15 @@ class LivePredictor:
             for team, belief in posteriors.items()
         }
 
+    @staticmethod
     def _opponents(
-        self,
+        model: PickModel,
         teams: Mapping[str, int],
         me: int,
         first: list[tuple[int, int]],
         posteriors: Mapping[int, Array],
         said: Mapping[int, Presence],
     ) -> tuple[OpponentOutlook, ...]:
-        model = self.model
         has_autopick = isinstance(model, LogitMixture) and model.autopick is not None
         out = []
         for manager_id, team in sorted(teams.items(), key=lambda item: item[1]):
@@ -727,6 +730,7 @@ class LivePredictor:
 
     def _likely(
         self,
+        model: PickModel,
         engine: DraftEngine,
         universe: Universe,
         state: BatchState,
@@ -738,12 +742,12 @@ class LivePredictor:
         if current is None or teams[current.manager_id] == me or self.likely_picks < 1:
             return ()
         team = teams[current.manager_id]
-        if isinstance(self.model, LogitMixture):
-            log_p = self.model.log_probs(
+        if isinstance(model, LogitMixture):
+            log_p = model.log_probs(
                 universe, state, team, current.pick_no, log_posterior=posteriors[team]
             )
         else:
-            log_p = self.model.log_probs(universe, state, team, current.pick_no)
+            log_p = model.log_probs(universe, state, team, current.pick_no)
         top = np.argsort(-log_p)[: self.likely_picks]
         return tuple(
             LikelyPick(

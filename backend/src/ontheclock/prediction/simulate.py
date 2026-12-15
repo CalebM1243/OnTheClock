@@ -20,7 +20,14 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ontheclock.prediction.features import alt_features, alt_raw, group_features, rank_features
+from ontheclock.prediction.features import (
+    alt_raw,
+    alt_utility,
+    alt_weights_by_group,
+    draft_progress,
+    group_features,
+    rank_features,
+)
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
 from ontheclock.prediction.state import BatchState, ranks_among
 from ontheclock.prediction.universe import OTHER, Universe
@@ -155,6 +162,7 @@ def _run_mixture(
     comps = model.all_components
     k = len(comps)
     wa = np.stack([c.alt for c in comps])  # (K, FA)
+    ws = np.stack([c.slope for c in comps])  # (K, FS)
     wg = np.stack([c.group for c in comps])  # (K, FG)
     wr = np.stack([c.rank for c in comps])  # (K, FR)
     switching = model.switching
@@ -194,8 +202,9 @@ def _run_mixture(
             flip = rng.random(batch.runs) < np.where(gone, switching.back, switching.leave)
             away[team] = gone ^ flip
         raw = alt_raw(universe, batch.spec, pick_no)
-        alt_u = (alt_features(raw.value, raw.rounds, raw.rel_spread) @ wa.T).T  # (K, P)
-        group_f = group_features(batch, team, pick_no)  # (R, G, FG)
+        by_group = alt_weights_by_group(wa, ws, draft_progress(batch.spec, pick_no))
+        alt_u = alt_utility(raw, by_group, universe.group)  # (K, P)
+        group_f = group_features(batch, team, pick_no, universe.group)  # (R, G, FG)
         group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
         u = alt_u.astype(np.float32)[arch]  # (R, P)
         u += group_u.astype(np.float32)[:, universe.group]

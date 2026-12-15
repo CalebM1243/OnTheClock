@@ -42,7 +42,7 @@ from typing import Any, Literal
 
 from ontheclock.adapters.base import DraftSource, HintedSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
-from ontheclock.domain.events import ContextLoaded
+from ontheclock.domain.events import AuctionBlockChanged, ContextLoaded
 from ontheclock.engine import DraftEngine
 from ontheclock.sessions.tasks import stop_tasks
 
@@ -110,6 +110,11 @@ class DraftSession:
         self._task: asyncio.Task[None] | None = None
         self._ended = asyncio.Event()
         self._pulse = asyncio.Event()
+        self._block_pulse = asyncio.Event()
+        self.block: AuctionBlockChanged | None = None
+        """In an auction, who is up for bids as the feed last said (Sleeper's feed says;
+        ``None`` until it has). Not part of the board: a change here leaves the engine,
+        its version and :meth:`wait_changed` alone, and wakes :meth:`wait_block_changed`."""
         self.error: AdapterError | None = None
         """Why the feed stopped, if it failed (``None`` for a finished draft)."""
         self.started_at = self.last_used = monotonic()
@@ -125,6 +130,11 @@ class DraftSession:
         try:
             with self._feed_scope():
                 async for event in self._source.events():
+                    if isinstance(event, AuctionBlockChanged):
+                        self.block = event
+                        pulse, self._block_pulse = self._block_pulse, asyncio.Event()
+                        pulse.set()
+                        continue
                     if self._engine is None:
                         # The stream always opens with the context; nothing can be
                         # applied before it.
@@ -168,6 +178,11 @@ class DraftSession:
         is tied to this moment by the call itself, so it may be awaited later, or
         handed to a task that starts later, and still sees a change made in between."""
         return self._pulse.wait()
+
+    def wait_block_changed(self) -> Coroutine[Any, Any, Literal[True]]:
+        """A wait for the next change of :attr:`block` after this call, tied to the
+        moment of the call like :meth:`wait_changed`."""
+        return self._block_pulse.wait()
 
     # ------------------------------------------------------------------- state
 

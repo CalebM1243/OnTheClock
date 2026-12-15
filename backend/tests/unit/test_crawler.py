@@ -498,6 +498,7 @@ def test_the_kinds_of_problem_kept_are_bounded() -> None:
         ({"seasons": ()}, "season"),
         ({"seasons": ("2026",), "min_teams": 1}, "min_teams"),
         ({"seasons": ("2026",), "min_teams": 10, "max_teams": 8}, "min_teams"),
+        ({"seasons": ("2026",), "dynasty_only": True}, "dynasty"),
     ],
 )
 def test_filter_validation(kwargs: dict[str, object], message: str) -> None:
@@ -664,3 +665,97 @@ async def test_summary_gives_the_yield_per_thousand_calls(
 def test_round_limit_must_be_positive() -> None:
     with pytest.raises(ValueError, match="max_rounds"):
         CrawlFilter(seasons=("2026",), max_rounds=0)
+
+
+# ------------------------------------------------------------------ dynasty crawls
+
+DYNASTY_ONLY = CrawlFilter(
+    seasons=("2026",),
+    league_kinds=frozenset({LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.DYNASTY}),
+    dynasty_only=True,
+)
+
+
+def _rookie_board(fake: FakeSleeperAPI, draft_id: str, **kwargs: object) -> dict[str, object]:
+    """A three-round board in a league that starts six: a rookie draft's shape."""
+    draft = add_draft(fake, draft_id, U[0:4], rounds=3, **kwargs)  # type: ignore[arg-type]
+    fake.responses[f"/draft/{draft_id}"]["settings"].update(
+        {"slots_qb": 1, "slots_rb": 2, "slots_wr": 2, "slots_te": 1, "slots_bn": 5}
+    )
+    return draft
+
+
+async def test_a_dynasty_crawl_keeps_rookie_drafts_and_what_the_room_offered(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    rookie = _rookie_board(fake_sleeper, "rookie", league_id="L-d", league_kind=2)
+    fake_sleeper.responses["/draft/rookie"]["settings"]["player_type"] = 1
+    list_drafts(fake_sleeper, U[0], "2026", [rookie])
+    out: list[CorpusDraft] = []
+    stats = await crawler(client, crawl_filter=DYNASTY_ONLY).run([U[0]], out.append)
+    (kept,) = out
+    assert (kept.league_kind, kept.rounds, kept.platform_player_type) == (
+        LeagueKind.DYNASTY,
+        3,
+        1,
+    )
+    assert kept.is_complete
+    assert stats.kept_dynasty == {"short dynasty unlabelled pool 1": 1}
+    assert "Dynasty drafts kept: short dynasty unlabelled pool 1 1." in stats.summary()
+    # Redraft training still never sees it.
+    assert left_out_reason(kept, DatasetConfig(min_teams=2)) == "dynasty league"
+
+
+async def test_a_short_board_outside_a_dynasty_league_is_still_dropped(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """A supplemental draft in a keeper league: short, but no rookie draft. It costs
+    the league call, which is what tells the two apart."""
+    supp = _rookie_board(fake_sleeper, "supp", league_id="L-k", league_kind=1)
+    list_drafts(fake_sleeper, U[0], "2026", [supp])
+    out: list[CorpusDraft] = []
+    stats = await crawler(client, crawl_filter=DYNASTY_ONLY).run([U[0]], out.append)
+    assert out == []
+    assert stats.skipped["fewer rounds than starters"] == 1
+    assert calls_about(fake_sleeper, "supp", "L-k") == ["/draft/supp", "/league/L-k"]
+
+
+async def test_a_dynasty_crawl_drops_redraft_but_keeps_startups_on_dynasty_rankings(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    redraft = add_draft(fake_sleeper, "redraft", U[0:4], league_id="L-r")
+    keeper = add_draft(fake_sleeper, "keeper", U[0:4], league_id="L-k", league_kind=1)
+    startup = add_draft(fake_sleeper, "startup", U[0:4], league_id="L-s")
+    fake_sleeper.responses["/draft/startup"]["metadata"] = {"scoring_type": "dynasty_2qb"}
+    dyn = add_draft(fake_sleeper, "dyn", U[0:4], league_id="L-d", league_kind=2)
+    list_drafts(fake_sleeper, U[0], "2026", [redraft, keeper, startup, dyn])
+    out: list[CorpusDraft] = []
+    stats = await crawler(client, crawl_filter=DYNASTY_ONLY).run([U[0]], out.append)
+    assert {d.draft_hash for d in out} == {HASH("startup"), HASH("dyn")}
+    assert stats.skipped["not dynasty"] == 2
+    assert stats.kept_dynasty == {
+        "full redraft labelled pool ?": 1,
+        "full dynasty unlabelled pool ?": 1,
+    }
+    # Their picks were never read.
+    assert "/draft/redraft/picks" not in fake_sleeper.calls
+    assert "/draft/keeper/picks" not in fake_sleeper.calls
+
+
+async def test_a_dynasty_crawl_visits_dynasty_managers_first(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """The mirror of the redraft order: managers met in a kept (dynasty) draft come
+    before those met only in redraft leagues."""
+    dyn_users = [U[0], U[4], U[5], U[6]]
+    red_users = [U[0], U[1], U[2], U[3]]
+    red = add_draft(fake_sleeper, "red", red_users, league_id="L-r")
+    dyn = add_draft(fake_sleeper, "dyn", dyn_users, league_id="L-d", league_kind=2)
+    list_drafts(fake_sleeper, U[0], "2026", [red, dyn])
+    for u in red_users[1:]:
+        list_drafts(fake_sleeper, u, "2026", [red])
+    for u in dyn_users[1:]:
+        list_drafts(fake_sleeper, u, "2026", [dyn])
+    await crawler(client, crawl_filter=DYNASTY_ONLY).run([U[0]], lambda d: None)
+    visited = [c.split("/")[2] for c in fake_sleeper.calls if c.startswith("/user/")]
+    assert visited == [U[0], *dyn_users[1:], *red_users[1:]]

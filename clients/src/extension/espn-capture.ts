@@ -242,23 +242,24 @@ export class EspnCapture {
       if (left <= 0) return Promise.reject(new Error("out of time"));
       return this.readJson(url, headers, 1, left);
     };
-    const out: Json[] = [];
-    for (const season of pastSeasons(league, room.season)) {
-      if (this.dead || now() >= deadline) break;
+    // The seasons are read side by side, so the feed waits for the slowest season's
+    // two reads, not for every read in turn.
+    const one = async (season: string): Promise<Json | null> => {
       try {
         const past = await read(pastLeagueUrl(room, season));
         const ids = draftedIds(past);
-        if (ids.length === 0) continue;
+        if (ids.length === 0 || this.dead) return null;
         const players = await read(pastPlayersUrl(season), {
           "X-Fantasy-Filter": pastPlayersFilter(ids),
         }).catch(() => []);
         const keys = await ownerKeys(past, room.leagueId, digest);
-        out.push(pastSeasonForServer(season, past, players, keys));
+        return pastSeasonForServer(season, past, players, keys);
       } catch {
-        // That season is left out; the others may still be read.
+        return null; // That season is left out; the others may still be read.
       }
-    }
-    return out;
+    };
+    const seasons = await Promise.all(pastSeasons(league, room.season).map(one));
+    return seasons.filter((season): season is Json => season !== null);
   }
 
   // ------------------------------------------------------------------ worker

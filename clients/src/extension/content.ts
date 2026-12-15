@@ -33,6 +33,8 @@ if (window.top === window) {
   // News from the tap in the page (`sleeper-tap.ts`). Anything in the page can post
   // it. A pick hint can only ask the server for an early read, which the server
   // paces; the block is checked field by field and only ever shown as text.
+  // A dropped network comes back: connect now instead of after the back-off.
+  window.addEventListener("online", () => overlay.online());
   window.addEventListener("message", (event: MessageEvent) => {
     if (event.source !== window) return;
     const draftId = readPickSeen(event.data);

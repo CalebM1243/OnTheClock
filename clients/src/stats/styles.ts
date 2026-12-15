@@ -8,7 +8,7 @@ a { color: #8ab8ff; }
 .ots-header h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
 .ots-header h1 svg { color: #ffb224; }
 .ots-header h1 span { color: #a7b1bf; font-weight: 500; }
-.ots-header a { font-size: 14px; }
+.ots-header a { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; }
 .ots-page { display: flex; flex-direction: column; gap: 18px; }
 .ots-hero { padding: 26px 24px; border-radius: 18px; background: linear-gradient(135deg, #1d1a12 0%, #171c23 60%); border: 1px solid #3a3020; }
 .ots-kicker { margin: 0; color: #ffb224; font-weight: 600; font-size: 14px; letter-spacing: .02em; text-transform: uppercase; }

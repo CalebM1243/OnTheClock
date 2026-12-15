@@ -14,6 +14,7 @@ and dashboard can share the same shape (see ``docs/ARCHITECTURE.md``).
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
@@ -27,8 +28,10 @@ from ontheclock.domain.draft_order import PickPosition, pick_no_for, position_of
 from ontheclock.domain.enums import (
     DraftStatus,
     DraftType,
+    DynastyDraftKind,
     LeagueKind,
     Platform,
+    PlayerPool,
     Position,
     RosterSlot,
 )
@@ -43,6 +46,7 @@ __all__ = [
     "PlayerRef",
     "RosterRequirements",
     "ScoringSettings",
+    "SeasonSettings",
     "TradedPick",
 ]
 
@@ -62,6 +66,9 @@ class DomainModel(BaseModel):
 
 # --------------------------------------------------------------------------- people
 
+MAX_DIVISION_ID = 63
+"""Far above any platform's division numbers (Sleeper counts from 1, ESPN from 0)."""
+
 
 class Manager(DomainModel):
     """A team in the draft.
@@ -80,9 +87,14 @@ class Manager(DomainModel):
     """The draft-board column this team was given, if the order is set."""
     has_account: bool | None = None
     """Whether a person's account holds this seat, where the platform says: on Sleeper
-    an empty team in a league and a CPU seat in a mock have none. ``None`` when the
-    platform doesn't say (ESPN's draft room does not name accounts). The pick
-    prediction starts a seat without one much nearer to "on autopick"."""
+    an empty team in a league and a CPU seat in a mock have none; on ESPN only a mock
+    lobby room says, where a team nobody joined is the computer's. ``None`` when the
+    platform doesn't say (an ESPN league). The pick prediction starts a seat without
+    one much nearer to "on autopick"."""
+    division: int | None = Field(default=None, ge=0, le=MAX_DIVISION_ID)
+    """The league division the team plays in, where the league has two or more (the
+    platform's own number); ``None`` otherwise. Division winners take the top playoff
+    seeds."""
 
     @property
     def name(self) -> str:
@@ -160,6 +172,8 @@ class DraftSettings(DomainModel):
     """Snake only. ``0`` = none; ``3`` = third-round reversal."""
     auction_budget: int | None = Field(default=None, ge=0)
     nomination_timer_seconds: int | None = Field(default=None, ge=0)
+    player_pool: PlayerPool = PlayerPool.ALL
+    """Which players the room offers (Sleeper's draft setting ``player_type``)."""
 
     @model_validator(mode="after")
     def _auction_needs_budget(self) -> DraftSettings:
@@ -246,6 +260,51 @@ class ScoringSettings(DomainModel):
     room shows, which is what autopick and many managers follow."""
 
 
+MAX_SEASON_WEEKS = 18
+"""NFL weeks in a season: no fantasy season, playoffs included, runs past them."""
+MAX_PLAYOFF_TEAMS = 16
+"""Far above any real playoff field."""
+MAX_ROUND_WEEKS = 4
+
+
+class SeasonSettings(DomainModel):
+    """How the league's season runs after the draft, as the platform states it."""
+
+    regular_weeks: int = Field(ge=1, le=MAX_SEASON_WEEKS)
+    """Weeks of regular-season games (head to head)."""
+    playoff_teams: int = Field(ge=2, le=MAX_PLAYOFF_TEAMS)
+    round_weeks: tuple[int, ...] = ()
+    """Weeks each playoff round lasts, first round first (a two-week round adds up both
+    weeks). Empty: one week each."""
+    reseed: bool = False
+    """After each playoff round the best seed left plays the worst (else a fixed
+    bracket)."""
+    median_game: bool = False
+    """Every regular week each team also plays the league's median score: one more win
+    or loss a week."""
+
+    @property
+    def rounds(self) -> int:
+        """Playoff rounds, the final included (the top seeds rest while the bracket is
+        short of teams)."""
+        return math.ceil(math.log2(self.playoff_teams))
+
+    @property
+    def weeks(self) -> int:
+        """The whole season, playoffs included."""
+        return self.regular_weeks + (sum(self.round_weeks) if self.round_weeks else self.rounds)
+
+    @model_validator(mode="after")
+    def _check_rounds(self) -> Self:
+        if self.round_weeks and len(self.round_weeks) != self.rounds:
+            raise ValueError(f"{self.playoff_teams} playoff teams play {self.rounds} rounds")
+        if any(not 1 <= weeks <= MAX_ROUND_WEEKS for weeks in self.round_weeks):
+            raise ValueError(f"a playoff round lasts 1 to {MAX_ROUND_WEEKS} weeks")
+        if self.weeks > MAX_SEASON_WEEKS:
+            raise ValueError(f"the season runs past NFL week {MAX_SEASON_WEEKS}")
+        return self
+
+
 # ------------------------------------------------------------------------- ownership
 
 
@@ -293,6 +352,9 @@ class DraftContext(DomainModel):
     scoring: ScoringSettings
     keepers: tuple[Keeper, ...] = ()
     start_time: datetime | None = None
+    season_settings: SeasonSettings | None = None
+    """The league's regular season and playoffs. ``None`` for a mock draft, or when the
+    platform doesn't say: the draft report then assumes the common format."""
 
     # ---------------------------------------------------------------- validation
 
@@ -339,6 +401,26 @@ class DraftContext(DomainModel):
             return self._managers_by_id[platform_id]
         except KeyError:
             raise KeyError(f"no manager {platform_id!r} in draft {self.draft_id}") from None
+
+    @property
+    def dynasty_kind(self) -> DynastyDraftKind | None:
+        """Which dynasty draft this is, or ``None`` for any other draft.
+
+        A draft is dynasty if its league is a dynasty league, or its room ranks players
+        for dynasty (the platform's label names it, e.g. Sleeper's ``dynasty_ppr``: a
+        startup set up as a mock or a redraft league). It is a rookie draft if the room
+        offers only rookies, or if a dynasty league's board is too short to fill one
+        lineup (the yearly rookie draft is a few rounds)."""
+        label = (self.scoring.platform_label or "").lower()
+        dynasty = self.league_kind is LeagueKind.DYNASTY or label.startswith("dynasty")
+        if self.settings.player_pool is PlayerPool.ROOKIES:
+            return DynastyDraftKind.ROOKIE
+        if not dynasty:
+            return None
+        short = self.settings.rounds < self.roster.starters
+        if short and self.league_kind is LeagueKind.DYNASTY:
+            return DynastyDraftKind.ROOKIE
+        return DynastyDraftKind.STARTUP
 
     @property
     def has_pick_order(self) -> bool:

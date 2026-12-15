@@ -1,13 +1,19 @@
 /**
  * What the live channel sends (`WS /api/v1/sleeper/drafts/{id}/channel`), and what a
  * client sends: the hello, then only pick hints (see `ChannelClient.pickSeen`). The bodies are the REST bodies of `/live`,
- * `/availability` and `/advice`, typed in `api.gen.ts`.
+ * `/availability`, `/advice` and `/block`, typed in `api.gen.ts`.
  *
  * Everything that arrives is checked before the rest of the client sees it. The
  * check is of shape, not of meaning: enough that the code which reads a message
  * can't trip over a missing list or a string where an object should be.
  */
-import type { AvailabilityReport, LiveDraft, ServedAdvice } from "./api.gen";
+import type {
+  AuctionBlockNow,
+  AvailabilityReport,
+  LiveDraft,
+  ServedAdvice,
+  ServedReport,
+} from "./api.gen";
 
 export interface Hello {
   readonly token?: string;
@@ -18,6 +24,8 @@ export interface Hello {
   /** Ask for pick advice as well (needs `slot`). */
   readonly advice?: boolean;
   readonly adviceTop?: number;
+  /** Ask for the draft report once the draft is over (sent before the goodbye). */
+  readonly report?: boolean;
 }
 
 export type LiveMessage = LiveDraft & {
@@ -25,6 +33,9 @@ export type LiveMessage = LiveDraft & {
   /** The server takes pick hints on the channel (older servers leave this out, and
    * close a channel that sends one). */
   readonly takesHints?: boolean;
+  /** The longest the server lets the connection go without a message (older servers
+   * leave this out, and send no beats). */
+  readonly beatSeconds?: number;
 };
 export interface AvailabilityMessage {
   readonly type: "availability";
@@ -40,11 +51,34 @@ export interface AdviceUnavailableMessage {
   readonly detail: string;
 }
 
+/** Once the draft is over: every team graded and the league power-ranked. */
+export type ReportMessage = ServedReport & { readonly type: "report" };
+export interface ReportUnavailableMessage {
+  readonly type: "reportUnavailable";
+  readonly detail: string;
+}
+
+/** In a Sleeper auction: who is up for bids, as the server's feed last read it. */
+export type BlockMessage = AuctionBlockNow & { readonly type: "block" };
+
+/** Nothing new; the connection is alive (see `beatSeconds`). The channel client keeps
+ * these to itself. */
+export interface BeatMessage {
+  readonly type: "beat";
+}
+
 export type ChannelMessage =
-  LiveMessage | AvailabilityMessage | UnavailableMessage | AdviceMessage | AdviceUnavailableMessage;
+  | LiveMessage
+  | AvailabilityMessage
+  | UnavailableMessage
+  | AdviceMessage
+  | AdviceUnavailableMessage
+  | ReportMessage
+  | ReportUnavailableMessage
+  | BlockMessage;
 
 export type ParseResult =
-  | { readonly ok: true; readonly message: ChannelMessage }
+  | { readonly ok: true; readonly message: ChannelMessage | BeatMessage }
   /** A `type` this client does not know: a newer server. Ignored, not an error. */
   | { readonly ok: false; readonly unknownType: string }
   | { readonly ok: false; readonly unknownType?: undefined; readonly problem: string };
@@ -240,6 +274,38 @@ function checkReport(problems: string[], value: unknown): void {
   }
 }
 
+/** Where the numbers came from, which every advice and report notes. */
+function checkProjections(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "projections is not an object")) return;
+  const projections = value as Json;
+  need(problems, isNullOr(projections.season, isText), "projections.season");
+  need(problems, isNullOr(projections.source, isText), "projections.source");
+  // Absent on a server from before stand-in seasons: that is not a fault.
+  need(
+    problems,
+    projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
+    "projections.standsInFor",
+  );
+}
+
+/** A dynasty draft's ages and later seasons, as the panel shows them. */
+function checkDynasty(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "dynasty is not an object")) return;
+  const dynasty = value as Json;
+  need(problems, isText(dynasty.kind), "dynasty.kind");
+  need(problems, isText(dynasty.pool), "dynasty.pool");
+  need(problems, typeof dynasty.calibrated === "boolean", "dynasty.calibrated");
+  each(problems, dynasty.players, "dynasty.players", (player, where) => {
+    need(problems, isText(player.playerId), `${where}.playerId`);
+    need(problems, isNullOr(player.age, isNumber), `${where}.age`);
+    need(
+      problems,
+      Array.isArray(player.seasons) && player.seasons.every(isNumber),
+      `${where}.seasons`,
+    );
+  });
+}
+
 function checkAdvice(problems: string[], message: Json): void {
   need(problems, isNullOr(message.noOddsBecause, isText), "noOddsBecause");
   if (message.research !== null && message.research !== undefined) {
@@ -249,20 +315,19 @@ function checkAdvice(problems: string[], message: Json): void {
       need(problems, isNullOr(research.reason, isText), "research.reason");
     }
   }
-  if (need(problems, isObject(message.projections), "projections is not an object")) {
-    const projections = message.projections as Json;
-    need(problems, isNullOr(projections.season, isText), "projections.season");
-    need(problems, isNullOr(projections.source, isText), "projections.source");
-    // Absent on a server from before stand-in seasons: that is not a fault.
-    need(
-      problems,
-      projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
-      "projections.standsInFor",
-    );
+  checkProjections(problems, message.projections);
+  // Absent on a server from before dynasty drafts: that is not a fault.
+  if (message.dynasty !== null && message.dynasty !== undefined) {
+    checkDynasty(problems, message.dynasty);
   }
   if (!need(problems, isObject(message.advice), "advice is not an object")) return;
   const draft = message.advice as Json;
   need(problems, isCount(draft.engineVersion), "advice.engineVersion");
+  need(
+    problems,
+    Array.isArray(draft.rosterWithoutProjection) && draft.rosterWithoutProjection.every(isText),
+    "advice.rosterWithoutProjection",
+  );
   need(problems, isText(draft.managerId), "advice.managerId");
   need(problems, typeof draft.onTheClock === "boolean", "advice.onTheClock");
   need(problems, isNullOr(draft.pickNo, isCount), "advice.pickNo");
@@ -307,6 +372,153 @@ function checkAdvice(problems: string[], message: Json): void {
   });
 }
 
+function checkMarketPick(problems: string[], value: unknown, where: string): void {
+  if (value === null) return;
+  if (!need(problems, isObject(value), `${where} is not an object`)) return;
+  const pick = value as Json;
+  need(problems, isText(pick.playerName), `${where}.playerName`);
+  need(problems, isNullOr(pick.position, isText), `${where}.position`);
+  need(problems, isNumber(pick.adp), `${where}.adp`);
+  need(problems, isNumber(pick.gain), `${where}.gain`);
+  need(problems, isNullOr(pick.pickNo, isCount), `${where}.pickNo`);
+  need(problems, isNullOr(pick.paid, isCount), `${where}.paid`);
+  need(problems, isNullOr(pick.expectedPrice, isNumber), `${where}.expectedPrice`);
+}
+
+function checkTeamReport(problems: string[], team: Json, where: string): void {
+  need(problems, isText(team.managerId), `${where}.managerId`);
+  need(problems, isNullOr(team.slot, isCount), `${where}.slot`);
+  need(problems, isText(team.name), `${where}.name`);
+  need(problems, isCount(team.powerRank), `${where}.powerRank`);
+  need(problems, isText(team.grade), `${where}.grade`);
+  for (const key of ["points", "pointsLow", "pointsHigh"] as const) {
+    need(problems, isNumber(team[key]), `${where}.${key}`);
+  }
+  need(problems, isChance(team.winRate), `${where}.winRate`);
+  need(problems, isNullOr(team.playoffs, isChance), `${where}.playoffs`);
+  need(problems, isNullOr(team.title, isChance), `${where}.title`);
+  need(problems, isCount(team.finishBest), `${where}.finishBest`);
+  need(problems, isCount(team.finishWorst), `${where}.finishWorst`);
+  for (const key of ["strengths", "weakSpots", "withoutProjection"] as const) {
+    const list = team[key];
+    need(problems, Array.isArray(list) && list.every(isText), `${where}.${key}`);
+  }
+  each(problems, team.lineup, `${where}.lineup`, (slot, at) => {
+    need(problems, isText(slot.label), `${at}.label`);
+    need(problems, isText(slot.slot), `${at}.slot`);
+    need(problems, isNullOr(slot.playerName, isText), `${at}.playerName`);
+    need(problems, isNumber(slot.points), `${at}.points`);
+    need(problems, isCount(slot.leagueRank), `${at}.leagueRank`);
+  });
+  if (team.market === null) return;
+  if (!need(problems, isObject(team.market), `${where}.market is not an object`)) return;
+  const market = team.market as Json;
+  need(problems, market.unit === "picks" || market.unit === "dollars", `${where}.market.unit`);
+  need(problems, isNumber(market.gain), `${where}.market.gain`);
+  need(problems, isCount(market.leagueRank), `${where}.market.leagueRank`);
+  checkMarketPick(problems, market.bestValue, `${where}.market.bestValue`);
+  checkMarketPick(problems, market.biggestReach, `${where}.market.biggestReach`);
+}
+
+function checkDraftReport(problems: string[], message: Json): void {
+  checkProjections(problems, message.projections);
+  if (!need(problems, isObject(message.report), "report is not an object")) return;
+  const report = message.report as Json;
+  need(problems, isText(report.draftId), "report.draftId");
+  need(problems, isCount(report.engineVersion), "report.engineVersion");
+  need(problems, isText(report.draftType), "report.draftType");
+  need(problems, isCount(report.seasons), "report.seasons");
+  need(problems, isCount(report.regularWeeks), "report.regularWeeks");
+  need(problems, isNullOr(report.playoffTeams, isCount), "report.playoffTeams");
+  // Absent from servers before the league's own season was read.
+  for (const key of ["leagueSettings", "reseed", "medianGame"] as const) {
+    need(
+      problems,
+      isMissingOr(report[key], (v) => typeof v === "boolean"),
+      `report.${key}`,
+    );
+  }
+  need(
+    problems,
+    isMissingOr(
+      report.roundWeeks,
+      (weeks) => Array.isArray(weeks) && weeks.length <= 8 && weeks.every(isCount),
+    ),
+    "report.roundWeeks",
+  );
+  need(problems, isMissingOr(report.divisions, isCount), "report.divisions");
+  each(problems, report.teams, "report.teams", (team, where) =>
+    checkTeamReport(problems, team, where),
+  );
+}
+
+function isTime(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
+function checkBlock(problems: string[], value: Json): void {
+  need(problems, isNullOr(value.at, isTime), "at");
+  need(problems, isTime(value.sentAt), "sentAt");
+  const block = value.block;
+  if (block === null) return;
+  if (!isObject(block)) {
+    problems.push("block");
+    return;
+  }
+  need(problems, isText(block.platformId), "block.platformId");
+  need(problems, isText(block.playerKey), "block.playerKey");
+  need(problems, isCount(block.bid), "block.bid");
+  need(problems, isNullOr(block.bidderSlot, isCount), "block.bidderSlot");
+  need(problems, isNullOr(block.nominatorSlot, isCount), "block.nominatorSlot");
+  need(problems, isNullOr(block.endsAt, isTime), "block.endsAt");
+}
+
+function checkLive(problems: string[], value: Json): void {
+  need(
+    problems,
+    value.feed === "following" || value.feed === "finished" || value.feed === "stopped",
+    "feed",
+  );
+  need(problems, isNullOr(value.feedError, isText), "feedError");
+  need(
+    problems,
+    isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
+    "takesHints",
+  );
+  need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
+  checkSnapshot(problems, value.snapshot);
+}
+
+/** Check a message's body by its type. False for a type this client doesn't know. */
+function checkBody(problems: string[], type: string, value: Json): boolean {
+  switch (type) {
+    case "live":
+      checkLive(problems, value);
+      return true;
+    case "availability":
+      checkReport(problems, value.report);
+      return true;
+    case "advice":
+      checkAdvice(problems, value);
+      return true;
+    case "report":
+      checkDraftReport(problems, value);
+      return true;
+    case "unavailable":
+    case "adviceUnavailable":
+    case "reportUnavailable":
+      need(problems, isText(value.detail), "detail");
+      return true;
+    case "block":
+      checkBlock(problems, value);
+      return true;
+    case "beat":
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** Read one message off the channel. Never throws. */
 export function parseMessage(text: unknown): ParseResult {
   if (typeof text !== "string") return { ok: false, problem: "not a text message" };
@@ -321,40 +533,13 @@ export function parseMessage(text: unknown): ParseResult {
   const type = value.type;
   if (typeof type !== "string") return { ok: false, problem: "no type" };
   const problems: string[] = [];
-  switch (type) {
-    case "live":
-      need(
-        problems,
-        value.feed === "following" || value.feed === "finished" || value.feed === "stopped",
-        "feed",
-      );
-      need(problems, isNullOr(value.feedError, isText), "feedError");
-      need(
-        problems,
-        isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
-        "takesHints",
-      );
-      checkSnapshot(problems, value.snapshot);
-      break;
-    case "availability":
-      checkReport(problems, value.report);
-      break;
-    case "advice":
-      checkAdvice(problems, value);
-      break;
-    case "unavailable":
-    case "adviceUnavailable":
-      need(problems, isText(value.detail), "detail");
-      break;
-    default:
-      return { ok: false, unknownType: type.slice(0, 40) };
-  }
+  if (!checkBody(problems, type, value)) return { ok: false, unknownType: type.slice(0, 40) };
   if (problems.length > 0) {
     const shown = problems.slice(0, 3).join("; ");
     const more = problems.length > 3 ? ` (+${problems.length - 3} more)` : "";
     return { ok: false, problem: `bad ${type} message: ${shown}${more}` };
   }
-  return { ok: true, message: value as unknown as ChannelMessage };
+  return { ok: true, message: value as unknown as ChannelMessage | BeatMessage };
 }
 
 /** The hello as the server wants it. Throws on values the server would refuse, so a
@@ -371,6 +556,7 @@ export function encodeHello(hello: Hello): string {
       out.adviceTop = wholeNumber("adviceTop", hello.adviceTop, 1, 200);
     }
   }
+  if (hello.report) out.report = true;
   const text = JSON.stringify(out);
   // The Docker image's web server refuses messages over 4 KB (close code 1009).
   if (text.length > 2000) throw new RangeError("hello too large (is the token right?)");

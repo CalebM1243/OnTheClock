@@ -319,7 +319,7 @@ class SnapshotStore:
             target = self.root / relative
             if target.exists():
                 raise SnapshotError(f"{relative} already exists")
-            _write_gzip(target, raw)
+            write_gzip_atomic(target, raw)
             entry = _entry(season, "saved", digest, relative, summary, taken_at)
         self._append(entry)
         return entry
@@ -348,52 +348,9 @@ class SnapshotStore:
             handle.flush()
             os.fsync(handle.fileno())
 
-    @contextlib.contextmanager
-    def locked(self) -> Iterator[None]:
-        """Only one run at a time. A lock older than :data:`LOCK_STALE` is left over
-        from a run that died, and is taken over. Its age is read from the wall clock
-        (file times are), not from the time a run was given."""
-        self.root.mkdir(parents=True, exist_ok=True)
-        lock = self.root / LOCK
-        token = f"{os.getpid()} {uuid.uuid4().hex}"
-        for _ in range(3):
-            try:
-                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except FileExistsError:
-                if not _stale(lock):
-                    raise SnapshotError("another snapshot run is in progress") from None
-                self._take_over(lock)
-                continue
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(token)
-            break
-        else:
-            raise SnapshotError("could not take the snapshot lock")
-        try:
-            yield
-        finally:
-            # Remove the lock only while it is still ours (a run that outlived
-            # LOCK_STALE may have been taken over).
-            with contextlib.suppress(OSError):
-                if lock.read_text(encoding="utf-8") == token:
-                    lock.unlink()
-
-    def _take_over(self, lock: Path) -> None:
-        """Move a stale lock aside under a unique name, so that of two runs that both
-        saw it stale only one moves it. If what was moved turns out to be fresh (the
-        other run took over first and made a new lock), put it back and stop."""
-        aside = lock.with_name(f"{LOCK}.stale-{uuid.uuid4().hex}")
-        try:
-            os.rename(lock, aside)
-        except FileNotFoundError:
-            return  # someone else moved it or finished; try to create again
-        try:
-            if not _stale(aside):
-                with contextlib.suppress(OSError):
-                    os.link(aside, lock)  # fails if a lock exists again: theirs holds
-                raise SnapshotError("another snapshot run is in progress")
-        finally:
-            aside.unlink(missing_ok=True)
+    def locked(self) -> contextlib.AbstractContextManager[None]:
+        """Only one run at a time (:func:`exclusive_lock`)."""
+        return exclusive_lock(self.root, LOCK, what="snapshot run")
 
 
 def _entry(
@@ -417,6 +374,55 @@ def _entry(
     )
 
 
+@contextlib.contextmanager
+def exclusive_lock(root: Path, name: str, *, what: str = "run") -> Iterator[None]:
+    """Only one holder at a time of the lock file ``root/name``. A lock older than
+    :data:`LOCK_STALE` is left over from a run that died, and is taken over. Its age is
+    read from the wall clock (file times are), not from the time a run was given."""
+    root.mkdir(parents=True, exist_ok=True)
+    lock = root / name
+    token = f"{os.getpid()} {uuid.uuid4().hex}"
+    for _ in range(3):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if not _stale(lock):
+                raise SnapshotError(f"another {what} is in progress") from None
+            _take_over(lock, what)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token)
+        break
+    else:
+        raise SnapshotError(f"could not take the {what} lock")
+    try:
+        yield
+    finally:
+        # Remove the lock only while it is still ours (a run that outlived
+        # LOCK_STALE may have been taken over).
+        with contextlib.suppress(OSError):
+            if lock.read_text(encoding="utf-8") == token:
+                lock.unlink()
+
+
+def _take_over(lock: Path, what: str) -> None:
+    """Move a stale lock aside under a unique name, so that of two runs that both
+    saw it stale only one moves it. If what was moved turns out to be fresh (the
+    other run took over first and made a new lock), put it back and stop."""
+    aside = lock.with_name(f"{lock.name}.stale-{uuid.uuid4().hex}")
+    try:
+        os.rename(lock, aside)
+    except FileNotFoundError:
+        return  # someone else moved it or finished; try to create again
+    try:
+        if not _stale(aside):
+            with contextlib.suppress(OSError):
+                os.link(aside, lock)  # fails if a lock exists again: theirs holds
+            raise SnapshotError(f"another {what} is in progress")
+    finally:
+        aside.unlink(missing_ok=True)
+
+
 def _stale(lock: Path) -> bool:
     """Whether ``lock`` is older than :data:`LOCK_STALE` by the wall clock (file times
     are), not by the time a run was given. A lock that is gone counts as stale."""
@@ -427,7 +433,7 @@ def _stale(lock: Path) -> bool:
     return datetime.now(UTC) - started >= LOCK_STALE
 
 
-def _write_gzip(target: Path, raw: Any) -> None:
+def write_gzip_atomic(target: Path, raw: Any) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".part")
     body = json.dumps(raw, ensure_ascii=False).encode("utf-8")

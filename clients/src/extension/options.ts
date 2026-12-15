@@ -1,6 +1,17 @@
 /** The settings page: glue between its form, `chrome` and `options-logic`. */
-import { save, testConnection, type OptionsDeps, type Outcome } from "./options-logic";
-import { loadServerSettings } from "./settings";
+import {
+  checkSetup,
+  googleOffered,
+  save,
+  serverPageHref,
+  signIn,
+  signOut,
+  testConnection,
+  type Outcome,
+  type SignInDeps,
+} from "./options-logic";
+import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
+import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
@@ -8,10 +19,15 @@ void chrome.storage.local
   .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
   .catch(() => undefined);
 
-const deps: OptionsDeps = {
+const deps: SignInDeps = {
   storage: chrome.storage.local,
   requestOrigin: (origins) => chrome.permissions.request({ origins: [origins] }),
+  hasOrigin: (origins) => chrome.permissions.contains({ origins: [origins] }),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  redirectUrl: (path) => chrome.identity.getRedirectURL(path),
+  launchWebAuthFlow: (url) => chrome.identity.launchWebAuthFlow({ url, interactive: true }),
+  randomBytes: (count) => crypto.getRandomValues(new Uint8Array(count)),
+  sha256: (data) => crypto.subtle.digest("SHA-256", data),
 };
 
 function element<T extends HTMLElement>(id: string, kind: new () => T): T {
@@ -24,34 +40,178 @@ const form = element("form", HTMLFormElement);
 const serverUrl = element("serverUrl", HTMLInputElement);
 const token = element("token", HTMLInputElement);
 const result = element("result", HTMLDivElement);
-const buttons = [element("save", HTMLButtonElement), element("test", HTMLButtonElement)];
+const accountResult = element("account-result", HTMLDivElement);
+const setupResult = element("setup-result", HTMLDivElement);
+const signInButton = element("signin", HTMLButtonElement);
+const signOutButton = element("signout", HTMLButtonElement);
+/** Whether the saved server offers Sign in with Google; `null` until known, or when it
+ * can't be told (then both ways in are offered). */
+let google: boolean | null = null;
+const keyForm = element("key-form", HTMLFormElement);
+const keyQuick = element("key-quick", HTMLInputElement);
+const buttons = [
+  element("save", HTMLButtonElement),
+  element("save-key", HTMLButtonElement),
+  element("test", HTMLButtonElement),
+  element("check", HTMLButtonElement),
+  signInButton,
+  signOutButton,
+];
 
-function show(outcome: Outcome | null): void {
-  result.dataset.kind = outcome?.kind ?? "";
-  result.textContent = outcome?.text ?? "";
+function show(where: HTMLDivElement, outcome: Outcome | null): void {
+  where.dataset.kind = outcome?.kind ?? "";
+  where.textContent = outcome?.text ?? "";
 }
 
-async function busy(work: () => Promise<Outcome>): Promise<void> {
+/** Run `work` with every button off, show its outcome in `where`; after a sign-in or a
+ * save that worked, check the whole setup too. */
+async function busy(
+  where: HTMLDivElement,
+  work: () => Promise<Outcome>,
+  thenCheck = false,
+): Promise<void> {
   for (const button of buttons) button.disabled = true;
-  show(null);
+  show(where, null);
+  let outcome: Outcome | null = null;
   try {
-    show(await work());
+    outcome = await work();
+    show(where, outcome);
   } catch {
-    show({ kind: "bad", text: "Something went wrong. Try again." });
+    show(where, { kind: "bad", text: "Something went wrong. Try again." });
   } finally {
     for (const button of buttons) button.disabled = false;
+    await refresh({ fields: false });
   }
+  if (thenCheck && outcome?.kind === "good") await check();
+}
+
+/** Check the kept settings: the server answers and lets this key or sign-in in. */
+async function check(): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  await busy(setupResult, () =>
+    checkSetup(
+      deps,
+      settings.serverUrl,
+      settings.token,
+      (settings.signedInAs ?? "") !== "",
+      google,
+    ),
+  );
+}
+
+/** Show the saved settings: who is signed in, and (when the page opens) the advanced
+ * values. After a button, what the person typed is left alone. */
+async function refresh(show: { fields: boolean }): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  const email = settings.signedInAs ?? "";
+  element("signed-in", HTMLParagraphElement).hidden = email === "";
+  // A server without Google sign-in only takes an access key: ask for it right here,
+  // not with "Sign in with Google".
+  const keyOnly = google === false && email === "";
+  element("signed-out", HTMLParagraphElement).hidden = email !== "" || keyOnly;
+  keyForm.hidden = !keyOnly || settings.token !== "";
+  element("key-saved", HTMLParagraphElement).hidden = !keyOnly || settings.token === "";
+  element("email", HTMLElement).textContent = email;
+  signInButton.hidden = email !== "" || keyOnly;
+  signOutButton.hidden = email === "";
+  element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
+  element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
+  element("account", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/account/");
+  element("terms", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/terms/");
+  element("phone", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/");
+  if (!show.fields) return;
+  serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
+  // A sign-in's session is never shown; a key typed in by hand is.
+  token.value = email === "" ? settings.token : "";
+}
+
+/** Say why the page was opened (just installed, or from the toolbar button on some
+ * page), once: the hint is cleared as soon as it is read. */
+async function showHint(): Promise<void> {
+  let kept: Record<string, unknown>;
+  try {
+    kept = await chrome.storage.session.get(PAGE_HINT_KEY);
+    await chrome.storage.session.remove(PAGE_HINT_KEY);
+  } catch {
+    return;
+  }
+  const hint = readHint(kept[PAGE_HINT_KEY]);
+  if (hint === null) return;
+  const text = hintText(hint);
+  element("hint-title", HTMLHeadingElement).textContent = text.title;
+  const lines = element("hint-lines", HTMLDivElement);
+  lines.replaceChildren(
+    ...text.lines.map((line) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      return paragraph;
+    }),
+  );
+  element("hint", HTMLElement).hidden = false;
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  void busy(() => save(deps, serverUrl.value, token.value));
+  // The address may have changed: what that server offers is asked again.
+  // Learned before the setup check that follows, so its wording fits that server.
+  void busy(
+    result,
+    async () => {
+      const outcome = await save(deps, serverUrl.value, token.value);
+      google = await googleOffered(deps, serverUrl.value);
+      return outcome;
+    },
+    true,
+  );
+});
+// Step 1's key box: the key for the server already saved (OnTheClock's own, unless
+// another was set under the advanced settings).
+keyForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void busy(
+    accountResult,
+    async () => {
+      if (keyQuick.value.trim() === "")
+        return { kind: "bad", text: "Paste your access key first." };
+      const settings = await loadServerSettings(chrome.storage.local);
+      const kept = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
+      const outcome = await save(deps, kept, keyQuick.value);
+      if (outcome.kind === "good") keyQuick.value = "";
+      google = await googleOffered(deps, kept);
+      return outcome;
+    },
+    true,
+    // The advanced fields then show the key now saved, so a later Save there keeps it.
+  ).then(() => refresh({ fields: true }));
 });
 element("test", HTMLButtonElement).addEventListener("click", () => {
-  void busy(() => testConnection(deps, serverUrl.value));
+  void busy(result, () => testConnection(deps, serverUrl.value));
+});
+element("check", HTMLButtonElement).addEventListener("click", () => void check());
+signInButton.addEventListener("click", () => {
+  void busy(accountResult, () => signIn(deps), true);
+});
+signOutButton.addEventListener("click", () => {
+  void busy(accountResult, () => signOut(deps));
+});
+// The toolbar button pressed again while this page is open: say what that page is.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && PAGE_HINT_KEY in changes && changes[PAGE_HINT_KEY]?.newValue)
+    void showHint();
 });
 
-void loadServerSettings(chrome.storage.local).then((settings) => {
-  serverUrl.value = settings.serverUrl;
-  token.value = settings.token;
+/** Ask the saved server whether it offers Sign in with Google; without it, step 1 asks
+ * for an access key instead. */
+async function learnSignIn(): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  google = await googleOffered(deps, settings.serverUrl);
+  await refresh({ fields: false });
+}
+
+void refresh({ fields: true }).then(async () => {
+  await showHint();
+  await learnSignIn();
+  // Something is set up already: check it now, so a problem shows without a click.
+  const settings = await loadServerSettings(chrome.storage.local);
+  if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();
 });

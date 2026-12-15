@@ -10,9 +10,15 @@ minute. A draft that will not be kept is dropped as early as what is known allow
 the user's list alone (no call) if the list already shows it is unfinished, a mock, run
 on dynasty rankings, or a board of the wrong size; after the draft call for anything its
 settings show (including a board with fewer rounds than starting slots, such as a
-dynasty league's rookie draft); after the league call if the league is of a kind that
-is not wanted. Picks, the largest answer, are only read for drafts that passed all of
-that.
+dynasty league's rookie draft, unless dynasty drafts are wanted); after the league call
+if the league is of a kind that is not wanted. Picks, the largest answer, are only read
+for drafts that passed all of that.
+
+**Dynasty crawls** (``CrawlFilter.dynasty_only``) keep the drafts redraft crawls drop:
+startups (full boards in dynasty leagues, or rooms on dynasty rankings) and rookie
+drafts (short boards, kept only when the league is a dynasty league). The summary
+counts kept dynasty drafts by shape, so the next crawl can learn which signs in a
+user's list are safe to skip on.
 
 **Who is visited first.** Managers met in a draft that was kept are visited before
 managers met only in drafts that were skipped. People mostly play with the same kind
@@ -63,7 +69,7 @@ from ontheclock.adapters.sleeper.corpus import (
     to_corpus_draft,
 )
 from ontheclock.adapters.sleeper.mapping import starting_slots
-from ontheclock.adapters.sleeper.schemas import SleeperDraftSummary
+from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperDraftSummary
 from ontheclock.domain.enums import DraftType, LeagueKind
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import DEEP_BOARD, DYNASTY_RANKINGS
@@ -86,10 +92,16 @@ class CrawlFilter:
     max_rounds: int | None = None
     """Boards with more rounds are skipped (``None``: no limit). Training leaves boards
     over :data:`~ontheclock.prediction.dataset.MAX_ROUNDS` out, so the CLI passes that."""
+    dynasty_only: bool = False
+    """Keep only dynasty drafts: drafts of dynasty leagues (startups and the yearly
+    rookie drafts) and drafts whose room ran on dynasty rankings (startups set up in a
+    league of another type). Needs ``LeagueKind.DYNASTY`` in ``league_kinds``."""
 
     def __post_init__(self) -> None:
         if not self.seasons:
             raise ValueError("need at least one season")
+        if self.dynasty_only and LeagueKind.DYNASTY not in self.league_kinds:
+            raise ValueError("dynasty_only needs the dynasty league kind")
         if not 2 <= self.min_teams <= self.max_teams:
             raise ValueError("need 2 <= min_teams <= max_teams")
         if self.max_rounds is not None and self.max_rounds < 1:
@@ -128,6 +140,10 @@ class CrawlStats:
     calls: int = 0
     failures: int = 0
     skipped: Counter[str] = field(default_factory=Counter)
+    kept_dynasty: Counter[str] = field(default_factory=Counter)
+    """Dynasty drafts kept, by what they looked like (board, league kind, rankings
+    label, the room's player type), so a crawl's log shows which signs can be trusted
+    to drop drafts earlier next time."""
     problems: Counter[str] = field(default_factory=Counter)
     """What was wrong with the answers behind the "bad payload" and "unusable" skips,
     with every number and value removed (at most :data:`MAX_PROBLEM_KINDS` kinds)."""
@@ -150,6 +166,9 @@ class CrawlStats:
             f"Board size in the list for {self.listed_with_size} of "
             f"{self.listed_drafts} listed drafts. Skipped: {skipped}."
         )
+        if self.kept_dynasty:
+            shapes = ", ".join(f"{k} {v}" for k, v in self.kept_dynasty.most_common())
+            text += f" Dynasty drafts kept: {shapes}."
         if self.problems:
             top = self.problems.most_common(TOP_PROBLEMS_SHOWN)
             text += " Most common problems: " + "; ".join(f"{n} x {kind}" for kind, n in top) + "."
@@ -173,6 +192,15 @@ def problem_kind(exc: Exception) -> str:
 
 
 SHORT_BOARD = "fewer rounds than starters"
+NOT_DYNASTY = "not dynasty"
+
+
+def _dynasty_shape(kind: LeagueKind, *, short: bool, labelled: bool, pool: int | None) -> str:
+    """A kept dynasty draft described by its signs, e.g. ``short dynasty labelled
+    pool 1`` (a rookie draft, as far as the signs go)."""
+    board = "short" if short else "full"
+    label = "labelled" if labelled else "unlabelled"
+    return f"{board} {kind} {label} pool {'?' if pool is None else pool}"
 
 
 class _Frontier:
@@ -209,11 +237,16 @@ class SleeperCrawler:
         crawl_filter: CrawlFilter,
         limits: CrawlLimits | None = None,
         fetch_league: bool = True,
+        forgotten: Callable[[CorpusDraft], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         should_stop: Callable[[], bool] = lambda: False,
     ) -> None:
+        """``forgotten``: drafts it says yes to are never kept (someone in them, or
+        their league, asked to be taken out of the corpus; see
+        :mod:`ontheclock.prediction.forget`)."""
         self._client = client
         self._hasher = hasher
+        self._forgotten = forgotten
         self._filter = crawl_filter
         self._limits = limits or CrawlLimits()
         self._fetch_league = fetch_league
@@ -339,6 +372,35 @@ class SleeperCrawler:
     def _skips_dynasty(self) -> bool:
         return LeagueKind.DYNASTY not in self._filter.league_kinds
 
+    def _draft_problem(self, draft: SleeperDraft, *, short: bool, labelled: bool) -> str | None:
+        """Why a draft is not wanted, from what the draft itself shows."""
+        if draft.status != "complete":
+            return "not complete"
+        if draft.type not in self._filter.draft_types:
+            return f"type {draft.type}"
+        if size := self._size_problem(draft.settings.teams, draft.settings.rounds):
+            return size
+        if short and self._skips_dynasty:
+            # A rookie or supplemental draft: there is no full lineup to fill.
+            return SHORT_BOARD
+        if is_mock(draft) and not self._filter.include_mocks:
+            return "mock"
+        if self._skips_dynasty and labelled:
+            return DYNASTY_RANKINGS
+        return None
+
+    def _kind_problem(self, kind: LeagueKind, *, short: bool, labelled: bool) -> str | None:
+        """Why a draft of this league kind is not wanted, once the league is known."""
+        if kind not in self._filter.league_kinds:
+            return f"kind {kind}"
+        if short and kind is not LeagueKind.DYNASTY:
+            # Only a dynasty league's rookie draft is wanted short; any other short
+            # board is a supplemental draft with no lineup to fill.
+            return SHORT_BOARD
+        if self._filter.dynasty_only and kind is not LeagueKind.DYNASTY and not labelled:
+            return NOT_DYNASTY
+        return None
+
     async def _crawl_draft(
         self, draft_id: str, sink: Callable[[CorpusDraft], None]
     ) -> tuple[list[str | None], bool]:
@@ -350,25 +412,11 @@ class SleeperCrawler:
         users: list[str | None] = list((draft.draft_order or {}).keys())
 
         # Everything the draft itself shows, before spending calls on the rest.
-        if draft.status != "complete":
-            self.stats.skipped["not complete"] += 1
-            return users, False
-        if draft.type not in self._filter.draft_types:
-            self.stats.skipped[f"type {draft.type}"] += 1
-            return users, False
-        if size := self._size_problem(draft.settings.teams, draft.settings.rounds):
-            self.stats.skipped[size] += 1
-            return users, False
         starters = starting_slots(draft.settings)
-        if starters is not None and draft.settings.rounds < starters:
-            # A rookie or supplemental draft: there is no full lineup to fill.
-            self.stats.skipped[SHORT_BOARD] += 1
-            return users, False
-        if is_mock(draft) and not self._filter.include_mocks:
-            self.stats.skipped["mock"] += 1
-            return users, False
-        if self._skips_dynasty and has_dynasty_label(draft.metadata):
-            self.stats.skipped[DYNASTY_RANKINGS] += 1
+        short = starters is not None and draft.settings.rounds < starters
+        labelled = has_dynasty_label(draft.metadata)
+        if reason := self._draft_problem(draft, short=short, labelled=labelled):
+            self.stats.skipped[reason] += 1
             return users, False
 
         league = None
@@ -376,8 +424,8 @@ class SleeperCrawler:
             league_id = draft.league_id
             league = await self._call(lambda: self._client.get_league(league_id))
         kind = league_kind_of(draft, league)
-        if kind not in self._filter.league_kinds:
-            self.stats.skipped[f"kind {kind}"] += 1
+        if reason := self._kind_problem(kind, short=short, labelled=labelled):
+            self.stats.skipped[reason] += 1
             return users, False
 
         picks = await self._call(lambda: self._client.get_draft_picks(draft_id))
@@ -394,9 +442,18 @@ class SleeperCrawler:
         if corpus.draft_type is not DraftType.AUCTION and not corpus.is_complete:
             self.stats.skipped["incomplete board"] += 1
             return users, False
+        if self._forgotten is not None and self._forgotten(corpus):
+            self.stats.skipped["forgotten"] += 1
+            return users, False
 
         sink(corpus)
         self.stats.drafts_written += 1
+        if kind is LeagueKind.DYNASTY or labelled:
+            self.stats.kept_dynasty[
+                _dynasty_shape(
+                    kind, short=short, labelled=labelled, pool=corpus.platform_player_type
+                )
+            ] += 1
         if self.stats.drafts_written % self._limits.log_every == 0:
             log.info("crawl progress: %s", self.stats.summary())
         return users, True

@@ -42,7 +42,7 @@ from ontheclock.api.channel import (
 )
 from ontheclock.api.security import Caller, DraftAllowance, Verdict
 from ontheclock.domain import DraftStatus
-from ontheclock.domain.events import StatusChanged
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged, StatusChanged
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
@@ -176,7 +176,7 @@ class Room:
         self.running: list[asyncio.Task[None]] = []
 
     def connect(
-        self, hello: object = None, *, client: str = "c1", draft_id: str = "d1", **kwargs: bool
+        self, hello: object = None, *, client: str = "c1", draft_id: str = "d1", **kwargs: Any
     ) -> FakeSocket:
         socket = FakeSocket({"slot": 1} if hello is None else hello)
         serve = self.channels.serve(socket, draft_id, client, **kwargs)
@@ -265,6 +265,75 @@ async def test_every_pick_is_pushed_with_new_predictions(room: Room) -> None:
     await asyncio.sleep(5 * QUICK.tick_seconds)
     assert len(socket.sent) == 6
     assert room.service.simulations == 3
+
+
+def bid(amount: int, slot: int, at_ms: int) -> AuctionBlockChanged:
+    """Player 4034 up for bids, team ``slot`` holding ``amount``."""
+    block = AuctionBlock(
+        platform_id="4034",
+        player_key="sleeper:4034",
+        bid=amount,
+        bidder_slot=slot,
+        nominator_slot=2,
+        ends_at=datetime(2026, 12, 13, 0, 12, 48, 330089, tzinfo=UTC),
+    )
+    return AuctionBlockChanged(block=block, at=datetime.fromtimestamp(at_ms / 1000, tz=UTC))
+
+
+async def test_an_auctions_block_is_sent_as_it_moves_and_leaves_the_board_alone(
+    room: Room,
+) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    simulations = room.service.simulations
+    source.send(bid(1, 2, 1_797_120_678_330))
+    await socket.until(lambda: socket.of("block"))
+    source.send(bid(3, 1, 1_797_120_697_507))
+    await socket.until(lambda: len(socket.of("block")) == 2)
+    source.send(AuctionBlockChanged(block=None, at=None))
+    await socket.until(lambda: len(socket.of("block")) == 3)
+    first, raised, gone = socket.of("block")
+    assert first["block"] == {
+        "platformId": "4034",
+        "playerKey": "sleeper:4034",
+        "bid": 1,
+        "bidderSlot": 2,
+        "nominatorSlot": 2,
+        "endsAt": "2026-12-13T00:12:48.330089Z",
+    }
+    assert first["at"] == "2026-12-13T00:11:18.330000Z"
+    assert (raised["block"]["bid"], raised["block"]["bidderSlot"]) == (3, 1)
+    assert (gone["block"], gone["at"]) == (None, None)
+    sent_at = datetime.fromisoformat(gone["sentAt"])
+    assert abs((datetime.now(UTC) - sent_at).total_seconds()) < 5
+    # The board didn't move: no new board, no new predictions, nothing asked again.
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(socket.of("live")) == 1
+    assert len(socket.of("availability")) == 1
+    assert room.service.simulations == simulations
+    # Each word once, however long the client stays.
+    assert len(socket.of("block")) == 3
+
+
+async def test_a_client_that_connects_mid_auction_hears_the_block_at_once(room: Room) -> None:
+    early = room.connect()
+    await early.until(lambda: early.of("availability"))
+    room.world.source("d1").send(bid(5, 1, 1_797_120_697_507))
+    await early.until(lambda: early.of("block"))
+    late = room.connect(client="c2")
+    await late.until(lambda: late.of("block"))
+    assert late.of("block")[0]["block"]["bid"] == 5
+    assert [m["type"] for m in late.sent[:2]] == ["live", "block"]
+
+
+async def test_a_draft_with_no_auction_sends_no_block(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("availability")) > 1)
+    assert socket.of("block") == []
 
 
 async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -> None:
@@ -488,6 +557,34 @@ async def test_the_final_board_is_sent_and_the_connection_ends(room: Room) -> No
     late = room.connect({})
     assert await room.over(late) == (DRAFT_OVER, "the draft is over")
     assert [message["feed"] for message in late.sent] == ["finished"]
+
+
+async def test_drafts_under_way_counts_each_followed_running_draft_once(room: Room) -> None:
+    # What /healthz tells a deploy, which waits for none (a restart mid-draft cuts
+    # every follower off).
+    assert room.channels.drafts_under_way() == 0
+    first, second = room.connect(), room.connect({"slot": 2}, client="c2")
+    for socket in (first, second):
+        await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+    assert first.of("live")[0]["snapshot"]["status"] == "drafting"
+    assert room.channels.drafts_under_way() == 1  # one draft, two followers
+    source = room.world.source("d1")
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.PAUSED))
+    await first.until(lambda: first.of("live")[-1]["snapshot"]["status"] == "paused")
+    assert room.channels.drafts_under_way() == 1  # paused is still mid-draft
+    first.leave()
+    second.leave()
+    await room.quiet()
+    assert room.channels.drafts_under_way() == 0
+
+
+async def test_a_finished_draft_is_no_longer_under_way(room: Room) -> None:
+    socket = room.connect()
+    await socket.until(lambda: socket.of("live"))
+    source = room.world.source("d1")
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+    await socket.until(lambda: socket.of("live")[-1]["snapshot"]["status"] == "complete")
+    assert room.channels.drafts_under_way() == 0
 
 
 async def test_when_the_feed_stops_the_last_board_stays_and_a_new_feed_is_picked_up() -> None:
@@ -892,6 +989,47 @@ async def test_a_client_that_stops_reading_is_dropped() -> None:
         await room.close()
 
 
+async def test_a_quiet_connection_hears_a_beat_so_the_client_can_tell_it_is_alive() -> None:
+    # A dead network says nothing to a browser; the client counts the silence instead.
+    # The tick is long here: the beat must come on its own time, not the tick's.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0, beat_seconds=0.05))
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        (board,) = socket.of("live")
+        assert board["beatSeconds"] == 0.05  # how long the client may wait for a word
+        await socket.until(lambda: len(socket.of("beat")) >= 3, "no beats")
+        assert socket.of("beat")[0] == {"type": "beat"}
+        assert socket.closed is None
+    finally:
+        await room.close()
+
+
+async def test_a_connection_with_news_sends_no_beat_meanwhile(room: Room) -> None:
+    # The default beat (5 s) is far longer than this test: news alone keeps it quiet.
+    assert room.channels.limits.beat_seconds == 5.0
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    source = room.world.source("d1")
+    for pick_no in (1, 2):
+        source.send(source.pick(pick_no))
+        await socket.until(lambda n=pick_no: len(socket.of("live")) > n)  # type: ignore[misc]
+    assert socket.of("beat") == []
+
+
+async def test_beats_to_a_client_that_stopped_reading_drop_it() -> None:
+    # Nothing new on the board, yet a client whose network died is still found out: the
+    # beat's send times out like any other.
+    room = Room(limits=replace(QUICK, tick_seconds=3600.0, beat_seconds=0.05, send_seconds=0.05))
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        socket.reads = False
+        await room.quiet()
+    finally:
+        await room.close()
+
+
 async def test_no_connection_lives_for_ever() -> None:
     room = Room(limits=ChannelLimits(max_seconds=0.1, tick_seconds=0.03))
     try:
@@ -955,6 +1093,7 @@ async def test_a_long_reason_still_fits_a_close_frame(room: Room) -> None:
         {"hello_seconds": 0},
         {"send_seconds": 0},
         {"tick_seconds": 0},
+        {"beat_seconds": 0},
         {"retry_seconds": 0},
         {"reopen_seconds": 0},
         {"max_seconds": 0},

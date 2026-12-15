@@ -91,6 +91,7 @@ from ontheclock.prediction.training import (
     fit_logit,
     replay,
 )
+from ontheclock.sealed import is_sealed
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +108,16 @@ class PipelineConfig:
     test_season: str | None = None
     """Season held out for evaluation; ``None`` means the latest one in the corpus."""
     test_share: float = 0.2
-    """Share of drafts held out when the test season is also the only season."""
+    """Share of the test season's drafts held out when that season is also fitted on:
+    it is the only season, or ``fit_latest`` is set."""
+    fit_latest: bool = False
+    """Fit on the test season as well: every earlier season is fitted whole, and the
+    test season is split by draft id hash (``test_share`` held out). For the model
+    that will be used next season, which should have seen the latest drafts: on 2026
+    drafts a model fitted on 2025 alone beat one fitted on 2024 alone by 0.026 nats a
+    pick (see docs/ARCHITECTURE.md). The held-out drafts are then from a season the
+    model was fitted on, so its scores are not comparable with a model that held the
+    season out whole, and the advice backtest refuses to replay that season with it."""
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     choice_set: int = 150
     max_train_drafts: int = 1500
@@ -176,11 +186,18 @@ class PipelineResult:
     score (:func:`ontheclock.prediction.evaluate.correction_effect`)."""
 
     def report(self) -> str:
-        return format_report(
+        table = format_report(
             self.scores,
             self.comparisons,
             self.corrections,
             late_bands=self.info.get("availability_late_bands") or {},
+        )
+        sealed = self.info.get("sealed_drafts_left_out")
+        if not isinstance(sealed, Mapping):
+            return table
+        return (
+            f"{table}\nsealed final-test drafts left out, neither fitted nor scored: "
+            f"{sealed.get('train', 0)} on the training side, {sealed.get('test', 0)} held-out"
         )
 
     def save(self, out_dir: Path) -> None:
@@ -223,6 +240,7 @@ def _prepare(drafts: Iterable[CorpusDraft], book: AdpBook) -> Iterator[Prepared]
 
 SPLIT_BY_HASH = "same season, by draft id hash"
 SPLIT_BY_SEASON = "earlier seasons"
+SPLIT_FIT_LATEST = "every season; part of the latest held out by draft id hash"
 
 
 @dataclass(frozen=True)
@@ -231,16 +249,32 @@ class Split:
     by_hash: bool
     """True when train and test share the season and are split by id hash."""
     test_share: float
+    sealed_out: bool = False
+    """True when the sealed final-test drafts (:mod:`ontheclock.sealed`) have no role:
+    the run neither fitted nor scored them. Every run does this now; False is a model
+    from before, which may have been fitted on sealed drafts."""
+    earlier_train: bool = False
+    """With ``by_hash``: the seasons before the test season were fitted too, whole
+    (:attr:`PipelineConfig.fit_latest`). Without it a by-hash split uses the test
+    season alone."""
+
+    def __post_init__(self) -> None:
+        if self.earlier_train and not self.by_hash:
+            raise ValueError("earlier_train goes with a by-hash split of the test season")
 
     def role(self, draft: CorpusDraft) -> str | None:
-        """``"train"``, ``"test"`` or ``None`` (a season after the test season)."""
-        return self.role_of(draft.season, hash_uniform(draft, "test"))
+        """``"train"``, ``"test"`` or ``None`` (a season after the test season, or a
+        sealed draft)."""
+        return self.role_of(draft.season, hash_uniform(draft, "test"), sealed=is_sealed(draft))
 
-    def role_of(self, season: str, test_draw: float) -> str | None:
-        """:meth:`role` from a draft's season and its ``hash_uniform(draft, "test")``."""
+    def role_of(self, season: str, test_draw: float, *, sealed: bool = False) -> str | None:
+        """:meth:`role` from a draft's season, its ``hash_uniform(draft, "test")`` and
+        whether it is sealed."""
+        if sealed and self.sealed_out:
+            return None
         if self.by_hash:
             if season != self.test_season:
-                return None
+                return "train" if self.earlier_train and season < self.test_season else None
             return "test" if test_draw < self.test_share else "train"
         if season == self.test_season:
             return "test"
@@ -248,6 +282,8 @@ class Split:
 
     @property
     def description(self) -> str:
+        if self.earlier_train:
+            return SPLIT_FIT_LATEST
         return SPLIT_BY_HASH if self.by_hash else SPLIT_BY_SEASON
 
     def to_dict(self) -> dict[str, Any]:
@@ -255,6 +291,8 @@ class Split:
             "test_season": self.test_season,
             "by_hash": self.by_hash,
             "test_share": self.test_share,
+            "sealed_out": self.sealed_out,
+            "earlier_train": self.earlier_train,
         }
 
     @classmethod
@@ -269,12 +307,16 @@ class Split:
         (``test_season`` and ``split``); their share was always the default.
         """
         plan = info.get("split_plan")
+        sealed_out = False  # (reports from before the seal reached training)
+        earlier_train = False  # (reports from before a run could fit the latest season)
         if isinstance(plan, Mapping):
             season, by_hash, share = (
                 plan.get("test_season"),
                 plan.get("by_hash"),
                 plan.get("test_share"),
             )
+            sealed_out = plan.get("sealed_out", False)
+            earlier_train = plan.get("earlier_train", False)
         else:
             season = info.get("test_season")
             by_hash = {SPLIT_BY_HASH: True, SPLIT_BY_SEASON: False}.get(str(info.get("split")))
@@ -286,9 +328,18 @@ class Split:
             or isinstance(share, bool)
             or not isinstance(share, int | float)
             or not 0 < share < 1
+            or not isinstance(sealed_out, bool)
+            or not isinstance(earlier_train, bool)
+            or (earlier_train and not by_hash)
         ):
             raise ValueError("the training report does not say which drafts were held out")
-        return cls(season, by_hash=by_hash, test_share=float(share))
+        return cls(
+            season,
+            by_hash=by_hash,
+            test_share=float(share),
+            sealed_out=sealed_out,
+            earlier_train=earlier_train,
+        )
 
 
 def plan_split(seasons: Counter[str], config: PipelineConfig) -> Split:
@@ -298,7 +349,13 @@ def plan_split(seasons: Counter[str], config: PipelineConfig) -> Split:
     if seasons[test_season] == 0:
         raise ValueError(f"no held-out drafts in season {test_season}")
     has_earlier = any(s < test_season for s in seasons)
-    return Split(test_season, by_hash=not has_earlier, test_share=config.test_share)
+    return Split(
+        test_season,
+        by_hash=config.fit_latest or not has_earlier,
+        test_share=config.test_share,
+        sealed_out=True,
+        earlier_train=config.fit_latest and has_earlier,
+    )
 
 
 def run_pipeline(source: Source, config: PipelineConfig | None = None) -> PipelineResult:
@@ -324,6 +381,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
 
     # Pass 2: a hash-chosen sample of the model half for training and for evaluation.
     roles: Counter[str] = Counter()
+    sealed: Counter[str] = Counter()
     without_adp: Counter[str] = Counter()
     candidates: dict[str, list[tuple[float, CorpusDraft]]] = {"train": [], "test": []}
     limits = {"train": config.max_train_drafts, "test": config.max_eval_drafts}
@@ -332,6 +390,10 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             continue
         role = split.role(draft)
         if role is None:
+            # A later season, or a sealed draft: say how many of those there were.
+            open_role = split.role_of(draft.season, hash_uniform(draft, "test"))
+            if open_role is not None:
+                sealed[open_role] += 1
             continue
         roles[role] += 1
         if not _has_adp(draft, book):
@@ -483,6 +545,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
         },
         "adp_weekly_tables": sum("@" in key for key in book.tables),
+        "sealed_drafts_left_out": {"train": sealed["train"], "test": sealed["test"]},
         "train_drafts_available": roles["train"],
         "test_drafts_available": roles["test"],
         "train_drafts": len(train_prep),

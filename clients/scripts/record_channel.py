@@ -15,10 +15,15 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd()))
 
+from ontheclock.domain.enums import DraftStatus  # noqa: E402
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged, StatusChanged  # noqa: E402
+from ontheclock.report.simulate import SimSettings  # noqa: E402
+from ontheclock.sessions.report import ReportService  # noqa: E402
 from tests.unit.test_channel import FakeSocket  # noqa: E402
 from tests.unit.test_channel_advice import HELLO, Advised  # noqa: E402
 
@@ -57,8 +62,46 @@ async def record() -> list[dict[str, object]]:
             await socket.until(lambda n=pick_no: len(socket.of("live")) == n + 1)
             await socket.until(lambda: _state(socket) is not None)
             recorded += _state(socket) or []
-        return recorded
+        # Who is up for bids, as the feed of a Sleeper auction says (the test room is a
+        # snake draft, but the channel passes on whatever its feed says): a bid, then
+        # nobody up once he is sold.
+        block = AuctionBlock(
+            platform_id="4034",
+            player_key="sleeper:4034",
+            bid=3,
+            bidder_slot=1,
+            nominator_slot=2,
+            ends_at=datetime(2027, 8, 28, 18, 1, 30, 330089, tzinfo=UTC),
+        )
+        at = datetime(2027, 8, 28, 18, 0, 41, 507000, tzinfo=UTC)
+        source.send(AuctionBlockChanged(block=block, at=at))
+        await socket.until(lambda: len(socket.of("block")) == 1)
+        source.send(AuctionBlockChanged(block=None, at=at))
+        await socket.until(lambda: len(socket.of("block")) == 2)
+        recorded += socket.of("block")
     finally:
+        await room.close()
+    return recorded + await _report()
+
+
+async def _report() -> list[dict[str, object]]:
+    """The draft report the channel sends once the test room's draft is over (a small,
+    seeded simulation, so the recording is the same each run)."""
+    room = Advised()
+    reports = ReportService(room.advice, sim=SimSettings(seasons=200, schedules=20, seed=0))
+    room.channels.reports = reports
+    try:
+        socket = room.connect({**HELLO, "report": True})
+        await socket.until(lambda: socket.of("live"))
+        source = room.world.source("d1")
+        for pick_no in range(1, 7):
+            source.send(source.pick(pick_no))
+        source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
+        source.finish()
+        await socket.until(lambda: socket.of("report") or socket.of("reportUnavailable"))
+        return socket.of("report") + socket.of("reportUnavailable")
+    finally:
+        await reports.close()
         await room.close()
 
 

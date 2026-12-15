@@ -242,6 +242,22 @@ def test_deleting_an_account_deletes_its_imports(
         assert api.get(ADMIN_IMPORTS, headers=admin_headers()).text == ""
 
 
+def test_a_person_sees_and_deletes_their_imports_with_their_account(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    label = "Past league drafts your extension sent, without names or ids"
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        start_with_history(api, caleb)
+        page = api.get("/api/v1/account", headers=caleb)
+        assert page.status_code == 200, page.text
+        assert {"what": label, "count": 2} in page.json()["kept"]
+        gone = api.request("DELETE", "/api/v1/account", json={"confirm": "caleb"}, headers=caleb)
+        assert gone.status_code == 200, gone.text
+        assert {"what": label, "count": 2} in gone.json()["removed"]
+        assert api.get(ADMIN_IMPORTS, headers=admin_headers()).text == ""
+
+
 def test_drafts_kept_while_an_account_is_deleted_are_deleted_too(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -526,6 +542,6 @@ def test_an_account_is_kept_when_its_drafts_cant_be_deleted(
         assert api.app.state.imports is None  # type: ignore[attr-defined]
         refused = api.delete("/api/v1/admin/accounts/caleb", headers=admin_headers())
         assert refused.status_code == 503
-        assert "not deleted" in refused.json()["detail"]
+        assert "the account was kept" in refused.json()["detail"]
         listed = api.get("/api/v1/admin/accounts", headers=admin_headers()).json()
         assert [a["name"] for a in listed] == ["caleb"]

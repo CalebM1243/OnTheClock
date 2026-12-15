@@ -1,0 +1,611 @@
+"""The waiver backtest: fair knowledge, the season replay, baselines, report and CLI."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+
+from ontheclock import cli
+from ontheclock.adapters.sleeper.projections import STAT_ROWS
+from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.inseason.seasons import write_seasons
+from ontheclock.sealed import is_sealed
+from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_waiver_backtest
+from ontheclock.waivers.checks import leg_offset_check, scoring_check
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.knowledge import MISSED_LAST, NO_GAME_YET, PLAYED_LAST, Knowledge, News
+from ontheclock.waivers.replay import (
+    Claim,
+    ReplayError,
+    ReplayLeague,
+    SeatView,
+    real_season,
+    replay,
+    rival_points,
+)
+from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.strategies import DoNothing, SimpleRule, top_free
+from tests.waiver_helpers import DRAFT, WEEKS, base_points, claim, make_season, make_stats
+
+
+@dataclass(frozen=True)
+class Scripted:
+    """Makes the given claims in the given weeks."""
+
+    plan: dict[int, tuple[Claim, ...]]
+    name: str = "scripted"
+
+    def claims(self, view: SeatView) -> Sequence[Claim]:
+        return self.plan.get(view.week, ())
+
+
+def _league(**kwargs: object) -> ReplayLeague:
+    stats = make_stats()
+    return ReplayLeague.build(make_season(stats, **kwargs), stats)  # type: ignore[arg-type]
+
+
+# -------------------------------------------------------------------- knowledge
+
+
+def test_estimates_blend_the_projection_with_games_already_played() -> None:
+    stats = make_stats(preseason={"r1": 5.0})
+    knowledge = Knowledge(stats, prior_games=4)
+    assert knowledge.per_game("r1", 1) == 5.0
+    assert knowledge.per_game("r1", 3) == pytest.approx((4 * 5 + 2 * 13) / 6)
+    assert knowledge.per_game("w1", 3) == 11.0  # no projection: games only
+    assert knowledge.per_game("w1", 1) == 0.0
+
+
+def test_no_estimate_reads_this_week_or_later() -> None:
+    """Changing week 3's and 4's results never changes what is known before week 3
+    (in the results mode)."""
+    plain = Knowledge(make_stats())
+    changed = Knowledge(make_stats(missing={3: {"r1", "w1"}, 4: {"r1"}}))
+    for player in ("r1", "w1", "q1"):
+        for week in (1, 2, 3):
+            assert plain.expected(player, week) == changed.expected(player, week)
+
+
+def test_chance_to_play_by_news_mode() -> None:
+    stats = make_stats(missing={2: {"r1"}, 3: {"w1"}})
+    results = Knowledge(stats, news=News.RESULTS)
+    assert results.plays("r1", 1) == NO_GAME_YET
+    assert results.plays("r1", 3) == MISSED_LAST
+    assert results.plays("w1", 3) == PLAYED_LAST  # his week-3 absence isn't known yet
+    inactives = Knowledge(stats, news=News.INACTIVES)
+    assert inactives.plays("w1", 3) == 0.0
+    assert inactives.plays("r1", 3) == 1.0
+
+
+def test_no_game_no_points() -> None:
+    stats = make_stats()
+    bye = replace(
+        stats, teams_playing=(*stats.teams_playing[:2], frozenset(), stats.teams_playing[3])
+    )
+    knowledge = Knowledge(bye)
+    assert knowledge.expected("q1", 3) == 0.0
+    assert knowledge.plays("q1", 4) == PLAYED_LAST  # looks back past the bye
+
+
+def test_season_stats_from_payload_rows() -> None:
+    def row(pid: str, position: str, team: str, pts: float, week: int | None) -> dict[str, object]:
+        return {"player_id": pid, "week": week, "stats": {"pts_std": pts, "gp": 1},
+                "player": {"position": position, "team": team}}  # fmt: skip
+
+    weekly = [
+        STAT_ROWS.validate_python([row("1", "RB", "KC", 10, 1), row("KC", "DEF", "KC", 5, 1)]),
+        STAT_ROWS.validate_python([row("1", "RB", "BUF", 8, 2)]),
+    ]
+    preseason = STAT_ROWS.validate_python([row("1", "RB", "KC", 170, None)])
+    stats = SeasonStats.build(weekly, preseason, league_scoring(0.0))
+    assert stats.weeks == 2
+    assert stats.positions == {"1": Position.RB, "KC": Position.DEF}
+    assert stats.week_points(1) == {"1": 10.0, "KC": 5.0}
+    assert stats.week_points(9) == {}
+    assert stats.teams_playing[0] == {"KC"}
+    assert stats.preseason["1"] == pytest.approx(10.0)
+    # Traded after week 1: his new team counts only once he has played for it.
+    assert stats.team_before("1", 2) == "KC"
+    assert stats.team_before("1", 3) == "BUF"
+    assert stats.has_game("1", 2) is False  # KC has no game in week 2's stats
+    assert stats.has_game("nobody", 1) is False
+
+
+# ------------------------------------------------------------------- the league
+
+
+def test_the_league_is_read_for_replay() -> None:
+    league = _league()
+    assert league.seats == (RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
+    assert league.roster_cap == 6
+    assert league.weeks == (1, 2, 3, 4)
+    assert league.initial[2] == frozenset(DRAFT[2])
+    assert league.opponent(1, 1) == 2
+    assert league.opponent(3, 2) == 4
+
+
+def test_regular_season_stops_before_the_playoffs() -> None:
+    stats = make_stats()
+    season = make_season(stats)
+    season = season.model_copy(update={"settings": season.settings | {"playoff_week_start": 3.0}})
+    assert ReplayLeague.build(season, stats).weeks == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("update", "message"),
+    [
+        ({"roster_positions": ("QB", "WIZARD", "BN")}, "unknown lineup slot"),
+        ({"roster_positions": ("BN", "IR")}, "no starting slots"),
+        ({"weeks": ()}, "weeks are missing"),
+    ],
+)
+def test_leagues_that_cannot_be_replayed(update: dict[str, object], message: str) -> None:
+    stats = make_stats()
+    season = make_season(stats).model_copy(update=update)
+    with pytest.raises(ReplayError, match=message):
+        ReplayLeague.build(season, stats)
+
+
+def test_without_a_draft_the_first_week_is_the_start() -> None:
+    stats = make_stats()
+    season = make_season(stats, draft=None, rosters={(1, 1): ["q1", "r1", "r2", "w1"]})
+    assert ReplayLeague.build(season, stats).initial[1] == frozenset({"q1", "r1", "r2", "w1"})
+
+
+# ---------------------------------------------------------------------- replay
+
+
+def test_doing_nothing_starts_the_best_lineup_every_week() -> None:
+    league = _league()
+    result = replay(league, 1, DoNothing(), Knowledge(league.stats))
+    week = base_points("q1") + base_points("r1") + base_points("r2") + base_points("w1")
+    assert result.points == (week,) * WEEKS
+    assert (result.adds, result.spent) == (0, 0)
+
+
+def test_a_higher_bid_wins_a_contested_player_and_a_tie_loses() -> None:
+    contested = [claim(2, "star", 3, 10), claim(2, "star", 2, 5, won=False)]
+    league = _league(
+        claims=contested,
+        rosters={(3, w): ["q3", "star", "r6", "w5", "w6", "r5"] for w in (2, 3, 4)},
+    )
+    knowledge = Knowledge(league.stats)
+    win = replay(league, 1, Scripted({2: (Claim("star", "r9", 11),)}), knowledge)
+    assert (win.adds, win.spent) == (1, 11)
+    nothing = replay(league, 1, DoNothing(), knowledge)
+    # Week 2 is his first game: nothing known yet, so he sits; from week 3 he starts.
+    assert win.points[1] == nothing.points[1]
+    assert win.points[2] > nothing.points[2]
+    tie = replay(league, 1, Scripted({2: (Claim("star", "r9", 10),)}), knowledge)
+    assert (tie.adds, tie.spent) == (0, 0)
+    # The team that really won him loses him, and starts its bench RB in his place.
+    with_star = frozenset({*DRAFT[1], "star"})
+    lost = rival_points(league, 3, 2, frozenset()) - rival_points(league, 3, 2, with_star)
+    assert lost == base_points("star") - base_points("r5")
+
+
+def test_the_real_seats_own_claims_never_compete() -> None:
+    league = _league(claims=[claim(2, "star", 1, 50)])
+    won = replay(league, 1, Scripted({2: (Claim("star", "r9", 0),)}), Knowledge(league.stats))
+    assert won.adds == 1
+
+
+def test_claims_that_break_the_rules_fail() -> None:
+    league = _league(rosters={(2, 1): [*DRAFT[2], "spare"]})
+    knowledge = Knowledge(league.stats)
+    plans = {
+        "over budget": Claim("w9", "r9", 101),
+        "roster full, no drop": Claim("w9", None, 0),
+        "drop not held": Claim("w9", "q4", 0),
+        "held by a rival": Claim("spare", "r9", 0),
+        "negative bid": Claim("w9", "r9", -1),
+    }
+    for name, bad in plans.items():
+        result = replay(league, 1, Scripted({2: (bad,)}), knowledge)
+        assert result.adds == 0, name
+
+
+def test_in_a_waiver_order_league_any_rival_claim_blocks() -> None:
+    stats = make_stats()
+    season = make_season(stats, claims=[claim(2, "w9", 3, 0)])
+    season = season.model_copy(update={"settings": season.settings | {"waiver_type": 0.0}})
+    league = ReplayLeague.build(season, stats)
+    knowledge = Knowledge(stats)
+    assert replay(league, 1, Scripted({2: (Claim("w9", "r9"),)}), knowledge).adds == 0
+    assert replay(league, 1, Scripted({2: (Claim("w10", "r9"),)}), knowledge).adds == 1
+
+
+def test_a_player_dropped_by_a_rival_becomes_free_next_week() -> None:
+    league = _league(rosters={(2, 1): [*DRAFT[2], "spare"], (2, 2): DRAFT[2]})
+    knowledge = Knowledge(league.stats)
+    early = replay(league, 1, Scripted({2: (Claim("spare", "r9"),)}), knowledge)
+    late = replay(league, 1, Scripted({3: (Claim("spare", "r9"),)}), knowledge)
+    assert (early.adds, late.adds) == (0, 1)
+
+
+def test_the_real_manager_is_scored_on_real_starters() -> None:
+    league = _league()
+    real = real_season(league, 1)
+    week = base_points("q1") + base_points("r1") + base_points("w1") + base_points("r2")
+    assert real.points == (week,) * WEEKS
+    # Team 1 (the best roster) beats team 2 every week and tops the all-play table.
+    assert real.wins == WEEKS
+    assert real.all_play == 1.0
+    assert real.made_playoffs
+    assert not real_season(league, 4).made_playoffs
+
+
+# ------------------------------------------------------------------ strategies
+
+
+def test_the_simple_rule_fills_a_hole_and_otherwise_waits() -> None:
+    stats = make_stats(missing={w: {"w1"} for w in (1, 2, 3, 4)})
+    league = ReplayLeague.build(make_season(stats), stats)
+    result = replay(league, 1, SimpleRule(), Knowledge(stats))
+    assert result.adds == 1  # w1 never plays: the best free WR replaces the worst bench
+    assert result.total > replay(league, 1, DoNothing(), Knowledge(stats)).total
+    quiet = make_stats(star_from=99)  # nobody free is worth a move
+    quiet_league = ReplayLeague.build(make_season(quiet), quiet)
+    assert replay(quiet_league, 1, SimpleRule(), Knowledge(quiet)).adds == 0
+    # A free star who has shown what he can do is picked up the week after.
+    found = replay(_league(), 1, SimpleRule(), Knowledge(make_stats()))
+    assert found.adds == 1
+    assert found.points[2] > found.points[1]
+
+
+def test_top_free_agents_by_position() -> None:
+    league = _league()
+    knowledge = Knowledge(league.stats)
+    view = SeatView(2, (2, 3, 4), league.initial[1], frozenset({"w9", "w10", "w11", "q5", "star"}),
+                    100, 6, league.seats, league.stats.positions, knowledge)  # fmt: skip
+    assert top_free(view, 1) == ["q5", "w9"]  # star has no record or projection yet
+
+
+# ------------------------------------------------------------- backtest, report
+
+
+def _seasons(n: int) -> list:  # type: ignore[type-arg]
+    stats = make_stats(missing={w: {"w1", "w3"} for w in (1, 2, 3, 4)})
+    return [make_season(stats, league_hash=f"{i:016x}") for i in range(n)]
+
+
+def test_the_backtest_compares_strategies_seat_by_seat() -> None:
+    seasons = _seasons(30)
+    stats = make_stats(missing={w: {"w1", "w3"} for w in (1, 2, 3, 4)})
+    report = run_waiver_backtest(
+        seasons, lambda _: stats, [DoNothing(), SimpleRule()], WaiverBacktestConfig()
+    )
+    assert report.leagues + report.skipped["sealed"] == 30
+    assert len(report.results) == 4 * report.leagues
+    mean, low, high = report.difference("simple", "nothing", "per_week")
+    assert mean > 0
+    assert low <= mean <= high
+    text = report.summary()
+    assert "simple - real" in text
+    assert "real - nothing" in text
+    rows = json.loads(report.to_json())["seats"]
+    assert {"real", "nothing", "simple"} <= set(rows[0])
+
+
+def test_parts_seats_and_limits() -> None:
+    seasons = _seasons(40)
+    stats = make_stats()
+    tune = run_waiver_backtest(
+        seasons, lambda _: stats, [DoNothing()], WaiverBacktestConfig(part="tune")
+    )
+    test = run_waiver_backtest(
+        seasons, lambda _: stats, [DoNothing()], WaiverBacktestConfig(part="test")
+    )
+    sealed = tune.skipped["sealed"]
+    assert tune.leagues + test.leagues + sealed == 40
+    assert tune.skipped["other part"] == test.leagues
+    few = run_waiver_backtest(
+        seasons, lambda _: stats, [DoNothing()],
+        WaiverBacktestConfig(seats_per_league=2, max_leagues=3, seed=1),
+    )  # fmt: skip
+    assert (few.leagues, len(few.results)) == (3, 6)
+    again = run_waiver_backtest(
+        seasons, lambda _: stats, [DoNothing()],
+        WaiverBacktestConfig(seats_per_league=2, max_leagues=3, seed=1),
+    )  # fmt: skip
+    assert [r.seat for r in few.results] == [r.seat for r in again.results]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"part": "best"}, {"seats_per_league": 0}, {"max_leagues": 0}, {"leg_offset": 2}],
+)
+def test_bad_configs(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):  # noqa: PT011
+        WaiverBacktestConfig(**kwargs)  # type: ignore[arg-type]
+
+
+def test_unusable_leagues_are_counted_not_fatal() -> None:
+    stats = make_stats()
+    bad = make_season(stats).model_copy(update={"roster_positions": ("QB", "WIZARD")})
+    report = run_waiver_backtest([bad], lambda _: stats, [DoNothing()], WaiverBacktestConfig())
+    assert report.leagues == 0
+    assert report.skipped == {"unknown lineup slot": 1}  # the slot's name is not shown
+
+
+# ---------------------------------------------------------------------- checks
+
+
+def test_leg_offset_check() -> None:
+    stats = make_stats()
+    same = make_season(stats, claims=[claim(2, "spare", 1, 3)],
+                       rosters={(1, w): [*DRAFT[1], "spare"] for w in (2, 3, 4)})  # fmt: skip
+    later = make_season(stats, claims=[claim(2, "spare", 1, 3)],
+                        rosters={(1, w): [*DRAFT[1], "spare"] for w in (3, 4)})  # fmt: skip
+    assert leg_offset_check([same]).best_offset == 0
+    assert leg_offset_check([later]).best_offset == 1
+    assert "100%" in leg_offset_check([same]).summary()
+    assert "no won claims" in leg_offset_check([]).summary()
+
+
+def test_scoring_check() -> None:
+    stats = make_stats()
+    assert scoring_check(make_season(stats), stats).matched == 4 * 4 * 6
+    assert "100.0%" in scoring_check(make_season(stats), stats).summary()
+
+
+# ------------------------------------------------------------------------- CLI
+
+
+def _stats_payloads(folder: Path) -> Path:
+    folder.mkdir()
+    for week in range(1, WEEKS + 1):
+        rows = [{"player_id": p, "week": week, "stats": {"pts_std": base_points(p), "gp": 1},
+                 "player": {"position": "RB" if p.startswith(("r", "star")) else
+                            "QB" if p.startswith("q") else "WR", "team": "KC"}}
+                for p in ("q1", "q2", "q3", "q4", *[f"r{i}" for i in range(1, 13)],
+                          *[f"w{i}" for i in range(1, 13)])]  # fmt: skip
+        (folder / f"2025-w{week:02d}.json").write_text(json.dumps(rows))
+    projections = folder.parent / "projections.json"
+    projections.write_text("[]")
+    return projections
+
+
+def test_the_command_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_seasons(tmp_path / "seasons", _seasons(6))
+    projections = _stats_payloads(tmp_path / "weekly")
+    out = tmp_path / "report.json"
+    args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
+            "--weekly-stats", str(tmp_path / "weekly"), "--projections", str(projections),
+            "--out", str(out)]  # fmt: skip
+    assert cli.main(args) == 0
+    captured = capsys.readouterr()
+    assert "simple - nothing" in captured.out
+    assert "scoring: replay points match" in captured.err
+    assert json.loads(out.read_text())["seats"]
+    with pytest.raises(SystemExit, match="strategies"):
+        cli.main([*args, "--strategies", "magic"])
+    with pytest.raises(SystemExit, match="no 2024 seasons"):
+        cli.main([*args[:5], "2024", *args[6:]])
+
+
+# ---------------------------------------------------------------------- helper
+
+
+def test_the_outlook_reads_nothing_from_the_week_decided_or_later() -> None:
+    plain = Knowledge(make_stats())
+    changed = Knowledge(make_stats(missing={3: {"r1"}, 4: {"r1", "w2"}}))
+    for player in ("r1", "w2"):
+        for week in (3, 4):
+            assert plain.outlook(player, week, 3) == changed.outlook(player, week, 3)
+
+
+def test_the_outlook_sees_byes_and_recovery() -> None:
+    stats = make_stats(missing={2: {"r1"}})
+    knowledge = Knowledge(stats)
+    later = [knowledge.outlook("r1", w, 3) for w in (3, 4)]
+    assert later[0] < later[1]  # coming back from a missed game
+    assert knowledge.outlook("r2", 4, 3) == pytest.approx(PLAYED_LAST * base_points("r2"))
+    bye = replace(stats, teams_playing=(*stats.teams_playing[:3], frozenset()))
+    assert Knowledge(bye).outlook("r2", 4, 3) == 0.0
+    assert knowledge.outlook("nobody", 4, 3) == 0.0
+
+
+def test_the_helper_claims_a_proven_star_and_bids_for_him() -> None:
+    league = _league()
+    result = replay(
+        league, 1, Helper(dollars_per_point=1.0, max_share=0.5), Knowledge(league.stats)
+    )
+    assert result.adds >= 1
+    assert 0 < result.spent <= 50
+    nothing = replay(league, 1, DoNothing(), Knowledge(league.stats))
+    assert result.total > nothing.total
+
+
+def test_the_helper_waits_when_nothing_is_worth_a_claim() -> None:
+    quiet = make_stats(star_from=99)
+    league = ReplayLeague.build(make_season(quiet), quiet)
+    assert replay(league, 1, Helper(), Knowledge(quiet)).adds == 0
+
+
+def test_helper_bids() -> None:
+    helper = Helper(dollars_per_point=2.0, max_share=0.25)
+    assert helper._bid(10.0, None) == 0  # a waiver-order league
+    assert helper._bid(10.0, 0) == 0
+    assert helper._bid(10.0, 100) == 20
+    assert helper._bid(100.0, 100) == 25
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"horizon": 0},
+        {"discount": 0.0},
+        {"max_share": 1.5},
+        {"dollars_per_point": -1.0},
+        {"candidates_per_position": 0},
+        {"max_moves": -1},
+    ],
+)
+def test_bad_helper_settings(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):  # noqa: PT011
+        Helper(**kwargs)  # type: ignore[arg-type]
+
+
+def test_the_helper_beats_doing_nothing_when_starters_go_missing() -> None:
+    stats = make_stats(missing={w: {"w1", "w3"} for w in (1, 2, 3, 4)})
+    report = run_waiver_backtest(
+        _seasons(20), lambda _: stats, [DoNothing(), Helper()], WaiverBacktestConfig()
+    )
+    mean, low, _ = report.difference("helper", "nothing", "per_week")
+    assert mean > 0
+    assert low > 0
+
+
+# ------------------------------------------------------- review 190: guards
+
+
+def test_the_real_managers_own_pickups_stay_his_while_he_keeps_them() -> None:
+    """A player the seat's real manager added is never claimed by a rival, but he is
+    not free: the replay can't wait for proof and add him later for nothing."""
+    stats = make_stats()
+    season = make_season(
+        stats,
+        claims=[claim(2, "star", 1, 50)],
+        rosters={(1, w): [*DRAFT[1], "star"] for w in (2, 3, 4)},
+    )
+    league = ReplayLeague.build(season, stats)
+    knowledge = Knowledge(stats)
+    for week in (3, 4):
+        late = replay(league, 1, Scripted({week: (Claim("star", "r9", 0),)}), knowledge)
+        assert (late.adds, late.spent) == (0, 0), week
+    # At the run where the real manager won him he is still free to the replay.
+    same = replay(league, 1, Scripted({2: (Claim("star", "r9", 0),)}), knowledge)
+    assert same.adds == 1
+    # And a draftee the replay dropped can't come back while the real manager had him.
+    dropped = replay(
+        league, 1, Scripted({2: (Claim("w9", "w2", 0),), 3: (Claim("w2", "w9", 0),)}), knowledge
+    )
+    assert dropped.adds == 1
+
+
+def test_rivals_draftees_are_taken_in_week_one() -> None:
+    league = _league()
+    result = replay(league, 1, Scripted({1: (Claim("r3", "r9"),)}), Knowledge(league.stats))
+    assert result.adds == 0
+
+
+def test_the_leg_offset_moves_rival_claims_to_the_next_run() -> None:
+    stats = make_stats()
+    season = make_season(stats, claims=[claim(2, "star", 3, 10)])
+    knowledge = Knowledge(stats)
+    same = ReplayLeague.build(season, stats)
+    later = ReplayLeague.build(season, stats, leg_offset=1)
+    week2 = Scripted({2: (Claim("star", "r9", 5),)})
+    week3 = Scripted({3: (Claim("star", "r9", 5),)})
+    assert (replay(same, 1, week2, knowledge).adds, replay(same, 1, week3, knowledge).adds) == (
+        0,
+        1,
+    )
+    assert (replay(later, 1, week2, knowledge).adds, replay(later, 1, week3, knowledge).adds) == (
+        1,
+        0,
+    )
+
+
+def test_a_second_claim_cannot_spend_past_the_budget_left() -> None:
+    league = _league()
+    plan = Scripted({2: (Claim("w9", "r9", 60), Claim("w10", "w2", 50))})
+    result = replay(league, 1, plan, Knowledge(league.stats))
+    assert (result.adds, result.spent) == (1, 60)
+
+
+def test_exactly_the_playoff_teams_make_the_playoffs() -> None:
+    league = _league()
+    made = [real_season(league, t).made_playoffs for t in league.teams]
+    assert sum(made) == 2
+
+
+def test_a_rival_never_subs_in_a_player_the_seat_holds() -> None:
+    league = _league()
+    team = league.team_week(3, 1)
+    assert team is not None
+    total = team.points or 0.0
+    # Team 3 starts r5; its bench RB r11 subs in, unless the seat holds r11 too.
+    assert rival_points(league, 3, 1, frozenset({"r5"})) == total - base_points("r5") + base_points(
+        "r11"
+    )
+    assert rival_points(league, 3, 1, frozenset({"r5", "r11"})) == total - base_points("r5")
+
+
+def test_a_sub_who_scored_below_zero_counts_as_zero() -> None:
+    stats = make_stats()
+    season = make_season(stats)
+    weeks = list(season.weeks)
+    teams = [
+        t.model_copy(update={"player_points": {**t.player_points, "r11": -3.0}})
+        if t.roster_id == 3
+        else t
+        for t in weeks[0].teams
+    ]
+    weeks[0] = weeks[0].model_copy(update={"teams": tuple(teams)})
+    league = ReplayLeague.build(season.model_copy(update={"weeks": tuple(weeks)}), stats)
+    team = league.team_week(3, 1)
+    assert team is not None
+    total = team.points or 0.0
+    assert rival_points(league, 3, 1, frozenset({"r5"})) == total - base_points("r5")
+
+
+def test_after_a_bye_the_outlook_reads_his_last_game() -> None:
+    stats = make_stats()
+    bye = replace(
+        stats, teams_playing=(*stats.teams_playing[:2], frozenset(), stats.teams_playing[3])
+    )
+    knowledge = Knowledge(bye)
+    assert knowledge.outlook("r2", 4, 3) == pytest.approx(PLAYED_LAST * base_points("r2"))
+
+
+def test_sealed_best_ball_and_ownerless_seats_are_left_out() -> None:
+    stats = make_stats()
+    hashes = [f"{i:016x}" for i in range(200)]
+    sealed = next(h for h in hashes if is_sealed(_ByLeague(h)))
+    kept = next(h for h in hashes if not is_sealed(_ByLeague(h)))
+    report = run_waiver_backtest(
+        [make_season(stats, league_hash=sealed)], lambda _: stats, [DoNothing()],
+        WaiverBacktestConfig(),
+    )  # fmt: skip
+    assert (report.leagues, dict(report.skipped)) == (0, {"sealed": 1})
+    ball = make_season(stats, league_hash=kept, best_ball=True)
+    report = run_waiver_backtest([ball], lambda _: stats, [DoNothing()], WaiverBacktestConfig())
+    assert dict(report.skipped) == {"best ball": 1}
+    plain = make_season(stats, league_hash=kept)
+    rosters = tuple(
+        r.model_copy(update={"owner_hash": None}) if r.roster_id != 2 else r for r in plain.rosters
+    )
+    ownerless = plain.model_copy(update={"rosters": rosters})
+    report = run_waiver_backtest(
+        [ownerless], lambda _: stats, [DoNothing()], WaiverBacktestConfig()
+    )
+    assert [r.seat for r in report.results] == [2]
+
+
+def test_the_leg_check_counts_only_won_claims_and_ties_go_to_the_same_week() -> None:
+    stats = make_stats()
+    lost = make_season(stats, claims=[claim(2, "spare", 1, 3, won=False)],
+                       rosters={(1, w): [*DRAFT[1], "spare"] for w in (3, 4)})  # fmt: skip
+    assert leg_offset_check([lost]).claims == 0
+    same = make_season(stats, claims=[claim(2, "spare", 1, 3)],
+                       rosters={(1, w): [*DRAFT[1], "spare"] for w in (2, 3, 4)})  # fmt: skip
+    later = make_season(stats, claims=[claim(2, "w9", 1, 3)],
+                        rosters={(1, w): [*DRAFT[1], "w9"] for w in (3, 4)})  # fmt: skip
+    check = leg_offset_check([same, later])
+    assert (check.same_week, check.next_week, check.best_offset) == (1, 1, 0)
+
+
+def test_the_scoring_check_adds_up_over_leagues() -> None:
+    from ontheclock.waivers.cli import _scoring
+
+    stats = make_stats()
+    one = scoring_check(make_season(stats), stats)
+    both = _scoring([make_season(stats), make_season(stats)], lambda _: stats)
+    assert (both.compared, both.matched) == (2 * one.compared, 2 * one.matched)

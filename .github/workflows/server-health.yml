@@ -1,0 +1,49 @@
+name: server health
+
+# Tells the owner when the live server is in trouble: no answer, a bad status, models
+# missing, or the server's own alerts (errors logged, slow advice; backend
+# ontheclock/monitor.py). It opens ONE GitHub issue labelled "server-alert" (GitHub
+# emails it, and its phone app notifies), comments only when what is wrong changes,
+# and closes it once all is well (deploy/server_alert.py, docs/MONITORING.md).
+#
+# Every 15 minutes, all year: drafts happen in mock season too. Reads only the public
+# /healthz. Free: the repository is public, so Actions minutes cost nothing.
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/server-health.yml"
+      - "deploy/server_alert.py"
+      - "deploy/tests/test_server_alert.py"
+
+permissions:
+  contents: read
+  issues: write
+
+# One at a time, so two runs never open two issues for the same trouble.
+concurrency:
+  group: server-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: the live server is well
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: The alert script's own tests
+        run: python3 deploy/tests/test_server_alert.py
+      - name: Ask the server, and open, update or close the alert issue
+        # A pull request only runs the tests above: it must not open issues.
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
+        run: python3 deploy/server_alert.py health "$OTC_URL"
