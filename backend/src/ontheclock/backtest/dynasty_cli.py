@@ -16,6 +16,7 @@ from typing import Any
 
 from ontheclock.backtest.dynasty import (
     MAX_SEATS,
+    RANKED,
     STRATEGIES,
     DynastyConfig,
     run_dynasty,
@@ -58,7 +59,12 @@ def add_dynasty_parser(commands: argparse._SubParsersAction[argparse.ArgumentPar
         default=[],
         help="SEASON=WEEKS for a season still being played (fits only; scores stay real)",
     )
-    parser.add_argument("--strategies", nargs="+", choices=STRATEGIES, default=list(STRATEGIES))
+    parser.add_argument(
+        "--strategies",
+        nargs="+",
+        choices=STRATEGIES,
+        help="default: every strategy the kind of draft allows",
+    )
     parser.add_argument("--seats", type=int, default=2, help=f"seats per draft (1..{MAX_SEATS})")
     parser.add_argument("--max-drafts", type=int)
     parser.add_argument("--part", choices=["tune", "test"])
@@ -70,13 +76,17 @@ def add_dynasty_parser(commands: argparse._SubParsersAction[argparse.ArgumentPar
     parser.add_argument("--out", type=Path, help="write the report here as JSON")
 
 
+def _default_strategies(kind: str | None) -> tuple[str, ...]:
+    return STRATEGIES if kind == DraftKind.STARTUP else RANKED
+
+
 def run_dynasty_command(args: argparse.Namespace) -> int:
     try:
         config = DynastyConfig(
             kind=DraftKind(args.kind or DraftKind.ROOKIE),
             seasons=args.seasons,
             last_scored=args.last_scored,
-            strategies=tuple(args.strategies),
+            strategies=tuple(args.strategies or _default_strategies(args.kind)),
             seats_per_draft=args.seats,
             max_drafts=args.max_drafts,
             part=args.part,

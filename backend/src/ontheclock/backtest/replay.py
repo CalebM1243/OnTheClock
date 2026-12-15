@@ -195,6 +195,11 @@ class ReplayError(Exception):
     """A strategy chose a player that can't be taken."""
 
 
+class TakenPlayerError(ReplayError):
+    """The seat's strategy chose a player already taken (a fault in the strategy, not
+    the board running out)."""
+
+
 def replay(
     draft: CorpusDraft,
     seat: int,
@@ -239,7 +244,9 @@ def replay(
         if pick.team == seat and drafter is not None:
             player = drafter.choose(engine, manager_id(seat), frozenset(gone))
             if player.platform_id in taken:
-                raise ReplayError(f"pick {pick.pick_no}: {player.platform_id} is already taken")
+                raise TakenPlayerError(
+                    f"pick {pick.pick_no}: {player.platform_id} is already taken"
+                )
             known.setdefault(player.platform_id, player)
             result.seat_picks.append(player.platform_id)
             if pick.player_id != player.platform_id and pick.player_id not in taken:

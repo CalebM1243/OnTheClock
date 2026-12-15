@@ -39,7 +39,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -48,9 +48,11 @@ import numpy as np
 from ontheclock.backtest.replay import (
     MAX_ROUNDS,
     MAX_TEAMS,
+    Drafter,
     Ranking,
     Replay,
     ReplayError,
+    TakenPlayerError,
     context_for,
     manager_id,
     player_key,
@@ -58,16 +60,19 @@ from ontheclock.backtest.replay import (
     replay,
 )
 from ontheclock.backtest.scoring import team_points
+from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import DraftContext, PlayerRef, TradedPick
 from ontheclock.dynasty.aging import PlayerSeason, age_on
 from ontheclock.dynasty.drafts import VETERANS_ONLY, DraftKind, classify
+from ontheclock.dynasty.live import dynasty_baselines
 from ontheclock.dynasty.rank import Candidate, DynastyModel, market_points, rank_options
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import IDP_SLOTS, AdpBook
 from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.valuation.value import Baseline
 
 VALUE = "value"
 """The dynasty value ranking (:func:`ontheclock.dynasty.rank.rank_options`)."""
@@ -75,7 +80,30 @@ MARKET = "market"
 """Take the best player by ADP (earlier weeks of the same kind of draft)."""
 ACTUAL = "actual"
 """What the seat's manager really took."""
-STRATEGIES = (VALUE, MARKET, ACTUAL)
+ADVICE = "advice"
+"""Startups: the live room's advice (team-aware, :func:`advise_draft`) on each player's
+season equivalent (:func:`~ontheclock.dynasty.live.dynasty_baselines`), as the live
+room ranks a startup once its dynasty value is switched on."""
+ADVICE_SURE = "advice-sure"
+"""As :data:`ADVICE` with the age curves' spread left out (later seasons taken as sure)."""
+SEASON = "season"
+"""Startups: the same advice on this season's market points alone (no later seasons):
+what the live room advises a startup today."""
+ADVICE_STRATEGIES = (ADVICE, ADVICE_SURE, SEASON)
+COMPARED = (
+    (VALUE, ACTUAL),
+    (MARKET, ACTUAL),
+    (VALUE, MARKET),
+    *((name, ACTUAL) for name in ADVICE_STRATEGIES),
+    *((name, MARKET) for name in ADVICE_STRATEGIES),
+    (ADVICE, SEASON),
+    (ADVICE_SURE, SEASON),
+    (ADVICE, ADVICE_SURE),
+)
+"""The pairs :func:`summary` compares (strategy, versus), when both were replayed."""
+RANKED = (VALUE, MARKET, ACTUAL)
+"""The strategies for every kind of draft (the advice ones replay startups only)."""
+STRATEGIES = (*RANKED, *ADVICE_STRATEGIES)
 
 KINDS = (DraftKind.ROOKIE, DraftKind.STARTUP)
 OFFENSE = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
@@ -259,7 +287,7 @@ class DynastyConfig:
     """First and last season of the drafts replayed."""
     last_scored: int = 2026
     """The last season of points (scored seasons run from the draft's to this one)."""
-    strategies: tuple[str, ...] = STRATEGIES
+    strategies: tuple[str, ...] = RANKED
     seats_per_draft: int = 2
     max_drafts: int | None = None
     part: str | None = None
@@ -276,6 +304,8 @@ class DynastyConfig:
             raise ValueError(f"strategies must come from {', '.join(STRATEGIES)}")
         if len(set(self.strategies)) != len(self.strategies):
             raise ValueError("a strategy is listed twice")
+        if self.kind is not DraftKind.STARTUP and set(self.strategies) & set(ADVICE_STRATEGIES):
+            raise ValueError("the advice strategies replay startups only")
         if self.part not in (None, "tune", "test"):
             raise ValueError("part must be tune or test")
         if self.open_seal and self.part is not None:
@@ -438,6 +468,46 @@ def value_order(
     return tuple(rank_options(candidates, model, bars, season=season))
 
 
+def market_baselines(draft: CorpusDraft, table: AdpTable, data: DynastyData) -> list[Baseline]:
+    """This season's points as the market sees them (:func:`market_points` on last
+    season's ladder), as the advice's baselines: every player of the ADP table on the
+    board."""
+    season = int(draft.season)
+    board = [
+        (entry.player_id, entry.name, entry.position)
+        for entry in table.entries
+        if entry.position in BOARD
+    ]
+    now = market_points(
+        [(player_id, position.value) for player_id, _, position in board],
+        data.seasons.get(season - 1, {}),
+    )
+    return [
+        Baseline(
+            player_id=player_key(player_id), name=name, position=position, points=now[player_id]
+        )
+        for player_id, name, position in board
+    ]
+
+
+def advice_baselines(
+    name: str, draft: CorpusDraft, market: Sequence[Baseline], data: DynastyData
+) -> list[Baseline]:
+    """The baselines the advice strategy ``name`` drafts on: the market's points this
+    season (:data:`SEASON`), or each player's season equivalent over the horizon on the
+    age curves fitted up to the season before, with or without their spread."""
+    if name == SEASON:
+        return list(market)
+    season = int(draft.season)
+    model = data.models[season]
+    if model.curves.until >= season:
+        raise ValueError(f"age curves fitted up to {model.curves.until}, drafting {season}")
+    curves = model.curves if name == ADVICE else replace(model.curves, spread={})
+    return dynasty_baselines(
+        dynasty_context(draft), market, data.births, curves=curves, settings=model.settings
+    )
+
+
 def stand_ins(draft: CorpusDraft, data: DynastyData, kind: DraftKind) -> list[str]:
     """Who stands in, after the ADP table and the draft's own picks, when a team's real
     player was taken by the seat: this season's other rookies (rookie draft) or last
@@ -537,7 +607,7 @@ def replay_dynasty(
     context = dynasty_context(draft)
     score = _scorer(draft, data, config, positions)
     real = replay(draft, 1, None, players=players, ranking=ranking, context=context).rosters
-    drafters = {
+    drafters: dict[str, Drafter] = {
         MARKET: ListDrafter(ranking.order, ranking, players),
         **(
             {VALUE: ListDrafter(value_order(draft, table, data, config), ranking, players)}
@@ -545,6 +615,12 @@ def replay_dynasty(
             else {}
         ),
     }
+    advised = [name for name in config.strategies if name in ADVICE_STRATEGIES]
+    market = market_baselines(draft, table, data) if advised else []
+    for name in advised:
+        drafters[name] = AdviceDrafter(
+            advice_baselines(name, draft, market, data), players, AdpDrafter(ranking, players)
+        )
     picker = np.random.default_rng(_seed(config.seed, draft.draft_hash))
     count = min(config.seats_per_draft, draft.teams)
     seats = sorted(int(x) + 1 for x in picker.choice(draft.teams, size=count, replace=False))
@@ -581,6 +657,9 @@ def run_dynasty(
     for draft in usable:
         try:
             report.seats.extend(replay_dynasty(draft, data, config))
+        except TakenPlayerError:
+            report.left_out["strategy chose a taken player"] += 1
+            continue
         except ReplayError:
             report.left_out["no stand-in left"] += 1
             continue
@@ -595,7 +674,7 @@ def summary(report: DynastyReport) -> dict[str, Any]:
     config = report.config
     pairs = [
         (one, other)
-        for one, other in ((VALUE, ACTUAL), (MARKET, ACTUAL), (VALUE, MARKET))
+        for one, other in COMPARED
         if one in config.strategies and other in config.strategies
     ]
     most = max((len(seat.seasons) for seat in report.seats), default=0)

@@ -6,20 +6,26 @@ from pathlib import Path
 import pytest
 
 from ontheclock import cli
+from ontheclock.backtest import dynasty
 from ontheclock.backtest.dynasty import (
     ACTUAL,
+    ADVICE,
+    ADVICE_SURE,
     MARKET,
+    SEASON,
     VALUE,
     DynastyConfig,
     DynastyData,
     DynastyReport,
     ListDrafter,
     SeatOutcome,
+    advice_baselines,
     dynasty_context,
     dynasty_left_out,
     interval,
     ladder_bars,
     league_positions,
+    market_baselines,
     replay_dynasty,
     rookie_points,
     run_dynasty,
@@ -37,7 +43,7 @@ from ontheclock.backtest.dynasty_data import (
     of_kind,
     rookie_tables,
 )
-from ontheclock.backtest.replay import ReplayError, ranking_from
+from ontheclock.backtest.replay import ReplayError, TakenPlayerError, ranking_from
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import PlayerRef
 from ontheclock.dynasty.aging import FLAT, AgeCurves, PlayerSeason
@@ -692,3 +698,124 @@ def test_an_oversized_stats_file_is_refused(
     monkeypatch.setattr("ontheclock.backtest.dynasty_data.MAX_STATS_BYTES", 1)
     with pytest.raises(SystemExit, match="too large"):
         SeasonPoints.load(tmp_path, [2023])
+
+
+def test_startup_stand_ins_are_last_seasons_players_best_first() -> None:
+    world = data(
+        positions={"v1": RB, "v3": RB, "v5": RB, "v2": WR},
+        seasons={
+            2022: {
+                "v1": PlayerSeason("RB", 10.0),
+                "v3": PlayerSeason("RB", 30.0),
+                "v2": PlayerSeason("WR", 30.0),
+                "v5": PlayerSeason("RB", 20.0),
+            }
+        },
+    )
+    # Best first; a tie goes to the lower id.
+    assert stand_ins(board(REAL), world, DraftKind.STARTUP) == ["v2", "v3", "v5", "v1"]
+
+
+def test_a_strategy_that_takes_a_taken_player_is_counted_by_that_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def taken(*_: object) -> list[SeatOutcome]:
+        raise TakenPlayerError("pick 3: r2 is already taken")
+
+    monkeypatch.setattr(dynasty, "replay_dynasty", taken)
+    report = run_dynasty([board(REAL)], data(), CONFIG)
+    assert report.drafts_used == 0
+    assert report.left_out["strategy chose a taken player"] == 1
+    assert report.left_out["no stand-in left"] == 0
+
+
+# ------------------------------------------------------------------ live advice
+
+
+def startup_world(**kwargs: object) -> tuple[CorpusDraft, DynastyData]:
+    """A 2-team, 3-round startup of veterans, with last season's ladder and births."""
+    ids = ["v1", "v2", "v3", "v4", "v5", "v6"]
+    book = AdpBook.build(
+        [
+            board([*ids, "v7", "v8"], rounds=4, draft_hash=f"a{n}", start_week="2023-W10")
+            for n in range(2)
+        ],
+        DatasetConfig(min_adp_drafts=1),
+    )
+    ladder = {"v1": 180.0, "v3": 100.0, "v5": 50.0, "v7": 40.0}
+    ladder |= {"v2": 150.0, "v4": 120.0, "v6": 90.0, "v8": 80.0}
+    options: dict[str, object] = {
+        "books": {DraftKind.ROOKIE: AdpBook(), DraftKind.STARTUP: book},
+        "points": lambda season, ppr, te: ladder,
+        "seasons": {2022: {pid: PlayerSeason(str(POSITIONS[pid]), ladder[pid]) for pid in ladder}},
+        "births": {pid: date(1998, 1, 1) for pid in ladder},
+    }
+    options.update(kwargs)
+    return board(ids, draft_hash="s"), data(**options)
+
+
+def test_the_advice_strategies_replay_startups_only() -> None:
+    with pytest.raises(ValueError, match="startups only"):
+        DynastyConfig(strategies=(ADVICE, ACTUAL))
+    DynastyConfig(kind=DraftKind.STARTUP, strategies=(ADVICE, ADVICE_SURE, SEASON, ACTUAL))
+
+
+def test_market_baselines_read_the_adp_order_against_last_seasons_ladder() -> None:
+    startup, world = startup_world()
+    table = world.books[DraftKind.STARTUP].table_for(startup)
+    assert table is not None
+    found = {b.player_id: b.points for b in market_baselines(startup, table, world)}
+    # The market's n-th RB gets last season's n-th best RB points.
+    order = [e.player_id for e in table.entries]
+    rbs = [pid for pid in order if POSITIONS[pid] is RB]
+    assert [found[f"sleeper:{pid}"] for pid in rbs] == [180.0, 100.0, 50.0, 40.0]
+
+
+def test_advice_baselines_add_later_seasons_only_for_the_dynasty_strategies() -> None:
+    startup, world = startup_world()
+    spread = AgeCurves(curves={"RB": FLAT, "WR": FLAT}, until=2022, pairs=0, spread={"RB": 60.0})
+    world.models = {2023: DynastyModel(spread, None, DynastySettings(horizon=3, weight=0.9))}
+    table = world.books[DraftKind.STARTUP].table_for(startup)
+    assert table is not None
+    market = market_baselines(startup, table, world)
+    by = {name: advice_baselines(name, startup, market, world) for name in (ADVICE, SEASON)}
+    by[ADVICE_SURE] = advice_baselines(ADVICE_SURE, startup, market, world)
+    assert by[SEASON] == market
+    last_rb = {b.player_id: b for b in market}["sleeper:v7"]
+    points = {name: {b.player_id: b.points for b in rows} for name, rows in by.items()}
+    # Under the bar on flat curves: sure seasons add nothing, a spread adds his chances.
+    assert points[ADVICE_SURE]["sleeper:v7"] == pytest.approx(last_rb.points)
+    assert points[ADVICE]["sleeper:v7"] > last_rb.points
+    # The WRs have no spread: both dynasty strategies agree on them.
+    assert points[ADVICE]["sleeper:v8"] == pytest.approx(points[ADVICE_SURE]["sleeper:v8"])
+
+
+def test_advice_baselines_refuse_curves_that_saw_the_season() -> None:
+    startup, world = startup_world()
+    seen = AgeCurves(curves={"RB": FLAT, "WR": FLAT}, until=2023, pairs=0)
+    world.models = {2023: DynastyModel(seen)}
+    with pytest.raises(ValueError, match="fitted up to 2023"):
+        advice_baselines(ADVICE, startup, [], world)
+
+
+def test_a_startup_replays_the_live_advice_with_a_whole_lineup() -> None:
+    startup, world = startup_world()
+    config = DynastyConfig(
+        kind=DraftKind.STARTUP,
+        seasons=(2023, 2023),
+        last_scored=2024,
+        seats_per_draft=2,
+        strategies=(MARKET, ACTUAL, ADVICE, ADVICE_SURE, SEASON),
+        bootstrap=50,
+    )
+    rows = replay_dynasty(startup, world, config)
+    assert {row.strategy for row in rows} == set(config.strategies)
+    for row in rows:
+        assert len(row.players) == 3
+        if row.strategy in (ADVICE, ADVICE_SURE, SEASON):
+            # Team-aware: an RB and a WR start, whatever the order of value.
+            held = {POSITIONS[pid] for pid in row.players}
+            assert held == {RB, WR}
+    report = DynastyReport(config=config, seats=rows)
+    pairs = {(c["strategy"], c["versus"]) for c in summary(report)["comparisons"]}
+    assert {(ADVICE, ACTUAL), (ADVICE, SEASON), (ADVICE_SURE, SEASON), (SEASON, MARKET)} <= pairs

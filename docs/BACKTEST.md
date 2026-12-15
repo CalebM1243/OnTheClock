@@ -249,6 +249,22 @@ pick they were taken. Traded picks stay with the team that made them. Strategies
 `value` (the dynasty value ranking, `dynasty/rank.py`), `market` (best by ADP) and
 `actual`.
 
+`value` takes the top of the ranking each turn and knows nothing of the roster, so in a
+startup it piles onto whichever position ranks highest (in the 2022-24 tune it drafted
+about 15 QBs a seat). It measures the ranking, not the product. Startups also replay
+the **live room's** path, three ways, with the same team-aware advice (`advise_draft`,
+no pick odds) as a redraft:
+
+* `advice`: each player's points are his season equivalent over the horizon
+  (`dynasty/live.py` `dynasty_baselines`, the bar each position's replacement level
+  before the draft), with the age curves' spread, as the live room ranks a startup once
+  its dynasty value is switched on;
+* `advice-sure`: the same with the spread left out (later seasons taken as sure);
+* `season`: this season's market points alone, what the live room advises today.
+
+A strategy that picks a player already taken is a fault in the strategy: its draft is
+left out and counted under that reason, apart from boards that run out of stand-ins.
+
 **What a draft is worth.** A dynasty team keeps its players for years, so each draft
 is scored on every season from its own to `--last-scored`, on real season totals
 (`stats-<season>.json`, unscaled; a season still being played counts its weeks so far):
@@ -274,7 +290,8 @@ seasons, overall and by draft season, with 95% intervals that resample whole dra
    **earlier weeks** (`AdpBook`); a draft without one is left out. Veterans-only
    startups (Sleeper `player_type` 2) are a market of their own and are left out.
 2. The dynasty model of a draft in season Y (age curves, rookie map) is fitted on
-   seasons up to Y - 1 only; `rank_options` refuses anything fitted later.
+   seasons up to Y - 1 only; `rank_options` and the advice strategies refuse anything
+   fitted later.
 3. This season's points come from the market (the ADP order read against last season's
    points at each place), not projections: saved projections before 2025 know the
    season they project.
