@@ -7,6 +7,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from ontheclock.imports import (
     IMPORTS_FILE,
     MAX_LEAGUES,
     MAX_SEASONS_PER_LEAGUE,
+    RETENTION,
     SCHEMA_VERSION,
     ImportLimitError,
     ImportsClosedError,
@@ -145,6 +147,51 @@ def test_deleting(store: ImportStore) -> None:
 def test_nothing_to_keep_writes_nothing(store: ImportStore) -> None:
     assert store.add("1", "espn", LEAGUE, []) == 0
     assert store.leagues("1") == []
+
+
+def age(path: Path, season: str, by: timedelta) -> None:
+    """Make ``season``'s rows look imported ``by`` ago."""
+    when = (datetime.now(UTC) - by).isoformat()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE imports SET added_at = ? WHERE season = ?", (when, season))
+
+
+def test_seasons_untouched_past_the_retention_limit_are_deleted(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path) as store:
+        store.add("1", "espn", LEAGUE, [draft("2023"), draft("2024"), draft("2026")])
+        age(path, "2023", RETENTION + timedelta(days=1))
+        age(path, "2024", RETENTION - timedelta(days=1))
+        assert [lg.seasons for lg in store.leagues("1")] == [("2026", "2024")]
+        assert len(store) == 2
+        # A season imported again starts its clock over.
+        age(path, "2024", RETENTION + timedelta(days=1))
+        store.add("1", "espn", LEAGUE, [draft("2024")])
+        assert len(store) == 2
+        # An old but not yet expired season imported again lives a full term more.
+        age(path, "2026", RETENTION - timedelta(days=1))
+        store.add("1", "espn", LEAGUE, [draft("2026")])
+        assert store.expire(datetime.now(UTC) + timedelta(days=2)) == 0
+        assert len(store) == 2
+        assert store.expire(datetime.now(UTC) + RETENTION + timedelta(days=1)) == 2
+        assert len(store) == 0
+
+
+def test_expired_seasons_go_at_open_and_from_a_store_open_only_to_delete(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path) as store:
+        store.add("1", "espn", LEAGUE, [draft("2024"), draft("2026")])
+        store.add("2", "espn", LEAGUE, [draft("2026")])
+    age(path, "2024", RETENTION + timedelta(days=1))
+    with ImportStore.for_deletion(path) as closed:
+        assert len(closed) == 2  # gone at open, with neither key nor salt
+    age(path, "2026", RETENTION + timedelta(days=1))
+    with ImportStore(path) as store:
+        assert len(store) == 0
+        assert store.leagues("1") == []
+        assert list(store.export()) == []
 
 
 def test_a_newer_file_is_refused(tmp_path: Path) -> None:
