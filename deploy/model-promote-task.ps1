@@ -119,6 +119,9 @@ function Set-RailwayToken([string]$Token) {
     Push-Location $RepoRoot
     try {
         $ErrorActionPreference = "Continue"  # 5.1: a native stderr line is not an error
+        # Windows PowerShell 5.1 pipes text to programs with a byte-order mark first,
+        # which became part of the stored token (the server now drops it too).
+        $OutputEncoding = New-Object System.Text.UTF8Encoding $false
         $Token | railway variable set ONTHECLOCK_MODELS_TOKEN --stdin --service $Service 2>&1 |
             ForEach-Object { "$_" } | Where-Object { $_ -notmatch [regex]::Escape($Token) } | Write-Host
         if ($LASTEXITCODE -ne 0) {

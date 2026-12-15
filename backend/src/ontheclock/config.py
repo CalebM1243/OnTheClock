@@ -224,14 +224,27 @@ class Settings(BaseSettings):
         "admin_token",
         "models_token",
         "google_client_secret",
-        "data_key",
         "import_salt",
         mode="before",
     )
     @classmethod
     def _blank_token_is_no_token(cls, value: object) -> object:
         """A variable that exists but is empty (easy to do in a host's settings page)
-        must not become a token that an empty ``Authorization: Bearer`` matches."""
+        must not become a token that an empty ``Authorization: Bearer`` matches. A
+        leading byte-order mark is dropped too: Windows PowerShell 5.1 adds one to text
+        it pipes into a program (``railway variable set --stdin``), and no client sends
+        it back, so the token would never match."""
+        text = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if isinstance(text, str):
+            return text.strip().lstrip("\ufeff").strip() or None
+        return value
+
+    @field_validator("data_key", mode="before")
+    @classmethod
+    def _blank_data_key_is_no_key(cls, value: object) -> object:
+        """Blank is no key, but a byte-order mark is KEPT: the AES key is derived from
+        the exact text, and a key set through the same PowerShell pipe may carry one;
+        dropping it would leave every sealed value unreadable."""
         text = value.get_secret_value() if isinstance(value, SecretStr) else value
         if isinstance(text, str):
             return text.strip() or None
