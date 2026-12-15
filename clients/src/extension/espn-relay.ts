@@ -187,6 +187,11 @@ async function detailOf(reply: Reply): Promise<string> {
   return `the server answered ${reply.status}`;
 }
 
+function retryNote(reply: Reply | null, why: string | undefined): string {
+  if (reply === null) return "The server can't be reached; trying again.";
+  return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
+}
+
 export class EspnRelay {
   private readonly pages = new Map<CapturePort, Capture>();
   private readonly requestMs: number;
@@ -479,16 +484,7 @@ export class EspnRelay {
     const after = reply?.headers.get("Retry-After");
     if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
       wait = Math.min(60_000, Number(after) * 1000);
-    this.tell(port, {
-      kind: "espnProblem",
-      detail:
-        reply === null
-          ? "The server can't be reached; trying again."
-          : why !== undefined
-            ? `${why}; trying again.`
-            : "The server is busy; trying again.",
-      fatal: false,
-    });
+    this.tell(port, { kind: "espnProblem", detail: retryNote(reply, why), fatal: false });
     this.clearTimer(capture);
     capture.timer = this.deps.timers.set(() => {
       capture.timer = null;
