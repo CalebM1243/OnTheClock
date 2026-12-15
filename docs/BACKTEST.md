@@ -262,8 +262,9 @@ no pick odds) as a redraft:
 * `advice-sure`: the same with the spread left out (later seasons taken as sure);
 * `season`: this season's market points alone, what the live room advises today.
 
-A strategy that picks a player already taken is a fault in the strategy: its draft is
-left out and counted under that reason, apart from boards that run out of stand-ins.
+A strategy that picks a player already taken is a fault in the strategy, and the run
+stops: leaving out just those drafts would bias the comparison. A board that runs out
+of stand-ins is left out for every strategy alike and counted.
 
 **What a draft is worth.** A dynasty team keeps its players for years, so each draft
 is scored on every season from its own to `--last-scored`, on real season totals

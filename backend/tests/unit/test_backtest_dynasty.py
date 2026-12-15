@@ -13,6 +13,7 @@ from ontheclock.backtest.dynasty import (
     ADVICE_SURE,
     MARKET,
     SEASON,
+    STRATEGIES,
     VALUE,
     DynastyConfig,
     DynastyData,
@@ -46,7 +47,7 @@ from ontheclock.backtest.dynasty_data import (
 from ontheclock.backtest.replay import ReplayError, TakenPlayerError, ranking_from
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import PlayerRef
-from ontheclock.dynasty.aging import FLAT, AgeCurves, PlayerSeason
+from ontheclock.dynasty.aging import FLAT, AgeCurves, Curve, PlayerSeason
 from ontheclock.dynasty.drafts import VETERANS_ONLY, DraftKind
 from ontheclock.dynasty.rank import DynastyModel
 from ontheclock.dynasty.rookies import Line, RookieMap
@@ -442,10 +443,10 @@ def test_of_kind_keeps_only_that_kind() -> None:
 # ------------------------------------------------------------------ the command
 
 
-def test_the_command_runs_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def command_files(tmp_path: Path, drafts: list[CorpusDraft]) -> list[str]:
+    """Corpus, stats and player list on disk; the command's file arguments."""
     corpus = tmp_path / "corpus"
     corpus.mkdir()
-    drafts = [earlier(n) for n in range(3)] + [board(REAL, draft_hash=f"d{n}") for n in range(6)]
     write_drafts(corpus, drafts)
     stats = tmp_path / "stats"
     stats.mkdir()
@@ -456,25 +457,33 @@ def test_the_command_runs_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixtu
                 "stats": {"pts_std": points, "pts_ppr": points, "gp": 17.0},
                 "player": {"position": str(POSITIONS[pid])},
             }
-            for pid, points in POINTS.get(season, {"v1": 100.0}).items()
+            for pid, points in POINTS.get(season, {"v1": 100.0, "v2": 90.0}).items()
         ]
         (stats / f"stats-{season}.json").write_text(json.dumps(rows))
     players_file = tmp_path / "players.json"
     players_file.write_text(
         json.dumps(
             {
-                pid: {"metadata": {"rookie_year": str(year)}, "birth_date": "2000-01-01"}
+                pid: {
+                    "metadata": {"rookie_year": str(year)},
+                    "birth_date": "2000-01-01",
+                    "position": str(POSITIONS[pid]),
+                }
                 for pid, year in ROOKIE_YEARS.items()
             }
         )
     )
+    return ["--corpus", str(corpus), "--stats", str(stats), "--players", str(players_file)]
+
+
+def test_the_command_runs_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    drafts = [earlier(n) for n in range(3)] + [board(REAL, draft_hash=f"d{n}") for n in range(6)]
     out = tmp_path / "report.json"
     code = cli.main(
         [
-            "backtest", "dynasty", "--corpus", str(corpus), "--stats", str(stats),
-            "--players", str(players_file), "--kind", "rookie", "--seasons", "2023:2023",
-            "--last-scored", "2025", "--min-adp-drafts", "1", "--bootstrap", "50",
-            "--out", str(out),
+            "backtest", "dynasty", *command_files(tmp_path, drafts), "--kind", "rookie",
+            "--seasons", "2023:2023", "--last-scored", "2025", "--min-adp-drafts", "1",
+            "--bootstrap", "50", "--out", str(out),
         ]
     )  # fmt: skip
     assert code == 0
@@ -484,6 +493,28 @@ def test_the_command_runs_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert result["drafts_used"] >= 1
     assert result["seats"]
     assert all(len(s["seasons"]) == 3 for s in result["seats"])
+    assert {s["strategy"] for s in result["seats"]} == {VALUE, MARKET, ACTUAL}
+
+
+def test_a_startup_command_replays_every_strategy_by_default(tmp_path: Path) -> None:
+    vets = ["v1", "v2", "v3", "v4", "v5", "v6"]
+    drafts = [
+        board([*vets, "v7", "v8"], rounds=4, draft_hash=f"a{n}", start_week="2023-W10")
+        for n in range(3)
+    ] + [board(vets, draft_hash=f"s{n}") for n in range(4)]
+    out = tmp_path / "report.json"
+    code = cli.main(
+        [
+            "backtest", "dynasty", *command_files(tmp_path, drafts), "--kind", "startup",
+            "--seasons", "2023:2023", "--last-scored", "2024", "--min-adp-drafts", "1",
+            "--bootstrap", "50", "--out", str(out),
+        ]
+    )  # fmt: skip
+    assert code == 0
+    result = json.loads(out.read_text())
+    assert result["drafts_used"] >= 1
+    assert {s["strategy"] for s in result["seats"]} == set(STRATEGIES)
+    assert len(STRATEGIES) == 6
 
 
 def test_the_command_refuses_bad_settings(tmp_path: Path) -> None:
@@ -716,17 +747,16 @@ def test_startup_stand_ins_are_last_seasons_players_best_first() -> None:
     assert stand_ins(board(REAL), world, DraftKind.STARTUP) == ["v2", "v3", "v5", "v1"]
 
 
-def test_a_strategy_that_takes_a_taken_player_is_counted_by_that_reason(
+def test_a_strategy_that_takes_a_taken_player_stops_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def taken(*_: object) -> list[SeatOutcome]:
         raise TakenPlayerError("pick 3: r2 is already taken")
 
     monkeypatch.setattr(dynasty, "replay_dynasty", taken)
-    report = run_dynasty([board(REAL)], data(), CONFIG)
-    assert report.drafts_used == 0
-    assert report.left_out["strategy chose a taken player"] == 1
-    assert report.left_out["no stand-in left"] == 0
+    # Dropping only the drafts a strategy got wrong would bias the comparison.
+    with pytest.raises(TakenPlayerError):
+        run_dynasty([board(REAL)], data(), CONFIG)
 
 
 # ------------------------------------------------------------------ live advice
@@ -773,7 +803,9 @@ def test_market_baselines_read_the_adp_order_against_last_seasons_ladder() -> No
 
 def test_advice_baselines_add_later_seasons_only_for_the_dynasty_strategies() -> None:
     startup, world = startup_world()
-    spread = AgeCurves(curves={"RB": FLAT, "WR": FLAT}, until=2022, pairs=0, spread={"RB": 60.0})
+    world.births = {**world.births, "v1": date(1985, 1, 1)}  # 38: past the RBs' peak
+    fading = Curve(peak=27.0, level=0.0, rise=0.0, fall=-0.2)
+    spread = AgeCurves(curves={"RB": fading, "WR": FLAT}, until=2022, pairs=0, spread={"RB": 60.0})
     world.models = {2023: DynastyModel(spread, None, DynastySettings(horizon=3, weight=0.9))}
     table = world.books[DraftKind.STARTUP].table_for(startup)
     assert table is not None
@@ -783,6 +815,12 @@ def test_advice_baselines_add_later_seasons_only_for_the_dynasty_strategies() ->
     assert by[SEASON] == market
     last_rb = {b.player_id: b for b in market}["sleeper:v7"]
     points = {name: {b.player_id: b.points for b in rows} for name, rows in by.items()}
+    # An old RB over the bar fades: both dynasty strategies count him for less, today's
+    # advice (season) for his market points.
+    old_rb = {b.player_id: b.points for b in market}["sleeper:v1"]
+    assert points[SEASON]["sleeper:v1"] == old_rb
+    assert points[ADVICE_SURE]["sleeper:v1"] < old_rb
+    assert points[ADVICE]["sleeper:v1"] < old_rb
     # Under the bar on flat curves: sure seasons add nothing, a spread adds his chances.
     assert points[ADVICE_SURE]["sleeper:v7"] == pytest.approx(last_rb.points)
     assert points[ADVICE]["sleeper:v7"] > last_rb.points

@@ -658,8 +658,7 @@ def run_dynasty(
         try:
             report.seats.extend(replay_dynasty(draft, data, config))
         except TakenPlayerError:
-            report.left_out["strategy chose a taken player"] += 1
-            continue
+            raise  # a fault in a strategy: dropping its drafts would bias the comparison
         except ReplayError:
             report.left_out["no stand-in left"] += 1
             continue
