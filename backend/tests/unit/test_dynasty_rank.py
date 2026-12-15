@@ -81,3 +81,18 @@ def test_a_rookie_map_missing_a_career_season_falls_back_to_the_curve() -> None:
     model = DynastyModel(CURVES, gap, DynastySettings(horizon=3, weight=0.9))
     rookie = Candidate("r", "RB", 120.0, age=21.0, rookie_adp=1.0)
     assert seasons_of(rookie, model) == (120.0, 120.0, 120.0)
+
+
+def test_rank_counts_the_curves_spread() -> None:
+    # Fading fast, the veteran is under the bar from next season on; the steady player
+    # just under it now. Taken as sure, only this season counts and the veteran leads;
+    # with the curves' spread the steady player's later chances pass him.
+    veteran = Candidate("v", "RB", 130.0, age=29.0)
+    steady = Candidate("s", "WR", 99.0, age=24.0)
+    bars = {"RB": 100.0, "WR": 100.0}
+    settings = DynastySettings(horizon=4, weight=1.0)
+    sure = DynastyModel(CURVES, None, settings)
+    assert rank_options([steady, veteran], sure, bars, season=2025) == ["v", "s"]
+    spread = AgeCurves(CURVES.curves, until=2024, pairs=0, spread={"RB": 40.0, "WR": 40.0})
+    unsure = DynastyModel(spread, None, settings)
+    assert rank_options([veteran, steady], unsure, bars, season=2025) == ["s", "v"]

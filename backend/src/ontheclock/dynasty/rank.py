@@ -93,7 +93,8 @@ def rank_options(
     scored = []
     for candidate in candidates:
         bar = bar_of(bars, candidate.position, candidate.player_id)
-        value = discounted(seasons_of(candidate, model), bar, model.settings.weight)
+        spread = model.curves.spread.get(candidate.position, 0.0)
+        value = discounted(seasons_of(candidate, model), bar, model.settings.weight, spread)
         scored.append((-value, -candidate.points, candidate.player_id))
     scored.sort()
     return [player_id for _, _, player_id in scored]
