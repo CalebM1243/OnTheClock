@@ -15,7 +15,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.waivers import service as service_module
+from ontheclock.waivers import live as live_module
 from ontheclock.waivers.live import MAX_SEATS
 from tests.conftest import FakeSleeperAPI
 
@@ -121,7 +121,7 @@ def test_the_advice_is_worked_out_off_the_event_loop(
     league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[bool] = []
-    real = service_module.advise
+    real = live_module.advise
 
     def spy(**kwargs: Any) -> Any:
         try:
@@ -131,7 +131,7 @@ def test_the_advice_is_worked_out_off_the_event_loop(
             seen.append(False)
         return real(**kwargs)
 
-    monkeypatch.setattr(service_module, "advise", spy)
+    monkeypatch.setattr("ontheclock.waivers.service.advise", spy)
     with _api() as api:
         assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
     assert seen == [False]

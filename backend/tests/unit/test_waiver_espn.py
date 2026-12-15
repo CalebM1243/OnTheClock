@@ -16,7 +16,6 @@ from ontheclock.main import create_app
 from ontheclock.waivers import espn as espn_module
 from ontheclock.waivers.espn import (
     MAX_PER_SLOT,
-    MAX_SEATS,
     EspnWaiverSnapshot,
     espn_advice,
     roster_positions,
@@ -27,6 +26,7 @@ from ontheclock.waivers.espn_store import (
     MAX_LEAGUES_PER_CALLER,
     EspnWaiverStore,
 )
+from ontheclock.waivers.live import MAX_SEATS
 
 LEAGUE = "1234567"
 AT = datetime(2026, 12, 15, 12, tzinfo=UTC)
