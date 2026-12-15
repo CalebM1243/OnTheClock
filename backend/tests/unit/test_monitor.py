@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import logging.config
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from uvicorn.config import LOGGING_CONFIG
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -128,3 +131,53 @@ def test_healthz_says_ok_then_degraded_with_the_alert_names_only(
         assert (body["health"], body["alerts"]) == ("degraded", ["errors"])
         assert "secret" not in str(body)
         assert "d1" not in str(body)
+
+
+@pytest.fixture
+def uvicorn_logging() -> Iterator[None]:
+    """Logging as ``uvicorn ...`` sets it up (the Dockerfile's command): ``uvicorn``
+    keeps its records from the root. Put back as it was after."""
+    names = ("uvicorn", "uvicorn.error", "uvicorn.access")
+    saved = {
+        name: (lg.handlers[:], lg.propagate, lg.level)
+        for name in names
+        if (lg := logging.getLogger(name))
+    }
+    logging.config.dictConfig(LOGGING_CONFIG)
+    try:
+        yield
+    finally:
+        for name, (handlers, propagate, level) in saved.items():
+            lg = logging.getLogger(name)
+            lg.handlers[:] = handlers
+            lg.propagate, lg.level = propagate, level
+
+
+def test_uvicorns_unhandled_exceptions_count_though_they_never_reach_the_root(
+    uvicorn_logging: None,
+) -> None:
+    assert logging.getLogger("uvicorn").propagate is False  # the trap
+    monitor = Monitor(MonitorLimits(error_alert=3))
+    with counting_errors(monitor):
+        for _ in range(3):
+            logging.getLogger("uvicorn.error").error("Exception in ASGI application")
+    assert monitor.health().alerts == (ERRORS,)
+    after = Monitor(MonitorLimits(error_alert=1))
+    with counting_errors(after):
+        pass
+    logging.getLogger("uvicorn.error").error("not counted once it stopped counting")
+    assert after.health().alerts == ()
+
+
+def test_a_record_seen_twice_on_its_way_up_is_one_error() -> None:
+    # Without uvicorn's setup, ``uvicorn`` passes records up: the handler on it and the
+    # one on the root see the same record.
+    monitor = Monitor(MonitorLimits(error_alert=2))
+    uvicorn = logging.getLogger("uvicorn")
+    propagate, uvicorn.propagate = uvicorn.propagate, True
+    try:
+        with counting_errors(monitor):
+            logging.getLogger("uvicorn.error").error("one")
+    finally:
+        uvicorn.propagate = propagate
+    assert monitor.health().alerts == ()

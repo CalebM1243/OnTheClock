@@ -3,9 +3,10 @@ trouble (``.github/workflows/server-health.yml``, docs/MONITORING.md).
 
 Two things, over the last ``window_seconds`` (an hour):
 
-* **errors**: log records at ERROR or worse, from any logger: an exception in a
-  request, a websocket, a feed or a background task, and the server's own "failed"
-  lines. ``error_alert`` or more raise the ``errors`` alert;
+* **errors**: log records at ERROR or worse, from any logger (``uvicorn``'s too, which
+  doesn't pass its records to the root): an exception in a request, a websocket, a
+  feed or a background task, and the server's own "failed" lines. ``error_alert`` or
+  more raise the ``errors`` alert;
 * **slow advice**: how long each piece of advice took from being asked for to being
   ready (queueing included: that is what the person waits). When at least
   ``advice_samples`` were timed and the ``advice_quantile`` of them is over
@@ -106,12 +107,24 @@ class Monitor:
         return Health(tuple(alerts))
 
 
+WATCHED = ("", "uvicorn")
+"""The loggers the error count listens on: the root, and ``uvicorn``. Uvicorn's own
+logging setup (what ``uvicorn ...`` in the Dockerfile applies) keeps ``uvicorn`` from
+passing records up to the root, and ``uvicorn.error`` is where an unhandled exception in
+a route or a websocket is logged ("Exception in ASGI application")."""
+
+
 class _Counting(logging.Handler):
     def __init__(self, monitor: Monitor) -> None:
         super().__init__(level=logging.ERROR)
         self._monitor = monitor
 
     def emit(self, record: logging.LogRecord) -> None:
+        # A record seen on ``uvicorn`` and again at the root (when it is passed up) is
+        # one error.
+        if getattr(record, "_otc_counted", False):
+            return
+        record._otc_counted = True
         self._monitor.error()
 
 
@@ -121,9 +134,11 @@ def counting_errors(monitor: Monitor) -> Iterator[None]:
     handler is taken off again after, so test apps don't count each other's errors
     once they are done."""
     handler = _Counting(monitor)
-    root = logging.getLogger()
-    root.addHandler(handler)
+    loggers = [logging.getLogger(name or None) for name in WATCHED]
+    for logger in loggers:
+        logger.addHandler(handler)
     try:
         yield
     finally:
-        root.removeHandler(handler)
+        for logger in loggers:
+            logger.removeHandler(handler)
