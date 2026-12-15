@@ -2369,7 +2369,14 @@ How the extension is built, and why:
   read the panel nor press its buttons. It reads the draft's id from the
   page's address (Sleeper is a single-page app, so the address is looked at once a
   second) and nothing else. It never touches the page's elements, cookies or
-  requests.
+  requests, with one exception: on ESPN the open panel is **docked**. A single
+  `<style id="ontheclock-dock">` gives the page's `<body>` a right margin as wide as the
+  panel, and ESPN's draft room reflows into the rest. Floating, the panel covered the
+  salary cap room's offer button, the manual offer box and the "Picks" column
+  (measured in a live mock, issue #261). ESPN's room stops shrinking at about
+  1,004 px, so in a narrower window the panel narrows first (400 px down to 320 px;
+  1,366 px window: 326 px). Below a 1,024 px window, or folded, it floats as on
+  Sleeper and the style is removed (`src/extension/dock.ts`).
 * **Even the extension's own content script cannot read the token.** The server's
   address and token are in `chrome.storage.local`, which the worker closes to content
   scripts (`setAccessLevel` `TRUSTED_CONTEXTS`); the panel's own memory (team per

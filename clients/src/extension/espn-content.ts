@@ -2,6 +2,7 @@
  * capture (`EspnCapture`) and the panel (`Overlay`). */
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
+import { ESPN_DOCK } from "./dock";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
 
@@ -63,6 +64,7 @@ if (window.top === window) {
       ...timers,
       draftId: () => capture.feedId,
       defaultSlot: () => capture.slot,
+      dock: ESPN_DOCK,
     }).start();
   }
 }
