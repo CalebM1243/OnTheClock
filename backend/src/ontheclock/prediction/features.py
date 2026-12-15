@@ -9,7 +9,8 @@ A player's utility for the team on the clock is linear in three blocks of featur
   all players of one position: a position intercept, the stage of the draft, lineup
   need, how many the team already has, the team's current streak, how long since it
   took the position, league-wide runs, and how much of the position is left at the top
-  of the board.
+  of the board. Lineup need, the wait and the league-wide run have one weight for all
+  positions and one more per position (:data:`STATE_BY_GROUP`).
 * **rank** (per player): the player's rank among the players still available, by ADP.
 * **slope** (per player): the alt features again, once per position group (a kicker
   past his ADP is not a running back past his), and the three raw value numbers times
@@ -82,9 +83,23 @@ _SHARED = (
     "superflex_qb",
     "no_slot",
 )
+STATE_NAMES: tuple[str, ...] = (
+    "open_dedicated",
+    "open_flex",
+    "log_picks_since",
+    "never_taken",
+    "run12_share",
+    "no_slot",
+)
+"""The shared features that also get a weight per position group: an open starting
+slot, a long wait or a run does not mean the same for a quarterback, a running back
+and a kicker. (Not the streaks: per position they measured no gain. ``superflex_qb``
+is a quarterback feature already.)"""
+STATE_BY_GROUP: tuple[str, ...] = tuple(f"{name}_g{g}" for name in STATE_NAMES for g in range(G))
 GROUP_NAMES: tuple[str, ...] = (
     *(f"{name}_g{g}" for name in _PER_GROUP for g in range(G)),
     *_SHARED,
+    *STATE_BY_GROUP,
 )
 
 STAGE_NAMES: tuple[str, ...] = ("value", "rounds", "log_rel_spread")
@@ -109,7 +124,11 @@ SLOPE_BLOCK = slice(FA + FG + FR, N_FEATURES)
 
 BOARD_FEATURES = ("board_share", "board_one", "board_none")
 ADDED_FEATURES: frozenset[str] = frozenset(
-    (*(f"{name}_g{g}" for name in BOARD_FEATURES for g in range(G)), *SLOPE_NAMES)
+    (
+        *(f"{name}_g{g}" for name in BOARD_FEATURES for g in range(G)),
+        *SLOPE_NAMES,
+        *STATE_BY_GROUP,
+    )
 )
 """Features added after models were already in use. A model file without them is read
 with their weights at zero (see ``models._weights``), so the models on a server keep
@@ -324,9 +343,13 @@ def group_features(
         out[:, groups, col + groups] = values
         col += G
 
-    def shared(values: NDArray[Any] | float) -> None:
+    by_group: list[NDArray[Any]] = []  # the shared columns that are repeated per group
+
+    def shared(values: NDArray[Any]) -> None:
         nonlocal col
         out[:, :, col] = values
+        if _SHARED[col - len(_PER_GROUP) * G] in STATE_NAMES:
+            by_group.append(values)
         col += 1
 
     progress = draft_progress(spec, pick_no)
@@ -365,6 +388,8 @@ def group_features(
     out[:, 0, col] = float(spec.superflex)
     col += 1
     shared((need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0))
+    for values in by_group:
+        per_group(values)
     if col != FG:  # pragma: no cover - guards against a names/columns mismatch
         raise AssertionError("group feature columns out of step with GROUP_NAMES")
     return out

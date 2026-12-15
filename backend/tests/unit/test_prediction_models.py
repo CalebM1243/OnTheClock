@@ -14,6 +14,7 @@ from ontheclock.prediction.features import (
     RANK_BLOCK,
     SLOPE_BLOCK,
     SLOPE_NAMES,
+    STATE_BY_GROUP,
     Weights,
 )
 from ontheclock.prediction.models import (
@@ -145,6 +146,9 @@ def test_autopick_may_only_learn_ranking_and_roster_fit() -> None:
     assert not named["streak3"]
     # The value weights per position and per stage are value weights too.
     assert not free[SLOPE_BLOCK].any()
+    # And of a position's own copies of the shared state features, none: its roster
+    # rules stay the few named ones.
+    assert not any(named[name] for name in STATE_BY_GROUP)
     assert free[RANK_BLOCK].all()
     assert not named["progress_g1"]
     assert not named["run6_g0"]

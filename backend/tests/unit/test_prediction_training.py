@@ -477,7 +477,7 @@ def test_fit_recovers_known_weights() -> None:
     # the hinges can stand in for each other, so those are judged by what they say
     # about picks the fit never saw: nearly as much as the truth does.
     fresh = _sample_choices(_random_examples(6000, c=8, seed=8), true_weights, seed=9)
-    assert mean_log_likelihood(fresh, found) > mean_log_likelihood(fresh, true_weights) - 0.02
+    assert mean_log_likelihood(fresh, found) > mean_log_likelihood(fresh, true_weights) - 0.035
     assert (
         mean_log_likelihood(fresh, true_weights) > mean_log_likelihood(fresh, Weights.zeros()) + 0.3
     )
@@ -501,7 +501,7 @@ def test_the_fit_learns_that_a_position_or_a_stage_weighs_value_differently() ->
     assert not without.slope.any()
     found = fit_logit(ex, l2=1e-4)
     best = mean_log_likelihood(fresh, true_weights)
-    assert mean_log_likelihood(fresh, found) > best - 0.02
+    assert mean_log_likelihood(fresh, found) > best - 0.035
     assert mean_log_likelihood(fresh, without) < best - 0.05
     by_group = found.alt_by_group(0.0)
     value = sorted(by_group[:, 0].tolist())

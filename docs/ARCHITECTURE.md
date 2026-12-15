@@ -530,6 +530,13 @@ player.
   the same 300 held-out 2026 drafts, 55,129 picks): pick log-loss 3.189 to 3.166
   (-0.023, 95% interval -0.028 to -0.018 over drafts), the right player in the top
   five 51.1% to 51.4%; fitting takes about 1.6 times as long.
+  And so were a position's own weights for six of the shared state features (open
+  starting slot, open flex slot, picks since the team took the position, never took
+  it, the league's run over the last picks, no room at all): an open slot or a long
+  wait does not mean the same for a quarterback, a running back and a kicker. On the
+  same 300 drafts, against the model with the slope weights: 3.166 to 3.151 (-0.015,
+  interval -0.017 to -0.014), top five 51.4% to 51.7%. The streak features got no
+  copies: per position they measured no gain.
 * *Archetypes* (`LogitMixture` with K components): K sets of weights, one per draft
   style, fitted by EM (`archetypes.py`), plus an *autopick* style that may only learn how
   strictly it follows the ranking and its roster-fit rules. Each manager carries a
