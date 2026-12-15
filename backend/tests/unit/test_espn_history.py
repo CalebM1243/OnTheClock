@@ -120,6 +120,48 @@ def test_the_order_falls_back_on_the_listed_pick_order(index: SleeperIndex) -> N
     assert not draft.is_complete  # so it won't be used, but it was read
 
 
+def test_picks_out_of_order_and_without_rounds_are_read_by_pick_number(
+    index: SleeperIndex,
+) -> None:
+    whole = past_season_draft(past(), index, league_id=LEAGUE)
+    season = espn_past_season()
+    picks = season["league"]["draftDetail"]["picks"]
+    for pick in picks[1:]:  # round 1's first pick keeps its round: the order is read
+        pick.pop("roundId")
+    season["league"]["draftDetail"]["picks"] = list(reversed(picks))
+    draft = past_season_draft(EspnPastSeason.model_validate(season), index, league_id=LEAGUE)
+    assert [(p.pick_no, p.round, p.team) for p in draft.picks] == [
+        (p.pick_no, p.round, p.team) for p in whole.picks
+    ]
+
+
+@pytest.mark.parametrize("missing", ["roundPickNumber", "teamId"])
+def test_a_first_round_without_its_columns_falls_back_on_the_pick_order(
+    index: SleeperIndex, missing: str
+) -> None:
+    season = espn_past_season()
+    for pick in season["league"]["draftDetail"]["picks"][:3]:
+        pick.pop(missing)
+    draft = past_season_draft(EspnPastSeason.model_validate(season), index, league_id=LEAGUE)
+    assert draft.team_managers == past_season_draft(past(), index, league_id=LEAGUE).team_managers
+
+
+def test_empty_picks_are_skipped_one_by_one(index: SleeperIndex) -> None:
+    season = espn_past_season()
+    picks = season["league"]["draftDetail"]["picks"]
+    picks[0]["playerId"], picks[1]["playerId"] = -1, 0
+    draft = past_season_draft(EspnPastSeason.model_validate(season), index, league_id=LEAGUE)
+    assert [p.pick_no for p in draft.picks[:2]] == [3, 4]
+    assert len(draft.picks) == len(picks) - 2
+
+
+def test_only_an_auction_carries_its_budget(index: SleeperIndex) -> None:
+    auction = espn_past_season(draft_type="AUCTION")
+    draft = past_season_draft(EspnPastSeason.model_validate(auction), index, league_id=LEAGUE)
+    assert (draft.draft_type, draft.auction_budget) == (DraftType.AUCTION, 200)
+    assert past_season_draft(past(), index, league_id=LEAGUE).auction_budget is None
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [

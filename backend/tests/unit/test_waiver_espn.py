@@ -88,6 +88,24 @@ def test_advice_from_a_snapshot() -> None:
     assert all(m.bid is None for m in no_faab.moves)
 
 
+def test_an_overspent_budget_has_nothing_left_to_bid() -> None:
+    """ESPN can show more spent than the budget (a commissioner cut it mid-season):
+    nothing is left, so no bid suggests money the team doesn't have."""
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(faabBudget=100, faabSpent=130))
+    advice = espn_advice(snapshot, AT)
+    assert advice.budget_left == 0
+    assert advice.moves
+    assert all(m.bid == 0 for m in advice.moves)
+
+
+def test_a_player_without_a_name_is_shown_by_his_id() -> None:
+    from ontheclock.waivers.espn import live_player
+
+    snap = EspnWaiverSnapshot.model_validate(_snapshot())
+    nameless = snap.players[0].model_copy(update={"full_name": ""})
+    assert live_player(nameless).name == str(nameless.id)
+
+
 def test_a_free_defense_is_named_by_its_team() -> None:
     from ontheclock.waivers.espn import live_player
 
