@@ -241,6 +241,9 @@ backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<you
 
 `/healthz` says `"models":"present"` once the new folder is live.
 
+How many drafts one server handles on the free plan, and what limits it:
+[CAPACITY.md](CAPACITY.md).
+
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself

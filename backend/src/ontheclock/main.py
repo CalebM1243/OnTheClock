@@ -662,7 +662,11 @@ def _prediction_service(
             runs=settings.prediction_runs,
             workers=settings.prediction_workers,
             timeout_seconds=settings.prediction_timeout_seconds,
-            max_drafts=2 * settings.live_drafts_limit,
+            # Every draft the server can follow, Sleeper's and ESPN's: one dropped
+            # while followed loses its odds and is simulated again at every ask.
+            max_drafts=2 * (settings.live_drafts_limit + settings.espn_max_feeds),
+            # ... and none kept once its feed would be dropped as idle (memory).
+            idle_seconds=settings.live_idle_seconds,
             per_client=settings.prediction_per_client,
             history_timeout_seconds=settings.history_timeout_seconds,
         ),
