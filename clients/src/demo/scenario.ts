@@ -322,6 +322,7 @@ function demoContext(): DraftSnapshot["context"] {
       reversalRound: 0,
       auctionBudget: null,
       nominationTimerSeconds: null,
+      playerPool: "all",
     },
     managers: Array.from({ length: DEMO_TEAMS }, (_, i) => manager(i + 1)),
     slotToManagerId,
@@ -528,6 +529,96 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     projections: { ...DEMO_PROJECTIONS, players: DEMO_PLAYERS.length },
     noOddsBecause: null,
     research: { ...DEMO_RESEARCH },
+    dynasty: null,
+  };
+}
+
+/** The demo players' ages on September 1, 2027, from Sleeper's player list (read
+ * 2026-12-14). */
+const DEMO_AGES: Readonly<Record<string, number>> = {
+  "Ja'Marr Chase": 27.5,
+  "Bijan Robinson": 25.6,
+  "Justin Jefferson": 28.2,
+  "Jahmyr Gibbs": 25.5,
+  "CeeDee Lamb": 28.4,
+  "Saquon Barkley": 30.6,
+  "Puka Nacua": 26.3,
+  "Amon-Ra St. Brown": 27.9,
+  "Christian McCaffrey": 31.2,
+  "Malik Nabers": 24.1,
+  "De'Von Achane": 25.9,
+  "Nico Collins": 28.5,
+  "Ashton Jeanty": 23.7,
+  "Brian Thomas Jr.": 24.9,
+  "Derrick Henry": 33.7,
+  "Drake London": 26.1,
+  "Jonathan Taylor": 28.6,
+  "A.J. Brown": 30.2,
+  "Josh Jacobs": 29.6,
+  "Brock Bowers": 24.7,
+  "Josh Allen": 31.3,
+  "Ladd McConkey": 25.8,
+  "Bucky Irving": 25.0,
+  "Lamar Jackson": 30.6,
+  "Tyreek Hill": 33.5,
+  "Chase Brown": 27.4,
+  "Garrett Wilson": 27.1,
+  "Jaxon Smith-Njigba": 25.5,
+  "Kenneth Walker III": 26.9,
+  "Jalen Hurts": 29.1,
+  "Trey McBride": 27.8,
+  "Kyren Williams": 27.0,
+  "Breece Hall": 26.3,
+  "Tee Higgins": 28.6,
+  "James Cook": 27.9,
+  "Jayden Daniels": 26.7,
+  "DJ Moore": 30.4,
+  "Mike Evans": 34.0,
+  "Alvin Kamara": 32.1,
+  "George Kittle": 33.9,
+  "Sam LaPorta": 26.6,
+  "Joe Burrow": 30.7,
+  "Jaylen Waddle": 28.8,
+  "Davante Adams": 34.7,
+  "Omarion Hampton": 24.5,
+  "DK Metcalf": 29.7,
+  "Courtland Sutton": 31.9,
+  "James Conner": 32.3,
+  "Patrick Mahomes": 32.0,
+  "Zay Flowers": 27.0,
+  "TreVeyon Henderson": 24.9,
+  "Terry McLaurin": 32.0,
+  "T.J. Hockenson": 30.2,
+  "David Montgomery": 30.2,
+  "DeVonta Smith": 28.8,
+  "Baker Mayfield": 32.4,
+  "Xavier Worthy": 24.3,
+  "D'Andre Swift": 28.6,
+  "Mark Andrews": 32.0,
+  "Aaron Jones": 32.7,
+};
+
+/** The same advice as a dynasty draft's: each option's age and points over the next
+ * three seasons (the calibrated horizon), falling faster the older he is (a rough stand-in for the server's age
+ * curves). A rookie draft reuses the demo's veterans, so it shows no ages. */
+export function demoDynasty(advice: AdviceMessage, kind: "startup" | "rookie"): AdviceMessage {
+  const players = advice.advice.advice.options.map((option) => {
+    const age = kind === "rookie" ? null : (DEMO_AGES[option.name] ?? null);
+    const keep = Math.max(0.6, Math.min(0.98, 1.05 - ((age ?? 22) - 21) * 0.035));
+    const seasons = [0, 1, 2].map((year) => Math.round(option.points * keep ** year * 10) / 10);
+    return { playerId: option.playerId, age, seasons };
+  });
+  return {
+    ...advice,
+    noOddsBecause: "dynasty drafts are not predicted",
+    dynasty: {
+      kind,
+      pool: kind === "rookie" ? "rookies" : "all",
+      calibrated: false,
+      horizon: 3,
+      firstSeason: 2027,
+      players,
+    },
   };
 }
 

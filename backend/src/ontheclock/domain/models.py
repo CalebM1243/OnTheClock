@@ -28,8 +28,10 @@ from ontheclock.domain.draft_order import PickPosition, pick_no_for, position_of
 from ontheclock.domain.enums import (
     DraftStatus,
     DraftType,
+    DynastyDraftKind,
     LeagueKind,
     Platform,
+    PlayerPool,
     Position,
     RosterSlot,
 )
@@ -163,6 +165,8 @@ class DraftSettings(DomainModel):
     """Snake only. ``0`` = none; ``3`` = third-round reversal."""
     auction_budget: int | None = Field(default=None, ge=0)
     nomination_timer_seconds: int | None = Field(default=None, ge=0)
+    player_pool: PlayerPool = PlayerPool.ALL
+    """Which players the room offers (Sleeper's draft setting ``player_type``)."""
 
     @model_validator(mode="after")
     def _auction_needs_budget(self) -> DraftSettings:
@@ -390,6 +394,26 @@ class DraftContext(DomainModel):
             return self._managers_by_id[platform_id]
         except KeyError:
             raise KeyError(f"no manager {platform_id!r} in draft {self.draft_id}") from None
+
+    @property
+    def dynasty_kind(self) -> DynastyDraftKind | None:
+        """Which dynasty draft this is, or ``None`` for any other draft.
+
+        A draft is dynasty if its league is a dynasty league, or its room ranks players
+        for dynasty (the platform's label names it, e.g. Sleeper's ``dynasty_ppr``: a
+        startup set up as a mock or a redraft league). It is a rookie draft if the room
+        offers only rookies, or if a dynasty league's board is too short to fill one
+        lineup (the yearly rookie draft is a few rounds)."""
+        label = (self.scoring.platform_label or "").lower()
+        dynasty = self.league_kind is LeagueKind.DYNASTY or label.startswith("dynasty")
+        if self.settings.player_pool is PlayerPool.ROOKIES:
+            return DynastyDraftKind.ROOKIE
+        if not dynasty:
+            return None
+        short = self.settings.rounds < self.roster.starters
+        if short and self.league_kind is LeagueKind.DYNASTY:
+            return DynastyDraftKind.ROOKIE
+        return DynastyDraftKind.STARTUP
 
     @property
     def has_pick_order(self) -> bool:

@@ -142,7 +142,7 @@ def create_app(
             )
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
-            advice, reports = _advice_parts(app, settings, projections, predictions)
+            advice, reports = _advice_parts(app, settings, projections, predictions, client)
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
@@ -162,7 +162,6 @@ def create_app(
             # platform calls; only matching their players reads Sleeper (once a day).
             espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
                 settings,
-                client,
                 predictions,
                 advice,
                 reports=reports,
@@ -483,10 +482,14 @@ def _room_lists(
 
 
 def _advice_service(
-    settings: Settings, projections: ProjectionStore | None, predictions: PredictionService
+    settings: Settings,
+    projections: ProjectionStore | None,
+    predictions: PredictionService,
+    client: SleeperClient,
 ) -> AdviceService:
     """Pick advice from Sleeper's projections (when held) and the research folder's
-    checked findings (when there is one)."""
+    checked findings (when there is one). It holds Sleeper's player list (read at most
+    once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
     return AdviceService(
         projections,
         predictions,
@@ -497,6 +500,7 @@ def _advice_service(
         )
         if settings.research_dir is not None
         else None,
+        players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
     )
 
 
@@ -505,10 +509,11 @@ def _advice_parts(
     settings: Settings,
     projections: ProjectionStore | None,
     predictions: PredictionService,
+    client: SleeperClient,
 ) -> tuple[AdviceService, ReportService]:
     """The advice service and the draft reports worked out from its numbers, both
     kept on the app."""
-    advice = _advice_service(settings, projections, predictions)
+    advice = _advice_service(settings, projections, predictions, client)
     reports = ReportService(advice)
     app.state.advice = advice
     app.state.reports = reports
@@ -531,7 +536,6 @@ def _channel_limits(settings: Settings) -> ChannelLimits:
 
 def espn_parts(
     settings: Settings,
-    client: SleeperClient,
     predictions: PredictionService,
     advice: AdviceService,
     *,
@@ -541,7 +545,8 @@ def espn_parts(
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
     """The ESPN side of the server: the feeds the extension writes to, one hub
     following them (one session per feed, like Sleeper's per draft), the live channel
-    on that hub, and Sleeper's player list for matching ESPN players. The same keys
+    on that hub, and Sleeper's player list for matching ESPN players (the advice's own,
+    shared). The same keys
     (``gate``) and the same per-account allowance of live drafts (``drafts``) as
     Sleeper's: an ESPN feed is one of the account's drafts."""
     limits = FeedLimits(
@@ -582,8 +587,7 @@ def espn_parts(
         drafts=drafts,
         may_read=may_read,
     )
-    players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
-    return feeds, hub, channels, players
+    return feeds, hub, channels, advice.players
 
 
 app = create_app()
