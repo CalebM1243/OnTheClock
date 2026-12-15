@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_MESSAGE_CHARS, encodeHello, parseMessage } from "../src/core/messages";
-import { demoMessages } from "../src/demo/scenario";
+import { demoDraftReport, demoDynasty, demoMessages } from "../src/demo/scenario";
 import { demo } from "./helpers";
 
 const [live, availability, advice] = demoMessages(demo());
@@ -196,6 +196,39 @@ describe("parseMessage", () => {
     expect(older(live, (m) => m.snapshot.picks.forEach((pick: any) => delete pick.pickedAt))).toBe(
       true,
     );
+  });
+
+  it.each([
+    [
+      "no list of players without a projection",
+      (m: any) => delete m.advice.rosterWithoutProjection,
+    ],
+    [
+      "players without a projection that are not names",
+      (m: any) => (m.advice.rosterWithoutProjection = [3]),
+    ],
+    ["no projections", (m: any) => delete m.projections],
+    ["a dynasty view without players", (m: any) => delete m.dynasty.players],
+    [
+      "a dynasty player whose seasons are not numbers",
+      (m: any) => (m.dynasty.players[0].seasons = "210"),
+    ],
+    ["a dynasty player without an id", (m: any) => delete m.dynasty.players[0].playerId],
+    ["a dynasty view that is not an object", (m: any) => (m.dynasty = [])],
+  ])("refuses advice with %s (the panel reads it)", (_name, change) => {
+    const result = parseMessage(broken(demoDynasty(advice, "startup"), change));
+    expect(result.ok).toBe(false);
+  });
+
+  it("reads dynasty advice, and advice from a server from before dynasty drafts", () => {
+    expect(parseMessage(JSON.stringify(demoDynasty(advice as never, "rookie"))).ok).toBe(true);
+    expect(parseMessage(broken(advice, (m) => delete m.dynasty)).ok).toBe(true);
+  });
+
+  it("refuses a draft report without its projections (the panel notes them)", () => {
+    expect(parseMessage(JSON.stringify(demoDraftReport())).ok).toBe(true);
+    expect(parseMessage(broken(demoDraftReport(), (m) => delete m.projections)).ok).toBe(false);
+    expect(parseMessage(broken(demoDraftReport(), (m) => (m.projections = 1))).ok).toBe(false);
   });
 
   it("accepts research that is used", () => {
