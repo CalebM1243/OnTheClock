@@ -199,6 +199,58 @@ def test_the_fitted_model_beats_the_baseline_on_synthetic_drafts(
     assert compare(scores, "choice", "baseline")["beats"]
 
 
+def test_the_report_splits_log_loss_by_league_size() -> None:
+    """A change can help the common league sizes and leave a rare one behind."""
+    score = _score("choice", [(30.0, 10, 1.0, 4), (50.0, 20, 1.0, 4), (90.0, 30, 1.0, 4)])
+    sized = dataclasses.replace(
+        score,
+        per_draft=tuple(
+            dataclasses.replace(row, teams=teams)
+            for row, teams in zip(score.per_draft, (12, 8, 12), strict=True)
+        ),
+    )
+    assert sized.by_league_size == {8: (2.5, 20, 1), 12: (3.0, 40, 2)}
+    assert list(sized.by_league_size) == [8, 12]
+    assert sized.to_dict()["by_league_size"] == {"8": [2.5, 20, 1], "12": [3.0, 40, 2]}
+    report = format_report({"choice": sized}, [])
+    assert (
+        "log-loss choice by league size: 8 teams 2.5000 (1 drafts, 20 picks), "
+        "12 teams 3.0000 (2 drafts, 40 picks)" in report
+    )
+    # Drafts without a recorded size, or all of one size: nothing to split.
+    assert score.by_league_size == {}
+    assert "by league size" not in format_report({"choice": score}, [])
+    one_size = dataclasses.replace(sized, per_draft=sized.per_draft[::2])
+    assert "by league size" not in format_report({"choice": one_size}, [])
+
+
+def test_every_scored_draft_records_its_league_size(scores: dict[str, ModelScore]) -> None:
+    """Each row carries its own draft's size, in the drafts' order, with drafts of
+    three sizes scored together."""
+    universe = make_universe(60)
+    prepared = []
+    for teams, rounds in ((4, 6), (6, 4), (4, 5), (3, 6)):
+        players = [(universe.player_ids[i], POSITION_CYCLE[i % 6]) for i in range(teams * rounds)]
+        draft = make_draft(players, teams=teams, rounds=rounds, draft_hash=f"s{teams}{rounds}")
+        prepared.append((draft, universe, spec_for(draft)))
+    mixed = evaluate({"sharp": _follower(8.0)}, prepared, EvalConfig(sim_runs=40))["sharp"]
+    assert [row.teams for row in mixed.per_draft] == [4, 6, 4, 3]
+    assert {size: (picks, drafts) for size, (_, picks, drafts) in mixed.by_league_size.items()} == {
+        3: (18, 1),
+        4: (24 + 20, 2),
+        6: (24, 1),
+    }
+    assert "log-loss sharp by league size: 3 teams" in format_report({"sharp": mixed}, [])
+    expected = [spec.teams for _, _, spec in small_prepared()[:6]]
+    for score in scores.values():
+        assert [row.teams for row in score.per_draft] == expected
+        sizes = score.by_league_size
+        assert sum(picks for _, picks, _ in sizes.values()) == score.picks
+        assert sum(drafts for _, _, drafts in sizes.values()) == len(
+            [row for row in score.per_draft if row.picks]
+        )
+
+
 def test_run_tests_cover_streaks(scores: dict[str, ModelScore]) -> None:
     runs = scores["choice"].run_tests
     assert 2 in runs

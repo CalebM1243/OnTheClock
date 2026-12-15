@@ -72,6 +72,8 @@ class DraftTotals:
     corrected_brier_sum: float = 0.0
     """The same points scored after the model's availability correction (equal to
     ``brier_sum`` for a model without one)."""
+    teams: int = 0
+    """The draft's league size (0: not recorded)."""
 
 
 @dataclass(frozen=True)
@@ -177,6 +179,23 @@ class ModelScore:
     the manager was away, judged before the pick; picks). If picks without an account
     are autopicks, the first is high and the second low."""
 
+    @property
+    def by_league_size(self) -> dict[int, tuple[float, int, int]]:
+        """League size -> (log-loss, picks, drafts) over the held-out drafts of that
+        size, smallest first. A change that helps overall can leave the rarer sizes
+        behind; this is where that shows."""
+        sums: dict[int, list[float]] = {}
+        for row in self.per_draft:
+            if row.teams and row.picks:
+                total = sums.setdefault(row.teams, [0.0, 0, 0])
+                total[0] += row.nll
+                total[1] += row.picks
+                total[2] += 1
+        return {
+            teams: (nll / picks, int(picks), int(drafts))
+            for teams, (nll, picks, drafts) in sorted(sums.items())
+        }
+
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "name": self.name,
@@ -195,6 +214,7 @@ class ModelScore:
             "by_picks_ahead": {k: list(v) for k, v in self.by_picks_ahead.items()},
             "by_overdue": {k: list(v) for k, v in self.by_overdue.items()},
             "run_tests": {str(k): list(v) for k, v in self.run_tests.items()},
+            "by_league_size": {str(k): list(v) for k, v in self.by_league_size.items()},
         }
         if self.away_by_account:
             out["away_by_account"] = {k: list(v) for k, v in self.away_by_account.items()}
@@ -319,7 +339,14 @@ def _score_draft(
     _evaluate_draft(models, accs, draft, universe, spec, config, rng)
     for acc in accs.values():
         acc.per_draft.append(
-            DraftTotals(acc.nll, acc.picks, acc.brier_sum, acc.brier_n, acc.corrected_brier_sum)
+            DraftTotals(
+                acc.nll,
+                acc.picks,
+                acc.brier_sum,
+                acc.brier_n,
+                acc.corrected_brier_sum,
+                teams=spec.teams,
+            )
         )
     return accs
 
@@ -620,6 +647,14 @@ def format_report(
             f"brier {c['brier_delta']:+.4f}, 95% interval "
             f"{c['brier_delta_ci95'][0]:+.4f} to {c['brier_delta_ci95'][1]:+.4f})"
         )
+    for s in scores.values():
+        sizes = s.by_league_size
+        if len(sizes) > 1:
+            parts = ", ".join(
+                f"{teams} teams {loss:.4f} ({drafts} drafts, {picks} picks)"
+                for teams, (loss, picks, drafts) in sizes.items()
+            )
+            lines.append(f"log-loss {s.name} by league size: {parts}")
     for s in scores.values():
         if s.run_tests:
             parts = ", ".join(
