@@ -22,12 +22,12 @@ from ontheclock.adapters.sleeper.projections import STAT_ROWS, rookie_season
 from ontheclock.dynasty.drafts import rookie_seasons
 from ontheclock.inseason.capture import NflState, check_state
 from ontheclock.inseason.store import CaptureError
+from ontheclock.prediction.priors import _age
 
 ODD = ["²", "1²", "²⁰²⁷", "--5", "-", "", " ", "9" * 5000, "-" + "9" * 5000]
 SRC = Path(__file__).resolve().parents[2] / "src" / "ontheclock"
-KNOWN_ISDIGIT = {"prediction/priors.py"}
-"""Files still checking with ``isdigit()``: the prediction code's owner was told; this
-set only shrinks."""
+KNOWN_ISDIGIT: set[str] = set()
+"""Files still checking with ``isdigit()``: none left; this set only shrinks."""
 
 
 @pytest.mark.parametrize("text", ODD)
@@ -37,6 +37,7 @@ def test_odd_text_is_no_number(text: str) -> None:
     assert espn_source._int_or_none(text) is None
     assert espn_players._espn_id(text) is None
     assert NflState.from_info(f"2026 regular {text}") is None
+    assert _age("2026", text) == 0  # a season it can't read counts as recent
 
 
 @pytest.mark.parametrize(
@@ -48,6 +49,7 @@ def test_plain_numbers_still_read(text: str, number: int) -> None:
 
 
 def test_season_numbers_read_as_before() -> None:
+    assert (_age("2026", "2024"), _age("2026", "2025"), _age("2026", "2027")) == (1, 0, None)
     assert seasons._int("9" * 18) == int("9" * 18)
     assert seasons._int("9" * 19) is None
     assert espn_source._int_or_none("123456789012") == 123456789012
