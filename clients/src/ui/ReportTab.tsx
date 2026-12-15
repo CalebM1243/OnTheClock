@@ -116,7 +116,12 @@ function Details({ row }: { readonly row: ReportTeamRow }) {
   );
 }
 
-function MyTeam({ row, headline }: { readonly row: ReportTeamRow; readonly headline: string }) {
+function MyTeam(props: {
+  readonly row: ReportTeamRow;
+  readonly headline: string;
+  readonly caveat: string | null;
+}) {
+  const { row, headline, caveat } = props;
   return (
     <section class="otc-report-mine" aria-label="Your team">
       <div class="otc-report-mine-top">
@@ -127,6 +132,7 @@ function MyTeam({ row, headline }: { readonly row: ReportTeamRow; readonly headl
           <span class="otc-report-mine-sub">{headline}</span>
         </div>
       </div>
+      {caveat === null ? null : <p class="otc-report-caveat">{caveat}</p>}
       <Details row={row} />
     </section>
   );
@@ -197,7 +203,7 @@ export function ReportTab({ report }: { readonly report: ReportView }): JSX.Elem
   return (
     <div class="otc-fade">
       {report.mine !== null && report.headline !== null ? (
-        <MyTeam row={report.mine} headline={report.headline} />
+        <MyTeam row={report.mine} headline={report.headline} caveat={report.caveat} />
       ) : null}
       <section aria-label="Power ranking">
         <div class="otc-report-head">

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MarketView, ServedReport } from "../src/core/api.gen";
 import { encodeHello, parseMessage, type ReportMessage } from "../src/core/messages";
-import { reportView, seasonNote, slotLabel } from "../src/core/report-view";
+import { GENEROUS, reportView, seasonNote, slotLabel } from "../src/core/report-view";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -124,8 +124,14 @@ describe("reportView", () => {
     expect(lines[1]).toMatch(
       /^1\. .+: A \(wins 57% of weekly matchups, playoffs 80%, title 18%\)$/,
     );
-    // No team chosen: no headline, every row still there.
-    expect(reportView(withReport(), null)).toMatchObject({ mine: null, headline: null });
+    expect(view?.caveat).toBe(GENEROUS);
+    expect(GENEROUS).toMatch(/74-89%.*about 13% of all teams.*62-68%.*51-52%.*in 2025.*in 2026/);
+    // No team chosen: no headline or caveat, every row still there.
+    expect(reportView(withReport(), null)).toMatchObject({
+      mine: null,
+      headline: null,
+      caveat: null,
+    });
   });
 
   it("words slots, market gains and auction prices plainly", () => {
@@ -240,6 +246,7 @@ describe("the report tab", () => {
       within(mine).getByText("Grade A · 1st of 12 in the power ranking · 80% playoff odds"),
     ).toBeTruthy();
     expect(within(mine).getByRole("table")).toBeTruthy();
+    expect(within(mine).getByText(GENEROUS)).toBeTruthy();
     const ranking = screen.getByRole("region", { name: "Power ranking" });
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(12);
   });
