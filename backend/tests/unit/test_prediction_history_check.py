@@ -240,7 +240,9 @@ def test_closeness_of_an_earlier_draft() -> None:
 
 
 def test_leagues_that_stay_together_count_as_league_history(model: LogitMixture) -> None:
-    result = run_history_check(lambda: leagues(), model, CONFIG)
+    # Thirty leagues: with ten (237 scored picks) the gain was within 0.002 of zero,
+    # and a refit of the small model moved it across.
+    result = run_history_check(lambda: leagues(30), model, CONFIG)
     used = result.info["evidence"]
     assert used["league"] > 0
     assert (used["same_format"], used["other_format"]) == (0, 0)

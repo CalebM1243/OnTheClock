@@ -17,6 +17,9 @@ A player's utility for the team on the clock is linear in three blocks of featur
   the stage of the draft (a reach means something else in round 2 than in round 12).
   These only change the weights the alt features get: at one pick, every player of a
   position has the same ones (:meth:`Weights.alt_by_group`).
+  Last in the block, the same three numbers times state features of the player's
+  position (:data:`CROSS_STATE`): those do differ from run to run
+  (:func:`cross_utility`).
 
 ``utility = alt @ wa[player's group] + (group @ wg)[player's group] + rank @ wr``.
 Keeping the blocks apart is what makes simulating 10,000 drafts fast: nothing has
@@ -243,8 +246,11 @@ def cross_utility(raw: AltRaw, slope: Array, state: Array, groups: NDArray[np.in
     is :func:`cross_state` of the picking team's group features, (runs, G, states)."""
     w = slope[..., CROSS_SLOPES].reshape(*slope.shape[:-1], FT, len(CROSS_STATE))
     by_group = np.einsum("rts,rgs->rgt" if w.ndim == 3 else "ts,rgs->rgt", w, state)
-    numbers = np.stack([raw.value, raw.rounds, raw.rel_spread], axis=-1)  # (P, FT)
-    return np.asarray(np.einsum("pt,rpt->rp", numbers, by_group[:, groups, :]))
+    numbers = np.stack([raw.value, raw.rounds, raw.rel_spread])  # (FT, P)
+    # One matrix product: every player's numbers sit in the rows of his own group.
+    in_group = groups[None, :] == np.arange(G)[:, None]  # (G, P)
+    spread_out = (in_group[:, None, :] * numbers[None, :, :]).reshape(G * FT, -1)
+    return np.asarray(by_group.reshape(-1, G * FT) @ spread_out)
 
 
 def draft_progress(spec: DraftSpec, pick_no: int) -> float:

@@ -73,8 +73,11 @@ def test_managers_who_keep_their_style_are_helped_from_round_three(
     model: LogitMixture, drafts: tuple[CorpusDraft, ...]
 ) -> None:
     # In the synthetic corpus everyone keeps one style for life: most managers draft
-    # with their history, and for them the history start keeps helping.
-    recovery = run_history_check(lambda: drafts, model, CONFIG).recovery
+    # with their history, and for them the history start keeps helping. (Twice the
+    # module's drafts: on 60 the interval's upper end sat within 0.002 of zero, and a
+    # refit of the small model moved it across.)
+    more = small_drafts(2 * len(drafts))
+    recovery = run_history_check(lambda: more, model, CONFIG).recovery
     assert recovery[WITH]["managers"] > recovery[AGAINST]["managers"]
     first = recovery[WITH]["bands"]["rounds 3-4"]
     assert first["gap"] < 0
