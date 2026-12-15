@@ -96,9 +96,16 @@ class _Lagged:
         then = now - self._delay
         if then >= 1:
             return self._knowledge.outlook(player_id, week, then)
-        if not self._knowledge.stats.has_game(player_id, week):
+        # Before the season: nobody has played, so week 1's view in ``results`` mode,
+        # with his team as known then (a later trade must not show).
+        stats = self._knowledge.stats
+        team = stats.team_before(player_id, 1)
+        if (
+            team is None
+            or not 1 <= week <= stats.weeks
+            or team not in stats.teams_playing[week - 1]
+        ):
             return 0.0
-        # Before the season: nobody has played, so week 1's view in ``results`` mode.
         return self._preseason.expected(player_id, 1)
 
 

@@ -20,6 +20,7 @@ from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_wai
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import (
+    HANDCUFF_PREDICTED_SHARE,
     HANDCUFF_SHARE,
     MISSED_LAST,
     NO_GAME_YET,
@@ -294,19 +295,30 @@ def test_on_results_news_the_gain_follows_the_chance_the_lead_is_out() -> None:
     stats = make_stats(missing={3: {"star"}}, star_from=1)
     plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
     lead = plain.per_game("star", 4)
-    gain = HANDCUFF_SHARE * lead * (1 - MISSED_LAST)  # he missed his last game
+    gain = HANDCUFF_PREDICTED_SHARE * lead  # he missed his last game: the fitted case
     assert cuffed.expected("r1", 4) == pytest.approx(
         plain.expected("r1", 4) + plain.plays("r1", 4) * gain
     )
 
 
+def _predicted(chance_out: float) -> float:
+    return HANDCUFF_PREDICTED_SHARE * chance_out / (1 - MISSED_LAST)
+
+
+def _set_points(stats: SeasonStats, week: int, player: str, points: float) -> SeasonStats:
+    weeks = [dict(w) for w in stats.points]
+    weeks[week - 1][player] = points
+    return replace(stats, points=tuple(weeks))
+
+
 def test_later_weeks_use_the_leads_chance_then() -> None:
-    stats = make_stats(star_from=1)
+    # star's week-3 game (60) is not known when deciding week 3: his 30 a game is.
+    stats = _set_points(make_stats(star_from=1), 3, "star", 60.0)
     plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
-    lead = plain.per_game("star", 3)
+    assert plain.per_game("star", 3) == pytest.approx(30.0)
     chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
     assert cuffed.outlook("r1", 4, 3) == pytest.approx(
-        plain.outlook("r1", 4, 3) + chance * HANDCUFF_SHARE * lead * (1 - PLAYED_LAST)
+        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * 30.0
     )
     assert cuffed.outlook("r1", WEEKS + 1, 3) == 0.0  # past the season
 
@@ -319,7 +331,7 @@ def test_later_weeks_never_read_the_leads_news_from_then() -> None:
     chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
     lead = plain.per_game("star", 3)
     assert cuffed.outlook("r1", 4, 3) == pytest.approx(
-        plain.outlook("r1", 4, 3) + chance * HANDCUFF_SHARE * lead * (1 - PLAYED_LAST)
+        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * lead
     )
 
 
@@ -355,6 +367,29 @@ def test_late_news_reads_the_week_before() -> None:
     assert lagged.outlook("w2", WEEKS + 1, 1) == 0.0  # no game
     assert _Lagged(knowledge, 2).outlook("w1", 4, 2) == lagged.expected("w1", 1)
     assert _Lagged(knowledge, 2).outlook("w1", 4, 3) == knowledge.outlook("w1", 4, 1)
+
+
+def test_late_news_before_the_season_uses_the_week_1_team() -> None:
+    # w2 is traded to BBB after week 1; BBB has a week-3 bye.
+    stats = make_stats()
+    stats = replace(
+        stats,
+        teams_seen={**stats.teams_seen, "w2": ((0, "AAA"), (2, "BBB"))},
+        teams_playing=tuple(
+            t if w == 3 else t | {"BBB"} for w, t in enumerate(stats.teams_playing, start=1)
+        ),
+    )
+    knowledge = Knowledge(stats)
+    assert stats.team_before("w2", 3) == "BBB"  # what a later look would see
+    lagged = _Lagged(knowledge, 1)
+    assert lagged.outlook("w2", 3, 1) == Knowledge(stats).expected("w2", 1) > 0
+    assert knowledge.outlook("w2", 3, 1) > 0  # the honest view agrees he has a game
+    unknown = replace(stats, teams_seen={**stats.teams_seen, "w2": ((2, "BBB"),)})
+    assert _Lagged(Knowledge(unknown), 1).outlook("w2", 2, 1) == 0.0  # no team yet
+    bye = replace(stats, teams_playing=tuple(
+        frozenset({"BBB"}) if w == 3 else t for w, t in enumerate(stats.teams_playing, start=1)
+    ))  # fmt: skip
+    assert _Lagged(Knowledge(bye), 1).outlook("w1", 3, 1) == 0.0  # AAA's bye
 
 
 @dataclass(frozen=True)

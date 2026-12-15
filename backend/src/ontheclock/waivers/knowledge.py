@@ -73,7 +73,12 @@ two running backs by points so far, both with two games or more; the second back
 points less his own average, in games the lead missed against games he played): 0.26
 in PPR, 0.27 half-PPR, 0.28 standard, so one share fits every scoring. It held on 2025
 and 2026: backups whose lead was out were under-estimated by 6.3 and 3.0 PPR points a
-game, by 2.7 and -0.1 with it."""
+game, by 2.7 and -0.1 with it. Used when the lead's absence is known (same-day news)."""
+HANDCUFF_PREDICTED_SHARE = 0.09
+"""The same when the lead's absence is only predicted: per point of the lead's chance
+to miss, scaled so a lead who missed his team's last game (chance to miss
+``1 - MISSED_LAST``) gives this share. Fitted the same way on games after a lead missed
+his team's last game (0.084 PPR, 0.088 half, 0.101 standard): many leads come back."""
 
 
 def rb_snap_gain(points_per_reception: float) -> float:
@@ -191,9 +196,10 @@ class Knowledge:
         return min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
 
     def _handcuff(self, player_id: str, week: int, now: int) -> float:
-        """For his team's second running back: :data:`HANDCUFF_SHARE` of the lead
-        back's points per game, times the chance the lead misses ``week`` (as known at
-        ``now``). Lead and second by points in games before ``now``."""
+        """For his team's second running back: a share of the lead back's points per
+        game, by the chance the lead misses ``week`` as known at ``now``
+        (:data:`HANDCUFF_SHARE` when known, :data:`HANDCUFF_PREDICTED_SHARE` when
+        predicted). Lead and second by points in games before ``now``."""
         if self.handcuff == 0.0 or self.stats.positions.get(player_id) is not Position.RB:
             return 0.0
         team = self.stats.team_before(player_id, now)
@@ -201,8 +207,12 @@ class Knowledge:
         if len(backs) < 2 or backs[1] != player_id:
             return 0.0
         lead = backs[0]
-        plays = self.plays(lead, week) if week <= now else self._chance_later(lead, week, now)
-        return self.handcuff * HANDCUFF_SHARE * self._base(lead, now) * (1.0 - plays)
+        if week <= now and self.news is News.INACTIVES:  # known: he plays or he doesn't
+            out = HANDCUFF_SHARE * (1.0 - self.plays(lead, week))
+        else:
+            plays = self.plays(lead, week) if week <= now else self._chance_later(lead, week, now)
+            out = HANDCUFF_PREDICTED_SHARE * (1.0 - plays) / (1.0 - MISSED_LAST)
+        return self.handcuff * out * self._base(lead, now)
 
     def _backs(self, now: int) -> dict[str, tuple[str, ...]]:
         """Each team's running backs with two games or more before ``now``, by their

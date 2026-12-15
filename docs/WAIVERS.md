@@ -162,23 +162,35 @@ if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
 
 **What same-week news is worth (`--strategies ...,late`).** `late` is the helper
 deciding its claims on news a week old (estimates and injury status as of the week
-before; the free agents and lineups are this week's). On the 14 tune leagues
-(`inactives`): helper 122.13, late 118.86, nothing 117.80 points a week. Reacting the
-same week is worth +3.3 points a week to the helper, which is most of what it adds over
-doing nothing; a week late it barely beats no moves (+1.1). In `results` mode (news only
-as games show it) the gap is +1.3. So the live helper must refresh fast around waiver
-runs, and real news feeds are the next thing worth measuring.
+before; the free agents and lineups are this week's). Tune leagues, points a week:
+
+| news mode | nothing | helper | late |
+|---|---|---|---|
+| `inactives` | 117.80 | 122.13 | 118.86 |
+| `results` | 107.54 | 108.89 | 107.56 |
+
+In `inactives` the helper knows game-day inactives at claim time, which no live helper
+has at a midweek waiver run, so +3.3 there is an **upper bound** on what fresh news is
+worth. The realistic cost of acting a week late is the `results` gap: **+1.3 points a
+week** (about all the helper adds over doing nothing in that mode). Fresher news helps
+the helper; how much a real news feed earns between those bounds is the next thing to
+measure.
 
 **Handcuff experiment (`--handcuff`, off by default).** When a team's lead running back
-(most points in games so far, two games or more) is out, the second back's estimate
-rises by `HANDCUFF_SHARE` (0.27) of the lead's points per game, times the chance the
-lead misses that week (known out with same-day news; from his last game and recovery
-otherwise; later weeks by the lead's chance then). The share was fitted on 2021-2024
-(0.26 PPR, 0.27 half, 0.28 standard) and held on 2025 and 2026 (backups whose lead was
-out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it). Tune
-part: helper +0.5 points a week with `inactives` (122.13 -> 122.63, playoffs +2.6 pp),
-0.0 with `results`. Too small on 14 leagues to switch on; the full crawl's tune part
-decides, and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
+(most points in games before the decision week, two games or more) may be out, the
+second back's estimate rises by a share of the lead's points per game:
+
+* `HANDCUFF_SHARE` (0.27) when the lead's absence is known (same-day news). Fitted on
+  2021-2024 (0.26 PPR, 0.27 half, 0.28 standard); held on 2025 and 2026 (backups whose
+  lead was out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it).
+* `HANDCUFF_PREDICTED_SHARE` (0.09) per the lead's chance to miss, scaled so a lead who
+  missed his team's last game gives 0.09, when it is only predicted (`results` news, and
+  later weeks in either mode). Fitted the same way on games after a lead missed his last
+  game (0.084 / 0.088 / 0.101): many leads come back.
+
+Tune part: helper 122.13 -> 122.46 (`inactives`, playoffs +1.9 pp), 108.89 -> 108.84
+(`results`). Too small on 14 leagues to switch on; the full crawl's tune part decides,
+and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
 `news_bt-1215.txt` in `/mnt/project-files/waivers/backtest-1215/`.
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
