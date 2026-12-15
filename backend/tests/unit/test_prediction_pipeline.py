@@ -103,6 +103,7 @@ def test_pipeline_holds_out_the_latest_season_and_the_adp_drafts(result: Pipelin
         "by_hash": False,
         "test_share": 0.2,
         "sealed_out": True,
+        "earlier_train": False,
     }
     assert info["sealed_drafts_left_out"] == {"train": 0, "test": 0}  # (none sealed here)
     assert info["max_rounds"] == 22
@@ -232,6 +233,90 @@ def test_the_split_can_be_read_back_from_a_report() -> None:
 def test_a_report_that_does_not_name_its_split_is_refused(info: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="does not say which drafts were held out"):
         Split.from_info(info)
+
+
+# ------------------------------------------------- fitting the latest season too
+
+
+def test_fit_latest_fits_every_earlier_season_and_most_of_the_latest() -> None:
+    """The model for next season's drafts: the latest season is split by draft id and
+    every earlier one is fitted whole, where the usual run never fits the latest."""
+    drafts = small_drafts(80)
+    usual = run_pipeline(lambda: drafts, _config())
+    result = run_pipeline(lambda: drafts, _config(fit_latest=True, test_share=0.4))
+    info = result.info
+    assert info["test_season"] == "2026"
+    assert info["split"] == "every season; part of the latest held out by draft id hash"
+    split = Split.from_info(info)
+    assert split == Split("2026", by_hash=True, test_share=0.4, sealed_out=True, earlier_train=True)
+    model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
+    roles = Counter((d.season, split.role(d)) for d in model_half)
+    assert set(roles) == {("2025", "train"), ("2026", "train"), ("2026", "test")}
+    # Every draft of the model half has a role, and the fitted side is the 2025 drafts
+    # plus the 2026 ones the hash did not hold out.
+    assert info["test_drafts"] == roles["2026", "test"]
+    fitted = info["train_drafts"] + info["calibration_drafts"]
+    assert fitted == roles["2025", "train"] + roles["2026", "train"]
+    assert fitted > usual.info["train_drafts"] + usual.info["calibration_drafts"]
+    assert info["test_drafts"] < usual.info["test_drafts"]
+
+
+def test_the_fit_latest_split_gives_each_season_its_role() -> None:
+    split = Split("2026", by_hash=True, test_share=0.2, sealed_out=True, earlier_train=True)
+    assert split.role_of("2024", 0.01) == "train"  # an earlier season: fitted whole
+    assert split.role_of("2025", 0.99) == "train"
+    assert split.role_of("2026", 0.19) == "test"
+    assert split.role_of("2026", 0.2) == "train"
+    assert split.role_of("2027", 0.5) is None  # a later season has no role
+    assert split.role_of("2025", 0.5, sealed=True) is None
+    assert split.role_of("2026", 0.5, sealed=True) is None
+    # A plain by-hash split uses the test season alone, as it always did.
+    alone = Split("2026", by_hash=True, test_share=0.2)
+    assert alone.role_of("2025", 0.5) is None
+    assert alone.description == "same season, by draft id hash"
+    assert split.description != alone.description
+    with pytest.raises(ValueError, match="by-hash"):
+        Split("2026", by_hash=False, test_share=0.2, earlier_train=True)
+
+
+def test_the_fit_latest_split_is_planned_only_when_asked_and_read_back() -> None:
+    seasons = Counter({"2025": 3, "2026": 3})
+    plan = pipeline_module.plan_split
+    assert plan(seasons, PipelineConfig()) == Split(
+        "2026", by_hash=False, test_share=0.2, sealed_out=True
+    )
+    asked = plan(seasons, PipelineConfig(fit_latest=True))
+    assert asked == Split("2026", by_hash=True, test_share=0.2, sealed_out=True, earlier_train=True)
+    # With one season there is nothing earlier: the plain by-hash split.
+    one = plan(Counter({"2026": 3}), PipelineConfig(fit_latest=True))
+    assert one == Split("2026", by_hash=True, test_share=0.2, sealed_out=True)
+    # An earlier test season named by hand: later seasons stay out.
+    named = plan(
+        Counter({"2024": 3, **seasons}), PipelineConfig(fit_latest=True, test_season="2025")
+    )
+    assert (named.test_season, named.earlier_train) == ("2025", True)
+    assert named.role_of("2026", 0.5) is None
+    # The report carries it, and a report from before says it was not done.
+    assert Split.from_info({"split_plan": asked.to_dict()}) == asked
+    assert json.loads(json.dumps(asked.to_dict()))["earlier_train"] is True
+    before = {"split_plan": {"test_season": "2026", "by_hash": True, "test_share": 0.2}}
+    assert Split.from_info(before).earlier_train is False
+    for bad in ({"earlier_train": "yes"}, {"earlier_train": True, "by_hash": False}):
+        with pytest.raises(ValueError, match="does not say which drafts were held out"):
+            Split.from_info({"split_plan": {**asked.to_dict(), **bad}})
+
+
+@pytest.mark.timeout(120)
+def test_the_train_command_fits_the_latest_season_when_asked(tmp_path: Path) -> None:
+    corpus = tmp_path / "corpus"
+    write_drafts(corpus, small_drafts(60))
+    for flags, earlier in (([], False), (["--fit-latest-season"], True)):
+        out = tmp_path / f"models-{earlier}"
+        train = ["predict", "train", "--corpus", str(corpus), "--out", str(out),
+                 "--min-adp-drafts", "5", *FAST_FLAGS, *flags]  # fmt: skip
+        assert cli.main(train) == 0
+        split = Split.from_info(json.loads((out / "report.json").read_text())["info"])
+        assert (split.by_hash, split.earlier_train) == (earlier, earlier)
 
 
 def test_an_explicit_test_season_ignores_later_seasons() -> None:

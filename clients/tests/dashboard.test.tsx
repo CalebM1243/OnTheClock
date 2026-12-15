@@ -45,6 +45,7 @@ class Client implements ClientLike {
   started = 0;
   retried = 0;
   stopped = 0;
+  onlines = 0;
 
   constructor(readonly options: ChannelOptions) {}
 
@@ -54,6 +55,9 @@ class Client implements ClientLike {
 
   retry(): void {
     this.retried += 1;
+  }
+  online(): void {
+    this.onlines += 1;
   }
 
   stop(): void {
@@ -203,6 +207,7 @@ describe("the dashboard", () => {
       top: PLAYERS_PER_REPORT,
       advice: true,
       adviceTop: OPTIONS_PER_ADVICE,
+      report: true,
     });
     expect(store.saved).toEqual({ token: TOKEN, draftId: "123", slots: { 123: 7 } });
 
@@ -300,6 +305,32 @@ describe("the dashboard", () => {
     const client = last();
     unmount();
     await waitFor(() => expect(client.stopped).toBe(1));
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(client.onlines).toBe(0); // no longer listening
+  });
+
+  it("tries at once when the page is looked at again", async () => {
+    const { last } = show();
+    await follow("123");
+    const seen = vi.spyOn(document, "visibilityState", "get");
+    try {
+      seen.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(last().onlines).toBe(0); // hidden: nothing to do yet
+      seen.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(last().onlines).toBe(1);
+    } finally {
+      seen.mockRestore();
+    }
+  });
+
+  it("tries at once when the phone's network comes back", async () => {
+    const { last } = show();
+    await follow("123");
+    window.dispatchEvent(new Event("online"));
+    expect(last().onlines).toBe(1);
   });
 
   it("says so when the connection cannot be set up at all", async () => {
@@ -440,7 +471,7 @@ describe("signing in", () => {
     fill("Draft link or number", "123");
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
-    expect(clients[0]?.options.hello).toEqual({ token: "" });
+    expect(clients[0]?.options.hello).toEqual({ token: "", report: true });
     expect(store.saved).toMatchObject({ token: "" });
   });
 

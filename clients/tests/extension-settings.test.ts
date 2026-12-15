@@ -247,7 +247,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "The server answered with an error (502).",
+      text: "The server is having trouble (error 502). Try again in a few minutes.",
     });
     expect(
       (
@@ -256,7 +256,7 @@ describe("the settings page", () => {
           "https://example.test",
         )
       ).text,
-    ).toMatch(/could not be reached/);
+    ).toMatch(/Can't reach the server/);
     expect((await testConnection(deps(), "nope")).kind).toBe("bad");
   });
 

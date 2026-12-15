@@ -23,6 +23,7 @@ from ontheclock.domain.models import (
     PlayerRef,
     RosterRequirements,
     ScoringSettings,
+    SeasonSettings,
     TradedPick,
 )
 
@@ -43,5 +44,6 @@ __all__ = [
     "RosterRequirements",
     "RosterSlot",
     "ScoringSettings",
+    "SeasonSettings",
     "TradedPick",
 ]

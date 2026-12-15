@@ -1,5 +1,6 @@
 [
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -13,6 +14,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -21,6 +23,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -45,11 +48,13 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -1313,6 +1318,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -1337,6 +1343,7 @@
   "type": "advice"
  },
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -1350,6 +1357,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -1358,6 +1366,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -1382,11 +1391,13 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -1416,6 +1427,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2609,6 +2621,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -2633,6 +2646,7 @@
   "type": "advice"
  },
  {
+  "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
   "snapshot": {
@@ -2646,6 +2660,7 @@
     "managers": [
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2654,6 +2669,7 @@
      },
      {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -2678,11 +2694,13 @@
      "teReceptionBonus": 0.0
     },
     "season": "2027",
+    "seasonSettings": null,
     "settings": {
      "auctionBudget": null,
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -2712,6 +2730,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 1,
       "hasAccount": null,
       "platformId": "m1",
@@ -2741,6 +2760,7 @@
      "isKeeper": false,
      "manager": {
       "displayName": null,
+      "division": null,
       "draftSlot": 2,
       "hasAccount": null,
       "platformId": "m2",
@@ -3951,6 +3971,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -3984,13 +4005,119 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-13T01:01:31.890771Z",
+  "sentAt": "2026-12-15T07:04:09.710281Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-13T01:01:31.890921Z",
+  "sentAt": "2026-12-15T07:04:09.710413Z",
   "type": "block"
+ },
+ {
+  "projections": {
+   "asOf": "2027-01-15T08:00:00Z",
+   "players": 40,
+   "rulesNotApplied": {},
+   "season": "2027",
+   "source": "madeup",
+   "standardStatsUnpaid": [],
+   "standsInFor": null
+  },
+  "report": {
+   "divisions": 0,
+   "draftId": "d1",
+   "draftType": "snake",
+   "engineVersion": 7,
+   "leagueSettings": false,
+   "medianGame": false,
+   "playoffTeams": null,
+   "regularWeeks": 17,
+   "reseed": false,
+   "roundWeeks": [],
+   "seasons": 200,
+   "teams": [
+    {
+     "finishBest": 1,
+     "finishWorst": 2,
+     "grade": "B-",
+     "lineup": [
+      {
+       "label": "QB",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 16.6,
+       "slot": "QB"
+      },
+      {
+       "label": "BENCH",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 0.0,
+       "slot": "BN"
+      }
+     ],
+     "managerId": "m2",
+     "market": null,
+     "name": "Team 2",
+     "playoffs": null,
+     "points": 283.5,
+     "pointsHigh": 319.8,
+     "pointsLow": 247.2,
+     "powerRank": 1,
+     "slot": 2,
+     "strengths": [],
+     "title": null,
+     "weakSpots": [],
+     "winRate": 0.5041,
+     "withoutProjection": [
+      "Player p2",
+      "Player p3",
+      "Player p6"
+     ]
+    },
+    {
+     "finishBest": 1,
+     "finishWorst": 2,
+     "grade": "B-",
+     "lineup": [
+      {
+       "label": "QB",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 16.6,
+       "slot": "QB"
+      },
+      {
+       "label": "BENCH",
+       "leagueRank": 1,
+       "playerName": null,
+       "points": 0.0,
+       "slot": "BN"
+      }
+     ],
+     "managerId": "m1",
+     "market": null,
+     "name": "Team 1",
+     "playoffs": null,
+     "points": 284.1,
+     "pointsHigh": 323.4,
+     "pointsLow": 246.0,
+     "powerRank": 2,
+     "slot": 1,
+     "strengths": [],
+     "title": null,
+     "weakSpots": [],
+     "winRate": 0.4959,
+     "withoutProjection": [
+      "Player p1",
+      "Player p4",
+      "Player p5"
+     ]
+    }
+   ]
+  },
+  "research": null,
+  "type": "report"
  }
 ]

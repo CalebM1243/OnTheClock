@@ -125,6 +125,7 @@ on your own machine: no API calls and no cost.
 uv run ontheclock predict stats --corpus data/sleeper      # what the crawl collected
 uv run ontheclock predict formats --corpus data/sleeper    # do its groups draft alike?
 uv run ontheclock predict train --corpus data/sleeper --out models/
+uv run ontheclock predict train --corpus data/sleeper --out models-next/ --fit-latest-season   # the server's model
 uv run ontheclock predict history --corpus data/sleeper --models models/   # does history help?
 uv run ontheclock predict demo                             # same pipeline, made-up drafts
 ```
@@ -341,11 +342,16 @@ changed (uv if installed, else pip pinned to `uv.lock`), and starts
 main it first rebuilds the browser extension in its copy (`npm ci`, `npm run
 build:extension`) and swaps it into `clients\dist\extension` in your clone, the folder
 Chrome loads (same folder, so the extension keeps its id and settings). It skips that
-while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off. The runner only stops between
+while your own `clients\` folder has uncommitted changes; `-NoExtension` turns it off.
+Crawls and retrains hold the runner copy for hours, so while the runner runs the task
+looks at main every 15 minutes and, when `clients/` changed, builds the extension in a
+second copy of its own (`%LOCALAPPDATA%\OnTheClock\job-runner-extension`) and swaps it
+in the same way; a runner started by hand gets the same. The extension is never more
+than about 15 minutes behind main, and two builds never swap the folder at once. The runner only stops between
 jobs, so new code on main reaches the queue within about an hour without cutting a
 job short. Log: `data\logs\job-runner.log`. `-Action Status` shows the task, the
 copy's commit, the queue and the last log lines; `-Action Unregister -RemoveCheckout`
-removes it all. To pause the queue, create `data\jobs\STOP` (delete it to resume).
+removes it all (both copies). To pause the queue, create `data\jobs\STOP` (delete it to resume).
 `ontheclock jobs status --data data` says whether a runner is running (exit 3) and
 what waits.
 
@@ -791,6 +797,11 @@ ws://localhost:8000/api/v1/sleeper/drafts/<draft_id>/channel
      down to `endsAt` by your own clock less how far it runs ahead of `sentAt`. Sent
      when the feed reads a change (it reads an auction's draft every 2 s); it is not
      part of the board, so no new `live`, `availability` or `advice` follows it.
+   * `beat`: nothing new; the connection is alive. Sent whenever the connection has
+     had nothing for `beatSeconds` (5 s, given on every `live`). A dead network tells a
+     browser nothing (no close comes and the socket looks open for minutes), so a client
+     that hears nothing for three beats (at least 15 s) should drop the connection and
+     connect again. The extension and the phone page do.
 3. After the hello the channel only sends. A client that sends anything else is
    disconnected.
 
@@ -926,7 +937,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_MAX_FEEDS` | `200` | ESPN drafts followed at once, all clients together |
 | `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one account (or address, with the shared token) may hold; a fifth replaces its oldest. Each feed is also one of the account's live drafts |
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
-| `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's |
+| `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 | `ONTHECLOCK_CLIENT_IP_HEADER` | `X-Real-IP` in the image, none otherwise | The header the host's own proxy sets to the client's address (Railway's edge always overwrites `X-Real-IP`). The wrong-key and per-address limits count it, not the first `X-Forwarded-For` entry, which the client writes. Elsewhere, set it to your proxy's header, or unset it |

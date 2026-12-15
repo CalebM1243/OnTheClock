@@ -133,7 +133,9 @@ describe("Panel", () => {
         status: { phase: "stopped", reason: "gaveUp", detail: "" },
       }),
     );
-    const message = screen.getByText("The server did not answer after several tries.");
+    const message = screen.getByText(
+      "The server did not answer after several tries. Check your internet connection, then try again.",
+    );
     // The buttons sit with the message they answer, not at the far end of the panel.
     const empty = message.closest(".otc-empty")!;
     expect(within(empty as HTMLElement).getByText("Try again")).toBeTruthy();

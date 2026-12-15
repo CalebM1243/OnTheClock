@@ -25,6 +25,12 @@ Nothing waits or grows without an end:
   heartbeat). After ``quiet_seconds`` without one the board is marked stale
   (``SourceDegraded``); after ``give_up_seconds`` the feed ends with an error and the
   hub drops it;
+* the heartbeat says the tab is there, not that its room is heard. ESPN changing its
+  draft room (a socket the tap doesn't know, lines it can't read) would leave a tab
+  beating over a board that never moves. So the board is marked stale too when, in a
+  draft under way, no pick line has been read from the room for ``room_quiet_seconds``
+  (or three pick timers, if longer), or when ``unreadable_picks`` pick lines in a row
+  can't be read;
 * a feed ends when the board is full, and after ``max_watch_seconds`` in any case;
 * the registry holds at most ``max_feeds`` feeds, ``per_client`` per client, and
   forgets a feed once its draft session is over.
@@ -35,6 +41,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import math
 import secrets
 import time
 from collections import Counter
@@ -49,7 +56,17 @@ from ontheclock.adapters.errors import (
     WatchTimeoutError,
 )
 from ontheclock.adapters.espn.board import PickTracker
-from ontheclock.adapters.espn.frames import FORWARDED, MAX_LINE_CHARS, SECRET, parse_line
+from ontheclock.adapters.espn.frames import (
+    FORWARDED,
+    MAX_LINE_CHARS,
+    SECRET,
+    Frame,
+    Init,
+    Selected,
+    Selecting,
+    Unknown,
+    parse_line,
+)
 from ontheclock.adapters.espn.history import EspnPastSeason, past_drafts
 from ontheclock.adapters.espn.mapping import build_context, keeper_picks
 from ontheclock.adapters.espn.players import (
@@ -71,6 +88,9 @@ from ontheclock.prediction.adp import RoomList
 from ontheclock.prediction.corpus import CorpusDraft
 
 log = logging.getLogger(__name__)
+
+PICK_COMMANDS = frozenset({"SELECTED", "SELECTING"})
+"""Lines that say who picked or who is picking: one we can't read means a change."""
 
 FEED_ID_PREFIX = "espn-"
 FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
@@ -103,16 +123,30 @@ class FeedLimits:
     second; the extension's backlog of up to 20,000 lines is 40 batches."""
     batch_burst: int = 20
     """Batches a feed may send at once before ``batches_per_second`` applies."""
+    room_quiet_seconds: float = 300.0
+    """In a draft under way, no pick line read from the room for this long (or three
+    pick timers, if longer) marks the board stale, though the tab still beats and the
+    room's clock still ticks."""
+    unreadable_picks: int = 2
+    """Pick lines (``SELECTED``, ``SELECTING``) in a row that can't be read before the
+    board is marked stale: ESPN has changed how it says picks."""
 
     def __post_init__(self) -> None:
-        for name in ("quiet_seconds", "give_up_seconds", "max_watch_seconds"):
+        for name in ("quiet_seconds", "give_up_seconds", "max_watch_seconds", "room_quiet_seconds"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
         if self.quiet_seconds >= self.give_up_seconds:
             raise ValueError("quiet_seconds must be shorter than give_up_seconds")
         if self.batches_per_second <= 0:
             raise ValueError("batches_per_second must be > 0")
-        for name in ("max_lines", "max_feeds", "per_client", "inits_per_batch", "batch_burst"):
+        for name in (
+            "max_lines",
+            "max_feeds",
+            "per_client",
+            "inits_per_batch",
+            "batch_burst",
+            "unreadable_picks",
+        ):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be >= 1")
 
@@ -150,8 +184,12 @@ class EspnDraftSource:
         self._closed = False
         self._streaming = False
         self._overflowed = False
-        self.started_at = self.last_push = monotonic()
-        self._quiet_reported = False
+        self.started_at = self.last_push = self.last_heard = monotonic()
+        """``last_heard``: when a pick line (or the room's state on join) was last read."""
+        self.unreadable = 0
+        """Pick lines in a row that could not be read."""
+        self._reported: str | None = None
+        """Why the board was marked stale by this feed (not by missing picks)."""
         self.lines_read = 0
         self.lines_refused = 0
         self._league_id = _int_or_none(context.league_id)
@@ -208,18 +246,12 @@ class EspnDraftSource:
                     raise PlatformUnavailableError(
                         "the draft room stopped sending updates (was its tab closed?)"
                     )
-                if quiet >= self.limits.quiet_seconds and not self._quiet_reported:
-                    self._quiet_reported = True
-                    yield SourceDegraded(
-                        consecutive_failures=1,
-                        message="no word from the draft room's tab for a while; "
-                        "the board may be behind",
-                    )
-                wait = (
-                    self.limits.give_up_seconds - quiet
-                    if self._quiet_reported
-                    else self.limits.quiet_seconds - quiet
-                )
+                trouble, wait = self._trouble()
+                if trouble is not None and self._reported is None:
+                    self._reported = trouble
+                    log.warning("ESPN feed for draft %s: %s", self.context.draft_id, trouble)
+                    yield SourceDegraded(consecutive_failures=1, message=trouble)
+                wait = min(wait, self.limits.give_up_seconds - quiet)
                 self._wake.clear()
                 if self._queue.empty():
                     try:
@@ -229,6 +261,40 @@ class EspnDraftSource:
                         pass
         finally:
             self._closed = True
+
+    def _room_quiet_limit(self) -> float:
+        timer = self.context.settings.pick_timer_seconds or 0
+        return max(self.limits.room_quiet_seconds, 3.0 * timer)
+
+    def _trouble(self) -> tuple[str | None, float]:
+        """Why the board can't be trusted right now (None: no reason), and how long
+        until that could change by the clock alone."""
+        now = self._monotonic()
+        quiet = now - self.last_push
+        if quiet >= self.limits.quiet_seconds:
+            return (
+                "no word from the draft room's tab for a while; the board may be behind",
+                math.inf,
+            )
+        if self.unreadable >= self.limits.unreadable_picks:
+            return (
+                "the draft room sends picks in a form the server can't read (ESPN may "
+                "have changed it); the board may be behind",
+                math.inf,
+            )
+        until_quiet = self.limits.quiet_seconds - quiet
+        if self.tracker.status is not DraftStatus.DRAFTING:
+            return None, until_quiet
+        silent = now - self.last_heard
+        limit = self._room_quiet_limit()
+        if silent >= limit:
+            return (
+                f"no pick read from the draft room for {silent / 60:.0f} minutes while "
+                "its tab is open (ESPN may have changed it, or the draft is paused); "
+                "the board may be behind",
+                math.inf,
+            )
+        return None, min(until_quiet, limit - silent)
 
     # ------------------------------------------------------------------- input
 
@@ -262,13 +328,17 @@ class EspnDraftSource:
                     continue
             read += 1
             frame = parse_line(line, league_id=self._league_id)
+            self._heard(frame)
             events.extend(self.tracker.apply(frame, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
-        if self._quiet_reported:
-            self._quiet_reported = False
-            if not self.tracker.missing():
-                events.append(SourceRecovered())
+        if self._reported is not None:
+            # Missing picks filled meanwhile must not clear what this feed reported.
+            events = [e for e in events if not isinstance(e, SourceRecovered)]
+            if self._trouble()[0] is None:
+                self._reported = None
+                if not self.tracker.missing():
+                    events.append(SourceRecovered())
         for event in events:
             if self._queue.qsize() >= MAX_QUEUED_EVENTS:
                 self._overflowed = True
@@ -282,6 +352,17 @@ class EspnDraftSource:
             missing=self.tracker.missing(),
             complete=self.tracker.complete,
         )
+
+    def _heard(self, frame: Frame) -> None:
+        """Count what the room said about picks: read, or a pick line that could not be
+        read. Clock ticks (every five seconds) and keep-alives don't count: a room whose
+        pick lines ESPN renamed still ticks."""
+        if isinstance(frame, Unknown):
+            if frame.command in PICK_COMMANDS:
+                self.unreadable += 1
+        elif isinstance(frame, Selected | Selecting | Init):
+            self.unreadable = 0
+            self.last_heard = self._monotonic()
 
     def expired(self) -> bool:
         """Past the feed's time limits, whether or not anyone follows it: silent for
@@ -308,7 +389,7 @@ class EspnDraftSource:
 
 
 def _int_or_none(text: str | None) -> int | None:
-    if text is None or not text.isdigit() or len(text) > 12:
+    if text is None or not text.isdecimal() or len(text) > 12:
         return None
     return int(text)
 

@@ -49,7 +49,7 @@
     <body>
         <main>
             <h1>What OnTheClock keeps about you, and how to have it removed</h1>
-            <p class="updated">Last updated December 14, 2026.</p>
+            <p class="updated">Last updated December 15, 2026.</p>
             <p>
                 OnTheClock is a draft helper for fantasy football on Sleeper and ESPN. It guesses
                 which players the other managers in a draft will take, from how people draft. This
@@ -75,6 +75,14 @@
                     Public Sleeper drafts are collected the same way, without names, to teach the
                     model how people draft.
                 </li>
+                <li>
+                    During the season, its waiver page reads your league's rosters to see which
+                    players are taken: on Sleeper when the person using it asks, and on ESPN each
+                    time they open the league's pages (at most every 30 minutes). From ESPN it sends
+                    every team's player ids, but no team or manager names. The advice worked out
+                    from it is kept in the server's memory for up to a week and is never written to
+                    disk.
+                </li>
             </ul>
 
             <h2>If you use it</h2>
@@ -96,6 +104,14 @@
                 <li>
                     The server doesn't keep request logs with your address or the drafts you follow.
                     Your access key stays in your browser.
+                </li>
+                <li>
+                    When you open an ESPN fantasy football league page (not a draft), the extension
+                    reads the league's lineup settings, every team's players, the best free agents
+                    and ESPN's projections, and sends them for waiver advice. Your ESPN account id
+                    is used in your browser to find your team and is never sent. The advice is kept
+                    in the server's memory, for your account only, for up to a week (at most 10
+                    leagues); a restart clears it.
                 </li>
                 <li>Deleting your account deletes the league drafts it brought in.</li>
             </ul>

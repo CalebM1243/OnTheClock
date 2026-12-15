@@ -132,7 +132,7 @@ def not_allowed_reason(
 
 
 def _seasons(current: str, count: int) -> list[str]:
-    if not current.isdigit():
+    if not current.isdecimal():
         return [current]
     return [str(int(current) - back) for back in range(count)]
 

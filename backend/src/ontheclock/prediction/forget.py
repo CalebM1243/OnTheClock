@@ -29,6 +29,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ontheclock.inseason.seasons import (
+    SEASON_SHARD_PREFIX,
+    SeasonWriter,
+    read_seasons,
+    season_hashes,
+)
 from ontheclock.prediction.corpus import (
     CorpusDraft,
     CorpusWriter,
@@ -125,6 +131,8 @@ class ForgetResult:
     kept: int
     dropped: int
     shards: int
+    unit: str = "draft"
+    """What was counted: ``draft``, or ``season`` for a league-season collection."""
 
 
 def forget_corpus(source: Path, out: Path, forgotten: ForgottenList) -> ForgetResult:
@@ -136,6 +144,11 @@ def forget_corpus(source: Path, out: Path, forgotten: ForgottenList) -> ForgetRe
     shards = shard_files(source)
     if not shards:
         raise ValueError(f"{source} holds no corpus shards")
+    seasons = [shard.name.startswith(SEASON_SHARD_PREFIX) for shard in shards]
+    if all(seasons):
+        return _forget_seasons(shards, out, forgotten)
+    if any(seasons):
+        raise ValueError(f"{source} mixes draft and season shards: copy each kind on its own")
     out.mkdir(parents=True)
     kept = dropped = 0
     for shard in shards:
@@ -147,3 +160,20 @@ def forget_corpus(source: Path, out: Path, forgotten: ForgottenList) -> ForgetRe
                     writer.write(draft)
                     kept += 1
     return ForgetResult(kept=kept, dropped=dropped, shards=len(shards))
+
+
+def _forget_seasons(shards: list[Path], out: Path, forgotten: ForgottenList) -> ForgetResult:
+    """The same for a collection of league seasons (``sleeper seasons``): a season is
+    left out when its league, or any manager in it, is on the list."""
+    hashes = forgotten.hashes
+    out.mkdir(parents=True)
+    kept = dropped = 0
+    for shard in shards:
+        with SeasonWriter(out / shard.name) as writer:
+            for season in read_seasons(shard, skip_invalid=False):
+                if hashes & season_hashes(season):
+                    dropped += 1
+                else:
+                    writer.write(season)
+                    kept += 1
+    return ForgetResult(kept=kept, dropped=dropped, shards=len(shards), unit="season")

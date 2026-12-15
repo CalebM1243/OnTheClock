@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "commit": "e7de469",
   "edge": {
     "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points in each league's own scoring, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats.",
@@ -51,6 +51,342 @@
       "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. No 2026 draft was ever used to tune the advice.",
       "Odds are the pick model's guesses of who the other managers take, from a model that never saw the season tested. They helped in 2025 and cost about 10 points in 2026; the advice without them is the steady part.",
       "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
+    ]
+  },
+  "seasons": {
+    "meaning": "The same replays played as fantasy seasons: every team's weekly points (the same wire lineups) over 400 random schedules per league, seeded by wins, with Sleeper's playoff bracket on the real points of the last weeks. Weekly win rate is the share of the league's other teams outscored each week. Intervals are 95%, paired bootstrap over seats, on advice minus manager.",
+    "source": "docs/SCOREBOARD.md",
+    "rows": [
+      {
+        "season": "2025",
+        "scope": "test part, 14 + 3 weeks",
+        "drafts": 600,
+        "seats": 600,
+        "regularWeeks": 14,
+        "playoffWeeks": 3,
+        "winRate": {
+          "advice": 0.537,
+          "manager": 0.496,
+          "low": 0.029,
+          "high": 0.053
+        },
+        "playoffs": {
+          "advice": 0.632,
+          "manager": 0.519,
+          "low": 0.078,
+          "high": 0.147
+        },
+        "title": {
+          "advice": 0.166,
+          "manager": 0.082,
+          "low": 0.064,
+          "high": 0.106
+        },
+        "chancePlayoffs": 0.526,
+        "chanceTitle": 0.091
+      },
+      {
+        "season": "2025",
+        "scope": "12-team leagues, 14 + 3 weeks",
+        "drafts": 319,
+        "seats": 319,
+        "regularWeeks": 14,
+        "playoffWeeks": 3,
+        "winRate": {
+          "advice": 0.532,
+          "manager": 0.494,
+          "low": 0.022,
+          "high": 0.054
+        },
+        "playoffs": {
+          "advice": 0.593,
+          "manager": 0.486,
+          "low": 0.062,
+          "high": 0.153
+        },
+        "title": {
+          "advice": 0.151,
+          "manager": 0.074,
+          "low": 0.049,
+          "high": 0.104
+        },
+        "chancePlayoffs": 0.5,
+        "chanceTitle": 0.083
+      },
+      {
+        "season": "2026",
+        "scope": "test part, 10 + 3 weeks",
+        "drafts": 600,
+        "seats": 600,
+        "regularWeeks": 10,
+        "playoffWeeks": 3,
+        "winRate": {
+          "advice": 0.542,
+          "manager": 0.506,
+          "low": 0.023,
+          "high": 0.048
+        },
+        "playoffs": {
+          "advice": 0.632,
+          "manager": 0.539,
+          "low": 0.061,
+          "high": 0.123
+        },
+        "title": {
+          "advice": 0.12,
+          "manager": 0.087,
+          "low": 0.016,
+          "high": 0.051
+        },
+        "chancePlayoffs": 0.524,
+        "chanceTitle": 0.09
+      },
+      {
+        "season": "2026",
+        "scope": "12-team leagues, 10 + 3 weeks",
+        "drafts": 335,
+        "seats": 335,
+        "regularWeeks": 10,
+        "playoffWeeks": 3,
+        "winRate": {
+          "advice": 0.541,
+          "manager": 0.509,
+          "low": 0.017,
+          "high": 0.049
+        },
+        "playoffs": {
+          "advice": 0.608,
+          "manager": 0.527,
+          "low": 0.039,
+          "high": 0.125
+        },
+        "title": {
+          "advice": 0.114,
+          "manager": 0.088,
+          "low": -0.0,
+          "high": 0.05
+        },
+        "chancePlayoffs": 0.5,
+        "chanceTitle": 0.083
+      }
+    ],
+    "notes": [
+      "600 drafts per season: the first 600 of the scoreboard's 1,500 test-part drafts by draft id, one seat each, advice with pick odds against the real manager of that seat.",
+      "Drafts keep no playoff settings, so 6 teams make the playoffs in leagues of 10 or more and 4 otherwise. Ten-team leagues send 60% of teams, so across all league sizes a team makes it about 52% of the time by luck alone; 12-team leagues are shown on their own.",
+      "2026 is still being played: its 13 weeks are a 10-week regular season and 3 playoff weeks.",
+      "No hindsight waiver pickups, trades or real schedules: every team, the advice's and the managers', is treated the same way."
+    ]
+  },
+  "auction": {
+    "meaning": "Our auction advice bids for one seat of real Sleeper auctions while every other team buys what it really bought, at the price it really paid. To get another team's player, the advice must bid over what that team would have paid: the price plus the headroom measured for its price band (18% for $40+ players up to 80-110% under $10, always at least $1), from how prices vary between 2024 rooms. Flat limits of 0%, 25% and 50% over the price show how much rests on that guess. Points are the season's actual points with wire lineups; intervals are 95%, bootstrap over auctions.",
+    "source": "docs/SCOREBOARD.md",
+    "rows": [
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": null,
+        "points": {
+          "value": 71.4,
+          "low": 49.3,
+          "high": 93.8
+        },
+        "betterSeat": 0.615,
+        "playoffs": {
+          "advice": 0.626,
+          "manager": 0.545,
+          "low": 0.04,
+          "high": 0.123
+        },
+        "title": {
+          "advice": 0.141,
+          "manager": 0.091,
+          "low": 0.02,
+          "high": 0.081
+        }
+      },
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17, flat 25%",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": 0.25,
+        "points": {
+          "value": 73.4,
+          "low": 52.2,
+          "high": 95.3
+        },
+        "betterSeat": 0.633,
+        "playoffs": {
+          "advice": 0.651,
+          "manager": 0.545,
+          "low": 0.067,
+          "high": 0.146
+        },
+        "title": {
+          "advice": 0.127,
+          "manager": 0.091,
+          "low": 0.01,
+          "high": 0.064
+        }
+      },
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17, flat 50%",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": 0.5,
+        "points": {
+          "value": 35.7,
+          "low": 16.3,
+          "high": 56.9
+        },
+        "betterSeat": 0.557,
+        "playoffs": {
+          "advice": 0.579,
+          "manager": 0.545,
+          "low": -0.004,
+          "high": 0.072
+        },
+        "title": {
+          "advice": 0.109,
+          "manager": 0.091,
+          "low": -0.005,
+          "high": 0.043
+        }
+      },
+      {
+        "season": "2025",
+        "scope": "auctions, test part, weeks 1-17, flat 0%",
+        "auctions": 218,
+        "seats": 436,
+        "headroom": 0.0,
+        "points": {
+          "value": 134.7,
+          "low": 108.9,
+          "high": 161.0
+        },
+        "betterSeat": 0.706,
+        "playoffs": {
+          "advice": 0.744,
+          "manager": 0.545,
+          "low": 0.156,
+          "high": 0.244
+        },
+        "title": {
+          "advice": 0.211,
+          "manager": 0.091,
+          "low": 0.086,
+          "high": 0.158
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": null,
+        "points": {
+          "value": 46.4,
+          "low": 28.6,
+          "high": 64.8
+        },
+        "betterSeat": 0.622,
+        "playoffs": {
+          "advice": 0.628,
+          "manager": 0.536,
+          "low": 0.053,
+          "high": 0.132
+        },
+        "title": {
+          "advice": 0.124,
+          "manager": 0.099,
+          "low": 0.001,
+          "high": 0.049
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13, flat 25%",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": 0.25,
+        "points": {
+          "value": 44.8,
+          "low": 28.6,
+          "high": 61.8
+        },
+        "betterSeat": 0.598,
+        "playoffs": {
+          "advice": 0.631,
+          "manager": 0.536,
+          "low": 0.058,
+          "high": 0.131
+        },
+        "title": {
+          "advice": 0.1,
+          "manager": 0.099,
+          "low": -0.02,
+          "high": 0.022
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13, flat 50%",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": 0.5,
+        "points": {
+          "value": 25.1,
+          "low": 9.9,
+          "high": 41.4
+        },
+        "betterSeat": 0.565,
+        "playoffs": {
+          "advice": 0.582,
+          "manager": 0.536,
+          "low": 0.01,
+          "high": 0.083
+        },
+        "title": {
+          "advice": 0.101,
+          "manager": 0.099,
+          "low": -0.019,
+          "high": 0.023
+        }
+      },
+      {
+        "season": "2026",
+        "scope": "auctions, test part, weeks 1-13, flat 0%",
+        "auctions": 224,
+        "seats": 448,
+        "headroom": 0.0,
+        "points": {
+          "value": 121.7,
+          "low": 102.3,
+          "high": 141.4
+        },
+        "betterSeat": 0.752,
+        "playoffs": {
+          "advice": 0.795,
+          "manager": 0.536,
+          "low": 0.219,
+          "high": 0.296
+        },
+        "title": {
+          "advice": 0.181,
+          "manager": 0.099,
+          "low": 0.051,
+          "high": 0.113
+        }
+      }
+    ],
+    "notes": [
+      "Every usable test-part auction of the 2025 and 2026 crawl weeks, two seats each, with the advice as of the spend-down (PR 175), run after the rival limits were fixed.",
+      "2026 is the clean season: the advice's price constants were fitted on 2024 and 2025 rooms.",
+      "The answer leans on what rivals would have paid: +122 to +135 if no rival would have paid a dollar more, +25 to +36 at 50% over.",
+      "Nominations stay in their real order, so how the advice nominates is not tested."
     ]
   },
   "prediction": {

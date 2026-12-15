@@ -12,7 +12,7 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.sanity import auction as auction_module
-from ontheclock.sanity.auction import _bought, _Sale, fits, hammer, room_prices, run_auction
+from ontheclock.sanity.auction import _Sale, fits, hammer, room_prices, run_auction, sale_event
 from ontheclock.sanity.checks import judge
 from ontheclock.sanity.leagues import AUCTION_BUDGET, Grid, League, full_grid, quick_grid
 from ontheclock.sanity.run import SanityConfig, run_sanity
@@ -54,7 +54,7 @@ def buy(engine: DraftEngine, context: DraftContext, manager: str, *positions: Po
     for position in positions:
         sold = len(engine.picks) + 1
         player = someone(position, sold)
-        engine.apply(_bought(context, sold, manager, player, 1))
+        engine.apply(sale_event(context, sold, manager, player, 1))
 
 
 # ------------------------------------------------------------------- the league
@@ -347,7 +347,7 @@ def test_buying_starters_only_at_the_end_keeps_a_kicker_and_defense(board: Board
 
 def test_a_bought_player_is_recorded_as_a_sale_to_his_team() -> None:
     context = SMALL.context("d")
-    event = _bought(context, 6, "m3", someone(Position.WR), 17)
+    event = sale_event(context, 6, "m3", someone(Position.WR), 17)
     assert isinstance(event, PickMade)
     pick = event.pick
     assert (pick.pick_no, pick.round, pick.round_pick, pick.draft_slot) == (6, 2, 2, 3)

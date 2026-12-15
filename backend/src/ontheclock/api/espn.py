@@ -129,7 +129,7 @@ router = APIRouter(
 
 async def _body(request: Request, limit: int) -> bytes:
     declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdigit() or int(declared) > limit):
+    if declared is not None and (not declared.isdecimal() or int(declared) > limit):
         raise HTTPException(status_code=413, detail=f"the body may be at most {limit} bytes")
     body = bytearray()
     async for chunk in request.stream():

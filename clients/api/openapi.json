@@ -1,6 +1,33 @@
 {
  "components": {
   "schemas": {
+   "Access": {
+    "additionalProperties": false,
+    "description": "The caller is let in.",
+    "properties": {
+     "account": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Account"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "account",
+     "version"
+    ],
+    "title": "Access",
+    "type": "object"
+   },
    "Advice": {
     "additionalProperties": false,
     "properties": {
@@ -63,6 +90,42 @@
      "lookedAhead"
     ],
     "title": "Advice",
+    "type": "object"
+   },
+   "Auction": {
+    "additionalProperties": false,
+    "properties": {
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/AuctionRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "rows"
+    ],
+    "title": "Auction",
     "type": "object"
    },
    "AuctionAdvice": {
@@ -309,6 +372,70 @@
      "bidUpTo"
     ],
     "title": "AuctionOption",
+    "type": "object"
+   },
+   "AuctionRow": {
+    "additionalProperties": false,
+    "properties": {
+     "auctions": {
+      "minimum": 1.0,
+      "title": "Auctions",
+      "type": "integer"
+     },
+     "betterSeat": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Betterseat",
+      "type": "number"
+     },
+     "headroom": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Headroom"
+     },
+     "playoffs": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "points": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "title": {
+      "$ref": "#/components/schemas/SeasonRate"
+     }
+    },
+    "required": [
+     "season",
+     "scope",
+     "auctions",
+     "seats",
+     "headroom",
+     "points",
+     "betterSeat",
+     "playoffs",
+     "title"
+    ],
+    "title": "AuctionRow",
     "type": "object"
    },
    "AvailabilityReport": {
@@ -664,6 +791,16 @@
       "title": "Season",
       "type": "string"
      },
+     "seasonSettings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeasonSettings"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "settings": {
       "$ref": "#/components/schemas/DraftSettings"
      },
@@ -821,6 +958,88 @@
     "title": "DraftPick",
     "type": "object"
    },
+   "DraftReport": {
+    "additionalProperties": false,
+    "properties": {
+     "divisions": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Divisions",
+      "type": "integer"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "draftType": {
+      "$ref": "#/components/schemas/DraftType"
+     },
+     "engineVersion": {
+      "title": "Engineversion",
+      "type": "integer"
+     },
+     "leagueSettings": {
+      "default": false,
+      "title": "Leaguesettings",
+      "type": "boolean"
+     },
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
+      "type": "boolean"
+     },
+     "playoffTeams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playoffteams"
+     },
+     "regularWeeks": {
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
+     "roundWeeks": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "title": "Roundweeks",
+      "type": "array"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamReport"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "draftId",
+     "engineVersion",
+     "draftType",
+     "seasons",
+     "regularWeeks",
+     "playoffTeams",
+     "teams"
+    ],
+    "title": "DraftReport",
+    "type": "object"
+   },
    "DraftSettings": {
     "additionalProperties": false,
     "properties": {
@@ -862,6 +1081,10 @@
        }
       ],
       "title": "Picktimerseconds"
+     },
+     "playerPool": {
+      "$ref": "#/components/schemas/PlayerPool",
+      "default": "all"
      },
      "reversalRound": {
       "default": 0,
@@ -997,6 +1220,89 @@
     "title": "DraftType",
     "type": "string"
    },
+   "DynastyDraftKind": {
+    "enum": [
+     "startup",
+     "rookie"
+    ],
+    "title": "DynastyDraftKind",
+    "type": "string"
+   },
+   "DynastyPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "age": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "seasons": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "playerId",
+     "age",
+     "seasons"
+    ],
+    "title": "DynastyPlayer",
+    "type": "object"
+   },
+   "DynastyView": {
+    "additionalProperties": false,
+    "properties": {
+     "calibrated": {
+      "title": "Calibrated",
+      "type": "boolean"
+     },
+     "firstSeason": {
+      "title": "Firstseason",
+      "type": "integer"
+     },
+     "horizon": {
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/DynastyDraftKind"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "pool": {
+      "$ref": "#/components/schemas/PlayerPool"
+     }
+    },
+    "required": [
+     "kind",
+     "pool",
+     "calibrated",
+     "horizon",
+     "firstSeason",
+     "players"
+    ],
+    "title": "DynastyView",
+    "type": "object"
+   },
    "Edge": {
     "additionalProperties": false,
     "properties": {
@@ -1098,6 +1404,31 @@
      "firstPlaceManager"
     ],
     "title": "EdgeRow",
+    "type": "object"
+   },
+   "EspnLeagueKept": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "leagueId",
+     "season",
+     "readAt"
+    ],
+    "title": "EspnLeagueKept",
     "type": "object"
    },
    "FeedStarted": {
@@ -1436,6 +1767,19 @@
       ],
       "title": "Displayname"
      },
+     "division": {
+      "anyOf": [
+       {
+        "maximum": 63.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Division"
+     },
      "draftSlot": {
       "anyOf": [
        {
@@ -1572,6 +1916,123 @@
      "picksBefore"
     ],
     "title": "ManagerTurn",
+    "type": "object"
+   },
+   "MarketPick": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "expectedPrice": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expectedprice"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "paid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paid"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "playerName": {
+      "title": "Playername",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "playerName",
+     "position",
+     "adp",
+     "gain"
+    ],
+    "title": "MarketPick",
+    "type": "object"
+   },
+   "MarketView": {
+    "additionalProperties": false,
+    "properties": {
+     "bestValue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "biggestReach": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "leagueRank": {
+      "minimum": 1.0,
+      "title": "Leaguerank",
+      "type": "integer"
+     },
+     "unit": {
+      "enum": [
+       "picks",
+       "dollars"
+      ],
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "unit",
+     "gain",
+     "leagueRank"
+    ],
+    "title": "MarketView",
     "type": "object"
    },
    "OpponentOutlook": {
@@ -1924,6 +2385,16 @@
     ],
     "title": "PlayerOdds",
     "type": "object"
+   },
+   "PlayerPool": {
+    "description": "Which players a draft room offers.",
+    "enum": [
+     "all",
+     "rookies",
+     "veterans"
+    ],
+    "title": "PlayerPool",
+    "type": "string"
    },
    "PlayerRef": {
     "additionalProperties": false,
@@ -2398,6 +2869,16 @@
     "additionalProperties": false,
     "description": "What ``GET /api/v1/stats`` answers.",
     "properties": {
+     "auction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Auction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "commit": {
       "pattern": "^[0-9a-f]{7,64}$",
       "title": "Commit",
@@ -2416,6 +2897,16 @@
      },
      "prediction": {
       "$ref": "#/components/schemas/Prediction"
+     },
+     "seasons": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Seasons"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "speed": {
       "$ref": "#/components/schemas/Speed"
@@ -2477,11 +2968,208 @@
     "title": "ScoringSettings",
     "type": "object"
    },
+   "SeasonRate": {
+    "additionalProperties": false,
+    "description": "A head-to-head share for the advice and for the real manager it replaced, with\nthe 95% interval of the difference (advice minus manager, as a share).",
+    "properties": {
+     "advice": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Advice",
+      "type": "number"
+     },
+     "high": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "High",
+      "type": "number"
+     },
+     "low": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Low",
+      "type": "number"
+     },
+     "manager": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Manager",
+      "type": "number"
+     }
+    },
+    "required": [
+     "advice",
+     "manager",
+     "low",
+     "high"
+    ],
+    "title": "SeasonRate",
+    "type": "object"
+   },
+   "SeasonSettings": {
+    "additionalProperties": false,
+    "description": "How the league's season runs after the draft, as the platform states it.",
+    "properties": {
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
+      "type": "boolean"
+     },
+     "playoffTeams": {
+      "maximum": 16.0,
+      "minimum": 2.0,
+      "title": "Playoffteams",
+      "type": "integer"
+     },
+     "regularWeeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
+     "roundWeeks": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "title": "Roundweeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "regularWeeks",
+     "playoffTeams"
+    ],
+    "title": "SeasonSettings",
+    "type": "object"
+   },
+   "Seasons": {
+    "additionalProperties": false,
+    "properties": {
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonsRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "meaning",
+     "source",
+     "rows"
+    ],
+    "title": "Seasons",
+    "type": "object"
+   },
+   "SeasonsRow": {
+    "additionalProperties": false,
+    "properties": {
+     "chancePlayoffs": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Chanceplayoffs",
+      "type": "number"
+     },
+     "chanceTitle": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Chancetitle",
+      "type": "number"
+     },
+     "drafts": {
+      "minimum": 1.0,
+      "title": "Drafts",
+      "type": "integer"
+     },
+     "playoffWeeks": {
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Playoffweeks",
+      "type": "integer"
+     },
+     "playoffs": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "regularWeeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "title": {
+      "$ref": "#/components/schemas/SeasonRate"
+     },
+     "winRate": {
+      "$ref": "#/components/schemas/SeasonRate"
+     }
+    },
+    "required": [
+     "season",
+     "scope",
+     "drafts",
+     "seats",
+     "regularWeeks",
+     "playoffWeeks",
+     "winRate",
+     "playoffs",
+     "title",
+     "chancePlayoffs",
+     "chanceTitle"
+    ],
+    "title": "SeasonsRow",
+    "type": "object"
+   },
    "ServedAdvice": {
     "additionalProperties": false,
     "properties": {
      "advice": {
       "$ref": "#/components/schemas/DraftAdvice"
+     },
+     "dynasty": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DynastyView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "noOddsBecause": {
       "anyOf": [
@@ -2513,6 +3201,74 @@
      "projections"
     ],
     "title": "ServedAdvice",
+    "type": "object"
+   },
+   "ServedReport": {
+    "additionalProperties": false,
+    "properties": {
+     "projections": {
+      "$ref": "#/components/schemas/ProjectionsUsed"
+     },
+     "report": {
+      "$ref": "#/components/schemas/DraftReport"
+     },
+     "research": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ResearchUsed"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "report",
+     "projections"
+    ],
+    "title": "ServedReport",
+    "type": "object"
+   },
+   "SlotStrength": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "leagueRank": {
+      "minimum": 1.0,
+      "title": "Leaguerank",
+      "type": "integer"
+     },
+     "playerName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playername"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "slot": {
+      "$ref": "#/components/schemas/RosterSlot"
+     }
+    },
+    "required": [
+     "slot",
+     "label",
+     "playerName",
+     "points",
+     "leagueRank"
+    ],
+    "title": "SlotStrength",
     "type": "object"
    },
    "Speed": {
@@ -2608,6 +3364,147 @@
      "presence"
     ],
     "title": "TeamPresence",
+    "type": "object"
+   },
+   "TeamReport": {
+    "additionalProperties": false,
+    "properties": {
+     "finishBest": {
+      "minimum": 1.0,
+      "title": "Finishbest",
+      "type": "integer"
+     },
+     "finishWorst": {
+      "minimum": 1.0,
+      "title": "Finishworst",
+      "type": "integer"
+     },
+     "grade": {
+      "title": "Grade",
+      "type": "string"
+     },
+     "lineup": {
+      "items": {
+       "$ref": "#/components/schemas/SlotStrength"
+      },
+      "title": "Lineup",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "market": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playoffs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playoffs"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "pointsHigh": {
+      "title": "Pointshigh",
+      "type": "number"
+     },
+     "pointsLow": {
+      "title": "Pointslow",
+      "type": "number"
+     },
+     "powerRank": {
+      "minimum": 1.0,
+      "title": "Powerrank",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "strengths": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Strengths",
+      "type": "array"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "weakSpots": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Weakspots",
+      "type": "array"
+     },
+     "winRate": {
+      "title": "Winrate",
+      "type": "number"
+     },
+     "withoutProjection": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Withoutprojection",
+      "type": "array"
+     }
+    },
+    "required": [
+     "managerId",
+     "slot",
+     "name",
+     "powerRank",
+     "grade",
+     "points",
+     "pointsLow",
+     "pointsHigh",
+     "winRate",
+     "playoffs",
+     "title",
+     "finishBest",
+     "finishWorst",
+     "lineup",
+     "strengths",
+     "weakSpots",
+     "market"
+    ],
+    "title": "TeamReport",
     "type": "object"
    },
    "TeamState": {
@@ -2841,6 +3738,236 @@
     ],
     "title": "ValidationError",
     "type": "object"
+   },
+   "WaiverAdvice": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverMove"
+      },
+      "title": "Moves",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "roster": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "Roster",
+      "type": "array"
+     },
+     "starters": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Starters",
+      "type": "array"
+     },
+     "trending": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverTrend"
+      },
+      "title": "Trending",
+      "type": "array"
+     },
+     "trendingAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trendingat"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "starters",
+     "roster",
+     "moves",
+     "budgetLeft",
+     "projectionsAt",
+     "trending",
+     "trendingAt"
+    ],
+    "title": "WaiverAdvice",
+    "type": "object"
+   },
+   "WaiverMove": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     }
+    },
+    "required": [
+     "add",
+     "drop",
+     "gain",
+     "bid"
+    ],
+    "title": "WaiverMove",
+    "type": "object"
+   },
+   "WaiverPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "projected",
+     "perGame"
+    ],
+    "title": "WaiverPlayer",
+    "type": "object"
+   },
+   "WaiverTrend": {
+    "additionalProperties": false,
+    "description": "A player being added fast across Sleeper who is free in this league.",
+    "properties": {
+     "adds": {
+      "title": "Adds",
+      "type": "integer"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "worthClaim": {
+      "title": "Worthclaim",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "player",
+     "adds",
+     "gain",
+     "drop",
+     "worthClaim"
+    ],
+    "title": "WaiverTrend",
+    "type": "object"
    }
   }
  },
@@ -2850,6 +3977,28 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/access": {
+   "get": {
+    "description": "Answer 200 when the key (or the signed-in browser's cookie) is let in.",
+    "operationId": "access_api_v1_access_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Access"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Access",
+    "tags": [
+     "access"
+    ]
+   }
+  },
   "/api/v1/espn/feeds": {
    "post": {
     "description": "Start following an ESPN draft for the extension in its draft room.",
@@ -3067,6 +4216,117 @@
     "summary": "Feed Presence",
     "tags": [
      "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues": {
+   "get": {
+    "description": "The ESPN leagues the extension sent for this person, most recent first.",
+    "operationId": "espn_leagues_kept_api_v1_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnLeagueKept"
+         },
+         "title": "Response Espn Leagues Kept Api V1 Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Leagues Kept",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "espn_waivers_kept_api_v1_espn_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers Kept",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "post": {
+    "description": "Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the\nanswer is also kept for the League page.",
+    "operationId": "espn_waivers_from_snapshot_api_v1_espn_leagues__league_id__waivers_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers From Snapshot",
+    "tags": [
+     "waivers"
     ]
    }
   },
@@ -3535,6 +4795,56 @@
     ]
    }
   },
+  "/api/v1/sleeper/drafts/{draft_id}/report": {
+   "get": {
+    "description": "Once the draft is over: every team graded and the league power-ranked, from the\nleague's season played out a couple of thousand times (projected points, weekly\nwin rate, playoff and title odds), each team's lineup slot by slot against the\nleague, and the same picks against the platform's ADP.",
+    "operationId": "draft_report_api_v1_sleeper_drafts__draft_id__report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServedReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no report for this draft (it is not over yet, or there is no advice for it); the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Reports are not set up on this server, or (with `Retry-After`) the report is still being worked out or the projections can't be read."
+     }
+    },
+    "summary": "Draft Report",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/draft": {
    "get": {
     "operationId": "league_draft_context_api_v1_sleeper_leagues__league_id__draft_get",
@@ -3578,6 +4888,61 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "league_waivers_api_v1_sleeper_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Waivers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/stats": {
    "get": {
     "description": "The scoreboard's headline numbers, each with what it means and its source.",
@@ -3610,7 +4975,20 @@
        "application/json": {
         "schema": {
          "additionalProperties": {
-          "type": "string"
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "items": {
+             "type": "string"
+            },
+            "type": "array"
+           }
+          ]
          },
          "title": "Response Healthz Healthz Get",
          "type": "object"

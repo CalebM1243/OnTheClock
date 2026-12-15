@@ -57,6 +57,7 @@ def test_healthz(api: TestClient) -> None:
     assert response.json()["environment"] == "test"
     assert response.json()["commit"] == "unknown"
     assert response.json()["models"] == "missing"
+    assert response.json()["liveDrafts"] == 0  # nobody is following a draft
 
 
 def test_healthz_says_which_commit_answers_and_whether_it_has_models(
@@ -1215,8 +1216,16 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         board = socket.receive_json()
         assert (board["type"], board["feed"]) == ("live", "following")
         assert board["snapshot"]["picksMade"] == 10
-        # The body /live gives, and that the channel takes pick hints.
-        assert board == {"type": "live", "takesHints": True, **api.get(LIVE).json()}
+        # The body /live gives, that the channel takes pick hints, and how often it
+        # says something at least (a beat when nothing is new).
+        assert board == {
+            "type": "live",
+            "takesHints": True,
+            "beatSeconds": 5.0,
+            **api.get(LIVE).json(),
+        }
+        # A draft under way is followed: an automatic deploy waits for it to end.
+        assert api.get("/healthz").json()["liveDrafts"] == 1
         first = read_until(socket, lambda m: m["type"] == "availability")["report"]
         assert first["engineVersion"] == board["snapshot"]["version"]
         assert len(first["players"]) == 5
@@ -1854,3 +1863,72 @@ def receive_until_closed(socket: WebSocketTestSession) -> None:
     sends little."""
     for _ in range(100):
         socket.receive_json()
+
+
+# ------------------------------------------------------------------------ report
+
+FINISHED_ID = "1180000000000000202"
+REPORT = f"/api/v1/sleeper/drafts/{FINISHED_ID}/report"
+
+
+def finished_projection_rows() -> list[dict[str, Any]]:
+    """The finished fixture draft's players, the earlier picked the better, and a few
+    undrafted players for the waiver wire."""
+    rows = []
+    for n, pick in enumerate(load_sleeper("mock_linear", "picks")):
+        rows.append(
+            {
+                "player_id": pick["player_id"],
+                "player": {"position": pick["metadata"]["position"], "last_name": f"P{n}"},
+                "stats": {"pts_std": 300.0 - 5 * n}
+                | {field: float(n + 1) for field in ("adp_std", "adp_half_ppr", "adp_ppr")},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )
+    for n, position in enumerate(["QB", "RB", "WR", "TE", "K", "DEF"] * 3):
+        rows.append(
+            {
+                "player_id": f"w{n:03d}",
+                "player": {"position": position, "last_name": f"W{n}"},
+                "stats": {"pts_std": 90.0 - n},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )
+    return rows
+
+
+def test_a_finished_draft_gets_its_report(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    serve_projections(fake_sleeper, finished_projection_rows())
+    with live_api(advice_projections="sleeper") as api:
+        response = api.get(REPORT)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        report = body["report"]
+        assert report["draftId"] == FINISHED_ID
+        assert report["draftType"] == "linear"
+        assert len(report["teams"]) == 8
+        assert [team["powerRank"] for team in report["teams"]] == list(range(1, 9))
+        first = report["teams"][0]
+        assert {"grade", "winRate", "playoffs", "title", "lineup", "market"} <= set(first)
+        assert first["market"]["unit"] == "picks"
+        assert body["projections"]["season"] == "2027"
+
+
+def test_a_draft_still_going_has_no_report_yet(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper)
+    with live_api(advice_projections="sleeper") as api:
+        answer = api.get(f"/api/v1/sleeper/drafts/{LIVE_ID}/report")
+        assert answer.status_code == 409
+        assert answer.json()["detail"] == "the draft is not over yet"
+
+
+def test_a_server_without_advice_has_no_reports(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("mock_linear")
+    with live_api() as api:
+        answer = api.get(REPORT)
+        assert answer.status_code == 503
+        assert answer.json()["detail"] == "pick advice is not set up on this server"

@@ -33,6 +33,7 @@ export interface ClientLike {
   start(): void;
   retry(): void;
   stop(): void;
+  online(): void;
 }
 
 /** Who is signed in, as the server says (`GET /auth/me`). */
@@ -215,17 +216,26 @@ function Setup(props: {
       )}
       <button type="submit">Follow the draft</button>
       <p class="otd-privacy">
+        <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>
       </p>
     </form>
   );
 }
 
-/** What the dashboard asks of the server: with a team, its report and advice too. */
+/** What the dashboard asks of the server: with a team, its report and advice too; the
+ * draft report once the draft is over either way. */
 function helloFor(token: string, slot: number | null): Hello {
   return slot === null
-    ? { token }
-    : { token, slot, top: PLAYERS_PER_REPORT, advice: true, adviceTop: OPTIONS_PER_ADVICE };
+    ? { token, report: true }
+    : {
+        token,
+        slot,
+        top: PLAYERS_PER_REPORT,
+        advice: true,
+        adviceTop: OPTIONS_PER_ADVICE,
+        report: true,
+      };
 }
 
 /** A channel client for `options`, not started; or null, with the reason given to
@@ -253,6 +263,26 @@ function openChannel(
   } catch (error) {
     return stopped(error instanceof Error ? error.message : "");
   }
+}
+
+/** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
+ * the phone says its network is back, or when the page is looked at again: a phone
+ * that slept in a pocket drops the connection, and a browser slows a hidden page's
+ * timers, so the board could still be the old one when the person looks to pick.
+ * Returns what stops all of it. */
+function run(client: ClientLike): () => void {
+  client.start();
+  const online = (): void => client.online();
+  const shown = (): void => {
+    if (document.visibilityState === "visible") client.online();
+  };
+  window.addEventListener("online", online);
+  document.addEventListener("visibilitychange", shown);
+  return () => {
+    window.removeEventListener("online", online);
+    document.removeEventListener("visibilitychange", shown);
+    client.stop();
+  };
 }
 
 /** Who is signed in: null until the server says (or for good, if it can't). */
@@ -333,9 +363,9 @@ export function App(props: AppProps): JSX.Element {
     );
     if (made === null) return undefined;
     setClient(made);
-    made.start();
+    const stop = run(made);
     return () => {
-      made.stop();
+      stop();
       setClient(null);
     };
   }, [following, draftId, slot, remembered.token, props.serverUrl, props.createClient, store]);

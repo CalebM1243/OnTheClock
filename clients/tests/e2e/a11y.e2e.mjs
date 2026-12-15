@@ -32,8 +32,13 @@ const STATES = [
     "stale",
     "auction",
     "noorder",
+    "dynasty",
+    "rookie",
+    "report",
 ];
 const TABS = ["advice", "odds", "opponents"];
+/** The tabs a state shows: the draft report only once the draft is over. */
+const tabsOf = (state) => (state === "report" ? [...TABS, "report"] : TABS);
 const TYPES = {
     ".html": "text/html",
     ".js": "text/javascript",
@@ -119,7 +124,7 @@ async function main() {
         const problems = [];
         let screens = 0;
         for (const state of STATES)
-            for (const tab of TABS)
+            for (const tab of tabsOf(state))
                 for (const [name, device] of [
                     ["desktop", DESKTOP],
                     ["phone", PHONE],
@@ -129,7 +134,7 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/privacy/"])
+        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/guide/"])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],

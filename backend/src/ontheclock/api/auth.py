@@ -420,7 +420,7 @@ async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] |
         return checked
     store, token = checked
     length = request.headers.get("content-length", "")
-    if not length.isdigit() or int(length) > MAX_FORM_BYTES:
+    if not length.isdecimal() or int(length) > MAX_FORM_BYTES:
         return _message_page("Refused", "That form is too big.", status=413, again=False)
     body = (await request.body())[:MAX_FORM_BYTES].decode("utf-8", "replace")
     fields = {key: values[0] for key, values in parse_qs(body).items() if values}

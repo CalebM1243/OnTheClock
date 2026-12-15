@@ -56,6 +56,12 @@ from ontheclock.domain.events import (
 )
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.inseason import seasons_cli
+from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
+from ontheclock.inseason.capture import capture_once
+from ontheclock.inseason.capture import failed as capture_failed
+from ontheclock.inseason.health import health as capture_health
+from ontheclock.inseason.store import CaptureStore
 from ontheclock.prediction import forget as forget_list
 from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
 from ontheclock.prediction.dataset import MAX_ROUNDS, DatasetConfig
@@ -553,7 +559,7 @@ def _stats(args: argparse.Namespace) -> None:
         raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
     this_year = datetime.now(UTC).year
     for season in seasons:
-        if not (season.isdigit() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+        if not (season.isdecimal() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
             raise SystemExit(
                 f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
             )
@@ -674,6 +680,47 @@ def _snapshot(args: argparse.Namespace) -> int:
         return asyncio.run(_take_snapshots(args))
     except (SnapshotError, ValueError, OSError) as exc:
         raise SystemExit(f"snapshot: {exc}") from None
+
+
+async def _capture(args: argparse.Namespace) -> int:
+    store = CaptureStore(args.out)
+    async with SleeperClient() as client:
+        outcomes = await capture_once(
+            client,
+            store,
+            clock=_snapshot_now,
+            window=None if args.any_date else DEFAULT_CAPTURE_WINDOW,
+        )
+    for outcome in outcomes:
+        print(outcome.line())
+    if store.cut_off_line is not None:
+        print(f"note: ignored a cut-off last manifest line: {store.cut_off_line[:80]!r}")
+    return 1 if capture_failed(outcomes) else 0
+
+
+def _list_captures(args: argparse.Namespace) -> int:
+    store = CaptureStore(args.out)
+    entries = store.entries()
+    for entry in entries:
+        latest = entry.latest_update.strftime("%Y-%m-%d %H:%M") if entry.latest_update else "?"
+        print(
+            f"{entry.taken_at:%Y-%m-%d %H:%M} UTC  {entry.kind:<18} {entry.key:<9} "
+            f"{entry.status:<9}  {entry.rows} rows, newest update {latest}  {entry.file}"
+        )
+    found = capture_health(store, _snapshot_now())
+    problems = store.verify()
+    print(f"{len(entries)} captures; health: {found.status} ({found.note})")
+    print("record: whole" if not problems else "record: " + "; ".join(problems[:5]))
+    return 1 if problems else 0
+
+
+def _captures(args: argparse.Namespace) -> int:
+    try:
+        if args.list:
+            return _list_captures(args)
+        return asyncio.run(_capture(args))
+    except (SnapshotError, ValueError, OSError) as exc:
+        raise SystemExit(f"captures: {exc}") from None
 
 
 def _exclude(args: argparse.Namespace) -> None:
@@ -802,8 +849,9 @@ def _forget(args: argparse.Namespace) -> None:
         except (OSError, ValueError) as exc:
             raise SystemExit(f"cannot copy the corpus: {exc}") from None
         print(
-            f"wrote {args.out}: {_count(result.kept, 'draft')} kept, "
-            f"{_count(result.dropped, 'draft')} left out, from {_count(result.shards, 'shard')}. "
+            f"wrote {args.out}: {_count(result.kept, result.unit)} kept, "
+            f"{_count(result.dropped, result.unit)} left out, "
+            f"from {_count(result.shards, 'shard')}. "
             "Check it, train from it, then delete the old corpus."
         )
 
@@ -819,6 +867,11 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    seasons_cli.add_parser(
+        commands,
+        default_salt=DEFAULT_SALT_FILE,
+        default_forgotten=forget_list.DEFAULT_FORGOTTEN_FILE,
+    )
     _add_forget_parser(commands)
     _add_predict_parser(commands)
     exclude = commands.add_parser(
@@ -876,6 +929,18 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         help="skip a season checked less than this long ago (default %(default)g)",
     )
     snapshot.add_argument("--list", action="store_true", help="print the manifest and stop")
+    captures = commands.add_parser(
+        "captures",
+        help="keep dated in-season copies of Sleeper's weekly projections, player status "
+        "and trending adds/drops (docs/CAPTURES.md); the server does this by itself",
+    )
+    captures.add_argument(
+        "--out", type=Path, required=True, help="capture folder, such as data/captures"
+    )
+    captures.add_argument("--any-date", action="store_true", help="ignore the date window")
+    captures.add_argument(
+        "--list", action="store_true", help="print the manifest, health and record check"
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -889,6 +954,9 @@ def run(args: argparse.Namespace) -> int:
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         stats = asyncio.run(_crawl(args))
         print(stats.summary())
+    elif args.command == "seasons":
+        seasons_cli.quiet_http_logs()
+        print(asyncio.run(seasons_cli.crawl(args)).summary())
     elif args.command == "forget":
         _forget(args)
     elif args.command == "exclude":
@@ -897,6 +965,8 @@ def run(args: argparse.Namespace) -> int:
         _projections(args)
     elif args.command == "snapshot":
         return _snapshot(args)
+    elif args.command == "captures":
+        return _captures(args)
     elif args.command == "stats":
         _stats(args)
     elif args.command == "predict":

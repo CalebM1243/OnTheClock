@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Tells the owner when the live server is in trouble, through a GitHub issue (GitHub
+emails the repository's watchers and shows it in its phone app; nothing is paid for).
+
+    server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
+    server_alert.py deploy failed RUN_URL   # .github/workflows/deploy.yml, on failure
+    server_alert.py deploy ok RUN_URL       # .github/workflows/deploy.yml, after a deploy
+
+``health`` asks the server's public /healthz (three tries over two minutes: a deploy
+restarts it) and finds what is wrong: no answer, a status that isn't "ok", models that
+aren't there, or the server's own alerts (``ontheclock.monitor``: errors logged, slow
+advice). ``deploy`` reports a deploy that failed (or rolled back), or one that worked.
+
+Each kind of alert keeps ONE open issue (label ``server-alert`` or ``deploy-alert``):
+opened when trouble starts, commented on only when what is wrong changes (so an outage
+is a handful of emails, not one every 15 minutes), and closed with a comment once all
+is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
+
+Standard library only, so a workflow runs it without installing anything.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+API = "https://api.github.com"
+RUNBOOK = "docs/MONITORING.md"
+MARKER = re.compile(r"<!-- otc-alert: ([^>]*) -->")
+
+ALERTS = {
+    "errors": "Errors: the server logged three or more errors in the last hour.",
+    "slowAdvice": (
+        "Slow advice: in the last hour, one advice in ten or more took over 8 seconds "
+        "from being asked for to being ready."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Kind:
+    label: str
+    title: str
+    color: str
+    description: str
+
+
+SERVER = Kind("server-alert", "Server alert", "d73a4a", "The live server is in trouble")
+DEPLOY = Kind("deploy-alert", "Deploy alert", "e99695", "An automatic deploy failed")
+
+
+# ----------------------------------------------------------------- what is wrong
+
+
+def problems_in(body: dict[str, Any] | None) -> list[str]:
+    """What is wrong, one line each, from /healthz's answer (None: no answer)."""
+    if body is None:
+        return ["Down: the server did not answer /healthz (three tries over two minutes)."]
+    found: list[str] = []
+    if body.get("status") != "ok":
+        found.append(f"Status: /healthz says {str(body.get('status'))[:40]!r}, not 'ok'.")
+    models = body.get("models")
+    if models is not None and models != "present":
+        found.append(f"Models: {str(models)[:40]}. Predictions fall back without them.")
+    alerts = body.get("alerts")
+    if isinstance(alerts, list):
+        for alert in alerts:
+            found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+    return found
+
+
+def read_health(
+    url: str, *, tries: int = 3, wait: float = 60.0, sleep: Callable[[float], None] = time.sleep
+) -> dict[str, Any] | None:
+    """/healthz's answer, or None if it gave none in ``tries`` (``wait`` apart)."""
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(f"{url.rstrip('/')}/healthz", timeout=20) as answer:  # noqa: S310 (https URL from the workflow)
+                body = json.loads(answer.read(100_000))
+                if isinstance(body, dict):
+                    return body
+        except (OSError, ValueError):
+            pass
+        if attempt < tries - 1:
+            sleep(wait)
+    return None
+
+
+# ----------------------------------------------------------------- GitHub issues
+
+
+class GitHub:
+    """The few REST calls needed, with the workflow's token."""
+
+    def __init__(self, repo: str, token: str) -> None:
+        self.repo, self._token = repo, token
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        request = urllib.request.Request(  # noqa: S310 (api.github.com)
+            f"{API}/repos/{self.repo}{path}",
+            method=method,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={
+                "Authorization": f"Bearer {self._token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=30) as answer:  # noqa: S310
+            raw = answer.read()
+            return json.loads(raw) if raw else None
+
+
+def ensure_label(github: GitHub, kind: Kind) -> None:
+    try:
+        github.call(
+            "POST",
+            "/labels",
+            {"name": kind.label, "color": kind.color, "description": kind.description},
+        )
+    except urllib.error.HTTPError as error:
+        if error.code != 422:  # 422: it is there already
+            raise
+
+
+def open_issues(github: GitHub, kind: Kind) -> list[dict[str, Any]]:
+    found = github.call("GET", f"/issues?state=open&labels={kind.label}&per_page=20")
+    # The issues list also holds pull requests; they have no part in this.
+    return [i for i in found or [] if "pull_request" not in i]
+
+
+def key_of(problems: list[str]) -> str:
+    """What is wrong, as a short stable key (to see whether it changed)."""
+    return "|".join(sorted(p.split(":", 1)[0] for p in problems))
+
+
+def body_for(repo: str, problems: list[str], detail: str, key: str) -> str:
+    lines = "\n".join(f"- {p}" for p in problems)
+    runbook = f"https://github.com/{repo}/blob/main/{RUNBOOK}"
+    return (
+        f"{lines}\n\n{detail}\n\nWhat to check and do: [{RUNBOOK}]({runbook}). "
+        f"This issue closes itself once all is well again.\n\n<!-- otc-alert: {key} -->"
+    )
+
+
+def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: datetime) -> str:
+    """Make the issues say what is wrong now. Returns what was done: opened, updated,
+    unchanged, closed or quiet."""
+    stamp = now.strftime("%Y-%m-%d %H:%M UTC")
+    issues = open_issues(github, kind)
+    if not problems:
+        for issue in issues:
+            number = issue["number"]
+            github.call(
+                "POST",
+                f"/issues/{number}/comments",
+                {"body": f"All well again at {stamp}. {detail}"},
+            )
+            github.call(
+                "PATCH", f"/issues/{number}", {"state": "closed", "state_reason": "completed"}
+            )
+        return "closed" if issues else "quiet"
+    key = key_of(problems)
+    if not issues:
+        ensure_label(github, kind)
+        title = f"{kind.title}: {', '.join(p.split(':', 1)[0] for p in problems)}"[:120]
+        github.call(
+            "POST",
+            "/issues",
+            {
+                "title": title,
+                "body": body_for(github.repo, problems, f"Since {stamp}. {detail}", key),
+                "labels": [kind.label],
+            },
+        )
+        return "opened"
+    issue = issues[0]
+    found = MARKER.search(issue.get("body") or "")
+    if found is not None and found.group(1) == key:
+        return "unchanged"
+    number = issue["number"]
+    github.call(
+        "POST",
+        f"/issues/{number}/comments",
+        {"body": "Now, at " + stamp + ":\n\n" + "\n".join(f"- {p}" for p in problems)},
+    )
+    github.call(
+        "PATCH",
+        f"/issues/{number}",
+        {"body": body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key)},
+    )
+    return "updated"
+
+
+# ----------------------------------------------------------------- the commands
+
+
+def main(argv: list[str], env: dict[str, str] | None = None) -> int:
+    env = dict(os.environ) if env is None else env
+    github = GitHub(env["GITHUB_REPOSITORY"], env["GITHUB_TOKEN"])
+    now = datetime.now(UTC)
+    if len(argv) == 2 and argv[0] == "health":
+        url = argv[1]
+        body = read_health(url)
+        problems = problems_in(body)
+        detail = f"Checked {url}/healthz" + (
+            f" (commit {str(body.get('commit'))[:12]})." if body else "."
+        )
+        done = sync(github, SERVER, problems, detail, now)
+    elif len(argv) == 3 and argv[0] == "deploy" and argv[1] in ("failed", "ok"):
+        run = argv[2]
+        problems = (
+            [
+                "Deploy: the automatic deploy failed, was rolled back, or did not run "
+                "because a check failed on main. The server may be on an older commit."
+            ]
+            if argv[1] == "failed"
+            else []
+        )
+        done = sync(github, DEPLOY, problems, f"Run: {run}", now)
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    print(f"{' / '.join(problems) or 'all well'}: {done}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

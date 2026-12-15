@@ -10,6 +10,8 @@ export default tseslint.config(
       parserOptions: {
         projectService: {
           allowDefaultProject: ["eslint.config.js", "scripts/*.mjs", "tests/e2e/*.mjs"],
+          // The default is 8; the scripts and e2e files above are a few more than that.
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 16,
         },
         tsconfigRootDir: import.meta.dirname,
       },

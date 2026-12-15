@@ -5,7 +5,7 @@
   "description": "Live fantasy football draft help on Sleeper and ESPN: who will still be there at your next pick, and who to take now.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkudIZa09azoewK9IgsjayRDeb5Upk6nUiaDk2nkYooWn6c7iyKrC9rsc/lsP6myd58TKvDIodaMwDRWEtlBirkk6hT5botRYVxiXLHnyLYJrxHQCFswHIRPxaTzqQgtuPQVfx4zIvhwQc0ZNsQiQvlqxfEvvqAxGaU0M80ijcHDeiRzHjDNan7n1HeIz+s2M5oN9pIXgd8JoTUM0Vbj+kiAxDch/rQkYWt576w5U2XPEFnYbcFNI34qiWfBSJbgi3ZrqQcIQ17H86uYJV0qQCzzF0dtTjVfN9wq7yXSI+w/GZQDcrKyqnoRf/VGgxOUKZhLGjvPzDOFQWKqjXy/t2wIDAQAB",
-  "permissions": ["storage", "identity"],
+  "permissions": ["storage", "identity", "activeTab"],
   "host_permissions": [
     "https://ontheclock-production.up.railway.app/*",
     "http://localhost/*",
@@ -43,6 +43,12 @@
     {
       "matches": ["https://fantasy.espn.com/football/draft*"],
       "js": ["espn.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://fantasy.espn.com/football/*"],
+      "exclude_matches": ["https://fantasy.espn.com/football/draft*"],
+      "js": ["espn-league.js"],
       "run_at": "document_idle"
     }
   ]

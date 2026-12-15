@@ -19,6 +19,7 @@ from ontheclock.backtest.adp_check import adp_agreement, payload_adp
 from ontheclock.backtest.replay import (
     Ranking,
     ReplayError,
+    TakenPlayerError,
     context_for,
     left_out,
     manager_id,
@@ -231,8 +232,9 @@ def test_a_drafter_that_takes_a_taken_player_is_an_error() -> None:
     board = h.draft()
     second_pick_of_seat_1 = 2 * h.TEAMS  # snake: picks 1 and 8
     taken = board.picks[1].player_id  # gone at pick 2
-    with pytest.raises(ReplayError, match="already taken"):
+    with pytest.raises(TakenPlayerError, match="already taken") as raised:
         replay(board, 1, Takes("p1", taken), players=players(), ranking=by_adp())
+    assert isinstance(raised.value, ReplayError)
     assert second_pick_of_seat_1 == 8
 
 
@@ -514,6 +516,7 @@ def test_a_draft_whose_replay_fails_is_left_out_and_counted(
         ({"max_drafts": 0}, "max_drafts"),
         ({"runs": 0}, "runs"),
         ({"bootstrap": -1}, "bootstrap"),
+        ({"schedules": -1}, "schedules"),
         ({"time_budget_s": 0.0}, "time_budget_s"),
         ({"weeks": ("2025-W36", "2025-W34")}, "after the last"),
     ],
@@ -643,6 +646,8 @@ def test_the_command_line_refuses_bad_input(tmp_path: Path) -> None:
         cli.main([*base, "--corpus", str(corpus), "--strategies", "magic"])
     with pytest.raises(SystemExit, match="workers"):
         cli.main([*base, "--corpus", str(corpus), "--workers", "65"])
+    with pytest.raises(SystemExit, match="schedules"):
+        cli.main([*base, "--corpus", str(corpus), "--schedules", "-1"])
     with pytest.raises(SystemExit):
         cli.main([*base, "--corpus", str(corpus), "--weeks", "August"])
 
@@ -787,6 +792,23 @@ def test_drafts_the_pick_model_was_trained_on_are_not_replayed() -> None:
     report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
     assert "the pick model was trained on it" not in report.left_out
     assert report.drafts_used == 1
+    # A model that fitted the latest season too (and 2025 whole): 2025 is training.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.left_out["the pick model was trained on it"] == 1
+    # Its own test season is refused outright: the held-out fifth is not a fair
+    # replay for a model that was fitted on the rest of that season.
+    data.split = Split(test_season=h.SEASON, by_hash=True, test_share=0.2, earlier_train=True)
+    with pytest.raises(ValueError, match="can't replay that season"):
+        run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    # A later season than the model's own is still replayed: it never saw it.
+    data.split = Split(test_season="2024", by_hash=True, test_share=0.2, earlier_train=True)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert report.drafts_used == 1
+    # The same split without the earlier seasons never saw 2025.
+    data.split = Split(test_season="2026", by_hash=True, test_share=0.2)
+    report = run_backtest([*h.adp_drafts(), h.draft()], data, BacktestConfig(advice=LIGHT))
+    assert "the pick model was trained on it" not in report.left_out
     data.split = None
     with pytest.raises(ValueError, match="split"):
         run_backtest([h.draft()], data, BacktestConfig())
@@ -832,6 +854,83 @@ def test_a_player_who_played_and_scored_nothing_still_played() -> None:
     assert team_points(slots, ["star", "backup"], positions, (week,), projected) == 0.0
     # Best ball starts the backup, as before.
     assert team_points(slots, ["star", "backup"], positions, (week,)) == 12.0
+
+
+def _weekly(weeks: int) -> list[list[SleeperStatRow]]:
+    """Weekly stats whose players have good and bad weeks (the season adds to about
+    their actual points)."""
+    return [
+        STAT_ROWS.validate_python(
+            [
+                {
+                    "player_id": f"p{n}",
+                    "week": w,
+                    "stats": {"pts_std": h.actual(n) / 17 * (1 + 0.6 * np.sin(n * w))},
+                }
+                for n in range(1, h.PLAYERS + 1)
+            ]
+        )
+        for w in range(1, weeks + 1)
+    ]
+
+
+def test_a_weekly_run_plays_head_to_head_seasons() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="six", teams=6, rounds=8)]
+    data = season()
+    data.weekly = _weekly(6)
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"),
+        strategies=(ADP, ACTUAL),
+        seats_per_draft=3,
+        bootstrap=200,
+        lineups="wire",
+        schedules=60,
+    )
+    report = run_backtest(drafts, data, config)
+    assert report.drafts_used == 1
+    assert len(report.seats) == 3
+    for row in report.seats:
+        for numbers in (row.win_rate, row.playoffs, row.titles):
+            assert set(numbers) == {ADP, ACTUAL}
+            assert all(0.0 <= x <= 1.0 for x in numbers.values())
+    assert report.overall is not None
+    summary = report.overall.strategies[ACTUAL]
+    assert summary.win_rate is not None
+    assert summary.playoff_share is not None
+    assert summary.title_share is not None
+    (compared,) = [c for c in report.overall.comparisons if (c.first, c.second) == (ADP, ACTUAL)]
+    for gain in (compared.win_rate_gain, compared.playoff_gain, compared.title_gain):
+        assert gain is not None
+        assert gain.low is not None
+        assert gain.high is not None
+        assert gain.low <= gain.value <= gain.high
+    # The real managers' seats, seen from any seat, share the league's titles: three of
+    # six seats hold at most all of them.
+    assert sum(row.titles[ACTUAL] for row in report.seats) <= 1.0 + 1e-9
+    # The same input gives the same seasons; no schedules, no head-to-head numbers.
+    assert run_backtest(drafts, data, config).seats == report.seats
+    off = run_backtest(drafts, data, replace(config, schedules=0))
+    assert all(not row.titles and not row.playoffs for row in off.seats)
+    assert [r.points for r in off.seats] == [r.points for r in report.seats]
+    assert off.overall is not None
+    assert off.overall.strategies[ACTUAL].title_share is None
+    text = backtest_cli.format_report(report)
+    assert "Head to head:" in text
+    assert "head to head: weekly wins" in text
+    assert "head to head" not in backtest_cli.format_report(off).lower()
+
+
+def test_a_league_too_small_for_playoffs_gets_no_head_to_head_numbers() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
+    data = season()
+    data.weekly = _weekly(6)
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"), strategies=(ADP, ACTUAL), seats_per_draft=1
+    )
+    (row,) = run_backtest(drafts, data, config).seats
+    assert h.TEAMS == 4
+    assert row.points
+    assert not row.win_rate
 
 
 def test_weekly_season_data_scores_week_by_week() -> None:
@@ -986,6 +1085,8 @@ def test_the_seal_opens_only_with_a_model_that_never_saw_its_season(
     for split in (
         Split(test_season=h.SEASON, by_hash=True, test_share=0.2),  # saw the same season
         Split(test_season="2026", by_hash=False, test_share=0.2),  # trained on 2025
+        # fitted 2025 whole and most of 2026
+        Split(test_season="2026", by_hash=True, test_share=0.2, earlier_train=True),
     ):
         data = replace(season(model=True), split=split)
         with pytest.raises(ValueError, match="never trained on their season"):

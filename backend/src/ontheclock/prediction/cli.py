@@ -183,6 +183,13 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     train = commands.add_parser("train", help="fit the models on a corpus and score them")
     train.add_argument("--corpus", type=Path, required=True)
     train.add_argument("--test-season", help="season to hold out (default: the latest)")
+    train.add_argument(
+        "--fit-latest-season",
+        action="store_true",
+        help="fit on the test season too, holding out a fifth of it by draft id (the "
+        "model for next season's drafts; its scores are not comparable with a run "
+        "that held the season out, and the backtest must not replay that season)",
+    )
     train.add_argument("--include-mocks", action="store_true")
     train.add_argument(
         "--min-adp-drafts",
@@ -232,6 +239,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
     return PipelineConfig(
         test_season=getattr(args, "test_season", None),
+        fit_latest=getattr(args, "fit_latest_season", False),
         dataset=dataset,
         max_train_drafts=args.max_train_drafts,
         max_train_examples=args.max_train_examples,

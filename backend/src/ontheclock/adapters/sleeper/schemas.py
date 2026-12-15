@@ -119,6 +119,9 @@ class SleeperModel(BaseModel):
 
 
 class SleeperLeagueSettings(SleeperModel):
+    """Fields read only for the draft report's season are :data:`LenientInt`: a value
+    that makes no sense there must not stop the draft from being read."""
+
     num_teams: LooseInt = None
     type: LooseInt = None
     """0 redraft, 1 keeper, 2 dynasty."""
@@ -127,6 +130,20 @@ class SleeperLeagueSettings(SleeperModel):
     taxi_slots: LooseInt = None
     best_ball: LooseInt = None
     """1 for a best-ball league (unverified)."""
+    start_week: LenientInt = None
+    """The NFL week the league's season starts."""
+    playoff_week_start: LenientInt = None
+    """The NFL week of the first playoff round."""
+    playoff_teams: LenientInt = None
+    playoff_round_type: LenientInt = None
+    """0 one week a round, 1 a two-week final, 2 two weeks every round (as the community
+    documents it; unverified)."""
+    playoff_seed_type: LenientInt = None
+    """1 re-seeds after each round, 0 keeps the bracket (unverified)."""
+    league_average_match: LenientInt = None
+    """1: each team also plays the league median every week."""
+    divisions: LenientInt = None
+    """How many divisions the league has (0 or missing: none)."""
 
 
 class SleeperLeague(SleeperModel):
@@ -155,12 +172,24 @@ class SleeperUser(SleeperModel):
     is_owner: bool | None = None
 
 
+class SleeperRosterSettings(SleeperModel):
+    division: LenientInt = None
+    """The team's division, counted from 1, in a league with divisions (unverified)."""
+
+
+def _settings_or_none(value: Any) -> Any:
+    """A roster's settings block, or nothing when it isn't one: only the division is
+    read from it, which must never stop a draft from being read."""
+    return value if isinstance(value, dict) else None
+
+
 class SleeperRoster(SleeperModel):
     roster_id: int
     owner_id: OptionalSleeperId = None
     co_owners: list[SleeperId] | None = None
     players: list[SleeperId] | None = None
     keepers: list[SleeperId] | None = None
+    settings: Annotated[SleeperRosterSettings | None, BeforeValidator(_settings_or_none)] = None
 
 
 # ---------------------------------------------------------------------------- draft
