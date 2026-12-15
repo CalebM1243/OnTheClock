@@ -466,7 +466,7 @@ def test_fit_recovers_known_weights() -> None:
     truth[log_rank] = -1.0
     truth[9 + 2] = 1.2  # one group feature
     true_weights = Weights.from_vector(truth)
-    ex = _sample_choices(_random_examples(6000, c=8, seed=2), true_weights, seed=3)
+    ex = _sample_choices(_random_examples(12000, c=8, seed=2), true_weights, seed=3)
     found = fit_logit(ex, l2=1e-4)
     fitted = found.vector()
     assert fitted[log_rank] == pytest.approx(-1.0, abs=0.25)
@@ -493,7 +493,7 @@ def test_the_fit_learns_that_a_position_or_a_stage_weighs_value_differently() ->
     truth[FEATURE_NAMES.index("value_g2")] = 1.5  # position 2: value means nothing
     truth[FEATURE_NAMES.index("rounds_x_progress")] = 1.0
     true_weights = Weights.from_vector(truth)
-    ex = _sample_choices(_random_examples(6000, c=8, seed=11), true_weights, seed=12)
+    ex = _sample_choices(_random_examples(12000, c=8, seed=11), true_weights, seed=12)
     fresh = _sample_choices(_random_examples(6000, c=8, seed=13), true_weights, seed=14)
     free = np.ones((1, N_FEATURES), dtype=bool)
     free[0, SLOPE_BLOCK] = False

@@ -17,6 +17,8 @@ from ontheclock.prediction.features import (
     SLOPE_BLOCK,
     SLOPE_NAMES,
     STAGE_NAMES,
+    STATE_BY_GROUP,
+    STATE_NAMES,
     VALUE_CLIP,
     Weights,
     alt_features,
@@ -62,7 +64,11 @@ def test_feature_names_are_unique_and_sized() -> None:
     assert FEATURE_NAMES[SLOPE_BLOCK] == SLOPE_NAMES
     assert SLOPE_NAMES[FA] == "value_g1"
     assert SLOPE_NAMES[-1] == "log_rel_spread_x_progress"
-    assert group_feature_index("no_slot") == FG - 1
+    assert group_feature_index("no_slot") == FG - 1 - len(STATE_BY_GROUP)
+    assert GROUP_NAMES[-len(STATE_BY_GROUP) :] == STATE_BY_GROUP
+    assert len(STATE_BY_GROUP) == 6 * G
+    assert "streak1_g0" not in GROUP_NAMES
+    assert "superflex_qb_g0" not in GROUP_NAMES
     assert GROUP_NAMES[group_feature_index("intercept", 3)] == "intercept_g3"
 
 
@@ -250,6 +256,27 @@ def test_superflex_feature_is_only_on_quarterbacks() -> None:
     assert _feature(features, "superflex_qb", QB) == 1.0
     assert _feature(features, "superflex_qb", RB) == 0.0
     assert _feature(features, "open_flex", QB) == 0.5  # the superflex slot
+
+
+def test_each_shared_state_feature_is_repeated_in_its_positions_own_column() -> None:
+    """A position's own copy holds what the shared column holds in that position's
+    row, and nothing in the other positions' rows."""
+    state = BatchState(make_spec(teams=2, rounds=8), universe_size=20, runs=2)
+    state.apply(0, np.array([0, 1]), np.array([RB, WR]))
+    state.apply(1, np.array([2, 3]), np.array([QB, QB]))
+    state.apply(1, np.array([4, 5]), np.array([RB, RB]))
+    state.apply(0, np.array([6, 7]), np.array([RB, TE]))
+    features = _group_features(state, team=0, pick_no=5)
+    seen_nonzero = 0
+    for name in STATE_NAMES:
+        shared = features[:, :, group_feature_index(name)]
+        for g in range(G):
+            own = features[:, :, group_feature_index(name, g)]
+            assert np.array_equal(own[:, g], shared[:, g]), (name, g)
+            others = np.delete(own, g, axis=1)
+            assert not others.any(), (name, g)
+        seen_nonzero += int(shared.any())
+    assert seen_nonzero >= 4  # the state above lights up most of them
 
 
 def test_group_features_are_per_run() -> None:
