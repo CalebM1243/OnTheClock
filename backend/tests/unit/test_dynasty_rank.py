@@ -86,6 +86,13 @@ def test_a_rookie_map_missing_later_seasons_carries_on_from_its_last_line() -> N
     # No age: carried flat, still from the map and not from this season's 120.
     unknown = Candidate("u", "RB", 120.0, rookie_adp=1.0)
     assert seasons_of(unknown, model) == pytest.approx((150.0, 150.0, 150.0))
+    # Distinct first two lines: season 2 carries on from season 1's, not season 0's.
+    rising = RookieMap(
+        lines={("RB", 0): Line(100.0, 0.0, 20), ("RB", 1): Line(180.0, 0.0, 20)},
+        until=2024,
+    )
+    got = seasons_of(old, DynastyModel(CURVES, rising, model.settings))
+    assert got == pytest.approx((100.0, 180.0, 180.0 * CURVES.ahead("RB", 27.0, 1)))
     # Only a first-season line: both later seasons carry it on.
     first_only = RookieMap(lines={("RB", 0): Line(150.0, -30.0, 20)}, until=2024)
     young = Candidate("y", "RB", 120.0, age=22.0, rookie_adp=1.0)
