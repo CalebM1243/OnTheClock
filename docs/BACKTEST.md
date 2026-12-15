@@ -302,6 +302,37 @@ What it can't show: what a team does after the draft (later rookie drafts, trade
 waivers), the rest of a rookie-draft team's roster, or weekly lineups before 2024
 (season totals see no byes and undervalue depth, the same for every strategy).
 
+**What the tune part decided (12-15, tune part only; the test part was not run because
+nothing passed).** Points per seat over the first 1 / 2 / 3 / 4 scored seasons; 95%
+intervals resample drafts. Raw files and scripts are in the project files
+(`dynasty/backtest/`).
+
+* Rookie drafts, classes 2022-24 (2021 has no earlier class to fit the rookie map on),
+  5,111 drafts: `value` vs managers over 3 seasons -27.3 [-30.9, -23.8], `market` +7.3.
+  `value` takes 2.0-2.3 QBs a seat (managers 0.5-0.7): with no rookie near the bar, its
+  value is all spread, and a constant spread per position favours deep QBs. The rookie
+  map alone orders a class about as the market does (Spearman 0.758 vs 0.761 against
+  real points over the bar), so there is nothing to add. The live room advises rookie
+  drafts in their usual order.
+* Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
+
+  | dynasty settings | 1 | 2 | 3 | 4 seasons |
+  |---|---|---|---|---|
+  | horizon 2, weight 0.5 | -56 | -78 | -97 [-133, -59] | -67 |
+  | horizon 3, weight 0.75 (live) | -88 | -121 | -186 [-228, -143] | -139 |
+  | horizon 5, weight 0.9 | -96 | -159 | -263 [-311, -214] | -198 |
+  | horizon 3, weight 0.75, flat age curves | -47 | -108 | -195 [-241, -148] | -152 |
+
+  The more weight on later seasons, the bigger the loss. With no weight (horizon 1),
+  `advice` is `season`. `advice` drafts younger (top-10 age 25.4 vs 26.0) and gives up
+  88 points in year 1 to get back 44 in year 4. The spread helps (`advice` vs
+  `advice-sure` +44 over 3 seasons) but not enough. The curves' levels fall steeply for
+  RBs and TEs (about x0.67 a season for RBs), and the market's order already prices
+  that in. `season` beats `market` by +128 over 3 seasons.
+
+So the dynasty value stays off in the live room (`dynasty/live.py` `CALIBRATED`), and
+startups keep today's season-long advice.
+
 ## Running it
 
 From `backend/`, with the corpus, a trained model folder and the two Sleeper payloads
