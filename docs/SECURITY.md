@@ -68,9 +68,13 @@ for every account: `POST /api/v1/admin/imports/delete` with
 `{"platform": "espn", "leagueId": "<league id>"}` and the admin token (from the password
 manager; never put it in a file).
 
-**A user of the product**: `admin accounts delete <name>` (or the admin page) deletes the
-account, its sessions and every league draft it imported. Also take their email off the
-invite list on the admin page, or they can sign in again and get a new account.
+**A user of the product** can do it themselves: the account page (`<server>/app/account/`,
+linked from the extension's settings, the dashboard and the privacy policy) shows what is
+kept and deletes the account, its sessions, what the server keeps for it
+(`ontheclock/account_data.py`) and their email's invite-list entry, in one go. For
+them, `admin accounts delete <name>` (or the admin page) deletes the account, its
+sessions and what the server keeps for it; also take their email off the invite list on
+the admin page, or they can sign in again and get a new account.
 
 ## Before anyone else gets access
 

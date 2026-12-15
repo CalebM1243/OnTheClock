@@ -57,6 +57,11 @@ class EspnWaiverStore:
         self._expire(caller)
         return self._by_caller.get(caller, OrderedDict()).get(league_id)
 
+    def forget(self, caller: str) -> int:
+        """Drop everything kept for ``caller`` (their account was deleted). How many
+        leagues were dropped."""
+        return len(self._by_caller.pop(caller, {}))
+
     def _expire(self, caller: str) -> None:
         leagues = self._by_caller.get(caller)
         if leagues is None:

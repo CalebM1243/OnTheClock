@@ -1,0 +1,154 @@
+// What the Chrome Web Store build of the extension changes in the manifest, and the
+// rules a build must meet before it is uploaded. The rules are the store's own (a
+// manifest it refuses) plus ours (the fewest permissions the extension needs, each
+// one justified in docs/STORE_LISTING.md), so a change that widens what the extension
+// may do fails a test instead of surprising a store reviewer, or a user.
+
+import { ICON_SIZES } from "./icons.mjs";
+
+/** Permissions the extension may ask for at install, and why (the listing's
+ * justifications; docs/STORE_LISTING.md says the same). */
+export const PERMISSIONS = {
+    storage: "keeps the settings, the sign-in and the panel's layout on this computer",
+    identity: "Sign in with Google (chrome.identity.launchWebAuthFlow)",
+    activeTab: "the toolbar button shows help for the page it is clicked on",
+};
+
+/** The only sites whose pages the extension runs on. */
+export const PAGE_HOSTS = ["sleeper.com", "sleeper.app", "fantasy.espn.com"];
+
+/** OnTheClock's own server, the one host it may reach from install on. */
+export const SERVER_HOST = "ontheclock-production.up.railway.app";
+
+/** Addresses only a developer's own server uses: asked for when needed, not at install. */
+const LOCAL_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
+
+export const MAX_NAME = 75;
+export const MAX_SHORT_NAME = 12;
+export const MAX_DESCRIPTION = 132;
+
+/** The manifest as the store takes it. Doesn't change `manifest`. */
+export function forWebStore(manifest) {
+    const out = JSON.parse(JSON.stringify(manifest));
+    delete out.key;
+    const local = (out.host_permissions ?? []).filter((host) => LOCAL_HOSTS.includes(host));
+    out.host_permissions = (out.host_permissions ?? []).filter(
+        (host) => !LOCAL_HOSTS.includes(host),
+    );
+    out.optional_host_permissions = [
+        ...new Set([...(out.optional_host_permissions ?? []), ...local]),
+    ];
+    return out;
+}
+
+/** Chrome's version rule: one to four dot-separated whole numbers, each 0-65535 with no
+ * leading zero, not all zero. */
+export function validVersion(version) {
+    if (typeof version !== "string") return false;
+    const parts = version.split(".");
+    if (parts.length < 1 || parts.length > 4) return false;
+    if (!parts.every((part) => /^(0|[1-9]\d{0,4})$/.test(part) && Number(part) <= 65535))
+        return false;
+    return parts.some((part) => part !== "0");
+}
+
+/** Whether `later` is a higher version than `earlier` (as Chrome compares them). */
+export function versionAfter(later, earlier) {
+    const a = later.split(".").map(Number);
+    const b = earlier.split(".").map(Number);
+    for (let i = 0; i < 4; i += 1) {
+        const difference = (a[i] ?? 0) - (b[i] ?? 0);
+        if (difference !== 0) return difference > 0;
+    }
+    return false;
+}
+
+function hostOf(pattern) {
+    const match = /^(\*|https?):\/\/([^/]+)\/.*$/.exec(pattern);
+    return match === null ? null : { scheme: match[1], host: match[2] };
+}
+
+/**
+ * What is wrong with a Chrome Web Store build: `manifest` and `files` (the build's file
+ * names, "/"-separated, and for icons their pixel sizes: `{ name: size }`), as lines.
+ * Empty when it may be uploaded.
+ */
+export function storeProblems(manifest, files, iconSizes = {}) {
+    const problems = [];
+    const has = (name) => files.includes(name);
+    if (manifest.manifest_version !== 3) problems.push("manifest_version must be 3");
+    for (const field of ["key", "update_url"])
+        if (field in manifest) problems.push(`"${field}" must not be in a store build`);
+    if (typeof manifest.name !== "string" || manifest.name.length === 0) problems.push("no name");
+    else if (manifest.name.length > MAX_NAME) problems.push(`name is over ${MAX_NAME} characters`);
+    if (manifest.short_name !== undefined && manifest.short_name.length > MAX_SHORT_NAME)
+        problems.push(`short_name is over ${MAX_SHORT_NAME} characters`);
+    if (typeof manifest.description !== "string" || manifest.description.length === 0)
+        problems.push("no description");
+    else if (manifest.description.length > MAX_DESCRIPTION)
+        problems.push(
+            `description is ${manifest.description.length} characters; the store allows ${MAX_DESCRIPTION}`,
+        );
+    if (!validVersion(manifest.version)) problems.push(`version ${manifest.version} is not valid`);
+
+    for (const size of ICON_SIZES) {
+        const icon = manifest.icons?.[String(size)];
+        if (typeof icon !== "string" || !has(icon)) problems.push(`no ${size} px icon`);
+        else if (iconSizes[icon] !== undefined && iconSizes[icon] !== size)
+            problems.push(`${icon} is ${iconSizes[icon]} px, not ${size}`);
+    }
+    const toolbar = manifest.action?.default_icon;
+    if (
+        typeof toolbar !== "object" ||
+        toolbar === null ||
+        Object.keys(toolbar).length === 0 ||
+        !Object.values(toolbar).every(has)
+    )
+        problems.push("the toolbar button has no icon");
+
+    for (const permission of manifest.permissions ?? [])
+        if (!(permission in PERMISSIONS))
+            problems.push(`permission "${permission}" is not one the store build may ask for`);
+    for (const host of manifest.host_permissions ?? []) {
+        const parsed = hostOf(host);
+        if (parsed === null || parsed.scheme !== "https" || parsed.host !== SERVER_HOST)
+            problems.push(`host permission ${host} at install: only ${SERVER_HOST} may be`);
+    }
+    for (const host of manifest.optional_host_permissions ?? []) {
+        const parsed = hostOf(host);
+        const local = LOCAL_HOSTS.includes(host);
+        if (!local && (parsed === null || parsed.scheme !== "https"))
+            problems.push(`optional host permission ${host} is not https`);
+    }
+    if (JSON.stringify(manifest).includes("<all_urls>"))
+        problems.push("<all_urls> is never needed");
+
+    for (const script of manifest.content_scripts ?? []) {
+        for (const match of script.matches ?? []) {
+            const parsed = hostOf(match);
+            if (parsed === null || parsed.scheme !== "https" || !PAGE_HOSTS.includes(parsed.host))
+                problems.push(`content script on ${match}: only ${PAGE_HOSTS.join(", ")}`);
+        }
+        for (const file of script.js ?? [])
+            if (!has(file)) problems.push(`content script ${file} is not in the build`);
+    }
+    if (!has(manifest.background?.service_worker ?? ""))
+        problems.push("the service worker is not in the build");
+    if (manifest.content_security_policy !== undefined)
+        problems.push("keep Chrome's default content security policy (no remote or eval'd code)");
+    if (manifest.externally_connectable !== undefined)
+        problems.push("no web page may message the extension");
+    if (files.some((name) => name === "dev-build.txt"))
+        problems.push("a development build was packaged");
+    return problems;
+}
+
+/** Remotely hosted or eval'd code in a built script: the store refuses both. */
+export function codeProblems(name, text) {
+    const problems = [];
+    if (/\beval\s*\(/.test(text)) problems.push(`${name} calls eval`);
+    if (/\bnew\s+Function\s*\(/.test(text)) problems.push(`${name} builds a Function from text`);
+    if (/\bimportScripts\s*\(/.test(text)) problems.push(`${name} imports scripts at run time`);
+    if (/<script[^>]+src=["']https?:/i.test(text)) problems.push(`${name} loads a remote script`);
+    return problems;
+}

@@ -8,22 +8,36 @@
 // HOW-TO-INSTALL.txt. The same sources always make the same zip (see zip.mjs).
 //
 //     npm run package:extension
+//
+// With --webstore (`npm run package:webstore`) it is the zip to upload to the Chrome
+// Web Store instead: the --webstore build (no "key", localhost only on request) in
+// dist/package/webstore, the manifest at the zip's top as the store wants it, checked
+// against the store's rules and ours (webstore.mjs) first, into
+// dist/ontheclock-webstore-<version>.zip. docs/STORE_LISTING.md says how to upload it.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { installSteps } from "./install-steps.mjs";
+import { readPng } from "./png.mjs";
+import { codeProblems, storeProblems } from "./webstore.mjs";
 import { zip } from "./zip.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const webstore = process.argv.includes("--webstore");
 // Its own folder: dist/extension is the development build a developer's Chrome loads
 // unpacked, and a publishing build there would switch its self-reload off.
-const built = join(root, "dist", "package", "extension");
+const built = join(root, "dist", "package", webstore ? "webstore" : "extension");
 
 execFileSync(
     process.execPath,
-    [join(root, "scripts", "build-extension.mjs"), "--store", "--out", built],
+    [
+        join(root, "scripts", "build-extension.mjs"),
+        webstore ? "--webstore" : "--store",
+        "--out",
+        built,
+    ],
     { stdio: "inherit", timeout: 180_000 },
 );
 
@@ -40,14 +54,37 @@ for (const devOnly of ["dev-build.txt"]) {
         throw new Error(`${devOnly} is in a publishing build`);
 }
 
-const folder = `OnTheClock-${manifest.version}`;
-const files = new Map();
-for (const path of walk(built)) {
-    files.set(`${folder}/${relative(built, path).split(sep).join("/")}`, readFileSync(path));
+const names = walk(built).map((path) => relative(built, path).split(sep).join("/"));
+if (webstore) {
+    const iconSizes = Object.fromEntries(
+        names
+            .filter((name) => name.endsWith(".png"))
+            .map((name) => [name, readPng(readFileSync(join(built, name))).width]),
+    );
+    const problems = [
+        ...storeProblems(manifest, names, iconSizes),
+        ...names
+            .filter((name) => /\.(js|html)$/.test(name))
+            .flatMap((name) => codeProblems(name, readFileSync(join(built, name), "utf8"))),
+    ];
+    if (problems.length > 0)
+        throw new Error(`the Chrome Web Store build isn't ready:\n  ${problems.join("\n  ")}`);
 }
-files.set("HOW-TO-INSTALL.txt", Buffer.from(installSteps(manifest.version, folder), "utf8"));
 
-const out = join(root, "dist", `ontheclock-extension-${manifest.version}.zip`);
+const folder = webstore ? "" : `OnTheClock-${manifest.version}/`;
+const files = new Map();
+for (const name of names) files.set(`${folder}${name}`, readFileSync(join(built, name)));
+if (!webstore)
+    files.set(
+        "HOW-TO-INSTALL.txt",
+        Buffer.from(installSteps(manifest.version, folder.slice(0, -1)), "utf8"),
+    );
+
+const out = join(
+    root,
+    "dist",
+    `ontheclock-${webstore ? "webstore" : "extension"}-${manifest.version}.zip`,
+);
 writeFileSync(out, zip(files));
 console.log(`packaged ${files.size} files in ${out}`);
 

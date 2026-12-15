@@ -9,6 +9,16 @@ export interface Access {
   readonly version: string;
 }
 
+export interface AccountDataOut {
+  readonly createdAt: string;
+  readonly email: string | null;
+  readonly kept: readonly KeptOut[];
+  readonly lastSeenAt: string | null;
+  readonly name: string;
+  readonly sessions: readonly SessionOut[];
+  readonly signIn: "google" | "key";
+}
+
 export interface Advice {
   readonly candidates: number;
   readonly lookedAhead: boolean;
@@ -109,6 +119,16 @@ export interface AvailabilityReport {
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
+}
+
+export interface DeleteRequest {
+  readonly confirm: string;
+}
+
+export interface DeletedOut {
+  readonly inviteRemoved: boolean;
+  readonly removed: readonly KeptOut[];
+  readonly sessionsEnded: number;
 }
 
 export interface DraftAdvice {
@@ -318,6 +338,11 @@ export interface Keeper {
   readonly managerId: string;
   readonly playerPlatformId: string;
   readonly round: number | null;
+}
+
+export interface KeptOut {
+  readonly count: number;
+  readonly what: string;
 }
 
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
@@ -668,6 +693,12 @@ export interface ServedReport {
   readonly projections: ProjectionsUsed;
   readonly report: DraftReport;
   readonly research: ResearchUsed | null;
+}
+
+export interface SessionOut {
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly kind: string;
 }
 
 export interface SlotStrength {

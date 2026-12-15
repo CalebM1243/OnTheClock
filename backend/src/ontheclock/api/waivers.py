@@ -14,7 +14,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -163,12 +163,16 @@ class EspnLeagueKept(DomainModel):
     """When the extension last read the league on ESPN."""
 
 
-def get_espn_store(request: Request) -> EspnWaiverStore:
-    store: EspnWaiverStore | None = getattr(request.app.state, "espn_waivers", None)
+def get_espn_store_of(app: FastAPI) -> EspnWaiverStore:
+    store: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
     if store is None:
         store = EspnWaiverStore()
-        request.app.state.espn_waivers = store
+        app.state.espn_waivers = store
     return store
+
+
+def get_espn_store(request: Request) -> EspnWaiverStore:
+    return get_espn_store_of(request.app)
 
 
 def _caller_key(request: Request) -> str:

@@ -7,20 +7,28 @@
 // dev-build.txt, no alarms or tabs permission, never reloads itself. --out <folder>
 // builds into another folder than dist/extension.
 //
+// --webstore is the store build as the Chrome Web Store takes it
+// (`npm run package:webstore`): no "key" (the store gives the item its own id and
+// refuses a manifest with one) and the localhost addresses, which only a developer's
+// own server uses, asked for when needed instead of at install (see webstore.mjs).
+//
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import preact from "@preact/preset-vite";
 import { build } from "vite";
 
+import { ICON_SIZES } from "./icons.mjs";
 import { outFolder } from "./out-folder.mjs";
+import { forWebStore } from "./webstore.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const source = `${root}src/extension`;
-const store = process.argv.includes("--store");
+const webstore = process.argv.includes("--webstore");
+const store = webstore || process.argv.includes("--store");
 // --out <folder>: build somewhere else than dist/extension (the folder a developer's
 // Chrome loads unpacked), as packaging does, so a package never replaces that build.
 // It must lie inside dist/: the folder is deleted first (see out-folder.mjs).
@@ -63,11 +71,15 @@ for (const [name, entry, format] of [
     });
 }
 
-const manifest = JSON.parse(readFileSync(`${source}/manifest.json`, "utf8"));
+let manifest = JSON.parse(readFileSync(`${source}/manifest.json`, "utf8"));
+if (webstore) manifest = forWebStore(manifest);
 // alarms: to wake the worker to look for a rebuild; tabs: to see an open draft page
 // that has not reconnected yet (see src/extension/dev-reload.ts).
 if (!store) manifest.permissions = [...manifest.permissions, "alarms", "tabs"];
 writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+mkdirSync(`${out}/icons`, { recursive: true });
+for (const size of ICON_SIZES)
+    copyFileSync(`${source}/icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))
     throw new Error("options.html no longer loads ./options.ts");
@@ -76,5 +88,5 @@ writeFileSync(`${out}/options.html`, page.replace('src="./options.ts"', 'src="./
 // files it names are all written.
 if (buildId !== null) writeFileSync(`${out}/dev-build.txt`, `${buildId}\n`);
 console.log(
-    `extension built in ${out} (${store ? "store build" : `development build ${buildId}`})`,
+    `extension built in ${out} (${webstore ? "Chrome Web Store build" : store ? "store build" : `development build ${buildId}`})`,
 );

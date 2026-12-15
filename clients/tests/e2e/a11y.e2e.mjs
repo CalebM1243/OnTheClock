@@ -70,14 +70,38 @@ function serve(folder) {
     return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
+/** The account page's API answers, by state. */
+const ACCOUNT = {
+    name: "jake",
+    signIn: "google",
+    email: "jake@example.com",
+    createdAt: "2026-12-01T10:00:00Z",
+    lastSeenAt: "2026-12-14T22:00:00Z",
+    sessions: [
+        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+    ],
+    kept: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+};
+const answering = (status, body) => (page) =>
+    page.route("**/api/v1/account", (route) =>
+        route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
+    );
+const ACCOUNT_STATES = {
+    "signed-out": answering(401, { detail: "Missing or wrong API key." }),
+    "signed-in": answering(200, ACCOUNT),
+    "shared-key": answering(409, { detail: "This key isn't an account." }),
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
-/** axe's findings on `url` (within `selector`, or the whole page), as lines. */
-async function audit(browser, url, device, selector) {
+/** axe's findings on `url` (within `selector`, or the whole page), as lines.
+ * `prepare(page)` runs before the page loads (to answer its API calls). */
+async function audit(browser, url, device, selector, prepare = null) {
     const page = await browser.newPage(device);
     page.setDefaultTimeout(WAIT);
     try {
+        if (prepare !== null) await prepare(page);
         await page.goto(url);
         await page.waitForTimeout(250);
         await page.addScriptTag({ content: axeSource });
@@ -134,7 +158,7 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/guide/"])
+        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/terms/", "/guide/"])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -142,6 +166,17 @@ async function main() {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
                 for (const line of await audit(browser, url, device, null))
                     problems.push(`dashboard ${path} ${name}: ${line}`);
+                screens += 1;
+            }
+        // The account page: signed out, and signed in with what is kept and the delete form.
+        for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
+            for (const [name, device] of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
+                for (const line of await audit(browser, url, device, null, prepare))
+                    problems.push(`dashboard /account/ ${state} ${name}: ${line}`);
                 screens += 1;
             }
         // A stale answer says so even when scrolled to the bottom: the "Updating" line

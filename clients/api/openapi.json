@@ -28,6 +28,76 @@
     "title": "Access",
     "type": "object"
    },
+   "AccountDataOut": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "format": "date-time",
+      "title": "Createdat",
+      "type": "string"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "kept": {
+      "items": {
+       "$ref": "#/components/schemas/KeptOut"
+      },
+      "title": "Kept",
+      "type": "array"
+     },
+     "lastSeenAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastseenat"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/SessionOut"
+      },
+      "title": "Sessions",
+      "type": "array"
+     },
+     "signIn": {
+      "enum": [
+       "google",
+       "key"
+      ],
+      "title": "Signin",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "signIn",
+     "email",
+     "createdAt",
+     "lastSeenAt",
+     "sessions",
+     "kept"
+    ],
+    "title": "AccountDataOut",
+    "type": "object"
+   },
    "Advice": {
     "additionalProperties": false,
     "properties": {
@@ -615,6 +685,49 @@
      "opponents"
     ],
     "title": "AvailabilityReport",
+    "type": "object"
+   },
+   "DeleteRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "confirm": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Confirm",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirm"
+    ],
+    "title": "DeleteRequest",
+    "type": "object"
+   },
+   "DeletedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "inviteRemoved": {
+      "title": "Inviteremoved",
+      "type": "boolean"
+     },
+     "removed": {
+      "items": {
+       "$ref": "#/components/schemas/KeptOut"
+      },
+      "title": "Removed",
+      "type": "array"
+     },
+     "sessionsEnded": {
+      "title": "Sessionsended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sessionsEnded",
+     "inviteRemoved",
+     "removed"
+    ],
+    "title": "DeletedOut",
     "type": "object"
    },
    "DraftAdvice": {
@@ -1657,6 +1770,25 @@
      "playerPlatformId"
     ],
     "title": "Keeper",
+    "type": "object"
+   },
+   "KeptOut": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "what": {
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "what",
+     "count"
+    ],
+    "title": "KeptOut",
     "type": "object"
    },
    "LeagueKind": {
@@ -3230,6 +3362,32 @@
     "title": "ServedReport",
     "type": "object"
    },
+   "SessionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "format": "date-time",
+      "title": "Createdat",
+      "type": "string"
+     },
+     "expiresAt": {
+      "format": "date-time",
+      "title": "Expiresat",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "createdAt",
+     "expiresAt"
+    ],
+    "title": "SessionOut",
+    "type": "object"
+   },
    "SlotStrength": {
     "additionalProperties": false,
     "properties": {
@@ -3996,6 +4154,68 @@
     "summary": "Access",
     "tags": [
      "access"
+    ]
+   }
+  },
+  "/api/v1/account": {
+   "delete": {
+    "description": "Delete the caller's account and everything kept for it. Can't be undone.",
+    "operationId": "delete_account_api_v1_account_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Account",
+    "tags": [
+     "account"
+    ]
+   },
+   "get": {
+    "description": "Everything the server keeps for the caller's account.",
+    "operationId": "account_data_api_v1_account_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountDataOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Account Data",
+    "tags": [
+     "account"
     ]
    }
   },

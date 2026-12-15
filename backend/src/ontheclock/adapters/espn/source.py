@@ -571,6 +571,18 @@ class EspnFeeds:
                 except Exception:
                     log.exception("ESPN feed %s: on_end failed", feed_id)
 
+    def of_client(self, client: str) -> list[EspnFeed]:
+        """The client's feeds that have not ended."""
+        self._prune()
+        return [feed for feed in self._feeds.values() if feed.client == client]
+
+    def end_client(self, client: str) -> int:
+        """End every feed of this client (its account was deleted). How many ended."""
+        mine = [feed.feed_id for feed in self.of_client(client)]
+        for feed_id in mine:
+            self.end(feed_id)
+        return len(mine)
+
     def close(self) -> None:
         for feed_id in list(self._feeds):
             self.end(feed_id)
