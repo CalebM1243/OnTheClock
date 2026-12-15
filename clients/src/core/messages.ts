@@ -274,6 +274,38 @@ function checkReport(problems: string[], value: unknown): void {
   }
 }
 
+/** Where the numbers came from, which every advice and report notes. */
+function checkProjections(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "projections is not an object")) return;
+  const projections = value as Json;
+  need(problems, isNullOr(projections.season, isText), "projections.season");
+  need(problems, isNullOr(projections.source, isText), "projections.source");
+  // Absent on a server from before stand-in seasons: that is not a fault.
+  need(
+    problems,
+    projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
+    "projections.standsInFor",
+  );
+}
+
+/** A dynasty draft's ages and later seasons, as the panel shows them. */
+function checkDynasty(problems: string[], value: unknown): void {
+  if (!need(problems, isObject(value), "dynasty is not an object")) return;
+  const dynasty = value as Json;
+  need(problems, isText(dynasty.kind), "dynasty.kind");
+  need(problems, isText(dynasty.pool), "dynasty.pool");
+  need(problems, typeof dynasty.calibrated === "boolean", "dynasty.calibrated");
+  each(problems, dynasty.players, "dynasty.players", (player, where) => {
+    need(problems, isText(player.playerId), `${where}.playerId`);
+    need(problems, isNullOr(player.age, isNumber), `${where}.age`);
+    need(
+      problems,
+      Array.isArray(player.seasons) && player.seasons.every(isNumber),
+      `${where}.seasons`,
+    );
+  });
+}
+
 function checkAdvice(problems: string[], message: Json): void {
   need(problems, isNullOr(message.noOddsBecause, isText), "noOddsBecause");
   if (message.research !== null && message.research !== undefined) {
@@ -283,20 +315,19 @@ function checkAdvice(problems: string[], message: Json): void {
       need(problems, isNullOr(research.reason, isText), "research.reason");
     }
   }
-  if (need(problems, isObject(message.projections), "projections is not an object")) {
-    const projections = message.projections as Json;
-    need(problems, isNullOr(projections.season, isText), "projections.season");
-    need(problems, isNullOr(projections.source, isText), "projections.source");
-    // Absent on a server from before stand-in seasons: that is not a fault.
-    need(
-      problems,
-      projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
-      "projections.standsInFor",
-    );
+  checkProjections(problems, message.projections);
+  // Absent on a server from before dynasty drafts: that is not a fault.
+  if (message.dynasty !== null && message.dynasty !== undefined) {
+    checkDynasty(problems, message.dynasty);
   }
   if (!need(problems, isObject(message.advice), "advice is not an object")) return;
   const draft = message.advice as Json;
   need(problems, isCount(draft.engineVersion), "advice.engineVersion");
+  need(
+    problems,
+    Array.isArray(draft.rosterWithoutProjection) && draft.rosterWithoutProjection.every(isText),
+    "advice.rosterWithoutProjection",
+  );
   need(problems, isText(draft.managerId), "advice.managerId");
   need(problems, typeof draft.onTheClock === "boolean", "advice.onTheClock");
   need(problems, isNullOr(draft.pickNo, isCount), "advice.pickNo");
@@ -390,6 +421,7 @@ function checkTeamReport(problems: string[], team: Json, where: string): void {
 }
 
 function checkDraftReport(problems: string[], message: Json): void {
+  checkProjections(problems, message.projections);
   if (!need(problems, isObject(message.report), "report is not an object")) return;
   const report = message.report as Json;
   need(problems, isText(report.draftId), "report.draftId");
