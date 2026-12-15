@@ -287,7 +287,8 @@ def test_the_spread_is_how_far_the_forecasts_miss() -> None:
         for season, rows in seasons.items()
     }
     spread = fit_spread(curves, shaken, births, top={"RB": 10_000})
-    assert 35.0 < spread["RB"] < 60.0
+    # Pooled over gaps 1-5 (3 odd, 2 even): about sqrt(3/5) x 60 = 46.
+    assert spread["RB"] == pytest.approx(math.sqrt(3 / 5) * 60, abs=8)
     assert spread["RB"] > curves.spread["RB"] + 20
 
 
