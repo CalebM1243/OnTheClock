@@ -37,6 +37,9 @@ from ontheclock.waivers.replay import ReplayError, lineup_seats
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 """Next week's and the season's projections: half an hour (no news hangs on them)."""
+STALE_FALLBACK_SECONDS = 2 * PROJECTIONS_TTL_SECONDS
+"""When a re-read fails, the kept projections are shown instead while younger than
+this (an hour); the answer's read time shows their age."""
 FORCED_MIN_SECONDS = 60.0
 """A Refresh reads this week's projections again only once they are this old, so a
 row of Refresh taps costs Sleeper one big read a minute at most."""
@@ -153,11 +156,18 @@ class WaiverService:
                 age = self._monotonic() - kept.at
                 if age < max_age and (min_age is None or age < min_age):
                     return kept
-            rows = await (
-                self._client.get_season_projections(season)
-                if week == 0
-                else self._client.get_week_projections(season, week)
-            )
+            try:
+                rows = await (
+                    self._client.get_season_projections(season)
+                    if week == 0
+                    else self._client.get_week_projections(season, week)
+                )
+            except AdapterError:
+                # A failed re-read shows the copy kept (its read time says how old it
+                # is) rather than failing the advice, while it isn't too old.
+                if kept is not None and self._monotonic() - kept.at < STALE_FALLBACK_SECONDS:
+                    return kept
+                raise
             kept = _Kept(rows, self._clock(), self._monotonic())
             self._kept[key] = kept
             return kept

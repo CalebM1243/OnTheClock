@@ -13,6 +13,7 @@ from ontheclock.waivers import service as service_module
 from ontheclock.waivers.service import (
     FORCED_MIN_SECONDS,
     PROJECTIONS_TTL_SECONDS,
+    STALE_FALLBACK_SECONDS,
     TRENDING_RETRY_SECONDS,
     TRENDING_TTL_SECONDS,
     WaiverService,
@@ -88,6 +89,39 @@ def test_this_weeks_news_can_be_kept_for_less_and_a_refresh_reads_it_again() -> 
         now[0] = 300 + FORCED_MIN_SECONDS
         await service._rows("2026", 15, min_age=FORCED_MIN_SECONDS)
         assert client.week_calls == 3
+
+    asyncio.run(run())
+
+
+class _Failing(_Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail = False
+
+    async def get_week_projections(self, season: str, week: int) -> Any:
+        if self.fail:
+            self.week_calls += 1
+            raise PlatformUnavailableError("down")
+        return await super().get_week_projections(season, week)
+
+
+def test_a_failed_re_read_shows_the_kept_copy_while_under_an_hour_old() -> None:
+    client, now = _Failing(), [0.0]
+    service = _service(client, now)
+
+    async def run() -> None:
+        first = await service._rows("2026", 15, max_age=300)
+        client.fail = True
+        now[0] = 300
+        assert await service._rows("2026", 15, max_age=300) is first  # read failed: kept
+        now[0] = STALE_FALLBACK_SECONDS - 1
+        assert await service._rows("2026", 15, max_age=300) is first
+        assert client.week_calls == 3  # each ask tried again
+        now[0] = STALE_FALLBACK_SECONDS
+        with pytest.raises(PlatformUnavailableError):
+            await service._rows("2026", 15, max_age=300)
+        with pytest.raises(PlatformUnavailableError):  # nothing kept: the failure shows
+            await service._rows("2026", 16)
 
     asyncio.run(run())
 

@@ -222,7 +222,8 @@ In a window this week's projections are read again after 5 minutes (else 30), th
 answer says which window it is (`newsWindow`, `refreshSeconds`), and the page asks
 again on its own at that pace while it is open and visible (a failed check keeps
 what is shown). Refresh sends `refresh=true`, which reads the news again once it is a
-minute old (so tapping it costs Sleeper at most one big read a minute). Each suggested
+minute old (so tapping it costs Sleeper at most one big read a minute). If a re-read fails, the copy
+kept is shown while under an hour old (its read time on the page says how old). Each suggested
 player shows how old Sleeper's projection for him is (`updatedAt`, from the row's
 `updated_at`), since news may have moved since. Sleeper is read directly rather than
 from the hourly captures, which are only as fresh as the last hour.
