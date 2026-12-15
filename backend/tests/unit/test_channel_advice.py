@@ -105,10 +105,16 @@ class Advised(Room):
         models: bool = True,
         research: bool = False,
         limits: ChannelLimits = QUICK,
+        retry_seconds: float | None = None,
     ) -> None:
-        super().__init__(models=models, limits=limits)
+        if retry_seconds is None:
+            super().__init__(models=models, limits=limits)
+        else:  # (how long the hub waits before following a stopped draft again)
+            super().__init__(models=models, limits=limits, retry_seconds=retry_seconds)
         self.sleeper = Sleeper()
         self.clock = Clock()
+        self.waits: list[float] = []
+        """What the advice service told the monitor: how long people waited."""
         self.store = ProjectionStore(self.sleeper.fetch, ADVICE, clock=self.clock)
         self.advice = AdviceService(
             self.store,
@@ -116,6 +122,7 @@ class Advised(Room):
             ADVICE,
             today=draft_season,
             findings=cast(FindingsSource, MadeUpResearch()) if research else None,
+            timed=self.waits.append,
         )
         self.channels.advice = self.advice
 
@@ -141,6 +148,10 @@ class Adviser:
         self.calls: list[tuple[int, str, str | None]] = []
         self.gate = asyncio.Event()
         self.gate.set()
+        self.waits: list[float] = []
+
+    def waited(self, seconds: float) -> None:
+        self.waits.append(seconds)
 
     async def advice(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -270,6 +281,96 @@ async def test_every_pick_brings_new_advice_and_nothing_is_repeated(advised: Adv
     assert len(socket.sent) == sent == 3 + 3 + len(sent_for)
     assert advised.advice.calculations == len(sent_for)
     assert advised.sleeper.calls == ["2027"]  # one read of the projections for all of it
+
+
+async def test_the_monitor_hears_how_long_each_new_board_waited_for_advice(
+    advised: Advised, hold: Hold
+) -> None:
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: settled(socket))
+    assert len(advised.waits) == 1  # the first board waited for its first advice too
+    hold.only_version = 1
+    hold.hold()
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("live")) == 2)
+    await hold.wait_started()
+    await asyncio.sleep(0.3)  # the advice takes a while
+    hold.gate.set()
+    await socket.until(lambda: settled(socket))
+    # Once per board, from the board to the first advice on it (not again for the
+    # advice worked out once the board's own odds came).
+    assert len(advised.waits) == 2
+    assert 0.3 <= advised.waits[1] < 5
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert len(advised.waits) == 2
+
+
+async def test_a_wait_runs_from_the_first_board_still_without_advice(
+    advised: Advised, hold: Hold
+) -> None:
+    """Picks that come faster than the advice: the person has waited since the first."""
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: settled(socket))
+    hold.hold()
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    await hold.wait_started()
+    await asyncio.sleep(0.3)
+    source.send(source.pick(2))
+    await socket.until(lambda: len(socket.of("live")) == 3)
+    await asyncio.sleep(0.3)
+    hold.gate.set()
+    await socket.until(lambda: settled(socket))
+    assert len(advised.waits) == 2
+    assert 0.6 <= advised.waits[1] < 5
+
+
+async def test_a_board_shown_again_without_a_change_is_not_a_wait(hold: Hold) -> None:
+    advised = Advised(limits=replace(QUICK, reopen_seconds=0.1, max_reopens=30), retry_seconds=10.0)
+    try:
+        socket = advised.connect(HELLO)
+        await socket.until(lambda: settled(socket))
+        source = advised.world.source("d1")
+        source.send(PlatformUnavailableError("gave up on Sleeper"))
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await asyncio.sleep(0.5)  # the same board, shown again, with its advice
+        await advised.world.advance(11.0)  # a new feed, and a new board
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        await socket.until(lambda: len(socket.of("advice")) >= 2)
+        assert len(advised.waits) == 2
+        assert advised.waits[1] < 0.5
+    finally:
+        await advised.close()
+
+
+async def test_nobody_waits_for_advice_not_asked_for_or_not_coming(advised: Advised) -> None:
+    board_only = advised.connect({"slot": 2})
+    await board_only.until(lambda: board_only.of("live") and board_only.of("availability"))
+    advised.sleeper.error = PlatformUnavailableError("down")
+    advised.sleeper.rows = []
+    refused = advised.connect(HELLO, client="c2")
+    await refused.until(lambda: refused.of("adviceUnavailable"))
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    await refused.until(lambda: len(refused.of("live")) == 2)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert advised.waits == []
+
+
+async def test_a_wait_starts_at_the_board_advice_came_for_not_at_one_refused(
+    room: Room,
+) -> None:
+    served = await real_advice(1)
+    adviser = Adviser(AdviceUnavailableError("not this board"), served).into(room)
+    socket = room.connect(HELLO)
+    await socket.until(lambda: socket.of("adviceUnavailable"))
+    await asyncio.sleep(0.5)
+    source = room.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: socket.of("advice"))
+    assert len(adviser.waits) == 1
+    assert adviser.waits[0] < 0.5
 
 
 async def test_a_room_shares_one_calculation_per_team_and_pick(advised: Advised) -> None:

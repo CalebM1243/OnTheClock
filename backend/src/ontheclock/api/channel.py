@@ -574,6 +574,12 @@ class _Connection:
         self.advised_at_replaced = 0
         """``replaced`` when the advice last asked for was started."""
         self.sent_no_advice: object = None
+        self.advised_board: tuple[DraftSession, int] | None = None
+        """The session and board version the advice last sent was for."""
+        self.waiting_since: float | None = None
+        """Since when the board shown has had no advice on it (``None``: it has, or
+        none is asked for): how long the person waits is told to the advice service,
+        for the server's monitor."""
         self.advising: asyncio.Task[ServedAdvice] | None = None
         self.advise_after = 0.0
         self.reopen_at = 0.0
@@ -729,6 +735,11 @@ class _Connection:
         if (session, key) != self.sent_live:
             await self.send(frame)
             self.sent_live = (session, key)
+            # A new board waits for advice from here (one shown again, as when the feed
+            # stops, does not; nor does a board that comes while one already waits:
+            # the wait goes on from the first).
+            if self.waiting_since is None and self.advised_board != (session, engine.version):
+                self.waiting_since = now()
         await self._show_block(session)
         feed = feed_state(session)
         if feed == "finished":
@@ -938,6 +949,10 @@ class _Connection:
                 self.sent_no_advice = None
                 fields = dict(served.top(self.advice_top))
                 await self.send(AdviceMessage(**fields).model_dump_json())
+                self.advised_board = (self.session, served.advice.engine_version)
+                if self.waiting_since is not None and self.channels.advice is not None:
+                    self.channels.advice.waited(now() - self.waiting_since)
+                    self.waiting_since = None
                 odds = served.advice.odds_engine_version
                 fresher = self.sent_report
                 if (
@@ -959,6 +974,7 @@ class _Connection:
                     self.advise_after = 0.0
 
     async def _no_advice(self, key: object, detail: str) -> None:
+        self.waiting_since = None  # no advice is coming: nobody is waiting for it
         if key != self.sent_no_advice:
             self.sent_no_advice = key
             message = AdviceUnavailableMessage(detail=detail)

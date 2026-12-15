@@ -1057,10 +1057,14 @@ def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
         prediction_timeout_seconds=7,
         prediction_per_client=5,
         max_live_drafts=4,
+        espn_max_feeds=10,
     ) as api:
         limits = api.app.state.predictions.limits  # type: ignore[attr-defined]
         assert (limits.runs, limits.workers, limits.timeout_seconds) == (500, 3, 7)
-        assert limits.max_drafts == 8
+        # Room for every Sleeper draft and every ESPN feed (twice over, as the hubs
+        # keep sessions): an ESPN draft dropped while followed is simulated again
+        # at every ask.
+        assert limits.max_drafts == 2 * (4 + 10)
         assert (limits.per_client, limits.capacity) == (5, 9)  # 3 working, 6 waiting
 
 

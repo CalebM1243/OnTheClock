@@ -54,15 +54,21 @@ def free_port() -> int:
 class Server:
     """The server process; started again on the same port after a stop."""
 
-    def __init__(self, sleeper: str, models: Path, log: Path) -> None:
+    def __init__(
+        self, sleeper: str, models: Path, log: Path, env: dict[str, str] | None = None
+    ) -> None:
         self.port = free_port()
         self.sleeper, self.models, self.log = sleeper, models, log
         self.process: subprocess.Popen[bytes] | None = None
+        self.env = env
+        """Settings for the server process (``ONTHECLOCK_...``), on top of this one's."""
 
     def start(self) -> float:
         """Start and wait for /healthz. Returns when it answered (monotonic)."""
         # In CI the server gets one CPU of its own, as on Railway's free plan.
-        cpus = os.environ.get("OTC_CHAOS_SERVER_CPUS")
+        cpus = (self.env or {}).get("OTC_CHAOS_SERVER_CPUS") or os.environ.get(
+            "OTC_CHAOS_SERVER_CPUS"
+        )
         pinned = ["taskset", "-c", cpus] if cpus else []
         with self.log.open("ab") as out:
             self.process = subprocess.Popen(  # noqa: S603 (our own launcher)
@@ -73,6 +79,7 @@ class Server:
                     str(self.models),
                 ],
                 cwd=BACKEND,
+                env=None if self.env is None else {**os.environ, **self.env},
                 stdout=out,
                 stderr=subprocess.STDOUT,
             )

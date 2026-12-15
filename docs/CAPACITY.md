@@ -1,0 +1,82 @@
+# Capacity: how many drafts one server handles
+
+Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
+process of its own, never production. The server ran as it does on Railway (the same app
+and uvicorn options), pinned to **one CPU** like Railway's free plan, with the real
+2025 models (`models-train2025-*`). Each simulated draft had one person following it on
+the live channel with advice on, and made a pick every 30 seconds.
+
+## The short answer
+
+| What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
+|---|---|---|
+| Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s) |
+| Sleeper drafts drafting at once (snake or auction) | **7**; the 8th is told "already following 7 drafts, which is this server's limit" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per draft |
+| ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
+| Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
+| Memory | 225 MB at most in every run (512 MB on the plan) | not a limit yet |
+
+Real drafts are usually slower than a pick every 30 seconds (60 to 90 second clocks),
+and the CPU cost follows picks per second, not drafts: the server handles about **0.5
+snake picks a second** across all drafts. At a pick a minute that would be about 30
+drafts (an estimate from the measured cost, not a run; Sleeper's 7 still applies).
+
+When the server is past its limit, the boards still come at once (they cost almost
+nothing); only advice slows down. The **slowAdvice** alert (docs/MONITORING.md) fires
+when it does: it did at 20 drafts.
+
+## The runs
+
+Pick every 30 s, 15 picks per draft, one CPU. Advice: seconds from the pick to advice on
+a board that has it. Board: seconds from the pick to the board showing it (Sleeper's is
+the polling interval).
+
+| Drafts | CPU used | Advice p50 / p90 / max | Board p90 | Health |
+|---|---|---|---|---|
+| 6 ESPN | 0.39 | 0.97 / 1.2 / 2.4 | 0.01 | ok |
+| 12 ESPN | 0.78 | 1.0 / 1.6 / 4.5 | 0.02 | ok |
+| 16 ESPN | 0.93 | 1.2 / 2.0 / 8.4 | 0.04 | ok |
+| 20 ESPN | 0.98 | 2.7 / **30** / 210 | 0.04 | **slowAdvice** |
+| 5 Sleeper snake + 2 Sleeper auction + 10 ESPN | 0.93 | snake 2.8 / 6.1, auction 1.7 / 2.6, ESPN 1.3 / 2.5 | Sleeper 1.9, ESPN 0.04 | ok |
+| 8 Sleeper snake | 0.48 | 2.6 / 4.3 / 4.5 | 1.9 | ok (the 8th refused) |
+
+The highest delays in the mixed run (about 40 s) were at the start, when every draft
+connected in the same second and each needed its first odds.
+
+Raw results: the project's files, `load-test/f-*.json`.
+
+## What the load test found and fixed
+
+* **The odds cache held too few drafts.** It was sized at twice the Sleeper limit (14
+  on the live server), but ESPN drafts use it too. Past 14 drafts at once, a followed
+  draft's odds were dropped and simulated again every few seconds, so the CPU filled
+  with repeated work. With 12 drafts (and a small cache) advice p90 went from 46 s to
+  1.6 s once the cache counts ESPN feeds too.
+* **The slow-advice alert could not see an overloaded server.** It timed each advice
+  calculation, which stays short; people waited 80 s while the server said "ok". It now
+  times what people wait: from a new board on the live channel to the first advice on
+  it.
+* Tried and **not** kept: working advice out once per pick instead of twice (on the
+  previous odds at once, then on the new ones) when the server is busy. It saved 14% of
+  the CPU but made advice slower, so it was left out.
+
+## Running it
+
+From `backend/`:
+
+    uv run python -m tests.load.run --espn 12 --every 30 --picks 15 --cpus 0 \
+        --models <folder with models-train2025-*.json> --out results.json
+
+`--cpus 0` pins the server to CPU 0 (one CPU, as on Railway). Without `--models` the
+small made-up models are used, which makes predictions far cheaper than the real ones:
+use the real ones for capacity numbers. A run takes `picks x every` seconds plus about a
+minute.
+
+## When more is needed
+
+* More CPU (a paid Railway plan) helps the pick odds at once (they run in
+  `ONTHECLOCK_PREDICTION_WORKERS` processes); advice runs in one thread, so it alone
+  can never use more than one CPU (not measured on more than one).
+* More Sleeper drafts needs a larger share of Sleeper's limit
+  (`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE`, at most about 1,000 a minute from one address)
+  or fewer calls per draft.

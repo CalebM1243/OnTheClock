@@ -7,8 +7,9 @@ Two things, over the last ``window_seconds`` (an hour):
   doesn't pass its records to the root): an exception in a request, a websocket, a
   feed or a background task, and the server's own "failed" lines. ``error_alert`` or
   more raise the ``errors`` alert;
-* **slow advice**: how long each piece of advice took from being asked for to being
-  ready (queueing included: that is what the person waits). When at least
+* **slow advice**: how long people waited, on the live channels, from a new board to
+  the first advice on it (everything on the way included: the odds, a full queue, picks
+  coming faster than the advice; ``AdviceService.waited``). When at least
   ``advice_samples`` were timed and the ``advice_quantile`` of them is over
   ``slow_advice_seconds``, the ``slowAdvice`` alert is raised.
 

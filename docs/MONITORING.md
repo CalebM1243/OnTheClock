@@ -14,7 +14,7 @@ notifications.
 | **Status** | `/healthz` answers with a status other than `ok` | same |
 | **Models** | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order | same |
 | **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
-| **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten took over 8 s from being asked for to being ready (queueing included) | same |
+| **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 
 The in-season captures have their own daily check (`captures-health.yml`,
@@ -71,3 +71,6 @@ only if you want it gone sooner.
 - The server checked: the `OTC_URL` repository variable (the default is the
   production URL).
 - To pause alerts, disable the "server health" workflow in the Actions tab.
+
+How many drafts the server handles before advice slows (and the alert fires):
+[CAPACITY.md](CAPACITY.md).

@@ -67,7 +67,7 @@ import time
 from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import NamedTuple
 
@@ -355,8 +355,6 @@ class _Job:
     stamp: tuple[int, int, int]
     client: str | None
     task: asyncio.Task[ServedAdvice]
-    asked_at: float = field(default_factory=time.monotonic)
-    """When it was asked for: the person waits from here, queueing included."""
 
 
 @dataclass(eq=False)
@@ -452,8 +450,8 @@ class AdviceService:
         ``findings``: the research to apply to the projections (none without it).
         ``players``: Sleeper's player list, for ages in dynasty drafts (none without
         it: the dynasty view then shows no ages).
-        ``timed``: told how many seconds each piece of advice took from being asked for
-        to being ready (the server's monitor, ``ontheclock.monitor``)."""
+        ``timed``: told how many seconds people waited for advice on a new board
+        (:meth:`waited`; the server's monitor, ``ontheclock.monitor``)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
@@ -480,6 +478,15 @@ class AdviceService:
 
     def pending(self) -> int:
         return len(self._jobs)
+
+    def waited(self, seconds: float) -> None:
+        """Someone waited ``seconds`` from the board changing to advice on it being sent
+        (the live channels say so). Told to ``timed``: that, and not how long one
+        calculation took, is what the person feels, and it includes everything on the
+        way (waiting for the odds, a full queue asked again, the board moving on while
+        it was worked out)."""
+        if self._timed is not None:
+            self._timed(seconds)
 
     async def advice(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -683,8 +690,6 @@ class AdviceService:
             if not isinstance(error, (AdviceUnavailableError, KeyError)):
                 log.error("advice for draft %s failed (%s)", key[0], type(error).__name__)
             return
-        if self._timed is not None:
-            self._timed(time.monotonic() - job.asked_at)
         kept = self._kept.get(key)
         if kept is not None and kept.session is session and kept.version > job.version:
             return  # a newer one finished first
