@@ -93,6 +93,22 @@ class TestPlan:
         assert "--scales=0.5,1,2,3,4" in p.argv
         assert "--caps=0.75,0.9" in p.argv
 
+    def test_a_history_check_against_a_baseline_on_later_drafts(self, data: Path) -> None:
+        p = planned(
+            data,
+            command="predict history",
+            args={
+                "corpus": "sleeper",
+                "models": "models-a",
+                "skip-drafts": 1000,
+                "weights": "3,0.75",
+                "baseline": "0.333,0.6",
+            },
+        )
+        assert "--skip-drafts=1000" in p.argv
+        assert "--baseline=0.333,0.6" in p.argv
+        assert "--weights=3,0.75" in p.argv
+
     @pytest.mark.parametrize(
         "value", ["1;2", "1,,2", "-1", "1e9", "nan", "1,2,3,4,5,6,7,8,9", "0.5 --out=x", ""]
     )

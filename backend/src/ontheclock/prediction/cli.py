@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 from ontheclock.prediction.auction_export import export_auctions, summary
@@ -43,6 +44,7 @@ from ontheclock.prediction.pipeline import (
     run_pipeline,
     trained_max_rounds,
 )
+from ontheclock.prediction.priors import PriorConfig
 from ontheclock.prediction.synthetic import generate_drafts, make_world
 
 SYNTHETIC_NOTICE = (
@@ -94,6 +96,23 @@ def _caps(text: str) -> tuple[float, ...]:
     if not all(0 <= value < 1 for value in values):
         raise argparse.ArgumentTypeError("each cap must be at least 0 and below 1")
     return values
+
+
+def _baseline(text: str) -> tuple[float, float]:
+    values = _floats(text)
+    if len(values) != 2 or not (math.isfinite(values[0]) and values[0] > 0):
+        raise argparse.ArgumentTypeError("give SCALE,CAP with a scale above 0")
+    if not 0 <= values[1] < 1:
+        raise argparse.ArgumentTypeError("the cap must be at least 0 and below 1")
+    return values[0], values[1]
+
+
+def _weights(given: tuple[float, float] | None) -> PriorConfig:
+    """The live weights, or ``given`` (scale, cap) of them."""
+    live = PriorConfig()
+    if given is None:
+        return live
+    return replace(live.scaled(given[0]), max_weight=given[1])
 
 
 def _count(text: str) -> int:
@@ -227,6 +246,26 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         type=_caps,
         default=(),
         help="other caps on history's total pull to try with every scale, e.g. 0.75,0.9",
+    )
+    history.add_argument(
+        "--skip-drafts",
+        type=_count,
+        default=0,
+        help="held-out drafts to pass over first (to check on drafts an earlier run did not see)",
+    )
+    history.add_argument(
+        "--weights",
+        type=_baseline,
+        default=None,
+        help="check these weights as the current ones, as SCALE,CAP of the live weights "
+        "(to try new weights before they go live)",
+    )
+    history.add_argument(
+        "--baseline",
+        type=_baseline,
+        default=None,
+        help="fixed weights to hold the current ones against, as SCALE,CAP of the current "
+        "ones (e.g. the previous live weights)",
     )
     history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
     history.add_argument("--seed", type=int, default=0)
@@ -396,10 +435,13 @@ def _history(args: argparse.Namespace) -> None:
                 max_rounds=trained_max_rounds(args.models),
             ),
             split=_training_split(args.models),
+            prior=_weights(args.weights),
             max_targets=args.max_drafts,
             scales=args.scales,
             caps=args.caps,
             seed=args.seed,
+            skip_targets=args.skip_drafts,
+            baseline=args.baseline,
         )
         result = run_history_check(corpus_source(args.corpus), model, config)
     except ValueError as exc:

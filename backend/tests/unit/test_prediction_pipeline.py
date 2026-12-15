@@ -619,6 +619,26 @@ def test_history_command_tries_the_scales_and_caps_it_is_given(
     ]
 
 
+@pytest.mark.timeout(120)
+def test_history_command_holds_the_weights_against_a_baseline_on_later_drafts(
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out, _ = trained
+    numbers = tmp_path / "history.json"
+    check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+             "--min-adp-drafts", "5", "--max-drafts", "3", "--skip-drafts", "3",
+             "--out", str(numbers), "--weights", "3,0.75",
+             "--baseline", "0.333,0.6"]  # fmt: skip
+    assert cli.main(check) == 0
+    text = capsys.readouterr().out
+    saved = json.loads(numbers.read_text())
+    assert "baseline x0.333, cap 0.6" in saved["variants"]
+    assert "vs_baseline_ci95" in saved["variants"]["all history x1"]
+    assert "Against 'baseline x0.333, cap 0.6'" in text
+    weights = saved["info"]["weights"]
+    assert (weights["league"], weights["max_weight"]) == (pytest.approx(0.9), 0.75)
+
+
 @pytest.mark.parametrize(
     "flags",
     [
@@ -632,6 +652,13 @@ def test_history_command_tries_the_scales_and_caps_it_is_given(
         ["--scales", "0"],
         ["--scales", "inf"],
         ["--scales", "1,2,3,4,5,6,7,8,9"],
+        ["--baseline", "1"],
+        ["--baseline", "0,0.6"],
+        ["--baseline", "1,1"],
+        ["--baseline", "1,0.5,2"],
+        ["--skip-drafts", "-1"],
+        ["--weights", "3"],
+        ["--weights", "3,1"],
     ],
 )
 def test_history_command_refuses_numbers_it_cannot_try(tmp_path: Path, flags: list[str]) -> None:

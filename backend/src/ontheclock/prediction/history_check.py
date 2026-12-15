@@ -78,6 +78,40 @@ NO_HISTORY = "no history"
 LEAGUE_ONLY = "same league only"
 CURRENT = "all history x1"
 """The configured weights as they are."""
+BASELINE = "baseline"
+"""Names the fixed weights the current ones are held against (``--baseline``)."""
+
+
+def weights_info(prior: PriorConfig | None) -> dict[str, float]:
+    """A rule's weights, as the report's ``info`` records them."""
+    if prior is None:
+        return {}
+    return {
+        "league": prior.league_weight,
+        "same_format": prior.same_format_weight,
+        "other_format": prior.other_format_weight,
+        "season_decay": prior.season_decay,
+        "max_weight": prior.max_weight,
+    }
+
+
+def weights_lines(info: Mapping[str, Any]) -> list[str]:
+    """Which weights were checked (the "x1" row) and against what, for the report."""
+
+    def says(weights: Mapping[str, float]) -> str:
+        return (
+            f"league {weights['league']:g}, same format {weights['same_format']:g}, "
+            f"other format {weights['other_format']:g}, cap {weights['max_weight']:g}"
+        )
+
+    lines = []
+    if "weights" in info:
+        lines.append(f"weights checked ('{CURRENT}'): {says(info['weights'])}")
+    if info.get("baseline"):
+        lines.append(f"baseline ('{info['baseline']['name']}'): {says(info['baseline'])}")
+    if info.get("skip_targets"):
+        lines.append(f"first {info['skip_targets']} held-out drafts passed over")
+    return lines
 
 
 @dataclass(frozen=True)
@@ -102,6 +136,14 @@ class HistoryCheckConfig:
     cap at twice the weights, so larger scales say little without a higher cap."""
     early_rounds: int = 3
     seed: int = 0
+    skip_targets: int = 0
+    """Held-out drafts passed over before the ones scored (in the same fixed order), so
+    a second check can run on drafts the first one never saw."""
+    baseline: tuple[float, float] | None = None
+    """Other weights fixed in advance, as (scale, cap) of the configured ones, to hold
+    the weights as they are against: over every scored draft, paired, with no choosing
+    (the previous live weights, when the weights change). Its own row in the table,
+    and the recovery breakdown says how the weights as they are compare with it."""
 
     def __post_init__(self) -> None:
         if self.max_targets < 1 or self.max_evidence_per_manager < 1 or self.early_rounds < 1:
@@ -110,6 +152,10 @@ class HistoryCheckConfig:
             raise ValueError("scales must be positive")
         if any(not 0 <= cap < 1 for cap in self.caps):
             raise ValueError("caps must be in [0, 1)")
+        if self.skip_targets < 0:
+            raise ValueError("skip_targets must be >= 0")
+        if self.baseline is not None and not (self.baseline[0] > 0 and 0 <= self.baseline[1] < 1):
+            raise ValueError("baseline must be (scale > 0, cap in [0, 1))")
 
     def variants(self) -> dict[str, PriorConfig | None]:
         """Name -> starting-point rule (``None`` = population shares)."""
@@ -126,7 +172,23 @@ class HistoryCheckConfig:
                 out[f"all history x{scale:g}, cap {cap:g}"] = replace(
                     self.prior.scaled(scale), max_weight=cap
                 )
+        if self.baseline is not None:
+            out[self.baseline_name] = self.baseline_prior
         return out
+
+    @property
+    def baseline_name(self) -> str:
+        if self.baseline is None:
+            return ""
+        scale, cap = self.baseline
+        return f"{BASELINE} x{scale:g}, cap {cap:g}"
+
+    @property
+    def baseline_prior(self) -> PriorConfig | None:
+        if self.baseline is None:
+            return None
+        scale, cap = self.baseline
+        return replace(self.prior.scaled(scale), max_weight=cap)
 
     @property
     def current(self) -> str | None:
@@ -229,6 +291,7 @@ class HistoryCheckResult:
             f"({info['early_picks_scored']} in {early})",
             "earlier drafts used: "
             + ", ".join(f"{n} {kind.replace('_', ' ')}" for kind, n in info["evidence"].items()),
+            *weights_lines(info),
             "",
             f"{'start from':<28} {'log-loss':>9} {'vs none':>9} {'95% interval':>20}"
             f" {early:>12} {'vs none':>9} {'95% interval':>20}",
@@ -306,7 +369,10 @@ def run_history_check(
         ),
         key=lambda meta: (meta.sample_draw, meta.draft_hash),
     )
-    targets = {meta.draft_hash: meta for meta in candidates[: config.max_targets]}
+    targets = {
+        meta.draft_hash: meta
+        for meta in candidates[config.skip_targets : config.skip_targets + config.max_targets]
+    }
     if not targets:
         raise ValueError(
             f"no held-out draft of season {split.test_season} has a manager with an earlier "
@@ -383,7 +449,11 @@ def run_history_check(
         counts.append((float(n), float(n_early)))
         confirming.append(hash_uniform(scored, "history-confirm") >= 0.5)
         _add_sums(tallies, sums)
-        recovery.append(score_recovery(model, scored, table, team_evidence, variants.get(CURRENT)))
+        recovery.append(
+            score_recovery(
+                model, scored, table, team_evidence, variants.get(CURRENT), config.baseline_prior
+            )
+        )
     if picks_scored == 0:
         raise ValueError(
             "no picks to score: the earlier drafts of the held-out managers have no ADP "
@@ -439,13 +509,16 @@ def run_history_check(
         "early_picks_scored": early_scored,
         "evidence": {kind.value: used.get(kind.value, 0) for kind in EvidenceKind},
         "earlier_drafts_without_adp": without_adp,
-        "weights": {
-            "league": config.prior.league_weight,
-            "same_format": config.prior.same_format_weight,
-            "other_format": config.prior.other_format_weight,
-            "season_decay": config.prior.season_decay,
-            "max_weight": config.prior.max_weight,
+        "weights": weights_info(config.prior),
+        "baseline": None
+        if config.baseline is None
+        else {
+            "name": config.baseline_name,
+            "scale": config.baseline[0],
+            "cap": config.baseline[1],
+            **weights_info(config.baseline_prior),
         },
+        "skip_targets": config.skip_targets,
         "seconds": round(time.monotonic() - started, 1),
     }
     return HistoryCheckResult(
@@ -465,11 +538,41 @@ def _verdict(
         return (
             "No reliable gain from history on these drafts: keep starting every manager "
             "from the population shares, or collect more drafts and check again."
+            + _against_baseline(tallies, rows, picks, config)
         )
     best = min(helping, key=lambda name: helping[name]["log_loss"])
     return (
         f"History helps: '{best}' has the lowest log-loss, and its whole 95% interval "
-        "is below zero." + _against_current(tallies, rows, picks, confirming, config)
+        "is below zero."
+        + _against_current(tallies, rows, picks, confirming, config)
+        + _against_baseline(tallies, rows, picks, config)
+    )
+
+
+def _against_baseline(
+    tallies: Mapping[str, _Tally],
+    rows: dict[str, dict[str, Any]],
+    picks: Array,
+    config: HistoryCheckConfig,
+) -> str:
+    """The weights as they are against the baseline fixed in advance, as a sentence
+    ("" without a baseline or the weights as they are). Nothing is chosen here, so
+    every scored draft counts; paired draft by draft, written on the current row."""
+    current, baseline = config.current, config.baseline_name
+    if current is None or not baseline:
+        return ""
+    mine = np.asarray([d[0] for d in tallies[current].per_draft])
+    theirs = np.asarray([d[0] for d in tallies[baseline].per_draft])
+    diff = mine - theirs
+    delta = float(diff.sum() / picks.sum())
+    low, high = bootstrap_interval(diff, picks, picks, config.seed + 2000)
+    rows[current]["vs_baseline"] = delta
+    rows[current]["vs_baseline_ci95"] = [low, high]
+    better = delta < 0 and not math.isnan(high) and high < 0
+    return (
+        f" Against '{baseline}' on all {len(diff)} drafts, '{current}' is {delta:+.4f}, "
+        f"95% interval {low:+.4f} to {high:+.4f}: "
+        + ("a reliable gain." if better else "not a reliable gain.")
     )
 
 
