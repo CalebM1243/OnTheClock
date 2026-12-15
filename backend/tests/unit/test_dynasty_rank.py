@@ -73,14 +73,37 @@ def test_rank_refuses_a_position_with_no_bar() -> None:
         rank_options([Candidate("w", "WR", 90.0)], MODEL, {"RB": 100.0}, season=2025)
 
 
-def test_a_rookie_map_missing_a_career_season_falls_back_to_the_curve() -> None:
+def test_a_rookie_map_missing_later_seasons_carries_on_from_its_last_line() -> None:
     gap = RookieMap(
         lines={("RB", y): Line(level=150.0, slope=-30.0, rookies=20) for y in range(2)},
         until=2024,
     )
     model = DynastyModel(CURVES, gap, DynastySettings(horizon=3, weight=0.9))
-    rookie = Candidate("r", "RB", 120.0, age=21.0, rookie_adp=1.0)
-    assert seasons_of(rookie, model) == (120.0, 120.0, 120.0)
+    # Lines for career seasons 0 and 1; season 2 is season 1 a year older on the curve
+    # (27 in season 2: the fall gives 0.8 x 0.8).
+    old = Candidate("r", "RB", 120.0, age=26.0, rookie_adp=1.0)
+    assert seasons_of(old, model) == pytest.approx((150.0, 150.0, 150.0 * 0.64))
+    # No age: carried flat, still from the map and not from this season's 120.
+    unknown = Candidate("u", "RB", 120.0, rookie_adp=1.0)
+    assert seasons_of(unknown, model) == pytest.approx((150.0, 150.0, 150.0))
+    # Distinct first two lines: season 2 carries on from season 1's, not season 0's.
+    rising = RookieMap(
+        lines={("RB", 0): Line(100.0, 0.0, 20), ("RB", 1): Line(180.0, 0.0, 20)},
+        until=2024,
+    )
+    got = seasons_of(old, DynastyModel(CURVES, rising, model.settings))
+    assert got == pytest.approx((100.0, 180.0, 180.0 * CURVES.ahead("RB", 27.0, 1)))
+    # Only a first-season line: both later seasons carry it on.
+    first_only = RookieMap(lines={("RB", 0): Line(150.0, -30.0, 20)}, until=2024)
+    young = Candidate("y", "RB", 120.0, age=22.0, rookie_adp=1.0)
+    assert seasons_of(young, DynastyModel(CURVES, first_only, model.settings)) == (
+        pytest.approx((150.0, 150.0, 150.0))
+    )
+    # No first-season line for the position: this season's points on the curve.
+    no_first = RookieMap(lines={("RB", 1): Line(150.0, -30.0, 20)}, until=2024)
+    assert seasons_of(old, DynastyModel(CURVES, no_first, model.settings)) == pytest.approx(
+        (120.0, 120.0 * 0.8, 120.0 * 0.8 * 0.64)
+    )
 
 
 def test_rank_counts_the_curves_spread() -> None:

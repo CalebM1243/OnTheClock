@@ -47,14 +47,26 @@ class DynastyModel:
 
 
 def seasons_of(candidate: Candidate, model: DynastyModel) -> tuple[float, ...]:
+    """The candidate's points for each season counted, this one first.
+
+    A rookie with a rookie-draft ADP follows the rookie map for every career season it
+    has a line for; a season past the last line (the crawl starts in 2021, so early
+    fits know only the first seasons of a career) carries the season before forward
+    on the age curve, a year older each time. A rookie with no line for his first
+    season, and anyone else, carries this season's points forward on the curve."""
     horizon = model.settings.horizon
     if candidate.rookie_adp is not None and model.rookie_map is not None:
-        fitted = [
-            model.rookie_map.expected(candidate.position, candidate.rookie_adp, year)
-            for year in range(horizon)
-        ]
-        if all(points is not None for points in fitted):
-            return tuple(points for points in fitted if points is not None)
+        first = model.rookie_map.expected(candidate.position, candidate.rookie_adp, 0)
+        if first is not None:
+            seasons = [first]
+            for year in range(1, horizon):
+                fitted = model.rookie_map.expected(candidate.position, candidate.rookie_adp, year)
+                if fitted is None:
+                    age = None if candidate.age is None else candidate.age + year - 1
+                    step = 1.0 if age is None else model.curves.ahead(candidate.position, age, 1)
+                    fitted = seasons[-1] * step
+                seasons.append(fitted)
+            return tuple(seasons)
     prospect = Prospect(candidate.player_id, candidate.position, candidate.points, candidate.age)
     return project(prospect, model.curves, horizon)
 
