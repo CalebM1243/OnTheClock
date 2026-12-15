@@ -530,7 +530,7 @@ switch ($Action) {
             Write-Output "          (while a runner runs: every $EveryMinutes minutes, built in $ExtensionCheckout)"
         }
         Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
-        Write-Output "Command:  powershell.exe $(Get-TaskArguments)"
+        Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe $(Get-TaskArguments)"
         Write-Output "Log:      $Log"
         Write-Output "Nothing was changed. Use -Action Register to set it up."
     }
@@ -551,7 +551,7 @@ switch ($Action) {
             try { Update-Extension $gitExe } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
         }
         $script:Echo = $false
-        $taskAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument (Get-TaskArguments) -WorkingDirectory $Data
+        $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ("//B //Nologo `"" + (Join-Path $PSScriptRoot "hidden-launch.vbs") + "`" powershell.exe " + (Get-TaskArguments)) -WorkingDirectory $Data
         $atLogOn = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
         $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $EveryMinutes)
         $settings = New-ScheduledTaskSettingsSet `

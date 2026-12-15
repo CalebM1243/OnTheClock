@@ -239,6 +239,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/snapshot-task.tests.ps1
+      - name: Scheduled tasks start through the hidden launcher
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/hidden-launch.tests.ps1
       - name: The job runner task script parses
         shell: pwsh
         run: |
@@ -280,6 +284,10 @@ jobs:
         shell: powershell
         timeout-minutes: 3
         run: .\deploy\tests\job-runner-task.tests.ps1
+      - name: The hidden launcher, for real
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\hidden-launch.windows.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)
