@@ -191,7 +191,9 @@ small file there:
 ```
 
 The task uploads only a folder named `models-...` directly in `data\`, only if it loads
-on the PC first, and skips one the server already has. What happened goes to
+on the PC first, and skips one the server already has. Like an automatic deploy, it
+waits while a draft is under way (the server's `/healthz` `liveDrafts`): the request
+stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
