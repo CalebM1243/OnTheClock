@@ -25,12 +25,12 @@ class _Client:
         self.week_calls = 0
         self.season_calls = 0
 
-    async def get_raw_week_projections(self, season: str, week: int) -> Any:
+    async def get_week_projections(self, season: str, week: int) -> Any:
         self.week_calls += 1
         await asyncio.sleep(0.01)  # concurrent callers overlap here
         return ROWS
 
-    async def get_raw_season_projections(self, season: str) -> Any:
+    async def get_season_projections(self, season: str) -> Any:
         self.season_calls += 1
         return ROWS
 

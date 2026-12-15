@@ -251,12 +251,7 @@ class SleeperClient:
     ) -> list[SleeperStatRow]:
         """Every player's projected season totals (see
         :mod:`ontheclock.adapters.sleeper.projections`). One call, about 3 MB."""
-        data = await self.get_raw_season_projections(season, positions)
-        if isinstance(data, list) and len(data) > MAX_ROWS:
-            raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
-        # Thousands of rows take tens of milliseconds to check: not on the event loop,
-        # where every live draft would wait for it.
-        return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
+        return await _stat_rows(await self.get_raw_season_projections(season, positions))
 
     async def get_raw_season_projections(
         self, season: str, positions: Sequence[str] = SEASON_POSITIONS
@@ -315,6 +310,13 @@ class SleeperClient:
             off_loop=True,
             fresh=True,
         )
+
+    async def get_week_projections(
+        self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> list[SleeperStatRow]:
+        """One regular-season week's projections, parsed and checked like
+        :meth:`get_season_projections`."""
+        return await _stat_rows(await self.get_raw_week_projections(season, week, positions))
 
     async def get_raw_nfl_state(self) -> Any:
         """Sleeper's view of the NFL calendar: ``season``, ``season_type`` (pre,
@@ -416,6 +418,16 @@ class SleeperClient:
         raise PlatformUnavailableError(
             f"Sleeper GET {shown} failed after {self._max_attempts} attempts: {last_error}"
         )
+
+
+async def _stat_rows(data: Any) -> list[SleeperStatRow]:
+    """A projections (or stats) payload as rows; a longer list than any real one, or
+    rows that don't parse, are :class:`UnexpectedPayloadError`."""
+    if isinstance(data, list) and len(data) > MAX_ROWS:
+        raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
+    # Thousands of rows take tens of milliseconds to check: not on the event loop,
+    # where every live draft would wait for it.
+    return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
 
 
 def _unparsable(what: str, exc: ValidationError, private: bool) -> UnexpectedPayloadError:
