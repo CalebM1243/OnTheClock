@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import FEED_ID_PATTERN, EspnFeeds, TooManyFeedsError
 from ontheclock.api.channel import LiveChannels
@@ -76,6 +77,10 @@ class StartFeed(DomainModel):
     players: list[EspnPlayer] = Field(default_factory=list, max_length=6000)
     """ESPN's player list (``players_wl``): id, name, position and team, used to match
     players ESPN and Sleeper don't share an id for."""
+    history: list[EspnPastSeason] = Field(default_factory=list, max_length=MAX_PAST_SEASONS)
+    """The league's earlier seasons, read by the extension with the person's ESPN login,
+    so each manager starts from their own past drafts. Empty for a new league (or an
+    older extension)."""
 
 
 class FeedStarted(DomainModel):
@@ -196,6 +201,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
             players=start.players,
             index=index,
             client=client_address(request),
+            history=start.history,
         )
     except UnexpectedPayloadError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

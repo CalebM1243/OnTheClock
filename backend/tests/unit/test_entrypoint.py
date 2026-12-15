@@ -188,6 +188,36 @@ def test_a_swap_interrupted_between_the_renames_is_put_back(tmp_path: Path) -> N
     assert {p.name for p in (tmp_path / "data").iterdir()} == {"bundle"}
 
 
+def test_past_drafts_use_the_volumes_list_when_none_was_deployed(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    data = tmp_path / "data"
+    assert seen["ONTHECLOCK_PROFILE_EXCLUSIONS_FILE"] == str(data / "profile_exclusions")
+    assert seen["ONTHECLOCK_PROFILE_SALT_FILE"] == str(data / "profile_salt")
+    # Nothing is made: a missing list is an empty one, and the salt waits for an entry.
+    assert not (data / "profile_exclusions").exists()
+    assert not (data / "profile_salt").exists()
+
+
+def test_a_deployed_list_wins_and_its_salt_is_left_to_the_server(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    bundle = pc_bundle(tmp_path)
+    (bundle / "profile_exclusions").write_text("# list\n")
+    seen, _ = run(tmp_path, bundle)
+    kept = tmp_path / "data" / "bundle"
+    assert seen["ONTHECLOCK_PROFILE_EXCLUSIONS_FILE"] == str(kept / "profile_exclusions")
+    assert "ONTHECLOCK_PROFILE_SALT_FILE" not in seen
+
+
+def test_a_list_or_salt_set_on_the_server_wins(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_PROFILE_EXCLUSIONS_FILE="/x")
+    assert "ONTHECLOCK_PROFILE_EXCLUSIONS_FILE" not in seen
+    assert "ONTHECLOCK_PROFILE_SALT_FILE" not in seen
+    seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_PROFILE_SALT="ab" * 16)
+    assert "ONTHECLOCK_PROFILE_SALT_FILE" not in seen
+
+
 def test_captures_are_kept_on_the_volume_unless_the_server_says_otherwise(tmp_path: Path) -> None:
     (tmp_path / "data").mkdir()
     seen, _ = run(tmp_path, ci_bundle(tmp_path))

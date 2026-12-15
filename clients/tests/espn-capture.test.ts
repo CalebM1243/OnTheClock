@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EspnCapture,
+  HISTORY_BUDGET_MS,
   READ_TIMEOUT_MS,
   type CapturePortLike,
   type CaptureWindow,
@@ -31,6 +32,13 @@ const RANKINGS = {
     },
   ],
 };
+
+/** A stand-in SHA-256: the text's char codes summed, as 64 hex digits. */
+function fakeDigest(text: string): string {
+  let sum = 0;
+  for (const ch of text) sum = (sum * 31 + ch.charCodeAt(0)) >>> 0;
+  return sum.toString(16).padStart(8, "0").repeat(8);
+}
 
 class Port implements CapturePortLike {
   readonly said: CaptureToWorker[] = [];
@@ -95,6 +103,9 @@ class Rig {
   > = {};
   changes = 0;
   invalidated = false;
+  clock = 0;
+  /** Reads whose URL has this in it never answer; they fail when aborted. */
+  hangs: string | null = null;
   readonly capture: EspnCapture;
 
   constructor(href = PAGE) {
@@ -110,11 +121,22 @@ class Rig {
       window: this.win,
       fetch: (url, init) => {
         this.reads.push({ url, init });
-        const answer = url.includes("/leaguedefaults/")
-          ? this.answers.rankings
-          : url.includes("/players")
-            ? this.answers.players
-            : this.answers.league;
+        if (this.hangs !== null && url.includes(this.hangs)) {
+          return new Promise((_, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          });
+        }
+        const past = Object.keys(this.answers).find(
+          (key) => key.startsWith("/") && url.includes(key),
+        );
+        const answer =
+          past !== undefined
+            ? this.answers[past]
+            : url.includes("/leaguedefaults/")
+              ? this.answers.rankings
+              : url.includes("/players")
+                ? this.answers.players
+                : this.answers.league;
         if (answer === undefined) throw new Error("no answer");
         return answer();
       },
@@ -127,6 +149,8 @@ class Rig {
       setTimeout: (callback, ms) => this.timers.set(callback, ms),
       clearTimeout: (handle) => this.timers.clear(handle),
       onChange: () => (this.changes += 1),
+      digest: (text) => Promise.resolve(fakeDigest(text)),
+      now: () => this.timers.time + this.clock,
     });
   }
 
@@ -288,6 +312,142 @@ describe("EspnCapture", () => {
     rig.capture.begin();
     await settle();
     expect(rig.port.said[0]).toMatchObject({ kind: "espnStart", players: PLAYERS });
+  });
+
+  describe("past seasons", () => {
+    const GUID = "{0D5F0A11-1111-2222-3333-444455556666}";
+    const json = (body: unknown) => () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    const failing = () =>
+      Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+    const team = { id: 3, name: "T", owners: [GUID], primaryOwner: GUID };
+    const pastLeague = {
+      id: 77,
+      seasonId: 2026,
+      members: [{ id: GUID }],
+      teams: [team],
+      draftDetail: {
+        drafted: true,
+        picks: [
+          { overallPickNumber: 1, teamId: 3, playerId: 9, memberId: GUID, autoDraftTypeId: 0 },
+        ],
+      },
+    };
+    const pastPlayers = [
+      { id: 9, fullName: "Nine" },
+      { id: 10, fullName: "Undrafted" },
+    ];
+
+    function rigWithPast(): Rig {
+      const rig = new Rig();
+      const league = {
+        ...LEAGUE,
+        teams: [team],
+        status: { previousSeasons: [2023, 2026, 2024, 2025, 2031] },
+      };
+      rig.answers.league = json(league);
+      rig.answers["/seasons/2026/segments"] = json(pastLeague);
+      rig.answers["/seasons/2026/players"] = json(pastPlayers);
+      rig.answers["/seasons/2025/segments"] = failing;
+      rig.answers["/seasons/2024/segments"] = json({ ...pastLeague, draftDetail: { picks: [] } });
+      return rig;
+    }
+
+    function rigWithThreeSeasons(): Rig {
+      const rig = rigWithPast();
+      for (const season of ["2025", "2024"]) {
+        rig.answers[`/seasons/${season}/segments`] = json(pastLeague);
+        rig.answers[`/seasons/${season}/players`] = json(pastPlayers);
+      }
+      return rig;
+    }
+
+    function started(rig: Rig): Extract<CaptureToWorker, { kind: "espnStart" }> {
+      const start = rig.port.said[0];
+      if (start?.kind !== "espnStart") throw new Error("no start");
+      return start;
+    }
+
+    it("reads the last three, newest first, and sends what it could read", async () => {
+      const rig = rigWithPast();
+      rig.capture.begin();
+      await settle();
+      const start = started(rig);
+      expect(start.history).toHaveLength(1);
+      const [season] = start.history ?? [];
+      expect(season).toMatchObject({ season: "2026", players: [{ id: 9, fullName: "Nine" }] });
+      // The failing season was tried once; 2023 and 2031 were never asked for.
+      const asked = rig.reads.map((r) => r.url).filter((u) => !u.includes("/2027/"));
+      expect(asked.filter((u) => u.includes("/2025/"))).toHaveLength(1);
+      expect(asked.some((u) => u.includes("/2023/") || u.includes("/2031/"))).toBe(false);
+      // The drafted players were asked for by id.
+      const players = rig.reads.find((r) => r.url.includes("/2026/players"));
+      expect(players?.init.headers).toEqual({ "X-Fantasy-Filter": '{"filterIds":{"value":[9]}}' });
+    });
+
+    it("names owners by key and never sends an ESPN account id", async () => {
+      const rig = rigWithPast();
+      rig.capture.begin();
+      await settle();
+      const start = started(rig);
+      const teams = (start.league.teams ?? []) as Record<string, unknown>[];
+      const pastTeams = ((start.history?.[0]?.league as Record<string, unknown>).teams ??
+        []) as Record<string, unknown>[];
+      expect(teams[0]?.ownerKey).toMatch(/^[0-9a-f]{32}$/);
+      // The same person in both seasons: the same key.
+      expect(pastTeams[0]?.ownerKey).toBe(teams[0]?.ownerKey);
+      const sent = JSON.stringify(start);
+      expect(sent).not.toContain("0D5F0A11");
+      expect(sent).not.toContain("memberId");
+      expect(sent).toContain('"autoDraftTypeId":0');
+    });
+
+    it("keeps a season whose players can't be read, without their names", async () => {
+      const rig = rigWithThreeSeasons();
+      rig.answers["/seasons/2026/players"] = () => Promise.reject(new Error("slow"));
+      rig.capture.begin();
+      await settle();
+      const start = started(rig);
+      expect(start.history?.map((h) => h.season)).toEqual(["2026", "2025", "2024"]);
+      expect(start.history?.[0]).toMatchObject({ season: "2026", players: [] });
+    });
+
+    it("reads the seasons side by side, each cut to the budget", async () => {
+      const rig = rigWithThreeSeasons();
+      rig.hangs = "/seasons/2026/"; // the newest past season never answers
+      rig.capture.begin();
+      await settle();
+      expect(rig.port.said).toHaveLength(0); // still waiting on 2026
+      // The older seasons did not wait for it.
+      for (const season of ["2025", "2024"]) {
+        expect(rig.reads.some((r) => r.url.includes(`/seasons/${season}/players`))).toBe(true);
+      }
+      await rig.tick(HISTORY_BUDGET_MS - 1);
+      expect(rig.port.said).toHaveLength(0);
+      await rig.tick(1); // the budget is spent: 2026's read is cut off there
+      await settle();
+      const start = started(rig);
+      expect(start.history?.map((h) => h.season)).toEqual(["2025", "2024"]);
+      expect(rig.reads.filter((r) => r.url.includes("/seasons/2026/"))).toHaveLength(1);
+    });
+
+    it("starts the feed at the budget without a season that never answers", async () => {
+      const rig = rigWithThreeSeasons();
+      rig.hangs = "/seasons/2025/";
+      rig.capture.begin();
+      await settle();
+      expect(rig.port.said).toHaveLength(0); // waiting on 2025
+      await rig.tick(HISTORY_BUDGET_MS);
+      await settle();
+      expect(started(rig).history?.map((h) => h.season)).toEqual(["2026", "2024"]);
+    });
+
+    it("sends no history for a league in its first season", async () => {
+      const rig = new Rig();
+      rig.capture.begin();
+      await settle();
+      expect(started(rig).history).toEqual([]);
+    });
   });
 
   it("reconnects to a restarted worker and sends everything again", async () => {

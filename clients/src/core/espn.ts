@@ -150,6 +150,7 @@ const PICK_KEYS = [
   "keeper",
   "reservedForKeeper",
   "bidAmount",
+  "autoDraftTypeId",
 ] as const;
 const PLAYER_KEYS = ["id", "fullName", "defaultPositionId", "proTeamId"] as const;
 
@@ -167,9 +168,13 @@ function teamForServer(team: unknown): Json {
 
 /**
  * The league JSON with only what the server reads. Account ids (team `owners`,
- * `members`, a pick's `memberId`) and everything else are left behind.
+ * `members`, a pick's `memberId`) and everything else are left behind; each team gets
+ * its owner key from `ownerKeys` instead (see {@link ownerKey}), when there is one.
  */
-export function leagueForServer(league: unknown): Json {
+export function leagueForServer(
+  league: unknown,
+  ownerKeys: ReadonlyMap<number, string> = new Map(),
+): Json {
   if (!isObject(league)) return {};
   const settings = isObject(league.settings) ? league.settings : {};
   const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
@@ -192,7 +197,11 @@ export function leagueForServer(league: unknown): Json {
           .map((item) => pick(item, ["statId", "points", "pointsOverrides"])),
       },
     },
-    teams: teams.slice(0, 64).map(teamForServer),
+    teams: teams.slice(0, 64).map((team) => {
+      const kept = teamForServer(team);
+      const key = Number.isInteger(kept.id) ? ownerKeys.get(kept.id as number) : undefined;
+      return key === undefined ? kept : { ...kept, ownerKey: key };
+    }),
     draftDetail: {
       ...pick(detail, ["drafted", "inProgress"]),
       picks: picks.slice(0, 6400).map((p) => pick(p, PICK_KEYS)),
@@ -250,4 +259,116 @@ export function playersForServer(
     if (!seen.has(id)) out.push(ranked);
   }
   return out;
+}
+
+// ------------------------------------------------------------------ past seasons
+
+/** Earlier seasons read for each manager's history. The server weighs a season half as
+ * much for every year back, so a fourth adds almost nothing. */
+export const MAX_PAST_SEASONS = 3;
+/** Players sent with one past season: the drafted ones. */
+export const MAX_PAST_PLAYERS = 1000;
+
+/** SHA-256 of a text, as lower-case hex (`crypto.subtle` in the extension). */
+export type Digest = (text: string) => Promise<string>;
+
+export const webDigest: Digest = async (text) => {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+const OWNER_ID = /^\{[0-9A-Fa-f-]{36}\}$/;
+
+/**
+ * A team owner's key: names the same person in every season of one league, so their
+ * past drafts can be matched to this season's team, without their ESPN account id
+ * (`{GUID}`) ever leaving the page. It is a SHA-256 of the league id and the account
+ * id, so it can't be turned back into the id, and differs between leagues.
+ */
+export async function ownerKey(leagueId: string, owner: string, digest: Digest): Promise<string> {
+  const hex = await digest(`ontheclock-espn-owner\n${leagueId}\n${owner.toUpperCase()}`);
+  return hex.slice(0, 32);
+}
+
+/** Team id -> owner key, from the teams' `primaryOwner` (else their first owner). */
+export async function ownerKeys(
+  league: unknown,
+  leagueId: string,
+  digest: Digest,
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  const teams = isObject(league) && Array.isArray(league.teams) ? league.teams : [];
+  for (const team of (teams as unknown[]).slice(0, 64)) {
+    if (!isObject(team) || !Number.isInteger(team.id)) continue;
+    const owners: unknown[] = Array.isArray(team.owners) ? (team.owners as unknown[]) : [];
+    const owner = typeof team.primaryOwner === "string" ? team.primaryOwner : owners[0];
+    if (typeof owner !== "string" || !OWNER_ID.test(owner)) continue;
+    out.set(team.id as number, await ownerKey(leagueId, owner, digest));
+  }
+  return out;
+}
+
+/** The league's earlier seasons to read, newest first: ESPN lists them in
+ * `status.previousSeasons`. */
+export function pastSeasons(league: unknown, season: string): string[] {
+  const status = isObject(league) && isObject(league.status) ? league.status : {};
+  const listed = Array.isArray(status.previousSeasons) ? status.previousSeasons : [];
+  const current = Number(season);
+  const years = (listed as unknown[]).filter(
+    (year): year is number =>
+      Number.isInteger(year) && (year as number) >= 2000 && (year as number) < current,
+  );
+  return [...new Set(years)]
+    .sort((a, b) => b - a)
+    .slice(0, MAX_PAST_SEASONS)
+    .map(String);
+}
+
+/** Where one earlier season of the league is read from (the same views as this one). */
+export function pastLeagueUrl(room: DraftRoom, season: string): string {
+  return leagueUrl({ ...room, season });
+}
+
+/** The drafted players' ids of a season's league JSON (at most {@link MAX_PAST_PLAYERS}). */
+export function draftedIds(league: unknown): number[] {
+  const detail = isObject(league) && isObject(league.draftDetail) ? league.draftDetail : {};
+  const picks = Array.isArray(detail.picks) ? detail.picks : [];
+  const ids = new Set<number>();
+  for (const entry of picks as unknown[]) {
+    const id = isObject(entry) ? entry.playerId : undefined;
+    if (Number.isInteger(id) && id !== -1 && id !== 0) ids.add(id as number);
+    if (ids.size >= MAX_PAST_PLAYERS) break;
+  }
+  return [...ids];
+}
+
+/** Where a past season's drafted players are read from: ESPN's player list for that
+ * season, asked for just these ids (`X-Fantasy-Filter`, {@link pastPlayersFilter}). */
+export function pastPlayersUrl(season: string): string {
+  return `${READS}/${season}/players?view=players_wl`;
+}
+
+export function pastPlayersFilter(ids: readonly number[]): string {
+  return JSON.stringify({ filterIds: { value: ids } });
+}
+
+/** One earlier season as the server takes it: the league cut down like this season's
+ * (with owner keys) and the drafted players. */
+export function pastSeasonForServer(
+  season: string,
+  league: unknown,
+  players: unknown,
+  keys: ReadonlyMap<number, string>,
+): Json {
+  const drafted = new Set(draftedIds(league));
+  const listed = Array.isArray(players) ? (players as unknown[]) : [];
+  const wanted = listed.filter((entry) => {
+    const player = isObject(entry) && isObject(entry.player) ? entry.player : entry;
+    return isObject(player) && drafted.has(player.id as number);
+  });
+  return {
+    season,
+    league: leagueForServer(league, keys),
+    players: playersForServer(wanted).slice(0, MAX_PAST_PLAYERS),
+  };
 }

@@ -9,15 +9,24 @@
  * panel exists, `espn-content.ts` shows one small notice (text only).
  */
 import {
+  draftedIds,
   draftRoomFromUrl,
   forwardable,
   leagueForServer,
   leagueUrl,
+  ownerKeys,
+  pastLeagueUrl,
+  pastPlayersFilter,
+  pastPlayersUrl,
+  pastSeasonForServer,
+  pastSeasons,
   playersForServer,
   playersUrl,
   rankingsFrom,
   rankingsUrl,
   RANKINGS_FILTER,
+  webDigest,
+  type Digest,
   type DraftRoom,
 } from "../core/espn";
 import { BATCH, MAX_LINES, type CaptureToWorker, type WorkerToCapture } from "./espn-relay";
@@ -50,10 +59,19 @@ export interface CaptureDeps {
   /** Told of every change of feed or problem (the overlay looks at `feedId`). */
   readonly onChange?: () => void;
   readonly today?: Date;
+  /** SHA-256 for owner keys (default: the browser's `crypto.subtle`). */
+  readonly digest?: Digest;
+  /** Milliseconds now (default `Date.now`), for the past seasons' time budget. */
+  readonly now?: () => number;
 }
 
 export const READ_TIMEOUT_MS = 15_000;
 export const READ_TRIES = 3;
+/** Past seasons are a bonus, and every feed start (a reload mid-draft too) waits for
+ * them: one try per read, and all of them together within this budget. A read that
+ * would run past it is cut to what is left. */
+export const HISTORY_BUDGET_MS = 6_000;
+type Json = Record<string, unknown>;
 const MAX_PORT_FAILURES = 10;
 const FLUSH_MS = 250;
 
@@ -141,11 +159,16 @@ export class EspnCapture {
 
   // ---------------------------------------------------------------- the league
 
-  private async readJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
+  private async readJson(
+    url: string,
+    headers: Record<string, string> = {},
+    tries = READ_TRIES,
+    timeoutMs = READ_TIMEOUT_MS,
+  ): Promise<unknown> {
     let last: unknown = null;
-    for (let attempt = 1; attempt <= READ_TRIES; attempt += 1) {
+    for (let attempt = 1; attempt <= tries; attempt += 1) {
       const controller = new AbortController();
-      const timer = this.deps.setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+      const timer = this.deps.setTimeout(() => controller.abort(), timeoutMs);
       try {
         const reply = await this.deps.fetch(url, {
           credentials: "include",
@@ -192,14 +215,51 @@ export class EspnCapture {
       // Predictions fall back on the models' own order without ESPN's ranking.
       rankings = null;
     }
+    const digest = this.deps.digest ?? webDigest;
+    const keys = await ownerKeys(league, room.leagueId, digest).catch(() => new Map());
+    const history = await this.readHistory(room, league, digest);
     if (this.dead) return;
     this.start = {
       kind: "espnStart",
       room,
-      league: leagueForServer(league),
+      league: leagueForServer(league, keys),
       players: playersForServer(players, rankingsFrom(rankings)),
+      history,
     };
     this.say(this.start);
+  }
+
+  /**
+   * The league's earlier seasons, read with the page's login like this one, so each
+   * manager can start from their own past drafts. Whatever can't be read is left out:
+   * history is a bonus and never stops the feed.
+   */
+  private async readHistory(room: DraftRoom, league: unknown, digest: Digest): Promise<Json[]> {
+    const now = this.deps.now ?? Date.now;
+    const deadline = now() + HISTORY_BUDGET_MS;
+    const read = (url: string, headers: Record<string, string> = {}): Promise<unknown> => {
+      const left = deadline - now();
+      if (left <= 0) return Promise.reject(new Error("out of time"));
+      return this.readJson(url, headers, 1, left);
+    };
+    // The seasons are read side by side, so the feed waits for the slowest season's
+    // two reads, not for every read in turn.
+    const one = async (season: string): Promise<Json | null> => {
+      try {
+        const past = await read(pastLeagueUrl(room, season));
+        const ids = draftedIds(past);
+        if (ids.length === 0 || this.dead) return null;
+        const players = await read(pastPlayersUrl(season), {
+          "X-Fantasy-Filter": pastPlayersFilter(ids),
+        }).catch(() => []);
+        const keys = await ownerKeys(past, room.leagueId, digest);
+        return pastSeasonForServer(season, past, players, keys);
+      } catch {
+        return null; // That season is left out; the others may still be read.
+      }
+    };
+    const seasons = await Promise.all(pastSeasons(league, room.season).map(one));
+    return seasons.filter((season): season is Json => season !== null);
   }
 
   // ------------------------------------------------------------------ worker

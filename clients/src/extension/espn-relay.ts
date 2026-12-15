@@ -43,6 +43,8 @@ export type CaptureToWorker =
       readonly room: Room;
       readonly league: Record<string, unknown>;
       readonly players: readonly Record<string, unknown>[];
+      /** The league's earlier seasons (league and drafted players each), newest first. */
+      readonly history?: readonly Record<string, unknown>[];
     }
   | { readonly kind: "espnLines"; readonly lines: readonly string[] }
   | { readonly kind: "ping" };
@@ -74,17 +76,28 @@ function readLines(message: Record<string, unknown>): CaptureToWorker | null {
   return { kind: "espnLines", lines: lines as string[] };
 }
 
+/** Most past seasons a start may carry (the server takes five). */
+export const MAX_HISTORY = 5;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function readStart(message: Record<string, unknown>): CaptureToWorker | null {
-  const { room, league, players } = message;
+  const { room, league, players, history } = message;
   const read = readRoom(room);
   if (read === null) return null;
-  if (typeof league !== "object" || league === null || Array.isArray(league)) return null;
+  if (!isRecord(league)) return null;
   if (!Array.isArray(players) || players.length > 6000) return null;
+  // A start without history (an older page script) is still a start.
+  const past = history === undefined ? [] : history;
+  if (!Array.isArray(past) || past.length > MAX_HISTORY || !past.every(isRecord)) return null;
   return {
     kind: "espnStart",
     room: read,
-    league: league as Record<string, unknown>,
+    league,
     players: players as Record<string, unknown>[],
+    history: past,
   };
 }
 
@@ -332,6 +345,7 @@ export class EspnRelay {
       season: start.room.season,
       league: start.league,
       players: start.players,
+      history: start.history ?? [],
     });
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;

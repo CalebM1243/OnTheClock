@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -42,16 +42,23 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.config import Settings, get_settings
+from ontheclock.domain.enums import Platform
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
-from ontheclock.sessions.history import HistorySettings, SleeperHistory
+from ontheclock.sessions.history import (
+    EspnHistory,
+    HistorySettings,
+    PlatformHistory,
+    SleeperHistory,
+)
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -330,6 +337,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "commit": settings.deployed_commit or "unknown",
             "models": request.app.state.models_status
             or ("present" if _models_present(settings.models_dir) else "missing"),
+            # Whether managers start from their past drafts (league history and
+            # profiles): off when no exclusion list is configured or seasons is 0.
+            "history": "on" if _history_on(settings) else "off",
             **_captures_health(request.app),
             **_monitor_health(request.app),
         }
@@ -386,6 +396,11 @@ async def _predictions(
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
+
+
+def _history_on(settings: Settings) -> bool:
+    """Whether past drafts are read for the drafts followed (models are needed too)."""
+    return settings.profile_exclusions_file is not None and settings.history_seasons > 0
 
 
 def _uploads_on(settings: Settings) -> bool:
@@ -514,15 +529,19 @@ def _prediction_service(
     list is read from ``projections`` (unless turned off)."""
     history = None
     exclusions = settings.profile_exclusions_file
-    if store is not None and exclusions is not None and settings.history_seasons > 0:
-        history = SleeperHistory(
-            reader,
-            store.loaded,
-            HistorySettings(
-                exclusions_file=exclusions,
-                salt_file=settings.profile_salt_file,
-                seasons=settings.history_seasons,
-            ),
+    if store is not None and exclusions is not None and _history_on(settings):
+        history_settings = HistorySettings(
+            exclusions_file=exclusions,
+            salt_file=settings.profile_salt_file,
+            seasons=settings.history_seasons,
+        )
+        history = PlatformHistory(
+            {
+                Platform.SLEEPER: SleeperHistory(reader, store.loaded, history_settings),
+                Platform.ESPN: EspnHistory(
+                    _feed_history(espn_feeds), store.loaded, history_settings
+                ),
+            }
         )
     return PredictionService(
         store.predictor_for if store is not None else None,
@@ -537,6 +556,19 @@ def _prediction_service(
         history=history,
         room_list=_room_lists(settings, projections, espn_feeds),
     )
+
+
+def _feed_history(
+    espn_feeds: Callable[[], EspnFeeds | None],
+) -> Callable[[str], tuple[Sequence[CorpusDraft], Sequence[str]] | None]:
+    """The past drafts an ESPN feed was started with, by feed id (see EspnHistory)."""
+
+    def sent(feed_id: str) -> tuple[Sequence[CorpusDraft], Sequence[str]] | None:
+        feeds = espn_feeds()
+        feed = feeds.get(feed_id) if feeds is not None else None
+        return None if feed is None else (feed.history, feed.history_notes)
+
+    return sent
 
 
 def _room_lists(

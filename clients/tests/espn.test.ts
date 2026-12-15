@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  draftedIds,
+  MAX_PAST_PLAYERS,
+  ownerKey,
+  ownerKeys,
+  pastSeasonForServer,
+  pastSeasons,
+  webDigest,
   draftRoomFromUrl,
   forwardable,
   isDraftSocket,
@@ -382,5 +389,69 @@ describe("installTap", () => {
     page.location.href = "::bad::";
     installTap(page);
     expect(() => page.open("wss://fantasydraft.espn.com/x")).not.toThrow();
+  });
+});
+
+describe("past seasons", () => {
+  const GUID = "{0d5f0a11-1111-2222-3333-444455556666}";
+
+  it("makes an owner key from the league and the owner, case aside", async () => {
+    // SHA-256 of "ontheclock-espn-owner\n77\n{0D5F0A11-...}", first 32 hex digits.
+    expect(await ownerKey("77", GUID, webDigest)).toBe("6770a52afa49441d99154f66c20898c8");
+    expect(await ownerKey("77", GUID.toUpperCase(), webDigest)).toBe(
+      await ownerKey("77", GUID, webDigest),
+    );
+    expect(await ownerKey("78", GUID, webDigest)).not.toBe(await ownerKey("77", GUID, webDigest));
+  });
+
+  it("keys teams by their primary owner, else their first, and skips the rest", async () => {
+    const league = {
+      teams: [
+        { id: 1, primaryOwner: GUID, owners: ["{AAAAAAAA-1111-2222-3333-444455556666}", GUID] },
+        { id: 2, owners: [GUID] },
+        { id: 3, owners: [] },
+        { id: 4, primaryOwner: "not an id" },
+        { id: "5", primaryOwner: GUID },
+      ],
+    };
+    const keys = await ownerKeys(league, "77", webDigest);
+    expect([...keys.keys()]).toEqual([1, 2]);
+    expect(keys.get(1)).toBe(keys.get(2));
+    expect(await ownerKeys(null, "77", webDigest)).toEqual(new Map());
+  });
+
+  it("lists up to three earlier seasons, newest first", () => {
+    const league = { status: { previousSeasons: [2019, 2025, 2026, 2026, 2027, "2024", 2023] } };
+    expect(pastSeasons(league, "2027")).toEqual(["2026", "2025", "2023"]);
+    expect(pastSeasons({}, "2027")).toEqual([]);
+    expect(pastSeasons({ status: { previousSeasons: "2026" } }, "2027")).toEqual([]);
+  });
+
+  it("sends only the drafted players and no account ids", () => {
+    const league = {
+      teams: [{ id: 1, owners: [GUID] }],
+      members: [{ id: GUID }],
+      draftDetail: {
+        drafted: true,
+        picks: [
+          { overallPickNumber: 1, teamId: 1, playerId: 9, memberId: GUID },
+          { overallPickNumber: 2, teamId: 1, playerId: -1 },
+        ],
+      },
+    };
+    const players = [{ id: 9, fullName: "Nine" }, { player: { id: 10 } }, "junk"];
+    const out = pastSeasonForServer("2026", league, players, new Map([[1, "ab".repeat(16)]]));
+    expect(out.players).toEqual([{ id: 9, fullName: "Nine" }]);
+    expect(JSON.stringify(out)).not.toContain("0d5f0a11");
+    expect(out).toMatchObject({
+      season: "2026",
+      league: { teams: [{ id: 1, ownerKey: "ab".repeat(16) }] },
+    });
+  });
+
+  it("caps the drafted ids", () => {
+    const picks = Array.from({ length: MAX_PAST_PLAYERS + 5 }, (_, i) => ({ playerId: i + 1 }));
+    expect(draftedIds({ draftDetail: { picks } })).toHaveLength(MAX_PAST_PLAYERS);
+    expect(draftedIds(null)).toEqual([]);
   });
 });

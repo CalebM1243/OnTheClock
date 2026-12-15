@@ -277,8 +277,16 @@ draft ranking for the league's kind (PPR, standard or superflex) as the room's l
 the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
 rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
 translated to Sleeper stat keys (stats with no Sleeper equivalent are reported back as
-`scoringNotRead`). There is no history for ESPN leagues (no lookup of a member's past
-drafts), and auctions get the board and auction advice (ESPN's live lines carry no sale
+`scoringNotRead`). **League history:** ESPN keeps a league's past seasons under the
+same id, readable only with a member's login, so the extension reads up to three
+earlier seasons (`status.previousSeasons`; the league, then just the drafted players by
+id) when it reads this one, and sends them with the feed (`history`). Managers are
+matched by **owner key**, a SHA-256 of the league id and the team's primary owner cut
+to 32 hex digits, made in the page: ESPN account ids never leave it. The server turns
+each season into a corpus draft (`adapters/espn/history.py`) and `EspnHistory` replays
+them into starting styles with the same weights and caps as Sleeper's league history.
+Past seasons are read side by side, one try each, all within a 6-second budget (a read is cut to the time left), so a feed start, a mid-draft reload included, waits for the slowest season's two reads and at most 6 s. This happens once, when the room opens; no pick waits on history: the server reads past drafts in the background, and each pick's prediction does the same work with or without them (`tests/unit/test_history_speed.py`).
+There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board and auction advice (ESPN's live lines carry no sale
 prices that we know of yet, so every budget there looks full: the advice counts the
 missing prices).
 
@@ -421,7 +429,10 @@ again. The server reads them **once per followed draft**:
   pick; the live channel pushes the new report.)
 * **the exclusion list is required** (`ONTHECLOCK_PROFILE_EXCLUSIONS_FILE`). A server
   that can't know who asked not to be profiled reads nobody's past drafts, and one whose
-  list can't be read (a damaged file, the wrong salt) reads nobody's either;
+  list can't be read (a damaged file, the wrong salt) reads nobody's either. The image
+  points it at the volume's own list (`/data/profile_exclusions`, empty until someone
+  asks, salt beside it) when no deploy brought one, so past drafts are on by default;
+  `/healthz` says `history: on|off`;
 * every manager of the draft is looked up, the team a report is for included: until
   there are accounts the server doesn't know which team is its user's. A report never
   uses the style of the team it is for. Nothing is stored: the starting styles live in

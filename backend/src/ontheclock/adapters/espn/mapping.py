@@ -385,7 +385,9 @@ def build_context(
     managers = tuple(
         Manager(
             platform_id=str(team.id),
-            user_id=None,
+            # The owner key (never the ESPN account id): it matches this manager to
+            # the same person in the league's past drafts.
+            user_id=team.owner_key,
             display_name=None,
             team_name=team.display_name,
             draft_slot=slot_of.get(str(team.id)),
