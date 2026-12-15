@@ -192,7 +192,7 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
  * against 52% for real managers, but in 2025 its odds read about 9 points high.
  */
 export const GENEROUS =
-  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (13% of all teams did) and made the playoffs 62-68% of the time (52% for the rest), a little below their odds";
+  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (13% of all teams did) and made the playoffs 62-68% of the time (52% for the rest), a little below their odds.";
 
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;
