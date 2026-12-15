@@ -75,8 +75,14 @@ seat holds is not on a rival's roster (if he was a rival's starter, the rival's 
 bench player of the same position, chosen with hindsight, plays instead), and a
 contested claim is settled by the rival's real claim in that run: in a FAAB league
 the seat must bid more (ties lose); in a waiver-order league any rival claim in the
-same run beats the seat. A player is free at a run when no rival held him at the end
-of the week before. Which week's games a run comes before is read from the data
+same run beats the seat. A player is free at a run when no team, the seat's real
+manager included, held him at the end of the week before: a player the real manager
+added stays his while the real manager kept him, so the replay can't wait for proof
+and add him later for nothing (and a draftee the replay dropped can't come back while
+the real manager still had him). Two simplifications remain, in opposite directions:
+the hindsight bench sub above favours the rivals, and a rival who loses a contested
+player to the seat does not fall back to another claim (it keeps only the claims it
+really filed), which favours the seat. Which week's games a run comes before is read from the data
 (`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
 
 **No future knowledge.** A strategy decides week `w` from the preseason projections

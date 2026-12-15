@@ -7,13 +7,14 @@ import argparse
 import json
 import sys
 from collections import OrderedDict
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason, read_seasons
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
-from ontheclock.waivers.checks import leg_offset_check, scoring_check
+from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import News
 from ontheclock.waivers.replay import Strategy
@@ -110,6 +111,23 @@ class _StatsCache:
         return stats
 
 
+SCORING_CHECK_LEAGUES = 500
+"""How many leagues the scoring check reads: enough to show a scoring table that
+doesn't match anywhere in the sample, without reading every player-week of a big run."""
+
+
+def _scoring(
+    seasons: Sequence[LeagueSeason], stats_for: Callable[[LeagueSeason], SeasonStats]
+) -> ScoringCheck:
+    total = ScoringCheck(0, 0)
+    for season in seasons[:SCORING_CHECK_LEAGUES]:
+        try:
+            total += scoring_check(season, stats_for(season))
+        except ValueError:
+            continue  # the backtest counts it as left out
+    return total
+
+
 def _strategies(text: str) -> list[Strategy]:
     names = [n.strip() for n in text.split(",") if n.strip()]
     unknown = [n for n in names if n not in STRATEGIES]
@@ -137,7 +155,7 @@ def run(args: argparse.Namespace) -> int:
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
-    print(scoring_check(seasons[0], stats_for(seasons[0])).summary(), file=sys.stderr)
+    print(_scoring(seasons, stats_for).summary(), file=sys.stderr)
     report = run_waiver_backtest(seasons, stats_for, strategies, config)
     print(report.summary())
     if args.out is not None:

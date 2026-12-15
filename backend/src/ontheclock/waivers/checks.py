@@ -63,6 +63,9 @@ class ScoringCheck:
     compared: int
     matched: int
 
+    def __add__(self, other: ScoringCheck) -> ScoringCheck:
+        return ScoringCheck(self.compared + other.compared, self.matched + other.matched)
+
     def summary(self) -> str:
         if not self.compared:
             return "scoring: nothing to compare"

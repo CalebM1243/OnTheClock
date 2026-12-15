@@ -241,7 +241,10 @@ def replay(league: ReplayLeague, seat: int, strategy: Strategy, knowledge: Knowl
     held: dict[int, frozenset[str]] = {}
     points: list[float] = []
     for week in league.weeks:
-        taken = frozenset().union(*(league.held_before(t, week) for t in league.teams if t != seat))
+        # Rivals' real rosters, and also whom the seat's real manager held going into
+        # this run: no rival ever claimed those (the real manager had them), so leaving
+        # them free would let the replay wait for proof and add them later for nothing.
+        taken = frozenset().union(*(league.held_before(t, week) for t in league.teams))
         free = pool - taken - state.roster
         view = SeatView(
             week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
