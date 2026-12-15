@@ -139,3 +139,41 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(() => new SleeperFeeder(deps.deps, "abc")).toThrow(RangeError);
   });
 });
+
+describe("saying how the feed went (for diagnostics)", () => {
+  it("starts with no try, then says ok", async () => {
+    const { feeder } = rig();
+    expect(feeder.state).toBe("no try yet");
+    await feeder.prime();
+    expect(feeder.state).toBe("ok");
+  });
+
+  it("names Sleeper's status when Sleeper refuses", async () => {
+    const { feeder } = rig({ sleeperDown: true });
+    await feeder.prime();
+    expect(feeder.state).toBe("Sleeper answered 503");
+  });
+
+  it("names the server's status when the server refuses", async () => {
+    const { feeder } = rig({ refuse: 429 });
+    await feeder.prime();
+    expect(feeder.state).toBe("the server answered 429 to the feed");
+  });
+
+  it("says a blocked request (a TypeError from fetch) is a network or CORS error, with no address", async () => {
+    const feeder = new SleeperFeeder(
+      {
+        fetch: () => Promise.reject(new TypeError("Failed to fetch https://api.sleeper.app/x")),
+        baseUrl: "https://server.test",
+        token: "tok",
+        setTimeout: () => 0,
+        clearTimeout: () => undefined,
+        now: () => 0,
+      },
+      DRAFT,
+    );
+    await feeder.prime();
+    expect(feeder.state).toContain("CORS");
+    expect(feeder.state).not.toContain("sleeper.app");
+  });
+});

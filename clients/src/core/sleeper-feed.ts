@@ -71,12 +71,21 @@ export class SleeperFeeder {
   private auction = false;
   private followUps: number[] = [];
   private lastCount = -1;
+  private lastProblem = "no try yet";
+  private sleeperProblem = "Sleeper's picks were not a list";
+  private serverProblem = "the server did not take the picks";
 
   constructor(
     private readonly deps: FeedDeps,
     readonly draftId: string,
   ) {
     if (!DRAFT_ID.test(draftId)) throw new RangeError("a Sleeper draft id is a number");
+  }
+
+  /** How the last try went, in words for a bug report: "ok", or what failed. Holds no
+   * address, id or key. */
+  get state(): string {
+    return this.lastProblem;
   }
 
   /** One read and post, now: the server should hear of the draft before the panel's
@@ -146,7 +155,7 @@ export class SleeperFeeder {
     this.busy = true;
     try {
       const picks = await this.readSleeper(`/draft/${this.draftId}/picks`);
-      if (!Array.isArray(picks)) return this.fail();
+      if (!Array.isArray(picks)) return this.fail(this.sleeperProblem);
       const now = this.deps.now();
       let draft: unknown = undefined;
       const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
@@ -161,18 +170,24 @@ export class SleeperFeeder {
       if (picks.length > this.lastCount) this.followUps = []; // the pick is in
       this.lastCount = picks.length;
       const taken = await this.post(picks, draft);
-      if (taken) this.failures = 0;
-      else this.failures = Math.min(this.failures + 1, 5);
+      if (taken) {
+        this.failures = 0;
+        this.lastProblem = "ok";
+      } else {
+        this.failures = Math.min(this.failures + 1, 5);
+        this.lastProblem = this.serverProblem;
+      }
       return taken;
-    } catch {
-      return this.fail();
+    } catch (error) {
+      return this.fail(describeFailure(error, "could not read Sleeper or reach the server"));
     } finally {
       this.busy = false;
     }
   }
 
-  private fail(): boolean {
+  private fail(problem: string): boolean {
     this.failures = Math.min(this.failures + 1, 5);
+    this.lastProblem = problem;
     return false;
   }
 
@@ -182,12 +197,19 @@ export class SleeperFeeder {
       method: "GET",
       signal,
     });
-    if (!reply.ok) return null;
+    if (!reply.ok) {
+      this.sleeperProblem = `Sleeper answered ${reply.status}`;
+      return null;
+    }
     const text = await reply.text();
-    if (text.length > MAX_FEED_CHARS) return null;
+    if (text.length > MAX_FEED_CHARS) {
+      this.sleeperProblem = "Sleeper's answer was too large";
+      return null;
+    }
     try {
       return JSON.parse(text) as unknown;
     } catch {
+      this.sleeperProblem = "Sleeper's answer was not JSON";
       return null;
     }
   }
@@ -207,12 +229,26 @@ export class SleeperFeeder {
         signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       },
     );
-    if (!reply.ok) return false;
+    if (!reply.ok) {
+      this.serverProblem = `the server answered ${reply.status} to the feed`;
+      return false;
+    }
     try {
       const said = JSON.parse(await reply.text()) as unknown;
-      return isRecord(said) && said.taken === true;
+      const taken = isRecord(said) && said.taken === true;
+      if (!taken) this.serverProblem = "the server did not take the picks (draft over?)";
+      return taken;
     } catch {
+      this.serverProblem = "the server's answer to the feed was not JSON";
       return false;
     }
   }
+}
+
+/** A thrown fetch error as a short phrase: its name only (a message may hold an address). */
+function describeFailure(error: unknown, fallback: string): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return "timed out";
+  if (name === "TypeError") return "network or CORS error (the browser blocked the request)";
+  return fallback;
 }

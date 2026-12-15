@@ -49,6 +49,8 @@ export interface PanelProps {
   /** Left out where there is no server to tell (still pictures): no control is shown. */
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
+  /** Copies the text for a bug report; true if it worked. Left out: no button. */
+  readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
@@ -766,7 +768,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
       {view.clock ? <Clock clock={view.clock} /> : null}
 
-      <Notices view={view} onRetry={props.onRetry} />
+      <Notices view={view} onRetry={props.onRetry} onCopy={props.onCopyDiagnostics} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -784,6 +786,7 @@ export function Panel(props: PanelProps): JSX.Element {
             connection={view.connection}
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
+            onCopy={props.onCopyDiagnostics}
           />
         )}
       </div>
@@ -900,7 +903,11 @@ function Header(props: {
 
 /** The connection's trouble (once there is a board to keep showing), then the notices
  * that belong to no tab. */
-function Notices(props: { readonly view: PanelView; readonly onRetry: () => void }) {
+function Notices(props: {
+  readonly view: PanelView;
+  readonly onRetry: () => void;
+  readonly onCopy: (() => Promise<boolean>) | undefined;
+}) {
   const { connection, hasBoard, notices } = props.view;
   return (
     <>
@@ -912,6 +919,7 @@ function Notices(props: { readonly view: PanelView; readonly onRetry: () => void
               Try again
             </button>
           ) : null}
+          <CopyDiagnostics onCopy={props.onCopy} />
         </div>
       ) : null}
       {notices.map((notice) => (
@@ -985,6 +993,7 @@ function Start(props: {
   readonly connection: ConnectionView;
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
+  readonly onCopy: (() => Promise<boolean>) | undefined;
 }) {
   const { connection } = props;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
@@ -992,7 +1001,7 @@ function Start(props: {
   }
   const settings = connection.needsSettings && props.onOpenSettings;
   const actions =
-    connection.canRetry || settings ? (
+    connection.canRetry || settings || props.onCopy ? (
       <div class="otc-empty-actions">
         {connection.canRetry ? (
           <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
@@ -1004,9 +1013,30 @@ function Start(props: {
             Open settings
           </button>
         ) : null}
+        <CopyDiagnostics onCopy={props.onCopy} />
       </div>
     ) : null;
   return <Empty actions={actions}>{connection.detail ?? connection.label}</Empty>;
+}
+
+/** A button that copies the connection's diagnostics (never the key) and says so. */
+function CopyDiagnostics(props: { readonly onCopy: (() => Promise<boolean>) | undefined }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const { onCopy } = props;
+  if (onCopy === undefined) return null;
+  const label =
+    state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy diagnostics";
+  return (
+    <button
+      type="button"
+      class="otc-btn"
+      onClick={() => {
+        void onCopy().then((ok) => setState(ok ? "copied" : "failed"));
+      }}
+    >
+      {label}
+    </button>
+  );
 }
 
 /** What the person's team still needs, and the choice of team. */

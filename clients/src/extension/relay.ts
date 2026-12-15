@@ -8,6 +8,7 @@
  * so the token never reaches the page.
  */
 import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
@@ -195,6 +196,10 @@ export class DraftRelay {
       const create = this.deps.createClient ?? ((o: ChannelOptions) => new ChannelClient(o));
       served.client = create(options);
       served.client.start();
+      this.send(port, {
+        kind: "facts",
+        facts: { server: originOf(checked.url), feed: feeder === null ? "not used" : feeder.state },
+      });
     } catch (error) {
       served.client = null;
       const why = error instanceof Error ? error.message : "The connection could not be set up.";

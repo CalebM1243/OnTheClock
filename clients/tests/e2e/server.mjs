@@ -88,17 +88,19 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, access?: { token: string, account: string } }} [options]
+ * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
  *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
  *   backend does (api/access.py): `account` to a caller with `token`, 401 else
- * @returns the server (not yet listening), the hellos it has been sent, and what
- *   clients said after their hello
+ *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
+ * @returns the server (not yet listening), the hellos it has been sent, what
+ *   clients said after their hello, and the Sleeper feeds posted to it
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
     const hellos = [];
     const said = [];
+    const feeds = [];
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const file = files.get(path === "/" ? "/index.html" : path);
@@ -132,12 +134,26 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify(body));
             return;
         }
+        if (request.method === "POST" && /^\/api\/v1\/sleeper\/drafts\/\d+\/feed$/.test(path)) {
+            let body = "";
+            request.on("data", (chunk) => (body += chunk));
+            request.on("end", () => {
+                feeds.push({ path, authorization: request.headers.authorization, body });
+                response.writeHead(200, { "content-type": "application/json" });
+                response.end(JSON.stringify({ taken: true }));
+            });
+            return;
+        }
         response.writeHead(path === "/healthz" ? 200 : 404, {
             "content-type": "application/json",
         });
         response.end("{}");
     });
     server.on("upgrade", (request, socket) => {
+        if (options.refuseChannel) {
+            socket.destroy();
+            return;
+        }
         const accept = createHash("sha1")
             .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
             .digest("base64");
@@ -163,5 +179,5 @@ export function standInServer(recorded, options = {}) {
             }
         });
     });
-    return { server, hellos, said };
+    return { server, hellos, said, feeds };
 }

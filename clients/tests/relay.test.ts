@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ChannelClient, type ChannelOptions } from "../src/core/channel";
 import { demoMessages } from "../src/demo/scenario";
+import type { WorkerFacts } from "../src/core/diagnostics";
 import type { ToPage } from "../src/extension/protocol";
 import { DraftRelay, MAX_PAGES, type ClientLike, type PagePort } from "../src/extension/relay";
 import type { ServerSettings } from "../src/extension/settings";
@@ -9,11 +10,14 @@ import { FakeSocket, FakeTimers, demo, settle } from "./helpers";
 
 class Page implements PagePort {
   readonly got: ToPage[] = [];
+  /** What the worker said about itself (for diagnostics), kept apart from the rest. */
+  readonly facts: WorkerFacts[] = [];
   gone = false;
   breaks = false;
   postMessage(message: ToPage): void {
     if (this.breaks) throw new Error("port closed");
-    this.got.push(message);
+    if (message.kind === "facts") this.facts.push(message.facts);
+    else this.got.push(message);
   }
   disconnect(): void {
     this.gone = true;
@@ -394,5 +398,17 @@ describe("DraftRelay", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("DraftRelay telling the page what the diagnostics need", () => {
+  it("names the server and never the key", async () => {
+    const r = rig({ serverUrl: "https://example.test", token: "secret-token-value" });
+    const page = new Page();
+    r.relay.connected(page);
+    r.relay.received(page, WATCH);
+    await settle();
+    expect(page.facts).toEqual([{ server: "https://example.test", feed: "not used" }]);
+    expect(JSON.stringify(page.got)).not.toContain("secret-token-value");
   });
 });

@@ -8,6 +8,7 @@
  */
 import type { Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
+import type { WorkerFacts } from "../core/diagnostics";
 import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { isPresence, type PresenceResult } from "../core/presence";
@@ -33,7 +34,10 @@ export type ToWorker =
 export type ToPage =
   | { readonly kind: "status"; readonly status: ChannelStatus }
   | { readonly kind: "message"; readonly message: ChannelMessage }
-  | { readonly kind: "presence"; readonly result: PresenceResult };
+  | { readonly kind: "presence"; readonly result: PresenceResult }
+  /** For the "Copy diagnostics" text: the server's address (origin only) and how the
+   * Sleeper feed went. Never the key. */
+  | { readonly kind: "facts"; readonly facts: WorkerFacts };
 
 /** Check a message from a page before acting on it. A content script runs in a page
  * we do not control, so the worker trusts nothing about what it is sent. */
