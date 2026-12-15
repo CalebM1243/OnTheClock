@@ -238,6 +238,7 @@ def test_a_report_that_does_not_name_its_split_is_refused(info: dict[str, object
 # ------------------------------------------------- fitting the latest season too
 
 
+@pytest.mark.timeout(120)  # whole pipeline fits (~20 s alone); slower on shared CI machines
 def test_fit_latest_fits_every_earlier_season_and_most_of_the_latest() -> None:
     """The model for next season's drafts: the latest season is split by draft id and
     every earlier one is fitted whole, where the usual run never fits the latest."""
