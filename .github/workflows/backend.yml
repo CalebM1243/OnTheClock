@@ -36,7 +36,7 @@ jobs:
   check:
     name: lint, type-check, test
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -52,9 +52,9 @@ jobs:
       - name: Type-check
         run: uv run mypy
       - name: Test
-        # Measured about 200 s on this runner (2,632 tests, 12-12); one run on a slow
-        # runner passed 5 minutes. A hung test is still stopped by its own 30 s limit.
-        timeout-minutes: 8
+        # Measured 270 to 470 s on this runner, depending on the machine (about 4,300
+        # tests, 12-15). A hung test is still stopped by its own 30 s limit.
+        timeout-minutes: 12
         # On every core; a test file stays on one worker (what its tests share is built once).
         # The real-draft replay has its own job below.
         run: >-
