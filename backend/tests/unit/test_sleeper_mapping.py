@@ -28,6 +28,7 @@ from ontheclock.domain import (
     Position,
     RosterRequirements,
     RosterSlot,
+    SeasonSettings,
 )
 from tests.conftest import FIXED_NOW, load_sleeper
 
@@ -511,3 +512,69 @@ def test_extra_rounds_become_bench_spots() -> None:
     padded = lineup.for_rounds(5)
     assert padded.slots == {RosterSlot.QB: 1, RosterSlot.RB: 2, RosterSlot.BENCH: 2}
     assert lineup.slots == {RosterSlot.QB: 1, RosterSlot.RB: 2}  # (the original is untouched)
+
+
+# ------------------------------------------------------------- the league's season
+
+
+def _season(**settings: Any) -> SeasonSettings | None:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["settings"].update(settings)
+    return build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(league),
+    ).season_settings
+
+
+def test_the_leagues_season_is_read_from_its_playoff_settings() -> None:
+    assert _season(playoff_week_start=15, playoff_teams=6) == SeasonSettings(
+        regular_weeks=14, playoff_teams=6
+    )
+    assert _season(playoff_week_start=15, start_week=1, playoff_teams="4") == SeasonSettings(
+        regular_weeks=14, playoff_teams=4
+    )
+    # A league that starts in week 3 has two regular weeks fewer.
+    assert _season(playoff_week_start=15, start_week=3, playoff_teams=6) == SeasonSettings(
+        regular_weeks=12, playoff_teams=6
+    )
+    every = _season(
+        playoff_week_start=14,
+        playoff_teams=8,
+        playoff_seed_type=1,
+        league_average_match=1,
+    )
+    assert every == SeasonSettings(regular_weeks=13, playoff_teams=8, reseed=True, median_game=True)
+
+
+@pytest.mark.parametrize(
+    ("round_type", "weeks"), [(0, ()), (None, ()), (1, (1, 1, 2)), (2, (2, 2, 2)), (7, ())]
+)
+def test_two_week_rounds_and_finals(round_type: int | None, weeks: tuple[int, ...]) -> None:
+    season = _season(playoff_week_start=13, playoff_teams=6, playoff_round_type=round_type)
+    assert season is not None
+    assert season.round_weeks == weeks
+
+
+def test_a_league_that_does_not_say_or_a_mock_has_no_season() -> None:
+    # The recorded league lists its playoff teams but not when the playoffs start.
+    assert _season() is None
+    assert _season(playoff_week_start=15, playoff_teams=None) is None
+    assert context_for("mock_linear").season_settings is None
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"playoff_week_start": 1, "playoff_teams": 6},  # no regular week
+        {"playoff_week_start": 17, "playoff_teams": 6},  # runs to week 19
+        {"playoff_week_start": 16, "playoff_teams": 6, "playoff_round_type": 2},
+        {"playoff_week_start": 15, "playoff_teams": 1},
+        {"playoff_week_start": 15, "playoff_teams": 10**12},
+    ],
+)
+def test_a_season_no_league_can_have_is_left_out_and_logged(
+    settings: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert _season(**settings) is None
+    assert "assuming the common format" in caplog.text

@@ -3,7 +3,14 @@
  * the person's own team first, and the words that keep it honest. All wording is here;
  * the panel only renders it.
  */
-import type { DraftSnapshot, MarketPick, MarketView, ServedReport, TeamReport } from "./api.gen";
+import type {
+  DraftReport,
+  DraftSnapshot,
+  MarketPick,
+  MarketView,
+  ServedReport,
+  TeamReport,
+} from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import type { DraftState } from "./state";
 
@@ -179,17 +186,39 @@ function headline(mine: ReportTeamRow | null, teams: number): string | null {
   return `Grade ${mine.grade} · ${ordinal(mine.rank)} of ${teams} in the power ranking${odds}`;
 }
 
+/** The playoff rounds' lengths in words, or null for one week a round. */
+function roundWords(weeks: readonly number[]): string | null {
+  if (weeks.every((w) => w === 1)) return null;
+  const last = weeks.length - 1;
+  if (weeks.every((w) => w === 2)) return "two-week playoff rounds";
+  if (weeks.slice(0, last).every((w) => w === 1) && weeks[last] === 2) return "a two-week final";
+  return `playoff rounds of ${weeks.join(", ")} weeks`;
+}
+
+/** How the season the odds come from runs, and whether it is the league's own. */
+export function seasonNote(report: DraftReport): string | null {
+  if (report.playoffTeams === null) return null;
+  const base = `${report.regularWeeks} regular-season weeks and ${report.playoffTeams} playoff teams`;
+  // A server older than this client sends none of these: they read as absent.
+  if (!report.leagueSettings) {
+    return `Assumes ${base}, one week a round (no playoff settings from the league).`;
+  }
+  const extras = [
+    roundWords(report.roundWeeks ?? []),
+    report.reseed ? "re-seeded after each round" : null,
+    report.medianGame ? "a game against the league median every week" : null,
+  ].filter((part): part is string => part !== null);
+  return `Uses your league's season: ${base}${extras.length ? `, ${extras.join(", ")}` : ""}.`;
+}
+
 function notes(served: ServedReport): string[] {
   const report = served.report;
   const out = [
     `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Vs ADP" is the market's view of the same picks, without our numbers.`,
     "Preseason projections miss a lot: on real 2025 and 2026 drafts these odds were right on average, but most of a season is still luck, injuries and waiver moves. Treat a 10-point gap in playoff odds as a lean, not a verdict.",
   ];
-  if (report.playoffTeams !== null) {
-    out.push(
-      `Assumes ${report.regularWeeks} regular-season weeks and ${report.playoffTeams} playoff teams (your league's own playoff settings are not read yet).`,
-    );
-  }
+  const season = seasonNote(report);
+  if (season !== null) out.push(season);
   const standsIn = served.projections.standsInFor;
   if (standsIn !== null && standsIn !== undefined) {
     out.push(

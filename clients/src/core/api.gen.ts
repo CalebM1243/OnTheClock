@@ -141,6 +141,7 @@ export interface DraftContext {
   readonly roster: RosterRequirements;
   readonly scoring: ScoringSettings;
   readonly season: string;
+  readonly seasonSettings: SeasonSettings | null;
   readonly settings: DraftSettings;
   readonly slotToManagerId: Readonly<Partial<Record<string, string>>>;
   readonly startTime: string | null;
@@ -176,8 +177,12 @@ export interface DraftReport {
   readonly draftId: string;
   readonly draftType: DraftType;
   readonly engineVersion: number;
+  readonly leagueSettings: boolean;
+  readonly medianGame: boolean;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
+  readonly reseed: boolean;
+  readonly roundWeeks: readonly number[];
   readonly seasons: number;
   readonly teams: readonly TeamReport[];
 }
@@ -584,6 +589,17 @@ export interface SeasonRate {
   readonly high: number;
   readonly low: number;
   readonly manager: number;
+}
+
+/**
+ * How the league's season runs after the draft, as the platform states it.
+ */
+export interface SeasonSettings {
+  readonly medianGame: boolean;
+  readonly playoffTeams: number;
+  readonly regularWeeks: number;
+  readonly reseed: boolean;
+  readonly roundWeeks: readonly number[];
 }
 
 export interface Seasons {

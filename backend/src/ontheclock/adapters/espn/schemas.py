@@ -44,6 +44,11 @@ def _text_or_none(value: Any) -> Any:
     return None
 
 
+def _flag(value: Any) -> Any:
+    """``true`` only for JSON ``true``: anything else is no."""
+    return value is True
+
+
 def _count_map(value: Any) -> Any:
     """``{"0": 1, "2": 2}`` with ids as strings; anything that isn't a small whole
     number is dropped."""
@@ -82,7 +87,8 @@ def _bool_or_none(value: Any) -> Any:
 
 
 LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
-Flag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
+OwnerFlag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
+Flag = Annotated[bool, BeforeValidator(_flag)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
@@ -129,6 +135,32 @@ class EspnScoringSettings(EspnModel):
     scoring_items: list[EspnScoringItem] = Field(
         default_factory=list, alias="scoringItems", max_length=MAX_SCORING_ITEMS
     )
+    scoring_enhancement_type: Text = Field(default=None, alias="scoringEnhancementType")
+    """``WIN_BONUS_TOP_HALF``: a win for each team in the top half of the week's scores
+    (the open-source ``espn-api`` reads it so; unverified)."""
+
+
+class EspnScheduleSettings(EspnModel):
+    """The season's shape (unverified against a real league; the names as the
+    open-source ``espn-api`` package reads them)."""
+
+    matchup_period_count: LooseInt = Field(default=None, alias="matchupPeriodCount")
+    """Regular-season matchups."""
+    matchup_period_length: LooseInt = Field(default=None, alias="matchupPeriodLength")
+    """Weeks a regular-season matchup lasts (assumed)."""
+    playoff_team_count: LooseInt = Field(default=None, alias="playoffTeamCount")
+    playoff_matchup_period_length: LooseInt = Field(
+        default=None, alias="playoffMatchupPeriodLength"
+    )
+    """Weeks each playoff round lasts."""
+    variable_playoff_matchup_period_length: Flag = Field(
+        default=False, alias="variablePlayoffMatchupPeriodLength"
+    )
+    playoff_matchup_period_length_by_round: CountMap = Field(
+        default_factory=dict, alias="playoffMatchupPeriodLengthByRound"
+    )
+    """Weeks by round number, when the rounds differ."""
+    playoff_reseed: Flag = Field(default=False, alias="playoffReseed")
 
 
 class EspnSettings(EspnModel):
@@ -143,6 +175,9 @@ class EspnSettings(EspnModel):
     scoring_settings: EspnScoringSettings = Field(
         default_factory=EspnScoringSettings, alias="scoringSettings"
     )
+    schedule_settings: EspnScheduleSettings = Field(
+        default_factory=EspnScheduleSettings, alias="scheduleSettings"
+    )
 
 
 class EspnTeam(EspnModel):
@@ -151,7 +186,7 @@ class EspnTeam(EspnModel):
     name: Text = None
     location: Text = None
     nickname: Text = None
-    has_owner: Flag = Field(default=None, alias="hasOwner")
+    has_owner: OwnerFlag = Field(default=None, alias="hasOwner")
     """Whether any account owns the team, as the extension saw it (``owners`` or
     ``primaryOwner`` present); never who. ``None`` from an extension built before
     this was sent. In a mock lobby room the teams nobody joined have no owner (seen:

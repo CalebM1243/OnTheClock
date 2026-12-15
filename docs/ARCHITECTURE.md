@@ -237,7 +237,8 @@ leave the page (`SELECTED`, `SELECTING`, `CLOCK`, `STATE`, `AUTODRAFT`, `INIT`);
 
 The content script reads the league (`mSettings`, `mTeam`, `mDraftDetail`) and ESPN's
 player list from ESPN's read API with the page's own login, cut down to what the
-server reads (no member or owner ids), and hands them with the lines to the background
+server reads (no member or owner ids; `leagueForServer` keeps the draft, roster,
+scoring and season-schedule settings, the teams' names and the board), and hands them with the lines to the background
 worker. The worker starts a *feed* on the server (`POST /api/v1/espn/feeds`, answered
 with a feed id `espn-<32 hex>` and a write key only the worker holds) and posts the lines
 to it in order (`POST /api/v1/espn/feeds/{id}/frames`). The panel then follows the feed
@@ -2145,10 +2146,27 @@ the league, not against our own advice, and the tab says so.
   rate (fixed slots, then flex slots narrowest first); an empty slot gets the
   waiver rate (`wire_rates`: the median of the best undrafted players at the
   position, one per team). Weekly win rate is all-play; playoffs and titles come from
-  200 random round-robin schedules per season and the Sleeper fixed bracket
-  (`backtest/season.py`, 6 playoff teams with 10+ teams, else 4; 14 regular weeks;
-  leagues of under 4 teams have no playoffs and play 17 weeks). A 16-team league
+  200 random round-robin schedules per season and the platforms' fixed bracket
+  (`backtest/season.py`: 1 plays the last seed, the top seeds rest while the field is
+  short of a power of two; a tied game goes to the higher seed). A 16-team league
   takes under a second.
+* **The league's own season** (`DraftContext.season_settings`, a `SeasonSettings`):
+  regular weeks, playoff teams (2 to 16), weeks per playoff round, re-seeding and a
+  game against the league median each week, read by the adapters. Sleeper: league
+  `settings.playoff_week_start` minus `start_week`, `playoff_teams`,
+  `playoff_round_type` (1 a two-week final, 2 two weeks every round, as the community
+  documents it), `playoff_seed_type` 1 (re-seed), `league_average_match` 1 (median).
+  ESPN: `scheduleSettings.matchupPeriodCount`, `playoffTeamCount`,
+  `playoffMatchupPeriodLength` (or `...ByRound` when variable), `playoffReseed`, and
+  `scoringSettings.scoringEnhancementType` `WIN_BONUS_TOP_HALF` (median); a league
+  with regular matchups longer than a week is left to the common format. Anything no
+  season can be (no regular week, past NFL week 18) is logged and left out. Without
+  settings (mock drafts, a platform that doesn't say) the report assumes the common
+  format (6 playoff teams with 10+ teams, else 4; 14 regular weeks; under 5 teams no
+  playoffs) and the tab says which it used (`DraftReport.league_settings`). A league
+  whose settings are the common ones gets exactly the same odds as before: at least
+  17 weeks are always simulated and the random draws are unchanged. Not modelled:
+  divisions (division winners seeded first) and consolation brackets.
 * **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
   (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
   Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
@@ -2181,8 +2199,7 @@ the league, not against our own advice, and the tab says so.
 * **Sharing** is "Copy as text" only (the power ranking as plain lines). There is no
   public link or image: that waits for the security steps before anyone else gets
   access.
-* Not done: the league's own playoff settings (assumed and said so), keeper costs,
-  trade and waiver suggestions.
+* Not done: divisions in the seeding, keeper costs, trade and waiver suggestions.
 
 ### Clients (Sleeper and ESPN overlay and dashboard page Built): `clients/`
 

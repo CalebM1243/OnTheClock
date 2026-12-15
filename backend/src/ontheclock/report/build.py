@@ -34,6 +34,7 @@ from typing import Literal
 import numpy as np
 from pydantic import Field
 
+from ontheclock.backtest.season import SeasonFormat
 from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import DomainModel, DraftContext, RosterRequirements
 from ontheclock.engine import DraftEngine
@@ -160,7 +161,8 @@ class TeamReport(DomainModel):
     """Expected share of the league's other teams outscored in a regular-season week."""
     playoffs: float | None
     title: float | None
-    """``None`` for a league too small for the default playoffs."""
+    """``None`` for a league too small for the common playoffs, when its own settings
+    aren't known."""
     finish_best: int = Field(ge=1)
     finish_worst: int = Field(ge=1)
     """The 80% range of the team's regular-season place (1 = first seed)."""
@@ -181,6 +183,15 @@ class DraftReport(DomainModel):
     """Simulated seasons behind the odds."""
     regular_weeks: int
     playoff_teams: int | None
+    league_settings: bool = False
+    """The season is the league's own (the platform said how it runs). Else the common
+    format for its size is assumed: six playoff teams in leagues of ten or more, four
+    below, one week a round, and the playoffs end in week 17."""
+    round_weeks: tuple[int, ...] = ()
+    """Weeks each playoff round lasts, first round first (empty: one week each)."""
+    reseed: bool = False
+    median_game: bool = False
+    """Each team also plays the league median every regular week."""
     teams: tuple[TeamReport, ...]
     """Best first (the power ranking)."""
 
@@ -429,7 +440,8 @@ def report_draft(
     """The report for the draft the engine holds (see the module description).
 
     ``adp``: each player's place on the platform's list for the league's format, by
-    player key (no market view without it). Raises :class:`ReportUnavailableError`
+    player key (no market view without it). The season is the league's own when the
+    context has its :attr:`~DraftContext.season_settings`. Raises :class:`ReportUnavailableError`
     for a draft that isn't over or has fewer than two teams with players.
     """
     if not engine.is_complete():
@@ -457,11 +469,17 @@ def report_draft(
         sims.append(players)
         unknown.append(missing)
     settings = sim or SimSettings()
+    own = (
+        SeasonFormat.for_settings(context.season_settings, len(board))
+        if context.season_settings is not None
+        else None
+    )
     played = play_seasons(
         [SimTeam(tuple(p for _n, p in players)) for players in sims],
         context.roster,
         wire,
         settings,
+        fmt=own,
     )
     names = {key: one.baseline.name for key, one in everyone.items() if one.baseline.name}
     markets = _market(context, [state for state, _slot in board], names, adp or {})
@@ -509,5 +527,9 @@ def report_draft(
         seasons=settings.seasons,
         regular_weeks=fmt.regular_weeks if fmt is not None else SEASON_WEEKS,
         playoff_teams=fmt.playoff_teams if fmt is not None else None,
+        league_settings=own is not None,
+        round_weeks=fmt.round_weeks if fmt is not None else (),
+        reseed=fmt is not None and fmt.reseed,
+        median_game=fmt is not None and fmt.median_game,
         teams=teams,
     )

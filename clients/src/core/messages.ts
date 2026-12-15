@@ -398,6 +398,22 @@ function checkDraftReport(problems: string[], message: Json): void {
   need(problems, isCount(report.seasons), "report.seasons");
   need(problems, isCount(report.regularWeeks), "report.regularWeeks");
   need(problems, isNullOr(report.playoffTeams, isCount), "report.playoffTeams");
+  // Absent from servers before the league's own season was read.
+  for (const key of ["leagueSettings", "reseed", "medianGame"] as const) {
+    need(
+      problems,
+      isMissingOr(report[key], (v) => typeof v === "boolean"),
+      `report.${key}`,
+    );
+  }
+  need(
+    problems,
+    isMissingOr(
+      report.roundWeeks,
+      (weeks) => Array.isArray(weeks) && weeks.length <= 8 && weeks.every(isCount),
+    ),
+    "report.roundWeeks",
+  );
   each(problems, report.teams, "report.teams", (team, where) =>
     checkTeamReport(problems, team, where),
   );

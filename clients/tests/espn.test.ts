@@ -117,8 +117,16 @@ describe("leagueForServer", () => {
         secret: 1,
       },
       rosterSettings: { lineupSlotCounts: { "0": 1 }, positionLimits: {}, extra: true },
+      scheduleSettings: {
+        matchupPeriodCount: 14,
+        playoffTeamCount: 6,
+        playoffMatchupPeriodLength: 1,
+        playoffReseed: false,
+        divisions: [{ id: 0, name: "East", size: 5 }],
+      },
       scoringSettings: {
         scoringItems: [{ statId: 53, points: 1, pointsOverrides: { "6": 1.5 }, extra: 2 }],
+        scoringEnhancementType: "WIN_BONUS_TOP_HALF",
         homeTeamBonus: 0,
       },
       financeSettings: { entryFee: 100 },
@@ -152,7 +160,14 @@ describe("leagueForServer", () => {
           leagueSubType: "MOCKDRAFT_LOBBY",
         },
         rosterSettings: { lineupSlotCounts: { "0": 1 }, positionLimits: {} },
+        scheduleSettings: {
+          matchupPeriodCount: 14,
+          playoffTeamCount: 6,
+          playoffMatchupPeriodLength: 1,
+          playoffReseed: false,
+        },
         scoringSettings: {
+          scoringEnhancementType: "WIN_BONUS_TOP_HALF",
           scoringItems: [{ statId: 53, points: 1, pointsOverrides: { "6": 1.5 } }],
         },
       },
@@ -182,6 +197,7 @@ describe("leagueForServer", () => {
       settings: {
         draftSettings: {},
         rosterSettings: {},
+        scheduleSettings: {},
         scoringSettings: { scoringItems: [] },
       },
       teams: [],

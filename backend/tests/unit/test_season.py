@@ -12,11 +12,14 @@ from ontheclock.backtest.season import (
     PLAYOFF_WEEKS,
     SeasonFormat,
     all_play,
+    bracket_order,
     champion,
+    median_wins,
     round_robin,
     season_odds,
     seeds,
 )
+from ontheclock.domain.models import MAX_PLAYOFF_TEAMS, SeasonSettings
 
 
 @pytest.mark.parametrize("teams", [4, 7, 10, 12, 14])
@@ -149,11 +152,143 @@ def test_league_formats_default_by_size() -> None:
 def test_bad_formats_and_short_seasons_are_refused() -> None:
     with pytest.raises(ValueError, match="regular week"):
         SeasonFormat(regular_weeks=0, playoff_teams=6)
-    with pytest.raises(ValueError, match="4 or 6"):
-        SeasonFormat(regular_weeks=10, playoff_teams=8)
+    for teams in (0, 1, MAX_PLAYOFF_TEAMS + 1):
+        with pytest.raises(ValueError, match="2 to 16"):
+            SeasonFormat(regular_weeks=10, playoff_teams=teams)
+    with pytest.raises(ValueError, match="6 playoff teams play 3 rounds"):
+        SeasonFormat(regular_weeks=10, playoff_teams=6, round_weeks=(1, 2))
+    with pytest.raises(ValueError, match="at least one week"):
+        SeasonFormat(regular_weeks=10, playoff_teams=4, round_weeks=(1, 0))
     fmt = SeasonFormat(regular_weeks=10, playoff_teams=6)
     with pytest.raises(ValueError, match="not enough weeks"):
         season_odds(np.zeros((12, 12)), 0, fmt, [])
     # Four teams need one week less than six.
     four = SeasonFormat(regular_weeks=10, playoff_teams=4)
     assert season_odds(np.zeros((8, 12)), 0, four, []).playoffs == 0.0
+
+
+# ------------------------------------------------------------- a league's own season
+
+
+def test_a_fixed_bracket_meets_the_top_two_seeds_only_in_the_final() -> None:
+    assert bracket_order(1) == [0]
+    assert bracket_order(2) == [0, 1]
+    assert bracket_order(4) == [0, 3, 1, 2]
+    assert bracket_order(8) == [0, 7, 3, 4, 1, 6, 2, 5]
+    sixteen = bracket_order(16)
+    assert sorted(sixteen) == list(range(16))
+    # Each first-round pair adds up to the last seed: 1 v 16, 8 v 9, ...
+    assert {a + b for a, b in zip(sixteen[::2], sixteen[1::2], strict=True)} == {15}
+    assert sixteen.index(1) >= 8 > sixteen.index(0)
+
+
+def test_the_rounds_follow_the_playoff_field() -> None:
+    for teams, rounds in ((2, 1), (3, 2), (4, 2), (5, 3), (6, 3), (8, 3), (10, 4), (16, 4)):
+        fmt = SeasonFormat(regular_weeks=14, playoff_teams=teams)
+        assert (fmt.rounds, fmt.playoff_weeks, fmt.weeks) == (rounds, rounds, 14 + rounds)
+    two_week = SeasonFormat(regular_weeks=14, playoff_teams=6, round_weeks=(1, 1, 2))
+    assert (two_week.weeks_per_round, two_week.playoff_weeks, two_week.weeks) == (
+        (1, 1, 2),
+        4,
+        18,
+    )
+
+
+@pytest.mark.parametrize("teams", [2, 3, 5, 7, 8, 10])
+def test_any_field_size_plays_down_to_one_champion(teams: int) -> None:
+    fmt = SeasonFormat(regular_weeks=1, playoff_teams=teams)
+    points = _bracket_points(12, 1 + fmt.rounds)
+    seeded = list(range(12))
+    assert champion(points, seeded, fmt) == 0
+    # The last seed in, best every playoff week, wins it all; the next seed out can't.
+    points[teams - 1, 1:] = 500.0
+    assert champion(points, seeded, fmt) == teams - 1
+    points = _bracket_points(12, 1 + fmt.rounds)
+    points[teams, 1:] = 500.0
+    assert champion(points, seeded, fmt) == 0
+
+
+def test_eight_teams_play_one_against_eight_and_four_against_five() -> None:
+    fmt = SeasonFormat(regular_weeks=1, playoff_teams=8)
+    points = _bracket_points(8, 4)
+    seeded = list(range(8))
+    # Seed 8 beats seed 1 in round one (week 2), then the 4-5 winner (seed 4), then
+    # loses the final to seed 2.
+    points[7, 1] = 300.0
+    points[7, 2] = 97.5
+    assert champion(points, seeded, fmt) == 1
+    # Had seed 8 been seeded 5th it would have met seed 4 first and lost (96 < 97).
+    points = _bracket_points(8, 4)
+    points[4, 1] = 96.5
+    assert champion(points, seeded, fmt) == 0
+
+
+def test_a_two_week_round_adds_up_both_weeks() -> None:
+    fmt = SeasonFormat(regular_weeks=1, playoff_teams=4, round_weeks=(1, 2))
+    points = _bracket_points(4, 4)
+    seeded = list(range(4))
+    # Seed 2 wins the final's first week by 60 and loses its second by 50: it wins.
+    points[1, 2] = 160.0
+    points[0, 3] = 150.0
+    assert champion(points, seeded, fmt) == 1
+    # A tie over the two weeks goes to the higher seed.
+    points[0, 3] = 159.0
+    assert points[0, 2:].sum() == points[1, 2:].sum()
+    assert champion(points, seeded, fmt) == 0
+    with pytest.raises(ValueError, match="not enough weeks"):
+        season_odds(np.zeros((4, 3)), 0, fmt, [])
+
+
+def test_reseeding_sends_the_best_seed_left_against_the_worst() -> None:
+    points = _bracket_points(8, 5)
+    seeded = list(range(8))
+    # Round one (week 3): 4 v 5 and 3 v 6, seed 6 (team 5) wins. Round two (week 4):
+    # fixed, seed 6 meets seed 2 (99) and wins with 99.5; re-seeded it meets seed 1 (100)
+    # and loses.
+    points[5, 2] = 500.0
+    points[5, 3] = 99.5
+    points[5, 4] = 200.0
+    fixed = SeasonFormat(regular_weeks=2, playoff_teams=6)
+    assert champion(points, seeded, fixed) == 5
+    reseeded = SeasonFormat(regular_weeks=2, playoff_teams=6, reseed=True)
+    assert champion(points, seeded, reseeded) == 0
+
+
+def test_the_median_game_is_one_more_win_or_loss_a_week() -> None:
+    points = np.array([[100.0, 10.0], [90.0, 90.0], [80.0, 80.0], [10.0, 100.0]])
+    # Week 1 median 85: teams 0, 1 above. Week 2 median 85: teams 1, 3 above.
+    assert list(median_wins(points, 2)) == [1.0, 2.0, 0.0, 1.0]
+    assert list(median_wins(points, 1)) == [1.0, 1.0, 0.0, 0.0]
+    even = np.array([[5.0], [5.0], [5.0]])
+    assert list(median_wins(even, 1)) == [0.5, 0.5, 0.5]
+    # Head to head, 0 beats 1 and 2 beats 3, then 3 beats 0 and 1 beats 2: one win each,
+    # so points decide (0 and 3 tie on 110: the lower index first). With the median
+    # game, team 2 (no median win) drops from second to last.
+    schedule = np.array([[1, 0, 3, 2], [3, 2, 1, 0]])
+    assert seeds(points, schedule, 2) == [1, 2, 0, 3]
+    assert seeds(points, schedule, 2, median_game=True) == [1, 0, 3, 2]
+
+
+def test_a_leagues_settings_fit_the_teams_that_play() -> None:
+    own = SeasonSettings(regular_weeks=13, playoff_teams=6, round_weeks=(1, 1, 2), reseed=True)
+    assert SeasonFormat.for_settings(own, 12) == SeasonFormat(
+        regular_weeks=13, playoff_teams=6, round_weeks=(1, 1, 2), reseed=True
+    )
+    # Fewer teams than the playoffs take: all of them play, the last rounds keep their
+    # weeks (the two-week final stays two weeks).
+    assert SeasonFormat.for_settings(own, 4) == SeasonFormat(
+        regular_weeks=13, playoff_teams=4, round_weeks=(1, 2), reseed=True
+    )
+    assert SeasonFormat.for_settings(own, 1) is None
+    median = SeasonSettings(regular_weeks=14, playoff_teams=4, median_game=True)
+    fmt = SeasonFormat.for_settings(median, 10)
+    assert fmt is not None
+    assert fmt.median_game
+    assert fmt.round_weeks == ()
+
+
+def test_the_common_format_is_the_league_format_with_its_defaults() -> None:
+    # A league whose own settings are the common ones gets the same format.
+    common = SeasonFormat.for_league(12, 17)
+    own = SeasonSettings(regular_weeks=14, playoff_teams=6)
+    assert SeasonFormat.for_settings(own, 12) == common

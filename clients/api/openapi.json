@@ -791,6 +791,16 @@
       "title": "Season",
       "type": "string"
      },
+     "seasonSettings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeasonSettings"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "settings": {
       "$ref": "#/components/schemas/DraftSettings"
      },
@@ -962,6 +972,16 @@
       "title": "Engineversion",
       "type": "integer"
      },
+     "leagueSettings": {
+      "default": false,
+      "title": "Leaguesettings",
+      "type": "boolean"
+     },
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
+      "type": "boolean"
+     },
      "playoffTeams": {
       "anyOf": [
        {
@@ -976,6 +996,19 @@
      "regularWeeks": {
       "title": "Regularweeks",
       "type": "integer"
+     },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
+     "roundWeeks": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "title": "Roundweeks",
+      "type": "array"
      },
      "seasons": {
       "title": "Seasons",
@@ -2830,6 +2863,48 @@
      "high"
     ],
     "title": "SeasonRate",
+    "type": "object"
+   },
+   "SeasonSettings": {
+    "additionalProperties": false,
+    "description": "How the league's season runs after the draft, as the platform states it.",
+    "properties": {
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
+      "type": "boolean"
+     },
+     "playoffTeams": {
+      "maximum": 16.0,
+      "minimum": 2.0,
+      "title": "Playoffteams",
+      "type": "integer"
+     },
+     "regularWeeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
+     "roundWeeks": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "title": "Roundweeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "regularWeeks",
+     "playoffTeams"
+    ],
+    "title": "SeasonSettings",
     "type": "object"
    },
    "Seasons": {
