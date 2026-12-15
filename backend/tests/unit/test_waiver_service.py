@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
-from ontheclock.waivers.service import PROJECTIONS_TTL_SECONDS, WaiverService
+import pytest
+
+from ontheclock.adapters.errors import PlatformUnavailableError
+from ontheclock.waivers import service as service_module
+from ontheclock.waivers.service import (
+    PROJECTIONS_TTL_SECONDS,
+    TRENDING_RETRY_SECONDS,
+    TRENDING_TTL_SECONDS,
+    WaiverService,
+)
 
 ROWS = [{"player_id": "1", "stats": {"pts_std": 10.0}, "player": {"position": "RB"}}]
 
@@ -57,3 +67,75 @@ def test_projections_are_read_again_after_half_an_hour() -> None:
         assert (client.week_calls, client.season_calls) == (2, 1)
 
     asyncio.run(run())
+
+
+class _Trending(_Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.trending_calls = 0
+        self.fail = False
+
+    async def get_raw_trending(self, kind: str, **_: Any) -> Any:
+        self.trending_calls += 1
+        if self.fail:
+            raise PlatformUnavailableError("down")
+        return [{"player_id": "1", "count": self.trending_calls}]
+
+
+def test_trending_is_kept_15_minutes_and_a_failed_read_keeps_the_last_list() -> None:
+    client, now = _Trending(), [0.0]
+    service = _service(client, now)
+
+    async def run() -> None:
+        first = await service._trending_adds()
+        assert first is not None
+        assert first.adds == {"1": 1}
+        now[0] = TRENDING_TTL_SECONDS - 1
+        assert await service._trending_adds() is first
+        now[0] = TRENDING_TTL_SECONDS + 1
+        second = await service._trending_adds()
+        assert second is not None
+        assert second.adds == {"1": 2}
+        client.fail = True
+        now[0] = 2 * TRENDING_TTL_SECONDS + 2
+        assert await service._trending_adds() is second  # stale, with its own read time
+        calls = client.trending_calls
+        # A failure is remembered: no request asks Sleeper again for a few minutes.
+        now[0] += TRENDING_RETRY_SECONDS - 1
+        assert await service._trending_adds() is second
+        assert client.trending_calls == calls
+        client.fail = False
+        now[0] += 1
+        third = await service._trending_adds()
+        assert third is not None
+        assert third.adds == {"1": calls + 1}
+
+    asyncio.run(run())
+    fresh = _service(_Trending(), [0.0])
+    fresh._client.fail = True  # type: ignore[attr-defined]
+    assert asyncio.run(fresh._trending_adds()) is None
+
+
+class _Slow(_Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.trending_calls = 0
+
+    async def get_raw_trending(self, kind: str, **_: Any) -> Any:
+        self.trending_calls += 1
+        await asyncio.sleep(10)
+        return []
+
+
+def test_a_slow_trending_read_never_holds_the_advice_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "TRENDING_READ_SECONDS", 0.05)
+    client = _Slow()
+    service = _service(client, [0.0])
+
+    async def run() -> list[object]:
+        return list(await asyncio.gather(*(service._trending_adds() for _ in range(5))))
+
+    started = time.perf_counter()
+    assert asyncio.run(run()) == [None] * 5
+    assert time.perf_counter() - started < 1.0
+    assert client.trending_calls == 1  # the others found the failure remembered

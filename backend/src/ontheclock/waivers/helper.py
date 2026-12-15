@@ -55,7 +55,7 @@ class Helper:
         budget = view.budget
         out: list[Claim] = []
         for _ in range(self.max_moves):
-            best = self._best_move(view, roster, free, worth)
+            best = self._best_move(view, roster, free, worth, self.min_gain)
             if best is None:
                 break
             gain, add, drop = best
@@ -68,8 +68,18 @@ class Helper:
                 budget -= bid
         return out
 
+    def add_value(self, view: SeatView, add: str) -> tuple[float, str | None]:
+        """What adding one given free agent is worth to this roster, with the best
+        drop for him: ``(gain, drop)``. The gain may be below ``min_gain``, or below 0
+        when every drop costs more than he brings (a trending player who doesn't fit)."""
+        worth = _Worth(view, view.remaining[: self.horizon], self.discount)
+        best = self._best_move(view, set(view.roster), {add}, worth, float("-inf"))
+        if best is None:  # pragma: no cover - always one pair with no gain floor
+            return 0.0, None
+        return best[0], best[2]
+
     def _best_move(
-        self, view: SeatView, roster: set[str], free: set[str], worth: _Worth
+        self, view: SeatView, roster: set[str], free: set[str], worth: _Worth, min_gain: float
     ) -> tuple[float, str, str | None] | None:
         base = worth.value(roster)
         drops: list[str | None] = [None]
@@ -82,7 +92,7 @@ class Helper:
             for drop in drops:
                 trial = (roster | {add}) - ({drop} if drop else set())
                 gain = worth.value(trial) - base
-                if gain >= self.min_gain and (best is None or gain > best[0]):
+                if gain >= min_gain and (best is None or gain > best[0]):
                     best = (gain, add, drop)
         return best
 

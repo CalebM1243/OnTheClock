@@ -98,7 +98,8 @@ export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
     typeof value.week === "number" &&
     Array.isArray(value.roster) &&
     Array.isArray(value.moves) &&
-    Array.isArray(value.starters)
+    Array.isArray(value.starters) &&
+    Array.isArray(value.trending)
   );
 }
 
