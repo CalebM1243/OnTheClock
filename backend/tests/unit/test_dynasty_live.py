@@ -573,3 +573,11 @@ def test_live_order_over_the_bar_is_the_calibrated_rank() -> None:
     assert [b.points for b in dynasty_baselines(context, baselines, births, curves=sure)] != [
         b.points for b in out
     ]
+
+
+def test_a_later_chance_over_the_bar_raises_the_equivalent() -> None:
+    # Over the bar now, under it next season: the spread gives that season a chance.
+    sure = season_equivalent(150.0, (150.0, 80.0), 100.0, 1.0)
+    unsure = season_equivalent(150.0, (150.0, 80.0), 100.0, 1.0, spread=78.0)
+    assert sure == pytest.approx(100.0 + 50.0 / 2)
+    assert unsure > sure
