@@ -83,6 +83,8 @@ export type ChannelStatus =
       readonly attempt: number;
       readonly retryInMs: number;
       readonly why: string;
+      /** The websocket's close code, when it closed (1006: never connected). */
+      readonly code?: number;
     }
   | { readonly phase: "stopped"; readonly reason: StopReason; readonly detail: string };
 
@@ -456,6 +458,7 @@ export class ChannelClient {
       attempt: this.failures + 1,
       retryInMs: wait,
       why: reason,
+      code,
     };
     if (!this.set(status)) return;
     this.timer = this.timers.set(() => {

@@ -1,3 +1,4 @@
+import type { ChannelStatus } from "../src/core/channel";
 import { describe, expect, it } from "vitest";
 
 import type { Option } from "../src/core/api.gen";
@@ -589,7 +590,28 @@ describe("connectionView", () => {
     });
     expect(
       connectionView({ phase: "waiting", attempt: 2, retryInMs: 200, why: "" }, false).detail,
-    ).toBe("Can't reach the server yet. Trying again in 1 s.");
+    ).toBe(
+      "Can't reach the server (no network, a blocked address, or the server is down). Trying again in 1 s.",
+    );
+  });
+
+  it.each([
+    [4429, "429"],
+    [4503, "can't read this draft from Sleeper"],
+    [4408, "first message in time"],
+    [1012, "restarting"],
+    [1006, "Can't reach the server"],
+    [undefined, "Can't reach the server"],
+    [4999, "code 4999"],
+  ])("says why a try failed: close code %s", (code, words) => {
+    const status: ChannelStatus = {
+      phase: "waiting",
+      attempt: 1,
+      retryInMs: 3000,
+      why: "",
+      ...(code === undefined ? {} : { code }),
+    };
+    expect(connectionView(status, false).detail).toContain(words);
   });
 
   it.each([

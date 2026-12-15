@@ -15,6 +15,7 @@ import { render } from "preact";
 import type { Presence } from "../core/api.gen";
 import { blockFromDraft, type BlockNews } from "../core/auction-block";
 import type { ChannelStatus } from "../core/channel";
+import { buildDiagnostics, type WorkerFacts } from "../core/diagnostics";
 import type { PresenceResult } from "../core/presence";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
@@ -59,6 +60,10 @@ export interface OverlayDeps {
   /** Make room on the page for the open panel instead of floating over it (ESPN:
    * its offer controls and pick list sit under the panel otherwise). */
   readonly dock?: DockSpec;
+  /** The extension's version, for the diagnostics text. */
+  readonly build?: string;
+  /** Puts text on the clipboard; true when it worked. Default: the page's clipboard. */
+  readonly copy?: (text: string) => Promise<boolean>;
 }
 
 export const HOST_ID = "ontheclock-overlay";
@@ -89,6 +94,7 @@ export class Overlay {
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
   private dead = false;
+  private facts: WorkerFacts | null = null;
   private readonly onResize = (): void => this.layout();
 
   constructor(private readonly deps: OverlayDeps) {}
@@ -230,6 +236,7 @@ export class Overlay {
           onChooseSlot={(slot) => this.chooseSlot(slot)}
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
           onRetry={() => this.retry()}
+          onCopyDiagnostics={() => this.copyDiagnostics()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
           {...(this.deps.now ? { now: this.deps.now } : {})}
@@ -309,6 +316,26 @@ export class Overlay {
     }
   }
 
+  /** Put what a bug report needs on the clipboard (see `core/diagnostics.ts`: never
+   * the key). True if it was copied. */
+  async copyDiagnostics(): Promise<boolean> {
+    const href = this.deps.href();
+    const text = buildDiagnostics({
+      status: this.store.state.connection,
+      facts: this.facts,
+      build: this.deps.build ?? "unknown",
+      site: /espn\./.test(href) ? "espn" : /sleeper\./.test(href) ? "sleeper" : "other",
+      now: new Date((this.deps.now ?? Date.now)()),
+    });
+    try {
+      if (this.deps.copy !== undefined) return await this.deps.copy(text);
+      await this.deps.document.defaultView?.navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private say(message: ToWorker): void {
     try {
       this.port?.postMessage(message);
@@ -346,6 +373,7 @@ export class Overlay {
           heardAt: (this.deps.now ?? Date.now)(),
         });
       else if (message.kind === "presence") this.presenceAnswered(message.result);
+      else if (message.kind === "facts") this.facts = message.facts;
     });
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();

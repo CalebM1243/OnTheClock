@@ -8,6 +8,7 @@
  * so the token never reaches the page.
  */
 import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
@@ -161,7 +162,11 @@ export class DraftRelay {
       this.unconfigured(port, checked.problem);
       return;
     }
-    const feeder = await this.feedFirst(watching.draftId, settings, checked.url);
+    const tell = (feed: string): void => {
+      if (this.pages.get(port) === served && served.generation === generation)
+        this.send(port, { kind: "facts", facts: { server: originOf(checked.url), feed } });
+    };
+    const feeder = await this.feedFirst(watching.draftId, settings, checked.url, tell);
     // Again: the page may have gone, or asked for something else, meanwhile.
     if (this.pages.get(port) !== served || served.generation !== generation) {
       feeder?.stop();
@@ -195,6 +200,7 @@ export class DraftRelay {
       const create = this.deps.createClient ?? ((o: ChannelOptions) => new ChannelClient(o));
       served.client = create(options);
       served.client.start();
+      tell(feeder === null ? "not used" : feeder.state);
     } catch (error) {
       served.client = null;
       const why = error instanceof Error ? error.message : "The connection could not be set up.";
@@ -209,10 +215,11 @@ export class DraftRelay {
     draftId: string,
     settings: ServerSettings,
     baseUrl: string,
+    tell: (feed: string) => void,
   ): Promise<SleeperFeeder | null> {
     const feed = this.deps.feed;
     if (feed === undefined || !/^\d{1,25}$/.test(draftId)) return null;
-    const feeder = new SleeperFeeder({ ...feed, baseUrl, token: settings.token }, draftId);
+    const feeder = new SleeperFeeder({ ...feed, baseUrl, token: settings.token }, draftId, tell);
     let timer: unknown;
     const late = new Promise<void>((resolve) => {
       timer = feed.setTimeout(resolve, PRIME_WAIT_MS);

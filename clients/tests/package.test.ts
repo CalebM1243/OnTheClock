@@ -141,3 +141,10 @@ describe("where the extension is built", () => {
     expect(() => outFolder(root, ["--out", "--store"])).toThrow(/needs a folder/);
   });
 });
+
+describe("the panel's diagnostics name the build", () => {
+  it.each(["content.ts", "espn-content.ts"])("%s passes the manifest's version", (file) => {
+    const source = readFileSync(resolve("src/extension", file), "utf8");
+    expect(source).toContain("build: chrome.runtime.getManifest().version");
+  });
+});

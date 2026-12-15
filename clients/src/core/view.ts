@@ -342,13 +342,34 @@ export function connectionView(status: ChannelStatus, hasBoard: boolean): Connec
         label: "Reconnecting",
         detail: hasBoard
           ? `Lost the connection. Trying again in ${seconds} s; the board below may be behind.`
-          : `Can't reach the server yet. Trying again in ${seconds} s.`,
+          : `${waitingReason(status.code)} Trying again in ${seconds} s.`,
         canRetry: true,
         needsSettings: false,
       };
     }
     case "stopped":
       return stoppedView(status.reason, status.detail);
+  }
+}
+
+/** Why a try failed, from the websocket's close code, in words for the person. */
+export function waitingReason(code: number | undefined): string {
+  switch (code) {
+    case 4429:
+      return "The server is limiting how often you connect (too many requests, 429).";
+    case 4503:
+      return "The server can't read this draft from Sleeper right now.";
+    case 4408:
+      return "The server did not get the first message in time.";
+    case 1001:
+    case 1012:
+    case 4000:
+      return "The server is restarting.";
+    case undefined:
+    case 1006:
+      return "Can't reach the server (no network, a blocked address, or the server is down).";
+    default:
+      return `The server closed the connection (code ${code}).`;
   }
 }
 

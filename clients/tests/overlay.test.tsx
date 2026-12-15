@@ -155,7 +155,8 @@ class Rig {
 }
 
 let current: Rig | null = null;
-function rig(): Rig {
+function rig(deps: Partial<OverlayDeps> = {}): Rig {
+  extraDeps = { ...extraDeps, ...deps };
   current = new Rig();
   return current;
 }
@@ -346,6 +347,77 @@ describe("Overlay", () => {
     (await r.button("Settings")).click();
     (await r.button("Try again")).click();
     expect(r.port.said.slice(1)).toEqual([{ kind: "openSettings" }, { kind: "retry" }]);
+  });
+
+  it("copies diagnostics from the panel, with what the worker said and never a key", async () => {
+    const copied: string[] = [];
+    const r = rig({ build: "9.9.9", copy: (text) => (copied.push(text), Promise.resolve(true)) });
+    await r.start();
+    r.port.send({ kind: "facts", facts: { server: "https://example.test", feed: "ok" } });
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 2, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    (await r.button("Copy diagnostics")).click();
+    await r.see("Copied");
+    expect(copied).toHaveLength(1);
+    expect(copied[0]).toContain("build: 9.9.9");
+    expect(copied[0]).toContain("server: https://example.test");
+    expect(copied[0]).toContain("close code: 1006");
+  });
+
+  it.each([
+    ["https://fantasy.espn.com/football/draft?leagueId=1", "page: espn"],
+    ["https://sleeper.com/draft/nfl/123", "page: sleeper"],
+  ])("names the page in the diagnostics (%s)", async (href, line) => {
+    const copied: string[] = [];
+    const r = rig({
+      copy: (text) => (copied.push(text), Promise.resolve(true)),
+      draftId: () => "123",
+    });
+    r.href = href;
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    (await r.button("Copy diagnostics")).click();
+    await r.see("Copied");
+    expect(copied[0]).toContain(line);
+  });
+
+  it("offers the copy button over a board that has gone stale, and by itself on the start screen", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "stopped", reason: "notFound", detail: "" },
+    });
+    await settle();
+    await r.button("Copy diagnostics");
+    r.feed();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    await r.see("Lost the connection");
+    await r.button("Copy diagnostics");
+  });
+
+  it("says when the copy didn't work", async () => {
+    const r = rig({ copy: () => Promise.reject(new Error("no clipboard")) });
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
+    });
+    await settle();
+    (await r.button("Copy diagnostics")).click();
+    await r.see("Couldn't copy");
   });
 
   it("reconnects to a worker that went away, a little later each time", async () => {
