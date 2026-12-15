@@ -13,11 +13,17 @@ from ontheclock.prediction import training
 from ontheclock.prediction.dataset import spec_for
 from ontheclock.prediction.features import (
     FA,
+    FEATURE_NAMES,
     FG,
     FR,
+    GROUP_BLOCK,
     N_FEATURES,
+    RANK_BLOCK,
+    SLOPE_BLOCK,
+    STAGE_COLUMNS,
     Weights,
     alt_features,
+    group_feature_index,
     logsumexp,
     rank_features,
 )
@@ -72,8 +78,16 @@ def _dense(ex: Examples) -> np.ndarray:
     )
     group = ex.xg.astype(np.float64)[np.arange(ex.n)[:, None], ex.group.astype(np.intp)]
     rank = np.broadcast_to(rank_features(np.arange(1, c + 1)), (ex.n, c, FR))
-    dense = np.concatenate([alt, group, rank], axis=2)
-    assert dense.shape == (ex.n, c, FA + FG + FR)
+    # The slope block: the alt features in the columns of the alternative's own
+    # position group (zeros in the other groups'), then the three raw value numbers
+    # times the pick's progress.
+    own = np.zeros((ex.n, c, G, FA))
+    for g in range(G):
+        own[:, :, g, :] = np.where((ex.group == g)[:, :, None], alt, 0.0)
+    progress = ex.xg.astype(np.float64)[:, 0, group_feature_index("progress", 0)]
+    stage = alt[:, :, list(STAGE_COLUMNS)] * progress[:, None, None]
+    dense = np.concatenate([alt, group, rank, own.reshape(ex.n, c, G * FA), stage], axis=2)
+    assert dense.shape == (ex.n, c, N_FEATURES)
     return dense
 
 
@@ -85,9 +99,10 @@ def _all_utilities(ex: Examples, theta: np.ndarray) -> np.ndarray:
 
 
 def _reference(
-    theta: np.ndarray, ex: Examples, sw: np.ndarray
+    theta: np.ndarray, ex: Examples, sw: np.ndarray, hessian: bool = True
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Loss (K,), gradient (K, F) and Hessian (K, F, F) straight from the definitions."""
+    """Loss (K,), gradient (K, F) and Hessian (K, F, F) straight from the definitions
+    (``hessian=False``: zeros in its place, for callers that only walk downhill)."""
     x = _dense(ex)
     rows = np.arange(ex.n)
     nll, grad, hess = [], [], []
@@ -99,6 +114,9 @@ def _reference(
         mean = np.einsum("nc,ncf->nf", p, x)
         nll.append(-(w * logp[rows, ex.y]).sum())
         grad.append((w[:, None] * (mean - x[rows, ex.y])).sum(axis=0))
+        if not hessian:
+            hess.append(np.zeros((x.shape[2], x.shape[2])))
+            continue
         cells = x.reshape(-1, x.shape[2])
         weighted = cells * (w[:, None] * p).reshape(-1, 1)
         hess.append(cells.T @ weighted - mean.T @ (mean * w[:, None]))
@@ -373,7 +391,7 @@ def test_fit_reaches_the_optimum_in_a_few_steps(monkeypatch: pytest.MonkeyPatch)
 
     # And a general-purpose optimizer on the exact loss ends in the same place.
     def exact(x: np.ndarray) -> tuple[float, np.ndarray]:
-        nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)))
+        nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)), hessian=False)
         return float(nll[0] / ex.n + 0.5 * l2 * x @ x), grad[0] / ex.n + l2 * x
 
     other = minimize(exact, np.zeros(N_FEATURES), jac=True, method="L-BFGS-B", tol=1e-12)
@@ -444,17 +462,51 @@ def test_a_flat_or_singular_curvature_still_gives_a_usable_step() -> None:
 def test_fit_recovers_known_weights() -> None:
     truth = np.zeros(N_FEATURES)
     truth[0] = -1.5  # value
-    truth[N_FEATURES - 5] = -1.0  # log_rank
+    log_rank = FEATURE_NAMES.index("log_rank")
+    truth[log_rank] = -1.0
     truth[9 + 2] = 1.2  # one group feature
-    ex = _sample_choices(_random_examples(6000, c=8, seed=2), Weights.from_vector(truth), seed=3)
-    fitted = fit_logit(ex, l2=1e-4).vector()
-    assert fitted[0] == pytest.approx(-1.5, abs=0.2)
-    assert fitted[N_FEATURES - 5] == pytest.approx(-1.0, abs=0.25)
+    true_weights = Weights.from_vector(truth)
+    ex = _sample_choices(_random_examples(6000, c=8, seed=2), true_weights, seed=3)
+    found = fit_logit(ex, l2=1e-4)
+    fitted = found.vector()
+    assert fitted[log_rank] == pytest.approx(-1.0, abs=0.25)
     assert fitted[9 + 2] == pytest.approx(1.2, abs=0.2)
-    assert np.abs(fitted - truth).max() < 0.45
-    assert mean_log_likelihood(ex, Weights.from_vector(fitted)) > mean_log_likelihood(
-        ex, Weights.zeros()
+    assert np.abs(fitted - truth)[GROUP_BLOCK].max() < 0.45
+    assert np.abs(fitted - truth)[RANK_BLOCK].max() < 0.45
+    # A value weight is shared out between the common one and each position's own, and
+    # the hinges can stand in for each other, so those are judged by what they say
+    # about picks the fit never saw: nearly as much as the truth does.
+    fresh = _sample_choices(_random_examples(6000, c=8, seed=8), true_weights, seed=9)
+    assert mean_log_likelihood(fresh, found) > mean_log_likelihood(fresh, true_weights) - 0.02
+    assert (
+        mean_log_likelihood(fresh, true_weights) > mean_log_likelihood(fresh, Weights.zeros()) + 0.3
     )
+    assert mean_log_likelihood(ex, found) > mean_log_likelihood(ex, Weights.zeros())
+
+
+def test_the_fit_learns_that_a_position_or_a_stage_weighs_value_differently() -> None:
+    """Managers who chase value everywhere but in one position, and less and less as
+    the draft goes on: weights that are the same for every position and stage can't
+    say that, and the slope weights can."""
+    truth = np.zeros(N_FEATURES)
+    truth[FEATURE_NAMES.index("value")] = -1.5
+    truth[FEATURE_NAMES.index("value_g2")] = 1.5  # position 2: value means nothing
+    truth[FEATURE_NAMES.index("rounds_x_progress")] = 1.0
+    true_weights = Weights.from_vector(truth)
+    ex = _sample_choices(_random_examples(6000, c=8, seed=11), true_weights, seed=12)
+    fresh = _sample_choices(_random_examples(6000, c=8, seed=13), true_weights, seed=14)
+    free = np.ones((1, N_FEATURES), dtype=bool)
+    free[0, SLOPE_BLOCK] = False
+    without = fit_components(ex, [Weights.zeros()], free=free, l2=1e-4)[0]
+    assert not without.slope.any()
+    found = fit_logit(ex, l2=1e-4)
+    best = mean_log_likelihood(fresh, true_weights)
+    assert mean_log_likelihood(fresh, found) > best - 0.02
+    assert mean_log_likelihood(fresh, without) < best - 0.05
+    by_group = found.alt_by_group(0.0)
+    value = sorted(by_group[:, 0].tolist())
+    assert int(np.argmax(by_group[:, 0])) == 2  # the position that ignores value
+    assert value[-1] - value[-2] > 0.5
 
 
 def test_fit_is_capped_and_improves_on_real_shaped_examples() -> None:

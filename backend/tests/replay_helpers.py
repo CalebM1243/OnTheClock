@@ -21,7 +21,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
 from ontheclock.prediction.adp import AdpEntry, AdpTable
 from ontheclock.prediction.dataset import AdpBook
-from ontheclock.prediction.features import N_FEATURES, Weights
+from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
 from ontheclock.prediction.models import LogitMixture, save_model
 from ontheclock.sanity.checks import Verdict, judge
 from ontheclock.sanity.leagues import League
@@ -74,7 +74,7 @@ def write_models(
     folder.mkdir(parents=True)
     (folder / "adp.json").write_text(json.dumps(AdpBook({table.key: table}).to_dict()))
     theta = np.zeros(N_FEATURES)
-    theta[-5] = -2.0  # prefers the best player left
+    theta[FEATURE_NAMES.index("log_rank")] = -2.0  # prefers the best player left
     model = LogitMixture(
         components=[Weights.from_vector(theta)],
         log_prior=np.log([0.6, 0.4]),
