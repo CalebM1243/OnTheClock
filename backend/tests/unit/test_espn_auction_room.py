@@ -36,7 +36,7 @@ from ontheclock.domain.events import (
     PicksInvalidated,
     StatusChanged,
 )
-from ontheclock.domain.models import DraftContext
+from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
 from tests.espn_helpers import espn_league
 
@@ -222,10 +222,11 @@ def test_the_block_follows_nominations_bids_and_sales() -> None:
 
 
 def test_a_matched_player_on_the_block_is_named_by_his_sleeper_id() -> None:
-    board = PickTracker(context(), PlayerResolver(None, {}))
-    board.players.resolve = lambda espn_id: board.players.__class__.resolve(  # type: ignore[method-assign]
-        board.players, espn_id
-    ).model_copy(update={"player_key": "sleeper:4866"})
+    class Matched(PlayerResolver):
+        def resolve(self, espn_id: int) -> PlayerRef:
+            return super().resolve(espn_id).model_copy(update={"player_key": "sleeper:4866"})
+
+    board = PickTracker(context(), Matched(None, {}))
     (news,) = blocks(feed(board, "STATE 1", "BID 2 4429795 3 25000 20000"))
     assert news.block is not None
     assert news.block.platform_id == "4866"
@@ -279,11 +280,13 @@ def test_init_records_carry_the_price() -> None:
     picks, untyped = read_init(blob, league_id=LEAGUE)
     assert not untyped
     assert [(p.team_id, p.player_id, p.price) for p in picks] == [
-        (team, player, price) for (team, player), price in zip(SOLD_BEFORE_RELOAD, PRICES, strict=True)
+        (team, player, price)
+        for (team, player), price in zip(SOLD_BEFORE_RELOAD, PRICES, strict=True)
     ]
     board = read_board(blob, league_id=LEAGUE)
     assert [b.price for b in board[:4]] == PRICES
-    assert board[4].player_id is None and board[4].price is None
+    assert board[4].player_id is None
+    assert board[4].price is None
 
 
 def test_a_reload_mid_auction_restores_sales_and_prices() -> None:

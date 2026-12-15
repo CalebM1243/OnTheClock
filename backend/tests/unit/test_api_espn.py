@@ -426,3 +426,33 @@ def test_the_owner_can_still_say_who_is_picking(
             headers=headers,
         )
         assert said.status_code == 200, said.text
+
+
+def test_an_auction_rooms_sales_and_block_reach_the_channel(fake_sleeper: FakeSleeperAPI) -> None:
+    """ESPN's salary cap room: the block card and every team's budget follow its lines."""
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    with espn_api() as api:
+        started = start(api, draft_type="AUCTION")
+        feed_id, key = started["feedId"], started["writeKey"]
+        team = started["context"]["managers"][0]["platformId"]
+
+        def push(*lines: str) -> None:
+            body = {"writeKey": key, "lines": list(lines)}
+            assert api.post(f"{FEEDS}/{feed_id}/frames", json=body).status_code == 200
+
+        with api.websocket_connect(f"{FEEDS}/{feed_id}/channel") as socket:
+            socket.send_json({})
+            assert socket.receive_json()["type"] == "live"
+            push("STATE 1", f"NOMINATION {team} 25000", f"BID {team} 4429795 7 25000 18998")
+            news = until(socket.receive_json, lambda m: m["type"] == "block" and m["block"])
+            assert news["block"]["platformId"] == "9221"  # Jahmyr Gibbs, matched to Sleeper
+            assert news["block"]["bid"] == 7
+            push(f"SOLD {team} 4429795 2 46")
+            board = until(
+                socket.receive_json,
+                lambda m: m["type"] == "live" and len(m["snapshot"]["picks"]) == 1,
+            )
+            (sale,) = board["snapshot"]["picks"]
+            assert sale["auctionAmount"] == 46
+            mine = next(t for t in board["snapshot"]["teams"] if t["managerId"] == team)
+            assert (mine["budgetSpent"], mine["budgetLeft"]) == (46, 154)

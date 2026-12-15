@@ -166,27 +166,10 @@ class PickTracker:
         match frame:
             case Selected():
                 events += self._selected(frame.team_id, frame.player_id, observed_at)
-            case Sold():
-                events += self._sold(frame, observed_at)
-            case Nomination():
-                self.nominator = frame.team_id
-                events += self._drafting()
-                events += self._set_block(None, observed_at)
-            case Bid():
-                self.stats.bids += 1
-                events += self._drafting()
-                events += self._set_block(self._block_of(frame, observed_at), observed_at)
+            case Sold() | Nomination() | Bid():
+                events += self._auction_frame(frame, observed_at)
             case Init():
-                self.stats.inits += 1
-                if frame.untyped:
-                    self.stats.untyped_inits += 1
-                    if self.stats.untyped_inits == 1:
-                        log.warning(
-                            "draft %s: an INIT with no typed pick records (%d picks read "
-                            "the older way); ESPN's layout may have changed",
-                            self.context.draft_id,
-                            len(frame.picks),
-                        )
+                self._count_init(frame)
                 events += self._init_frame(frame, observed_at)
             case Selecting():
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
@@ -275,6 +258,20 @@ class PickTracker:
         return candidates[0]
 
     # ---------------------------------------------------------------- auctions
+
+    def _auction_frame(
+        self, frame: Sold | Nomination | Bid, observed_at: datetime
+    ) -> list[DraftEvent]:
+        match frame:
+            case Sold():
+                return self._sold(frame, observed_at)
+            case Nomination():
+                self.nominator = frame.team_id
+                return self._drafting() + self._set_block(None, observed_at)
+            case Bid():
+                self.stats.bids += 1
+                block = self._block_of(frame, observed_at)
+                return self._drafting() + self._set_block(block, observed_at)
 
     def _sold(self, frame: Sold, observed_at: datetime) -> list[DraftEvent]:
         events = self._selected(frame.team_id, frame.player_id, observed_at, price=frame.price)
@@ -422,6 +419,18 @@ class PickTracker:
         events.append(PickMade(pick=pick))
 
     # ------------------------------------------------------------------- INIT
+
+    def _count_init(self, frame: Init) -> None:
+        self.stats.inits += 1
+        if frame.untyped:
+            self.stats.untyped_inits += 1
+            if self.stats.untyped_inits == 1:
+                log.warning(
+                    "draft %s: an INIT with no typed pick records (%d picks read "
+                    "the older way); ESPN's layout may have changed",
+                    self.context.draft_id,
+                    len(frame.picks),
+                )
 
     def _init_frame(self, frame: Init, observed_at: datetime) -> list[DraftEvent]:
         board = frame.board if self._whole_board(frame.board) else ()

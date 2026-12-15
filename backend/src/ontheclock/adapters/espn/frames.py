@@ -60,7 +60,7 @@ import binascii
 import re
 import struct
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 
 MAX_LINE_CHARS = 262_144
@@ -169,10 +169,10 @@ class InitPick:
     pick_no: int
     team_id: int
     player_id: int
-    price: int | None = None
+    price: int | None = field(default=None, compare=False)
     """The word after the lineup slot: in an auction room, what the player sold for
     (``None`` when the record is too short or the word can't be a price). Read only
-    for auctions."""
+    for auctions, and not part of what makes two picks the same."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +183,7 @@ class BoardPick:
     team_id: int
     player_id: int | None
     """``None`` for a pick not made yet."""
-    price: int | None = None
+    price: int | None = field(default=None, compare=False)
     """As :attr:`InitPick.price`."""
 
 
