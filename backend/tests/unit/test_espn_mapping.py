@@ -430,9 +430,9 @@ def test_each_team_is_in_its_espn_division() -> None:
     two = {team_id: int(i >= len(ids) // 2) for i, team_id in enumerate(ids)}
     assert _team_divisions(two) == {str(t): d for t, d in two.items()}
     # Read leniently: text numbers count, nonsense is in no division.
-    first, second, third = ids[:3]
-    odd = _team_divisions({**two, first: "1", second: "east", third: 99})
-    assert (odd[str(first)], odd[str(second)], odd[str(third)]) == (1, None, None)
+    first, second, third, fourth = ids[:4]
+    odd = _team_divisions({**two, first: "1", second: "east", third: 99, fourth: -1})
+    assert [odd[str(t)] for t in (first, second, third, fourth)] == [1, None, None, None]
 
 
 def test_an_espn_league_without_two_divisions_has_none() -> None:
