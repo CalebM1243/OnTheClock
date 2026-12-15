@@ -208,7 +208,9 @@ class Settings(BaseSettings):
     """An ESPN feed whose draft room has said nothing for this long is ended."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
-    of their ESPN ids. Off: matched by name and position only."""
+    of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players
+    are matched by name and position only, and dynasty advice shows no ages (and does
+    not age anyone's later seasons)."""
 
     @field_validator(
         "api_token",

@@ -192,6 +192,7 @@ export interface DraftSettings {
   readonly draftType: DraftType;
   readonly nominationTimerSeconds: number | null;
   readonly pickTimerSeconds: number | null;
+  readonly playerPool: PlayerPool;
   readonly reversalRound: number;
   readonly rounds: number;
   readonly teams: number;
@@ -219,6 +220,24 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
+
+export const DynastyDraftKind_VALUES = ["startup", "rookie"] as const;
+export type DynastyDraftKind = (typeof DynastyDraftKind_VALUES)[number];
+
+export interface DynastyPlayer {
+  readonly age: number | null;
+  readonly playerId: string;
+  readonly seasons: readonly number[];
+}
+
+export interface DynastyView {
+  readonly calibrated: boolean;
+  readonly firstSeason: number;
+  readonly horizon: number;
+  readonly kind: DynastyDraftKind;
+  readonly players: readonly DynastyPlayer[];
+  readonly pool: PlayerPool;
+}
 
 export interface Edge {
   readonly meaning: string;
@@ -419,6 +438,12 @@ export interface PlayerOdds {
   readonly playerId: string;
   readonly position: Position | null;
 }
+
+/**
+ * Which players a draft room offers.
+ */
+export const PlayerPool_VALUES = ["all", "rookies", "veterans"] as const;
+export type PlayerPool = (typeof PlayerPool_VALUES)[number];
 
 /**
  * Just enough about a player to identify them in a pick.
@@ -625,6 +650,7 @@ export interface SeasonsRow {
 
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
+  readonly dynasty: DynastyView | null;
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;

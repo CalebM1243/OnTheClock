@@ -203,8 +203,16 @@ async def test_a_client_that_asks_gets_its_teams_advice_with_the_board(advised: 
     board = socket.sent[0]
     assert board["type"] == "live"  # the board comes first and waits for nothing
     (message,) = socket.of("advice")
-    assert set(message) == {"type", "advice", "projections", "noOddsBecause", "research"}
+    assert set(message) == {
+        "type",
+        "advice",
+        "projections",
+        "noOddsBecause",
+        "research",
+        "dynasty",
+    }
     assert message["research"] is None  # this server has no research folder
+    assert message["dynasty"] is None  # not a dynasty draft
     advice = message["advice"]
     assert (advice["draftId"], advice["managerId"]) == ("d1", "m2")
     assert advice["engineVersion"] == board["snapshot"]["version"]

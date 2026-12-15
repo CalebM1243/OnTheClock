@@ -11,6 +11,7 @@ import type {
   AuctionOption,
   AvailabilityReport,
   DraftSnapshot,
+  DynastyView,
   Manager,
   Option,
   OpponentOutlook,
@@ -93,6 +94,8 @@ export interface OptionRow {
   readonly chance: number | null;
   readonly role: string;
   readonly findings: readonly FindingView[];
+  /** In a dynasty draft: "Age 24 · next 4 seasons 210, 196, 180, 166"; else null. */
+  readonly dynastyLine: string | null;
 }
 
 export interface BestPick {
@@ -105,6 +108,16 @@ export interface BestPick {
   readonly role: string;
   readonly reasons: readonly string[];
   readonly findings: readonly FindingView[];
+  readonly dynastyLine: string | null;
+}
+
+/** What kind of dynasty draft this is, and how far to trust its multi-season numbers. */
+export interface DynastyBanner {
+  /** "Dynasty startup", "Rookie draft · rookies only"... */
+  readonly title: string;
+  readonly calibrated: boolean;
+  /** Said plainly while the numbers are not calibrated; null once they are. */
+  readonly note: string | null;
 }
 
 /** One player in an auction: in dollars. */
@@ -121,6 +134,8 @@ export interface AuctionRow {
   readonly bidUpTo: number;
   /** He is worth more to the team than he is likely to go for. */
   readonly bargain: boolean;
+  /** In a dynasty auction: his age and next seasons (see `OptionRow.dynastyLine`). */
+  readonly dynastyLine: string | null;
 }
 
 export interface AuctionView {
@@ -180,6 +195,8 @@ export interface AdviceView {
   readonly notes: readonly string[];
   /** In an auction, the value sheet that stands in for the best pick and options. */
   readonly auction: AuctionView | null;
+  /** In a dynasty draft (startup or rookie draft); null in any other. */
+  readonly dynasty: DynastyBanner | null;
 }
 
 export interface OddsRow {
@@ -734,6 +751,7 @@ function noAdvice(
     oddsLabel: null,
     notes,
     auction: null,
+    dynasty: null,
   };
 }
 
@@ -747,6 +765,41 @@ function notHere(
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
   return { status: "pending", reason: coming };
+}
+
+export const NOT_CALIBRATED =
+  "Ages and later seasons are a first estimate, not calibrated yet. The order uses this season only.";
+
+export function dynastyBanner(view: DynastyView | null | undefined): DynastyBanner | null {
+  if (view === null || view === undefined) return null;
+  const title =
+    view.kind === "rookie"
+      ? "Rookie draft · rookies only"
+      : view.pool === "veterans"
+        ? "Dynasty startup · veterans only"
+        : "Dynasty startup";
+  return {
+    title,
+    calibrated: view.calibrated,
+    note: view.calibrated ? null : NOT_CALIBRATED,
+  };
+}
+
+/** A player's line in a dynasty draft: his age and his points over the next seasons. */
+export function dynastyLineFor(
+  view: DynastyView | null | undefined,
+  playerId: string,
+): string | null {
+  if (view === null || view === undefined) return null;
+  const player = view.players.find((one) => one.playerId === playerId);
+  if (player === undefined) return null;
+  const parts: string[] = [];
+  if (player.age !== null) parts.push(`Age ${Math.floor(player.age)}`);
+  if (player.seasons.length > 1) {
+    const count = player.seasons.length;
+    parts.push(`next ${count} seasons ${player.seasons.map((p) => Math.round(p)).join(", ")}`);
+  }
+  return parts.length === 0 ? null : parts.join(" · ");
 }
 
 /** The notes under the advice: what it leaves out, or stands on. */
@@ -799,7 +852,11 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
   return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
 }
 
-function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>): AuctionRow {
+function auctionRow(
+  option: AuctionOption,
+  nflTeams: ReadonlyMap<string, string>,
+  dynasty: DynastyView | null | undefined = null,
+): AuctionRow {
   return {
     playerId: option.playerId,
     name: option.name,
@@ -809,6 +866,7 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
     price: option.price,
     bidUpTo: option.bidUpTo,
     bargain: option.worth > option.price,
+    dynastyLine: dynastyLineFor(dynasty, option.playerId),
   };
 }
 
@@ -1007,14 +1065,15 @@ function auctionView(
     reason: null,
     fresh,
     title: "Worth to you",
+    dynasty: dynastyBanner(served.dynasty),
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
       heat: heatLine(sheet.roomHeat),
-      rows: rows.map((option) => auctionRow(option, nflTeams)),
+      rows: rows.map((option) => auctionRow(option, nflTeams, served.dynasty)),
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
-        auctionRow(option, nflTeams),
+        auctionRow(option, nflTeams, served.dynasty),
       ),
       onBlock: onBlockView(
         moment.block,
@@ -1037,6 +1096,28 @@ function rebased(options: readonly Option[]): readonly Option[] {
     ...option,
     behindBest:
       option.behindBest === null ? null : Math.round((option.behindBest - base) * 10) / 10,
+  }));
+}
+
+/** The options after the best one, as table rows (ranked from 2). */
+function otherRows(
+  options: readonly Option[],
+  chance: (option: Option) => number | null,
+  nflTeams: ReadonlyMap<string, string>,
+  openSlots: Parameters<typeof roleOf>[1],
+  dynasty: Parameters<typeof dynastyLineFor>[0],
+): OptionRow[] {
+  return options.map((option, index) => ({
+    rank: index + 2,
+    playerId: option.playerId,
+    name: option.name,
+    position: option.position,
+    nflTeam: optionTeam(option, nflTeams),
+    behind: option.behindBest,
+    chance: chance(option),
+    role: roleOf(option, openSlots),
+    findings: findingViews(option),
+    dynastyLine: dynastyLineFor(dynasty, option.playerId),
   }));
 }
 
@@ -1104,21 +1185,13 @@ function adviceView(
         draft.advice.openSlots,
       ),
       findings: findingViews(first),
+      dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
     },
-    others: options.slice(1).map((option, index) => ({
-      rank: index + 2,
-      playerId: option.playerId,
-      name: option.name,
-      position: option.position,
-      nflTeam: optionTeam(option, nflTeams),
-      behind: option.behindBest,
-      chance: chance(option),
-      role: roleOf(option, draft.advice.openSlots),
-      findings: findingViews(option),
-    })),
+    others: otherRows(options.slice(1), chance, nflTeams, draft.advice.openSlots, served.dynasty),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
+    dynasty: dynastyBanner(served.dynasty),
   };
 }
 

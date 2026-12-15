@@ -66,6 +66,15 @@ class SleeperPlayerList:
             self._monotonic() - self._failed_at < self.limits.retry_seconds
         )
 
+    def index_now(self) -> SleeperIndex | None:
+        """The list as it is held now, without waiting: a read is started in the
+        background if the list is missing or a day old, for whoever asks next."""
+        idle = self._reading is None or self._reading.done()
+        if self._fetch is not None and idle and not self._fresh() and not self._resting():
+            self._reading = asyncio.create_task(self._read(self._fetch), name="sleeper-players")
+            self._reading.add_done_callback(looked_at)
+        return self._index
+
     async def index(self) -> SleeperIndex | None:
         """The list as an index, read if it is missing or a day old. ``None`` if it
         can't be had right now (the last one is kept and used while a new read fails)."""

@@ -52,6 +52,7 @@
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -1315,6 +1316,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -1391,6 +1393,7 @@
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -2613,6 +2616,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -2689,6 +2693,7 @@
      "draftType": "snake",
      "nominationTimerSeconds": null,
      "pickTimerSeconds": null,
+     "playerPool": "all",
      "reversalRound": 0,
      "rounds": 3,
      "teams": 2
@@ -3957,6 +3962,7 @@
     "WR": 295.0
    }
   },
+  "dynasty": null,
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
@@ -3990,13 +3996,13 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-15T02:41:41.403462Z",
+  "sentAt": "2026-12-15T04:20:11.069236Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-15T02:41:41.403566Z",
+  "sentAt": "2026-12-15T04:20:11.069341Z",
   "type": "block"
  },
  {

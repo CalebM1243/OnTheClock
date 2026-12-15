@@ -16,6 +16,7 @@ import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
 import type {
   AdviceView,
+  DynastyBanner,
   AuctionRow,
   AuctionView,
   ClockView,
@@ -235,6 +236,9 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
                 position={row.position}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
               />
+              {row.dynastyLine === null ? null : (
+                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+              )}
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
@@ -293,6 +297,9 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
           >
             <span role="cell">
               <Player name={row.name} position={row.position} sub={auctionSub(row)} />
+              {row.dynastyLine === null ? null : (
+                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+              )}
             </span>
             <span class="otc-behind otc-right num" role="cell">
               ${row.price}
@@ -391,9 +398,26 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
 /** A true minus sign: a hyphen sits too low and too short beside figures. */
 const MINUS = "\u2212";
 
+/** Which dynasty draft this is, and, until the numbers are calibrated, that they
+ * are a first estimate. */
+function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
+  if (banner === null) return null;
+  return (
+    <section class="otc-dynasty" aria-label="Dynasty draft">
+      <span class="otc-dynasty-title">{banner.title}</span>
+      {banner.note === null ? null : <span class="otc-dynasty-note">{banner.note}</span>}
+    </section>
+  );
+}
+
 function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
-    return <AuctionSheet sheet={advice.auction} notes={advice.notes} />;
+    return (
+      <>
+        <Dynasty banner={advice.dynasty} />
+        <AuctionSheet sheet={advice.auction} notes={advice.notes} />
+      </>
+    );
   }
   if (advice.status !== "ready" || advice.best === null) {
     return (
@@ -406,6 +430,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
   const best = advice.best;
   return (
     <div class="otc-fade">
+      <Dynasty banner={advice.dynasty} />
       <section class="otc-card" data-mine={mine ? "true" : "false"} aria-label={advice.title}>
         <div class="otc-card-top">
           <span class="otc-label">{advice.title}</span>
@@ -420,6 +445,9 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
                 .filter(Boolean)
                 .join(" · ")}
             </span>
+            {best.dynastyLine === null ? null : (
+              <span class="otc-dynasty-line num">{best.dynastyLine}</span>
+            )}
           </div>
           <div class="otc-best-value">
             <b class="display num">+{points(best.teamValue)}</b>

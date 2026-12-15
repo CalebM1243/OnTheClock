@@ -16,6 +16,7 @@ import {
   demoAuctionBlock,
   demoAuctionMessages,
   demoDraftReport,
+  demoDynasty,
   demoMessages,
 } from "./scenario";
 
@@ -97,7 +98,13 @@ function feed(): void {
             detail: "advice is not set up on this server",
           },
         }
-      : { kind: "message", message: advice },
+      : {
+          kind: "message",
+          message:
+            state === "dynasty" || state === "rookie"
+              ? demoDynasty(advice, state === "dynasty" ? "startup" : "rookie")
+              : advice,
+        },
   );
 }
 
