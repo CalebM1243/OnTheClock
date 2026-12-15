@@ -226,7 +226,9 @@ backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<you
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself
-(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`):
+(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
+or rolls back opens a `deploy-alert` issue, which GitHub emails
+([MONITORING.md](MONITORING.md)). The steps:
 
 1. it waits until **every** check on the merged commit has passed (it deploys nothing
    if one failed), and skips a commit when main has already moved on to newer server

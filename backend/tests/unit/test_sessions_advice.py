@@ -1362,3 +1362,20 @@ async def test_only_a_few_seasons_and_boards_are_held() -> None:
     assert store.board(payload, scorings[1]) is boards[1]
     assert store.board(payload, scorings[0]) is not boards[0]  # the first was dropped
     assert boards[2].baselines[0].points == pytest.approx(boards[0].baselines[0].points + 40.0)
+
+
+async def test_the_monitor_is_told_how_long_each_advice_took_from_being_asked() -> None:
+    followed, sleeper = Followed(), Sleeper()
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
+    timed: list[float] = []
+    service = AdviceService(store, Odds().service, QUICK, today=draft_season, timed=timed.append)
+    try:
+        await service.advice(followed.session, "m1")
+        await asyncio.sleep(0)  # the done callback runs on the loop
+        assert len(timed) == 1
+        assert 0 <= timed[0] < 5
+        await service.advice(followed.session, "m1")  # kept: nothing new was worked out
+        await asyncio.sleep(0)
+        assert len(timed) == 1
+    finally:
+        await service.close()
