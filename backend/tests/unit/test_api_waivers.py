@@ -105,3 +105,32 @@ def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:
             api.get("/api/v1/sleeper/leagues/abc/waivers", params={"user": "a"}).status_code == 422
         )
     assert not any(".." in c for c in league.calls)
+
+
+TRENDING = "/players/nfl/trending/add"
+
+
+def test_players_trending_across_sleeper_and_free_here(league: FakeSleeperAPI) -> None:
+    league.responses[TRENDING] = [
+        {"player_id": "theirs", "count": 9000},  # on another team: never shown
+        {"player_id": "fa", "count": 4321},
+        {"player_id": "r1", "count": 800},  # already mine
+        {"player_id": "nobody", "count": 700},  # not in this week's projections
+        {"player_id": "fa2", "count": "many"},  # not a count
+    ]
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert [(t["player"]["playerId"], t["adds"]) for t in body["trending"]] == [("fa", 4321)]
+    hot = body["trending"][0]
+    first = body["moves"][0]
+    assert (hot["gain"], hot["drop"]["playerId"]) == (first["gain"], first["drop"]["playerId"])
+    assert body["trendingAt"] is not None
+
+
+def test_a_failed_trending_read_never_fails_the_advice(league: FakeSleeperAPI) -> None:
+    league.broken[TRENDING] = 500
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "me_user"})
+    assert response.status_code == 200
+    assert response.json()["trending"] == []
+    assert response.json()["trendingAt"] is None

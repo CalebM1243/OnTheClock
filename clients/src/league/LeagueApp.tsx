@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../core/api.gen";
+import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
 import {
@@ -183,6 +183,7 @@ export function AdviceView(props: {
           news before you claim: a role can change overnight.
         </p>
       </section>
+      <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
         <table class="otl-table">
@@ -209,6 +210,53 @@ export function AdviceView(props: {
         </table>
       </section>
     </>
+  );
+}
+
+/** The helper's smallest move worth a claim (`Helper.min_gain` on the server). */
+export const MIN_GAIN = 2;
+
+function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
+  const { advice } = props;
+  if (advice.trendingAt === null) return null;
+  const age = ageText(advice.trendingAt, props.now);
+  return (
+    <section class="ots-card" aria-labelledby="otl-trend-title">
+      <h2 id="otl-trend-title">Trending on Sleeper, free in your league</h2>
+      {advice.trending.length === 0 ? (
+        <p>None of the players most added across Sleeper today is free here.</p>
+      ) : (
+        <ol class="otl-moves">
+          {advice.trending.map((trend) => (
+            <TrendItem key={trend.player.playerId} trend={trend} />
+          ))}
+        </ol>
+      )}
+      <p class="otl-note">
+        A fast-rising add count is often the first sign of news (an injury ahead of him, a new
+        role). Trending data from Sleeper{age === "" ? "" : `, ${age}`}.
+      </p>
+    </section>
+  );
+}
+
+export function trendWorth(trend: WaiverTrend): string {
+  const drop = trend.drop === null ? "" : `, dropping ${playerLabel(trend.drop)}`;
+  if (trend.gain <= 0) return "Wouldn't improve your lineup";
+  const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
+  return trend.gain < MIN_GAIN ? `${points}: not worth a claim yet` : points;
+}
+
+function TrendItem(props: { readonly trend: WaiverTrend }): JSX.Element {
+  const { trend } = props;
+  return (
+    <li class="otl-move">
+      <strong>
+        <PlayerName player={trend.player} />
+      </strong>
+      <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
+      <span class="otl-why">{trendWorth(trend)}</span>
+    </li>
   );
 }
 

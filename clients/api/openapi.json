@@ -3742,6 +3742,25 @@
       "title": "Starters",
       "type": "array"
      },
+     "trending": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverTrend"
+      },
+      "title": "Trending",
+      "type": "array"
+     },
+     "trendingAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trendingat"
+     },
      "week": {
       "title": "Week",
       "type": "integer"
@@ -3753,7 +3772,9 @@
      "roster",
      "moves",
      "budgetLeft",
-     "projectionsAt"
+     "projectionsAt",
+     "trending",
+     "trendingAt"
     ],
     "title": "WaiverAdvice",
     "type": "object"
@@ -3862,6 +3883,41 @@
      "perGame"
     ],
     "title": "WaiverPlayer",
+    "type": "object"
+   },
+   "WaiverTrend": {
+    "additionalProperties": false,
+    "description": "A player being added fast across Sleeper who is free in this league.",
+    "properties": {
+     "adds": {
+      "title": "Adds",
+      "type": "integer"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     }
+    },
+    "required": [
+     "player",
+     "adds",
+     "gain",
+     "drop"
+    ],
+    "title": "WaiverTrend",
     "type": "object"
    }
   }

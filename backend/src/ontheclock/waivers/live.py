@@ -37,6 +37,9 @@ STATUS_CHANCE: Mapping[str, float] = {
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
 HELPER = Helper()
 MOVES_SHOWN = 5
+TRENDING_SHOWN = 5
+"""How many of the players most added across Sleeper, and free in this league, are
+shown with what each would be worth to this roster."""
 
 
 @dataclass(frozen=True)
@@ -137,6 +140,28 @@ class LiveMove:
 
 
 @dataclass(frozen=True)
+class Trend:
+    """A player managers across Sleeper are adding fast (often the first sign of
+    news: an injury ahead of him, a new role) who is free in this league."""
+
+    player: LivePlayer
+    adds: int
+    """Adds across Sleeper leagues in the last day."""
+    gain: float
+    """What adding him (with ``drop``) is worth to this roster, as for a move; may be
+    small or below 0 when he doesn't fit."""
+    drop: LivePlayer | None
+
+
+@dataclass(frozen=True)
+class Trending:
+    """The players most added across Sleeper as read at ``read_at``."""
+
+    adds: Mapping[str, int]
+    read_at: datetime | None
+
+
+@dataclass(frozen=True)
 class LiveAdvice:
     week: int
     starters: tuple[str, ...]
@@ -144,6 +169,8 @@ class LiveAdvice:
     moves: tuple[LiveMove, ...]
     budget_left: int | None
     projections_at: datetime | None
+    trending: tuple[Trend, ...] = ()
+    trending_at: datetime | None = None
 
 
 def advise(
@@ -155,6 +182,7 @@ def advise(
     players: Mapping[str, LivePlayer],
     budget_left: int | None,
     projections_at: datetime | None,
+    trending: Trending | None = None,
     helper: Helper = HELPER,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
@@ -181,7 +209,48 @@ def advise(
     starters = best_lineup(seats, sorted(roster), positions, worth)
     ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
     known = tuple(_known(players, p) for p in ordered)
-    return LiveAdvice(week, tuple(starters), known, moves, budget_left, projections_at)
+    trends = () if trending is None else _trends(view, trending, players, helper)
+    return LiveAdvice(
+        week, tuple(starters), known, moves, budget_left, projections_at, trends,
+        None if trending is None else trending.read_at,
+    )  # fmt: skip
+
+
+def _trends(
+    view: SeatView, trending: Trending, players: Mapping[str, LivePlayer], helper: Helper
+) -> tuple[Trend, ...]:
+    """The most added players who are free here (and projected), most added first."""
+    hot = sorted(
+        (p for p in trending.adds if p in view.free and p in players),
+        key=lambda p: (-trending.adds[p], p),
+    )[:TRENDING_SHOWN]
+    out = []
+    for player in hot:
+        gain, drop = helper.add_value(view, player)
+        out.append(
+            Trend(
+                players[player],
+                trending.adds[player],
+                gain,
+                _known(players, drop) if drop else None,
+            )
+        )
+    return tuple(out)
+
+
+def trending_adds(raw: object) -> dict[str, int]:
+    """Sleeper's trending list (``[{"player_id", "count"}]``) as id -> adds; anything
+    else in it is skipped."""
+    adds: dict[str, int] = {}
+    if not isinstance(raw, list):
+        return adds
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        pid, count = entry.get("player_id"), entry.get("count")
+        if isinstance(pid, str) and type(count) is int and count >= 0:
+            adds[pid] = count
+    return adds
 
 
 def _move(claim: Claim, players: Mapping[str, LivePlayer], budget_left: int | None) -> LiveMove:

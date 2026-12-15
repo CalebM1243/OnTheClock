@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { LeagueApp, playerLabel } from "../src/league/LeagueApp";
+import { LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
 import {
   ageText,
   leagueIdFromInput,
@@ -48,6 +48,17 @@ const ADVICE: WaiverAdvice = {
       bid: 12,
       gain: 8.25,
     },
+  ],
+  trendingAt: "2026-10-14T17:30:00Z",
+  trending: [
+    {
+      player: player("8", "Dee Hot", { position: "WR" }),
+      adds: 12345,
+      gain: 4.5,
+      drop: player("2", "Ben Bench", { team: null }),
+    },
+    { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null },
+    { player: player("6", "Fay No"), adds: 800, gain: 0, drop: null },
   ],
 };
 
@@ -112,6 +123,13 @@ describe("league inputs", () => {
     expect(ageText("2026-10-14T17:48:00Z", NOW)).toBe("12 min old");
     expect(ageText("2026-10-14T15:00:00Z", NOW)).toBe("3 h old");
     expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("0 min old");
+  });
+
+  it("says what a trending player is worth to this roster", () => {
+    const base = { player: player("1", "Ann"), adds: 5, drop: null };
+    expect(trendWorth({ ...base, gain: -1 })).toBe("Wouldn't improve your lineup");
+    expect(trendWorth({ ...base, gain: 2 })).toBe("+2.0 pts for you");
+    expect(trendWorth({ ...base, gain: 1.99 })).toBe("+2.0 pts for you: not worth a claim yet");
   });
 
   it("labels players", () => {
@@ -222,6 +240,12 @@ describe("LeagueApp", () => {
     expect(screen.getByText("(Out)")).toBeTruthy();
     expect(screen.getAllByText("Start")).toHaveLength(1);
     expect(screen.getAllByText("Bench")).toHaveLength(1);
+    expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
+    expect(screen.getByText("12,345 adds")).toBeTruthy();
+    expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
+    expect(screen.getByText("+4.5 pts for you, dropping Ben Bench (RB)")).toBeTruthy();
+    expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
+    expect(screen.getByText("Wouldn't improve your lineup")).toBeTruthy();
     const before = calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls.length).toBe(before + 1));
@@ -232,10 +256,20 @@ describe("LeagueApp", () => {
     saveChoice(store, { leagueId: LEAGUE, username: "me" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const fetch: LeagueFetch = () =>
-      Promise.resolve(answer(200, { ...ADVICE, moves: [], projectionsAt: null, budgetLeft: null }));
+      Promise.resolve(
+        answer(200, {
+          ...ADVICE,
+          moves: [],
+          projectionsAt: null,
+          budgetLeft: null,
+          trending: [],
+          trendingAt: null,
+        }),
+      );
     app(store, fetch);
     await waitFor(() => screen.getByText(/No add beats your roster/));
     expect(screen.getByText(/Projection age unknown\./).textContent).not.toContain("FAAB");
+    expect(screen.queryByText(/Trending on Sleeper/)).toBeNull();
   });
 
   it("shows a problem with a way to try again", async () => {
