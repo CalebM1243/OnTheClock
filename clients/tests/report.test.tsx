@@ -125,7 +125,7 @@ describe("reportView", () => {
       /^1\. .+: A \(wins 57% of weekly matchups, playoffs 80%, title 18%\)$/,
     );
     expect(view?.caveat).toBe(GENEROUS);
-    expect(GENEROUS).toMatch(/74-89%.*13% of all teams.*62-68%.*52%/);
+    expect(GENEROUS).toMatch(/74-89%.*about 13% of all teams.*62-68%.*51-52%.*in 2025.*in 2026/);
     // No team chosen: no headline or caveat, every row still there.
     expect(reportView(withReport(), null)).toMatchObject({
       mine: null,

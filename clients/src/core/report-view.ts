@@ -189,10 +189,11 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
  * of 2025 and 2026 (the advice replayed in one seat, everyone else as they really drafted;
  * /mnt/project-files/draft-report/grade-spread.md): the advice's team got A- or better
  * 74-89% of the time, against 13% of all teams; it made the playoffs 62-68% of the time
- * against 52% for real managers, but in 2025 its odds read about 9 points high.
+ * against 51-52% for real managers; its odds read about 9 points high in 2025 and right
+ * in 2026.
  */
 export const GENEROUS =
-  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (13% of all teams did) and made the playoffs 62-68% of the time (52% for the rest), a little below their odds.";
+  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did) and made the playoffs 62-68% of the time (51-52% for the rest): in 2025 about 9 points less often than their odds said, in 2026 about as often.";
 
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;

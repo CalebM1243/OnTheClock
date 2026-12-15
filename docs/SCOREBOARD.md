@@ -69,6 +69,27 @@ league's other teams the seat outscored each regular-season week. The difference
 * No hindsight waiver pickups, trades or real schedules; every team is treated the
   same way.
 
+## Draft report: grades and playoff odds against real seasons
+
+The post-draft report's grades and playoff odds, worked out on preseason projections
+and checked against how the season went (real weekly scores, wire lineups, 400 random
+schedules per league; small corpus, test part, W35-36, sealed drafts left out). For
+the advice's own team, the advice without pick odds replays one seat and every other
+team drafts as it really did.
+
+| Season | Drafts | Teams graded A- or better: all / advice's team | Advice's team ranked 1st | Playoff odds said vs made: advice's team | Made the playoffs: real managers |
+| --- | ---: | --- | ---: | --- | ---: |
+| 2025 (all teams) | 388 | 12.5% / – | – | – | 53% (base rate) |
+| 2025 (advice replayed) | 300 | – / 89% | 86% | 71% vs 62% | 52% |
+| 2026 (all teams) | 381 | 14.3% / – | – | – | 53% (base rate) |
+| 2026 (advice replayed) | 300 | – / 74% | 64% | 67% vs 68% | 51% |
+
+* Code bb1ffe4. Every odds bucket for all teams came true at its stated rate (e.g. said
+  65%, made 65%); odds stay within 25-75% for about 97% of teams.
+* Grades and advice use the same projections, so the advice's team grades well on
+  paper; the report tells the person so. Raw files and scripts:
+  `/mnt/project-files/draft-report/` (grade-spread.md, raw/).
+
 ## Auction advice: points per season over the real manager
 
 The auction advice bids for one seat of real Sleeper auctions; every other team buys

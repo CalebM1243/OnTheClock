@@ -2201,7 +2201,7 @@ the league, not against our own advice, and the tab says so.
   the advice, since both use the same projections. Measured on 600 real test drafts
   (advice without odds replayed in one seat): the advice's team got A- or better 74-89%
   of the time (13% of all teams) and ranked first in 64-86% of leagues; it made the
-  playoffs 62-68% of the time vs 52% for real managers, its odds reading about 9 points
+  playoffs 62-68% of the time vs 51-52% for real managers, its odds reading about 9 points
   high in 2025 and right in 2026. Across all real teams the bands spread A+ 1.5%, A
   range 13%, D/F 9%; playoff odds stay within 25-75% for about 97% of teams and each
   bucket came true at its stated rate. Bands unchanged
