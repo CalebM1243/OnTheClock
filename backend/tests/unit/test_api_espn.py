@@ -458,16 +458,33 @@ def test_an_auction_rooms_sales_and_block_reach_the_channel(fake_sleeper: FakeSl
             assert (mine["budgetSpent"], mine["budgetLeft"]) == (46, 154)
 
 
-def test_the_advice_service_is_given_espns_ranking_of_a_feeds_players() -> None:
+def test_the_advice_service_is_given_espns_ranking_of_a_feeds_players(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
     from types import SimpleNamespace
 
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
     with espn_api() as api:
         places = api.app.state.advice.espn_places  # type: ignore[attr-defined]
         assert places is not None
-        feed_id = start(api)["feedId"]
+        body = start_body()
+        for rank, player in enumerate(body["players"], 1):
+            player["draftRanks"] = {kind: rank for kind in ("STANDARD", "PPR", "SUPERFLEX")}
+        response = api.post(FEEDS, json=body)
+        assert response.status_code == 201, response.text
+        feed_id = response.json()["feedId"]
         feed = api.app.state.espn_feeds.get(feed_id)  # type: ignore[attr-defined]
         assert feed is not None
         assert places(SimpleNamespace(draft_id=feed_id)) == {
-            p.player_id: p.place for p in feed.room_list.players
+            "9221": 1.0,
+            "6794": 2.0,
+            "6786": 3.0,
+            "9509": 4.0,
+            "7564": 5.0,
+            "4881": 6.0,
+            "4983": 7.0,
+            "1466": 8.0,
+            "9493": 9.0,
+            "4984": 10.0,
         }
         assert places(SimpleNamespace(draft_id="espn-missing")) is None
