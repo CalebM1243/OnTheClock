@@ -311,6 +311,18 @@ def test_a_byte_order_mark_from_windows_powershell_is_not_part_of_the_token(
     assert settings.admin_token is None  # a lone BOM is no token
 
 
+def test_a_byte_order_mark_in_the_data_key_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The AES key comes from the exact text: a key stored with a BOM must still open
+    # what it sealed.
+    key = "\ufeff" + "k" * 43
+    monkeypatch.setenv("ONTHECLOCK_DATA_KEY", key + "\r\n")
+    settings = Settings(environment="test")
+    assert settings.data_key is not None
+    assert settings.data_key.get_secret_value() == key
+    monkeypatch.setenv("ONTHECLOCK_DATA_KEY", "  ")
+    assert Settings(environment="test").data_key is None
+
+
 # --------------------------------------------------------------------- promote
 
 
