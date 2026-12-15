@@ -40,6 +40,9 @@ MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
 shown with what each would be worth to this roster."""
+MAX_SEATS = 40
+"""Most starting seats a lineup may have: the lineup search grows with it, and real
+leagues have well under 20."""
 
 
 @dataclass(frozen=True)

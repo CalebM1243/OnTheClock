@@ -22,7 +22,14 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.waivers.live import LiveAdvice, Trending, advise, live_players, trending_adds
+from ontheclock.waivers.live import (
+    MAX_SEATS,
+    LiveAdvice,
+    Trending,
+    advise,
+    live_players,
+    trending_adds,
+)
 from ontheclock.waivers.replay import ReplayError, lineup_seats
 
 PROJECTIONS_TTL_SECONDS = 30 * 60.0
@@ -96,10 +103,12 @@ class WaiverService:
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
-        return advise(
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        return await asyncio.to_thread(
+            advise,
             week=week,
             roster_positions=lineup,
-            roster=_players(team),
+            roster=_active(team),
             rostered=rostered,
             players=players,
             budget_left=_budget_left(settings, obj(team.get("settings"))),
@@ -151,11 +160,18 @@ class WaiverService:
             return kept
 
 
-def _players(roster: Mapping[str, Any]) -> list[str]:
-    players = roster.get("players")
+def _players(roster: Mapping[str, Any], key: str = "players") -> list[str]:
+    players = roster.get(key)
     return (
         [str(p) for p in players if isinstance(p, str | int)] if isinstance(players, list) else []
     )
+
+
+def _active(roster: Mapping[str, Any]) -> list[str]:
+    """The team's players outside IR and taxi slots: those still count as rostered
+    (never free) but are neither in the lineup nor offered as a drop."""
+    away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
+    return [p for p in _players(roster) if p not in away]
 
 
 def _lineup(league: Mapping[str, Any]) -> list[str]:
@@ -163,9 +179,11 @@ def _lineup(league: Mapping[str, Any]) -> list[str]:
     slot, or a slot it doesn't know) is :class:`UnexpectedPayloadError`."""
     lineup = [p for p in _list(league.get("roster_positions")) if isinstance(p, str)]
     try:
-        lineup_seats(lineup)
+        seats = lineup_seats(lineup)
     except ReplayError as exc:
         raise UnexpectedPayloadError(f"league lineup: {exc}") from None
+    if len(seats) > MAX_SEATS:
+        raise UnexpectedPayloadError(f"league lineup: more than {MAX_SEATS} starting seats")
     return lineup
 
 

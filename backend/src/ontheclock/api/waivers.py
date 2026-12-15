@@ -1,10 +1,17 @@
-"""``GET /api/v1/sleeper/leagues/{league_id}/waivers``: this week's lineup and waiver
-moves for one team of a live Sleeper league (docs/WAIVERS.md). Read-only: it never
-submits a claim. Every answer says how old its projections are."""
+"""This week's lineup and waiver moves for one team (docs/WAIVERS.md). Read-only: it
+never submits a claim, and every answer says how old its data is.
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/waivers?user=``: a live Sleeper league,
+  read by the server.
+* ``POST /api/v1/espn/leagues/{league_id}/waivers``: an ESPN league from the snapshot
+  the extension read with the person's login; the answer is kept (in memory) so that
+  ``GET /api/v1/espn/leagues`` and ``GET /api/v1/espn/leagues/{league_id}/waivers``
+  show it on the League page."""
 
 from __future__ import annotations
 
-from datetime import datetime
+import asyncio
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -14,13 +21,16 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.espn import _body, _parse
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
-    prefix="/api/v1/sleeper",
+    prefix="/api/v1",
     tags=["waivers"],
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
@@ -122,7 +132,7 @@ def get_waivers(request: Request) -> WaiverService:
     return service
 
 
-@router.get("/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+@router.get("/sleeper/leagues/{league_id}/waivers", response_model=WaiverAdvice)
 async def league_waivers(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
@@ -138,3 +148,74 @@ async def league_waivers(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+# ---------------------------------------------------------------------------- ESPN
+
+MAX_SNAPSHOT_BYTES = 1_000_000
+"""A 12-team league with 200 free agents trims to about 60 KB."""
+
+
+class EspnLeagueKept(DomainModel):
+    league_id: str
+    season: int
+    read_at: datetime
+    """When the extension last read the league on ESPN."""
+
+
+def get_espn_store(request: Request) -> EspnWaiverStore:
+    store: EspnWaiverStore | None = getattr(request.app.state, "espn_waivers", None)
+    if store is None:
+        store = EspnWaiverStore()
+        request.app.state.espn_waivers = store
+    return store
+
+
+def _caller_key(request: Request) -> str:
+    caller = getattr(request.state, "caller", None)
+    return caller.key if isinstance(caller, Caller) else "local"
+
+
+EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+@router.post("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+async def espn_waivers_from_snapshot(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
+) -> WaiverAdvice:
+    """Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the
+    answer is also kept for the League page."""
+    snapshot = _parse(EspnWaiverSnapshot, await _body(request, MAX_SNAPSHOT_BYTES))
+    read_at = datetime.now(UTC)
+    # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
+    advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
+    store.put(_caller_key(request), league_id, snapshot.season, advice, read_at)
+    return WaiverAdvice.of(advice)
+
+
+@router.get("/espn/leagues", response_model=list[EspnLeagueKept])
+def espn_leagues_kept(
+    request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
+) -> list[EspnLeagueKept]:
+    """The ESPN leagues the extension sent for this person, most recent first."""
+    return [
+        EspnLeagueKept(league_id=k.league_id, season=k.season, read_at=k.read_at)
+        for k in store.leagues(_caller_key(request))
+    ]
+
+
+@router.get("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+def espn_waivers_kept(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
+) -> WaiverAdvice:
+    kept = store.get(_caller_key(request), league_id)
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
+        )
+    return WaiverAdvice.of(kept.advice)

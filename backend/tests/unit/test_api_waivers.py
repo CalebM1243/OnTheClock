@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -14,6 +15,8 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.waivers import live as live_module
+from ontheclock.waivers.live import MAX_SEATS
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "1180000000000000555"
@@ -107,14 +110,41 @@ def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:
     assert not any(".." in c for c in league.calls)
 
 
+def test_the_most_seats_a_lineup_may_have(league: FakeSleeperAPI) -> None:
+    _league_with(league, roster_positions=["QB"] * MAX_SEATS + ["BN"] * 10)
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "me_user"})
+    assert response.status_code == 200, response.text
+
+
+def test_the_advice_is_worked_out_off_the_event_loop(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[bool] = []
+    real = live_module.advise
+
+    def spy(**kwargs: Any) -> Any:
+        try:
+            asyncio.get_running_loop()
+            seen.append(True)  # on the event loop
+        except RuntimeError:
+            seen.append(False)
+        return real(**kwargs)
+
+    monkeypatch.setattr("ontheclock.waivers.service.advise", spy)
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+    assert seen == [False]
+
+
 def _league_with(league: FakeSleeperAPI, **fields: Any) -> None:
     league.responses[f"/league/{LEAGUE}"] = {**league.responses[f"/league/{LEAGUE}"], **fields}
 
 
 @pytest.mark.parametrize(
     "lineup",
-    [["QB", "RB", "XFLEX", "BN"], ["BN", "BN", "IR"], [], "QB", 18],
-    ids=["unknown-slot", "no-starters", "empty", "text", "number"],
+    [["QB", "RB", "XFLEX", "BN"], ["BN", "BN", "IR"], [], "QB", 18, ["QB"] * (MAX_SEATS + 1)],
+    ids=["unknown-slot", "no-starters", "empty", "text", "number", "too-many-seats"],
 )
 def test_a_lineup_the_helper_cant_seat_is_bad_data_from_sleeper(
     league: FakeSleeperAPI, lineup: Any
@@ -204,3 +234,15 @@ def test_a_failed_trending_read_never_fails_the_advice(league: FakeSleeperAPI) -
     assert response.status_code == 200
     assert response.json()["trending"] == []
     assert response.json()["trendingAt"] is None
+
+
+def test_ir_and_taxi_players_are_kept_but_never_dropped(league: FakeSleeperAPI) -> None:
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0] = rosters[0] | {"reserve": ["r2"], "taxi": ["w2"]}
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert {p["playerId"] for p in body["roster"]} == {"q1", "r1", "w1"}
+    assert all(
+        m["drop"] is None or m["drop"]["playerId"] not in {"r2", "w2"} for m in body["moves"]
+    )
+    assert all(m["add"]["playerId"] not in {"r2", "w2"} for m in body["moves"])

@@ -9,6 +9,8 @@ import {
   leagueIdFromInput,
   loadAdvice,
   loadChoice,
+  loadEspnLeagues,
+  loadPlatform,
   looksLikeAdvice,
   saveChoice,
   validUsername,
@@ -287,5 +289,85 @@ describe("LeagueApp", () => {
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(calls.length).toBe(2));
+  });
+});
+
+describe("ESPN leagues", () => {
+  const KEPT = [
+    { leagueId: "1249989", season: 2026, readAt: "2026-10-14T17:50:00Z" },
+    { leagueId: "1754697", season: 2026, readAt: "2026-10-14T12:00:00Z" },
+  ];
+
+  function espnServer(kept: unknown = KEPT) {
+    const calls: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      calls.push(url);
+      if (init.headers.Authorization !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
+      if (url.endsWith("/api/v1/espn/leagues")) return Promise.resolve(answer(200, kept));
+      if (url.includes("/espn/leagues/1754697/")) return Promise.resolve(answer(404));
+      return Promise.resolve(answer(200, ADVICE));
+    };
+    return { calls, fetch };
+  }
+
+  function espnApp(store: Store, fetch: LeagueFetch) {
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+  }
+
+  it("lists the leagues the extension sent and shows the newest one's moves", async () => {
+    const store = new Store();
+    const { calls, fetch } = espnServer();
+    espnApp(store, fetch);
+    await waitFor(() => screen.getByText("Week 6 waiver moves"));
+    expect(calls).toContain("https://x.test/api/v1/espn/leagues/1249989/waivers");
+    expect(screen.getByText(/last time this league was open on ESPN/).textContent).toContain(
+      "10 min old",
+    );
+    expect(store.getItem("ontheclock.league.platform.v1")).toBe("espn");
+    fireEvent.change(screen.getByLabelText("ESPN league"), { target: { value: "1754697" } });
+    await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
+    expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
+  });
+
+  it("explains how to send a league when there is none", async () => {
+    const { fetch } = espnServer([]);
+    espnApp(new Store(), fetch);
+    await waitFor(() => screen.getByText("No ESPN league yet"));
+    expect(screen.queryByLabelText("ESPN league")).toBeNull();
+  });
+
+  it("asks for the key, and refuses a list of the wrong shape", async () => {
+    const store = new Store();
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={espnServer().fetch}
+        now={() => NOW}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    await waitFor(() => screen.getByLabelText("Access key"));
+    const odd = await loadEspnLeagues(
+      espnServer([{ leagueId: "../x", season: 2026, readAt: "" }]).fetch,
+      "https://x.test",
+      TOKEN,
+    );
+    expect(odd.kind).toBe("problem");
+    const ok = await loadEspnLeagues(espnServer().fetch, "https://x.test", TOKEN);
+    expect(ok).toEqual({ kind: "ok", leagues: KEPT });
+    const plain = await loadEspnLeagues(espnServer().fetch, "http://far.example", TOKEN);
+    expect(plain).toEqual({ kind: "problem", message: NEEDS_HTTPS });
+  });
+
+  it("remembers the platform", () => {
+    const store = new Store();
+    expect(loadPlatform(store)).toBe("sleeper");
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    expect(loadPlatform(store)).toBe("espn");
+    store.setItem("ontheclock.league.platform.v1", "yahoo");
+    expect(loadPlatform(store)).toBe("sleeper");
   });
 });

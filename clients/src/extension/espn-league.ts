@@ -1,0 +1,190 @@
+/**
+ * ESPN league pages for the waiver helper (docs/WAIVERS.md).
+ *
+ * `LeagueReader` runs in the content script of an ESPN football page that is not a
+ * draft room. With the person's own ESPN login (the page's cookies, as ESPN's own app
+ * uses them) it reads the league and this week's free agents, finds which team is the
+ * person's (by the account id in the page's SWID cookie, which never leaves the page),
+ * trims both into a snapshot (`core/espn-waivers.ts`) and hands it to the worker. It
+ * reads again every {@link REFRESH_MS} while the page stays open, and soon after the
+ * page moves to another league.
+ *
+ * `sendSnapshot` runs in the worker, where the server's address and the token are:
+ * it posts the snapshot to `POST /api/v1/espn/leagues/{league}/waivers`.
+ *
+ * Read-only on ESPN: nothing here writes to ESPN or to the page.
+ */
+import {
+  freeAgentsRequest,
+  leaguePageFromUrl,
+  leagueViewsUrl,
+  ownTeam,
+  waiverSnapshot,
+  type LeaguePage,
+  type WaiverSnapshot,
+} from "../core/espn-waivers";
+
+export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
+export const REFRESH_MS = 30 * 60_000;
+export const CHECK_MS = 60_000;
+export const READ_TIMEOUT_MS = 20_000;
+
+export interface SnapshotMessage {
+  readonly kind: typeof LEAGUE_MESSAGE;
+  readonly leagueId: string;
+  readonly snapshot: WaiverSnapshot;
+}
+
+export type ReaderFetch = (
+  url: string,
+  init: { credentials: "include"; headers: Record<string, string>; signal: AbortSignal },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export interface ReaderDeps {
+  readonly href: () => string;
+  /** The page's cookies as `document.cookie` gives them (only SWID is read). */
+  readonly cookies: () => string;
+  readonly fetch: ReaderFetch;
+  readonly send: (message: SnapshotMessage) => Promise<string>;
+  readonly setTimeout: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout: (handle: unknown) => void;
+  readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly now: () => number;
+  readonly log?: (text: string) => void;
+  readonly today?: () => Date;
+}
+
+/** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
+export function accountId(cookies: string): string | null {
+  for (const part of cookies.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name !== "SWID") continue;
+    let value = rest.join("=");
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      return null;
+    }
+    return /^\{[0-9A-Fa-f-]{36}\}$/.test(value) ? value : null;
+  }
+  return null;
+}
+
+export class LeagueReader {
+  private last: { leagueId: string; at: number } | null = null;
+  private busy = false;
+  /** What happened on the last read, for the tests and the console. */
+  outcome = "";
+
+  constructor(private readonly deps: ReaderDeps) {}
+
+  start(): void {
+    void this.check();
+    this.deps.setInterval(() => void this.check(), CHECK_MS);
+  }
+
+  /** Read the league if the page is one and it hasn't been read lately. */
+  async check(): Promise<void> {
+    const page = leaguePageFromUrl(this.deps.href(), this.deps.today?.());
+    if (page === null || this.busy) return;
+    const fresh =
+      this.last !== null &&
+      this.last.leagueId === page.leagueId &&
+      this.deps.now() - this.last.at < REFRESH_MS;
+    if (fresh) return;
+    this.busy = true;
+    try {
+      this.outcome = await this.read(page);
+    } finally {
+      this.busy = false;
+    }
+    this.deps.log?.(this.outcome);
+  }
+
+  private async read(page: LeaguePage): Promise<string> {
+    // Counted as read even if it fails, so a failing league is tried again only
+    // after REFRESH_MS, not every minute.
+    this.last = { leagueId: page.leagueId, at: this.deps.now() };
+    const league = await this.json(leagueViewsUrl(page), {});
+    if (league === null) return "waivers: couldn't read the league from ESPN";
+    const team = ownTeam(league, accountId(this.deps.cookies()));
+    if (team === null) return "waivers: none of this league's teams is yours";
+    const period = (league as { scoringPeriodId?: unknown }).scoringPeriodId;
+    if (!Number.isInteger(period)) return "waivers: no current week in the league";
+    const request = freeAgentsRequest(page, period as number);
+    const freeAgents = await this.json(request.url, { "X-Fantasy-Filter": request.filter });
+    const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season);
+    if ("problem" in made) return `waivers: ${made.problem}`;
+    try {
+      return await this.deps.send({
+        kind: LEAGUE_MESSAGE,
+        leagueId: page.leagueId,
+        snapshot: made.snapshot,
+      });
+    } catch {
+      return "waivers: the extension's worker didn't answer";
+    }
+  }
+
+  private async json(url: string, headers: Record<string, string>): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = this.deps.setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+    try {
+      const reply = await this.deps.fetch(url, {
+        credentials: "include",
+        headers,
+        signal: controller.signal,
+      });
+      return reply.ok ? await reply.json() : null;
+    } catch {
+      return null;
+    } finally {
+      this.deps.clearTimeout(timer);
+    }
+  }
+}
+
+/** A message that is a snapshot from our own reader, or null. */
+export function snapshotMessage(message: unknown): SnapshotMessage | null {
+  if (typeof message !== "object" || message === null) return null;
+  const value = message as Record<string, unknown>;
+  if (value.kind !== LEAGUE_MESSAGE) return null;
+  if (typeof value.leagueId !== "string" || !/^\d{1,12}$/.test(value.leagueId)) return null;
+  if (typeof value.snapshot !== "object" || value.snapshot === null) return null;
+  return value as unknown as SnapshotMessage;
+}
+
+export type PostFetch = (
+  url: string,
+  init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
+) => Promise<{ status: number }>;
+
+/** Post a snapshot to the server (in the worker). Never throws; says what happened. */
+export async function sendSnapshot(
+  server: { ok: true; url: string; token: string } | { ok: false; problem: string },
+  message: SnapshotMessage,
+  fetchFn: PostFetch,
+  timeoutMs = READ_TIMEOUT_MS,
+): Promise<string> {
+  if (!server.ok) return `waivers: ${server.problem}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const reply = await fetchFn(`${server.url}/api/v1/espn/leagues/${message.leagueId}/waivers`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(server.token === "" ? {} : { Authorization: `Bearer ${server.token}` }),
+      },
+      body: JSON.stringify(message.snapshot),
+      signal: controller.signal,
+    });
+    return reply.status === 200
+      ? "waivers: sent this league to OnTheClock"
+      : `waivers: the server answered ${reply.status}`;
+  } catch {
+    return "waivers: couldn't reach the server";
+  } finally {
+    clearTimeout(timer);
+  }
+}

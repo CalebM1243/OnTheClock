@@ -44,6 +44,12 @@
       "matches": ["https://fantasy.espn.com/football/draft*"],
       "js": ["espn.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://fantasy.espn.com/football/*"],
+      "exclude_matches": ["https://fantasy.espn.com/football/draft*"],
+      "js": ["espn-league.js"],
+      "run_at": "document_idle"
     }
   ]
 }
