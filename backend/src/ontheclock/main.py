@@ -12,13 +12,28 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 
 from ontheclock import __version__
+from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
-from ontheclock.api import admin, admin_models, auth, channel, espn, imports, sleeper, stats, web
+from ontheclock.api import (
+    access,
+    account,
+    admin,
+    admin_captures,
+    admin_models,
+    auth,
+    channel,
+    espn,
+    imports,
+    sleeper,
+    stats,
+    waivers,
+    web,
+)
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.security import (
     Caller,
@@ -30,7 +45,10 @@ from ontheclock.api.security import (
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.imports import IMPORTS_FILE, ImportStore
+from ontheclock.inseason import service as captures
+from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
+from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -48,8 +66,10 @@ from ontheclock.sessions.predictions import (
     PredictionLimits,
     PredictionService,
 )
+from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.waivers.espn_store import EspnWaiverStore
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
@@ -76,6 +96,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with (
+            # Errors logged anywhere count toward the server's health alert.
+            counting_errors(_started_monitor(app)),
             (
                 AccountStore(
                     settings.accounts_db,
@@ -125,6 +147,9 @@ def create_app(
             _sleeper_client(settings, limiter) as live,
             _sleeper_client(settings, LimiterChain(background, limiter)) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
+            # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
+            # at the back of the queue like the history reads.
+            captures.running(_capture_loop(app, settings, reader)),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -138,8 +163,9 @@ def create_app(
             )
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
-            advice = _advice_service(settings, projections, predictions)
-            app.state.advice = advice
+            advice, reports = _advice_parts(
+                app, settings, projections, predictions, client, timed=app.state.monitor.advice
+            )
             app.state.sleeper_client = client
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
@@ -151,6 +177,7 @@ def create_app(
                 app.state.gate,
                 _channel_limits(settings),
                 advice=advice,
+                reports=reports,
                 drafts=app.state.draft_allowance,
             )
             app.state.live_channels = channels
@@ -158,9 +185,9 @@ def create_app(
             # platform calls; only matching their players reads Sleeper (once a day).
             espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
                 settings,
-                client,
                 predictions,
                 advice,
+                reports=reports,
                 gate=app.state.gate,
                 drafts=app.state.draft_allowance,
             )
@@ -174,7 +201,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
-                await advice.close()
+                await _close_advice(advice, reports)
                 await predictions.close()
                 espn_feeds.close()
                 await espn_hub.close()
@@ -215,6 +242,7 @@ def create_app(
     web.add_security_headers(app, hsts=production)
     for router in (
         sleeper.router,
+        waivers.router,
         channel.router,
         espn.router,
         imports.router,
@@ -238,8 +266,70 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+def _add_account_data(app: FastAPI) -> None:
+    """What the server keeps per account outside the accounts file, so deleting an
+    account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
+    too. A new per-account store registers here (:mod:`ontheclock.account_data`)."""
+    holders = AccountDataHolders()
+    app.state.espn_waivers = EspnWaiverStore()
+
+    def espn_count(account_id: int) -> int:
+        return len(waivers.get_espn_store_of(app).leagues(caller_key(account_id)))
+
+    def espn_forget(account_id: int) -> int:
+        return waivers.get_espn_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-waivers",
+        "ESPN leagues read for waiver advice (server memory only)",
+        count=espn_count,
+        forget=espn_forget,
+    )
+
+    # A live ESPN draft keeps the room's board in memory while it is followed.
+    def feeds() -> EspnFeeds | None:
+        return getattr(app.state, "espn_feeds", None)
+
+    def drafts_count(account_id: int) -> int:
+        live = feeds()
+        return 0 if live is None else len(live.of_client(caller_key(account_id)))
+
+    def drafts_forget(account_id: int) -> int:
+        live = feeds()
+        return 0 if live is None else live.end_client(caller_key(account_id))
+
+    holders.register(
+        "espn-live-drafts",
+        "ESPN drafts being followed live (server memory only)",
+        count=drafts_count,
+        forget=drafts_forget,
+    )
+
+    # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
+    def imported() -> ImportStore | None:
+        return getattr(app.state, "imports", None)
+
+    def imports_count(account_id: int) -> int:
+        store = imported()
+        return 0 if store is None else store.count(str(account_id))
+
+    def imports_forget(account_id: int) -> int:
+        store = imported()
+        return 0 if store is None else store.delete_account(str(account_id))
+
+    holders.register(
+        "league-imports",
+        "Past league drafts your extension sent, without names or ids",
+        count=imports_count,
+        forget=imports_forget,
+    )
+    app.state.account_data = holders
+
+
 def _add_signin(app: FastAPI, settings: Settings) -> None:
-    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`). The routes
+    """Sign in with Google and the admin page (:mod:`ontheclock.api.auth`), the key
+    check a client's setup page makes (:mod:`ontheclock.api.access`), and a person's own
+    account page (:mod:`ontheclock.api.account`). The routes
     are always there; without Google set up they say so."""
     app.state.signin_limit = ClientRateLimit(auth.SIGNIN_REQUESTS_PER_MINUTE)
     problem = settings.signin_problem
@@ -247,6 +337,9 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(access.router)
+    _add_account_data(app)
+    app.include_router(account.router)
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
@@ -257,9 +350,13 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     app.state.models_status = None
 
     @app.get("/healthz", tags=["ops"])
-    async def healthz(request: Request) -> dict[str, str]:
+    async def healthz(request: Request) -> dict[str, str | int | list[str]]:
         """Liveness probe for Railway / Docker."""
         return {
+            # Drafts under way that someone follows: an automatic deploy waits for none
+            # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
+            # only, which says nothing of whose.
+            "liveDrafts": _drafts_under_way(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -272,7 +369,46 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether managers start from their past drafts (league history and
             # profiles): off when no exclusion list is configured or seasons is 0.
             "history": "on" if _history_on(settings) else "off",
+            **_captures_health(request.app),
+            **_monitor_health(request.app),
         }
+
+
+def _started_monitor(app: FastAPI) -> Monitor:
+    """A fresh watch on this server (ontheclock.monitor), kept on the app."""
+    app.state.monitor = Monitor()
+    return app.state.monitor  # type: ignore[no-any-return]
+
+
+def _monitor_health(app: FastAPI) -> dict[str, str | list[str]]:
+    """Whether the last hour went well (ontheclock.monitor): "ok" or "degraded", and why,
+    as short names (errors, slowAdvice). Never counts or messages: /healthz is public. A
+    workflow polls it and opens an issue for the owner (.github/workflows/server-health.yml,
+    docs/MONITORING.md)."""
+    found = app.state.monitor.health()
+    return {"health": found.status, "alerts": list(found.alerts)}
+
+
+def _captures_health(app: FastAPI) -> dict[str, str]:
+    """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
+    the server keeps none), why, and the record's chain head. A daily workflow fails
+    on "late" or "full" in season (.github/workflows/captures-health.yml). Public: it
+    names no one."""
+    loop: captures.CaptureLoop | None = app.state.captures
+    if loop is None:
+        return {"captures": "disabled", "capturesNote": "", "capturesHead": ""}
+    found = loop.health()
+    # The record's chain head (a hash; it names no one): the workflow logs it daily, so
+    # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
+    return {"captures": found.status, "capturesNote": found.note, "capturesHead": loop.head}
+
+
+def _drafts_under_way(app: FastAPI) -> int:
+    return sum(
+        channels.drafts_under_way()
+        for name in ("live_channels", "espn_channels")
+        if (channels := getattr(app.state, name, None)) is not None
+    )
 
 
 async def _predictions(
@@ -319,8 +455,30 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         app.include_router(admin.router)
     if _uploads_on(settings):
         app.include_router(admin_models.router)
+    if settings.captures_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_captures.router)
+    # Set once the server has started.
+    app.state.captures = None
     # Set once the server has started (the models' store exists only then).
     app.state.model_swapper = None
+
+
+def _capture_loop(
+    app: FastAPI, settings: Settings, reader: SleeperClient
+) -> captures.CaptureLoop | None:
+    """The in-season capture loop, if the server keeps captures (``captures_dir``)."""
+    if settings.captures_dir is None:
+        return None
+    store = CaptureStore(
+        settings.captures_dir,
+        max_bytes=settings.captures_max_mb * 1_000_000,
+        min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
+    loop = captures.CaptureLoop(reader, store, busy=lambda: _drafts_under_way(app))
+    app.state.captures = loop
+    return loop
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
@@ -464,10 +622,15 @@ def _room_lists(
 
 
 def _advice_service(
-    settings: Settings, projections: ProjectionStore | None, predictions: PredictionService
+    settings: Settings,
+    projections: ProjectionStore | None,
+    predictions: PredictionService,
+    client: SleeperClient,
+    timed: Callable[[float], None] | None = None,
 ) -> AdviceService:
     """Pick advice from Sleeper's projections (when held) and the research folder's
-    checked findings (when there is one)."""
+    checked findings (when there is one). It holds Sleeper's player list (read at most
+    once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
     return AdviceService(
         projections,
         predictions,
@@ -478,7 +641,32 @@ def _advice_service(
         )
         if settings.research_dir is not None
         else None,
+        players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
+        timed=timed,
     )
+
+
+def _advice_parts(
+    app: FastAPI,
+    settings: Settings,
+    projections: ProjectionStore | None,
+    predictions: PredictionService,
+    client: SleeperClient,
+    *,
+    timed: Callable[[float], None] | None = None,
+) -> tuple[AdviceService, ReportService]:
+    """The advice service and the draft reports worked out from its numbers, both
+    kept on the app. ``timed`` is told how long each piece of advice took."""
+    advice = _advice_service(settings, projections, predictions, client, timed)
+    reports = ReportService(advice)
+    app.state.advice = advice
+    app.state.reports = reports
+    return advice, reports
+
+
+async def _close_advice(advice: AdviceService, reports: ReportService) -> None:
+    await reports.close()
+    await advice.close()
 
 
 def _channel_limits(settings: Settings) -> ChannelLimits:
@@ -492,16 +680,17 @@ def _channel_limits(settings: Settings) -> ChannelLimits:
 
 def espn_parts(
     settings: Settings,
-    client: SleeperClient,
     predictions: PredictionService,
     advice: AdviceService,
     *,
     gate: Gate,
     drafts: DraftAllowance,
+    reports: ReportService | None = None,
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
     """The ESPN side of the server: the feeds the extension writes to, one hub
     following them (one session per feed, like Sleeper's per draft), the live channel
-    on that hub, and Sleeper's player list for matching ESPN players. The same keys
+    on that hub, and Sleeper's player list for matching ESPN players (the advice's own,
+    shared). The same keys
     (``gate``) and the same per-account allowance of live drafts (``drafts``) as
     Sleeper's: an ESPN feed is one of the account's drafts."""
     limits = FeedLimits(
@@ -538,11 +727,11 @@ def espn_parts(
         gate,
         _channel_limits(settings),
         advice=advice,
+        reports=reports,
         drafts=drafts,
         may_read=may_read,
     )
-    players = SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None)
-    return feeds, hub, channels, players
+    return feeds, hub, channels, advice.players
 
 
 app = create_app()

@@ -64,7 +64,7 @@ async def upload_models(request: Request, swapper: Swapper) -> dict[str, object]
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/zip":
         raise HTTPException(status_code=415, detail="Send the models folder as application/zip.")
     declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdigit() or int(declared) > MAX_UPLOAD_BYTES):
+    if declared is not None and (not declared.isdecimal() or int(declared) > MAX_UPLOAD_BYTES):
         raise HTTPException(status_code=413, detail="The upload is too large.")
     with tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES) as body:
         try:

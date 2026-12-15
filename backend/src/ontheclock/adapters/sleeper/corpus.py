@@ -16,6 +16,7 @@ from ontheclock.adapters.sleeper.mapping import (
     map_league_kind,
     map_roster,
     map_scoring,
+    team_count,
 )
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
@@ -40,7 +41,7 @@ def _started(epoch_ms: int | None, season: str) -> datetime | None:
     started = from_epoch_ms(epoch_ms)
     if started is None:
         return None
-    if season.isdigit() and abs(started.year - int(season)) > 1:
+    if season.isdecimal() and abs(started.year - int(season)) > 1:
         return None
     return started
 
@@ -92,7 +93,7 @@ def to_corpus_draft(
     """Build a :class:`CorpusDraft`. ``league`` is optional (it adds the exact lineup,
     scoring and redraft/keeper/dynasty kind)."""
     draft_type = map_draft_type(draft.type)
-    teams = draft.settings.teams
+    teams = team_count(draft.settings)
     roster = map_roster(league, draft.settings)
     scoring = map_scoring(league, draft)
 

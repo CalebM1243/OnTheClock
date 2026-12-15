@@ -1,0 +1,211 @@
+"""Tests for deploy/server_alert.py: what counts as wrong, and the one issue per kind
+that opens, changes, stays quiet and closes. Nothing here reaches GitHub or the server.
+
+    python3 deploy/tests/test_server_alert.py
+"""
+
+from __future__ import annotations
+
+import http.server
+import io
+import json
+import sys
+import threading
+import unittest
+import urllib.error
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, ClassVar
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import server_alert as sa
+
+NOW = datetime(2027, 8, 30, 1, 2, tzinfo=UTC)
+HEALTHY = {"status": "ok", "models": "present", "health": "ok", "alerts": [], "commit": "abc"}
+
+
+class FakeGitHub(sa.GitHub):
+    """Issues and labels kept in memory; every call recorded."""
+
+    def __init__(self) -> None:
+        super().__init__("owner/repo", "token")
+        self.issues: dict[int, dict[str, Any]] = {}
+        self.comments: dict[int, list[str]] = {}
+        self.labels: set[str] = set()
+        self.calls: list[tuple[str, str]] = []
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.calls.append((method, path))
+        body = body or {}
+        if method == "POST" and path == "/labels":
+            if body["name"] in self.labels:
+                raise urllib.error.HTTPError(path, 422, "exists", {}, io.BytesIO())  # type: ignore[arg-type]
+            self.labels.add(body["name"])
+            return None
+        if method == "GET" and path.startswith("/issues?"):
+            label = path.split("labels=")[1].split("&")[0]
+            return [
+                i for i in self.issues.values() if i["state"] == "open" and label in i["labels"]
+            ] + [{"number": 999, "pull_request": {}, "state": "open", "labels": [label]}]
+        if method == "POST" and path == "/issues":
+            number = len(self.issues) + 1
+            self.issues[number] = {"number": number, "state": "open", **body}
+            return self.issues[number]
+        number = int(path.split("/")[2])
+        if method == "POST" and path.endswith("/comments"):
+            self.comments.setdefault(number, []).append(body["body"])
+            return None
+        if method == "PATCH":
+            self.issues[number].update(body)
+            return None
+        raise AssertionError(f"unexpected call {method} {path}")
+
+
+class WhatIsWrong(unittest.TestCase):
+    def test_a_healthy_server(self) -> None:
+        self.assertEqual(sa.problems_in(HEALTHY), [])
+
+    def test_no_answer(self) -> None:
+        (problem,) = sa.problems_in(None)
+        self.assertTrue(problem.startswith("Down:"))
+
+    def test_each_thing_wrong_is_one_line(self) -> None:
+        body = {
+            **HEALTHY,
+            "status": "starting",
+            "models": "unreadable",
+            "alerts": ["errors", "slowAdvice", "new<thing>"],
+        }
+        found = sa.problems_in(body)
+        self.assertEqual(
+            [p.split(":")[0] for p in found],
+            ["Status", "Models", "Errors", "Slow advice", "Alert"],
+        )
+
+    def test_an_older_server_without_alerts_is_fine(self) -> None:
+        self.assertEqual(sa.problems_in({"status": "ok"}), [])
+
+
+class Asking(unittest.TestCase):
+    def serve(self, answers: list[tuple[int, bytes]]) -> str:
+        queue = list(answers)
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                status, body = queue.pop(0) if queue else (503, b"")
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}/"
+
+    def test_tries_again_after_a_failed_answer(self) -> None:
+        url = self.serve([(503, b""), (200, b"not json"), (200, json.dumps(HEALTHY).encode())])
+        waits: list[float] = []
+        self.assertEqual(sa.read_health(url, sleep=waits.append), HEALTHY)
+        self.assertEqual(waits, [60.0, 60.0])
+
+    def test_gives_up_after_three(self) -> None:
+        url = self.serve([])
+        waits: list[float] = []
+        self.assertIsNone(sa.read_health(url, sleep=waits.append))
+        self.assertEqual(waits, [60.0, 60.0])  # no wait after the last
+
+
+class OneIssuePerKind(unittest.TestCase):
+    def test_opens_stays_quiet_changes_then_closes(self) -> None:
+        github = FakeGitHub()
+        self.assertEqual(sa.sync(github, sa.SERVER, [], "d", NOW), "quiet")
+        self.assertEqual(github.issues, {})
+
+        down = sa.problems_in(None)
+        self.assertEqual(sa.sync(github, sa.SERVER, down, "d", NOW), "opened")
+        issue = github.issues[1]
+        self.assertEqual(issue["labels"], ["server-alert"])
+        self.assertEqual(issue["title"], "Server alert: Down")
+        self.assertIn("https://github.com/owner/repo/blob/main/docs/MONITORING.md", issue["body"])
+        self.assertIn("server-alert", github.labels)
+
+        # The same trouble 15 minutes later: no new email.
+        calls = len(github.calls)
+        self.assertEqual(sa.sync(github, sa.SERVER, down, "d", NOW), "unchanged")
+        self.assertEqual(
+            github.calls[calls:], [("GET", "/issues?state=open&labels=server-alert&per_page=20")]
+        )
+
+        # Something else is wrong now: one comment, and the issue says so.
+        slow = sa.problems_in({**HEALTHY, "alerts": ["slowAdvice"]})
+        self.assertEqual(sa.sync(github, sa.SERVER, slow, "d", NOW), "updated")
+        self.assertEqual(len(github.comments[1]), 1)
+        self.assertIn("Slow advice", github.comments[1][0])
+        self.assertEqual(sa.sync(github, sa.SERVER, slow, "d", NOW), "unchanged")
+
+        self.assertEqual(sa.sync(github, sa.SERVER, [], "d", NOW), "closed")
+        self.assertEqual(issue["state"], "closed")
+        self.assertIn("All well again at 2027-08-30 01:02 UTC", github.comments[1][-1])
+
+        # The next trouble opens a new issue; the label is there already (422).
+        self.assertEqual(sa.sync(github, sa.SERVER, down, "d", NOW), "opened")
+        self.assertEqual(sorted(github.issues), [1, 2])
+
+    def test_the_kinds_keep_their_own_issues(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.DEPLOY, ["Deploy: failed"], "run", NOW)
+        self.assertEqual(sa.sync(github, sa.SERVER, [], "d", NOW), "quiet")
+        self.assertEqual(github.issues[1]["state"], "open")
+
+    def test_another_label_error_is_not_swallowed(self) -> None:
+        class Broken(FakeGitHub):
+            def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+                if path == "/labels":
+                    raise urllib.error.HTTPError(path, 403, "no", {}, io.BytesIO())  # type: ignore[arg-type]
+                return super().call(method, path, body)
+
+        with self.assertRaises(urllib.error.HTTPError):
+            sa.sync(Broken(), sa.SERVER, ["Down: x"], "d", NOW)
+
+
+class Commands(unittest.TestCase):
+    ENV: ClassVar[dict[str, str]] = {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "t"}
+
+    def run_main(self, argv: list[str], health: dict[str, Any] | None = None) -> FakeGitHub:
+        github = FakeGitHub()
+        old_github, old_read = sa.GitHub, sa.read_health
+        sa.GitHub = lambda repo, token: github  # type: ignore[assignment,misc]
+        sa.read_health = lambda url: health  # type: ignore[assignment]
+        try:
+            self.assertEqual(sa.main(argv, self.ENV), 0)
+        finally:
+            sa.GitHub, sa.read_health = old_github, old_read  # type: ignore[misc]
+        return github
+
+    def test_health_opens_a_server_alert(self) -> None:
+        github = self.run_main(["health", "https://x.example"], None)
+        self.assertEqual(github.issues[1]["title"], "Server alert: Down")
+
+    def test_deploy_failed_then_ok(self) -> None:
+        github = self.run_main(["deploy", "failed", "https://run/1"])
+        self.assertEqual(github.issues[1]["labels"], ["deploy-alert"])
+        self.assertIn("https://run/1", github.issues[1]["body"])
+        github = self.run_main(["deploy", "ok", "https://run/2"])
+        self.assertEqual(github.issues, {})  # a fresh fake: nothing to close
+
+    def test_nonsense_arguments(self) -> None:
+        stderr, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            self.assertEqual(sa.main(["deploy", "maybe", "x"], self.ENV), 2)
+            self.assertEqual(sa.main([], self.ENV), 2)
+        finally:
+            sys.stderr = stderr
+
+
+if __name__ == "__main__":
+    unittest.main()

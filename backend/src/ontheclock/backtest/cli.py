@@ -4,6 +4,8 @@
         --projections 2025-projections.json --stats 2025-stats.json \\
         --weeks 2025-W34:2025-W36 --models data/models --out report.json
         does following the advice draft better teams than taking the best by ADP?
+    ontheclock backtest run --auction next ... (as above)
+        does bidding as the auction advice says buy better teams than the managers?
     ontheclock backtest adp-check --corpus data/sleeper --season 2025 \\
         --projections 2025-projections.json
         was a projections payload made before the season? (its ADP, week by week)
@@ -17,27 +19,34 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
+from ontheclock.backtest.auction import PAY_RULES
+from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
 from ontheclock.backtest.run import (
+    AUCTION_STRATEGIES,
     LINEUPS,
     MAX_WORKERS,
     STRATEGIES,
     BacktestConfig,
     BacktestReport,
+    Gain,
     GroupResult,
     SeasonData,
     run_backtest,
 )
 from ontheclock.backtest.scoring import points_by_player
+from ontheclock.backtest.season import SCHEDULES
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
 from ontheclock.prediction.pipeline import Split, trained_max_rounds, trained_team_range
+from ontheclock.waivers import cli as waivers_cli
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 LEAK_GAP = 0.15
@@ -58,6 +67,13 @@ def _positive(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be >= 1")
+    return value
+
+
+def _margin(text: str) -> float:
+    value = float(text)
+    if not value >= 0:
+        raise argparse.ArgumentTypeError("must be >= 0 (or inf)")
     return value
 
 
@@ -118,8 +134,22 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--models", type=Path, help="trained pick models (for the odds)")
     run.add_argument(
         "--strategies",
-        default=",".join(STRATEGIES),
-        help=f"comma-separated, from {', '.join(STRATEGIES)}",
+        help=f"comma-separated, from {', '.join(STRATEGIES)} (default: all; with"
+        f" --auction, {', '.join(AUCTION_STRATEGIES)})",
+    )
+    run.add_argument(
+        "--auction",
+        choices=PAY_RULES,
+        help="replay auctions instead of snake drafts; for a player the advice outbids "
+        "another team for, it pays $1 over that team's limit (next) or its own most (max)",
+    )
+    run.add_argument(
+        "--auction-margin",
+        type=_margin,
+        help="with --auction: how far over the real price the team that really bought a "
+        "player is taken to have been willing to go, as a flat share (0.25 = a quarter "
+        "more; inf = no limit, so the advice never outbids anyone); default: the headroom "
+        "measured for each price band in real rooms",
     )
     run.add_argument("--seats", type=_positive, default=2, help="seats replayed per draft")
     run.add_argument("--max-drafts", type=_positive, help="replay at most this many drafts")
@@ -130,6 +160,13 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "--time-budget-min", type=float, help="start no new draft after this many minutes"
     )
     run.add_argument("--seed", type=int, default=2025)
+    run.add_argument(
+        "--schedules",
+        type=int,
+        default=SCHEDULES,
+        help="random schedules each league's season is played over for the weekly win, "
+        "playoff and title rates (needs weekly stats; 0 leaves them out)",
+    )
     run.add_argument(
         "--part",
         choices=("tune", "test"),
@@ -143,6 +180,9 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "every other run leaves out); for a major go/no-go decision, once",
     )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
+
+    waivers_cli.add_parser(commands)
+    add_dynasty_parser(commands)
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
     check.add_argument("--corpus", type=Path, required=True)
@@ -159,6 +199,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
 
 
+def _share_gain(gain: Gain) -> str:
+    """A gain in shares as percentage points, with its interval when there is one."""
+    text = f"{gain.value * 100:+.1f} pts"
+    if gain.low is not None and gain.high is not None:
+        text += f" [{gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
+    return text
+
+
 def _group_lines(title: str, group: GroupResult) -> list[str]:
     lines = [f"{title} ({group.seats} seats)"]
     for name, one in group.strategies.items():
@@ -167,6 +215,11 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
             f"   first {one.first_share:6.1%}   top 3 {one.top3_share:6.1%}"
             f"   K+DEF {one.mean_kickers_defenses:4.2f}"
         )
+        if one.win_rate is not None and one.playoff_share is not None:
+            lines.append(
+                f"  {'':<15} weekly wins {one.win_rate:6.1%}   playoffs {one.playoff_share:6.1%}"
+                f"   title {one.title_share or 0.0:6.1%}"
+            )
     for c in group.comparisons:
         interval = "" if c.low is None else f" [{c.low:+.1f}, {c.high:+.1f}]"
         lines.append(
@@ -174,7 +227,41 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
             f" better in {c.first_better_share:.1%} of seats,"
             f" {c.mean_rank_gain:+.2f} places"
         )
+        season = [
+            f"{label} {_share_gain(gain)}"
+            for label, gain in (
+                ("weekly wins", c.win_rate_gain),
+                ("playoffs", c.playoff_gain),
+                ("title", c.title_gain),
+            )
+            if gain is not None
+        ]
+        if season:
+            lines.append("    head to head: " + ", ".join(season))
     return lines
+
+
+def _auction_line(pay: str, margin: float | None) -> str:
+    """How an auction replay treated the advice's bids, in words."""
+    if margin is not None and math.isinf(margin):
+        outbid = "it never outbids a team that really bought a player"
+    else:
+        if margin is None:
+            over = " plus the headroom measured for its price band (at least $1)"
+        elif margin:
+            over = f" plus {margin:.0%} (at least $1)"
+        else:
+            over = ""
+        paid = "its own most" if pay == "max" else "$1 over that"
+        outbid = (
+            f"it outbids a team that really bought a player only by bidding over its"
+            f" price{over}, and then pays {paid}"
+        )
+    return (
+        "Auctions: the advice bids for the seat and the other teams buy as they really did;"
+        " it buys the seat's real players at their real price if it bids that much;"
+        f" {outbid}; spots open after the last sale cost $1."
+    )
 
 
 def format_report(report: BacktestReport) -> str:
@@ -187,6 +274,16 @@ def format_report(report: BacktestReport) -> str:
         f"Points: actual points, {report.scoring}."
         " Place: against the league's real other teams, 1 is first.",
     ]
+    if report.overall is not None and any(
+        one.playoff_share is not None for one in report.overall.strategies.values()
+    ):
+        lines.append(
+            "Head to head: weekly wins against every other team (all-play); playoffs and"
+            " title over random schedules (6 playoff teams in leagues of 10+, else 4;"
+            " the last 3 weeks are the playoffs)."
+        )
+    if report.auction is not None:
+        lines.append(_auction_line(report.auction, report.auction_margin))
     if report.league_tables:
         lines.append(
             f"League scoring: {report.league_tables} of {report.drafts_used} drafts by"
@@ -211,7 +308,9 @@ def format_report(report: BacktestReport) -> str:
 
 
 def _run(args: argparse.Namespace) -> int:
-    strategies = tuple(part.strip() for part in args.strategies.split(",") if part.strip())
+    default = AUCTION_STRATEGIES if args.auction else STRATEGIES
+    names = args.strategies if args.strategies is not None else ",".join(default)
+    strategies = tuple(part.strip() for part in names.split(",") if part.strip())
     if args.workers > MAX_WORKERS:
         raise SystemExit(f"--workers must be at most {MAX_WORKERS}")
     if not shard_files(args.corpus):
@@ -225,10 +324,13 @@ def _run(args: argparse.Namespace) -> int:
             include_mocks=args.include_mocks,
             runs=args.runs,
             seed=args.seed,
+            schedules=args.schedules,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
             open_seal=args.open_seal,
             lineups=args.lineups,
+            auction=args.auction,
+            auction_margin=args.auction_margin,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
@@ -325,4 +427,8 @@ def _adp_check(args: argparse.Namespace) -> int:
 def run(args: argparse.Namespace) -> int:
     if args.command == "run":
         return _run(args)
+    if args.command == "waivers":
+        return waivers_cli.run(args)
+    if args.command == "dynasty":
+        return run_dynasty_command(args)
     return _adp_check(args)

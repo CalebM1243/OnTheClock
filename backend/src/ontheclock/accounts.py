@@ -182,6 +182,16 @@ class Session:
 
 
 @dataclass(frozen=True)
+class DeletedAccount:
+    """What deleting one's own account removed from the accounts file."""
+
+    sessions: int
+    """Signed-in browsers and extensions ended."""
+    invite_removed: bool
+    """Whether the account's email was taken off the invite list."""
+
+
+@dataclass(frozen=True)
 class AllowedEmail:
     email: str
     added_at: datetime
@@ -681,10 +691,30 @@ class AccountStore:
         return self.get(name)
 
     def delete(self, name: str) -> None:
+        """The operator deletes an account (its invite-list entry stays: that is the
+        operator's to change)."""
         with self._writing() as db:
             account_id = self._id_of(db, name)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+
+    def delete_own(self, account_id: int) -> DeletedAccount:
+        """A person deletes their own account: its sessions, the account (name, key
+        fingerprint, email, Google id) and their email's invite-list entry, in one
+        transaction. Signing in again then needs a new invite (the operator's own
+        emails, which are allowed without one, excepted)."""
+        with self._writing() as db:
+            account = self._by_id.get(account_id)
+            if account is None:
+                raise AccountNotFoundError("that account no longer exists")
+            sessions = db.execute(
+                "DELETE FROM sessions WHERE account_id = ?", (account_id,)
+            ).rowcount
+            rowid = self._allowed_rows.get(account.email) if account.email else None
+            if rowid is not None:
+                db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
+            db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+        return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)
 
     # ------------------------------------------------------------ Google sign-in
 

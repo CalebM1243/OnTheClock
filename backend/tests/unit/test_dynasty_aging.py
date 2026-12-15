@@ -11,11 +11,14 @@ import pytest
 
 from ontheclock.dynasty.aging import (
     FLAT,
+    MIN_SPREAD_PAIRS,
+    SPREAD_GAPS,
     Curve,
     PlayerSeason,
     age_on,
     fit_curves,
     fit_flat,
+    fit_spread,
     follow,
     held_out,
     held_out_pairs,
@@ -261,3 +264,51 @@ def test_no_side_of_the_peak_rests_on_fewer_than_three_ages() -> None:
     after = len(ages) - before
     assert before == 0 or before >= MIN_SIDE
     assert after == 0 or after >= MIN_SIDE
+
+
+def test_a_curve_that_is_right_has_no_spread() -> None:
+    seasons, births = made_up()
+    fitted = fit_curves(seasons, births, until=2024, top={"RB": 10_000})
+    # The made-up backs follow the curve exactly: what is left is the fit's own error.
+    assert 0 <= fitted.spread["RB"] < 3.0
+    assert "QB" not in fitted.spread  # no quarterbacks followed: no spread
+
+
+def test_the_spread_is_how_far_the_forecasts_miss() -> None:
+    seasons, births = made_up()
+    curves = fit_curves(seasons, births, until=2024, top={"RB": 10_000})
+    # Each season ends 30 points off the true path, up and down in turn. A forecast an
+    # odd number of seasons ahead misses by up to 60 (51 at one season, less as the
+    # curve shrinks the base's 30), an even number by little (14 to 17).
+    shaken = {
+        season: {
+            pid: PlayerSeason(row.position, row.points + (30.0 if season % 2 else -30.0))
+            for pid, row in rows.items()
+        }
+        for season, rows in seasons.items()
+    }
+    spread = fit_spread(curves, shaken, births, top={"RB": 10_000})
+    # Pooled over gaps 1-5: about 35. One season ahead alone would be 51.
+    assert spread["RB"] == pytest.approx(35.4, abs=4)
+    assert spread["RB"] > curves.spread["RB"] + 20
+
+
+def test_the_spread_never_looks_past_until() -> None:
+    seasons, births = made_up()
+    curves = fit_curves(seasons, births, until=2020, top={"RB": 10_000})
+    poisoned = {**seasons, 2023: {p: PlayerSeason("RB", 0.0) for p in seasons[2023]}}
+    again = fit_spread(curves, poisoned, births, top={"RB": 10_000})
+    assert again == curves.spread
+    assert fit_spread(curves, {2030: seasons[2024]}, births) == {}
+
+
+def test_a_position_followed_too_little_has_no_spread() -> None:
+    seasons, births = made_up(first=2018, last=2024, per_age=1)
+    few = {season: dict(list(rows.items())[:2]) for season, rows in seasons.items()}
+    curves = fit_curves(few, births, until=2024, top={"RB": 10_000})
+    pairs = sum(
+        len(follow(few, births, first=2019, last=2024 - gap, gap=gap, top={"RB": 10_000}))
+        for gap in range(1, SPREAD_GAPS + 1)
+    )
+    assert pairs < MIN_SPREAD_PAIRS
+    assert curves.spread == {}

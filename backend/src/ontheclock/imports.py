@@ -262,6 +262,15 @@ class ImportStore:
         for (draft,) in rows:
             yield CorpusDraft.model_validate_json(draft)
 
+    def count(self, account: str) -> int:
+        """Drafts kept for ``account`` (one per league and season)."""
+        with self._lock:
+            return int(
+                self._db.execute(
+                    "SELECT COUNT(*) FROM imports WHERE account = ?", (account,)
+                ).fetchone()[0]
+            )
+
     def __len__(self) -> int:
         with self._lock:
             return int(self._db.execute("SELECT COUNT(*) FROM imports").fetchone()[0])

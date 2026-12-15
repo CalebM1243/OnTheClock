@@ -1,0 +1,196 @@
+# Waiver helper
+
+The in-season waiver helper (plan approved December 2026: the "Waiver wire helper:
+architecture and plan" doc linked from the project). It ranks add/drop moves (and FAAB
+bids) by how much each raises a team's rest-of-season value. It is read-only: it never
+submits a claim. Advice changes ship only with a measured gain in the backtest below.
+
+Build order: the backtest data and harness first, then the League page on the dashboard.
+
+## Backtest data: past league seasons
+
+A fair backtest replays real leagues week by week, lets the helper run one team's
+waivers instead of its real manager, and settles every contested player the way the
+league really did (a rival's real $18 bid beats any bid of $18 or less). That needs, for
+many real leagues, every week's lineups and points and every add, drop, claim and bid.
+
+The draft corpus can't supply them: it keeps league ids only as hashes. So
+`ontheclock sleeper seasons` crawls them separately:
+
+```powershell
+# On the PC (the cloud can't reach Sleeper), or as a queued job (`sleeper seasons`):
+backend\.venv\Scripts\ontheclock.exe -v sleeper seasons --seed CalebM1243 `
+    --season 2025 --seed-draft-season 2026 --seed-draft-season 2027 `
+    --out data\sleeper-seasons --max-hours 12 --max-seasons 5000
+```
+
+It walks people the way the draft crawl does: a seed user's leagues for each season,
+then the managers of every league it keeps, and so on. A seed with no league in those
+seasons (an account that only runs mocks: the first PC run, 15 December 2026, ended
+after one call) needs `--seed-draft-season`: the people who drafted with the seed in
+that season's drafts, mock rooms included (at most 50 drafts a season, one picks call
+each), are visited first. A league is kept when it is
+finished (`status: complete`), redraft or keeper (`--include-dynasty` adds dynasty),
+not best ball (`--include-best-ball`), and has 8 to 16 teams (`--min-teams`,
+`--max-teams`). For each one it reads:
+
+| Endpoint | Kept as |
+| --- | --- |
+| `/league/<id>` (from the user's league list, no extra call) | settings (every numeric one: waiver type, FAAB budget, waiver day, playoff weeks, trade deadline), lineup slots, scoring |
+| `/league/<id>/rosters` | per team: hashed manager, final roster, wins, losses, points, FAAB used, waiver position |
+| `/draft/<id>` and `/picks` | the draft: pick, round, team, player, auction price, keeper |
+| `/league/<id>/matchups/<week>` | per week and team: matchup, points, starters, roster, each player's points |
+| `/league/<id>/transactions/<week>` | every claim (won and lost, with its FAAB bid), free agent add, trade (with FAAB sent and the number of draft picks) and commissioner move, with the minute it was made and took effect. Pending claims are left out |
+
+Weeks run to the league's last scored week (`last_scored_leg`, at most `--max-week`).
+A full season costs about 40 calls; at the default 600 calls a minute that is about 15
+seasons a minute. Every run writes a new shard (`seasons-*.jsonl.gz`); a rerun into
+the same folder resumes (one rosters call per stored league, to keep walking).
+
+**Privacy.** Stored like the draft corpus: league and manager ids are salted hashes
+(the same corpus salt, so a manager can be linked across both), teams are roster
+numbers, and nothing else that names a person or league is read (league and team
+names, transaction notes, who proposed or accepted a trade). Players are NFL players'
+public ids. Times are kept to the minute. Logs and summaries have ids redacted.
+Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
+data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
+recognises season shards by name). Format: `ontheclock.inseason.seasons`.
+
+**What it can't see.** Sleeper keeps no old injury news and rewrites old projections,
+so replays of 2025 and 2026 see news only through what happened (who played, and how
+much). The server's in-season captures (docs/CAPTURES.md) keep real dated projections
+and injury status from December 2026 on, for later replays.
+
+## The backtest
+
+```powershell
+ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
+    --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
+    --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json]
+```
+
+Each chosen seat of each league is played by every strategy and compared with what
+its real manager did, seat by seat (same league, same rivals, same draft). Package
+`ontheclock.waivers`.
+
+**What a replay keeps real.** Every other team keeps its real roster, lineup, claims
+and bids each week. The seat starts from its real draft, never trades, and its waivers
+and lineups are run by the strategy. Only these change for the rivals: a player the
+seat holds is not on a rival's roster (if he was a rival's starter, the rival's best
+bench player of the same position, chosen with hindsight, plays instead), and a
+contested claim is settled by the rival's real claim in that run: in a FAAB league
+the seat must bid more (ties lose); in a waiver-order league any rival claim in the
+same run beats the seat. A player is free at a run when no team, the seat's real
+manager included, held him at the end of the week before: a player the real manager
+added stays his while the real manager kept him, so the replay can't wait for proof
+and add him later for nothing (and a draftee the replay dropped can't come back while
+the real manager still had him). Two simplifications remain, in opposite directions:
+the hindsight bench sub above favours the rivals, and a rival who loses a contested
+player to the seat does not fall back to another claim (it keeps only the claims it
+really filed), which favours the seat. Which week's games a run comes before is read from the data
+(`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
+
+**No future knowledge.** A strategy decides week `w` from the preseason projections
+(a payload taken before week 1), the games of weeks before `w`, and the schedule
+(which teams play). Its expected points for a player are the projection per game
+blended with his games so far (the projection counts as 4 games), times his chance to
+play. Two news modes:
+
+* `results` (default): the chance to play comes only from games (0.92 if he played
+  his team's last game, 0.25 if he missed it, 0 on a bye).
+* `inactives`: the strategy knows who plays this week, as if all injury and role news
+  were read at once. Real news is noisier, so `inactives - results` is an upper bound
+  on what reacting fast to news is worth.
+
+**Scoring.** Every seat's lineup, the real manager's included, is scored from the
+same weekly stats in the league's own scoring table (`scoring:` line: how often that
+matches the platform's own points). Rivals keep the platform's points. Reported per
+strategy: points per week, wins against the real schedule, all-play win rate (no
+schedule luck), playoff rate (by wins, then points), adds and FAAB spent; and each
+strategy minus the real managers and minus doing nothing, with 95% intervals from
+resampling leagues.
+
+**Baselines.** `nothing`: no moves, best expected lineup each week. `simple`: each
+week the one add (dropping the player with the lowest expected points per game) that
+most raises this week's expected lineup, if by at least a point, for a $0 bid. The
+helper must beat both, and the real managers, before it ships.
+
+**The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
+four free agents per position against the four players the roster misses least) by
+how much they raise the roster's value: expected best-lineup points over this week and
+the next three, later weeks weighed 0.85 per week, from what was known when the week
+was decided (a player who missed his last game is taken to return step by step).
+Claims the best pair worth at least 2 points, then the next on the new roster (two at
+most a week). FAAB bid: $1 per point gained, at most half the budget left. These are
+first settings, to be tuned on the tune part.
+
+**Fairness rules** (as the draft backtest): leagues split by a hash of the league into
+tune and test parts, the sealed share never read; settings tried on tune, reported
+once on test. Two seasons at least (2025, 2026) before any claim of a gain.
+
+## The waiver page
+
+`/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
+and your Sleeper username; the page remembers both in this browser and uses the
+dashboard's access key. It shows this week's best moves from the helper above (add,
+drop, FAAB bid in FAAB leagues, points gained over the next four weeks), the roster
+with this week's projected points and expected lineup, players' injury status, and
+how old the projections are (with a Refresh button). It is read-only: it never makes
+a claim. The moves are not yet shown to beat real managers; the page says so until
+the backtest does.
+
+Server: `GET /api/v1/sleeper/leagues/{league_id}/waivers?user=<username>` (access key
+needed). It reads the league, rosters and NFL state from Sleeper's public API, and
+this week's and next week's projections (with injury status) and the season
+projections, each cached 30 minutes. Answers 404 (league or team not found), 409 (not
+in the regular season, or a past season's league), 502/503 (Sleeper failed).
+The answer also lists up to five of the players most added across Sleeper in the
+last day (Sleeper's trending list, read again every 15 minutes) who are free in the
+league and projected this week, each with what adding him is worth to this roster and
+the best drop, from the same helper. A fast-rising add count is often the first sign of
+news, so the page shows it even when the move isn't worth a claim; if the trending read
+fails, the list is left empty and the advice still answers. The page credits Sleeper
+for the trending data, as Sleeper's API terms ask.
+Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
+Suspended 0; Doubtful 0.25; Questionable 0.75).
+
+## ESPN leagues
+
+ESPN needs the person's own login for a private league, so the server never reads ESPN
+here; the extension does, in the person's browser, and the League page's ESPN tab shows
+what the server made of it.
+
+* **Reading** (`clients/src/extension/espn-league.ts`, shapes in
+  `clients/src/core/espn-waivers.ts`): on any `fantasy.espn.com/football/` page with a
+  `leagueId` that is not a draft room, the extension reads the league
+  (`mSettings`, `mRoster`, `mTeam`, `mStatus`) and this scoring period's 100 most-owned
+  free agents and players on waivers (`kona_player_info`, with ESPN's season and
+  period projections in the league's scoring), then again every 30 minutes while the
+  page stays open, and soon after the page moves to another league. The person's own
+  team is the one whose owners include the account id in the page's `SWID` cookie,
+  compared in the page; it never leaves it.
+* **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
+  period, the person's team number, lineup slot counts, FAAB budget and spend, every
+  team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
+  team, injury status, this period's and the season's projection. No account ids, no
+  team or manager names, no league name.
+* **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
+  season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
+  and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
+  lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
+  data age is when the extension read ESPN.
+* **Kept**: the latest advice per account and league, in memory only (at most 10
+  leagues an account, dropped after 7 days, forgotten on a restart until the extension
+  sends again): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
+  "Per account" is the caller's key: an account key or Google sign-in is the account,
+  but the operator's shared token (or a local server with no keys) is keyed by the
+  client's address, so a phone on another network won't see what the PC's extension
+  sent. Use an account on both the extension and the League page.
+* **Cost**: the advice runs in a worker thread (`asyncio.to_thread`, for Sleeper too),
+  and a lineup may have at most 10 starters of one slot and 40 starting seats
+  (`MAX_PER_SLOT`, `MAX_SEATS`; a Sleeper lineup over 40 is bad data). The biggest
+  snapshot allowed (32 teams of 60, 2,000 players, 40 seats) takes about 0.2 s.
+
+Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
+rosters with projections, the free-agent filter); the first full run of the extension
+on a live league is still to be checked.

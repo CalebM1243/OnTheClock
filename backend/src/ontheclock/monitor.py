@@ -1,0 +1,144 @@
+"""What the server watches about itself, for the alert that tells the owner when it is in
+trouble (``.github/workflows/server-health.yml``, docs/MONITORING.md).
+
+Two things, over the last ``window_seconds`` (an hour):
+
+* **errors**: log records at ERROR or worse, from any logger (``uvicorn``'s too, which
+  doesn't pass its records to the root): an exception in a request, a websocket, a
+  feed or a background task, and the server's own "failed" lines. ``error_alert`` or
+  more raise the ``errors`` alert;
+* **slow advice**: how long each piece of advice took from being asked for to being
+  ready (queueing included: that is what the person waits). When at least
+  ``advice_samples`` were timed and the ``advice_quantile`` of them is over
+  ``slow_advice_seconds``, the ``slowAdvice`` alert is raised.
+
+``/healthz`` shows the alerts as short names (``health``: ok or degraded, ``alerts``),
+never counts, messages or draft ids: it is public. Everything is bounded: at most
+``max_events`` of each kind are kept, and older ones fall out of the window.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+ERRORS = "errors"
+SLOW_ADVICE = "slowAdvice"
+
+
+@dataclass(frozen=True)
+class MonitorLimits:
+    window_seconds: float = 3600.0
+    error_alert: int = 3
+    """Errors in the window that raise the alert: one can be a fluke (a client that
+    hung up at a bad moment); three in an hour is something to look at."""
+    slow_advice_seconds: float = 8.0
+    """Between the replay tests' budgets for the first advice (6 s) and for advice on
+    the turn's own odds (12 s), on Railway's one CPU."""
+    advice_quantile: float = 0.9
+    advice_samples: int = 5
+    max_events: int = 10_000
+
+    def __post_init__(self) -> None:
+        if self.window_seconds <= 0 or self.slow_advice_seconds <= 0:
+            raise ValueError("window_seconds and slow_advice_seconds must be > 0")
+        if not 0 < self.advice_quantile <= 1:
+            raise ValueError("advice_quantile must be in (0, 1]")
+        if min(self.error_alert, self.advice_samples, self.max_events) < 1:
+            raise ValueError("error_alert, advice_samples and max_events must be >= 1")
+
+
+@dataclass(frozen=True)
+class Health:
+    alerts: tuple[str, ...]
+
+    @property
+    def status(self) -> str:
+        return "degraded" if self.alerts else "ok"
+
+
+class Monitor:
+    """Counts what goes wrong, from any thread (log records can come from the advice
+    and prediction workers)."""
+
+    def __init__(
+        self, limits: MonitorLimits | None = None, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.limits = limits or MonitorLimits()
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._errors: deque[float] = deque(maxlen=self.limits.max_events)
+        self._advice: deque[tuple[float, float]] = deque(maxlen=self.limits.max_events)
+
+    def error(self) -> None:
+        with self._lock:
+            self._errors.append(self._clock())
+
+    def advice(self, seconds: float) -> None:
+        """A piece of advice was ready ``seconds`` after it was asked for."""
+        if not math.isfinite(seconds) or seconds < 0:
+            return
+        with self._lock:
+            self._advice.append((self._clock(), seconds))
+
+    def health(self) -> Health:
+        limits = self.limits
+        with self._lock:
+            since = self._clock() - limits.window_seconds
+            while self._errors and self._errors[0] < since:
+                self._errors.popleft()
+            while self._advice and self._advice[0][0] < since:
+                self._advice.popleft()
+            errors = len(self._errors)
+            times = sorted(seconds for _at, seconds in self._advice)
+        alerts: list[str] = []
+        if errors >= limits.error_alert:
+            alerts.append(ERRORS)
+        if len(times) >= limits.advice_samples:
+            index = min(len(times) - 1, math.ceil(limits.advice_quantile * len(times)) - 1)
+            if times[index] > limits.slow_advice_seconds:
+                alerts.append(SLOW_ADVICE)
+        return Health(tuple(alerts))
+
+
+WATCHED = ("", "uvicorn")
+"""The loggers the error count listens on: the root, and ``uvicorn``. Uvicorn's own
+logging setup (what ``uvicorn ...`` in the Dockerfile applies) keeps ``uvicorn`` from
+passing records up to the root, and ``uvicorn.error`` is where an unhandled exception in
+a route or a websocket is logged ("Exception in ASGI application")."""
+
+
+class _Counting(logging.Handler):
+    def __init__(self, monitor: Monitor) -> None:
+        super().__init__(level=logging.ERROR)
+        self._monitor = monitor
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # A record seen on ``uvicorn`` and again at the root (when it is passed up) is
+        # one error.
+        if getattr(record, "_otc_counted", False):
+            return
+        record._otc_counted = True
+        self._monitor.error()
+
+
+@contextmanager
+def counting_errors(monitor: Monitor) -> Iterator[None]:
+    """While inside, every ERROR (or worse) log record anywhere counts as an error. The
+    handler is taken off again after, so test apps don't count each other's errors
+    once they are done."""
+    handler = _Counting(monitor)
+    loggers = [logging.getLogger(name or None) for name in WATCHED]
+    for logger in loggers:
+        logger.addHandler(handler)
+    try:
+        yield
+    finally:
+        for logger in loggers:
+            logger.removeHandler(handler)

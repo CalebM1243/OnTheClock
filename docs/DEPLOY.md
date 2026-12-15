@@ -191,7 +191,9 @@ small file there:
 ```
 
 The task uploads only a folder named `models-...` directly in `data\`, only if it loads
-on the PC first, and skips one the server already has. What happened goes to
+on the PC first, and skips one the server already has. Like an automatic deploy, it
+waits while a draft is under way (the server's `/healthz` `liveDrafts`): the request
+stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
@@ -224,17 +226,26 @@ backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<you
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself
-(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`):
+(`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
+or rolls back opens a `deploy-alert` issue, which GitHub emails
+([MONITORING.md](MONITORING.md)). The steps:
 
 1. it waits until **every** check on the merged commit has passed (it deploys nothing
    if one failed), and skips a commit when main has already moved on to newer server
    code;
-2. it uploads that commit's code (no models) with the Railway CLI, the same way the
+2. it waits while a draft is under way: `/healthz` says how many running (or paused)
+   drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
+   a volume means a short outage and everyone's board and advice gone until it is back.
+   It looks every minute, for four hours at most (then deploys anyway, so a tab left
+   open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
+   purpose: **Actions**, **deploy**, **Run workflow**, tick **Deploy now even if a
+   draft is under way**;
+3. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
-3. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
+4. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
    server loads its models at startup, so models this code can't read show as
    `"unreadable"`);
-4. if the new server does not answer, or answers without the models the old one had,
+5. if the new server does not answer, or answers without the models the old one had,
    it **rolls back** to the deployment that was live before and fails, so you see a red
    run in **Actions**. If Railway's own health check already refused the new server, the
    old one never stopped, and nothing needs rolling back.
@@ -386,6 +397,12 @@ its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
   `cjmjobcinpmnllffdhhbledmoggcebai` that sign-in accepts). Open its settings and press
   **Sign in with Google**.
 * **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
+* **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
+  anyone else gets access" are done): add their email to the invite list, then run
+  `npm run package:extension` in `clients/` and send them
+  `clients/dist/ontheclock-extension-<version>.zip`. It holds `HOW-TO-INSTALL.txt`; the
+  settings page opens on install and walks them through signing in and checking their
+  setup. Point them at `https://<your domain>/app/guide/` for how to read the panel.
 
 How it is kept safe: the server runs Google's code flow itself with state, PKCE and a
 nonce; a browser's session is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie that page

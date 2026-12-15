@@ -11,6 +11,7 @@ import type {
   AuctionOption,
   AvailabilityReport,
   DraftSnapshot,
+  DynastyView,
   Manager,
   Option,
   OpponentOutlook,
@@ -35,6 +36,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { LiveMessage } from "./messages";
+import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -92,6 +94,8 @@ export interface OptionRow {
   readonly chance: number | null;
   readonly role: string;
   readonly findings: readonly FindingView[];
+  /** In a dynasty draft: "Age 24 · next 4 seasons 210, 196, 180, 166"; else null. */
+  readonly dynastyLine: string | null;
 }
 
 export interface BestPick {
@@ -104,6 +108,16 @@ export interface BestPick {
   readonly role: string;
   readonly reasons: readonly string[];
   readonly findings: readonly FindingView[];
+  readonly dynastyLine: string | null;
+}
+
+/** What kind of dynasty draft this is, and how far to trust its multi-season numbers. */
+export interface DynastyBanner {
+  /** "Dynasty startup", "Rookie draft · rookies only"... */
+  readonly title: string;
+  readonly calibrated: boolean;
+  /** Said plainly while the numbers are not calibrated; null once they are. */
+  readonly note: string | null;
 }
 
 /** One player in an auction: in dollars. */
@@ -120,6 +134,8 @@ export interface AuctionRow {
   readonly bidUpTo: number;
   /** He is worth more to the team than he is likely to go for. */
   readonly bargain: boolean;
+  /** In a dynasty auction: his age and next seasons (see `OptionRow.dynastyLine`). */
+  readonly dynastyLine: string | null;
 }
 
 export interface AuctionView {
@@ -179,6 +195,8 @@ export interface AdviceView {
   readonly notes: readonly string[];
   /** In an auction, the value sheet that stands in for the best pick and options. */
   readonly auction: AuctionView | null;
+  /** In a dynasty draft (startup or rookie draft); null in any other. */
+  readonly dynasty: DynastyBanner | null;
 }
 
 export interface OddsRow {
@@ -294,6 +312,8 @@ export interface PanelView {
   readonly opponents: OpponentsView;
   /** Things the person should know that belong to no tab. */
   readonly notices: readonly string[];
+  /** Once the draft is over: the draft report (null while the draft is on). */
+  readonly report: ReportView | null;
 }
 
 /** Words shown in more than one place. */
@@ -339,7 +359,8 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not signed in",
-        detail: "The server refused the access token. Check it in the settings.",
+        detail:
+          "The server did not accept your sign-in or access key. Open the settings to sign in again or fix the key.",
         canRetry: true,
         needsSettings: true,
       };
@@ -364,7 +385,8 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Offline",
-        detail: "The server did not answer after several tries.",
+        detail:
+          "The server did not answer after several tries. Check your internet connection, then try again.",
         canRetry: true,
         needsSettings: true,
       };
@@ -549,17 +571,40 @@ function turnOf(snapshot: DraftSnapshot, managerId: string) {
 
 // ------------------------------------------------------------------ advice
 
-function roleOf(option: Option): string {
+/** The positions each starting slot takes (the backend's `RosterSlot.eligible`). */
+const SLOT_TAKES: Readonly<Record<string, readonly string[]>> = {
+  FLEX: ["RB", "WR", "TE"],
+  WRRB_FLEX: ["RB", "WR"],
+  REC_FLEX: ["WR", "TE"],
+  SUPER_FLEX: ["QB", "RB", "WR", "TE"],
+  IDP_FLEX: ["DL", "LB", "DB"],
+};
+
+/** A starting slot of the person's lineup, still open, that this bench option could
+ * fill: the advice keeps it open because it expects a better player there later, so
+ * he counts as a backup, but "backup" alone would read as if the slot were full. */
+function openSlotFor(option: Option, openSlots: readonly string[]): string | null {
+  if (option.role === "starter" || option.position === null) return null;
+  const position = option.position;
+  return (
+    openSlots.find((slot) => slot === position || (SLOT_TAKES[slot] ?? []).includes(position)) ??
+    null
+  );
+}
+
+function roleOf(option: Option, openSlots: readonly string[]): string {
   if (option.role === "starter") {
     const slot = option.slot === null ? "" : ` at ${slotName(option.slot)}`;
     return `Starts${slot}`;
   }
+  const open = openSlotFor(option, openSlots);
+  if (open !== null) return `Could start at ${slotName(open)}`;
   const position = option.position ?? "";
   if (option.depth === null) return `Bench ${position}`.trim();
   return `${ordinal(option.depth)} backup ${position}`.trim();
 }
 
-function roleReason(option: Option): string {
+function roleReason(option: Option, openSlots: readonly string[]): string {
   if (option.role === "starter") {
     const slot = option.slot === null ? "your lineup" : `your ${slotName(option.slot)} slot`;
     if (option.replaces !== null && option.replaces !== "") {
@@ -568,6 +613,11 @@ function roleReason(option: Option): string {
     return `Fills ${slot}.`;
   }
   const position = option.position ?? "player";
+  const open = openSlotFor(option, openSlots);
+  if (open !== null) {
+    const better = open === position ? `a better ${position}` : "a better player for that slot";
+    return `Could fill your open ${slotName(open)} slot, but ${better} is expected later, so he is counted as a backup.`;
+  }
   if (option.depth === null) return `Bench depth at ${position}.`;
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;
 }
@@ -584,6 +634,7 @@ export function reasonsFor(
   onTheClock: boolean,
   followingLabel: string | null,
   pickLabelText: string | null,
+  openSlots: readonly string[] = [],
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -614,15 +665,27 @@ export function reasonsFor(
       reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
     }
   }
-  reasons.push(roleReason(best));
-  if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
-    reasons.push(
-      `${points(runnerUp.behindBest)} points of team value ahead of the next option, ${runnerUp.name}.`,
-    );
-  } else if (best.nextBest !== null && onTheClock) {
-    reasons.push(`Your following pick should still add about ${points(best.nextBest)}.`);
-  }
+  reasons.push(roleReason(best, openSlots));
+  const margin = marginReason(best, runnerUp, onTheClock);
+  if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
+}
+
+/** How far the best option is ahead of the next one, or what the following pick is
+ * still worth when the two are level. */
+function marginReason(
+  best: Option,
+  runnerUp: Option | undefined,
+  onTheClock: boolean,
+): string | null {
+  if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
+    const ahead = points(runnerUp.behindBest);
+    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
+  }
+  if (best.nextBest !== null && onTheClock) {
+    return `Your following pick should still add about ${points(best.nextBest)}.`;
+  }
+  return null;
 }
 
 function confidenceWords(confidence: number): string {
@@ -688,6 +751,7 @@ function noAdvice(
     oddsLabel: null,
     notes,
     auction: null,
+    dynasty: null,
   };
 }
 
@@ -701,6 +765,41 @@ function notHere(
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
   return { status: "pending", reason: coming };
+}
+
+export const NOT_CALIBRATED =
+  "Ages and later seasons are a first estimate, not calibrated yet. The order uses this season only.";
+
+export function dynastyBanner(view: DynastyView | null | undefined): DynastyBanner | null {
+  if (view === null || view === undefined) return null;
+  const title =
+    view.kind === "rookie"
+      ? "Rookie draft · rookies only"
+      : view.pool === "veterans"
+        ? "Dynasty startup · veterans only"
+        : "Dynasty startup";
+  return {
+    title,
+    calibrated: view.calibrated,
+    note: view.calibrated ? null : NOT_CALIBRATED,
+  };
+}
+
+/** A player's line in a dynasty draft: his age and his points over the next seasons. */
+export function dynastyLineFor(
+  view: DynastyView | null | undefined,
+  playerId: string,
+): string | null {
+  if (view === null || view === undefined) return null;
+  const player = view.players.find((one) => one.playerId === playerId);
+  if (player === undefined) return null;
+  const parts: string[] = [];
+  if (player.age !== null) parts.push(`Age ${Math.floor(player.age)}`);
+  if (player.seasons.length > 1) {
+    const count = player.seasons.length;
+    parts.push(`next ${count} seasons ${player.seasons.map((p) => Math.round(p)).join(", ")}`);
+  }
+  return parts.length === 0 ? null : parts.join(" · ");
 }
 
 /** The notes under the advice: what it leaves out, or stands on. */
@@ -753,7 +852,11 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
   return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
 }
 
-function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>): AuctionRow {
+function auctionRow(
+  option: AuctionOption,
+  nflTeams: ReadonlyMap<string, string>,
+  dynasty: DynastyView | null | undefined = null,
+): AuctionRow {
   return {
     playerId: option.playerId,
     name: option.name,
@@ -763,6 +866,7 @@ function auctionRow(option: AuctionOption, nflTeams: ReadonlyMap<string, string>
     price: option.price,
     bidUpTo: option.bidUpTo,
     bargain: option.worth > option.price,
+    dynastyLine: dynastyLineFor(dynasty, option.playerId),
   };
 }
 
@@ -961,14 +1065,15 @@ function auctionView(
     reason: null,
     fresh,
     title: "Worth to you",
+    dynasty: dynastyBanner(served.dynasty),
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
       heat: heatLine(sheet.roomHeat),
-      rows: rows.map((option) => auctionRow(option, nflTeams)),
+      rows: rows.map((option) => auctionRow(option, nflTeams, served.dynasty)),
       nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
-        auctionRow(option, nflTeams),
+        auctionRow(option, nflTeams, served.dynasty),
       ),
       onBlock: onBlockView(
         moment.block,
@@ -991,6 +1096,28 @@ function rebased(options: readonly Option[]): readonly Option[] {
     ...option,
     behindBest:
       option.behindBest === null ? null : Math.round((option.behindBest - base) * 10) / 10,
+  }));
+}
+
+/** The options after the best one, as table rows (ranked from 2). */
+function otherRows(
+  options: readonly Option[],
+  chance: (option: Option) => number | null,
+  nflTeams: ReadonlyMap<string, string>,
+  openSlots: Parameters<typeof roleOf>[1],
+  dynasty: Parameters<typeof dynastyLineFor>[0],
+): OptionRow[] {
+  return options.map((option, index) => ({
+    rank: index + 2,
+    playerId: option.playerId,
+    name: option.name,
+    position: option.position,
+    nflTeam: optionTeam(option, nflTeams),
+    behind: option.behindBest,
+    chance: chance(option),
+    role: roleOf(option, openSlots),
+    findings: findingViews(option),
+    dynastyLine: dynastyLineFor(dynasty, option.playerId),
   }));
 }
 
@@ -1048,24 +1175,23 @@ function adviceView(
       nflTeam: optionTeam(first, nflTeams),
       projectedPoints: first.points,
       teamValue: first.teamValue,
-      role: roleOf(first),
-      reasons: reasonsFor(first, options[1], onTheClock, hasOdds ? following : null, mine),
+      role: roleOf(first, draft.advice.openSlots),
+      reasons: reasonsFor(
+        first,
+        options[1],
+        onTheClock,
+        hasOdds ? following : null,
+        mine,
+        draft.advice.openSlots,
+      ),
       findings: findingViews(first),
+      dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
     },
-    others: options.slice(1).map((option, index) => ({
-      rank: index + 2,
-      playerId: option.playerId,
-      name: option.name,
-      position: option.position,
-      nflTeam: optionTeam(option, nflTeams),
-      behind: option.behindBest,
-      chance: chance(option),
-      role: roleOf(option),
-      findings: findingViews(option),
-    })),
+    others: otherRows(options.slice(1), chance, nflTeams, draft.advice.openSlots, served.dynasty),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
+    dynasty: dynastyBanner(served.dynasty),
   };
 }
 
@@ -1323,6 +1449,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     hasOdds: true,
     opponents: { rows: [], upcoming: [], note: null, canSay: false, sayProblem: null },
     notices: [],
+    report: null,
   };
 }
 
@@ -1338,7 +1465,7 @@ function boardNotices(live: LiveMessage): string[] {
   } else if (snapshot.stale) {
     notices.push(
       snapshot.context.platform === "espn"
-        ? "Some updates from the ESPN draft room are missing. This board may be a few picks behind."
+        ? "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
@@ -1408,5 +1535,6 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       state,
     ),
     notices: boardNotices(state.live),
+    report: reportView(state, slot),
   };
 }

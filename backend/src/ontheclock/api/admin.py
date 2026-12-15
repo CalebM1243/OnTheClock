@@ -12,6 +12,7 @@ in the database (which keeps its hash).
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import datetime
 from typing import Annotated, Literal
@@ -19,6 +20,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import Field, SecretStr
 
+from ontheclock.account_data import AccountDataHolders
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
@@ -167,18 +169,28 @@ def enable_account(name: NamePath, store: Store) -> AccountOut:
 
 
 @router.delete("/accounts/{name}", status_code=204)
-def delete_account(name: NamePath, store: Store, request: Request) -> Response:
-    """Delete an account, and the league drafts it imported."""
+async def delete_account(name: NamePath, store: Store, request: Request) -> Response:
+    """The account, its sessions and what other parts of the server keep for it
+    (:mod:`ontheclock.account_data`). If any of those fails, the account is kept (503),
+    so the delete can be run again. On the event loop, like every other user of the
+    live ESPN feeds (a holder ends them); the accounts file in a worker thread."""
     try:
-        account = store.get(name)
-        store.delete(name)
+        account = await asyncio.to_thread(store.get, name)
     except AccountError as exc:
         raise _http(exc) from exc
-    # After the account: a feed it starts in between (its key still worked) can't leave
-    # drafts behind that no one could list or delete.
-    imports: ImportStore | None = request.app.state.imports
-    if imports is not None:
-        imports.delete_account(str(account.id))
+    holders: AccountDataHolders | None = getattr(request.app.state, "account_data", None)
+    if holders is not None and holders.forget(account.id).failed:
+        raise HTTPException(
+            status_code=503,
+            detail="Some of the account's data couldn't be deleted; the account was kept. "
+            "Run the delete again.",
+        )
+    try:
+        await asyncio.to_thread(store.delete, name)
+    except AccountError as exc:
+        raise _http(exc) from exc
+    if holders is not None:  # what a request let in just before stored meanwhile
+        holders.forget(account.id)
     return Response(status_code=204)
 
 

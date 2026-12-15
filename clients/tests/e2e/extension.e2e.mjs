@@ -8,6 +8,7 @@
 // the test, and the server is a few lines of Node on 127.0.0.1. Every wait has a
 // limit, and the whole run is stopped after two minutes whatever happens.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,10 +18,14 @@ import { chromium } from "playwright-core";
 import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const DEFAULT_SERVER = "https://ontheclock-production.up.railway.app";
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const extension = join(root, "dist/extension");
+// The recording ends with the draft report the backend sends once a draft is over.
+// These tests follow a draft under way, so the stand-in server leaves it out.
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
-);
+).filter((message) => message.type !== "report");
 const TOKEN = "e2e-token-0123456789";
 const WAIT = 20_000;
 
@@ -34,7 +39,9 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-const { server, hellos, said } = standInServer(recorded);
+const { server, hellos, said } = standInServer(recorded, {
+    access: { token: TOKEN, account: "tester" },
+});
 
 /** The panel lives in a closed shadow root, which page script (and so Playwright's
  * own locators) cannot enter. The browser's debugging protocol can, as its developer
@@ -163,6 +170,106 @@ async function main() {
         const extensionId = new URL(worker.url()).host;
         check(extensionId.length > 0, "the background worker started");
 
+        // A first install opens the settings page with a welcome.
+        // (The tab can open as about:blank first, so look for it by address.)
+        const isSettings = (p) => p.url().includes(`${extensionId}/options.html`);
+        for (let i = 0; !context.pages().some(isSettings) && i < 400; i += 1)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        const welcome = context.pages().find(isSettings);
+        check(welcome !== undefined, "a first install opens the settings page");
+        await welcome.getByText("Welcome to OnTheClock").waitFor();
+        await welcome.getByText("Check my setup").waitFor();
+        check(true, "a first install opens the settings page with a welcome");
+        // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
+        await welcome.evaluate(readFileSync(AXE, "utf8"));
+        const audit = await welcome.evaluate(() =>
+            globalThis.axe.run(document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        );
+        const small = await welcome.evaluate(() =>
+            [...document.querySelectorAll("button, a, summary, input")]
+                .map((element) => [element.textContent.trim(), element.getBoundingClientRect()])
+                .filter(([, box]) => box.width > 0 && (box.width < 24 || box.height < 24))
+                .map(([text]) => text),
+        );
+        check(
+            audit.violations.length === 0 && small.length === 0,
+            `the settings page passes WCAG 2.1 AA and the target sizes (${JSON.stringify([
+                audit.violations.map((v) => v.id),
+                small,
+            ])})`,
+        );
+        await welcome.close();
+
+        // OnTheClock's own server without Google sign-in: the page asks for an access
+        // key instead of offering a sign-in that would only fail.
+        await context.route(`${DEFAULT_SERVER}/auth/me`, (route) =>
+            route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({ signedIn: false, google: false }),
+            }),
+        );
+        const keyOnly = await context.newPage();
+        await keyOnly.goto(`chrome-extension://${extensionId}/options.html`);
+        await keyOnly.getByText("lets people in with an access key").waitFor();
+        check(
+            (await keyOnly.locator("#signin").isHidden()) &&
+                (await keyOnly.locator("#key-quick").isVisible()) &&
+                !(await keyOnly.locator("#advanced").evaluate((d) => d.open)),
+            "a server without Google sign-in asks for the access key in step 1, not with a Google button",
+        );
+        await keyOnly.evaluate(readFileSync(AXE, "utf8"));
+        const keyAudit = await keyOnly.evaluate(() =>
+            globalThis.axe.run(document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        );
+        check(
+            keyAudit.violations.length === 0,
+            `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
+        );
+        await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
+            route.fulfill({ contentType: "application/json", body: "{}" }),
+        );
+        await context.route(`${DEFAULT_SERVER}/api/v1/access`, (route) => {
+            const ok = route.request().headers().authorization === `Bearer ${TOKEN}`;
+            return route.fulfill({
+                status: ok ? 200 : 401,
+                contentType: "application/json",
+                body: JSON.stringify(ok ? { account: "tester", version: "0" } : { detail: "no" }),
+            });
+        });
+        // Save key with the box empty saves nothing.
+        await keyOnly.click("#save-key");
+        await keyOnly.getByText("Paste your access key first.").waitFor();
+        check(true, "Save key with an empty box asks for the key and saves nothing");
+        // Pasting the key in step 1 saves it for OnTheClock's server and checks it.
+        await keyOnly.fill("#key-quick", TOKEN);
+        await keyOnly.click("#save-key");
+        await keyOnly.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        check(
+            (await keyOnly.locator("#key-form").isHidden()) &&
+                (await keyOnly.locator("#key-saved").isVisible()),
+            "the key pasted in step 1 is saved and checked, and step 1 says a key is in use",
+        );
+        await keyOnly.click("#advanced summary");
+        check(
+            (await keyOnly.locator("#token").inputValue()) === TOKEN,
+            "the advanced key field then holds the saved key, so saving there keeps it",
+        );
+        // Clear it again, as the draft page below starts with nothing saved. The check
+        // after that save asks for the key, not for a Google sign-in.
+        await keyOnly.fill("#token", "");
+        await keyOnly.click("#save");
+        await keyOnly.getByText("no access key is saved yet").waitFor();
+        check(
+            !(await keyOnly.locator("#setup-result").textContent()).includes("Google"),
+            "saving without a key on that server asks for the key, not for Google",
+        );
+        await keyOnly.close();
+        // The routes stay: nothing below may depend on the real server's answers.
+
         await context.route("https://sleeper.com/**", (route) =>
             route.fulfill({
                 contentType: "text/html",
@@ -212,14 +319,18 @@ async function main() {
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         // A server of one's own and a key are under "Another server, or an access key".
-        await options.click("#advanced summary");
+        // (It opens by itself when OnTheClock's server takes keys only, as above.)
+        if (!(await options.locator("#advanced").evaluate((d) => d.open)))
+            await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);
         await options.fill("#token", TOKEN);
         await options.click("#test");
         await options.getByText("The server answered.").waitFor();
         await options.click("#save");
-        await options.getByText("Saved.", { exact: false }).waitFor();
-        check(true, "the settings page tests and saves a server");
+        await options.locator("#result").getByText("Saved.").waitFor();
+        // Saving checks the whole setup: the server lets this key in.
+        await options.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        check(true, "the settings page tests and saves a server, and checks the key");
         await options.close();
 
         // The open draft page picks the new settings up by itself.
@@ -227,7 +338,7 @@ async function main() {
         check(
             hellos.length === 1 &&
                 hellos[0].path === "/api/v1/sleeper/drafts/123/channel" &&
-                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN }),
+                JSON.stringify(hellos[0].hello) === JSON.stringify({ token: TOKEN, report: true }),
             "it asks the server for the draft's board, with the token in the hello",
         );
 

@@ -6,7 +6,8 @@ One command that sets up (or shows, or removes) every OnTheClock task on this PC
 Runs, in this order, each with the same -Action and -RepoRoot:
 
   1. deploy\job-runner-task.ps1   keeps the PC job queue running on the latest main and
-                                  rebuilds the browser extension when clients/ changes;
+                                  rebuilds the browser extension when clients/ changes,
+                                  also while a long job runs;
   2. deploy\model-promote-task.ps1 uploads newly trained models to the server when a
                                   thread asks (Register also makes the models token, keeps
                                   it encrypted for you, and sets it on Railway once);

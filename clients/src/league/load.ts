@@ -1,0 +1,233 @@
+/**
+ * Fetching a league's waiver advice
+ * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
+ * for the page. No browser globals here: the page passes its own `fetch`.
+ */
+import type { EspnLeagueKept, WaiverAdvice } from "../core/api.gen";
+import { checkServerUrl } from "../core/server-url";
+import { NEEDS_HTTPS } from "../stats/load";
+
+export type LeagueFetch = (
+  url: string,
+  init: { headers: Record<string, string>; signal?: AbortSignal; credentials?: "same-origin" },
+) => Promise<{ status: number; json(): Promise<unknown> }>;
+
+export type Loaded =
+  | { readonly kind: "ok"; readonly advice: WaiverAdvice }
+  | { readonly kind: "needs-key"; readonly wrongKey: boolean }
+  | { readonly kind: "problem"; readonly message: string };
+
+export const LOAD_TIMEOUT_MS = 30_000;
+const LEAGUE_ID = /^\d{6,25}$/;
+const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
+const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
+
+/** A Sleeper league id from a league link or the bare number; `null` otherwise. */
+export function leagueIdFromInput(input: string): string | null {
+  const text = input.trim();
+  if (LEAGUE_ID.test(text)) return text;
+  return LEAGUE_IN_LINK.exec(text)?.[1] ?? null;
+}
+
+export function validUsername(input: string): boolean {
+  return USERNAME.test(input.trim());
+}
+
+type Answer = { status: number; json(): Promise<unknown> };
+
+/** One GET to the server with the key (only to a secure server). Never throws; gives
+ * up after `timeoutMs`. */
+type Failure = Exclude<Loaded, { kind: "ok" }>;
+
+async function request<R>(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  path: string,
+  read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
+  timeoutMs: number,
+): Promise<R | Failure> {
+  const secure = checkServerUrl(baseUrl).ok;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const answer = await fetchFn(`${baseUrl}${path}`, {
+      headers,
+      signal: controller.signal,
+      credentials: "same-origin",
+    });
+    const loaded = await read(answer, secure ? token : "");
+    return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
+  } catch {
+    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A Sleeper league's advice, read by the server. Never throws. */
+export function loadAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  username: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Loaded> {
+  const path =
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
+    `?user=${encodeURIComponent(username.trim())}`;
+  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
+}
+
+/** An ESPN league's advice, as the server kept it from the extension's last read. */
+export function loadEspnAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Loaded> {
+  const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
+  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, ESPN_404), timeoutMs);
+}
+
+export type LoadedLeagues =
+  { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] } | Failure;
+
+function isNeedsKey(value: unknown): boolean {
+  return (value as { kind?: unknown }).kind === "needs-key";
+}
+
+/** The ESPN leagues the extension sent for this person. Never throws. */
+export function loadEspnLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedLeagues> {
+  return request<LoadedLeagues>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/espn/leagues",
+    async (answer, sent) => {
+      if (answer.status !== 200) return failure(answer.status, sent, ESPN_404);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every(looksLikeKept)
+        ? { kind: "ok", leagues: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+function looksLikeKept(value: unknown): value is EspnLeagueKept {
+  if (typeof value !== "object" || value === null) return false;
+  const kept = value as Record<string, unknown>;
+  return (
+    typeof kept.leagueId === "string" &&
+    /^\d{1,12}$/.test(kept.leagueId) &&
+    typeof kept.season === "number" &&
+    typeof kept.readAt === "string"
+  );
+}
+
+const SLEEPER_404 = "That league, or your team in it, wasn't found.";
+const ESPN_404 =
+  "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
+  "OnTheClock extension.";
+
+const UNEXPECTED = "The server's answer wasn't what this page expects.";
+
+async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
+  if (answer.status !== 200) return failure(answer.status, token, notFound);
+  const body = await answer.json();
+  return looksLikeAdvice(body)
+    ? { kind: "ok", advice: body }
+    : { kind: "problem", message: UNEXPECTED };
+}
+
+function failure(status: number, token: string, notFound: string): Failure {
+  switch (status) {
+    case 401:
+      return { kind: "needs-key", wrongKey: token !== "" };
+    case 404:
+      return { kind: "problem", message: notFound };
+    case 409:
+      return { kind: "problem", message: "Waiver advice is for leagues in the regular season." };
+    case 429:
+      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+    default:
+      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+  }
+}
+
+export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    typeof value.week === "number" &&
+    Array.isArray(value.roster) &&
+    Array.isArray(value.moves) &&
+    Array.isArray(value.starters) &&
+    Array.isArray(value.trending)
+  );
+}
+
+/** "12 min old", "3 h old", or "" when unknown. `now` in ms. */
+export function ageText(when: string | null, now: number): string {
+  if (when === null) return "";
+  const at = Date.parse(when);
+  if (Number.isNaN(at)) return "";
+  const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes < 60) return `${minutes} min old`;
+  return `${Math.round(minutes / 60)} h old`;
+}
+
+/** The league and Sleeper username this browser used last. Its own storage key, apart
+ * from the dashboard's settings, and only values that pass the same checks as typed. */
+export interface LeagueChoice {
+  readonly leagueId: string;
+  readonly username: string;
+}
+
+const CHOICE_KEY = "ontheclock.league.v1";
+
+export function loadChoice(store: { getItem(key: string): string | null }): LeagueChoice | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store.getItem(CHOICE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+  if (typeof raw !== "object" || raw === null) return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.leagueId !== "string" || typeof value.username !== "string") return null;
+  const leagueId = leagueIdFromInput(value.leagueId);
+  if (leagueId !== value.leagueId || !validUsername(value.username)) return null;
+  return { leagueId, username: value.username };
+}
+
+export function saveChoice(
+  store: { setItem(key: string, value: string): void },
+  choice: LeagueChoice,
+): void {
+  store.setItem(CHOICE_KEY, JSON.stringify(choice));
+}
+
+export type Platform = "sleeper" | "espn";
+const PLATFORM_KEY = "ontheclock.league.platform.v1";
+
+export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
+  return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
+}
+
+export function savePlatform(
+  store: { setItem(key: string, value: string): void },
+  platform: Platform,
+): void {
+  store.setItem(PLATFORM_KEY, platform);
+}

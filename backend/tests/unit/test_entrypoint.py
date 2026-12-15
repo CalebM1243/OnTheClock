@@ -216,3 +216,16 @@ def test_a_list_or_salt_set_on_the_server_wins(tmp_path: Path) -> None:
     assert "ONTHECLOCK_PROFILE_SALT_FILE" not in seen
     seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_PROFILE_SALT="ab" * 16)
     assert "ONTHECLOCK_PROFILE_SALT_FILE" not in seen
+
+
+def test_captures_are_kept_on_the_volume_unless_the_server_says_otherwise(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert seen["ONTHECLOCK_CAPTURES_DIR"] == str(tmp_path / "data" / "captures")
+    seen, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_CAPTURES_DIR="/elsewhere")
+    assert "ONTHECLOCK_CAPTURES_DIR" not in seen  # left as the server set it
+
+
+def test_without_a_volume_nothing_is_captured(tmp_path: Path) -> None:
+    seen, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert "ONTHECLOCK_CAPTURES_DIR" not in seen

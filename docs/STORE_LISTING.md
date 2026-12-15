@@ -1,0 +1,213 @@
+# The Chrome Web Store listing
+
+Everything the Chrome Web Store's developer dashboard asks for, ready to paste, and
+how a new version reaches people. Nothing here has been submitted: making the
+developer account, paying its fee and submitting are the operator's to do (see
+[Open items](#open-items-before-submitting)).
+
+Until it is in the store, people install the extension by hand from
+`npm run package:extension` (docs: [first-time setup](../clients/README.md)). Once it is
+in the store, Chrome updates every install by itself, a few hours after a new version
+is published: no rebuild on anyone's computer.
+
+## Package
+
+- `npm run package:webstore` (in `clients/`) writes
+  `clients/dist/ontheclock-webstore-<version>.zip`, the file to upload. It is the store
+  build (no self-reload, no developer permissions) with two changes from the
+  hand-install build (`scripts/webstore.mjs`):
+  - no `"key"` in the manifest: the store gives the item its own id and refuses a
+    manifest with one;
+  - `http://localhost/*` and `http://127.0.0.1/*` are asked for only when someone
+    points the extension at a server on their own computer, not at install.
+- The packaging refuses to write the zip when the build breaks a store rule or ours:
+  a permission without a justification below, a page outside Sleeper or ESPN fantasy
+  football, a host other than OnTheClock's server at install, `<all_urls>`, a missing
+  or wrong-size icon, a description over 132 characters, a bad version, remote or
+  `eval`'d code. `tests/webstore.test.ts` checks the same rules on every pull request.
+- GitHub builds the same zip on every merge to `main` (workflow **chrome web store**) and
+  keeps it 90 days as the run's artifact (**Actions**, the run, **Artifacts**).
+
+## Listing text
+
+**Name:** OnTheClock
+
+**Summary** (the manifest's description, 118 of 132 characters):
+
+> Live fantasy football draft help on Sleeper and ESPN: who will still be there at your next pick, and who to take now.
+
+**Category:** Sports (Lifestyle > Sports in the dashboard's list, if the list is grouped).
+
+**Language:** English (United States)
+
+**Description:**
+
+> OnTheClock sits next to your fantasy football draft board on Sleeper and ESPN and
+> answers the two questions that matter when you're on the clock:
+>
+> WHO WILL STILL BE THERE? It watches how every manager in your draft has picked so far
+> (the positions they've filled, the ones they've ignored, how often they reach) and
+> estimates the chance each player lasts until your next pick.
+>
+> WHO SHOULD I TAKE NOW? It ranks the players you can take by how much they add to your
+> team, counting who is likely to still be there later, so you don't spend a pick on
+> someone you could have had a round from now.
+>
+> What you get:
+> • A panel beside the draft board that updates with every pick
+> • Best pick now, with the reasons and the runner-ups
+> • "Who lasts": each player's chance to be there at your next pick
+> • Opponents: who each team is likely to take before you pick again
+> • Snake, auction and keeper drafts, redraft and dynasty
+> • A post-draft report: grades, power ranking and season odds
+> • In season, waiver suggestions for your Sleeper and ESPN leagues
+> • A phone page for drafting away from your computer
+>
+> It only reads. It never makes a pick, a bid or any other change in your league, and
+> it never sees your Sleeper or ESPN password.
+>
+> OnTheClock is invite-only for now: you need an invitation to sign in.
+>
+> OnTheClock is not made, endorsed or sponsored by Sleeper, ESPN or the NFL.
+> Privacy policy: https://ontheclock-production.up.railway.app/app/privacy/
+
+**Homepage URL:** https://ontheclock-production.up.railway.app/app/guide/
+**Support URL:** the same, until there is a support address (open item 3).
+**Privacy policy URL:** https://ontheclock-production.up.railway.app/app/privacy/
+**Mature content:** off.
+
+### Pictures
+
+All in `clients/store/`, made by `npm run store:images` from the demo's made-up drafts
+(after `npm run build`):
+
+| File                               | Size                                  | Where                         |
+| ---------------------------------- | ------------------------------------- | ----------------------------- |
+| `src/extension/icons/icon-128.png` | 128 x 128, art 96 px with 16 px clear | Store icon                    |
+| `screenshot-1-advice.png`          | 1280 x 800                            | Screenshot 1                  |
+| `screenshot-2-who-lasts.png`       | 1280 x 800                            | Screenshot 2                  |
+| `screenshot-3-opponents.png`       | 1280 x 800                            | Screenshot 3                  |
+| `screenshot-4-auction.png`         | 1280 x 800                            | Screenshot 4                  |
+| `screenshot-5-report.png`          | 1280 x 800                            | Screenshot 5                  |
+| `promo-small.png`                  | 440 x 280                             | Small promo tile              |
+| `promo-marquee.png`                | 1400 x 560                            | Marquee promo tile (optional) |
+
+They show real NFL player names on invented drafts and no Sleeper or ESPN logos or
+pages, so nothing in them suggests either company made it.
+
+## Privacy practices tab
+
+**Single purpose:**
+
+> Shows live draft and waiver advice for fantasy football drafts and leagues on
+> Sleeper and ESPN, next to the page you are on.
+
+**Permission justifications** (the manifest asks for these and nothing else;
+`tests/webstore.test.ts` fails if that changes without this list changing):
+
+| Permission                                                                | Justification to paste                                                                                                                                                                 |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                                                 | Keeps the extension's settings, the user's sign-in and the panel's layout on their computer.                                                                                           |
+| `identity`                                                                | Sign in with Google: chrome.identity.launchWebAuthFlow opens Google's sign-in and returns to the extension.                                                                            |
+| `activeTab`                                                               | When the toolbar button is clicked, shows help that fits the page it was clicked on (a draft room, a league page, or elsewhere).                                                       |
+| Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                            |
+| Optional host permission `https://*/*` (and localhost)                    | Asked only when the user types the address of their own OnTheClock server in the settings; never at install.                                                                           |
+| Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters and free agents the waiver advice needs; show the panel beside the board. |
+
+**Remote code:** No, I am not using remote code. (All code is in the package; the
+server sends only data.)
+
+**Data usage** (tick these, and only these):
+
+- Personally identifiable information: **yes** (an email address, for people who sign
+  in with Google).
+- Authentication information: **yes** (the sign-in session the extension keeps;
+  never a Sleeper or ESPN password or cookie).
+- Website content: **yes** (draft boards, rosters and player lists on Sleeper and ESPN
+  fantasy football pages).
+- Not collected: health, financial and payment, personal communications, location,
+  web history, user activity (clicks, keystrokes, mouse movement).
+
+Then tick all three certifications: data is not sold to third parties; not used or
+transferred for purposes unrelated to the single purpose; not used or transferred to
+determine creditworthiness or for lending. Each one is true and the privacy policy says
+so.
+
+## Distribution
+
+- **Visibility:** _Unlisted_ while it is invite-only: anyone with the link can install
+  it, it doesn't show in search, and the server still lets in invited people only.
+  Switch to _Public_ when sign-ups open.
+- **Regions:** all, or the United States only (Sleeper and ESPN fantasy are US
+  products). Either works; the US only is the smaller promise.
+- **Pricing:** free.
+
+## A new version
+
+1. Bump the version in **both** `clients/package.json` and
+   `clients/src/extension/manifest.json` (a test fails if they differ; the store
+   refuses a version it already has). Merge.
+2. Upload the zip: by hand (developer dashboard, the item, **Package**, **Upload new
+   package**, the zip from the merge's **chrome web store** run), or from GitHub (below).
+3. **Submit for review.** Reviews usually take from a few hours to a few days. Chrome
+   then updates every install by itself.
+
+Don't publish in the week before a draft you'll use it in: a bad version can't be
+taken back faster than a review (the dashboard can roll back to the previous version,
+which also takes a review).
+
+### Releasing from GitHub
+
+The first version must be uploaded by hand in the dashboard (the API can't create an
+item). After that, **Actions**, **chrome web store**, **Run workflow** (on `main`)
+uploads the new zip as a draft, and with **publish** ticked submits it for review. It
+needs, in a GitHub environment named `webstore` (**Settings**, **Environments**):
+
+- secrets `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET` and `CWS_REFRESH_TOKEN`: a Google Cloud
+  OAuth client (Desktop app) and a refresh token for the Chrome Web Store scope
+  (`https://www.googleapis.com/auth/chromewebstore`), made with the Google account that
+  owns the developer account (it needs 2-step verification on); Google's guide:
+  https://developer.chrome.com/docs/webstore/using-api;
+- variables `CWS_PUBLISHER_ID` (the developer dashboard's publisher id) and
+  `CWS_ITEM_ID` (the extension's id in the store).
+
+Without them the workflow builds and checks the zip and stops there.
+
+## Open items before submitting
+
+These are the operator's decisions; nothing in the code waits on them except where
+said.
+
+1. **The security review's list** (docs/SECURITY.md, "Before anyone else gets
+   access"): `ONTHECLOCK_DATA_KEY` and `ONTHECLOCK_IMPORT_SALT` set, every High
+   finding fixed, the dependency audit re-run. A store listing lets anyone install the
+   extension, so this comes first even while the server is invite-only.
+2. **A developer account.** The Chrome Web Store charges a one-time registration fee
+   (US$5 when this was written) and asks for a name to publish under; the account's
+   email is shown on the listing unless a separate contact email is set. Only the
+   operator can make it.
+3. **A contact address** for privacy requests and support: the privacy policy's
+   `REMOVAL CONTACT` placeholder and the terms' `OPERATOR` placeholder
+   (`clients/src/dashboard/privacy/index.html`, `clients/src/dashboard/terms/index.html`)
+   say where it goes. The store also asks for a support email.
+4. **Data licensing.** OnTheClock reads data it doesn't own: Sleeper's public API
+   (drafts, players, projections from `api.sleeper.com`, trending adds), ESPN's draft
+   rankings and league data (read in the user's own browser), and NFL player names.
+   Sleeper's API terms ask for credit (docs/CAPTURES.md); what they allow for
+   commercial use hasn't been checked. ESPN's endpoints are unofficial and come with no
+   API terms of their own. Free and invite-only is the lowest-risk use; before a
+   **public** listing, and certainly before charging, read Sleeper's API terms and
+   ESPN's site terms (or ask a lawyer) and decide. FantasyPros rankings are not used
+   (docs/SNAPSHOTS.md).
+5. **The terms of use and privacy policy are plain-language drafts**, not legal advice.
+   The terms name no governing law or venue; add one (your state) if you want it, and
+   have both read by someone qualified before charging money.
+6. **Sign in with Google from the store's copy.** The store gives the extension a new
+   id. Add it to Railway's `ONTHECLOCK_EXTENSION_IDS` next to the unpacked one
+   (`cjmjobcinpmnllffdhhbledmoggcebai,<store id>`), or sign-in from the store's copy is
+   refused. No change at Google is needed (the redirect goes through the server).
+7. **The trademarks.** The listing names Sleeper and ESPN only to say what it works
+   with, uses no logos, and says it isn't affiliated. Keep it that way; the store
+   removes listings that look like they come from another company.
+8. **The public health page** (security review I2): put `/healthz`'s live-draft count
+   behind a token before a _public_ listing.
