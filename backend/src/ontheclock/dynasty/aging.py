@@ -24,7 +24,7 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -43,6 +43,9 @@ MIN_SIDE = 3
 MIN_CELL_POINTS = 200.0
 """An age with fewer base points than this in a position is left out of the fit."""
 MAX_FILE_BYTES = 50_000_000
+SPREAD_GAPS = 5
+"""Seasons ahead pooled to measure how far forecasts miss."""
+MIN_SPREAD_PAIRS = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,10 @@ class AgeCurves:
     cells: Mapping[str, Mapping[int, tuple[float, float, float]]] = field(default_factory=dict)
     """Position -> whole age -> (base points, points a season later, mean age): the
     raw ratios."""
+    spread: Mapping[str, float] = field(default_factory=dict)
+    """Position -> how far, in points (root mean square), a season 1 to
+    :data:`SPREAD_GAPS` years ahead ends from what the curve says, on the seasons the
+    fit saw. A position missing here has no spread (the forecast is taken as sure)."""
 
     def ahead(self, position: str, age: float, seasons: int) -> float:
         return self.curves.get(position, FLAT).ahead(age, seasons)
@@ -260,7 +267,37 @@ def fit_curves(
     pairs = follow(usable, births, first=min(usable) + 1, last=until - 1, top=top)
     cells = _cells(pairs)
     curves = {position: _fit_position(cells.get(position, {})) for position in POSITIONS}
-    return AgeCurves(curves=curves, until=until, pairs=len(pairs), cells=cells)
+    fitted = AgeCurves(curves=curves, until=until, pairs=len(pairs), cells=cells)
+    return replace(fitted, spread=fit_spread(fitted, usable, births, top=top))
+
+
+def fit_spread(
+    curves: AgeCurves,
+    seasons: Seasons,
+    births: Mapping[str, date],
+    *,
+    top: Mapping[str, int] = TOP_PER_POSITION,
+) -> dict[str, float]:
+    """Each position's root mean squared error of the curves' forecasts 1 to
+    :data:`SPREAD_GAPS` seasons ahead, over seasons up to ``curves.until`` only.
+
+    The error stays about the same size however far ahead (in 2012-2024: QB about 110
+    points, RB and WR 80, TE 63), because the points themselves shrink as the gap grows.
+    A position with fewer than :data:`MIN_SPREAD_PAIRS` followed players has none."""
+    usable = {season: rows for season, rows in seasons.items() if season <= curves.until}
+    if not usable:
+        return {}
+    squares: dict[str, list[float]] = defaultdict(list)
+    for gap in range(1, SPREAD_GAPS + 1):
+        last = curves.until - gap
+        for pair in follow(usable, births, first=min(usable) + 1, last=last, gap=gap, top=top):
+            forecast = pair.base * curves.ahead(pair.position, pair.age, gap)
+            squares[pair.position].append((pair.later - forecast) ** 2)
+    return {
+        position: math.sqrt(sum(values) / len(values))
+        for position, values in squares.items()
+        if len(values) >= MIN_SPREAD_PAIRS
+    }
 
 
 @dataclass(frozen=True, slots=True)

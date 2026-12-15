@@ -17,6 +17,17 @@ in), when in fact each class of rookies keeps the league about as deep as it is 
 who has fallen off, so a season under the bar costs nothing. That is what lets a young
 player who is not a starter yet carry value from the seasons he is.
 
+**Later seasons are uncertain, and that is worth something.** A season after this one
+counts its *expected* points over the bar, ``E[max(0, P - bar)]`` with ``P`` normal
+around the forecast and the curves' measured miss (``AgeCurves.spread``), not the
+points over the bar of the forecast itself. The curves pull everyone toward the
+middle, so a forecast alone puts nearly every player under this season's bar within
+two or three years, and all later seasons would count for nothing; but a player who
+might still be a starter then has value in that chance. Against Sleeper's listed
+dynasty ADP (2025 and 2026, top 150, PPR and superflex) the spread lifted rank
+agreement over this season alone by 0.012 to 0.048, against 0.006 to 0.021 without it.
+This season keeps its projection as is (the season-long advice prices its spread).
+
 ``weight`` (how much a season later counts) and ``horizon`` are not known in advance;
 they are matched to what startup drafts pay first, and moved from there only if a fair
 backtest says so. Rookies' growth before they become starters is not in the age curves
@@ -31,6 +42,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.dynasty.aging import AgeCurves
+from ontheclock.valuation.replacement import expected_over
 
 MAX_HORIZON = 10
 
@@ -68,7 +80,7 @@ class DynastyValue:
     seasons: tuple[float, ...]
     """Projected points each season counted, this one first."""
     over_bar: tuple[float, ...]
-    """Points over the bar each season, 0 where under it."""
+    """Points over the bar each season, 0 where under it (expected, after this season)."""
     value: float
 
 
@@ -82,9 +94,21 @@ def project(prospect: Prospect, curves: AgeCurves, horizon: int) -> tuple[float,
     )
 
 
-def discounted(seasons: Sequence[float], bar: float, weight: float) -> float:
-    """Points over ``bar`` each season (0 where under it), season y weighted ``weight^y``."""
-    return sum(weight**year * max(0.0, points - bar) for year, points in enumerate(seasons))
+def discounted(seasons: Sequence[float], bar: float, weight: float, spread: float = 0.0) -> float:
+    """Points over ``bar`` each season (0 where under it), season y weighted ``weight^y``.
+    Seasons after the first count their expected points over the bar when they may end
+    ``spread`` points (one standard deviation) from the forecast."""
+    return sum(
+        weight**year * expected_over(points, spread if year else 0.0, bar)
+        for year, points in enumerate(seasons)
+    )
+
+
+def seasons_over(seasons: Sequence[float], bar: float, spread: float = 0.0) -> tuple[float, ...]:
+    """Each season's (expected) points over ``bar``, as :func:`discounted` counts them."""
+    return tuple(
+        expected_over(points, spread if year else 0.0, bar) for year, points in enumerate(seasons)
+    )
 
 
 def bar_of(bars: Mapping[str, float], position: str, player_id: str) -> float:
@@ -103,8 +127,9 @@ def dynasty_value(
 ) -> DynastyValue:
     seasons = project(prospect, curves, settings.horizon)
     bar = bar_of(bars, prospect.position, prospect.player_id)
-    over = tuple(max(0.0, points - bar) for points in seasons)
-    value = discounted(seasons, bar, settings.weight)
+    spread = curves.spread.get(prospect.position, 0.0)
+    over = seasons_over(seasons, bar, spread)
+    value = discounted(seasons, bar, settings.weight, spread)
     return DynastyValue(
         player_id=prospect.player_id,
         position=prospect.position,

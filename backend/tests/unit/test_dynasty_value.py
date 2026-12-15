@@ -6,11 +6,13 @@ from ontheclock.dynasty.aging import FLAT, AgeCurves, Curve
 from ontheclock.dynasty.value import (
     DynastySettings,
     Prospect,
+    discounted,
     dynasty_board,
     dynasty_value,
     project,
     rank_agreement,
 )
+from ontheclock.valuation.replacement import expected_over
 
 # RB: a season at 26 keeps 0.9 of the points, at 27 0.81 (the fall steepens); WR flat.
 FALL = Curve(peak=25.0, level=0.0, rise=0.0, fall=math.log(0.9))
@@ -92,3 +94,26 @@ def test_ties_go_to_more_points_now_then_to_the_id() -> None:
     ]
     board = dynasty_board(players, CURVES, {"WR": 100.0})
     assert [v.player_id for v in board] == ["c", "a", "b"]
+
+
+def test_later_seasons_count_their_chance_over_the_bar() -> None:
+    # This season is taken as projected; a later one under the bar still has a chance.
+    assert discounted([90.0, 90.0], 100.0, 1.0, spread=0.0) == 0.0
+    with_spread = discounted([90.0, 90.0], 100.0, 1.0, spread=30.0)
+    assert with_spread == pytest.approx(expected_over(90.0, 30.0, 100.0))
+    assert with_spread > 0
+    assert discounted([130.0], 100.0, 1.0, spread=30.0) == 30.0
+
+
+def test_the_curves_spread_reaches_the_value() -> None:
+    spread = AgeCurves(curves=CURVES.curves, until=2024, pairs=0, spread={"RB": 40.0})
+    old = Prospect("a", "RB", 200.0, age=26.0)
+    settings = DynastySettings(horizon=3, weight=0.5)
+    sure = dynasty_value(old, CURVES, {"RB": 170.0}, settings)
+    unsure = dynasty_value(old, spread, {"RB": 170.0}, settings)
+    assert unsure.over_bar[0] == sure.over_bar[0] == pytest.approx(30.0)
+    assert unsure.over_bar[2] == pytest.approx(expected_over(145.8, 40.0, 170.0))
+    assert unsure.value == pytest.approx(
+        30.0 + 0.5 * unsure.over_bar[1] + 0.25 * unsure.over_bar[2]
+    )
+    assert unsure.value > sure.value
