@@ -116,3 +116,22 @@ first settings, to be tuned on the tune part.
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
+
+## The waiver page
+
+`/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
+and your Sleeper username; the page remembers both in this browser and uses the
+dashboard's access key. It shows this week's best moves from the helper above (add,
+drop, FAAB bid in FAAB leagues, points gained over the next four weeks), the roster
+with this week's projected points and expected lineup, players' injury status, and
+how old the projections are (with a Refresh button). It is read-only: it never makes
+a claim. The moves are not yet shown to beat real managers; the page says so until
+the backtest does.
+
+Server: `GET /api/v1/sleeper/leagues/{league_id}/waivers?user=<username>` (access key
+needed). It reads the league, rosters and NFL state from Sleeper's public API, and
+this week's and next week's projections (with injury status) and the season
+projections, each cached 30 minutes. Answers 404 (league or team not found), 409 (not
+in the regular season, or a past season's league), 502/503 (Sleeper failed).
+Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
+Suspended 0; Doubtful 0.25; Questionable 0.75).

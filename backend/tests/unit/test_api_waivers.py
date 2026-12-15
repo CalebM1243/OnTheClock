@@ -56,9 +56,7 @@ def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
 
 
 def _api() -> TestClient:
-    return TestClient(
-        create_app(Settings(environment="test", api_requests_per_minute=100_000))  # type: ignore[call-arg]
-    )
+    return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
 
 
 def test_this_weeks_lineup_and_moves(league: FakeSleeperAPI) -> None:
