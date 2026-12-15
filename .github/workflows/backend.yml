@@ -193,6 +193,9 @@ jobs:
       - name: The automatic deploy deploys, checks and rolls back
         timeout-minutes: 3
         run: deploy/tests/ci-deploy.tests.sh
+      - name: The server alert opens, updates and closes one issue
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
       - name: The deploy script parses
         shell: pwsh
         run: |
