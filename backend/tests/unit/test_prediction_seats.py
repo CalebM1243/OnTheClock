@@ -146,6 +146,10 @@ def test_too_few_seats_fit_no_share_and_a_sure_thing_stays_inside_the_bounds() -
         None,
         MIN_EMPTY_SEATS - 1,
     )
+    enough = _seats(MIN_EMPTY_SEATS - 6, 6)
+    share, count = fit_empty_seat_share(enough, np.ones(len(enough), dtype=bool), PRIOR)
+    assert count == MIN_EMPTY_SEATS
+    assert share == pytest.approx(1 - 6 / MIN_EMPTY_SEATS, abs=1e-6)
     none_empty = fit_empty_seat_share(_seats(40, 0), np.zeros(40, dtype=bool), PRIOR)
     assert none_empty == (None, 0)
     every, _ = fit_empty_seat_share(_seats(40, 0), np.ones(40, dtype=bool), PRIOR)

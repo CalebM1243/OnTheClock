@@ -94,6 +94,11 @@ def test_the_starting_belief_splits_each_style_into_present_and_away() -> None:
     np.testing.assert_allclose(np.exp(weights(belief)), [0.375, 0.225, 0.4])
     # Nobody away at the start unless the rates say so.
     np.testing.assert_allclose(np.exp(start(prior)), [0.5, 0.3, 0.0, 0.0, 0.2])
+    # A batch, one manager a row, each on its own scale.
+    other = np.log(np.array([0.2, 0.2, 0.6]))
+    rows = start(np.stack([prior + 3.0, other - 1.0]))
+    np.testing.assert_allclose(np.exp(rows[0]), [0.5, 0.3, 0.0, 0.0, 0.2])
+    np.testing.assert_allclose(np.exp(rows[1]), [0.2, 0.2, 0.0, 0.0, 0.6])
 
 
 def test_one_pick_by_hand() -> None:
@@ -512,3 +517,13 @@ def test_rates_do_not_change_what_a_model_without_them_simulates() -> None:
         never, universe, state, upcoming, runs=6000, rng=np.random.default_rng(9)
     )
     np.testing.assert_allclose(a.p_available, b.p_available, atol=0.03)
+
+
+@pytest.mark.timeout(60)
+def test_flags_are_used_from_the_fewest_picks_that_count() -> None:
+    log_probs, unit, known, prior = made_up_drafts(40, no_account=(0.0, 0.0, 0.0))
+    known[:] = True
+    known[:MIN_FLAGGED] = False
+    fit = fit_switching(log_probs, Sequences.of(unit, 40), prior, flags_of(known))
+    assert fit.flagged == MIN_FLAGGED
+    assert fit.switching.uses_flags

@@ -214,3 +214,42 @@ def test_copy_is_independent_and_can_broadcast() -> None:
         many.copy(runs=2)
     with pytest.raises(ValueError, match="runs"):
         BatchState(make_spec(), universe_size=6, runs=0)
+
+
+def test_a_new_state_has_no_last_position_and_no_recent_picks() -> None:
+    state = BatchState(make_spec(teams=2, rounds=4), universe_size=6)
+    assert (state.last_group == -1).all()  # group 0 is a real position, never the start
+    assert (state.recent == -1).all()
+    state.apply(0, 0, 0)
+    assert state.run_length[0].tolist() == [1, 0]  # a first pick starts a streak of one
+
+
+def test_a_kept_player_leaves_the_pool_and_counts_on_the_roster_only() -> None:
+    state = BatchState(make_spec(teams=2, rounds=4), universe_size=5, runs=2)
+    state.seed_roster(0, 0, 1)
+    state.seed_roster(1, 3, 2)
+    assert state.available.tolist() == [[False, True, True, False, True]] * 2
+    assert state.counts[:, 0, 1].tolist() == [1, 1]
+    assert state.kept[:, 1, 2].tolist() == [1, 1]
+    state.seed_roster(1, -1, 2)  # kept, but not a player the universe holds
+    assert state.available.tolist() == [[False, True, True, False, True]] * 2
+    assert state.kept[:, 1, 2].tolist() == [2, 2]
+    assert state.picks_made == 0
+    assert (state.own_picks == 0).all()
+    assert (state.last_group == -1).all()
+
+
+def test_ranks_follow_a_given_order_of_the_players() -> None:
+    state = BatchState(make_spec(teams=2, rounds=4), universe_size=5)
+    order = np.array([4, 2, 0, 1, 3])  # best first
+    assert state.ranks(order=order)[0].tolist() == [3, 4, 2, 5, 1]
+    state.apply(0, 2, 0)
+    assert state.ranks(order=order)[0, [4, 0, 1, 3]].tolist() == [1, 2, 3, 4]
+
+
+def test_every_defensive_slot_is_a_spot_for_the_other_group() -> None:
+    spec = DraftSpec.build(
+        teams=2, rounds=2, roster_slots={RosterSlot.DL: 2, RosterSlot.QB: 1, RosterSlot.K: 0}
+    )
+    assert spec.dedicated[OTHER] == 2
+    assert int(spec.dedicated.sum()) == 3

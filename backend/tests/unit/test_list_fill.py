@@ -333,6 +333,9 @@ def test_a_stand_in_table_is_refreshed_more_than_the_seasons_own(key: str, refre
     table = live.table_for(listed, "2027")
     assert table == fill_from_list(live.adp, listed.players, refresh=refresh)
     assert REFRESH_STAND_IN > REFRESH_SAME_SEASON > 0
+    # With no season to compare, the table is taken to be the season's own.
+    unknown = live.table_for(listed)
+    assert unknown == fill_from_list(live.adp, listed.players, refresh=REFRESH_SAME_SEASON)
 
 
 def test_the_live_report_puts_a_stand_in_board_in_the_lists_order() -> None:
