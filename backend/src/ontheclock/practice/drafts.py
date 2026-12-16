@@ -32,7 +32,7 @@ import random
 import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import numpy as np
@@ -51,9 +51,11 @@ from ontheclock.practice.league import (
     manager_id,
     read_sleeper_league,
 )
+from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
 from ontheclock.prediction.live import LivePredictor, LiveState
 from ontheclock.prediction.simulate import simulate_availability
+from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS
 from ontheclock.sessions.predictions import PredictionService
 
@@ -89,6 +91,10 @@ class PracticeLimits:
     cpu_seconds: float = 20.0
     """Longest one run of the computer seats may take before the rest take the best
     player left by ADP."""
+    room_shift: float = DEFAULT_SHIFT
+    """How far the room's taste strays from the ADP table (see
+    :func:`~ontheclock.practice.market.shifted_universe`); 0: the seats draft exactly
+    as the model believes, and the person's odds fit better than they will live."""
 
     def __post_init__(self) -> None:
         if self.max_drafts < 1 or self.per_client < 1:
@@ -96,6 +102,8 @@ class PracticeLimits:
         for name in ("idle_seconds", "max_seconds", "cpu_seconds"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
+        if self.room_shift < 0:
+            raise ValueError("room_shift must be >= 0")
 
 
 @dataclass(frozen=True)
@@ -138,7 +146,16 @@ class PracticeDraft:
         self._monotonic = monotonic
         self.engine = DraftEngine(context)
         self.source = PracticeSource(context)
-        self._live: LiveState = predictor.rebuild(self.engine, priors, room_list)
+        live = predictor.rebuild(self.engine, priors, room_list)
+        self._public_adp = dict(
+            zip(
+                live.universe.player_ids,
+                live.universe.expected_pick(live.spec.teams).tolist(),
+                strict=True,
+            )
+        )
+        """What the person sees: the public ADP, not the room's own taste."""
+        self._live: LiveState = _with_room_taste(live, limits.room_shift, rng)
         self._lock = asyncio.Lock()
         self.created_at = self.last_used = monotonic()
 
@@ -220,7 +237,6 @@ class PracticeDraft:
             self.last_used = self._monotonic()
             live = self._live
             universe = live.universe
-            expected = universe.expected_pick(live.spec.teams)
             out: list[AvailablePlayer] = []
             for j in np.flatnonzero(live.state.available[0]):
                 group = int(universe.group[j])
@@ -236,7 +252,7 @@ class PracticeDraft:
                         name=name,
                         position=None if pos is None else pos.value,
                         nfl_team=universe.nfl_team(int(j)),
-                        adp=round(float(expected[j]), 1),
+                        adp=round(self._public_adp[universe.player_ids[j]], 1),
                     )
                 )
             out.sort(key=lambda p: (p.adp, p.player_id))
@@ -356,6 +372,15 @@ class PracticeDraft:
         if chosen.size == 0:
             return self._best_left()
         return int(chosen[0])
+
+
+def _with_room_taste(live: LiveState, shift: float, rng: np.random.Generator) -> LiveState:
+    """``live`` (a draft with nothing on the board yet) drafted from this room's own
+    shifted board (:func:`shifted_universe`)."""
+    if shift == 0 or np.any(~live.state.available):
+        return live  # a board with players gone keeps the table it was rebuilt with
+    universe = shifted_universe(live.universe, shift, rng)
+    return replace(live, universe=universe, state=BatchState(live.spec, universe.size))
 
 
 @dataclass(frozen=True)

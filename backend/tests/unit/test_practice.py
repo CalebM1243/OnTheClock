@@ -110,9 +110,11 @@ async def test_the_available_list_filters_and_leaves_out_the_taken() -> None:
 
 
 async def test_computer_seats_follow_the_model() -> None:
-    """With a model that takes the best player left, a computer seat's pick is among
-    the first few by ADP."""
-    draft = await drafts().create(SETTINGS, owner=None, client="c")
+    """With a model that takes the best player left and the room's taste off, a
+    computer seat's pick is among the first few by ADP."""
+    draft = await drafts(limits=PracticeLimits(room_shift=0)).create(
+        SETTINGS, owner=None, client="c"
+    )
     (first,) = draft.engine.picks
     assert int(first.player.platform_id.removeprefix("p")) < 8
 
@@ -214,3 +216,18 @@ async def test_a_sleeper_league_needs_a_client_and_a_team() -> None:
         await drafts().create(
             PracticeSettings(sleeper_league="1180000000000000001", team="1"), owner=None, client="c"
         )
+
+
+async def test_the_room_drafts_from_its_own_board_but_the_person_sees_the_public_adp() -> None:
+    plain = await drafts(limits=PracticeLimits(room_shift=0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    shifted = await drafts(limits=PracticeLimits(room_shift=2.0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    public = {p.player_id: p.adp for p in await plain.available(limit=300)}
+    shown = await shifted.available(limit=300)
+    assert all(public[p.player_id] == p.adp for p in shown if p.player_id in public)
+    assert [p.adp for p in shown] == sorted(p.adp for p in shown)
+    room = shifted._live.universe.player_ids
+    assert list(room) != sorted(room, key=lambda pid: int(pid.removeprefix("p")))
