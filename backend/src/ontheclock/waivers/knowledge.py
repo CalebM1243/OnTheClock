@@ -182,6 +182,13 @@ class Knowledge:
             return 0.0
         return chance * (self.per_game(player_id, week) + self._handcuff(player_id, week, week))
 
+    def chance(self, player_id: str, week: int, now: int) -> float:
+        """Chance he plays in ``week`` (``now`` or later), as known when deciding week
+        ``now``: :meth:`plays` for ``now``, the step-by-step return after it."""
+        if week <= now:
+            return self.plays(player_id, now)
+        return self._chance_later(player_id, week, now)
+
     def _chance_later(self, player_id: str, week: int, now: int) -> float:
         """Chance he plays in a ``week`` after ``now``, as known at ``now``."""
         team = self.stats.team_before(player_id, now)

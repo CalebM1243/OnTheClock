@@ -48,6 +48,13 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     waivers.add_argument(
         "--projections", type=Path, required=True, help="preseason season projections payload"
     )
+    waivers.add_argument(
+        "--odds",
+        action="store_true",
+        help="check the in-season playoff and title odds instead (#316): their calibration "
+        "after weeks 4, 8 and 12, and whether real roster moves' odds deltas point the "
+        "right way (--strategies, --news, --seats unused)",
+    )
     waivers.add_argument("--part", choices=("tune", "test"))
     waivers.add_argument(
         "--exclude",
@@ -171,6 +178,8 @@ def run(args: argparse.Namespace) -> int:
     if excluded:
         print(f"left out: {len(excluded)} seasons from --exclude", file=sys.stderr)
     stats_for = _StatsCache(_weekly(args.weekly_stats, args.season), _payload(args.projections))
+    if args.odds:
+        return _odds(args, seasons, stats_for)
     legs = leg_offset_check(seasons)
     print(legs.summary(), file=sys.stderr)
     try:
@@ -192,4 +201,21 @@ def run(args: argparse.Namespace) -> int:
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(report.to_json())
+    return 0
+
+
+def _odds(
+    args: argparse.Namespace,
+    seasons: Sequence[LeagueSeason],
+    stats_for: Callable[[LeagueSeason], SeasonStats],
+) -> int:
+    # Imported here: the odds pull in the season simulator, which plain waiver runs skip.
+    from ontheclock.playoffodds.moves_backtest import calibrate_moves
+
+    result = calibrate_moves(seasons, stats_for, part=args.part)
+    text = result.report()
+    print(text)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text + "\n")
     return 0

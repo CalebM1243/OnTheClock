@@ -175,6 +175,39 @@ headline rule (measured per price band), paired against the advice above:
   a528cc4 (raw files in project files `backtest/auction/raw-v3/`); their headline
   rows match this table's spend-down column.
 
+## In-season odds: playoff and title odds from the rosters
+
+The roster-based odds of issue #316 (`playoffodds/moves.py`): after week 4, 8 or 12 of
+a real 2025 Sleeper season, the rest of the season is played 2,000 times from each
+team's roster (expected points per game from the preseason projection and games so
+far, chance to play from the last game, NFL byes), on the league's real schedule. Only
+what was known then is read. Checked against who made the playoffs and who won the
+title by the league's rules. 40-league waiver crawl shard; `TALENT_SCALE` picked on
+the tune half (14 leagues), numbers below from the test half (15 leagues, run once);
+sealed leagues left out. Points-only = the weekly odds chart's model (PR 321).
+
+| Odds | After week | Team-weeks | Brier: rosters | Brier: points-only | Brier: naive | Slope (1 = calibrated) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Playoffs | 4 | 172 | 0.174 | 0.177 | 0.241 | 1.02 |
+| Playoffs | 8 | 172 | 0.150 | 0.138 | 0.241 | 0.89 |
+| Playoffs | 12 | 150 | 0.070 | 0.066 | 0.240 | 1.02 |
+| Title | 4 | 172 | 0.076 | 0.074 | 0.080 | 0.92 |
+| Title | 8 | 172 | 0.072 | 0.071 | 0.080 | 1.01 |
+| Title | 12 | 150 | 0.073 | 0.074 | 0.079 | 0.82 |
+| Playoffs, all | | 494 | 0.134 | 0.130 | 0.240 | 0.98 |
+| Title, all | | 494 | 0.073 | 0.073 | 0.079 | 0.92 |
+
+* Calibrated: every slope is inside 0.8-1.2. About as accurate as the points-only odds
+  (no better): the rosters' value is that a move changes them, not sharper odds.
+* **Move deltas, not proven.** 365 team-weeks with a real roster move: teams the odds
+  said gained 1 point or more beat their odds by +0.021, teams said to lose by +0.011;
+  slope of (outcome - odds) on the predicted change -0.28. Far too few to tell (the
+  changes are a few points; outcomes are 0/1). The page shows the deltas as the
+  model's view, with an interval, not as a proven edge. Re-run on the full 2025 crawl
+  on the PC: `ontheclock backtest waivers --odds --part test ...`.
+* Code: branch claude/project-thread-yhx8il. Script and raw output:
+  `/mnt/project-files/playoff-odds/moves-1216/`.
+
 ## Sealed final test
 
 Opened: never. See [BACKTEST.md](BACKTEST.md#tune-test-and-sealed-drafts) for when it
