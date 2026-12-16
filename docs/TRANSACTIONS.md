@@ -17,3 +17,16 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## Season recap (league page, "Season recap" button)
+
+`clients/src/league/recap.ts` turns optional section data into award cards (`buildAwards`),
+and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Each input is optional and an award with no data is skipped:
+
+- `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
+- `bench`: `{team, pointsLeft, winsCost}[]` (most points left on the bench).
+- `luck`: `{team, wins, expectedWins}[]` (luckiest and unluckiest).
+- `draft`: `{team, player, round, surplus}[]` (steal and bust; surplus = points vs slot expectation).
+- `teamName(n)`: display name for a transaction card team number.
+- The recap names teams with the card's own `teamNames` (PR 291), falling back to "Team N". Best and worst trade are the highest and lowest single-side gain across all trades.
