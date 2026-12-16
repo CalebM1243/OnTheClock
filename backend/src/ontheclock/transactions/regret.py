@@ -118,9 +118,7 @@ def lineup_regret(
         played += 1
         points = data.points.get(week, {})
         started = data.starters.get(week, {})
-        actual = {
-            team: sum(points.get(p, 0.0) for p in lineup) for team, lineup in started.items()
-        }
+        actual = {team: sum(points.get(p, 0.0) for p in lineup) for team, lineup in started.items()}
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
             if team in started:
@@ -136,7 +134,9 @@ def lineup_regret(
                 lost = real < actual[rival] < best_points
             per_team[team].append(WeekRegret(week, real, best_points, regret, rival, lost))
             if regret > 0:
-                found.append(_blunder(team, week, regret, lost, best_set, started[team], points, names))
+                found.append(
+                    _blunder(team, week, regret, lost, best_set, started[team], points, names)
+                )
     teams = tuple(
         sorted(
             (TeamRegret(team, tuple(rows)) for team, rows in per_team.items()),
@@ -144,9 +144,7 @@ def lineup_regret(
         )
     )
     found.sort(key=lambda b: (-b.regret, b.week, b.team))
-    return RegretCard(
-        teams, tuple(found[:TOP_BLUNDERS]), played, opponents_known=bool(opponents)
-    )
+    return RegretCard(teams, tuple(found[:TOP_BLUNDERS]), played, opponents_known=bool(opponents))
 
 
 def _best(data: SeasonData, week: int, roster: frozenset[str]) -> tuple[float, frozenset[str]]:

@@ -51,7 +51,7 @@ def test_a_perfect_lineup_has_no_regret_and_no_blunder() -> None:
 
 
 def test_lost_win_needs_a_loss_that_the_best_lineup_would_have_won() -> None:
-    pts = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
+    pts: dict[str, float] = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
     data = season(pts, {1: {"rb1", "wr1"}, 2: {"rb2", "wr1"}})  # team 1: 8, team 2: 15
     card = lineup_regret(data, NAMES, pairings([(1, 1, 2)]))
     by = {t.team: t for t in card.teams}
@@ -62,14 +62,14 @@ def test_lost_win_needs_a_loss_that_the_best_lineup_would_have_won() -> None:
 
 
 def test_a_loss_the_best_lineup_would_not_have_won_is_not_a_lost_win() -> None:
-    pts = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
+    pts: dict[str, float] = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
     data = season(pts, {1: {"rb1", "wr1"}, 2: {"rb2", "wr2"}})  # 8 vs 21, best also 21
     card = lineup_regret(data, NAMES, pairings([(1, 1, 2)]))
     assert {t.team: t.wins_lost for t in card.teams} == {1: 0, 2: 0}
 
 
 def test_a_tie_with_the_best_lineup_is_not_a_win() -> None:
-    pts = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
+    pts: dict[str, float] = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
     data = season(pts, {1: {"rb1", "wr1"}, 2: {"rb2", "wr2"}})
     # rival scores exactly team 1's best (21): needs strictly more to win
     card = lineup_regret(data, NAMES, pairings([(1, 1, 2)]))
@@ -77,7 +77,9 @@ def test_a_tie_with_the_best_lineup_is_not_a_win() -> None:
 
 
 def test_weeks_filter_and_ordering() -> None:
-    data = season({"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}, {1: {"rb1", "wr1"}, 2: {"rb2", "wr2"}}, 3)
+    data = season(
+        {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}, {1: {"rb1", "wr1"}, 2: {"rb2", "wr2"}}, 3
+    )
     card = lineup_regret(data, NAMES, weeks=[1, 2])
     assert card.weeks == 2
     assert [t.team for t in card.teams] == [1, 2]  # most regret first
@@ -92,3 +94,17 @@ def test_pairings_both_directions() -> None:
 def test_rounding_noise_is_not_regret(gap: float) -> None:
     data = season({"rb1": 5, "rb2": 5 + gap, "wr1": 3, "wr2": 3}, {1: {"rb1", "wr1"}})
     assert lineup_regret(data, NAMES).teams[0].regret == 0.0
+
+
+def test_regret_of_uses_the_schedule_and_stops_at_the_regular_season() -> None:
+    from ontheclock.transactions.regret import regret_of
+    from ontheclock.transactions.whatif import Game, Schedule
+
+    pts: dict[str, float] = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
+    data = season(pts, {1: {"rb1", "wr1"}, 2: {"rb2", "wr1"}}, weeks=3)
+    schedule = Schedule((Game(1, 1, 2, 8.0, 15.0), Game(3, 1, 2, 8.0, 15.0)), 2, None)
+    card = regret_of(data, NAMES, schedule)
+    assert card.weeks == 2  # week 3 is a playoff week
+    assert card.opponents_known
+    assert {t.team: t.wins_lost for t in card.teams} == {1: 1, 2: 0}
+    assert all(w.week <= 2 for t in card.teams for w in t.weeks)
