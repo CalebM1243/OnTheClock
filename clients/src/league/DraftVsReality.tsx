@@ -75,7 +75,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
       </div>
     );
   }
-  return <ReportView report={loaded.report} names={undefined} />;
+  return <ReportView report={loaded.report} names={loaded.report.teamNames} />;
 }
 
 export function ReportView(props: { readonly report: SeasonDraftReport; readonly names: Names }) {

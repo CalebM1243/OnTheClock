@@ -702,6 +702,7 @@ export interface SeasonDraftReport {
   readonly roundBests: readonly SeasonDraftRound[];
   readonly steals: readonly SeasonDraftPick[];
   readonly teamDrafts: readonly SeasonDraftTeam[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: number;
   readonly weeksGraded: number;
 }
@@ -859,6 +860,7 @@ export interface TradedPick {
 export interface TransactionCard {
   readonly moves: readonly CardMoveOut[];
   readonly readAt: string | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
 }

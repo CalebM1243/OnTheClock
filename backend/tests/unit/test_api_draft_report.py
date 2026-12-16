@@ -86,7 +86,7 @@ def _espn_with_draft() -> dict[str, Any]:
         {"pick": 3, "round": 2, "team": 2, "player": 2},
         {"pick": 4, "round": 2, "team": 1, "player": 3},
     ]
-    return _history() | {"draft": draft}
+    return _history() | {"draft": draft, "teams": [{"id": 1, "name": "Little Lambs"}]}
 
 
 def test_the_espn_draft_is_graded_with_the_history_and_kept() -> None:
@@ -100,6 +100,7 @@ def test_the_espn_draft_is_graded_with_the_history_and_kept() -> None:
         assert [p["name"] for p in body["picks"]] == ["P20", "P1", "P2", "P3"]
         assert body["picks"][0]["position"] == "RB"
         assert len(body["teamDrafts"]) == 2
+        assert body["teamNames"] == {"1": "Little Lambs"}
 
 
 def test_an_espn_history_without_a_draft_has_none_to_show() -> None:

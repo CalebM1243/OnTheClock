@@ -3440,6 +3440,13 @@
       "title": "Teamdrafts",
       "type": "array"
      },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
+     },
      "teams": {
       "title": "Teams",
       "type": "integer"
@@ -4241,6 +4248,13 @@
        }
       ],
       "title": "Readat"
+     },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
      },
      "teams": {
       "items": {

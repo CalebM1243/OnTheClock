@@ -57,6 +57,7 @@ const REPORT: SeasonDraftReport = {
   teams: 2,
   weeksGraded: 14,
   readAt: null,
+  teamNames: {},
   picks: [STAR, BUST, pick({ pickNo: 3, slot: 3, name: "Kept Guy", keeper: true, over: 0 })],
   curve: [
     { slot: 1, expected: 80 },

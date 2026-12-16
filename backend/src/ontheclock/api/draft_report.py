@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -111,10 +113,17 @@ class SeasonDraftReport(DomainModel):
     steals: list[SeasonDraftPick]
     busts: list[SeasonDraftPick]
     round_bests: list[SeasonDraftRound]
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
 
     @classmethod
-    def of(cls, card: DraftCard, read_at: datetime | None = None) -> SeasonDraftReport:
+    def of(
+        cls,
+        card: DraftCard,
+        read_at: datetime | None = None,
+        team_names: Mapping[int, str] | None = None,
+    ) -> SeasonDraftReport:
         return cls(
             kind="auction" if card.kind == "auction" else "snake",
             teams=card.teams,
@@ -128,6 +137,7 @@ class SeasonDraftReport(DomainModel):
                 SeasonDraftRound(round=r.round, best=SeasonDraftPick.of(r.best))
                 for r in card.round_bests
             ],
+            team_names={str(k): v for k, v in (team_names or {}).items()},
             read_at=read_at,
         )
 
@@ -141,6 +151,7 @@ async def sleeper_draft_report(
     service: Annotated[TransactionService, Depends(get_service)],
 ) -> SeasonDraftReport:
     try:
+        names = (await service.report(league_id)).team_names
         card = await service.draft(league_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -152,7 +163,7 @@ async def sleeper_draft_report(
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
     if card is None:
         raise HTTPException(status_code=409, detail=NO_DRAFT)
-    return SeasonDraftReport.of(card, datetime.now(UTC))
+    return SeasonDraftReport.of(card, datetime.now(UTC), names)
 
 
 @router.get("/espn/leagues/{league_id}/draft-report", response_model=SeasonDraftReport)
@@ -169,4 +180,4 @@ def espn_draft_report(
         )
     if kept.draft is None:
         raise HTTPException(status_code=409, detail=NO_DRAFT)
-    return SeasonDraftReport.of(kept.draft, kept.read_at)
+    return SeasonDraftReport.of(kept.draft, kept.read_at, kept.card.team_names)
