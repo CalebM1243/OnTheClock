@@ -95,12 +95,15 @@ def test_the_real_league_gets_news_alerts(api: TestClient) -> None:
         player = alert["player"]
         assert player["playerId"] in active
         assert player["injury"] in {"Out", "Doubtful", "Questionable", "IR", "Sus"}
-        assert player["name"] != player["playerId"] and not player["name"].lstrip("-").isdigit()
-        assert math.isfinite(alert["pointsAtStake"]) and alert["pointsAtStake"] >= 0
+        assert player["name"] != player["playerId"]
+        assert not player["name"].lstrip("-").isdigit()
+        assert math.isfinite(alert["pointsAtStake"])
+        assert alert["pointsAtStake"] >= 0
         assert alert["weeks"] == 1  # the playoffs: this week alone
         if alert["action"] == "replace":
             move = alert["replacement"]
-            assert move is not None and move["add"]["position"] == player["position"]
+            assert move is not None
+            assert move["add"]["position"] == player["position"]
             assert move["add"]["position"] in by_pos
         else:
             assert alert["replacement"] is None
