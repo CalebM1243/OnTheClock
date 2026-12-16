@@ -1742,7 +1742,49 @@ often a low-effort judge is cut off at its output limit on a larger board; a tea
 call with several players' notes.
 
 The server applies findings to its advice only through this check (see "Serving
-advice"). Not built yet: deeper research between picks during a draft.
+advice"). Research between picks is the live news checks below.
+
+### Live news checks between picks (Built, off; never run with real money yet): `research/live.py`, `sessions/news.py`
+
+While the user waits for a turn, a cheap model (Haiku 5.5, web search) looks for news
+from the last 7 days on the few players most likely to be the advice when the pick
+comes (issue #307): an injury, a depth chart change, a holdout, a suspension, a trade.
+
+- **Who.** Each time the live channel sends advice, `NewsChecks.observe` takes up to
+  3 options by `pTop` (on the clock: the advice's order), at least a 5% chance, never a
+  team defense and never a player already checked in this draft. It starts the checks
+  as background tasks and returns at once: **advice never waits for one**. A check not
+  back in 90 s is dropped.
+- **What comes back.** One JSON object at the end of the reply (`news`, `severity`,
+  `summary`, `evidence`). A flag must cite a page its own searches returned; the summary
+  is cut to 300 printable characters. Pages can carry instructions aimed at the model;
+  the most they can reach is the text of a badge.
+- **What it does.** The channel sends `{"type": "news", "flags": [...]}` and the panel
+  shows a "News: Injury" badge on the player, with the summary and its links. **It moves
+  no value.** Whether it should can't be measured on past seasons (the models know
+  them, and no pre-draft time-stamped news was saved: the projections payloads carry
+  injury fields as of the day they were fetched, after the season), so that waits for
+  the 2027 preseason test (#239).
+- **Money.** Each check reserves its ceiling (100K input, 1.5K output, 2 searches: about
+  $0.031 at list prices; about $0.025 expected) under three `Ledger`s before it is sent.
+  A searching call's input is summed over its searches (the research pilot measured
+  15K-22K per search), and 100K is Haiku's long-prompt price step. Read the first real
+  night's `findings.jsonl` costs against these figures. The ledgers:
+  per draft ($0.25, and at most 8 checks), per day ($2) and per month ($20), UTC. A
+  check whose cost is unknown (timeout, failure without usage, shutdown) is charged its
+  whole reservation; one over its limits stops all checks. The day's and month's spend
+  is written to `spend.json` counting checks still out as spent, so a restart or a
+  crash can't reset it; a spend file that can't be read or written stops the checks.
+  Every check is logged to `findings.jsonl` (outcome, cost, finding). The caps are not
+  per account yet (docs/SECURITY.md, "Live news checks between picks").
+- **Switch.** Off unless `ONTHECLOCK_LIVE_NEWS=true`, `ONTHECLOCK_LIVE_NEWS_DIR` is
+  set and `ANTHROPIC_API_KEY` is in the environment (the SDK reads it; the code only
+  checks it is there). It also stays off when the price list is over 45 days old.
+  Caps: `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP`, `_DAY_CAP`, `_MONTH_CAP`. `/healthz` says
+  `liveNews: on|off`.
+- **Dry run.** `ontheclock research live --projections payload.json --season 2027
+  --pick 14` prints the players one turn would check, the first prompt, and the costs
+  per check, per draft and per day. It calls nothing.
 
 ### Pick advice (Built, served by `/advice`): `backend/src/ontheclock/recommend`
 

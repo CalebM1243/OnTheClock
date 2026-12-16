@@ -78,6 +78,7 @@ from ontheclock.sessions.history import (
     PlatformHistory,
     SleeperHistory,
 )
+from ontheclock.sessions.news import checks_from_settings
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -456,9 +457,17 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether managers start from their past drafts (league history and
             # profiles): off when no exclusion list is configured or seasons is 0.
             "history": "on" if _history_on(settings) else "off",
+            # Live news checks between picks (#307): "on" only while they may spend.
+            "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
         }
+
+
+def _live_news(app: FastAPI) -> str:
+    advice = getattr(app.state, "advice", None)
+    news = advice.news if advice is not None else None
+    return "on" if news is not None and news.on else "off"
 
 
 def _may_see_health_details(request: Request, settings: Settings) -> bool:
@@ -804,6 +813,7 @@ def _advice_service(
         else None,
         players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
         timed=timed,
+        news=checks_from_settings(settings),
     )
 
 

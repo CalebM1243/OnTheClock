@@ -9,6 +9,7 @@ service over made-up projections, or from a stand-in the test tells what to answ
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import replace
@@ -21,6 +22,9 @@ from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.api.channel import BAD_HELLO, GOING_DOWN, ChannelLimits
 from ontheclock.domain import Presence
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.research.client import ModelReply, ModelRequest
+from ontheclock.research.costs import LIST_PRICES, Usage
+from ontheclock.research.live import LiveBudget, LiveSettings
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -31,6 +35,7 @@ from ontheclock.sessions.advice import (
     ServedAdvice,
 )
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
+from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.predictions import PredictionBusyError
 from ontheclock.valuation.findings import Finding
 from tests.unit.test_channel import QUICK, FakeSocket, Room
@@ -48,6 +53,35 @@ from tests.unit.test_sessions_advice import (
 from tests.unit.test_sessions_advice import hold as hold
 
 ADVICE = AdviceLimits(timeout_seconds=5.0)
+
+
+class NewsModel:
+    """Stands in for the news model: finds an injury on everyone it is asked about."""
+
+    def __init__(self, delay: float = 0.0) -> None:
+        self.delay = delay
+        self.asked: list[ModelRequest] = []
+
+    async def complete(self, request: ModelRequest) -> ModelReply:
+        self.asked.append(request)
+        await asyncio.sleep(self.delay)
+        link = "https://example.com/news"
+        text = json.dumps(
+            {
+                "news": "injury",
+                "severity": "minor",
+                "summary": "Limited at practice.",
+                "evidence": [link],
+            }
+        )
+        return ModelReply(text=text, usage=Usage(10_000, 300, 1), sources=(link,))
+
+
+def news_checks(model: NewsModel) -> NewsChecks:
+    settings = LiveSettings(min_chance=0.0)
+    return NewsChecks(model, settings, LiveBudget(settings), LIST_PRICES)
+
+
 HELLO = {"slot": 2, "advice": True}
 
 
@@ -142,6 +176,8 @@ async def advised() -> AsyncIterator[Advised]:
 class Adviser:
     """Stands in for the advice service: answers what the test lines up, then repeats
     its last answer."""
+
+    news = None  # no live news checks
 
     def __init__(self, *answers: ServedAdvice | Exception) -> None:
         self.answers = list(answers)
@@ -848,3 +884,36 @@ async def test_the_channel_sends_what_the_panel_shows_per_option_and_per_pick() 
         assert 1 <= len(report["upcomingPicks"][0]["likely"]) <= 3
     finally:
         await room.close()
+
+
+# ------------------------------------------------------------- live news checks
+
+
+async def test_news_found_between_picks_follows_the_advice(advised: Advised) -> None:
+    model = NewsModel()
+    advised.advice.news = news_checks(model)
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: socket.of("news"))
+    advice = socket.of("advice")[0]["advice"]
+    flagged = {flag["playerId"] for message in socket.of("news") for flag in message["flags"]}
+    options = [one["playerId"] for one in advice["advice"]["options"]]
+    assert flagged
+    assert flagged <= set(options)
+    first = socket.of("news")[0]["flags"][0]
+    assert set(first) == {"playerId", "kind", "severity", "summary", "links", "checkedAt"}
+    assert all(request.model == "claude-haiku-5-5" for request in model.asked)
+    # Not sent to a client that did not ask for advice.
+    quiet = advised.connect({"slot": 2}, client="c2")
+    await quiet.until(lambda: quiet.of("availability"))
+    assert quiet.of("news") == []
+
+
+async def test_a_check_that_never_returns_holds_nothing_up(advised: Advised) -> None:
+    model = NewsModel(delay=60.0)
+    advised.advice.news = news_checks(model)
+    socket = advised.connect(HELLO)
+    await socket.until(lambda: socket.of("advice") and model.asked)
+    assert socket.of("news") == []
+    source = advised.world.source("d1")
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("advice")) >= 2, "advice for the next board")
