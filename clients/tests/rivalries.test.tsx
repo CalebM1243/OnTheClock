@@ -39,6 +39,8 @@ const DATA: RivalriesOut = {
   games: 14,
   seasons: 2,
   leftOut: 3,
+  myTeam: null,
+  readAt: null,
 };
 
 class Store implements TextStore {
@@ -170,6 +172,15 @@ describe("the Rivalries tab", () => {
     expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe("3");
     expect(screen.getByText("Closest games")).toBeTruthy();
     expect(screen.getByText("Biggest blowouts")).toBeTruthy();
+  });
+
+  it("starts on the person's own team when ESPN told us which it is", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.league.rivalry-team.v1", "1");
+    const mine = { ...DATA, myTeam: 3 };
+    render(<Rivalries {...props(store, () => Promise.resolve(answer(200, mine)))} />);
+    const select = (await screen.findByLabelText("Your team")) as HTMLSelectElement;
+    expect(select.value).toBe("3");
   });
 
   it("offers a retry after a problem", async () => {

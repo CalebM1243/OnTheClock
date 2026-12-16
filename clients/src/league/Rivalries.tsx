@@ -68,7 +68,10 @@ function RivalryView(props: {
   readonly storage: TextStore;
 }): JSX.Element {
   const { data, storage } = props;
-  const [team, setTeam] = useState<number | null>(() => savedTeam(storage, data.teams));
+  // ESPN's page says which team is the person's; otherwise the one picked here last.
+  const [team, setTeam] = useState<number | null>(
+    () => data.myTeam ?? savedTeam(storage, data.teams),
+  );
   const mine = team ?? data.teams[0] ?? null;
   const rows = mine === null ? [] : versus(data.pairs, mine);
   const { nemesis, victim } = extremes(rows);

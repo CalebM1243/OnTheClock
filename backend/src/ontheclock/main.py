@@ -56,6 +56,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.rivalry.store import RivalryStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -305,6 +306,20 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    app.state.espn_rivalries = RivalryStore()
+
+    def rivalry_count(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).count(caller_key(account_id))
+
+    def rivalry_forget(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-rivalries",
+        "ESPN league head-to-head records (server memory only)",
+        count=rivalry_count,
+        forget=rivalry_forget,
+    )
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",

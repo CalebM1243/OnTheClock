@@ -615,7 +615,9 @@ export interface RivalriesOut {
   readonly closest: readonly GameOut[];
   readonly games: number;
   readonly leftOut: number;
+  readonly myTeam: number | null;
   readonly pairs: readonly PairOut[];
+  readonly readAt: string | null;
   readonly seasons: number;
   readonly teams: readonly number[];
 }

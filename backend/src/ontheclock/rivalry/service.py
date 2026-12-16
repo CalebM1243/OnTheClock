@@ -26,6 +26,8 @@ class LeagueRivalries:
     teams: tuple[int, ...]
     seasons_read: int
     left_out: int
+    my_team: int | None = None
+    """The person's own team, when the platform told us (ESPN's page does)."""
 
 
 @dataclass(frozen=True)
