@@ -317,6 +317,9 @@ export interface PanelView {
   readonly notices: readonly string[];
   /** Once the draft is over: the draft report (null while the draft is on). */
   readonly report: ReportView | null;
+  /** Before a keeper league's draft: the keeper page's query string for this draft's
+   * format (`?teams=12&lineup=1qb...`), so the panel can link to it; else null. */
+  readonly keepers: string | null;
 }
 
 /** Words shown in more than one place. */
@@ -1481,6 +1484,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     opponents: { rows: [], upcoming: [], note: null, canSay: false, sayProblem: null },
     notices: [],
     report: null,
+    keepers: null,
   };
 }
 
@@ -1567,5 +1571,31 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     ),
     notices: boardNotices(state.live),
     report: reportView(state, slot),
+    keepers: keeperQuery(snapshot, slot),
   };
+}
+
+/** The keeper page's query string for a keeper league's draft that hasn't started:
+ * its teams, lineup, scoring, bench, kind of draft, the person's spot and budget. */
+export function keeperQuery(snapshot: DraftSnapshot, slot: number | null): string | null {
+  const { context } = snapshot;
+  if (context.leagueKind !== "keeper" || snapshot.status !== "pre_draft") return null;
+  const slots = context.roster.slots;
+  const qbs = slots.QB ?? 0;
+  const lineup = (slots.SUPER_FLEX ?? 0) > 0 ? "sf" : qbs >= 2 ? "2qb" : "1qb";
+  const ppr = context.scoring.pointsPerReception;
+  const scoring = ppr >= 0.75 ? "ppr" : ppr >= 0.25 ? "half" : "std";
+  const auction = context.settings.draftType === "auction";
+  const query = new URLSearchParams({
+    teams: String(context.settings.teams),
+    lineup,
+    scoring,
+    bench: String(slots.BN ?? 0),
+    type: auction ? "auction" : "snake",
+  });
+  if (!auction && slot !== null) query.set("slot", String(slot));
+  if (auction && context.settings.auctionBudget !== null) {
+    query.set("budget", String(context.settings.auctionBudget));
+  }
+  return `?${query.toString()}`;
 }

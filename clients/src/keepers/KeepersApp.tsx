@@ -1,0 +1,548 @@
+/**
+ * The keeper page: say what your league looks like, add the players you may keep with
+ * what each costs (a round, or a price in an auction), and see which are worth keeping
+ * and the best set together. Read-only: it never touches a league.
+ */
+import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { Logo } from "../ui/Panel";
+import {
+  DEFAULT_FORMAT,
+  findPlayers,
+  formatFromLink,
+  loadFormat,
+  loadPlan,
+  MAX_CANDIDATES,
+  parseCost,
+  requestBody,
+  saveFormat,
+  type Candidate,
+  type Failure,
+  type Format,
+  type KeepersFetch,
+} from "./load";
+
+export interface KeepersAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: KeepersFetch;
+  /** The page's query string, for a link from the draft panel. */
+  readonly search?: string;
+}
+
+export function KeepersApp(props: KeepersAppProps): JSX.Element {
+  const { storage } = props;
+  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [format, setFormat] = useState<Format>(() =>
+    formatFromLink(props.search ?? "", loadFormat(storage)),
+  );
+  const [candidates, setCandidates] = useState<readonly Candidate[]>([]);
+  const [needsKey, setNeedsKey] = useState<Failure | null>(null);
+  const useKey = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setToken(key);
+    setNeedsKey(null);
+  };
+  const change = (next: Format): void => {
+    saveFormat(storage, next);
+    setFormat(next);
+  };
+  return (
+    <div class="ots-frame">
+      <header class="ots-header">
+        <h1>
+          <Logo size={26} /> OnTheClock <span>keepers</span>
+        </h1>
+        <a href="../">Open the draft panel</a>
+      </header>
+      <section class="ots-card" aria-labelledby="otk-intro">
+        <h2 id="otk-intro">Which players are worth keeping?</h2>
+        <p>
+          Each keeper costs a pick (or money). A keeper is worth it by what he brings over the best
+          player you could have taken with that pick, counting who is likely to still be there.
+          Players you keep together are weighed together: two quarterbacks fill one starting spot.
+        </p>
+      </section>
+      <FormatForm format={format} onChange={change} />
+      <Candidates
+        {...props}
+        token={token}
+        format={format}
+        candidates={candidates}
+        onChange={setCandidates}
+        onKeyProblem={setNeedsKey}
+      />
+      {needsKey?.kind === "needs-key" && <KeyForm wrongKey={needsKey.wrongKey} onKey={useKey} />}
+      <Compare
+        {...props}
+        token={token}
+        format={format}
+        candidates={candidates}
+        onKeyProblem={setNeedsKey}
+      />
+    </div>
+  );
+}
+
+function NumberField(props: {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly onChange: (value: number) => void;
+}): JSX.Element {
+  return (
+    <label>
+      {props.label}
+      <input
+        type="number"
+        inputMode="numeric"
+        min={props.min}
+        max={props.max}
+        value={props.value === 0 ? "" : props.value}
+        onChange={(event) => {
+          const n = Number((event.target as HTMLInputElement).value);
+          if (Number.isInteger(n) && n >= props.min && n <= props.max) props.onChange(n);
+        }}
+      />
+    </label>
+  );
+}
+
+function Pick<T extends string>(props: {
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly (readonly [T, string])[];
+  readonly onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <label class="otl-pick">
+      {props.label}
+      <select
+        value={props.value}
+        onChange={(event) => props.onChange((event.target as HTMLSelectElement).value as T)}
+      >
+        {props.options.map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Your spot in a snake draft, or the budget in an auction. */
+function CostField(props: {
+  readonly format: Format;
+  readonly set: (patch: Partial<Format>) => void;
+}): JSX.Element {
+  const { format, set } = props;
+  return format.draftType === "snake" ? (
+    <NumberField
+      label="Your draft spot (blank: not known)"
+      value={format.slot}
+      min={1}
+      max={format.teams}
+      onChange={(slot) => set({ slot })}
+    />
+  ) : (
+    <NumberField
+      label="Budget ($)"
+      value={format.budget}
+      min={1}
+      max={1000}
+      onChange={(budget) => set({ budget })}
+    />
+  );
+}
+
+function FormatForm(props: {
+  readonly format: Format;
+  readonly onChange: (next: Format) => void;
+}): JSX.Element {
+  const { format, onChange } = props;
+  const set = (patch: Partial<Format>): void => onChange({ ...format, ...patch });
+  return (
+    <section class="ots-card otk-format" aria-labelledby="otk-league">
+      <h2 id="otk-league">Your league</h2>
+      <div class="otk-grid">
+        <Pick
+          label="Draft"
+          value={format.draftType}
+          options={[
+            ["snake", "Snake (keepers cost a round)"],
+            ["auction", "Auction (keepers cost money)"],
+          ]}
+          onChange={(draftType) => set({ draftType })}
+        />
+        <NumberField
+          label="Teams"
+          value={format.teams}
+          min={2}
+          max={20}
+          onChange={(teams) => set({ teams, slot: Math.min(format.slot, teams) })}
+        />
+        <Pick
+          label="Lineup"
+          value={format.lineup}
+          options={[
+            ["1qb", "One QB"],
+            ["sf", "Superflex"],
+            ["2qb", "Two QB"],
+          ]}
+          onChange={(lineup) => set({ lineup })}
+        />
+        <Pick
+          label="Scoring"
+          value={format.scoring}
+          options={[
+            ["ppr", "PPR"],
+            ["half", "Half PPR"],
+            ["std", "Standard"],
+          ]}
+          onChange={(scoring) => set({ scoring })}
+        />
+        <NumberField
+          label="Bench spots"
+          value={format.bench}
+          min={0}
+          max={30}
+          onChange={(bench) => set({ bench })}
+        />
+        <NumberField
+          label="Most keepers"
+          value={format.maxKeepers}
+          min={1}
+          max={6}
+          onChange={(maxKeepers) => set({ maxKeepers })}
+        />
+        <CostField format={format} set={set} />
+      </div>
+    </section>
+  );
+}
+
+function Candidates(
+  props: KeepersAppProps & {
+    readonly token: string;
+    readonly format: Format;
+    readonly candidates: readonly Candidate[];
+    readonly onChange: (next: readonly Candidate[]) => void;
+    readonly onKeyProblem: (failure: Failure | null) => void;
+  },
+): JSX.Element {
+  const { format, candidates, onChange } = props;
+  const snake = format.draftType === "snake";
+  const setCost = (id: string, cost: string): void =>
+    onChange(candidates.map((c) => (c.playerId === id ? { ...c, cost } : c)));
+  return (
+    <section class="ots-card" aria-labelledby="otk-players">
+      <h2 id="otk-players">Players you may keep</h2>
+      {candidates.length > 0 && (
+        <ul class="otk-list">
+          {candidates.map((c) => (
+            <li key={c.playerId}>
+              <span class="otk-name">
+                {c.name} <small>{[c.position, c.team].filter((p) => p !== null).join(", ")}</small>
+              </span>
+              <label>
+                {snake ? "Costs round" : "Costs $"}
+                <input
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={c.cost}
+                  aria-invalid={c.cost !== "" && parseCost(c.cost, format.draftType) === null}
+                  onInput={(event) => setCost(c.playerId, (event.target as HTMLInputElement).value)}
+                />
+              </label>
+              <button
+                type="button"
+                class="otl-refresh"
+                aria-label={`Remove ${c.name}`}
+                onClick={() => onChange(candidates.filter((x) => x.playerId !== c.playerId))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {candidates.length < MAX_CANDIDATES ? (
+        <Search
+          {...props}
+          onAdd={(found) => {
+            if (candidates.some((c) => c.playerId === found.playerId)) return;
+            onChange([...candidates, { ...found, cost: "" }]);
+          }}
+        />
+      ) : (
+        <p class="otl-note">That is the most the page compares ({MAX_CANDIDATES}).</p>
+      )}
+    </section>
+  );
+}
+
+type Found = { readonly players: readonly FoundPlayer[] } | { readonly problem: string } | null;
+
+function Search(
+  props: KeepersAppProps & {
+    readonly token: string;
+    readonly onKeyProblem: (failure: Failure | null) => void;
+    readonly onAdd: (found: FoundPlayer) => void;
+  },
+): JSX.Element {
+  const { serverUrl, fetch, token } = props;
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<Found>(null);
+  const latest = useRef(0);
+  useEffect(() => {
+    if (text.trim().length < 2) {
+      setFound(null);
+      return undefined;
+    }
+    const mine = ++latest.current;
+    const timer = setTimeout(() => {
+      void findPlayers(fetch, serverUrl, token, text).then((result) => {
+        if (mine !== latest.current) return;
+        if (result.kind === "ok") {
+          setFound({ players: result.value });
+          props.onKeyProblem(null);
+        } else if (result.kind === "needs-key") {
+          props.onKeyProblem(result);
+        } else {
+          setFound({ problem: result.message });
+        }
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [text, fetch, serverUrl, token]);
+  return (
+    <div class="otk-search">
+      <label>
+        Add a player (type a name)
+        <input
+          type="search"
+          autocomplete="off"
+          maxLength={40}
+          value={text}
+          onInput={(event) => setText((event.target as HTMLInputElement).value)}
+        />
+      </label>
+      {found !== null && "problem" in found && (
+        <p class="otd-problem" role="alert">
+          {found.problem}
+        </p>
+      )}
+      {found !== null && "players" in found && found.players.length === 0 && (
+        <p class="otl-note">Nobody by that name.</p>
+      )}
+      {found !== null && "players" in found && found.players.length > 0 && (
+        <ul class="otk-found">
+          {found.players.map((p) => (
+            <li key={p.playerId}>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onAdd(p);
+                  setText("");
+                  setFound(null);
+                }}
+              >
+                {p.name} <small>{[p.position, p.team].filter((x) => x !== null).join(", ")}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type Result =
+  | { readonly state: "idle" }
+  | { readonly state: "working" }
+  | { readonly state: "ok"; readonly plan: KeeperPlanOut; readonly snake: boolean }
+  | { readonly state: "problem"; readonly message: string };
+
+function Compare(
+  props: KeepersAppProps & {
+    readonly token: string;
+    readonly format: Format;
+    readonly candidates: readonly Candidate[];
+    readonly onKeyProblem: (failure: Failure | null) => void;
+  },
+): JSX.Element {
+  const { serverUrl, fetch, token, format, candidates } = props;
+  const [result, setResult] = useState<Result>({ state: "idle" });
+  const body = requestBody(format, candidates);
+  const run = (): void => {
+    if (body === null) return;
+    setResult({ state: "working" });
+    void loadPlan(fetch, serverUrl, token, body).then((loaded) => {
+      if (loaded.kind === "ok") {
+        props.onKeyProblem(null);
+        setResult({ state: "ok", plan: loaded.value, snake: format.draftType === "snake" });
+      } else if (loaded.kind === "needs-key") {
+        props.onKeyProblem(loaded);
+        setResult({ state: "idle" });
+      } else {
+        setResult({ state: "problem", message: loaded.message });
+      }
+    });
+  };
+  return (
+    <section class="ots-card" aria-labelledby="otk-result" aria-live="polite">
+      <h2 id="otk-result">Which to keep</h2>
+      <button type="button" class="otl-refresh" disabled={body === null} onClick={run}>
+        {result.state === "working" ? "Working it out…" : "Compare my keepers"}
+      </button>
+      {body === null && (
+        <p class="otl-note">
+          Add at least one player and give each a{" "}
+          {format.draftType === "snake" ? "round (1 to 40)" : "price in dollars"}.
+        </p>
+      )}
+      {result.state === "problem" && (
+        <p class="otd-problem" role="alert">
+          {result.message}
+        </p>
+      )}
+      {result.state === "ok" && <PlanView plan={result.plan} snake={result.snake} />}
+    </section>
+  );
+}
+
+export function nameOf(plan: KeeperPlanOut, id: string): string {
+  return plan.options.find((o) => o.playerId === id)?.name ?? id;
+}
+
+export function signed(n: number, digits = 0): string {
+  const text = Math.abs(n).toFixed(digits);
+  return n > 0 ? `+${text}` : n < 0 ? `−${text}` : text;
+}
+
+function PlanView(props: { readonly plan: KeeperPlanOut; readonly snake: boolean }): JSX.Element {
+  const { plan, snake } = props;
+  const unit = snake ? "points" : "dollars";
+  const kept = plan.best.players.map((id) => nameOf(plan, id));
+  return (
+    <>
+      <p class="otk-verdict">
+        {kept.length === 0 ? (
+          <>Keep nobody: none of these is worth the {snake ? "pick" : "money"} it costs.</>
+        ) : (
+          <>
+            Keep <strong>{kept.join(", ")}</strong>: worth about{" "}
+            <strong>{signed(plan.best.gain)}</strong> {unit} over{" "}
+            {snake ? "the picks" : "the price"} they cost.
+          </>
+        )}
+      </p>
+      {plan.others.length > 0 && (
+        <p class="otl-note">
+          Next best:{" "}
+          {plan.others
+            .map(
+              (s) => `${s.players.map((id) => nameOf(plan, id)).join(" + ")} (${signed(s.gain)})`,
+            )
+            .join("; ")}
+        </p>
+      )}
+      <table class="otl-table otk-table">
+        <caption class="otk-caption">Each player by his surplus (best first)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">{snake ? "Round" : "Price"}</th>
+            <th scope="col" class="num">
+              Surplus
+            </th>
+            <th scope="col" class="num">
+              {snake ? "Chance still there" : "Room pays"}
+            </th>
+            <th scope="col">Verdict</th>
+          </tr>
+        </thead>
+        <tbody>
+          {plan.options.map((o) => (
+            <Row key={o.playerId} option={o} snake={snake} />
+          ))}
+        </tbody>
+      </table>
+      {plan.leftOut.length > 0 && <p class="otl-note">Not compared: {plan.leftOut.join("; ")}.</p>}
+      <p class="otl-note">{notes(plan, snake)}</p>
+    </>
+  );
+}
+
+function Row(props: { readonly option: KeeperOption; readonly snake: boolean }): JSX.Element {
+  const { option: o, snake } = props;
+  return (
+    <tr>
+      <th scope="row">
+        {o.name} <small>{[o.position, o.nflTeam].filter((p) => p !== null).join(", ")}</small>
+      </th>
+      <td>{snake ? `${o.round} (pick ${o.pickNo})` : `$${o.price}`}</td>
+      <td class="num">{signed(o.surplus, snake ? 0 : 1)}</td>
+      <td class="num">
+        {snake ? `${Math.round((o.chanceThere ?? 0) * 100)}%` : `$${o.alternative.toFixed(0)}`}
+      </td>
+      <td>{o.keep ? <strong class="otk-keep">Keep</strong> : verdict(o)}</td>
+    </tr>
+  );
+}
+
+export function verdict(o: KeeperOption): string {
+  if (o.surplus <= 0) return "Not worth it";
+  return "Good, but not with the rest";
+}
+
+function notes(plan: KeeperPlanOut, snake: boolean): string {
+  const base = `${plan.season} projections${plan.source !== null ? ` from ${plan.source}` : ""}${
+    plan.research ? " with our research applied" : ""
+  }${plan.standsInFor !== null ? ` (the ${plan.season} season stands in: next season is not projected yet)` : ""}.`;
+  return snake
+    ? `Surplus is in season points: what he adds to your lineup, less the best player you would expect to take with that pick (from where each player usually goes, a draft spot in the middle of the round if not given). ${base}`
+    : `Surplus is in dollars: what a room would pay for him, less his keeper price. ${base}`;
+}
+
+function KeyForm(props: {
+  readonly wrongKey: boolean;
+  readonly onKey: (key: string) => void;
+}): JSX.Element {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      class="otd-setup"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const key = value.trim();
+        if (key !== "") props.onKey(key);
+      }}
+    >
+      <p>The keeper calculator is open to invited users. Enter your access key.</p>
+      <label>
+        Access key
+        <input
+          type="password"
+          autocomplete="off"
+          maxLength={512}
+          value={value}
+          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
+        />
+      </label>
+      {props.wrongKey && (
+        <p class="otd-problem" role="alert">
+          That key didn't work.
+        </p>
+      )}
+      <button type="submit">Use this key</button>
+    </form>
+  );
+}
+
+export { DEFAULT_FORMAT };

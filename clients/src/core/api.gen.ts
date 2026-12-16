@@ -321,6 +321,13 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+export interface FoundPlayer {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
 export interface FramesApplied {
   readonly complete: boolean;
   readonly lines: number;
@@ -366,6 +373,11 @@ export interface Interval {
   readonly value: number;
 }
 
+export interface KeepSet {
+  readonly gain: number;
+  readonly players: readonly string[];
+}
+
 /**
  * A player a team kept before the draft (removed from the available pool).
  */
@@ -373,6 +385,67 @@ export interface Keeper {
   readonly managerId: string;
   readonly playerPlatformId: string;
   readonly round: number | null;
+}
+
+/**
+ * A player the team may keep, and what keeping him costs.
+ */
+export interface KeeperCandidate {
+  readonly playerId: string;
+  readonly price: number | null;
+  readonly round: number | null;
+}
+
+/**
+ * The league's format: enough to read its lineup, scoring and ADP list.
+ */
+export interface KeeperLeague {
+  readonly bench: number;
+  readonly budget: number;
+  readonly draftType: "snake" | "auction";
+  readonly flex: number;
+  readonly kicker: boolean;
+  readonly lineup: "1qb" | "sf" | "2qb";
+  readonly maxKeepers: number;
+  readonly scoring: "ppr" | "half" | "std";
+  readonly slot: number | null;
+  readonly tePremium: number;
+  readonly teams: number;
+}
+
+export interface KeeperOption {
+  readonly alternative: number;
+  readonly chanceThere: number | null;
+  readonly gain: number;
+  readonly keep: boolean;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly pickNo: number | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: Position | null;
+  readonly price: number | null;
+  readonly round: number | null;
+  readonly surplus: number;
+  readonly value: number;
+}
+
+export interface KeeperPlanOut {
+  readonly best: KeepSet;
+  readonly leftOut: readonly string[];
+  readonly options: readonly KeeperOption[];
+  readonly others: readonly KeepSet[];
+  readonly research: boolean;
+  readonly rounds: number | null;
+  readonly season: string;
+  readonly source: string | null;
+  readonly standsInFor: string | null;
+  readonly unit: string;
+}
+
+export interface KeeperRequest {
+  readonly candidates: readonly KeeperCandidate[];
+  readonly league: KeeperLeague;
 }
 
 export interface KeptOut {

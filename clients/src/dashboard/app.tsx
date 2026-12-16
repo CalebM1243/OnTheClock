@@ -390,6 +390,7 @@ export function App(props: AppProps): JSX.Element {
     <LivePanel
       store={store}
       slot={slot}
+      keepersPage="keepers/"
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
@@ -400,12 +401,8 @@ export function App(props: AppProps): JSX.Element {
       }}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;
-        const where = {
-          draftId,
-          token: remembered.token,
-          current: () => opened.current === ticket,
-        };
-        sendPresence(props, store, where, team, presence);
+        const current = (): boolean => opened.current === ticket;
+        sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
       }}
       onRetry={() => client?.retry()}
       onOpenSettings={() => setFollowing(false)}

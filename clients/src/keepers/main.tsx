@@ -1,0 +1,24 @@
+/** The keeper page: glue between the browser and `KeepersApp`. */
+import { render } from "preact";
+
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { LEAGUE_CSS } from "../league/styles";
+import { STATS_CSS } from "../stats/styles";
+import { KeepersApp } from "./KeepersApp";
+import { KEEPERS_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + KEEPERS_CSS;
+  document.head.append(style);
+  render(
+    <KeepersApp
+      serverUrl={location.origin}
+      storage={localStorage}
+      fetch={(url, init) => fetch(url, init)}
+      search={location.search}
+    />,
+    host,
+  );
+}
