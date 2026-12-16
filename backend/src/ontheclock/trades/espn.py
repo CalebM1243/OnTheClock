@@ -3,8 +3,8 @@
 
 ESPN needs the person's login, so the server never reads it: the extension sends the
 snapshot the waiver helper already uses (docs/WAIVERS.md), with each team's record and
-the league's season length added. The snapshot carries no team or manager names, so
-teams are ``Team N`` (ESPN's team number) and the person's own is marked.
+the league's season length added. Teams go by the name ESPN shows (``Team N`` from an
+older extension that sends none); never a manager's name. The person's own is marked.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeL
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),
-            label=f"Team {t.id}",
+            label=(t.name or "").strip() or f"Team {t.id}",
             players=tuple(str(p) for p in t.players),
             reserve=tuple(str(p) for p in t.reserve),
             wins=(t.wins or 0) + 0.5 * t.ties,

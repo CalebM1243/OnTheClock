@@ -261,8 +261,10 @@ what the server made of it.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
-  team, injury status, this period's and the season's projection. No account ids, no
-  team or manager names, no league name.
+  team, injury status, this period's and the season's projection; for the trade
+  analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
+  the league's regular-season length and playoff teams. No account ids, no manager
+  names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
   season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the

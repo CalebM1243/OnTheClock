@@ -46,6 +46,7 @@ from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
 from ontheclock.prediction.pipeline import Split, trained_max_rounds, trained_team_range
+from ontheclock.trades import cli as trades_cli
 from ontheclock.waivers import cli as waivers_cli
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
@@ -182,6 +183,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
     waivers_cli.add_parser(commands)
+    trades_cli.add_parser(commands)
     add_dynasty_parser(commands)
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
@@ -429,6 +431,8 @@ def run(args: argparse.Namespace) -> int:
         return _run(args)
     if args.command == "waivers":
         return waivers_cli.run(args)
+    if args.command == "trades":
+        return trades_cli.run(args)
     if args.command == "dynasty":
         return run_dynasty_command(args)
     return _adp_check(args)

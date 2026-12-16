@@ -13,7 +13,9 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { READS, type LeaguePage } from "./espn-waivers";
+import { READS, teamNames, type LeaguePage } from "./espn-waivers";
+
+export { teamNames };
 
 export const BENCH_SLOT = 20;
 export const IR_SLOT = 21;
@@ -287,22 +289,6 @@ function tradesBetween(
     });
   }
   return moves;
-}
-
-/** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
-export function teamNames(league: unknown): { id: number; name: string }[] {
-  const out: { id: number; name: string }[] = [];
-  for (const raw of list(obj(league).teams).slice(0, 32)) {
-    const team = obj(raw);
-    const id = int(team.id);
-    if (id === null) continue;
-    const given = typeof team.name === "string" ? team.name.trim() : "";
-    const place = typeof team.location === "string" ? team.location.trim() : "";
-    const nick = typeof team.nickname === "string" ? team.nickname.trim() : "";
-    const name = (given !== "" ? given : `${place} ${nick}`.trim()).slice(0, 60);
-    if (name !== "") out.push({ id, name });
-  }
-  return out;
 }
 
 export function historySnapshot(

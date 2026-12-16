@@ -9,7 +9,13 @@ import { NEEDS_HTTPS } from "../stats/load";
 
 export type LeagueFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal?: AbortSignal; credentials?: "same-origin" },
+  init: {
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+    credentials?: "same-origin";
+    method?: "GET" | "POST";
+    body?: string;
+  },
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 export type Loaded =
@@ -138,7 +144,7 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
 }
 
 const SLEEPER_404 = "That league, or your team in it, wasn't found.";
-const ESPN_404 =
+export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
 

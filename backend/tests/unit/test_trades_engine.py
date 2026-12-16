@@ -143,10 +143,14 @@ def test_a_trade_that_changes_nothing_changes_no_odds() -> None:
         },
     )  # fmt: skip
     a, b = _trade(league, ["twin_a"], ["twin_b"]).sides
-    assert a.delta == pytest.approx(0.0)
-    assert a.odds_before == a.odds_after
-    assert b.delta == pytest.approx(0.0)
-    assert b.odds_before == b.odds_after
+    # Only the two players' own missed-game draws differ: the odds move a hair at most.
+    assert a.delta == pytest.approx(0.0, abs=6.0)
+    assert b.delta == pytest.approx(0.0, abs=6.0)
+    for side in (a, b):
+        assert side.odds_before is not None
+        assert side.odds_after is not None
+        assert side.odds_after.playoffs == pytest.approx(side.odds_before.playoffs, abs=0.02)
+        assert side.odds_after.title == pytest.approx(side.odds_before.title, abs=0.02)
 
 
 def test_the_odds_add_up() -> None:
@@ -197,8 +201,25 @@ def test_bad_trades_are_refused(
 
 def test_dropping_is_deterministic_on_ties() -> None:
     league = make_league(cap=3)
-    valuer = Valuer(league)
+    valuer = Valuer(league, draws=0)
     kept, dropped = valuer.fit({"r5", "r6", "r7", "q1", "w1"}, 3)
     assert dropped[:2] == sorted(dropped[:2])  # equal scrubs go in id order
     assert len(kept) == 3
     assert {"q1", "w1"} <= kept
+
+
+def test_missed_games_make_a_backup_worth_something() -> None:
+    """In expectation alone a third RB never starts; with missed games he fills in."""
+    league = make_league()
+    roster = {"q1", "r1", "r2", "w1", "w2"}
+    for draws, worth_more in ((0, False), (16, True)):
+        valuer = Valuer(league, draws=draws)
+        gain = valuer.points(roster | {"r5"}) - valuer.points(roster)
+        assert (gain > 0.1) is worth_more
+
+
+def test_the_draws_are_the_same_every_time() -> None:
+    league = make_league()
+    first = Valuer(league).profile({"q1", "r1", "star", "w1"})
+    again = Valuer(league).profile({"star", "w1", "q1", "r1"})
+    assert first == again

@@ -51,6 +51,9 @@ class EspnSnapshotTeam(DomainModel):
     reserve: Annotated[list[int], Field(default_factory=list, max_length=MAX_ROSTER)]
     """Players of ``players`` in an IR slot: still on the team (never free), but
     neither in the lineup nor offered as a drop."""
+    name: Annotated[str, Field(max_length=60)] | None = None
+    """The team's name as ESPN shows it (never a manager's name); ``None`` from older
+    extensions."""
     wins: Annotated[int, Field(ge=0, le=30)] | None = None
     """The team's record so far (the trade analyzer's playoff odds); ``None`` when the
     extension didn't send it."""
