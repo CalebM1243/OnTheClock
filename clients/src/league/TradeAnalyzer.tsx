@@ -7,13 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type {
-  TradeAnalysisOut,
-  TradeLeagueOut,
-  TradePlayerOut,
-  TradeSideOut,
-  TradeTeamOut,
-} from "../core/api.gen";
+import type { TradeLeagueOut, TradePlayerOut, TradeSideOut, TradeTeamOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import {
   analyzeTrade,
@@ -258,7 +252,7 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   const { analysis } = result;
   return (
     <section class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
-      <h2 id="otl-trade-result">{verdict(analysis)}</h2>
+      <h2 id="otl-trade-result">What this trade changes</h2>
       <div class="otl-trade-cols">
         {analysis.sides.map((side) => (
           <SideView key={side.teamId} side={side} />
@@ -266,29 +260,22 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
       </div>
       {analysis.oddsNote !== null && <p class="otl-note">{analysis.oddsNote}</p>}
       <p class="otl-note">
-        Estimate, not a promise. Points are each team's best starting lineup by projected points
-        over weeks {analysis.week} to {analysis.week + analysis.weeksCounted - 1}, with players
-        missing games at random as often as their projections say, and open lineup spots filled from
-        the waiver wire. Odds come from thousands of simulated rest-of-seasons from the current
-        records, on a random schedule. Byes after next week are not in the numbers.
+        Estimate, not a promise, and not advice on whether to accept. The big number adds up the
+        projected points of the players each team gets, minus those it gives, over weeks{" "}
+        {analysis.week} to {analysis.week + analysis.weeksCounted - 1}. The lineup line counts only
+        each team's best starting lineup, with players missing games at random as often as their
+        projections say and open spots filled from the waiver wire; the odds come from that lineup
+        in thousands of simulated rest-of-seasons from the current records, on a random schedule.
+        Byes after next week are not in the numbers.
       </p>
       <p class="otl-note">
         How far to trust it: on 76 real 2025 Sleeper trades, judged by what they really did over the
-        rest of the season, the lineup number named the side that gained more 54% of the time and
-        simply adding up the players' points 66%. Neither is a sure call: injuries and the managers'
+        rest of the season, adding up the players' points named the side that gained more 66% of the
+        time and the lineup number only 55%. Neither is a sure call: injuries and the managers'
         later moves change a lot.
       </p>
     </section>
   );
-}
-
-/** One line on who comes out ahead. */
-export function verdict(analysis: TradeAnalysisOut): string {
-  const [a, b] = analysis.sides as [TradeSideOut, TradeSideOut];
-  const gap = a.delta - b.delta;
-  if (Math.abs(gap) < 5) return "About even on projected lineup points";
-  const winner = gap > 0 ? a : b;
-  return `On projected lineup points, ${winner.label} gains ${Math.abs(gap).toFixed(0)} more`;
 }
 
 function names(players: readonly TradePlayerOut[]): string {
@@ -298,7 +285,8 @@ function names(players: readonly TradePlayerOut[]): string {
 function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
   const { side } = props;
   const note = lineupNote(side);
-  const tone = side.delta > 0.5 ? "otl-up" : side.delta < -0.5 ? "otl-down" : "";
+  const gain = side.naiveDelta;
+  const tone = gain > 0.5 ? "otl-up" : gain < -0.5 ? "otl-down" : "";
   return (
     <div class="otl-trade-side">
       <h3>{side.label}</h3>
@@ -306,13 +294,12 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
         Gets <strong>{names(side.gets)}</strong> for <strong>{names(side.gives)}</strong>
       </p>
       <p class={`otl-trade-delta ${tone}`}>
-        {signed(side.delta)} pts
-        <span class="otl-trade-meta">
-          {" "}
-          lineup {side.pointsBefore.toFixed(0)} → {side.pointsAfter.toFixed(0)}
-        </span>
+        {signed(gain)} pts<span class="otl-trade-meta"> players' points added up</span>
       </p>
-      <p class="otl-trade-meta">Players' points added up: {signed(side.naiveDelta)}</p>
+      <p class="otl-trade-meta">
+        Best lineup {side.pointsBefore.toFixed(0)} → {side.pointsAfter.toFixed(0)} (
+        {signed(side.delta)}), not yet shown to call trades better
+      </p>
       {side.oddsBefore !== null && side.oddsAfter !== null && (
         <dl class="otl-trade-odds">
           <dt>Playoffs</dt>

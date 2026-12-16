@@ -189,7 +189,10 @@ def _check_trade(
         seats=lineup_seats(season.roster_positions),
         roster_cap=cap,
         players={},
-        teams=tuple(TradeTeam(str(t), f"Team {t}", tuple(sorted(r))) for t, r in before.items()),
+        teams=tuple(
+            TradeTeam(str(t), f"Team {t}", tuple(sorted(before.get(t, r))))
+            for t, r in sorted(rosters.items())
+        ),
         free=frozenset(stats.positions) - on_teams,
     )
     valuer = Valuer(league, knowledge, stats.positions)

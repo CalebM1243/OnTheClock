@@ -80,19 +80,39 @@ part of the split; the test part was run once. Sealed leagues are never read.
 
 | Part | Trades | Forecast | Correlation with real | Names the real winner |
 |---|---|---|---|---|
-| tune | 64 | analyzer | +0.35 | 65.5% |
+| tune | 64 | analyzer | +0.35 | 70.7% |
 | tune | 64 | points added up | +0.38 | 63.8% |
-| **test** | **76** | **analyzer** | **+0.24** | **53.7%** |
+| **test** | **76** | **analyzer** | **+0.23** | **55.2%** |
 | **test** | **76** | **points added up** | **+0.29** | **65.7%** |
+
+(Every team in the league is in the replay, so the waiver wire holds only players no
+team had that week.)
 
 Before the two settings (no missed-game draws, wire depth 3) the analyzer had +0.15 and
 52% on test. A blend (lineup + 0.25 x sum, picked on tune) reached +0.32 but 61% on test,
 so it was not adopted.
 
+Why the lineup view loses (checked 16 Dec on tune, then test once):
+
+* **The method is right when the inputs are.** Given each player's real weekly points
+  instead of projections, the lineup view matches the judge almost perfectly (test
+  +0.87, 95.5%; tune +0.90, 98.3% with the bench level below). So the gap is the
+  projections, not the lineup, bench or wire logic.
+* **Replacement level.** Filling open spots with the lower quartile of rostered bench
+  players instead of the wire average: tune +0.34 / 70.7%, test +0.25 / 56.7%. No gain.
+* **Unknown talent.** Projections are too sure of each player; a bench player's upside
+  is what a trade for depth buys. Drawing each player's true rate per draw
+  (rate x (1 + outcome spread x z), spread per position from `valuation/replacement.py`):
+  tune +0.53 / 74.1%, test +0.17 / 59.7%. The tune gain did not hold.
+* **Injuries.** Missed-game draws (in the shipped engine) took test from +0.15 / 52% to
+  the numbers above; still short of the plain sum.
+
 **Verdict: the lineup view does not beat simply adding up the players' points at
-foreseeing what a trade really does.** Both are weak (real results depend on injuries
-and on the managers' later moves). So the page shows both numbers side by side, says
-"on projected lineup points" rather than naming a winner, and quotes these rates. 76
+foreseeing what a trade really does, so the page gives no advice.** It names no winner,
+leads each side with the players' points added up (the better measured number), shows
+the lineup change and odds as secondary estimates, says it is not advice on whether to
+accept, and quotes these rates. Both numbers are weak (real results depend on injuries
+and on the managers' later moves). 76
 trades is a small sample; re-run on a bigger crawl (2025 full crawl, 2026 once complete)
 before claiming more.
 

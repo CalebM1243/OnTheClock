@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { TradeAnalysisOut, TradeLeagueOut, TradeSideOut } from "../src/core/api.gen";
-import { TradeAnalyzer, teamName, verdict } from "../src/league/TradeAnalyzer";
+import { TradeAnalyzer, teamName } from "../src/league/TradeAnalyzer";
 import type { LeagueFetch } from "../src/league/load";
 import {
   analyzeTrade,
@@ -93,7 +93,7 @@ function answer(status: number, body: unknown = {}) {
 }
 
 describe("trade analyzer data", () => {
-  it("formats odds, points and verdicts", () => {
+  it("formats odds, points and team names", () => {
     expect(percent(0.456)).toBe("46%");
     expect(oddsChange(0.3, 0.42)).toBe("+12 pts");
     expect(oddsChange(0.5, 0.46)).toBe("-4 pts");
@@ -101,9 +101,6 @@ describe("trade analyzer data", () => {
     expect(signed(3)).toBe("+3.0");
     expect(signed(-2.25)).toBe("-2.3");
     expect(signed(0)).toBe("0.0");
-    expect(verdict(ANALYSIS)).toBe("On projected lineup points, Rams gains 60 more");
-    const even = { ...ANALYSIS, sides: [side({ delta: 1 }), side({ delta: -1 })] };
-    expect(verdict(even)).toBe("About even on projected lineup points");
     expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
   });
 
@@ -257,7 +254,7 @@ describe("trade analyzer page", () => {
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
     fireEvent.click(button);
-    await screen.findByText("On projected lineup points, Rams gains 60 more");
+    await screen.findByText("What this trade changes");
     expect(JSON.parse(posted[0] ?? "{}")).toEqual({
       teamA: "1",
       teamB: "2",
@@ -269,11 +266,11 @@ describe("trade analyzer page", () => {
     expect(screen.getByText(/30% → 42%/)).toBeTruthy();
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
     expect(screen.getByText(/76 real 2025 Sleeper trades/)).toBeTruthy();
+    expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
+    expect(screen.queryByText(/gains \d+ more/)).toBeNull();
     // Changing a pick clears the old answer.
     fireEvent.click(screen.getByLabelText(/Wide One/));
-    await waitFor(() =>
-      expect(screen.queryByText("On projected lineup points, Rams gains 60 more")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("What this trade changes")).toBeNull());
   });
 
   it("asks for the key, and can try again after a failure", async () => {
