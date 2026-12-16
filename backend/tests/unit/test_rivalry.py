@@ -56,6 +56,11 @@ def test_a_float_noise_difference_is_a_tie() -> None:
     assert result.closest == ()
 
 
+def test_two_hundred_millionths_of_a_point_still_win() -> None:
+    result = rivalries([Game(2026, 1, 1, 2, 100.0, 100.00000002)])
+    assert (result.pairs[0].wins_a, result.pairs[0].wins_b, result.pairs[0].ties) == (0, 1, 0)
+
+
 def test_equal_blowouts_list_the_newest_season_first() -> None:
     games = [Game(2024, 1, 1, 2, 150.0, 50.0), Game(2026, 1, 1, 2, 150.0, 50.0)]
     assert [g.season for g in rivalries(games).blowouts] == [2026, 2024]
@@ -126,7 +131,7 @@ def test_regular_season_stops_before_the_playoffs() -> None:
     assert regular_weeks({"settings": {"last_scored_leg": 9}}) == 9
     assert regular_weeks({"settings": {"playoff_week_start": 15, "last_scored_leg": 6}}) == 6
     assert regular_weeks({}) == 18
-    # A playoff start of 19 means all 18 weeks are regular; past that it is ignored.
+    # A playoff start of 19 or later cuts nothing: every scored week is regular.
     assert regular_weeks({"settings": {"playoff_week_start": 19, "last_scored_leg": 18}}) == 18
     assert regular_weeks({"settings": {"playoff_week_start": 25, "last_scored_leg": 17}}) == 17
     assert regular_weeks({"settings": {"playoff_week_start": 1, "last_scored_leg": 17}}) == 17
