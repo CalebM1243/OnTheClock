@@ -21,3 +21,16 @@ Two inferred trades between the same pair of teams in one week are shown as one 
 ## Manager profiles
 
 League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Profiles.tsx`): one card per team from the same data the moves are graded on. Trades (count and net lineup points), pickups (waiver and free-agent adds, and the share that added lineup points), biggest drop regret (a dropped player's points for other teams, at least 25), and lineup accuracy (started points over the best lineup the roster allowed each week, from `SeasonData.starters`; like with like: only starters of a known position count, negative points count as 0, capped at 100%; the points left on the bench). Badges (trade machine, trade shark, fleeced, wire hawk, waiver sniper, sharp lineups, lineup slips, drop regret) go only to a clear, untied leader past a minimum (3 trades, 4 pickups, 5 trade points, 25 regret points, a 50% hit rate for the sniper, 2 points of lineup efficiency from the median, which needs at least 4 teams with known lineups). Teams are labelled by team name only; no account or manager names are read or kept. Draft tendencies (PR 147's habits) are not here yet: they need the league's past drafts, which this card does not carry.
+
+## Season recap (league page, "Season recap" button)
+
+`clients/src/league/recap.ts` turns optional section data into award cards (`buildAwards`),
+and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Each input is optional and an award with no data is skipped:
+
+- `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
+- `bench`: `{team, pointsLeft, winsCost}[]` (most points left on the bench).
+- `luck`: `{team, wins, expectedWins}[]` (luckiest and unluckiest).
+- `draft`: `{team, player, round, surplus}[]` (steal and bust; surplus = points vs slot expectation).
+- `teamName(n)`: display name for a transaction card team number.
+- The recap names teams with the card's own `teamNames` (PR 291), falling back to "Team N". Best and worst trade are the highest and lowest single-side gain across all trades.
