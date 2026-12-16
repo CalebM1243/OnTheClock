@@ -311,6 +311,7 @@ def _add_account_data(app: FastAPI) -> None:
         count=card_count,
         forget=card_forget,
     )
+
     def odds_count(account_id: int) -> int:
         return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
 
