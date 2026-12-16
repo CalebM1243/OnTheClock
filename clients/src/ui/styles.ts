@@ -196,6 +196,15 @@ export const PANEL_CSS = `
 .otc-why .otc-findings { border-top: none; padding-top: 6px; }
 .otc-why[data-named="true"] { margin-top: 0; padding-top: 4px; border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--soft); }
 .otc-why[data-named="true"] summary { width: auto; }
+.otc-news { margin-top: 4px; font-size: 12.5px; color: var(--soft); }
+.otc-news summary { cursor: pointer; width: fit-content; list-style: none; line-height: 24px; }
+.otc-news summary::-webkit-details-marker { display: none; }
+.otc-news-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--mid); background: #2a2410; border: 1px solid #5c4d12; }
+.otc-news-badge::before { content: "!"; font-weight: 800; }
+.otc-news[data-major="true"] .otc-news-badge { color: var(--low); background: #2c1913; border-color: #6b3220; }
+.otc-news[open] { display: flex; flex-direction: column; gap: 4px; }
+.otc-news-text { color: #c3cad5; overflow-wrap: anywhere; line-height: 1.4; }
+.otc-news-note { color: var(--faint); font-size: 11.5px; }
 .otc-divider::before, .otc-divider::after { content: ""; flex: 1 1 0; height: 1px; background: var(--line-soft); }
 
 .otc-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); flex-shrink: 0; }
@@ -257,6 +266,7 @@ export const PANEL_CSS = `
   .otc-row { padding-top: 12px; padding-bottom: 12px; }
   .otc-seg-btn { height: 40px; }
   .otc-why summary { line-height: 40px; }
+  .otc-news summary { line-height: 40px; }
   .otc-finding-links a { min-height: 40px; }
   .otc-foot { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
   .otc-report-row { min-height: 48px; }
