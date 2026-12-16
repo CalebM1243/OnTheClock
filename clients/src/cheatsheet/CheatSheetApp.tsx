@@ -7,14 +7,14 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { DraftSnapshot, ServedAdvice, AvailabilityReport } from "../core/api.gen";
+import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { draftIdFromInput } from "../core/sleeper";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
 import {
-  loadAdvice,
   loadBoard,
-  loadOdds,
+  loadSheetFromSettings,
+  loadSleeperSheet,
   type Failure,
   type Server,
   type SheetFetch,
@@ -28,6 +28,8 @@ import {
   type Row,
   type Window,
 } from "./sheet";
+import { SettingsForm } from "./SettingsForm";
+import { loadSettings, saveSettings } from "./settings";
 
 export interface CheatSheetProps {
   readonly serverUrl: string;
@@ -37,10 +39,8 @@ export interface CheatSheetProps {
 }
 
 interface Made {
-  readonly snapshot: DraftSnapshot;
+  readonly sheet: SheetBody;
   readonly slot: number;
-  readonly served: ServedAdvice;
-  readonly report: AvailabilityReport | null;
 }
 
 type Step =
@@ -62,6 +62,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [text, setText] = useState(() => loadRemembered(storage).draftId ?? "");
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  const [mode, setMode] = useState<Mode>("settings");
   const server = (): Server => ({
     fetch: props.fetch,
     baseUrl: props.serverUrl,
@@ -83,7 +84,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     const board = await loadBoard(server(), draftId);
     setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
   };
-  const make = async (draftId: string, snapshot: DraftSnapshot, slot: number): Promise<void> => {
+  const make = async (draftId: string, _snapshot: DraftSnapshot, slot: number): Promise<void> => {
     const remembered = loadRemembered(storage);
     saveRemembered(storage, {
       ...remembered,
@@ -91,7 +92,17 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       slots: { ...remembered.slots, [draftId]: slot },
     });
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    setStep(await build(server(), draftId, snapshot, slot));
+    setStep(await build(server(), draftId, slot));
+  };
+  const fromSettings = async (settings: SheetSettings): Promise<void> => {
+    saveSettings(storage, settings);
+    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
+    const answer = await loadSheetFromSettings(server(), settings);
+    if (answer.kind !== "ok") {
+      setStep(answer);
+      return;
+    }
+    setStep({ kind: "sheet", made: { sheet: answer.value, slot: settings.slot } });
   };
   return (
     <div class="ots-frame cs-frame">
@@ -109,25 +120,23 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         onMake={make}
         onKey={keep}
         storage={storage}
+        mode={mode}
+        onMode={(next) => {
+          setMode(next);
+          setStep({ kind: "idle" });
+        }}
+        onSettings={fromSettings}
       />
     </div>
   );
 }
 
-async function build(
-  server: Server,
-  draftId: string,
-  snapshot: DraftSnapshot,
-  slot: number,
-): Promise<Step> {
-  const [advice, odds] = await Promise.all([
-    loadAdvice(server, draftId, slot),
-    loadOdds(server, draftId, slot),
-  ]);
-  if (advice.kind !== "ok") return advice;
-  if (odds !== null && "kind" in odds) return odds;
-  return { kind: "sheet", made: { snapshot, slot, served: advice.value, report: odds } };
+async function build(server: Server, draftId: string, slot: number): Promise<Step> {
+  const answer = await loadSleeperSheet(server, draftId, slot);
+  return answer.kind === "ok" ? { kind: "sheet", made: { sheet: answer.value, slot } } : answer;
 }
+
+type Mode = "settings" | "sleeper";
 
 interface StepProps {
   readonly step: Step;
@@ -137,36 +146,71 @@ interface StepProps {
   readonly onMake: (draftId: string, snapshot: DraftSnapshot, slot: number) => Promise<void>;
   readonly onKey: (key: string) => void;
   readonly storage: TextStore;
+  readonly mode: Mode;
+  readonly onMode: (mode: Mode) => void;
+  readonly onSettings: (settings: SheetSettings) => Promise<void>;
+}
+
+function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
+  const button = (mode: Mode, text: string): JSX.Element => (
+    <button
+      type="button"
+      aria-pressed={props.mode === mode}
+      class={props.mode === mode ? "cs-on" : ""}
+      onClick={() => props.onMode(mode)}
+    >
+      {text}
+    </button>
+  );
+  return (
+    <div class="cs-modes" role="group" aria-label="Make the sheet from">
+      {button("settings", "League settings (ESPN or any league)")}
+      {button("sleeper", "A Sleeper draft")}
+    </div>
+  );
 }
 
 function StepView(props: StepProps): JSX.Element {
   const { step } = props;
-  if (step.kind === "sheet") return <Sheet made={step.made} />;
+  if (step.kind === "sheet") {
+    return <Sheet made={step.made} onBack={() => props.onMode(props.mode)} />;
+  }
   return (
     <section class="ots-card cs-noprint" aria-labelledby="cs-title">
       <h2 id="cs-title">Print a backup sheet</h2>
       <p>
-        Pick your draft and your team. The sheet is one page: print it and keep it next to you in
-        case the screen or the connection fails.
+        One page to print and keep next to you in case the screen or the connection fails: tiers per
+        position, who should still be there at each of your picks, and in an auction what to pay.
       </p>
-      <form
-        class="otl-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void props.onFind();
-        }}
-      >
-        <label>
-          Sleeper draft link or ID
-          <input
-            value={props.text}
-            maxLength={200}
-            autocomplete="off"
-            onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
-          />
-        </label>
-        <button type="submit">Find the teams</button>
-      </form>
+      <ModeSwitch mode={props.mode} onMode={props.onMode} />
+      {props.mode === "settings" ? (
+        <>
+          <p class="cs-hint">
+            The lineup is one or two QBs as chosen, 2 RB, 2 WR, a TE, the flex spots, D/ST and a
+            kicker. Players are ordered by Sleeper's ADP; an ESPN room's own list can differ.
+          </p>
+          <SettingsForm initial={loadSettings(props.storage)} onMake={props.onSettings} />
+        </>
+      ) : (
+        <form
+          class="otl-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void props.onFind();
+          }}
+        >
+          <label>
+            Sleeper draft link or ID
+            <input
+              value={props.text}
+              maxLength={200}
+              autocomplete="off"
+              onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
+            />
+          </label>
+          <button type="submit">Find the teams</button>
+        </form>
+      )}
       <Progress {...props} />
     </section>
   );
@@ -319,10 +363,16 @@ function WindowRow(props: { readonly window: Window }): JSX.Element {
   );
 }
 
-export function Sheet(props: { readonly made: Made }): JSX.Element {
-  const { snapshot, slot, served, report } = props.made;
+function noOddsText(made: Made): string {
+  const why = made.sheet.noOddsBecause;
+  return why === null || why === "" ? "" : ` (${why})`;
+}
+
+export function Sheet(props: { readonly made: Made; readonly onBack?: () => void }): JSX.Element {
+  const { slot } = props.made;
+  const { snapshot, advice: served, availability: report, board } = props.made.sheet;
   const context = snapshot.context;
-  const rows = rowsOf(served);
+  const rows = rowsOf(served, board);
   const auction = served.advice.auction;
   const groups = tiersByPosition(rows, context);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
@@ -338,6 +388,11 @@ export function Sheet(props: { readonly made: Made }): JSX.Element {
           {context.settings.draftType}
           {auction !== null && `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`}
         </p>
+        {props.onBack !== undefined && (
+          <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
+            Change settings
+          </button>
+        )}
         <button type="button" class="cs-noprint" onClick={() => window.print()}>
           Print
         </button>
@@ -349,11 +404,11 @@ export function Sheet(props: { readonly made: Made }): JSX.Element {
       </div>
       {windows.length > 0 && (
         <table class="cs-windows">
-          <caption>Your picks: who should still be there</caption>
+          <caption>Your picks: who to take at each one</caption>
           <thead>
             <tr>
               <th scope="col">Pick</th>
-              <th scope="col">Likely there, best first</th>
+              <th scope="col">Take here: likely there now, gone by your next pick</th>
               <th scope="col">If he falls</th>
               <th scope="col">From</th>
             </tr>
@@ -364,6 +419,17 @@ export function Sheet(props: { readonly made: Made }): JSX.Element {
             ))}
           </tbody>
         </table>
+      )}
+      {windows.length > 0 && report === null && (
+        <p class="cs-foot">
+          No pick predictions{noOddsText(props.made)}: every window is a rougher guess from ADP.
+        </p>
+      )}
+      {windows.length === 0 && auction === null && (
+        <p class="cs-foot">
+          No pick windows: the server has no pick predictions or ADP for this draft
+          {noOddsText(props.made)}.
+        </p>
       )}
       <p class="cs-foot">
         Tiers group players of one position whose value is close; take the last of a tier before

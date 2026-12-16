@@ -1,12 +1,24 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AvailabilityReport, DraftContext, ServedAdvice } from "../src/core/api.gen";
+import type {
+  AvailabilityReport,
+  DraftContext,
+  ServedAdvice,
+  SheetPlayer,
+} from "../src/core/api.gen";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
 import {
-  loadAdvice,
+  cleanSettings,
+  ESPN_DEFAULTS,
+  loadSettings,
+  saveSettings,
+  SETTINGS_KEY,
+} from "../src/cheatsheet/settings";
+import {
   loadBoard,
-  loadOdds,
+  loadSheetFromSettings,
+  loadSleeperSheet,
   type Server,
   type SheetFetch,
 } from "../src/cheatsheet/load";
@@ -41,8 +53,9 @@ function context(extra: Record<string, unknown> = {}, settings: Record<string, u
   } as unknown as DraftContext;
 }
 
-function row(id: string, position: Row["position"], value: number): Row {
+function row(id: string, position: Row["position"], value: number, adp: number | null = null): Row {
   return {
+    adp,
     id,
     name: id,
     position,
@@ -79,6 +92,9 @@ describe("pick numbers", () => {
   it("has none in an auction or for a slot off the board", () => {
     expect(myPickNumbers(context({}, { draftType: "auction" }), 1)).toEqual([]);
     expect(myPickNumbers(context(), 9)).toEqual([]);
+    expect(myPickNumbers(context(), 5)).toEqual([]); // teams + 1
+    expect(myPickNumbers(context(), 0)).toEqual([]);
+    expect(myPickNumbers(context(), 4)).toHaveLength(4); // the last team has picks
   });
   it("reports round and place in the round", () => {
     expect(myPickNumbers(context(), 2)[1]).toEqual({ pickNo: 7, round: 2, roundPick: 3 });
@@ -91,6 +107,12 @@ describe("tiers", () => {
     const tiers = tiersOf(rows, 10);
     expect(tiers.map((t) => t.rows.length)).toEqual([3, 2, 1]);
     expect(tiers.map((t) => t.number)).toEqual([1, 2, 3]);
+  });
+  it("breaks at exactly the gap, and needs a point of drop when values are tiny", () => {
+    const exact = tiersOf([row("a", "RB", 100), row("b", "RB", 92), row("c", "RB", 84.5)], 9);
+    expect(exact.map((t) => t.rows.map((r) => r.id))).toEqual([["a"], ["b", "c"]]);
+    const kickers = tiersOf([row("k1", "K", 5), row("k2", "K", 4.5), row("k3", "K", 3.5)], 9);
+    expect(kickers.map((t) => t.rows.length)).toEqual([2, 1]); // 0.5 is no break, 1 is
   });
   it("shows only as many as asked and none for nothing", () => {
     const rows = [5, 4, 3].map((v, i) => row(`p${i}`, "QB", v));
@@ -106,6 +128,15 @@ describe("tiers", () => {
       0,
     );
     expect(shownPerPosition(context({}, { teams: 32 })).WR).toBe(30);
+    expect(shownPerPosition(context({}, { teams: 32 })).K).toBe(6);
+    expect(shownPerPosition(context({}, { teams: 32 })).DEF).toBe(6);
+  });
+  it("counts a superflex spot for the quarterbacks", () => {
+    const roster = { slots: { QB: 1, SUPER_FLEX: 1, RB: 2, WR: 2, TE: 1 }, positionLimits: {} };
+    const counts = shownPerPosition(context({ roster }, { teams: 10 }));
+    expect(counts.QB).toBe(Math.round(2 * 10 * 1.3));
+    expect(counts.RB).toBe(Math.round(2 * 10 * 1.3)); // not again for the running backs
+    expect(counts.K).toBe(0);
   });
   it("makes a block per position the league starts", () => {
     const rows = [row("a", "QB", 5), row("b", "RB", 5), row("c", "K", 1)];
@@ -148,23 +179,59 @@ describe("windows", () => {
   const windows = windowsOf(picks, rows, report());
   it("uses the model's chances for the picks it covered", () => {
     expect(windows[0]?.basis).toBe("model");
-    expect(windows[0]?.targets.map((r) => r.id)).toEqual(["a", "c"]);
+    // "c" is there at every pick, so he can wait; "a" will be gone by the next one.
+    expect(windows[0]?.targets.map((r) => r.id)).toEqual(["a"]);
     expect(windows[0]?.ifFalls.map((r) => r.id)).toEqual(["b"]);
-    expect(windows[1]?.targets.map((r) => r.id)).toEqual(["b", "c"]);
+    expect(windows[1]?.targets.map((r) => r.id)).toEqual(["b"]);
   });
   it("estimates later picks from ADP and ignores players it has no ADP for", () => {
     expect(windows[2]?.basis).toBe("adp");
     expect(windows[2]?.targets.map((r) => r.id)).toEqual(["c"]);
     expect(windows.flatMap((w) => w.targets).some((r) => r.id === "z")).toBe(false);
   });
-  it("has no windows without predictions", () => {
+  it("has no windows without predictions or any ADP", () => {
     expect(windowsOf(picks, rows, null)).toEqual([]);
+  });
+  it("uses the board's ADP when there are no predictions", () => {
+    const board = [row("a", "RB", 90, 2), row("b", "RB", 80, 40)];
+    const windows = windowsOf(picks, board, null);
+    expect(windows.map((w) => w.basis)).toEqual(["adp", "adp", "adp"]);
+    expect(windows[0]?.targets).toEqual([]); // "b" lasts to the next pick
+    expect(windows[0]?.ifFalls.map((r) => r.id)).toEqual(["a"]);
+    expect(windows[2]?.targets.map((r) => r.id)).toEqual(["b"]); // the last pick: now or never
+  });
+  it("uses the third modelled pick and cuts at exactly a half and 0.12", () => {
+    const third = {
+      nextPickNo: 1,
+      followingPickNo: 2,
+      afterPickNo: 3,
+      players: [
+        { playerId: "h", adp: 1, pNext: 0.5, pFollowing: 0.12, pAfter: 0.11 },
+        { playerId: "l", adp: 1, pNext: 0.49, pFollowing: 0.119, pAfter: 0.6 },
+      ],
+    } as unknown as AvailabilityReport;
+    const both = [row("h", "WR", 50), row("l", "WR", 40)];
+    const w = windowsOf(
+      [1, 2, 3].map((n) => ({ pickNo: n, round: n, roundPick: 1 })),
+      both,
+      third,
+    );
+    expect(w.map((x) => x.basis)).toEqual(["model", "model", "model"]);
+    expect(w[0]?.targets.map((r) => r.id)).toEqual(["h"]);
+    expect(w[0]?.ifFalls.map((r) => r.id)).toEqual(["l"]);
+    expect(w[1]?.targets).toEqual([]);
+    expect(w[1]?.ifFalls.map((r) => r.id)).toEqual(["h"]);
+    expect(w[2]?.targets.map((r) => r.id)).toEqual(["l"]);
+    expect(w[2]?.ifFalls).toEqual([]);
   });
   it("adp chance falls as the pick comes later than the player's ADP", () => {
     expect(adpChance(40, 10)).toBeGreaterThan(0.9);
     expect(adpChance(10, 40)).toBeLessThan(0.1);
     expect(adpChance(20, 20)).toBeCloseTo(0.5);
     expect(adpChance(5, 6)).toBeGreaterThan(adpChance(5, 12));
+    // Early picks keep a spread of two picks (12% of pick 3 would be far tighter).
+    expect(adpChance(5, 3)).toBeCloseTo(1 / (1 + Math.exp(-1)));
+    expect(adpChance(60, 50)).toBeCloseTo(1 / (1 + Math.exp(-10 / 6)));
   });
 });
 
@@ -210,6 +277,83 @@ describe("rows", () => {
       },
     } as unknown as ServedAdvice;
     expect(rowsOf(snake)[0]).toMatchObject({ id: "y", value: 12, price: null });
+    const valued = {
+      advice: {
+        auction: null,
+        advice: {
+          options: [
+            {
+              playerId: "v",
+              name: "V",
+              position: "WR",
+              nflTeam: null,
+              points: 150,
+              value: 30,
+              teamValue: 12,
+            },
+          ],
+        },
+      },
+    } as unknown as ServedAdvice;
+    expect(rowsOf(valued)[0]?.value).toBe(30);
+  });
+  it("takes the whole board when sent, with an auction's prices where it has them", () => {
+    const board = [
+      { playerId: "x", name: "X", position: "WR", nflTeam: "SF", points: 200, value: 50, adp: 3 },
+      { playerId: "k", name: "K", position: "K", nflTeam: "SF", points: 140, value: 9, adp: null },
+      {
+        playerId: "q",
+        name: "Q",
+        position: "QB",
+        nflTeam: null,
+        points: 300,
+        value: 4,
+        adp: 90,
+        price: 7,
+        bidUpTo: 2,
+      },
+    ] as unknown as SheetPlayer[];
+    const auction = {
+      advice: {
+        advice: { options: [] },
+        auction: { options: [{ playerId: "x", price: 30, bidUpTo: 36 }] },
+      },
+    } as unknown as ServedAdvice;
+    expect(rowsOf(auction, board)).toEqual([
+      {
+        id: "x",
+        name: "X",
+        position: "WR",
+        team: "SF",
+        value: 50,
+        points: 200,
+        price: 30,
+        bidUpTo: 36,
+        adp: 3,
+      },
+      {
+        id: "k",
+        name: "K",
+        position: "K",
+        team: "SF",
+        value: 9,
+        points: 140,
+        price: null,
+        bidUpTo: null,
+        adp: null,
+      },
+      {
+        id: "q",
+        name: "Q",
+        position: "QB",
+        team: null,
+        value: 4,
+        points: 300,
+        price: 7,
+        bidUpTo: 2,
+        adp: 90,
+      },
+    ]);
   });
 });
 
@@ -246,6 +390,7 @@ describe("loading", () => {
     const { fn } = fetcher({ "/live": [{ status: 200, body: { snapshot: { version: 1 } } }] });
     expect(await loadBoard(server(fn), DRAFT)).toEqual({ kind: "ok", value: { version: 1 } });
   });
+  const SHEET_BODY = { snapshot: {}, advice: {}, board: [] };
   it("waits while the server says it is not ready, then gives up", async () => {
     const sleeps: number[] = [];
     const sleep = (ms: number) => {
@@ -253,19 +398,23 @@ describe("loading", () => {
       return Promise.resolve();
     };
     const ok = fetcher({
-      "/advice": [
+      "/sheet": [
         { status: 503, retry: "3" },
-        { status: 200, body: { advice: {} } },
+        { status: 503, retry: "600" },
+        { status: 503, retry: "-4" },
+        { status: 503, retry: "soon" },
+        { status: 200, body: SHEET_BODY },
       ],
     });
-    expect((await loadAdvice(server(ok.fn, { sleep }), DRAFT, 2)).kind).toBe("ok");
-    expect(sleeps).toEqual([3000]);
-    const never = fetcher({ "/advice": [{ status: 503, body: { detail: "busy" } }] });
-    const answer = await loadAdvice(server(never.fn, { sleep }), DRAFT, 2);
+    expect((await loadSleeperSheet(server(ok.fn, { sleep }), DRAFT, 2)).kind).toBe("ok");
+    // As asked, at most 10 s, and 2 s for a wait that is no number of seconds.
+    expect(sleeps).toEqual([3000, 10_000, 2000, 2000]);
+    const never = fetcher({ "/sheet": [{ status: 503, body: { detail: "busy" } }] });
+    const answer = await loadSleeperSheet(server(never.fn, { sleep }), DRAFT, 2);
     expect(answer).toEqual({ kind: "problem", message: "busy" });
     expect(never.calls).toHaveLength(6);
   });
-  it("asks for a key, and only sends it to a secure server", async () => {
+  it("asks for a key, and never sends it to a server that isn't https", async () => {
     const denied = fetcher({ "/live": [{ status: 401 }] });
     expect(await loadBoard(server(denied.fn), DRAFT)).toEqual({
       kind: "needs-key",
@@ -274,6 +423,19 @@ describe("loading", () => {
     expect(
       await loadBoard(server(denied.fn, { baseUrl: "http://otc.example" }), DRAFT),
     ).toMatchObject({ kind: "problem" });
+    const headers: Record<string, string>[] = [];
+    const seen: SheetFetch = (_url, init) => {
+      headers.push(init.headers);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(SHEET_BODY) });
+    };
+    await loadSleeperSheet(server(seen, { baseUrl: "http://otc.example" }), DRAFT, 1);
+    await loadSheetFromSettings(server(seen, { baseUrl: "http://otc.example" }), ESPN_DEFAULTS);
+    await loadSleeperSheet(server(seen), DRAFT, 1);
+    expect(headers[0]?.Authorization).toBeUndefined();
+    expect(headers[1]?.Authorization).toBeUndefined();
+    expect(headers[2]?.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(headers[1]?.["Content-Type"]).toBe("application/json");
+    expect(headers[2]?.["Content-Type"]).toBeUndefined();
   });
   it("says so when the server can't be reached or answers nonsense", async () => {
     const down = fetcher({});
@@ -281,18 +443,22 @@ describe("loading", () => {
       kind: "problem",
       message: expect.stringContaining("reach"),
     });
-    const odd = fetcher({ "/live": [{ status: 200, body: [] }], "/advice": [{ status: 404 }] });
+    const odd = fetcher({ "/live": [{ status: 200, body: [] }], "/sheet": [{ status: 404 }] });
     expect(await loadBoard(server(odd.fn), DRAFT)).toMatchObject({ kind: "problem" });
-    expect(await loadAdvice(server(odd.fn), DRAFT, 1)).toMatchObject({
+    expect(await loadSleeperSheet(server(odd.fn), DRAFT, 1)).toMatchObject({
       kind: "problem",
       message: expect.stringContaining("know"),
     });
-  });
-  it("treats missing predictions as none, but a key problem as a problem", async () => {
-    const none = fetcher({ "/availability": [{ status: 409, body: { detail: "auction" } }] });
-    expect(await loadOdds(server(none.fn), DRAFT, 1)).toBeNull();
-    const key = fetcher({ "/availability": [{ status: 401 }] });
-    expect(await loadOdds(server(key.fn), DRAFT, 1)).toMatchObject({ kind: "needs-key" });
+    const partial = fetcher({ "/sheet": [{ status: 200, body: { snapshot: {}, advice: {} } }] });
+    expect(await loadSleeperSheet(server(partial.fn), DRAFT, 1)).toMatchObject({
+      kind: "problem",
+      message: expect.stringContaining("understand"),
+    });
+    const failed = fetcher({ "/sheet": [{ status: 500, body: "<html>" }] });
+    expect(await loadSleeperSheet(server(failed.fn), DRAFT, 1)).toEqual({
+      kind: "problem",
+      message: "The server couldn't help (error 500).",
+    });
   });
 });
 
@@ -336,8 +502,12 @@ describe("the page", () => {
   };
   const replies = () => ({
     "/live": [{ status: 200, body: { snapshot } }],
-    "/advice": [{ status: 200, body: advice }],
-    "/availability": [{ status: 200, body: report() }],
+    "/sheet": [
+      {
+        status: 200,
+        body: { snapshot, advice, availability: report(), noOddsBecause: null, board: [] },
+      },
+    ],
   });
 
   it("goes from a draft link to a sheet", async () => {
@@ -345,6 +515,7 @@ describe("the page", () => {
     const print = vi.fn();
     vi.stubGlobal("print", print);
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(screen.getByText("A Sleeper draft"));
     fireEvent.input(screen.getByLabelText("Sleeper draft link or ID"), {
       target: { value: `https://sleeper.com/draft/nfl/${DRAFT}` },
     });
@@ -364,9 +535,47 @@ describe("the page", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says when the windows are ADP only because there are no predictions", async () => {
+    const board = [
+      {
+        playerId: "a",
+        name: "Alpha Back",
+        position: "RB",
+        nflTeam: "KC",
+        points: 300,
+        value: 90,
+        adp: 2,
+      },
+    ];
+    const body = {
+      snapshot,
+      advice,
+      availability: null,
+      noOddsBecause: "models are not loaded",
+      board,
+    };
+    const { fn } = fetcher({
+      "/live": [{ status: 200, body: { snapshot } }],
+      "/sheet": [{ status: 200, body }],
+    });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(screen.getByText("A Sleeper draft"));
+    fireEvent.input(screen.getByLabelText("Sleeper draft link or ID"), {
+      target: { value: DRAFT },
+    });
+    fireEvent.click(screen.getByText("Find the teams"));
+    fireEvent.click(await screen.findByText("Make my sheet"));
+    await screen.findByLabelText("Backup draft cheat sheet");
+    expect(
+      screen.getByText("No pick predictions (models are not loaded)", { exact: false }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("ADP").length).toBeGreaterThan(0);
+  });
+
   it("refuses text that is not a draft and shows a server problem", async () => {
     const { fn } = fetcher({ "/live": [{ status: 404 }] });
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(screen.getByText("A Sleeper draft"));
     fireEvent.input(screen.getByLabelText("Sleeper draft link or ID"), {
       target: { value: "nope" },
     });
@@ -383,6 +592,7 @@ describe("the page", () => {
     const { fn } = fetcher({ "/live": [{ status: 401 }] });
     const store = memory();
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    fireEvent.click(screen.getByText("A Sleeper draft"));
     fireEvent.input(screen.getByLabelText("Sleeper draft link or ID"), {
       target: { value: DRAFT },
     });
@@ -390,5 +600,145 @@ describe("the page", () => {
     fireEvent.input(await screen.findByLabelText("Access key"), { target: { value: TOKEN } });
     fireEvent.click(screen.getByText("Save key"));
     await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain(TOKEN));
+  });
+});
+
+describe("league settings", () => {
+  it("keeps what is in range and drops the rest", () => {
+    expect(cleanSettings(null)).toEqual(ESPN_DEFAULTS);
+    const kept = cleanSettings({
+      ...ESPN_DEFAULTS,
+      teams: 12,
+      slot: 11,
+      lineup: "sf",
+      tePremium: 0.5,
+    });
+    expect(kept).toMatchObject({ teams: 12, slot: 11, lineup: "sf", tePremium: 0.5 });
+    const odd = cleanSettings({
+      teams: 99,
+      slot: 14,
+      lineup: "3qb",
+      bench: -1,
+      tePremium: 9,
+      kicker: "x",
+      platform: "yahoo",
+    });
+    expect(odd).toMatchObject({
+      teams: 10,
+      slot: 10,
+      lineup: "1qb",
+      bench: 7,
+      tePremium: 0,
+      kicker: true,
+      platform: "espn",
+    });
+    expect(cleanSettings({ teams: 8, slot: 2.5 }).slot).toBe(1);
+  });
+  it("remembers the last settings, and survives a store that holds junk or fails", () => {
+    const store = memory();
+    expect(loadSettings(store)).toEqual(ESPN_DEFAULTS);
+    saveSettings(store, { ...ESPN_DEFAULTS, teams: 14 });
+    expect(loadSettings(store).teams).toBe(14);
+    store.setItem(SETTINGS_KEY, "{not json");
+    expect(loadSettings(store)).toEqual(ESPN_DEFAULTS);
+    const broken = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(() => saveSettings(broken, ESPN_DEFAULTS)).not.toThrow();
+  });
+});
+
+describe("the page from league settings", () => {
+  const auctionSnapshot = {
+    version: 1,
+    picksMade: 0,
+    context: context({}, { draftType: "auction", teams: 4 }),
+  };
+  const auctionAdvice = {
+    advice: {
+      advice: { options: [] },
+      auction: {
+        budgetLeft: 200,
+        maxBid: 185,
+        options: [
+          {
+            playerId: "x",
+            name: "Xavier Wide",
+            position: "WR",
+            nflTeam: "SF",
+            points: 250,
+            gain: 60,
+            price: 42,
+            bidUpTo: 51,
+            worth: 51,
+          },
+        ],
+      },
+    },
+    projections: {},
+  };
+
+  it("posts the settings and prints an auction's prices", async () => {
+    const sent: { url: string; body: string | undefined; method: string | undefined }[] = [];
+    const fn: SheetFetch = (url, init) => {
+      sent.push({ url, body: init.body, method: init.method });
+      const body = {
+        snapshot: auctionSnapshot,
+        advice: auctionAdvice,
+        availability: null,
+        noOddsBecause: "auction drafts are not predicted yet",
+        board: [],
+      };
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+    };
+    const store = memory();
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    fireEvent.change(screen.getByLabelText("Draft type"), { target: { value: "yes" } });
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
+    fireEvent.input(screen.getByLabelText("Your pick (draft slot)"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Receptions"), { target: { value: "half" } });
+    fireEvent.change(screen.getByLabelText("Quarterbacks"), { target: { value: "sf" } });
+    fireEvent.change(screen.getByLabelText("Kicker"), { target: { value: "no" } });
+    fireEvent.change(screen.getByLabelText("Platform scoring"), { target: { value: "sleeper" } });
+    fireEvent.input(screen.getByLabelText("Flex spots"), { target: { value: "2" } });
+    fireEvent.input(screen.getByLabelText("Bench spots"), { target: { value: "6" } });
+    fireEvent.input(screen.getByLabelText("TE premium (per catch)"), { target: { value: "0.5" } });
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByLabelText("Backup draft cheat sheet");
+    expect(sent[0]?.url).toBe("https://otc.example/api/v1/sheet");
+    expect(sent[0]?.method).toBe("POST");
+    expect(JSON.parse(sent[0]?.body ?? "{}")).toEqual({
+      platform: "sleeper",
+      teams: 12,
+      lineup: "sf",
+      scoring: "half",
+      bench: 6,
+      flex: 2,
+      kicker: false,
+      tePremium: 0.5,
+      auction: true,
+      slot: 4,
+    });
+    expect(loadSettings(store).teams).toBe(12);
+    expect(screen.getByText("Xavier Wide")).toBeTruthy();
+    expect(screen.getByText("$42–$51", { exact: false })).toBeTruthy();
+    expect(screen.getByText("$200 to spend", { exact: false })).toBeTruthy();
+    expect(screen.queryByText("Your picks: who should still be there")).toBeNull();
+    fireEvent.click(screen.getByText("Change settings"));
+    expect(await screen.findByLabelText("Teams")).toBeTruthy();
+  });
+
+  it("shows the server's reason when there is no sheet", async () => {
+    const fn: SheetFetch = () =>
+      Promise.resolve({
+        status: 409,
+        json: () => Promise.resolve({ detail: "no projections yet" }),
+      });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(screen.getByText("Make my sheet"));
+    expect((await screen.findByRole("alert")).textContent).toBe("no projections yet");
   });
 });

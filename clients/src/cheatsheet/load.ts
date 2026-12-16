@@ -3,13 +3,19 @@
  * (`/live`), the advice (`/advice`) and, for a snake draft, the pick predictions
  * (`/availability`). No browser globals: the page passes its own `fetch` and `sleep`.
  */
-import type { AvailabilityReport, DraftSnapshot, ServedAdvice } from "../core/api.gen";
+import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
 export type SheetFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal?: AbortSignal; credentials?: "same-origin" },
+  init: {
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+    credentials?: "same-origin";
+    method?: "GET" | "POST";
+    body?: string;
+  },
 ) => Promise<{
   status: number;
   json(): Promise<unknown>;
@@ -45,10 +51,12 @@ function wait(headerSeconds: string | null | undefined): number {
 async function once(
   server: Server,
   path: string,
+  post?: unknown,
 ): Promise<{ status: number; body: unknown; retryMs: number } | Failure> {
   const secure = checkServerUrl(server.baseUrl).ok;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (server.token !== "" && secure) headers.Authorization = `Bearer ${server.token}`;
+  if (post !== undefined) headers["Content-Type"] = "application/json";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), server.timeoutMs ?? CALL_TIMEOUT_MS);
   try {
@@ -56,6 +64,7 @@ async function once(
       headers,
       signal: controller.signal,
       credentials: "same-origin",
+      ...(post === undefined ? {} : { method: "POST" as const, body: JSON.stringify(post) }),
     });
     if (answer.status === 401 || answer.status === 403) {
       return secure || server.token === ""
@@ -76,14 +85,16 @@ function detail(body: unknown): string | null {
   return typeof text === "string" && text.length <= 300 ? text : null;
 }
 
-/** One GET, waiting a few times while the server says it is not ready (503). */
+/** One request (a GET, or a POST of `post`), waiting a few times while the server says
+ * it is not ready (503). */
 async function get<T>(
   server: Server,
   path: string,
   looksRight: (body: unknown) => body is T,
+  post?: unknown,
 ): Promise<Answered<T>> {
   for (let tries = 1; ; tries++) {
-    const answer = await once(server, path);
+    const answer = await once(server, path, post);
     if ("kind" in answer) return answer;
     if (answer.status === 200) {
       return looksRight(answer.body)
@@ -116,29 +127,23 @@ export async function loadBoard(server: Server, draftId: string): Promise<Answer
   return answer.kind === "ok" ? { kind: "ok", value: answer.value.snapshot } : answer;
 }
 
-export function loadAdvice(
+/** The sheet for the team in `slot` of a Sleeper draft the server follows. */
+export function loadSleeperSheet(
   server: Server,
   draftId: string,
   slot: number,
-): Promise<Answered<ServedAdvice>> {
-  return get(
-    server,
-    `${BASE}/${encodeURIComponent(draftId)}/advice?slot=${slot}&top=200`,
-    (b): b is ServedAdvice => isObject(b) && isObject(b.advice),
-  );
+): Promise<Answered<Sheet>> {
+  return get(server, `${BASE}/${encodeURIComponent(draftId)}/sheet?slot=${slot}`, isSheet);
 }
 
-/** Pick predictions; a draft that can't be predicted (an auction) just has none. */
-export async function loadOdds(
+const isSheet = (b: unknown): b is Sheet =>
+  isObject(b) && isObject(b.snapshot) && isObject(b.advice) && Array.isArray(b.board);
+
+/** The sheet for a league described by its settings (ESPN's, or any league's): the
+ * server makes up a draft of that league with nothing picked yet. */
+export function loadSheetFromSettings(
   server: Server,
-  draftId: string,
-  slot: number,
-): Promise<AvailabilityReport | Failure | null> {
-  const answer = await get(
-    server,
-    `${BASE}/${encodeURIComponent(draftId)}/availability?slot=${slot}&top=300`,
-    (b): b is AvailabilityReport => isObject(b) && Array.isArray(b.players),
-  );
-  if (answer.kind === "ok") return answer.value;
-  return answer.kind === "needs-key" ? answer : null;
+  settings: SheetSettings,
+): Promise<Answered<Sheet>> {
+  return get(server, "/api/v1/sheet", isSheet, settings);
 }

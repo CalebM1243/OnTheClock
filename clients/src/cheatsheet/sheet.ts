@@ -9,6 +9,7 @@ import type {
   DraftContext,
   Position,
   ServedAdvice,
+  SheetPlayer,
   TradedPick,
 } from "../core/api.gen";
 
@@ -23,6 +24,8 @@ export interface Row {
   /** Auction only: the price the room is likely to pay, and the most to bid. */
   readonly price: number | null;
   readonly bidUpTo: number | null;
+  /** His place on the draft room's list, when known. */
+  readonly adp: number | null;
 }
 
 export interface Tier {
@@ -41,21 +44,37 @@ export interface Window {
   readonly roundPick: number;
   /** `model`: the server's pick predictions. `adp`: a rougher estimate from ADP. */
   readonly basis: "model" | "adp";
-  /** Likely still there (at least half), best value first. */
+  /** Likely still there (at least half) and likely gone by the team's next pick:
+   * take one of them here or lose him. Best value first. */
   readonly targets: readonly Row[];
   /** Less likely to last, but worth the reach if he does. */
   readonly ifFalls: readonly Row[];
 }
 
 const POSITIONS: readonly Position[] = ["QB", "RB", "WR", "TE", "K", "DEF"];
-const TARGETS_PER_WINDOW = 3;
+const TARGETS_PER_WINDOW = 4;
 const FALLS_PER_WINDOW = 2;
-const TIER_DROP = 0.08;
 /** A tier break needs a drop of this share of the position's best value. */
+const TIER_DROP = 0.08;
 
-/** The rows an advice ranks, as the sheet shows them: best first. */
-export function rowsOf(served: ServedAdvice): readonly Row[] {
+/** The rows the sheet ranks, best first: the whole board when the server sent it
+ * (with an auction's prices on the players it prices), else the advice's options. */
+export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = []): readonly Row[] {
   const auction = served.advice.auction;
+  const priced = new Map((auction?.options ?? []).map((o) => [o.playerId, o]));
+  if (board.length > 0) {
+    return board.map((p) => ({
+      id: p.playerId,
+      name: p.name,
+      position: p.position,
+      team: p.nflTeam,
+      value: p.value,
+      points: p.points,
+      price: p.price ?? priced.get(p.playerId)?.price ?? null,
+      bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
+      adp: p.adp,
+    }));
+  }
   if (auction !== null) {
     return auction.options.map((o) => ({
       id: o.playerId,
@@ -66,6 +85,7 @@ export function rowsOf(served: ServedAdvice): readonly Row[] {
       points: o.points,
       price: o.price,
       bidUpTo: o.bidUpTo,
+      adp: null,
     }));
   }
   return served.advice.advice.options.map((o) => ({
@@ -77,6 +97,7 @@ export function rowsOf(served: ServedAdvice): readonly Row[] {
     points: o.points,
     price: null,
     bidUpTo: null,
+    adp: null,
   }));
 }
 
@@ -132,7 +153,8 @@ export function tiersOf(rows: readonly Row[], count: number): readonly Tier[] {
 export function shownPerPosition(context: DraftContext): Record<Position, number> {
   const slots = context.roster.slots;
   const n = (slot: keyof typeof slots): number => slots[slot] ?? 0;
-  const flex = n("FLEX") + n("WRRB_FLEX") + n("REC_FLEX") + n("SUPER_FLEX");
+  // A superflex spot is counted for the quarterbacks (who almost always fill it).
+  const flex = n("FLEX") + n("WRRB_FLEX") + n("REC_FLEX");
   const starters: Record<string, number> = {
     QB: n("QB") + n("SUPER_FLEX"),
     RB: n("RB") + flex / 2,
@@ -175,36 +197,36 @@ export function adpChance(adp: number, pickNo: number): number {
 function windowFor(
   pick: { pickNo: number; round: number; roundPick: number },
   chances: ReadonlyMap<string, number>,
+  later: ReadonlyMap<string, number> | null,
   rows: readonly Row[],
   basis: "model" | "adp",
 ): Window {
-  const known = rows.filter((r) => chances.has(r.id));
   const chance = (r: Row): number => chances.get(r.id) ?? 0;
-  const byValue = [...known].sort((a, b) => b.value - a.value);
-  const targets = byValue.filter((r) => chance(r) >= 0.5).slice(0, TARGETS_PER_WINDOW);
+  const lasts = (r: Row): boolean => (later?.get(r.id) ?? 0) >= 0.5;
+  const byValue = rows.filter((r) => chances.has(r.id)).sort((a, b) => b.value - a.value);
+  // Worth taking here: likely still there now, and likely gone by the team's next
+  // pick (one who will still be there then can wait).
+  const targets = byValue.filter((r) => chance(r) >= 0.5 && !lasts(r)).slice(0, TARGETS_PER_WINDOW);
   const ifFalls = byValue
     .filter((r) => chance(r) >= 0.12 && chance(r) < 0.5)
     .slice(0, FALLS_PER_WINDOW);
   return { ...pick, basis, targets, ifFalls };
 }
 
-/** Targets for each of the team's picks. The server's predictions cover the team's
- * next three picks; the later ones use ADP alone. Without a report there are
- * no windows. */
-export function windowsOf(
-  picks: readonly { pickNo: number; round: number; roundPick: number }[],
-  rows: readonly Row[],
-  report: AvailabilityReport | null,
-): readonly Window[] {
-  if (report === null) return [];
+/** Each player's chance per pick the server's predictions cover, and the ADP the
+ * report knows. */
+function readReport(report: AvailabilityReport | null): {
+  modelled: Map<number, Map<string, number>>;
+  adp: Map<string, number>;
+} {
   const modelled = new Map<number, Map<string, number>>();
   const adp = new Map<string, number>();
-  for (const p of report.players) {
+  for (const p of report?.players ?? []) {
     adp.set(p.playerId, p.adp);
     const sets: [number | null, number | null][] = [
-      [report.nextPickNo, p.pNext],
-      [report.followingPickNo, p.pFollowing],
-      [report.afterPickNo, p.pAfter],
+      [report?.nextPickNo ?? null, p.pNext],
+      [report?.followingPickNo ?? null, p.pFollowing],
+      [report?.afterPickNo ?? null, p.pAfter],
     ];
     for (const [pickNo, chance] of sets) {
       if (pickNo === null || chance === null) continue;
@@ -213,11 +235,32 @@ export function windowsOf(
       modelled.set(pickNo, map);
     }
   }
-  return picks.map((pick) => {
+  return { modelled, adp };
+}
+
+/** Targets for each of the team's picks. The server's predictions cover the team's
+ * next three picks; the others use ADP alone (the report's, else the board's). With
+ * no ADP at all there are no windows. */
+export function windowsOf(
+  picks: readonly { pickNo: number; round: number; roundPick: number }[],
+  rows: readonly Row[],
+  report: AvailabilityReport | null,
+): readonly Window[] {
+  const { modelled, adp } = readReport(report);
+  if (adp.size === 0) {
+    for (const row of rows) if (row.adp !== null) adp.set(row.id, row.adp);
+  }
+  if (adp.size === 0 && modelled.size === 0) return [];
+  const chances = picks.map((pick) => {
     const model = modelled.get(pick.pickNo);
-    if (model !== undefined) return windowFor(pick, model, rows, "model");
+    if (model !== undefined) return { basis: "model" as const, map: model };
     const estimated = new Map<string, number>();
     for (const [id, value] of adp) estimated.set(id, adpChance(value, pick.pickNo));
-    return windowFor(pick, estimated, rows, "adp");
+    return { basis: "adp" as const, map: estimated };
+  });
+  return picks.map((pick, i) => {
+    const here = chances[i];
+    const later = chances[i + 1]?.map ?? null;
+    return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
 }

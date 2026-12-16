@@ -737,6 +737,46 @@ export interface SessionOut {
   readonly kind: string;
 }
 
+export interface Sheet {
+  readonly advice: ServedAdvice;
+  readonly availability: AvailabilityReport | null;
+  readonly board: readonly SheetPlayer[];
+  readonly noOddsBecause: string | null;
+  readonly snapshot: DraftSnapshot;
+}
+
+/**
+ * One player for the sheet's tiers: every projected player still on the board, not
+ * only the advice's best options (those leave out the kickers and most backups).
+ */
+export interface SheetPlayer {
+  readonly adp: number | null;
+  readonly bidUpTo: number | null;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: Position | null;
+  readonly price: number | null;
+  readonly value: number;
+}
+
+/**
+ * A league's settings, as the person enters them (or the page fills them in).
+ */
+export interface SheetSettings {
+  readonly auction: boolean;
+  readonly bench: number;
+  readonly flex: number;
+  readonly kicker: boolean;
+  readonly lineup: "1qb" | "sf" | "2qb";
+  readonly platform: "espn" | "sleeper";
+  readonly scoring: "ppr" | "half" | "std";
+  readonly slot: number;
+  readonly tePremium: number;
+  readonly teams: number;
+}
+
 export interface SlotStrength {
   readonly label: string;
   readonly leagueRank: number;
