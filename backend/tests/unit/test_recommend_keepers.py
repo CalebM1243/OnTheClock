@@ -19,6 +19,7 @@ from ontheclock.recommend.keepers import (
     PLAYER_ODDS,
     KeeperCandidate,
     KeeperError,
+    KeeperPlan,
     KeeperSettings,
     Odds,
     chance_there,
@@ -62,7 +63,7 @@ def _c(name: str, round_no: int | None = None, price: int | None = None) -> Keep
     return KeeperCandidate(player_id=f"sleeper:{name}", round=round_no, price=price)
 
 
-def _snake(candidates: list[KeeperCandidate], **kwargs: object):
+def _snake(candidates: list[KeeperCandidate], **kwargs: object) -> KeeperPlan:
     baselines, places = _league()
     args: dict[str, object] = {"teams": 10, "rounds": 14, "slot": 4, "places": places}
     args.update(kwargs)
@@ -278,7 +279,7 @@ def test_sixteen_candidates_finish_quickly() -> None:
 # ------------------------------------------------------------------------ auction
 
 
-def _auction(candidates: list[KeeperCandidate], **kwargs: object):
+def _auction(candidates: list[KeeperCandidate], **kwargs: object) -> KeeperPlan:
     baselines, places = _league()
     args: dict[str, object] = {"teams": 10, "budget": 200, "places": places}
     args.update(kwargs)

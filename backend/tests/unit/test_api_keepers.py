@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import pytest
@@ -47,7 +47,7 @@ def _rows() -> list[dict[str, Any]]:
     return rows
 
 
-def _api(fake: FakeSleeperAPI, *, projections: str = "sleeper") -> TestClient:
+def _api(fake: FakeSleeperAPI, *, projections: Literal["off", "sleeper"] = "sleeper") -> TestClient:
     fake.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
         side_effect=lambda request: httpx.Response(200, json=_rows())
     )
@@ -125,8 +125,10 @@ def test_players_are_found_by_name(fake_sleeper: FakeSleeperAPI) -> None:
 
 def test_a_reversal_round_moves_the_pick(fake_sleeper: FakeSleeperAPI) -> None:
     body = {"league": LEAGUE, "candidates": [{"playerId": "9040", "round": 3}]}
-    third = {**body, "league": {**LEAGUE, "reversalRound": 3}}
-    linear = {**body, "league": {**LEAGUE, "draftType": "linear"}}
+    third_round: dict[str, object] = {**LEAGUE, "reversalRound": 3}
+    linear_order: dict[str, object] = {**LEAGUE, "draftType": "linear"}
+    third = {**body, "league": third_round}
+    linear = {**body, "league": linear_order}
     with _api(fake_sleeper) as api:
         picks = [
             api.post("/api/v1/keepers", json=b).json()["options"][0]["pickNo"]

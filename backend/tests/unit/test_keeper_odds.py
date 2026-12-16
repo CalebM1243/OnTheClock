@@ -65,7 +65,9 @@ def _places(n: int) -> dict[str, float]:
 
 def test_examples_label_who_was_still_there_and_leave_keepers_out() -> None:
     # Two teams, two rounds: p1..p4 go in order; p5 is listed but never drafted.
-    draft = make_draft([(f"p{k}", Position.RB) for k in range(1, 5)], teams=2, keepers={1})
+    draft = make_draft(
+        [(f"p{k}", Position.RB) for k in range(1, 5)], teams=2, keepers=frozenset({1})
+    )
     data = ko.examples([draft], lambda _: _places(5))
     # Every pick 1-4 is sampled; the kept p1 is no example: 4 picks x 4 players.
     assert len(data) == 16
@@ -76,7 +78,9 @@ def test_examples_label_who_was_still_there_and_leave_keepers_out() -> None:
 
 
 def test_a_kept_player_is_never_the_best_left() -> None:
-    draft = make_draft([(f"p{k}", Position.RB) for k in range(1, 5)], teams=2, keepers={1})
+    draft = make_draft(
+        [(f"p{k}", Position.RB) for k in range(1, 5)], teams=2, keepers=frozenset({1})
+    )
     values = {"sleeper:p1": 100.0, "sleeper:p2": 50.0, "sleeper:p3": 40.0, "sleeper:p4": 30.0}
     samples = ko.worth_samples([draft], lambda _: _places(4), lambda _: values, TRUE)
     assert len(samples) == 4
@@ -87,7 +91,10 @@ def test_a_kept_player_is_never_the_best_left() -> None:
 
 def test_kept_checks_and_report() -> None:
     draft = make_draft(
-        [(f"p{k}", Position.RB) for k in range(1, 9)], teams=2, rounds=4, keepers={6, 7, 8}
+        [(f"p{k}", Position.RB) for k in range(1, 9)],
+        teams=2,
+        rounds=4,
+        keepers=frozenset({6, 7, 8}),
     )
     projected = {f"sleeper:p{k}": 200.0 - 10 * k for k in range(1, 9)}
     real = {f"sleeper:p{k}": 210.0 - 12 * k for k in range(1, 9)}
