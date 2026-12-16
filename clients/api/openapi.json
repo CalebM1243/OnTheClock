@@ -3770,7 +3770,6 @@
     "type": "object"
    },
    "SayPresence": {
-    "additionalProperties": false,
     "description": "Who is making a team's picks, as the user sees it.",
     "properties": {
      "presence": {

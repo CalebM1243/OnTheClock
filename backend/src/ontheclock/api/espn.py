@@ -52,7 +52,7 @@ from ontheclock.api.sleeper import (
     feed_state,
     say_presence,
 )
-from ontheclock.domain.models import DomainModel, DraftContext
+from ontheclock.domain.models import DomainModel, DraftContext, ExtensionModel
 from ontheclock.sessions import DraftHub, SessionNotReadyError, TooManySessionsError
 from ontheclock.sessions.espn_players import SleeperPlayerList
 
@@ -68,7 +68,7 @@ LeagueId = Annotated[str, Field(pattern=r"^\d{1,12}$")]
 Season = Annotated[str, Field(pattern=r"^\d{4}$")]
 
 
-class StartFeed(DomainModel):
+class StartFeed(ExtensionModel):
     """What the extension sends to start following a draft."""
 
     league_id: LeagueId
@@ -95,7 +95,7 @@ class FeedStarted(DomainModel):
     leaves them out."""
 
 
-class FrameBatch(DomainModel):
+class FrameBatch(ExtensionModel):
     write_key: str = Field(max_length=128)
     lines: list[str] = Field(default_factory=list, max_length=500)
 
