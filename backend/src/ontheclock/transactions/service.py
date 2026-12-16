@@ -20,6 +20,14 @@ from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.season import season_input
 from ontheclock.waivers.replay import ReplayError
 
+
+def sleeper_photo(player: str) -> str:
+    """Sleeper's headshot for a player ("" for a defense, whose id is a team code)."""
+    return (
+        f"https://sleepercdn.com/content/nfl/players/thumb/{player}.jpg" if player.isdigit() else ""
+    )
+
+
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 """A graded league is kept this long (a read is about 35 Sleeper calls)."""
@@ -108,7 +116,7 @@ class TransactionService:
             raise TransactionsNotReadyError("no week has been played yet")
         async with self._lock:  # one league graded at a time (the reads are not held)
             report = await asyncio.to_thread(grade_season, data, moves_in)
-        return card_of(report, names, len(data.rosters))
+        return card_of(report, names, len(data.rosters), None, sleeper_photo)
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
         if self._names is None or self._names_season != season:

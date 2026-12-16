@@ -253,3 +253,11 @@ def test_a_flex_seat_gets_its_own_replacement_player() -> None:
     d = SeasonData(seats, {}, {1: {}}, {1: {}}, {1: {Position.RB: 4.0}})
     # The RB seat and the FLEX seat can both take a replacement RB; the WR seat can't.
     assert _lineup_points(d, 1, frozenset()) == 8.0
+
+
+def test_the_trail_is_the_running_gain_after_each_week_counted() -> None:
+    grade = grade_move(three_for_one(), trade(1))
+    a = grade.sides[0]
+    assert len(a.trail) == a.weeks
+    assert a.trail[-1] == a.gain
+    assert a.trail == tuple(sorted(a.trail))  # this side gains every week

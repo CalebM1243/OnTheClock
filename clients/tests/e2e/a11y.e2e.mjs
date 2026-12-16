@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
+
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const axeSource = readFileSync(
     createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -154,6 +156,37 @@ const leagueShown = {
     },
 };
 
+/** The trades page with a made-up league's graded moves: pictures, charts, leaderboard. */
+const tradesShown = {
+    prepare: async (page) => {
+        await page.route("https://sleepercdn.com/**", (route) =>
+            route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
+        );
+        await page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(TRADES_CARD),
+            }),
+        );
+    },
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Trades and pickups" }).click();
+        await page.getByRole("heading", { name: "League leaderboard" }).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -269,7 +302,16 @@ async function main() {
             const { prepare, act } = leagueShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ with advice ${name}: ${line}`);
-            screens += 1;
+            for (const line of await audit(
+                browser,
+                url,
+                device,
+                null,
+                tradesShown.prepare,
+                tradesShown.act,
+            ))
+                problems.push(`dashboard /league/ trades ${name}: ${line}`);
+            screens += 2;
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

@@ -80,6 +80,8 @@ class SideGrade:
     """Points of starting lineup added over the weeks counted (negative: lost)."""
     weeks: int
     first_week: int | None
+    trail: tuple[float, ...] = ()
+    """Running total of the gain after each week counted (for a chart)."""
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,7 @@ def _grade_side(
     if first is None:
         return SideGrade(side.team, 0.0, 0, None)
     gain, weeks = 0.0, 0
+    trail: list[float] = []
     for week in data.weeks:
         roster = data.rosters[week].get(side.team)
         if week < first or roster is None:
@@ -156,7 +159,8 @@ def _grade_side(
         without = _lineup_points(data, week, (roster - side.gets) | side.gives)
         gain += real - without
         weeks += 1
-    return SideGrade(side.team, gain, weeks, first)
+        trail.append(gain)
+    return SideGrade(side.team, gain, weeks, first, tuple(trail))
 
 
 def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:

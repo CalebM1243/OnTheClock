@@ -26,7 +26,8 @@ from fastapi.staticfiles import StaticFiles
 
 DASHBOARD_PATH = "/app"
 DASHBOARD_CSP = (
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; "
+    "default-src 'none'; script-src 'self'; connect-src 'self'; "
+    "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; "
     "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"

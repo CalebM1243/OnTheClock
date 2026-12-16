@@ -17,3 +17,13 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## The page (12-16 redesign)
+
+The trades tab shows a leaderboard, two charts (net points per team; the running total week
+by week from each side's `trail`) and trade cards with player headshots. Headshots are
+loaded by the visitor's browser from `sleepercdn.com` (Sleeper ids) or `a.espncdn.com` (ESPN
+ids), the only hosts the dashboard's CSP `img-src` allows besides itself; pictures are sent
+with no referrer, are decorative (names are written beside them) and fall back to initials.
+Defenses have no picture. `tests/e2e/trades-fixture.mjs` holds an invented league used by the
+accessibility check.

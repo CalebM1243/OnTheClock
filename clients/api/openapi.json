@@ -739,6 +739,17 @@
    "CardSideOut": {
     "additionalProperties": false,
     "properties": {
+     "firstWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Firstweek"
+     },
      "gain": {
       "title": "Gain",
       "type": "number"
@@ -750,6 +761,13 @@
       "title": "Gets",
       "type": "array"
      },
+     "getsPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Getsphotos",
+      "type": "array"
+     },
      "gives": {
       "items": {
        "type": "string"
@@ -757,9 +775,23 @@
       "title": "Gives",
       "type": "array"
      },
+     "givesPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Givesphotos",
+      "type": "array"
+     },
      "team": {
       "title": "Team",
       "type": "integer"
+     },
+     "trail": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Trail",
+      "type": "array"
      },
      "weeks": {
       "title": "Weeks",
@@ -771,7 +803,11 @@
      "gets",
      "gives",
      "gain",
-     "weeks"
+     "weeks",
+     "getsPhotos",
+     "givesPhotos",
+     "firstWeek",
+     "trail"
     ],
     "title": "CardSideOut",
     "type": "object"

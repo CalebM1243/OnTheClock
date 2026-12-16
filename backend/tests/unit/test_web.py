@@ -97,7 +97,7 @@ def test_the_dashboard_policy_is_what_the_clients_expect() -> None:
         "default-src 'none'",
         "script-src 'self'",
         "connect-src 'self'",
-        "img-src 'self' data:",
+        "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com",
         "style-src 'unsafe-inline'",
         "frame-ancestors 'none'",
         "base-uri 'none'",

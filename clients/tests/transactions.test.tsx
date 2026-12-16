@@ -33,6 +33,10 @@ const CARD: TransactionCard = {
           gives: ["Bad One", "Bad Two", "Bad Three"],
           gain: 28,
           weeks: 8,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
         },
         {
           team: 5,
@@ -40,6 +44,10 @@ const CARD: TransactionCard = {
           gives: ["Star Back"],
           gain: -18,
           weeks: 8,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
         },
       ],
     },
@@ -48,7 +56,19 @@ const CARD: TransactionCard = {
       week: 6,
       winner: null,
       swing: 12.5,
-      sides: [{ team: 3, gets: ["Cal Pickup"], gives: [], gain: 12.5, weeks: 6 }],
+      sides: [
+        {
+          team: 3,
+          gets: ["Cal Pickup"],
+          gives: [],
+          gain: 12.5,
+          weeks: 6,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+        },
+      ],
     },
   ],
 };
@@ -123,20 +143,41 @@ describe("transactions", () => {
       />,
     );
     expect(await screen.findByText(/Team 3 won the trade/)).toBeTruthy();
-    expect(
-      screen.getByText(/Team 3 got Star Back for Bad One, Bad Two, Bad Three: \+28.0 pts/),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Team 5 got Bad One, Bad Two, Bad Three for Star Back: -18.0 pts".replace(
-          "Team 5",
-          "Team 5",
-        ),
-        { exact: false },
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("Team 3 got Cal Pickup")).toBeTruthy();
-    expect(screen.getByText("+32.5")).toBeTruthy();
+    expect(screen.getAllByText("+28.0 pts").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("-18.0 pts").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Star Back").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cal Pickup").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("+32.5").length).toBeGreaterThan(0);
+    expect(screen.getByText("League leaderboard")).toBeTruthy();
+    expect(screen.getByText("Best trader")).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: /Net starting/ }).length).toBe(1);
+  });
+
+  it("shows a picture when there is one and letters when it fails", async () => {
+    const photo = "https://sleepercdn.com/content/nfl/players/thumb/1.jpg";
+    const withPhoto: TransactionCard = {
+      ...CARD,
+      moves: CARD.moves.map((m) => ({
+        ...m,
+        sides: m.sides.map((s) => ({ ...s, getsPhotos: s.gets.map(() => photo) })),
+      })),
+    };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, withPhoto));
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+    await screen.findByText(/Team 3 won the trade/);
+    const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
+    expect(img.getAttribute("alt")).toBe("");
+    fireEvent.error(img);
+    await waitFor(() => expect(container.contains(img)).toBe(false));
   });
 
   it("shows the teams' own names, and Team N for one without a name", async () => {
@@ -153,18 +194,40 @@ describe("transactions", () => {
       />,
     );
     expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
-    expect(screen.getByText("Little Lambs got Cal Pickup")).toBeTruthy();
-    expect(screen.getByText("Little Lambs")).toBeTruthy();
-    expect(screen.getByText("Team 5")).toBeTruthy();
+    expect(screen.getAllByText("Little Lambs").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
   });
 
   it("words one side and signs points", () => {
-    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 }, { "2": "Rams" })).toBe(
-      "Rams got nothing for A",
-    );
-    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 })).toBe(
-      "Team 2 got nothing for A",
-    );
+    expect(
+      sideText(
+        {
+          team: 2,
+          gets: [],
+          gives: ["A"],
+          gain: 0,
+          weeks: 0,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+        },
+        { "2": "Rams" },
+      ),
+    ).toBe("Rams got nothing for A");
+    expect(
+      sideText({
+        team: 2,
+        gets: [],
+        gives: ["A"],
+        gain: 0,
+        weeks: 0,
+        firstWeek: 4,
+        getsPhotos: [],
+        givesPhotos: [],
+        trail: [5, 12],
+      }),
+    ).toBe("Team 2 got nothing for A");
     expect(points(3)).toBe("+3.0");
     expect(points(-3)).toBe("-3.0");
     expect(points(0)).toBe("0.0");
