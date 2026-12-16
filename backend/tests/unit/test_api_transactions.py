@@ -132,7 +132,8 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         # Each team's profile: the trade counts for both, and lineups were known.
         profiles = {p["team"]: p for p in response.json()["profiles"]}
         assert profiles[1]["trades"] == profiles[2]["trades"] == 1
-        assert profiles[1]["tradeNet"] == 18.0 and profiles[2]["tradeNet"] == -17.0
+        assert profiles[1]["tradeNet"] == 18.0
+        assert profiles[2]["tradeNet"] == -17.0
         assert profiles[1]["lineupEfficiency"] is not None
         assert profiles[1]["dropRegret"] is None
 
