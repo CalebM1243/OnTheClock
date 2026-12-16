@@ -22,6 +22,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { keepScreenOn } from "./wakelock";
 
@@ -189,6 +190,7 @@ function Setup(props: {
         <Logo size={28} />
         OnTheClock
       </h1>
+      <SiteNav current="panel" />
       <p>Follow a Sleeper draft from this device: who to take, and who will still be there.</p>
       <label>
         Draft link or number

@@ -4,7 +4,6 @@ export const STRATEGIES_CSS = `
 .ots-frame { min-width: 0; }
 .otg-card table { display: table; table-layout: fixed; }
 .otg-card th, .otg-card td { white-space: normal; overflow-wrap: anywhere; }
-.otg-nav { display: flex; gap: 16px; flex-wrap: wrap; }
 .otg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .otg-head h3 { margin: 0; }
 .otg-rule { margin: 6px 0; color: #eef1f5; font-size: 15px; }

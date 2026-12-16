@@ -10,6 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { KeyForm } from "../stats/StatsApp";
 import type { Loaded, StatsFetch } from "../stats/load";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
 
@@ -48,10 +49,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>draft strategies</span>
         </h1>
-        <nav class="otg-nav">
-          <a href="../stats/">By the numbers</a>
-          <a href="../">Open the draft panel</a>
-        </nav>
+        <SiteNav current="strategies" />
       </header>
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
     </div>

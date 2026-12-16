@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 
@@ -46,7 +47,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>by the numbers</span>
         </h1>
-        <a href="../">Open the draft panel</a>
+        <SiteNav current="stats" />
       </header>
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
     </div>
