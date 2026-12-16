@@ -16,23 +16,23 @@
    "margins": [
     {
      "lead": 0.0,
-     "trades": 38641,
-     "right": 0.754
+     "trades": 19520,
+     "right": 0.743
     },
     {
      "lead": 0.1,
-     "trades": 36097,
-     "right": 0.77
+     "trades": 18263,
+     "right": 0.757
     },
     {
      "lead": 0.25,
-     "trades": 32030,
-     "right": 0.797
+     "trades": 16204,
+     "right": 0.783
     },
     {
      "lead": 0.5,
-     "trades": 23404,
-     "right": 0.846
+     "trades": 11871,
+     "right": 0.83
     }
    ]
   },
@@ -42,31 +42,31 @@
     "decay": 52.0
    },
    "picks": {
-    "fast_scale": 298.87,
-    "fast_decay": 1.0,
-    "slow_scale": 175.1,
-    "slow_decay": 12.0
+    "fast_scale": 248.4,
+    "fast_decay": 6.5,
+    "slow_scale": 18.14,
+    "slow_decay": 142.0
    },
    "margins": [
     {
      "lead": 0.0,
-     "trades": 39132,
-     "right": 0.761
+     "trades": 19644,
+     "right": 0.763
     },
     {
      "lead": 0.1,
-     "trades": 36434,
-     "right": 0.779
+     "trades": 18286,
+     "right": 0.781
     },
     {
      "lead": 0.25,
-     "trades": 32230,
+     "trades": 16114,
      "right": 0.805
     },
     {
      "lead": 0.5,
-     "trades": 23223,
-     "right": 0.857
+     "trades": 11465,
+     "right": 0.859
     }
    ]
   }

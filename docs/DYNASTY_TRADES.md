@@ -32,19 +32,36 @@ depth is worth about nothing and a three-for-one isn't won by piling up bench pl
 Rebuild: `ontheclock dynasty trade-fit --adp <dynasty adp tables> --stats <stats folder>
 --games 2026=13 --out backend/src/ontheclock/dynasty/trade_chart.json`.
 
-## Checks (all on seasons the fit never saw)
+## Checks (seasons the fit never saw)
 
-| | 1QB | Superflex |
+A check of season T fits only on drafts whose three seasons were all played before T
+(`trade_fit.fair_training`: draft season + 3 <= T), so no season it scores is in the
+fit. With startups from 2021, that leaves **2024** as the only season that can be checked
+(fit on the 2021 startups); 2023 can't be checked fairly yet. The shipped lead rows come
+from this check.
+
+| 2024, fit on 2021 startups | 1QB | Superflex |
 |---|---|---|
-| Player error, held out 2023 (chart vs one flat value) | 84 vs 108 | 101 vs 130 |
-| Player error, held out 2024 | 101 vs 128 | 112 vs 146 |
-| Made-up trades (1-2 players for 1-3) where the chart and a straight-line chart disagree: chart's side really scored more | 58% (2023), 57% (2024) | 56%, 54% |
-| Favored side really scored more, lead 10%+ / 25%+ / 50%+ | 77% / 80% / 85% | 78% / 81% / 86% |
-| Lead under 10% | 53% (coin-like: shown as "about even") | 52% |
+| Player error (chart vs one flat value) | 100.4 vs 128.2 | 111.0 vs 145.5 |
+| Made-up trades (1-2 players for 1-3) where the chart and a straight-line chart disagree: chart's side really scored more | 57.0% of 1,425 | 54.6% of 1,273 |
+| Favored side really scored more, lead 10%+ / 25%+ / 50%+ | 75.7% / 78.3% / 83.0% | 78.1% / 80.5% / 85.9% |
+| Lead under 10% | 54% (coin-like: shown as "about even") | 52% |
+
+(An earlier version also trained on drafts whose seasons overlapped the test, which let
+2023 be "checked"; the 2024 numbers barely moved when that was removed.)
 
 Rookie picks, one class left out at a time (mean value per round, predicted vs real):
 round 1 ranged from 59 to 155 real across classes against 78-106 predicted (1QB): rookie
 classes vary a lot, and the page says to read pick values as rough.
+
+**The 1.01.** Each pick place holds one rookie per class, four in all, so the very top of
+the pick curve rests on a handful of players (real 3-season values at the 1.01 / 1.02,
+superflex: 2021 264 / 240, 2022 199 / 93, 2023 480 / 0, 2024 288 / 14). Left free, the
+superflex fit drops so steeply that the 1.01 is worth twice the 1.02; with one class left
+out at a time that steeper curve's error on the top six picks is 136 against 142 for one
+that must spread its drop over at least two picks, a gap far inside the noise of four
+classes. So the fast decay has a floor of 2 picks (`FAST_DECAYS`): superflex 1.01 231,
+1.02 200, 1.03 174; 1QB (unaffected) 254, 192, 147.
 
 Tried and not kept: per-position multipliers on the player curve (1-3% lower held-out
 error, unstable by season: RBs +84% one year); a power-law curve (worse than the

@@ -19,9 +19,12 @@ from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.dynasty.aging import PlayerSeason
 from ontheclock.dynasty.trade_fit import (
+    HORIZON,
     STARTERS,
     Followed,
     bars,
+    fair_tests,
+    fair_training,
     fit_picks,
     fit_players,
     follow,
@@ -172,18 +175,37 @@ def test_fit_picks_recovers_a_known_two_decay_curve() -> None:
         assert curve.at(place) == pytest.approx(truth.at(place), abs=1.0)
 
 
-def test_held_out_checks_fit_only_on_earlier_seasons() -> None:
-    by_season = {y: _followed(300.0, 40.0, season=y) for y in (2021, 2022)}
-    by_season[2023] = _followed(300.0, 40.0, season=2023)
+def test_held_out_checks_fit_only_on_drafts_whose_horizon_ended_before() -> None:
+    by_season = {y: _followed(300.0, 40.0, season=y) for y in (2019, 2020, 2021, 2022, 2023)}
     held = held_out_players(by_season, 2023)
     assert held.players == 150
     assert held.curve_error < 1.0 < held.flat_error
-    with pytest.raises(ValueError, match="no seasons before"):
+    with pytest.raises(ValueError, match="no draft whose horizon ended"):
         held_out_players(by_season, 2021)
 
 
+def test_fair_training_never_takes_a_draft_whose_seasons_reach_the_test() -> None:
+    by_season = {y: _followed(300.0, 40.0, season=y) for y in range(2018, 2025)}
+    for test in range(2018, 2025):
+        used = {r.season for r in fair_training(by_season, test)}
+        assert all(s + HORIZON <= test for s in used)
+        assert used == {s for s in by_season if s + HORIZON <= test}
+    assert fair_tests([2021, 2022, 2023, 2024]) == [2024]
+    assert fair_tests([2022, 2023, 2024]) == []
+
+
+def test_a_leaky_season_would_change_the_check() -> None:
+    """Seasons the test scores, put into the draft just before it, must not move the
+    held-out result: that draft is left out of the fit."""
+    clean = {y: _followed(300.0, 40.0, season=y) for y in (2019, 2020, 2022, 2023)}
+    leaky = dict(clean)
+    leaky[2022] = _followed(900.0, 10.0, season=2022)  # wildly different, overlaps 2023
+    assert held_out_players(clean, 2023) == held_out_players(leaky, 2023)
+    assert package_check(clean, 2023, trades=500) == package_check(leaky, 2023, trades=500)
+
+
 def test_package_check_counts_and_is_repeatable() -> None:
-    by_season = {y: _followed(300.0, 40.0, season=y) for y in (2021, 2022, 2023)}
+    by_season = {y: _followed(300.0, 40.0, season=y) for y in (2019, 2020, 2023)}
     first = package_check(by_season, 2023, trades=2_000)
     assert first == package_check(by_season, 2023, trades=2_000)  # seeded
     assert first.trades > 1_500
@@ -402,8 +424,8 @@ def test_the_trade_fit_command(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert cli.main([*args, "--out", str(out_file)]) == 0
     printed = capsys.readouterr().out
     assert "1qb (ppr): startups 2019-2022, rookie classes 2019-2022" in printed
-    assert "held out 2021" in printed
-    assert "held out 2022" in printed
+    assert "held out 2022 (fit on startups up to 2019)" in printed
+    assert "held out 2021" not in printed  # no draft's three seasons ended before 2021
     assert "rookie class 2019 left out" in printed
     chart = ChartFile.model_validate_json(out_file.read_text(encoding="utf-8"))
     assert set(chart.formats) == set(TradeFormat)

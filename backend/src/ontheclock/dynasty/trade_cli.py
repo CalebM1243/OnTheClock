@@ -24,6 +24,7 @@ from ontheclock.dynasty.trade_fit import (
     PICK_PLACES,
     PLAYER_PLACES,
     Followed,
+    fair_tests,
     fit_picks,
     fit_players,
     follow,
@@ -39,9 +40,6 @@ from ontheclock.dynasty.trade_value import (
     TradeFormat,
 )
 from ontheclock.prediction.adp import AdpTable
-
-MIN_TRAIN_SEASONS = 2
-"""Seasons a held-out check needs before the one it scores."""
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -92,7 +90,8 @@ def fit_format(
     rookies = followed(
         _tables(adp, "rookie", bucket), seasons, superflex=superflex, places=PICK_PLACES
     )
-    if len(startups) < MIN_TRAIN_SEASONS + 1 or len(rookies) < 2:
+    tests = fair_tests(list(startups))
+    if not tests or len(rookies) < 2:
         raise SystemExit(f"{fmt}: too few seasons with all {HORIZON} seasons played")
     players = fit_players([r for rows in startups.values() for r in rows])
     picks = fit_picks([r for rows in rookies.values() for r in rows])
@@ -105,12 +104,12 @@ def fit_format(
         f"  picks: {picks.fast_scale:.1f} x exp(-place / {picks.fast_decay:g}) + "
         f"{picks.slow_scale:.1f} x exp(-place / {picks.slow_decay:g})"
     )
-    tests = sorted(startups)[MIN_TRAIN_SEASONS:]
     totals: dict[float, list[int]] = {}
     for test in tests:
         held = held_out_players(startups, test)
         report.append(
-            f"  held out {test}: {held.players} players, error {held.curve_error:.1f} vs "
+            f"  held out {test} (fit on startups up to {test - HORIZON}): "
+            f"{held.players} players, error {held.curve_error:.1f} vs "
             f"{held.flat_error:.1f} for one flat value"
         )
         check = package_check(startups, test)

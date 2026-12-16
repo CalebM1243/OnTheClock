@@ -50,8 +50,12 @@ PLAYER_PLACES = 200
 PICK_PLACES = 48
 """Rookie-draft places followed: four 12-team rounds."""
 DECAYS: tuple[float, ...] = tuple(float(d) for d in range(10, 121))
-FAST_DECAYS: tuple[float, ...] = tuple(x / 2 for x in range(2, 31))
-SLOW_DECAYS: tuple[float, ...] = tuple(float(d) for d in range(8, 121, 2))
+FAST_DECAYS: tuple[float, ...] = tuple(x / 2 for x in range(4, 31))
+"""At least 2 places: a top-pick premium must span two picks. Each place holds one rookie
+per class (four classes), so a steeper drop would rest on a handful of players: in
+superflex the fit wants one (the 1.01 worth twice the 1.02), but with one class left out
+at a time that gains nothing beyond noise (docs/DYNASTY_TRADES.md)."""
+SLOW_DECAYS: tuple[float, ...] = tuple(float(d) for d in range(8, 401, 2))
 MARGIN_BUCKETS: tuple[float, ...] = (0.0, 0.1, 0.25, 0.5)
 """Lower edges of the trade-margin buckets (bigger side's lead as a share of it)."""
 
@@ -194,12 +198,27 @@ class HeldOut:
     """RMSE of one flat value (the earlier seasons' mean) for everyone."""
 
 
+def fair_training(
+    by_season: Mapping[int, Sequence[Followed]], test: int, horizon: int = HORIZON
+) -> list[Followed]:
+    """The followed players a check of ``test`` may fit on: only drafts whose whole
+    horizon was played before ``test`` began, so no season the test scores is in the
+    fit (a 2022 startup's points run through 2024 and would leak into a 2023 check)."""
+    return [r for s, rows in by_season.items() if s + horizon <= test for r in rows]
+
+
+def fair_tests(seasons: Sequence[int], horizon: int = HORIZON) -> list[int]:
+    """The seasons that can be checked fairly: some draft's horizon ended before them."""
+    return [t for t in sorted(seasons) if any(s + horizon <= t for s in seasons)]
+
+
 def held_out_players(by_season: Mapping[int, Sequence[Followed]], test: int) -> HeldOut:
-    """Fit on the seasons before ``test``, score ``test``."""
-    train = [r for s, rows in by_season.items() if s < test for r in rows]
+    """Fit on drafts whose horizon ended before ``test`` (:func:`fair_training`),
+    score ``test``."""
+    train = fair_training(by_season, test)
     rows = list(by_season[test])
     if not train or not rows:
-        raise ValueError(f"no seasons before {test} or none in it")
+        raise ValueError(f"no draft whose horizon ended before {test}, or none in it")
     curve = fit_players(train)
     mean = sum(r.value for r in train) / len(train)
     return HeldOut(
@@ -229,7 +248,7 @@ class PackageCheck:
 def package_check(
     by_season: Mapping[int, Sequence[Followed]], test: int, *, trades: int = 20_000, seed: int = 7
 ) -> PackageCheck:
-    train = [r for s, rows in by_season.items() if s < test for r in rows]
+    train = fair_training(by_season, test)
     pool = [r for r in by_season[test] if r.place <= 150]
     if not train or len(pool) < 10:
         raise ValueError(f"not enough players to check season {test}")
