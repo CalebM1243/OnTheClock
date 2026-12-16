@@ -85,7 +85,9 @@ def test_the_te_bonus_counts_for_tight_ends_only() -> None:
         opportunity_points(usage, Position.TE, 1.0),
         opportunity_points(usage, Position.TE, 1.0, te_reception_bonus=0.5),
     )
-    assert te is not None and te_bonus is not None and te_bonus > te
+    assert te is not None
+    assert te_bonus is not None
+    assert te_bonus > te
 
 
 def test_no_opportunity_points_without_a_fit() -> None:
@@ -229,7 +231,8 @@ def test_the_check_scores_every_estimate_against_the_first() -> None:
     report = check_projections(stats, last_week=4, ahead=3)
     assert report.cases == len(cases(stats, 4, 3)) > 0
     simple, form = report.scores
-    assert simple.estimate == "simple" and form.estimate == "form"
+    assert simple.estimate == "simple"
+    assert form.estimate == "form"
     assert all(d.mean == 0.0 for d in simple.versus_first.values())
     for metric, error in form.errors.items():
         assert form.versus_first[metric].mean == pytest.approx(error - simple.errors[metric])
@@ -287,3 +290,49 @@ def test_projections_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
                     str(folder), "--projections", str(pre), *bad,
                 ]
             )  # fmt: skip
+
+
+def test_the_chance_follows_the_fitted_terms_exactly() -> None:
+    from ontheclock.waivers.form import (
+        CHANCE_AHEAD,
+        CHANCE_SHARE,
+        CHANCE_SHARE_PLAYING,
+        CHANCE_START,
+    )
+
+    def logistic(x: float) -> float:
+        return 1 / (1 + math.exp(-x))
+
+    playing = (
+        CHANCE_START[0]
+        + CHANCE_AHEAD[0] * math.log(3)
+        + (CHANCE_SHARE + CHANCE_SHARE_PLAYING) * 0.8
+    )
+    assert chance_to_play(0, 0.8, 2) == pytest.approx(logistic(playing))
+    missing = CHANCE_START[1] + CHANCE_AHEAD[1] * math.log(2) + CHANCE_SHARE * 0.8
+    assert chance_to_play(1, 0.8, 1) == pytest.approx(logistic(missing))  # no playing term
+
+
+def test_long_absences_and_odd_shares_are_capped() -> None:
+    assert chance_to_play(10, 0.3, 1) == chance_to_play(3, 0.3, 1)
+    assert chance_to_play(3, 0.3, 1) != chance_to_play(2, 0.3, 1)
+    assert chance_to_play(0, 1.7, 0) == chance_to_play(0, 1.0, 0)
+    assert chance_to_play(2, -0.4, 0) == chance_to_play(2, 0.0, 0)
+    assert chance_to_play(1, 0.5, -3) == chance_to_play(1, 0.5, 0)
+
+
+def test_expected_catches_never_go_below_zero() -> None:
+    usage = {"rush_rz_att": 10.0}  # the QB catch fit dips below zero here
+    standard = sum(
+        w * x for w, x in zip(OPPORTUNITY_STANDARD[Position.QB], (1, 0, 0, 0, 10), strict=True)
+    )
+    assert opportunity_points(usage, Position.QB, 1.0) == pytest.approx(standard)
+
+
+def test_opportunity_points_outside_the_season_are_none() -> None:
+    stats = replace(make_stats(), opportunity=({"r1": 5.0}, {"r1": 6.0}))
+    assert stats.opportunity_points("r1", 1) == 5.0
+    assert stats.opportunity_points("r1", 2) == 6.0
+    assert stats.opportunity_points("r1", 0) is None  # never wraps to the last week
+    assert stats.opportunity_points("r1", -1) is None
+    assert stats.opportunity_points("r1", 3) is None

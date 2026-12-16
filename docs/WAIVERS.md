@@ -255,15 +255,19 @@ resampling players.
 | | rest of season | 18.19 | 17.45 | -0.74 [-1.58, +0.04] |
 
 The chance fit and the opportunity prices never saw 2025 or 2026. The per-position
-weights were tuned on 2025 and 2026 together; fitted on one season and scored on the
-other they still lower the per-game error (2026: -0.41, 2025: -0.88 [-1.6, -0.2]).
+weights were tuned on 2025 and 2026 together; fitted on one season only and scored on
+the other (fully out of sample), expected-points error still falls: 2026 -1.04 [-1.88,
+-0.12], 2025 -2.09 [-2.87, -1.30] (per game -0.44 [-1.23, +0.33] and -0.89 [-1.62,
+-0.21]).
 Standard and half-PPR scoring and a six-point passing touchdown table gain about the
 same.
 
 **Downstream (2025, test part, results news).** Waiver replay, 60 leagues / 679 seats:
 doing nothing (best lineup each week) +1.94 points a week [+1.71, +2.19] and playoffs
 +3.1 pp [+1.2, +5.1]; the helper +1.70 [+1.23, +2.10] and playoffs +4.9 pp [+2.4,
-+7.3] (helper - real managers: -15.2 -> -13.5). The helper's claim floor (10 points)
++7.3] (helper - real managers: -15.2 -> -13.5). With weights fitted on 2026 only (no
+2025 tuning at all): nothing +1.62 [+1.41, +1.86], helper +1.45 [+1.04, +1.81]. Raw
+outputs and commands: `/mnt/project-files/waivers/projections-344/`. The helper's claim floor (10 points)
 was tuned on the old estimate and is worth re-tuning on the tune part. Trade replay (76
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
