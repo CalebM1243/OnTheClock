@@ -174,11 +174,15 @@ When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live
 checks between picks"), every draft a client asks advice for can spend the owner's
 API money.
 
-* **What bounds it.** Per draft $0.25 and 8 checks, per day $2, per month $20 (UTC),
-  enforced before each call is sent; the day's and month's spend survives restarts.
-* **The gap.** The caps are per draft id and per server, not per account. One invited
-  account can open new Sleeper mock drafts and use the whole day's cap in about 8 of
-  them, leaving no checks for anyone else that day. Money stays within the owner's caps,
-  so this is acceptable while access is invite-only.
-* **Before sign-up opens to people who aren't vetted:** add a per-account day cap (the
-  caller's account is known on the channel) next to the per-draft one.
+* **What bounds it.** Per draft $0.25 and 8 checks, per account $0.50 a day, per day
+  $2, per month $20 (UTC), enforced before each call is sent; the day's, the month's
+  and each account's day spend survives restarts.
+* **Per account.** A check counts against the day cap of whoever's advice asked for it:
+  the caller's key on the channel (`account:<id>`, or the client address for the
+  operator's shared token). Opening new mock drafts doesn't help: one account stops at
+  $0.50 a day (about two drafts' checks), so it can use at most a quarter of the day's
+  $2. The spend file keeps accounts under a hash of that key, not the id or address.
+* **What's left.** Five or more busy accounts on one day can still use the whole $2
+  between them, so later ones get no checks that day. Money stays within the owner's
+  caps either way. Raise `ONTHECLOCK_LIVE_NEWS_DAY_CAP` (or lower
+  `_ACCOUNT_DAY_CAP`) if many people draft on the same day.
