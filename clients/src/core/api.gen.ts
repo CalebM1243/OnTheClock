@@ -83,6 +83,16 @@ export interface AuctionOption {
   readonly worth: number;
 }
 
+export interface AuctionOut {
+  readonly block: BlockOut | null;
+  readonly budget: number;
+  readonly budgetLeft: number;
+  readonly lastSale: LastSaleOut | null;
+  readonly maxBid: number;
+  readonly phase: "nominate" | "bid" | null;
+  readonly spotsLeft: number;
+}
+
 export interface AuctionRow {
   readonly auctions: number;
   readonly betterSeat: number;
@@ -119,6 +129,14 @@ export interface AvailabilityReport {
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
+}
+
+export interface BlockOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly nominator: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
 }
 
 export interface CardMoveOut {
@@ -400,12 +418,21 @@ export interface KeptOut {
   readonly what: string;
 }
 
+export interface LastSaleOut {
+  readonly name: string;
+  readonly price: number;
+  readonly team: string;
+  readonly yourBid: number | null;
+}
+
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
 export interface LeaguemateOut {
+  readonly budgetLeft: number | null;
   readonly name: string;
   readonly slot: number;
+  readonly spotsLeft: number | null;
 }
 
 export interface LikelyPick {
@@ -583,6 +610,7 @@ export interface PracticePlayers {
 }
 
 export interface PracticeState {
+  readonly auction: AuctionOut | null;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
@@ -657,6 +685,7 @@ export interface RecentPickOut {
   readonly name: string;
   readonly pickNo: number;
   readonly position: string | null;
+  readonly price: number | null;
   readonly round: number;
   readonly team: string;
 }

@@ -29,6 +29,7 @@ def season(monkeypatch: pytest.MonkeyPatch) -> None:
 def practice_api(tmp_path: Path, **settings: object) -> TestClient:
     models = write_sleeper_models(tmp_path / "models")
     add_adp_season(models, "2027/ppr")
+    add_adp_season(models, "2027/half")  # the auction league fixture
     values = {
         "environment": "test",
         "api_requests_per_minute": 100_000,
@@ -163,10 +164,12 @@ def test_a_league_is_practiced_with_its_leaguemates(
         assert LEAGUE not in json.dumps(state)
 
 
-def test_a_league_that_isnt_a_snake_draft_is_refused(
+def test_a_league_that_is_neither_snake_nor_auction_is_refused(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
     fake_sleeper.load_scenario("league_auction")
+    drafts = fake_sleeper.responses["/league/1180000000000000003/drafts"]
+    fake_sleeper.responses["/league/1180000000000000003/drafts"] = [drafts[0] | {"type": "linear"}]
     with practice_api(tmp_path) as api:
         answer = api.get(f"{PRACTICE}/leagues/1180000000000000003")
         assert answer.status_code == 422
@@ -177,6 +180,67 @@ def test_a_league_that_isnt_a_snake_draft_is_refused(
             ).status_code
             == 422
         )
+
+
+def bid_through(api: TestClient, state: dict[str, Any]) -> dict[str, Any]:
+    """The person puts up the best player left (willing to pay $2) and bids $2 on
+    everyone the room puts up, to the end."""
+    draft_id = state["draftId"]
+    while not state["complete"]:
+        auction = state["auction"]
+        most = min(2, auction["maxBid"])
+        if auction["phase"] == "nominate":
+            players = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+            body = {"playerId": players["players"][0]["playerId"], "maxBid": max(most, 1)}
+            answer = api.post(f"{PRACTICE}/{draft_id}/nominate", json=body)
+        else:
+            assert auction["block"]["name"]
+            answer = api.post(f"{PRACTICE}/{draft_id}/bid", json={"maxBid": most})
+        assert answer.status_code == 200, answer.text
+        state = answer.json()
+    return state
+
+
+def test_an_auction_from_start_to_finish(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api, draftType="auction", budget=150)
+        assert state["yourTurn"]
+        assert state["auction"]["budget"] == 150
+        assert state["auction"]["phase"] in ("nominate", "bid")
+        draft_id = state["draftId"]
+        assert api.post(f"{PRACTICE}/{draft_id}/pick", json={"playerId": "x"}).status_code == 422
+        wrong = "bid" if state["auction"]["phase"] == "nominate" else "nominate"
+        body = {"maxBid": 1} if wrong == "bid" else {"playerId": "4046", "maxBid": 1}
+        assert api.post(f"{PRACTICE}/{draft_id}/{wrong}", json=body).status_code == 409
+        assert api.post(f"{PRACTICE}/{draft_id}/bid", json={"maxBid": -1}).status_code == 422
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"top": 5})
+            until(socket.receive_json, lambda m: m["type"] == "live")
+            if state["auction"]["phase"] == "bid":  # the panel sees who is up
+                block = until(socket.receive_json, lambda m: m["type"] == "block")
+                assert block["block"]["platformId"] == state["auction"]["block"]["playerId"]
+        final = bid_through(api, state)
+        assert final["picksMade"] == final["totalPicks"]
+        assert final["auction"]["phase"] is None
+        assert all(m["budgetLeft"] >= 0 for m in final["leaguemates"])
+        assert all(p["price"] >= 1 for p in final["mine"])
+
+
+def test_a_sleeper_auction_league_practices_as_an_auction(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    with practice_api(tmp_path) as api:
+        teams = api.get(f"{PRACTICE}/leagues/1180000000000000003").json()["teams"]
+        assert len(teams) == 10
+        team = teams[0]["teamId"]
+        started = api.post(PRACTICE, json={"sleeperLeague": "1180000000000000003", "team": team})
+        assert started.status_code == 201, started.text
+        state = started.json()
+        assert state["teams"] == 10
+        assert state["auction"] is not None
+        assert state["picksMade"] < state["totalPicks"]
+        assert "1180000000000000003" not in started.text
 
 
 def test_only_the_account_that_started_a_draft_may_use_it(

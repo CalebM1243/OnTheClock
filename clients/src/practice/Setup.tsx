@@ -126,6 +126,35 @@ function SettingsFields(props: {
   );
 }
 
+/** Snake or auction, and an auction's money. */
+function KindFields(props: {
+  readonly settings: PracticeSettings;
+  readonly onChange: (settings: PracticeSettings) => void;
+}): JSX.Element {
+  const s = props.settings;
+  return (
+    <div class="otp-grid">
+      <Choice
+        label="Draft type"
+        value={s.draftType}
+        options={[
+          ["snake", "Snake"],
+          ["auction", "Auction"],
+        ]}
+        onChange={(draftType) => props.onChange({ ...s, draftType })}
+      />
+      {s.draftType === "auction" ? (
+        <Choice
+          label="Budget"
+          value={s.budget}
+          options={[100, 200, 300, 500, 1000].map((n) => [n, `$${n}`] as const)}
+          onChange={(budget) => props.onChange({ ...s, budget })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function LeagueFields(props: {
   readonly api: Client;
   readonly onChoose: (league: string | null, team: string | null) => void;
@@ -165,7 +194,10 @@ function LeagueFields(props: {
           autocomplete="off"
           spellcheck={false}
         />
-        <small>Your leaguemates' past drafts make each computer team draft like them.</small>
+        <small>
+          Your leaguemates' past drafts make each computer team draft like them. An auction league
+          practices as an auction.
+        </small>
       </label>
       <button type="button" class="otp-secondary" disabled={busy} onClick={() => void find()}>
         {busy ? "Reading the league…" : "Find my league's teams"}
@@ -225,8 +257,9 @@ export function SetupForm(props: {
       }}
     >
       <p>
-        Draft a whole league from your phone or computer. The other teams draft the way our pick
-        model expects people to, and the panel helps you just as it does live.
+        Draft a whole league from your phone or computer, snake or auction. The other teams draft
+        the way our pick model expects people to (in an auction, they bid the way real rooms pay),
+        and the panel helps you just as it does live.
       </p>
       <div class="otp-modes" role="radiogroup" aria-label="League">
         {(["settings", "league"] as const).map((m) => (
@@ -243,7 +276,10 @@ export function SetupForm(props: {
         ))}
       </div>
       {mode === "settings" ? (
-        <SettingsFields settings={settings} onChange={setSettings} />
+        <>
+          <KindFields settings={settings} onChange={setSettings} />
+          <SettingsFields settings={settings} onChange={setSettings} />
+        </>
       ) : (
         <LeagueFields api={props.api} onChoose={(l, team) => setLeague({ league: l, team })} />
       )}

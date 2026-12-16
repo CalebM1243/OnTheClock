@@ -16,7 +16,7 @@ lives in the server's memory only, ends when it is finished and left alone for a
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, WebSocket
 from pydantic import Field, ValidationError
@@ -35,11 +35,12 @@ from ontheclock.api.security import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import UpcomingPick
+from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
+    HeldDraft,
     NotYourTurnError,
     PlayerUnavailableError,
-    PracticeDraft,
     PracticeDrafts,
     PracticeError,
     PracticeView,
@@ -68,11 +69,46 @@ class RecentPickOut(DomainModel):
     is_you: bool
     name: str
     position: str | None
+    price: int | None = None
+    """Auction only: what the team paid."""
 
 
 class LeaguemateOut(DomainModel):
     slot: int
     name: str
+    budget_left: int | None = None
+    """Auction only: the team's money left."""
+    spots_left: int | None = None
+
+
+class BlockOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    nominator: str | None
+    """The team that put him up."""
+
+
+class LastSaleOut(DomainModel):
+    name: str
+    team: str
+    price: int
+    your_bid: int | None
+    """What the person bid on him (``None``: they were not asked)."""
+
+
+class AuctionOut(DomainModel):
+    budget: int
+    budget_left: int
+    max_bid: int
+    """The most the person can bid and still fill every spot at $1."""
+    spots_left: int
+    phase: Literal["nominate", "bid"] | None
+    """What the auction waits for: whom the person puts up, or their most for the
+    player up. ``None``: nothing (the auction is over)."""
+    block: BlockOut | None
+    last_sale: LastSaleOut | None
 
 
 class ClockOut(DomainModel):
@@ -101,6 +137,8 @@ class PracticeState(DomainModel):
     leaguemates: list[LeaguemateOut]
     notes: list[str]
     """What the computer seats were started from (past drafts, or the average)."""
+    auction: AuctionOut | None = None
+    """Auction only: the money and who is up."""
 
 
 class PracticePlayer(DomainModel):
@@ -117,6 +155,17 @@ class PracticePlayers(DomainModel):
 
 class PracticePick(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
+
+
+class PracticeNominate(DomainModel):
+    player_id: str = Field(min_length=1, max_length=40)
+    max_bid: int = Field(ge=1, le=100_000)
+    """The most the person will pay for him (they open at $1)."""
+
+
+class PracticeBid(DomainModel):
+    max_bid: int = Field(ge=0, le=100_000)
+    """The most the person will pay for the player up; 0 passes."""
 
 
 class PracticeTeam(DomainModel):
@@ -140,6 +189,30 @@ def _clock(pick: UpcomingPick | None) -> ClockOut | None:
     )
 
 
+def _auction(view: AuctionView | None) -> AuctionOut | None:
+    if view is None:
+        return None
+    block = view.block
+    sale = view.last_sale
+    return AuctionOut(
+        budget=view.budget,
+        budget_left=view.budget_left,
+        max_bid=view.max_bid,
+        spots_left=view.spots_left,
+        phase=view.phase,
+        block=None
+        if block is None
+        else BlockOut(
+            player_id=block.platform_id,
+            name=block.name,
+            position=block.position.value if block.position else None,
+            nfl_team=block.nfl_team,
+            nominator=view.nominator,
+        ),
+        last_sale=None if sale is None else LastSaleOut.model_validate(sale, from_attributes=True),
+    )
+
+
 def _state(view: PracticeView) -> PracticeState:
     def recent(p: object) -> RecentPickOut:
         return RecentPickOut.model_validate(p, from_attributes=True)
@@ -158,8 +231,11 @@ def _state(view: PracticeView) -> PracticeState:
         clock_team=view.clock_team,
         recent=[recent(p) for p in view.recent],
         mine=[recent(p) for p in view.mine],
-        leaguemates=[LeaguemateOut(slot=m.slot, name=m.name) for m in view.leaguemates],
+        leaguemates=[
+            LeaguemateOut.model_validate(m, from_attributes=True) for m in view.leaguemates
+        ],
         notes=list(view.notes),
+        auction=_auction(view.auction),
     )
 
 
@@ -199,7 +275,7 @@ async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
         raise HTTPException(status_code=422, detail=f"unreadable request: {shown}") from None
 
 
-def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> PracticeDraft:
+def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
     """The draft, if it exists and the caller may use it; else the same 404 either way."""
     draft = drafts.get(draft_id)
     caller = getattr(request.state, "caller", None)
@@ -211,7 +287,7 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> PracticeDr
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
-    if isinstance(exc, NotYourTurnError | PlayerUnavailableError):
+    if isinstance(exc, NotYourTurnError | PlayerUnavailableError | AuctionTurnError):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
         return HTTPException(status_code=422, detail=str(exc))
@@ -286,6 +362,33 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
     try:
         return _state(await draft.pick(body.player_id))
     except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/nominate", response_model=PracticeState)
+async def practice_nominate(
+    request: Request, draft_id: PracticeId, drafts: Drafts
+) -> PracticeState:
+    """In an auction, on the person's turn to put a player up: whom, and the most they
+    will pay. The room then bids, sells him, and goes on to the next sale that needs
+    the person."""
+    body = await _parse(request, PracticeNominate)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.nominate(body.player_id, body.max_bid))
+    except (PracticeError, AuctionTurnError) as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/bid", response_model=PracticeState)
+async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """In an auction: the most the person will pay for the player up (0 passes). He
+    goes to the highest bid at $1 over the next."""
+    body = await _parse(request, PracticeBid)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.bid(body.max_bid))
+    except (PracticeError, AuctionTurnError) as exc:
         raise _refused(exc) from exc
 
 
