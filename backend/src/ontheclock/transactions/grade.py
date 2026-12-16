@@ -67,6 +67,8 @@ class SeasonData:
     """Week -> player -> points scored in the league's scoring (rostered players)."""
     replacement: Mapping[int, Mapping[Position, float]]
     """Week -> position -> what a replacement-level player scored."""
+    starters: Mapping[int, Mapping[int, frozenset[str]]] = field(default_factory=dict)
+    """Week -> team -> the players the team really started (empty slots left out)."""
 
     @property
     def weeks(self) -> list[int]:
@@ -180,6 +182,14 @@ def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
         ):
             return week
     return None
+
+
+def best_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
+    """What the best legal lineup of ``roster`` scored that week, in hindsight and with
+    no replacement-level fill (only players really on the roster)."""
+    points = data.points.get(week, {})
+    players = [(data.positions.get(p), points.get(p, 0.0)) for p in sorted(roster)]
+    return float(sum(players[i][1] for i, _ in _assign(data.seats, players)))
 
 
 def _lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
