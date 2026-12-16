@@ -145,10 +145,10 @@ const ESPN_404 =
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =
   "No season history from ESPN yet. The extension sends it after it reads your league on " +
-  "ESPN (open any page of the league while signed in to ESPN), and only a build from " +
-  "after 16 Dec 2026 does: update the extension (run npm run build:extension, it reloads " +
-  "itself within about half a minute) and open the league on ESPN again. The first read " +
-  "takes a minute; then press Try again.";
+  "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
+  "press Try again. Also after the server restarts: open the league on ESPN again. " +
+  "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
+  "npm run build:extension (it reloads itself within about half a minute).";
 
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
