@@ -4,7 +4,8 @@ The extension sends a fresh snapshot whenever the person has an ESPN league page
 open; the League page then shows what the server made of it, on any device of the
 same account. Nothing is written to disk: a restart forgets every league until the
 extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
-dropped. What is kept is the advice (player names and numbers), never the snapshot.
+dropped. What is kept is the advice (player names and numbers) and the league's shape
+(how many teams and lineup slots, for the cheat sheet's settings), never the snapshot.
 """
 
 from __future__ import annotations
@@ -23,12 +24,21 @@ MAX_CALLERS = 1000
 
 
 @dataclass(frozen=True)
+class LeagueShape:
+    """How many teams the league has and its lineup slots (ESPN slot id -> count)."""
+
+    teams: int
+    lineup_slot_counts: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
 class Kept:
     league_id: str
     season: int
     advice: LiveAdvice
     read_at: datetime
     at: float
+    shape: LeagueShape | None = None
 
 
 class EspnWaiverStore:
@@ -37,11 +47,17 @@ class EspnWaiverStore:
         self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
 
     def put(
-        self, caller: str, league_id: str, season: int, advice: LiveAdvice, read_at: datetime
+        self,
+        caller: str,
+        league_id: str,
+        season: int,
+        advice: LiveAdvice,
+        read_at: datetime,
+        shape: LeagueShape | None = None,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = Kept(league_id, season, advice, read_at, self._monotonic())
+        leagues[league_id] = Kept(league_id, season, advice, read_at, self._monotonic(), shape)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)

@@ -2478,9 +2478,10 @@ clients/            TypeScript: the browser extension (overlay) and the dashboar
 deploy/             deploy and snapshot scripts for the operator's PC, smoke test, bundle/
 .railway/           Railway settings as code
 .github/workflows/  CI: backend (lint, type-check, tests, real-draft replay on one CPU,
-                    sanity grid, Docker build and smoke test, Railway settings) and clients
-                    (format, lint, type-check, tests, build, browser tests, contract with
-                    the backend)
+                    sanity grid, chaos, Docker build and smoke test), deploy-scripts (deploy
+                    and PC scripts, Windows job runner, Railway settings; on pull requests
+                    only when what they test changes) and clients (format, lint,
+                    type-check, tests, build, browser tests, contract with the backend)
 ```
 
 ## Testing strategy

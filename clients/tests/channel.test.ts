@@ -94,7 +94,16 @@ describe("channelUrl", () => {
     );
   });
 
+  it("routes a practice draft to its own channel", () => {
+    const draft = `practice-${"ab12".repeat(8)}`;
+    expect(channelUrl("https://example.test/", draft)).toBe(
+      `wss://example.test/api/v1/practice/drafts/${draft}/channel`,
+    );
+  });
+
   it.each([
+    ["http://x", `practice-${"AB12".repeat(8)}`],
+    ["http://x", "practice-1"],
     ["http://x", "espn-123"],
     ["http://x", `espn-${"AB12".repeat(8)}`],
     ["http://x", `espn-${"ab12".repeat(8)}/../x`],

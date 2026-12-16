@@ -1,0 +1,295 @@
+"""Grade a league's draft against what its players really scored ("draft vs reality").
+
+**A pick's real value.** Each team's draft class is treated as a roster of its own: the
+players it drafted, plus a replacement-level player in any open slot (what a waiver
+streamer scored, as in :mod:`ontheclock.transactions.grade`). Each week the class
+fields its best legal lineup by the real points. A pick's value is the sum over the
+weeks of what that lineup loses without him: ``lineup(class) - lineup(class - pick)``.
+A star who started all year is worth his points over a streamer. A bench player who
+never started is worth 0, and a handcuff is worth what he scored while the starter was
+hurt. Trades, drops and waiver moves after the draft don't change who gets the credit:
+the drafter does (the weeks counted are the played weeks in the data).
+
+**What it was picked for.** The slot (overall pick, or for an auction the rank by
+price) is compared with a smooth curve of what that slot returned across this league's
+whole draft (a local straight-line fit, so the edges aren't biased). A pick's *over
+expected* is its value minus the curve. A team's draft total is the sum over its picks.
+Keeper picks sit outside the curve and the totals (their slot is not a real choice).
+
+Grades are relative to the league (the same shape as the report card): the spread of
+the teams' totals, so an average draft is a B.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from ontheclock.domain.enums import Position
+from ontheclock.inseason.seasons import DraftRecord
+from ontheclock.transactions.grade import SeasonData, _lineup_points
+
+MAX_PICKS = 600
+BEST_AND_WORST = 8
+"""How many steals and busts the card lists."""
+_GRADES = (
+    (1.5, "A+"),
+    (1.0, "A"),
+    (0.6, "A-"),
+    (0.3, "B+"),
+    (0.0, "B"),
+    (-0.3, "B-"),
+    (-0.6, "C+"),
+    (-1.0, "C"),
+    (-1.5, "D"),
+)
+
+
+@dataclass(frozen=True)
+class DraftPick:
+    pick_no: int
+    round: int
+    team: int
+    player: str
+    amount: int | None = None
+    """Auction price (``None`` in a snake draft)."""
+    keeper: bool = False
+
+
+@dataclass(frozen=True)
+class PickGrade:
+    pick_no: int
+    slot: int
+    round: int
+    team: int
+    player: str
+    name: str
+    position: Position | None
+    amount: int | None
+    keeper: bool
+    value: float
+    expected: float
+
+    @property
+    def over(self) -> float:
+        return self.value - self.expected
+
+
+@dataclass(frozen=True)
+class TeamDraft:
+    team: int
+    picks: int
+    value: float
+    """Points the whole class added to the team's lineup over a replacement lineup."""
+    over: float
+    """Sum of its picks' (value - expected); keepers left out."""
+    grade: str
+    rank: int
+    best: PickGrade | None
+    worst: PickGrade | None
+
+
+@dataclass(frozen=True)
+class RoundBest:
+    round: int
+    best: PickGrade
+
+
+@dataclass(frozen=True)
+class DraftCard:
+    kind: str
+    """``snake`` or ``auction`` (an auction's slot is the rank by price)."""
+    teams: int
+    weeks_graded: int
+    picks: tuple[PickGrade, ...]
+    """In draft order."""
+    curve: tuple[tuple[int, float], ...]
+    """Slot -> expected value."""
+    team_drafts: tuple[TeamDraft, ...]
+    """Best draft first."""
+    steals: tuple[PickGrade, ...]
+    busts: tuple[PickGrade, ...]
+    round_bests: tuple[RoundBest, ...]
+
+
+def grade_draft(
+    data: SeasonData,
+    picks: Sequence[DraftPick],
+    names: Mapping[str, str],
+    *,
+    auction: bool = False,
+) -> DraftCard | None:
+    """``None`` when nothing can be graded (no picks, or no week played)."""
+    picks = sorted({p.pick_no: p for p in picks}.values(), key=lambda p: p.pick_no)[:MAX_PICKS]
+    weeks = data.weeks
+    if not picks or not weeks:
+        return None
+    classes: dict[int, frozenset[str]] = {}
+    for team in sorted({p.team for p in picks}):
+        classes[team] = frozenset(p.player for p in picks if p.team == team)
+    values = _values(data, picks, classes)
+    slots = _slots(picks, auction)
+    teams = len(classes)
+    curve = _curve(
+        [(slots[p.pick_no], values[p.pick_no]) for p in picks if not p.keeper],
+        max(teams, 4),
+        max(slots.values()),
+    )
+    expected = {slot: value for slot, value in curve}
+    graded = tuple(
+        PickGrade(
+            p.pick_no,
+            slots[p.pick_no],
+            _round_of(p, slots, teams, auction),
+            p.team,
+            p.player,
+            names.get(p.player, "Unknown player"),
+            data.positions.get(p.player),
+            p.amount,
+            p.keeper,
+            round(values[p.pick_no], 1),
+            round(expected.get(slots[p.pick_no], 0.0), 1),
+        )
+        for p in picks
+    )
+    team_drafts = _team_drafts(data, graded, classes)
+    counted = [g for g in graded if not g.keeper]
+    steals = tuple(sorted(counted, key=lambda g: (-g.over, g.pick_no))[:BEST_AND_WORST])
+    busts = tuple(sorted(counted, key=lambda g: (g.over, g.pick_no))[:BEST_AND_WORST])
+    by_round: dict[int, PickGrade] = {}
+    for g in counted:
+        top = by_round.get(g.round)
+        if top is None or g.over > top.over:
+            by_round[g.round] = g
+    return DraftCard(
+        "auction" if auction else "snake",
+        teams,
+        len(weeks),
+        graded,
+        curve,
+        team_drafts,
+        tuple(g for g in steals if g.over > 0),
+        tuple(g for g in busts if g.over < 0),
+        tuple(RoundBest(r, by_round[r]) for r in sorted(by_round)),
+    )
+
+
+def _values(
+    data: SeasonData, picks: Sequence[DraftPick], classes: Mapping[int, frozenset[str]]
+) -> dict[int, float]:
+    whole: dict[tuple[int, int], float] = {}
+    out: dict[int, float] = {}
+    for pick in picks:
+        roster = classes[pick.team]
+        without = roster - {pick.player}
+        total = 0.0
+        for week in data.weeks:
+            key = (week, pick.team)
+            if key not in whole:
+                whole[key] = _lineup_points(data, week, roster)
+            total += whole[key] - _lineup_points(data, week, without)
+        out[pick.pick_no] = max(0.0, total)
+    return out
+
+
+def _slots(picks: Sequence[DraftPick], auction: bool) -> dict[int, int]:
+    """Overall pick -> slot. An auction ranks by price (ties by nomination order)."""
+    if not auction:
+        return {p.pick_no: p.pick_no for p in picks}
+    ranked = sorted(picks, key=lambda p: (-(p.amount or 0), p.pick_no))
+    return {p.pick_no: i + 1 for i, p in enumerate(ranked)}
+
+
+def _round_of(p: DraftPick, slots: Mapping[int, int], teams: int, auction: bool) -> int:
+    if not auction:
+        return p.round
+    return (slots[p.pick_no] - 1) // max(teams, 1) + 1
+
+
+def _curve(
+    points: Sequence[tuple[int, float]], bandwidth: int, last: int
+) -> tuple[tuple[int, float], ...]:
+    """Expected value at every slot 1..last: a tricube-weighted local straight line
+    through the (slot, value) points, never below 0."""
+    if not points:
+        return tuple((s, 0.0) for s in range(1, last + 1))
+    width = float(bandwidth) * 2
+    out = []
+    for slot in range(1, last + 1):
+        weights = [(max(0.0, 1 - (abs(s - slot) / width) ** 3) ** 3, s, v) for s, v in points]
+        weights = [t for t in weights if t[0] > 0]
+        out.append((slot, max(0.0, _local_line(weights, slot))))
+    return tuple(out)
+
+
+def _local_line(weights: Sequence[tuple[float, int, float]], at: int) -> float:
+    total = sum(w for w, _, _ in weights)
+    if total <= 0:
+        return 0.0
+    mean_s = sum(w * s for w, s, _ in weights) / total
+    mean_v = sum(w * v for w, _, v in weights) / total
+    var = sum(w * (s - mean_s) ** 2 for w, s, _ in weights)
+    if var < 1e-9:
+        return mean_v
+    slope = sum(w * (s - mean_s) * (v - mean_v) for w, s, v in weights) / var
+    return mean_v + slope * (at - mean_s)
+
+
+def _team_drafts(
+    data: SeasonData, graded: Sequence[PickGrade], classes: Mapping[int, frozenset[str]]
+) -> tuple[TeamDraft, ...]:
+    by_team: dict[int, list[PickGrade]] = defaultdict(list)
+    for g in graded:
+        by_team[g.team].append(g)
+    rows = []
+    for team, picks in by_team.items():
+        counted = [g for g in picks if not g.keeper]
+        class_value = sum(
+            _lineup_points(data, week, classes[team]) - _lineup_points(data, week, frozenset())
+            for week in data.weeks
+        )
+        rows.append(
+            (
+                team,
+                len(picks),
+                class_value,
+                sum(g.over for g in counted),
+                max(counted, key=lambda g: (g.over, -g.pick_no), default=None),
+                min(counted, key=lambda g: (g.over, g.pick_no), default=None),
+            )
+        )
+    overs = [r[3] for r in rows]
+    mean = sum(overs) / len(overs)
+    sd = math.sqrt(sum((o - mean) ** 2 for o in overs) / len(overs))
+    ordered = sorted(rows, key=lambda r: (-r[3], r[0]))
+    return tuple(
+        TeamDraft(
+            team,
+            n,
+            round(class_value, 1),
+            round(over, 1),
+            _letter((over - mean) / sd if sd > 1e-9 else 0.0),
+            rank,
+            best,
+            worst,
+        )
+        for rank, (team, n, class_value, over, best, worst) in enumerate(ordered, start=1)
+    )
+
+
+def _letter(z: float) -> str:
+    for floor, letter in _GRADES:
+        if z >= floor:
+            return letter
+    return "F"
+
+
+def picks_of(draft: DraftRecord) -> list[DraftPick]:
+    """A platform-free draft record as picks (a pick without a team can't be graded)."""
+    return [
+        DraftPick(p.pick_no, p.round, p.roster_id, p.player_id, p.amount, p.is_keeper)
+        for p in draft.picks
+        if p.roster_id is not None
+    ]

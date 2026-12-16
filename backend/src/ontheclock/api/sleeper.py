@@ -100,7 +100,7 @@ def get_reports(request: Request) -> ReportService | None:
 Reports = Annotated[ReportService | None, Depends(get_reports)]
 
 
-async def _followed(
+async def followed(
     request: Request, hub: DraftHub, draft_id: str
 ) -> tuple[DraftSession, DraftEngine]:
     """The followed draft, once the caller's account may follow one more (see
@@ -229,7 +229,7 @@ async def live_draft(
     draft shares. The first request for a draft starts the feed and waits for its first
     full read; asking keeps it running, and it is dropped after a few minutes without
     requests. Pass ``since`` to get an empty 204 while nothing has changed."""
-    session, engine = await _followed(request, hub, draft_id)
+    session, engine = await followed(request, hub, draft_id)
     feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
@@ -312,7 +312,7 @@ async def auction_block(request: Request, draft_id: SleeperIdPath, hub: Hub) -> 
     feed everyone watching this draft shares (it reads an auction's draft every couple
     of seconds). Starts the feed like ``/live``. The live channel sends the same body
     as each change comes in (``type: "block"``)."""
-    session, _engine = await _followed(request, hub, draft_id)
+    session, _engine = await followed(request, hub, draft_id)
     return AuctionBlockNow.of(session.block)
 
 
@@ -349,7 +349,7 @@ async def draft_availability(
     its next pick and at the one after, the likeliest pick of the team on the clock, and
     how each opponent has been drafting. Worked out from the shared feed of the draft
     (see ``/live``), once per pick however many people ask."""
-    session, engine = await _followed(request, hub, draft_id)
+    session, engine = await followed(request, hub, draft_id)
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
@@ -431,7 +431,7 @@ async def draft_presence(
     there. It holds for everyone watching this draft until it is set back to ``auto``;
     the next ``/availability`` and ``/advice`` (and the channel, by itself) reflect it.
     """
-    session, engine = await _followed(request, hub, draft_id)
+    session, engine = await followed(request, hub, draft_id)
     return say_presence(session, engine, predictions, slot, body.presence)
 
 
@@ -467,7 +467,7 @@ async def draft_advice(
     pick if he is taken. It uses projected season points in the league's own scoring
     and, when the draft can be predicted, the chances from ``/availability``. Without
     them players are ranked by what they add today and ``noOddsBecause`` says why."""
-    session, engine = await _followed(request, hub, draft_id)
+    session, engine = await followed(request, hub, draft_id)
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
@@ -514,7 +514,7 @@ async def draft_report(
     league, and the same picks against the platform's ADP."""
     if reports is None:
         raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
-    session, _engine = await _followed(request, hub, draft_id)
+    session, _engine = await followed(request, hub, draft_id)
     try:
         return await reports.report(session)
     except AdviceNotSetUpError as exc:

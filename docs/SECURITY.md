@@ -112,6 +112,62 @@ It is the one place where a client writes into draft state that other people fol
   way to know). Before opening sign-up to people who aren't vetted, decide whether an
   account that contradicted a feed twice should lose the right to feed.
 
+## Request bodies (all routes)
+
+Every request body is capped before anything reads it (`api/body_limit.py`): at most
+2 MB (`DEFAULT_LIMIT`, the largest any route takes), refused with 413 by its declared
+`Content-Length` or, when it streams in without one, as soon as it passes the cap. This
+matters because FastAPI reads a route's JSON body parameter *before* the route's token
+check runs: without the cap, anyone (no key needed) could make the server buffer a body
+of any size on a route such as `DELETE /api/v1/account`. Routes still keep their own,
+smaller caps after authentication (the ESPN history 1.5 MB, waivers 1 MB, and so on).
+The operator's model upload (`/api/v1/admin/models`) is the one larger allowance
+(`LARGER`); it checks its token and size as it streams. A route that needs more than
+2 MB must be added to `LARGER`: `test_body_limit.py` fails otherwise.
+
+## The League page features (review, December 2026)
+
+Reviewed on 2026-12-16: the league routes merged since PR 283 (transactions report card,
+manager profiles, season recap, ESPN trade reading) and the open League page and draft
+tool PRs (300-333).
+
+* **Login.** Every new route sits on a router with the token check and the per-client
+  request limit. Live channels for practice drafts check the key in the first message,
+  as the draft channels do.
+* **One account's data.** Every ESPN-derived store (report card, power rankings, playoff
+  odds, rivalries, trade analyzer, draft report, prep board notes, practice drafts) is
+  keyed by the calling account, is registered as an account-data holder (so deleting
+  the account drops it), and writers call `forget_if_deleted` after storing. A practice
+  draft has a 128-bit random id and is readable only by the account that started it.
+  Prep board notes are the only new data on disk: sealed with `ONTHECLOCK_DATA_KEY`,
+  at most 500 characters and 400 players per account.
+* **What the extension sends.** ESPN account ids (SWID), owner ids and member names
+  stay in the page: past-season teams are matched to this season's by owner id in the
+  page, and the server gets team numbers and team names only. Team names are kept in
+  server memory only (7 days or a restart).
+* **Bounds.** Uploads are capped in size and in every list (teams, weeks, moves,
+  players). The slowest case measured (32 teams, 22 weeks, 60-player rosters, 800
+  trades) grades with the what-if table in about 2.5 s on one core, inside the
+  one-at-a-time grading slot; playoff odds add well under a second. Sleeper league pages
+  read through the background share of the Sleeper budget, so they cannot slow a live
+  draft.
+* **Logs.** No new log line carries a league id, team, owner or account; validation
+  errors name fields, never values.
+* **Pictures.** Player headshots on the trades page load from `a.espncdn.com` and
+  `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
+  notice says so. Addresses are built on the server from player ids.
+* **News links (paid news checks, off by default).** Links are kept only if they are
+  http(s), on the server and again in the panel.
+* **The real-league fixture (PR 332).** Its 36 recorded ESPN answers were checked for
+  names, ids and free text: team and manager names, the league id, every account id and
+  transaction id are replaced, logos are placeholders, and no chat text is present.
+  What is left is the league's real moves, lineups and scores with their dates, so a
+  member of that league could recognize it; nobody else can tell which league it is.
+* **Accepted for now (invite-only).** Any invited account can make the server read any
+  public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
+  per-client limit and the background Sleeper share bound it. Revisit before open
+  sign-up.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

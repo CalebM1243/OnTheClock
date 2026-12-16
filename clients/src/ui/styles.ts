@@ -145,7 +145,7 @@ export const PANEL_CSS = `
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
 .otc-player-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.otc-player-sub { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-behind { font-size: 13px; color: var(--soft); }
 .otc-chance { display: flex; align-items: center; gap: 7px; }
 .otc-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: #262e39; overflow: hidden; }
@@ -238,9 +238,10 @@ export const PANEL_CSS = `
 .otc-spot[data-tone="strong"] b { color: var(--good); }
 .otc-spot[data-tone="weak"] b { color: var(--low); }
 .otc-lineup { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.otc-lineup th, .otc-lineup td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.otc-lineup th, .otc-lineup td { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line-soft); }
 .otc-lineup thead th { font-size: 11px; font-weight: 600; color: var(--muted); }
-.otc-lineup tbody th { font-weight: 600; white-space: nowrap; }
+.otc-lineup tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.otc-lineup td:nth-child(2) { overflow-wrap: anywhere; }
 .otc-lineup td.num { white-space: nowrap; }
 .otc-lineup tr[data-tone="strong"] th { color: var(--good); }
 .otc-lineup tr[data-tone="weak"] th { color: var(--low); }

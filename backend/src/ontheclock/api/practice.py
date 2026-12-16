@@ -1,0 +1,315 @@
+"""Practice drafts: a draft against computer leaguemates, on the dashboard.
+
+1. ``POST /api/v1/practice`` with the league's settings (or a Sleeper league and the
+   person's team in it). The computer seats draft up to the person's first turn; the
+   answer holds the draft's id and its state.
+2. ``WS /api/v1/practice/drafts/{id}/channel`` is the live channel every other draft
+   has: the board, the odds, the advice and (once the draft is over) the draft report.
+3. ``POST .../pick`` is the person's pick; the computer seats then run to their next
+   turn. ``GET .../players`` lists who is left (name search, position filter).
+
+Only the account that started a practice draft may see or change it. A practice draft
+lives in the server's memory only, ends when it is finished and left alone for a while
+(see :mod:`ontheclock.practice.drafts`), and when its account is deleted.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, WebSocket
+from pydantic import Field, ValidationError
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.api.channel import LiveChannels
+from ontheclock.api.security import (
+    Caller,
+    ClientRateLimit,
+    client_address,
+    limit_client,
+    may_read_owned,
+    request_address,
+    require_token,
+    websocket_session,
+)
+from ontheclock.domain.models import DomainModel
+from ontheclock.engine import UpcomingPick
+from ontheclock.practice.drafts import (
+    PRACTICE_ID_PATTERN,
+    NotYourTurnError,
+    PlayerUnavailableError,
+    PracticeDraft,
+    PracticeDrafts,
+    PracticeError,
+    PracticeView,
+    TooManyPracticeDraftsError,
+)
+from ontheclock.practice.league import PracticeSettings
+from ontheclock.prediction.live import PredictionUnavailableError
+
+log = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 4_096
+PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
+SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
+
+router = APIRouter(
+    prefix="/api/v1/practice",
+    tags=["practice"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+class RecentPickOut(DomainModel):
+    pick_no: int
+    round: int
+    team: str
+    is_you: bool
+    name: str
+    position: str | None
+
+
+class LeaguemateOut(DomainModel):
+    slot: int
+    name: str
+
+
+class ClockOut(DomainModel):
+    pick_no: int
+    round: int
+    round_pick: int
+    slot: int
+    manager_id: str
+
+
+class PracticeState(DomainModel):
+    draft_id: str
+    slot: int
+    """The person's place in the first round (board column)."""
+    manager_id: str
+    teams: int
+    rounds: int
+    picks_made: int
+    total_picks: int
+    complete: bool
+    your_turn: bool
+    clock: ClockOut | None
+    clock_team: str | None
+    recent: list[RecentPickOut]
+    mine: list[RecentPickOut]
+    leaguemates: list[LeaguemateOut]
+    notes: list[str]
+    """What the computer seats were started from (past drafts, or the average)."""
+
+
+class PracticePlayer(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    adp: float
+
+
+class PracticePlayers(DomainModel):
+    players: list[PracticePlayer]
+
+
+class PracticePick(DomainModel):
+    player_id: str = Field(min_length=1, max_length=40)
+
+
+class PracticeTeam(DomainModel):
+    team_id: str
+    name: str
+
+
+class PracticeTeams(DomainModel):
+    teams: list[PracticeTeam]
+
+
+def _clock(pick: UpcomingPick | None) -> ClockOut | None:
+    if pick is None:
+        return None
+    return ClockOut(
+        pick_no=pick.pick_no,
+        round=pick.round,
+        round_pick=pick.round_pick,
+        slot=pick.slot,
+        manager_id=pick.manager_id,
+    )
+
+
+def _state(view: PracticeView) -> PracticeState:
+    def recent(p: object) -> RecentPickOut:
+        return RecentPickOut.model_validate(p, from_attributes=True)
+
+    return PracticeState(
+        draft_id=view.draft_id,
+        slot=view.slot,
+        manager_id=view.manager_id,
+        teams=view.teams,
+        rounds=view.rounds,
+        picks_made=view.picks_made,
+        total_picks=view.total_picks,
+        complete=view.complete,
+        your_turn=view.your_turn,
+        clock=_clock(view.clock),
+        clock_team=view.clock_team,
+        recent=[recent(p) for p in view.recent],
+        mine=[recent(p) for p in view.mine],
+        leaguemates=[LeaguemateOut(slot=m.slot, name=m.name) for m in view.leaguemates],
+        notes=list(view.notes),
+    )
+
+
+def get_practice(request: Request) -> PracticeDrafts:
+    drafts: PracticeDrafts | None = getattr(request.app.state, "practice_drafts", None)
+    if drafts is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    return drafts
+
+
+Drafts = Annotated[PracticeDrafts, Depends(get_practice)]
+
+
+async def _body(request: Request) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdecimal() or int(declared) > MAX_BODY_BYTES):
+        raise HTTPException(
+            status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
+        )
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(
+                status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
+            )
+    return bytes(body)
+
+
+async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
+    raw = await _body(request)
+    try:
+        return model.model_validate_json(raw)
+    except ValidationError as exc:
+        errors = exc.errors(include_input=False, include_url=False, include_context=False)
+        shown = "; ".join(f"{'.'.join(str(p) for p in e['loc'])} {e['type']}" for e in errors[:5])
+        raise HTTPException(status_code=422, detail=f"unreadable request: {shown}") from None
+
+
+def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> PracticeDraft:
+    """The draft, if it exists and the caller may use it; else the same 404 either way."""
+    draft = drafts.get(draft_id)
+    caller = getattr(request.state, "caller", None)
+    if draft is None or (isinstance(caller, Caller) and not may_read_owned(draft.owner, caller)):
+        raise HTTPException(status_code=404, detail="no such practice draft (it may have ended)")
+    return draft
+
+
+def _refused(exc: Exception) -> HTTPException:
+    if isinstance(exc, TooManyPracticeDraftsError):
+        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
+    if isinstance(exc, NotYourTurnError | PlayerUnavailableError):
+        return HTTPException(status_code=409, detail=str(exc))
+    if isinstance(exc, PredictionUnavailableError):
+        return HTTPException(status_code=422, detail=str(exc))
+    if isinstance(exc, PracticeError):
+        return HTTPException(status_code=422, detail=str(exc))
+    return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
+
+
+@router.post("", response_model=PracticeState, status_code=201)
+async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
+    """Start a practice draft; the answer is its state at the person's first turn."""
+    settings = await _parse(request, PracticeSettings)
+    caller = getattr(request.state, "caller", None)
+    try:
+        draft = await drafts.create(
+            settings,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return _state(await draft.view())
+
+
+@router.get("/leagues/{league_id}", response_model=PracticeTeams)
+async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
+    """A Sleeper league's teams, to choose which is yours."""
+    try:
+        teams = await drafts.peek_league(league_id)
+    except (PracticeError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
+
+
+@router.get("/{draft_id}", response_model=PracticeState)
+async def practice_state(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    return _state(await _mine(request, drafts, draft_id).view())
+
+
+@router.get("/{draft_id}/players", response_model=PracticePlayers)
+async def practice_players(
+    request: Request,
+    draft_id: PracticeId,
+    drafts: Drafts,
+    q: Annotated[str, Query(max_length=40)] = "",
+    position: Annotated[str | None, Query(pattern=r"^(QB|RB|WR|TE|K|DEF)$")] = None,
+    limit: Annotated[int, Query(ge=1, le=300)] = 60,
+) -> PracticePlayers:
+    """The players still on the board, best by ADP first."""
+    found = await _mine(request, drafts, draft_id).available(
+        query=q, position=position, limit=limit
+    )
+    return PracticePlayers(
+        players=[
+            PracticePlayer(
+                player_id=p.player_id,
+                name=p.name,
+                position=p.position,
+                nfl_team=p.nfl_team,
+                adp=p.adp,
+            )
+            for p in found
+        ]
+    )
+
+
+@router.post("/{draft_id}/pick", response_model=PracticeState)
+async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """The person's pick. The computer seats then draft to the person's next turn."""
+    body = await _parse(request, PracticePick)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.pick(body.player_id))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.delete("/{draft_id}", status_code=204)
+async def practice_end(request: Request, draft_id: PracticeId, drafts: Drafts) -> None:
+    _mine(request, drafts, draft_id)
+    drafts.end(draft_id)
+
+
+# The channel takes its token in its first message, so it is not under the router's
+# token dependency.
+channel_router = APIRouter(prefix="/api/v1/practice", tags=["practice"])
+
+
+@channel_router.websocket("/drafts/{draft_id}/channel")
+async def practice_channel(websocket: WebSocket, draft_id: PracticeId) -> None:
+    """The live channel of a practice draft: the same messages as Sleeper's."""
+    channels: LiveChannels = websocket.app.state.practice_channels
+    limit: ClientRateLimit = websocket.app.state.client_limit
+    client = request_address(websocket)
+    await channels.serve(
+        websocket,
+        draft_id,
+        client,
+        limited=limit.retry_after(client) is not None,
+        cookie_token=websocket_session(websocket),
+    )

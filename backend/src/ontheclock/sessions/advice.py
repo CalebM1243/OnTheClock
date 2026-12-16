@@ -700,6 +700,10 @@ class AdviceService:
         if self._timed is not None:
             self._timed(seconds)
 
+    def today(self) -> date:
+        """The date that decides which seasons are advised on."""
+        return self._today()
+
     async def advice(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
     ) -> ServedAdvice:
