@@ -45,4 +45,7 @@ export const LEAGUE_CSS = `
 .otr-blue { --tone: #7ab8ff; --tone-bg: #0f2540; --tone-line: #24497a; }
 .otr-violet { --tone: #c49bff; --tone-bg: #2a1745; --tone-line: #523384; }
 .otr-share { display: flex; align-items: center; gap: 12px; margin-top: 14px; color: #a7b1bf; font-size: 14px; }
+.otv-highlights { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.otv-highlights li { color: #cfd6df; }
+.otv-table th:not(:first-child) { text-align: right; }
 `;
