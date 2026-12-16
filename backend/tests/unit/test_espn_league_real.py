@@ -74,6 +74,40 @@ def test_the_real_league_gets_waiver_advice(api: TestClient) -> None:
     assert api.get("/api/v1/espn/leagues").json()[0]["leagueId"] == LEAGUE
 
 
+def test_the_real_league_gets_news_alerts(api: TestClient) -> None:
+    advice, _ = _post_both(api)
+    snapshot = _snapshot("waivers")
+    mine = next(t for t in snapshot["teams"] if t["id"] == snapshot["teamId"])
+    active = {str(p) for p in mine["players"]} - {str(p) for p in mine.get("reserve", [])}
+    alerts = advice["alerts"]
+    injuries = [a for a in alerts if a["kind"] == "injury"]
+    # The December capture (week 15, the first playoff week of a 14-week season) lists
+    # two Questionable players on this team (a starting QB and a bench RB), so the ESPN
+    # path gives exactly these two "watch" alerts; a change here means the reader, the
+    # snapshot or the alert rules moved.
+    assert sorted((a["player"]["position"], a["action"], a["inLineup"]) for a in injuries) == [
+        ("QB", "watch", True),
+        ("RB", "watch", False),
+    ]
+    assert [a for a in alerts if a["kind"] == "rising"] == []  # ESPN sends no trending
+    by_pos = {m["add"]["position"] for m in advice["moves"]}
+    for alert in injuries:
+        player = alert["player"]
+        assert player["playerId"] in active
+        assert player["injury"] in {"Out", "Doubtful", "Questionable", "IR", "Sus"}
+        assert player["name"] != player["playerId"] and not player["name"].lstrip("-").isdigit()
+        assert math.isfinite(alert["pointsAtStake"]) and alert["pointsAtStake"] >= 0
+        assert alert["weeks"] == 1  # the playoffs: this week alone
+        if alert["action"] == "replace":
+            move = alert["replacement"]
+            assert move is not None and move["add"]["position"] == player["position"]
+            assert move["add"]["position"] in by_pos
+        else:
+            assert alert["replacement"] is None
+    stakes = [a["pointsAtStake"] for a in alerts]
+    assert stakes == sorted(stakes, reverse=True)
+
+
 def test_the_real_league_gets_a_full_report_card(api: TestClient) -> None:
     _, card = _post_both(api)
     assert _finite(card)

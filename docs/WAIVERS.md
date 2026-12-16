@@ -324,13 +324,17 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
 
 * *Injury*: every active roster player whose status keeps him from a full week. Points
   at stake = the best lineup the roster can field, summed over each regular-season week
-  left (through week 17, undiscounted), with him healthy minus as he is (his chance of
+  left (undiscounted; the league's last regular week is Sleeper's `playoff_week_start`
+  less one, ESPN's `regularWeeks` when the extension sends it, else 14; in the playoffs
+  this week alone; the answer's `weeks` says how many), with him healthy minus as he is (his chance of
   playing recovers week by week as in the helper's outlook, so an Out player costs the
   next few weeks, not the season; IR is treated the same and understated). Action: Out
   and he'd start healthy, with a helper move at his position: *replace* (that move,
   the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
   inactives about 90 minutes before kickoff).
-* *Rising*: a trending free player whose move clears the helper's claim floor.
+* *Rising*: a trending free player whose move clears the helper's claim floor. His
+  stake is what adding him (best drop) brings over the same weeks, so both kinds rank
+  on one scale.
 
 Up to eight, biggest stake first. "New" is decided in the browser: the page keeps
 the statuses it showed per league (player ids and statuses only, ten leagues at most,

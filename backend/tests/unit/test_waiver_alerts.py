@@ -15,6 +15,7 @@ from ontheclock.waivers.alerts import (
     LiveAlert,
     _cleared,
     ranked,
+    stake_weeks,
 )
 from ontheclock.waivers.live import HELPER, LiveAdvice, LivePlayer, Trending, advise
 
@@ -89,6 +90,7 @@ def test_an_out_player_with_a_free_replacement_points_to_the_move() -> None:
     advice = _advise(players, ROSTER)
     (alert,) = advice.alerts
     assert alert.action is AlertAction.REPLACE
+    assert alert.in_lineup is True
     assert alert.replacement is not None
     assert alert.replacement.add.player_id == "fa"
     assert alert.replacement == advice.moves[0]  # the same move the moves card shows
@@ -120,12 +122,27 @@ def test_cleared_undoes_the_doubt_in_the_weekly_projection() -> None:
     assert _cleared(players, "q")["o"] is players["o"]
 
 
+def test_the_stake_ends_at_the_leagues_last_regular_week() -> None:
+    # A 14-week regular season at week 12 counts weeks 12-14: three weeks.
+    three = _advise(_team("Out"), ROSTER, week=12, last_week=14).alerts[0]
+    assert three.weeks == 3
+    six = _advise(_team("Out"), ROSTER, week=12, last_week=17).alerts[0]
+    assert six.weeks == 6
+    assert three.points_at_stake < six.points_at_stake
+    assert _advise(_team("Out"), ROSTER, week=12).alerts[0].weeks == 3  # default: 14
+    playoffs = _advise(_team("Out"), ROSTER, week=15, last_week=14).alerts[0]
+    assert playoffs.weeks == 1
+    assert playoffs.points_at_stake == pytest.approx(11.0)  # this playoff week alone
+    assert stake_weeks(14, 14) == 1
+    assert stake_weeks(1, 14) == 14
+
+
 def test_late_season_counts_only_the_weeks_left() -> None:
-    early = _advise(_team("Out"), ROSTER, week=5).alerts[0]
-    late = _advise(_team("Out"), ROSTER, week=17).alerts[0]
+    early = _advise(_team("Out"), ROSTER, week=5, last_week=17).alerts[0]
+    late = _advise(_team("Out"), ROSTER, week=17, last_week=17).alerts[0]
     assert late.points_at_stake == pytest.approx(11.0)  # one week left: this week only
     assert early.points_at_stake > late.points_at_stake
-    final = _advise(_team("Out"), ROSTER, week=18).alerts[0]
+    final = _advise(_team("Out"), ROSTER, week=18, last_week=17).alerts[0]
     assert final.points_at_stake == pytest.approx(11.0)  # never zero weeks
 
 
@@ -138,8 +155,22 @@ def test_rising_free_players_worth_a_claim_are_alerts() -> None:
     (alert,) = advice.alerts  # "meh" doesn't help this roster
     assert alert.kind is AlertKind.RISING
     assert alert.action is AlertAction.CLAIM
+    assert alert.in_lineup is False
     assert alert.adds == 900
+    assert alert.weeks == 5  # weeks 10-14, the same scale as an injury's stake
     assert alert.points_at_stake >= HELPER.min_gain
+    # Over the same weeks, undiscounted: more than the helper's four discounted weeks.
+    assert alert.points_at_stake > advice.trending[0].gain
+
+
+def test_a_rising_player_and_an_injured_starter_rank_on_one_scale() -> None:
+    players = _team("Out") | {"hot": _player("hot", Position.WR, 30.0, 30.0)}
+    advice = _advise(players, ROSTER, trending=Trending({"hot": 900}, AT))
+    kinds = [a.kind for a in advice.alerts]
+    assert sorted(kinds) == [AlertKind.INJURY, AlertKind.RISING]
+    stakes = [a.points_at_stake for a in advice.alerts]
+    assert stakes == sorted(stakes, reverse=True)
+    assert {a.weeks for a in advice.alerts} == {5}
 
 
 def test_alerts_are_ranked_by_stake_and_capped() -> None:
@@ -151,7 +182,28 @@ def test_alerts_are_ranked_by_stake_and_capped() -> None:
     ]  # fmt: skip
     top = ranked(alerts)
     assert len(top) == ALERTS_SHOWN
+    # Distinct stakes: the cut drops exactly the smallest, never one of the top eight.
+    many = [replace(a, points_at_stake=float(i)) for i, a in enumerate(alerts)]
+    kept = ranked(many)
+    assert [a.points_at_stake for a in kept] == [float(i) for i in range(ALERTS_SHOWN + 3, 3, -1)]
+    assert len(many) > ALERTS_SHOWN + 1
     stakes = [a.points_at_stake for a in top]
     assert stakes == sorted(stakes, reverse=True)
     ties = [a for a in top if a.points_at_stake == 4.0]
     assert [a.in_lineup for a in ties] == sorted((a.in_lineup for a in ties), reverse=True)
+    # On a tie, a lineup player ranks before a rising free player.
+    injured = LiveAlert(AlertKind.INJURY, replace(base, player_id="z"), True, 5.0, AlertAction.SIT)
+    rising = LiveAlert(
+        AlertKind.RISING, replace(base, player_id="a"), False, 5.0, AlertAction.CLAIM
+    )
+    assert [a.player.player_id for a in ranked([rising, injured])] == ["z", "a"]
+
+
+def test_the_last_regular_week_comes_from_sleepers_playoff_start() -> None:
+    from ontheclock.waivers.service import last_regular_week
+
+    assert last_regular_week({"playoff_week_start": 15.0}) == 14
+    assert last_regular_week({"playoff_week_start": 18.0}) == 17
+    assert last_regular_week({}) is None
+    for junk in (0.0, 1.0, 20.0, 14.5, -3.0):
+        assert last_regular_week({"playoff_week_start": junk}) is None

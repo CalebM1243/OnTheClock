@@ -216,9 +216,11 @@ def advise(
     projections_at: datetime | None,
     trending: Trending | None = None,
     helper: Helper = HELPER,
+    last_week: int | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
-    team in the league (never offered)."""
+    team in the league (never offered). ``last_week``: the league's last regular-season
+    week (``None``: the platforms' default, 14)."""
     seats = lineup_seats(roster_positions)
     knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
@@ -242,13 +244,20 @@ def advise(
     ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
     known = tuple(_known(players, p) for p in ordered)
     trends = () if trending is None else _trends(view, trending, players, helper)
-    from ontheclock.waivers.alerts import injury_alerts, ranked, rising_alerts
+    from ontheclock.waivers.alerts import (
+        DEFAULT_LAST_REGULAR_WEEK,
+        injury_alerts,
+        ranked,
+        rising_alerts,
+    )
+
+    end = DEFAULT_LAST_REGULAR_WEEK if last_week is None else last_week
     # (imported here: alerts reads this module's types)
 
     alerts = ranked(
         [
-            *injury_alerts(view=view, players=players, moves=moves, helper=helper),
-            *rising_alerts(trends),
+            *injury_alerts(view=view, players=players, moves=moves, helper=helper, last_week=end),
+            *rising_alerts(view=view, trends=trends, helper=helper, last_week=end),
         ]
     )
     return LiveAdvice(

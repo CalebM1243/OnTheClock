@@ -1345,6 +1345,7 @@ export interface WaiverAlert {
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
+  readonly weeks: number;
 }
 
 export interface WaiverMove {

@@ -84,6 +84,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""
+    regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """Matchup periods in the regular season; ``None``: not sent (an older extension),
+    read as ESPN's default."""
 
     @model_validator(mode="after")
     def _own_team_listed(self) -> EspnWaiverSnapshot:
@@ -151,4 +154,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         players=players,
         budget_left=budget,
         projections_at=read_at,
+        last_week=snapshot.regular_weeks,
     )

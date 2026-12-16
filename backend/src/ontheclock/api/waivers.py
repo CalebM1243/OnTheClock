@@ -85,8 +85,10 @@ class WaiverAlert(DomainModel):
     player: WaiverPlayer
     in_lineup: bool
     points_at_stake: float
-    """Rest-of-season points (best lineup, each remaining regular-season week): what
-    the status costs the roster, or what adding the free player brings."""
+    """Points over ``weeks`` (best lineup each week): what the status costs the roster,
+    or what adding the free player brings."""
+    weeks: int
+    """This week through the league's last regular-season week (1 in the playoffs)."""
     action: Literal["sit", "replace", "watch", "claim"]
     """``sit``, ``replace``, ``watch`` or ``claim``."""
     replacement: WaiverMove | None = None
@@ -144,6 +146,7 @@ class WaiverAdvice(DomainModel):
                     in_lineup=a.in_lineup,
                     points_at_stake=round(a.points_at_stake, 1),
                     action=a.action.value,
+                    weeks=a.weeks,
                     replacement=None if a.replacement is None else _move(a.replacement),
                     adds=a.adds,
                 )

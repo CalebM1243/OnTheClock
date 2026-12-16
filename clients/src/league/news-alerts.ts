@@ -94,12 +94,13 @@ export function cleared(advice: WaiverAdvice, before: Seen | null): readonly Wai
   );
 }
 
-/** The headline number: "-12.4 pts rest of season" or "+9.0 pts rest of season". */
+/** The headline number over the weeks it counts: "-12.4 pts over 6 weeks",
+ * "+9.0 pts this week". */
 export function stakeText(alert: WaiverAlert): string {
   const sign = alert.kind === "rising" ? "+" : "-";
-  return alert.pointsAtStake < 0.05
-    ? "No effect on your lineup"
-    : `${sign}${alert.pointsAtStake.toFixed(1)} pts rest of season`;
+  if (alert.pointsAtStake < 0.05) return "No effect on your lineup";
+  const span = alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`;
+  return `${sign}${alert.pointsAtStake.toFixed(1)} pts ${span}`;
 }
 
 /** What to do about it, in a sentence. */

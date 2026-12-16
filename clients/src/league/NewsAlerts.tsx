@@ -73,11 +73,11 @@ export function AlertsSection(props: {
         </ul>
       )}
       <p class="otl-note">
-        Points are the best lineup your roster can field each week left in the regular season, with
-        the player as he is now against the same roster with him healthy. Injury news comes from the
-        status in Sleeper's projections; role changes show only as a rising add count. The suggested
-        actions are not yet scored against real managers: past injury news isn't kept anywhere, so
-        the 2027 season will score them.
+        Points are the best lineup your roster can field each week left in your league's regular
+        season (this week alone in the playoffs), with the player as he is now against the same
+        roster with him healthy. Injury news comes from the status in Sleeper's projections; role
+        changes show only as a rising add count. The suggested actions are not yet scored against
+        real managers: past injury news isn't kept anywhere, so the 2027 season will score them.
       </p>
     </section>
   );

@@ -6885,6 +6885,10 @@
         "type": "null"
        }
       ]
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
      }
     },
     "required": [
@@ -6892,6 +6896,7 @@
      "player",
      "inLineup",
      "pointsAtStake",
+     "weeks",
      "action"
     ],
     "title": "WaiverAlert",

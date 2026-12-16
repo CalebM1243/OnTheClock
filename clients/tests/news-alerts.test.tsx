@@ -51,6 +51,7 @@ const OUT_ALERT: WaiverAlert = {
   player: HURT,
   inLineup: true,
   pointsAtStake: 24.6,
+  weeks: 6,
   action: "replace",
   replacement: { add: FIX, drop: player("2", "Ben Bench"), gain: 12.3, bid: 8 },
   adds: null,
@@ -60,6 +61,7 @@ const RISING: WaiverAlert = {
   player: player("7", "Dee Rising", { position: "WR" }),
   inLineup: false,
   pointsAtStake: 11,
+  weeks: 6,
   action: "claim",
   replacement: null,
   adds: 4210,
@@ -84,8 +86,9 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
 
 describe("alert wording", () => {
   it("says what the news costs or brings over the rest of the season", () => {
-    expect(stakeText(OUT_ALERT)).toBe("-24.6 pts rest of season");
-    expect(stakeText(RISING)).toBe("+11.0 pts rest of season");
+    expect(stakeText(OUT_ALERT)).toBe("-24.6 pts over 6 weeks");
+    expect(stakeText(RISING)).toBe("+11.0 pts over 6 weeks");
+    expect(stakeText({ ...OUT_ALERT, weeks: 1 })).toBe("-24.6 pts this week");
     expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0 })).toBe("No effect on your lineup");
   });
 
@@ -173,7 +176,7 @@ describe("the alerts card", () => {
     expect(screen.getByRole("heading", { name: /News alerts/ }).textContent).toContain(
       "3 new since your last visit",
     );
-    expect(screen.getByText("-24.6 pts rest of season")).toBeTruthy();
+    expect(screen.getByText("-24.6 pts over 6 weeks")).toBeTruthy();
     expect(screen.getByText(/Best fix: claim Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
     // What was shown is the next visit's baseline.
