@@ -53,6 +53,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | Doc | What it covers |
 |---|---|
 | [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
+| [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |

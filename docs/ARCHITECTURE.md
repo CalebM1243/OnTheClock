@@ -2490,6 +2490,7 @@ The League page's tabs, in button order, and the code behind each:
 | Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |
 | Power rankings | `powerrank/`, `api/powerrank.py` | [POWER_RANKINGS.md](POWER_RANKINGS.md) |
+| Trade analyzer (a proposed trade's value to both teams) | `trades/`, `api/trades.py` | [TRADES.md](TRADES.md) |
 
 Every ESPN League page feature is checked on a real league's data before merge
 ([REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md)), and the hourly in-season captures that
