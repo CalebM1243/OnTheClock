@@ -317,7 +317,7 @@ describe("ChannelClient", () => {
     rig.up();
     rig.timers.advance(60_000);
     rig.socket.drop(code, "why");
-    expect(rig.status).toEqual({ phase: "waiting", attempt: 1, retryInMs: wait, why: "why" });
+    expect(rig.status).toEqual({ phase: "waiting", attempt: 1, retryInMs: wait, why: "why", code });
     rig.timers.advance(wait);
     expect(rig.sockets).toHaveLength(2);
   });

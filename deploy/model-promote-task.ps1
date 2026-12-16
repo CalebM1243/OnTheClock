@@ -175,6 +175,7 @@ function Show-Plan {
     Write-Output "Runs:     every 15 minutes and at sign-in, as $([Environment]::UserName), while signed in"
     Write-Output "Does:     if $inbox holds request files: ontheclock admin models promote --data `"$data`" --server $Server"
     Write-Output "Token:    ONTHECLOCK_MODELS_TOKEN, kept encrypted for you at $TokenFile"
+    Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`" -Action Run ..."
     Write-Output "Log:      $log"
     Write-Output "Nothing was changed. Use -Action Register to register it."
 }
@@ -194,7 +195,7 @@ function Register-PromoteTask {
     }
     New-Item -ItemType Directory -Force -Path $inbox | Out-Null
     $arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`" -Action Run -RepoRoot `"$RepoRoot`" -Server $Server"
-    $taskAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments -WorkingDirectory $RepoRoot
+    $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ("//B //Nologo `"" + (Join-Path $PSScriptRoot "hidden-launch.vbs") + "`" powershell.exe " + $arguments) -WorkingDirectory $RepoRoot
     $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
         -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
     $logon = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)

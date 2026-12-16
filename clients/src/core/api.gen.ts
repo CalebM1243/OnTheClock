@@ -121,6 +121,30 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
+export interface CardMoveOut {
+  readonly kind: "trade" | "waiver" | "free_agent";
+  readonly sides: readonly CardSideOut[];
+  readonly swing: number;
+  readonly week: number;
+  readonly winner: number | null;
+}
+
+export interface CardSideOut {
+  readonly gain: number;
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly team: number;
+  readonly weeks: number;
+}
+
+export interface CardTeamOut {
+  readonly moves: number;
+  readonly team: number;
+  readonly total: number;
+  readonly trades: number;
+  readonly waivers: number;
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -241,6 +265,11 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
+
+export interface DropRegretOut {
+  readonly player: string;
+  readonly points: number;
+}
 
 export const DynastyDraftKind_VALUES = ["startup", "rookie"] as const;
 export type DynastyDraftKind = (typeof DynastyDraftKind_VALUES)[number];
@@ -392,6 +421,20 @@ export interface Manager {
   readonly platformId: string;
   readonly teamName: string | null;
   readonly userId: string | null;
+}
+
+export interface ManagerProfileOut {
+  readonly badges: readonly string[];
+  readonly benchPoints: number;
+  readonly dropRegret: DropRegretOut | null;
+  readonly hitRate: number | null;
+  readonly lineupEfficiency: number | null;
+  readonly pickupHits: number;
+  readonly pickups: number;
+  readonly team: number;
+  readonly tradeNet: number;
+  readonly trades: number;
+  readonly weeks: number;
 }
 
 export interface ManagerStart {
@@ -811,6 +854,15 @@ export interface TradedPick {
   readonly originalManagerId: string;
   readonly ownerManagerId: string;
   readonly round: number;
+}
+
+export interface TransactionCard {
+  readonly moves: readonly CardMoveOut[];
+  readonly profiles: readonly ManagerProfileOut[];
+  readonly readAt: string | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly teams: readonly CardTeamOut[];
+  readonly weeksGraded: number;
 }
 
 export interface UpcomingPick {

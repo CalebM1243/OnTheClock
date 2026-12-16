@@ -1,0 +1,140 @@
+"""The report card for an ESPN league, from the history the extension reads in the
+person's browser (ESPN needs their own login for a private league).
+
+The extension sends who was on each team each week and what they scored, and the
+completed trades, waiver claims and free-agent adds. No account ids or team or manager
+names: teams are numbers, players are ESPN's public ids and names.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from ontheclock.adapters.espn.mapping import POSITIONS
+from ontheclock.domain.enums import Position
+from ontheclock.domain.models import DomainModel
+from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
+from ontheclock.transactions.season import replacement_level
+from ontheclock.waivers.espn import roster_positions
+from ontheclock.waivers.live import MAX_SEATS
+from ontheclock.waivers.replay import lineup_seats
+
+MAX_TEAMS = 32
+MAX_WEEKS = 22
+MAX_ROSTER = 60
+MAX_MOVES = 800
+"""A real season has a few hundred moves in a big league (the cap keeps one request's
+grading time bounded)."""
+MAX_PLAYERS = 4000
+MAX_MOVE_PLAYERS = 30
+Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
+PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
+"""ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
+
+
+class HistoryTeamWeek(DomainModel):
+    id: Annotated[int, Field(ge=0, le=1000)]
+    players: Annotated[list[PlayerId], Field(max_length=MAX_ROSTER)]
+    """Everyone on the roster that week (lineup, bench and IR)."""
+    starters: Annotated[list[PlayerId], Field(max_length=MAX_ROSTER)]
+    points: Annotated[dict[str, Points], Field(max_length=MAX_ROSTER)]
+    """Player id -> points that week in the league's scoring."""
+
+
+class HistoryWeek(DomainModel):
+    week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
+    teams: Annotated[list[HistoryTeamWeek], Field(max_length=MAX_TEAMS)]
+
+
+class HistorySide(DomainModel):
+    team: Annotated[int, Field(ge=0, le=1000)]
+    gets: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
+    gives: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
+
+
+class HistoryMove(DomainModel):
+    kind: Literal["trade", "waiver", "free_agent"]
+    week: Annotated[int, Field(ge=0, le=MAX_WEEKS)]
+    sides: Annotated[list[HistorySide], Field(min_length=1, max_length=2)]
+
+    @model_validator(mode="after")
+    def _sides(self) -> HistoryMove:
+        if (self.kind == "trade") != (len(self.sides) == 2):
+            raise ValueError("a trade has two sides, any other move one")
+        return self
+
+
+class HistoryPlayer(DomainModel):
+    id: PlayerId
+    full_name: Annotated[str, Field(max_length=80)]
+    default_position_id: int
+
+
+class HistoryTeam(DomainModel):
+    id: Annotated[int, Field(ge=0, le=1000)]
+    name: Annotated[str, Field(max_length=60)]
+
+
+class EspnHistorySnapshot(DomainModel):
+    season: Annotated[int, Field(ge=2000, le=2100)]
+    lineup_slot_counts: Annotated[
+        dict[int, Annotated[int, Field(ge=0, le=20)]], Field(max_length=40)
+    ]
+    weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
+    moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
+    players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
+    """Team names as ESPN shows them (older extensions send none: "Team 3")."""
+
+    @model_validator(mode="after")
+    def _seats(self) -> EspnHistorySnapshot:
+        starting = [p for p in roster_positions(self.lineup_slot_counts) if p not in ("BN", "IR")]
+        if not 1 <= len(starting) <= MAX_SEATS:
+            raise ValueError(f"1 to {MAX_SEATS} starting seats")
+        return self
+
+
+def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
+    return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
+
+
+def espn_input(
+    snapshot: EspnHistorySnapshot,
+) -> tuple[SeasonData, list[Move], dict[str, str]]:
+    positions: dict[str, Position] = {}
+    names: dict[str, str] = {}
+    for player in snapshot.players:
+        names[str(player.id)] = player.full_name or str(player.id)
+        position = POSITIONS.get(player.default_position_id)
+        if position is not None:
+            positions[str(player.id)] = position
+    rosters: dict[int, dict[int, frozenset[str]]] = {}
+    points: dict[int, dict[str, float]] = {}
+    replacement: dict[int, dict[Position, float]] = {}
+    starters: dict[int, dict[int, frozenset[str]]] = {}
+    for week in sorted(snapshot.weeks, key=lambda w: w.week):
+        played = [t for t in week.teams if t.starters]
+        if not played:
+            continue
+        rosters[week.week] = {t.id: frozenset(str(p) for p in t.players) for t in played}
+        points[week.week] = {p: v for t in played for p, v in t.points.items()}
+        starters[week.week] = {t.id: frozenset(str(p) for p in t.starters) for t in played}
+        replacement[week.week] = replacement_level(
+            ((set(str(p) for p in t.starters), t.points) for t in played), positions
+        )
+    seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
+    data = SeasonData(seats, positions, rosters, points, replacement, starters)
+    moves = [
+        Move(
+            MoveKind(m.kind),
+            m.week,
+            tuple(
+                Side(s.team, frozenset(str(p) for p in s.gets), frozenset(str(p) for p in s.gives))
+                for s in m.sides
+            ),
+        )
+        for m in snapshot.moves
+    ]
+    return data, moves, names

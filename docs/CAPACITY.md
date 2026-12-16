@@ -25,6 +25,32 @@ When the server is past its limit, the boards still come at once (they cost almo
 nothing); only advice slows down. The **slowAdvice** alert (docs/MONITORING.md) fires
 when it does: it did at 20 drafts.
 
+## More than one CPU (issue 272)
+
+Advice used to run on one thread, so a second CPU did nothing for it. It now runs in
+worker processes. `ONTHECLOCK_ADVICE_WORKERS` sets how many: 1 (the default) is the old
+single thread, with no extra process and no extra memory; 0 means one per core the server
+may use (at most 4); 2 or more is that many. Set it to the plan's CPUs. The workers come from a fork server
+that has imported the app once, so they share its pages; the season's rows go to them
+once per read of the projections, in a file, not with every request. A test checks that
+advice from processes equals advice from a thread, field for field.
+
+ESPN snake drafts, a pick every 30 s, 15 picks, real 2025 models, server pinned to the
+CPUs named (memory counts pages shared between the server's processes once):
+
+| Drafts | CPUs | Advice workers | CPU used | Advice p50 / p90 / max | Memory peak | Health |
+|---|---|---|---|---|---|---|
+| 20 | 2 | 1 (before) | 0.97 | 0.75 / **5.8** / 141 | 268 MB | ok |
+| 20 | 2 | 2 | 1.33 | 0.73 / **1.6** / 3.1 | 428 MB | ok |
+| 30 | 3 | 3 | 1.78 | 0.61 / **2.0** / 8.0 | 440 MB | ok |
+
+Before, the second CPU stood idle (0.97 of 2 used) and 20 drafts were already past the
+limit. With the workers, 20 drafts on 2 CPUs and 30 on 3 are within it (30 drafts was
+past it on one CPU). The cost is memory: +160 MB with 2 workers, +170 MB with 3 (the fork server and the
+workers' copies of the rows), so use it on a plan with room. It is off by default
+(1), so the free plan is unchanged; the runs above set it to the CPU count.
+Raw results: `load-test/g-*.json`.
+
 ## Sleeper drafts fed by the extension (issue 265)
 
 Before this the server read Sleeper for every live draft it followed, so Sleeper's per
@@ -108,7 +134,8 @@ From `backend/`:
     uv run python -m tests.load.run --espn 12 --every 30 --picks 15 --cpus 0 \
         --models <folder with models-train2025-*.json> --out results.json
 
-Add `--fed` to have each simulated extension post its Sleeper draft's picks, as the real
+`--advice-workers N` sets the advice processes (default: one per pinned CPU; 1 is the old
+thread). Add `--fed` to have each simulated extension post its Sleeper draft's picks, as the real
 one does; the output then has `sleeperCallsPerDraftPerMinute`. `--cpus 0` pins the server to CPU 0 (one CPU, as on Railway). Without `--models` the
 small made-up models are used, which makes predictions far cheaper than the real ones:
 use the real ones for capacity numbers. A run takes `picks x every` seconds plus about a
@@ -116,9 +143,9 @@ minute.
 
 ## When more is needed
 
-* More CPU (a paid Railway plan) helps the pick odds at once (they run in
-  `ONTHECLOCK_PREDICTION_WORKERS` processes); advice runs in one thread, so it alone
-  can never use more than one CPU (not measured on more than one).
+* More CPU (a paid Railway plan) helps both: the pick odds (`ONTHECLOCK_PREDICTION_WORKERS`
+  threads, which numpy lets run side by side) and, since issue 272, the advice (worker
+  processes, see above). Measured on 2 and 3 CPUs.
 * More drafts that nobody feeds needs a larger share of Sleeper's limit
   (`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE`, at most about 1,000 a minute from one address)
   or fewer calls per draft. Fed drafts need neither.

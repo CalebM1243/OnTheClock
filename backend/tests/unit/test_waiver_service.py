@@ -196,3 +196,17 @@ def test_a_slow_trending_read_never_holds_the_advice_up(monkeypatch: pytest.Monk
     assert asyncio.run(run()) == [None] * 5
     assert time.perf_counter() - started < 1.0
     assert client.trending_calls == 1  # the others found the failure remembered
+
+
+def test_trending_is_read_again_exactly_when_it_turns_fifteen_minutes_old() -> None:
+    client, now = _Trending(), [0.0]
+    service = _service(client, now)
+
+    async def run() -> None:
+        first = await service._trending_adds()
+        now[0] = TRENDING_TTL_SECONDS
+        second = await service._trending_adds()
+        assert second is not first
+        assert client.trending_calls == 2
+
+    asyncio.run(run())

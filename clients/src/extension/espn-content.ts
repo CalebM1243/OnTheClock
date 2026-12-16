@@ -58,6 +58,7 @@ if (window.top === window) {
       document,
       href: () => location.href,
       connect: () => port(PORT_NAME),
+      build: chrome.runtime.getManifest().version,
       storage: chrome.storage.sync,
       setInterval: (callback, ms) => setInterval(callback, ms),
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),

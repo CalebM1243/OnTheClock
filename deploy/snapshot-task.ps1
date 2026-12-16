@@ -53,7 +53,7 @@ switch ($Action) {
     "Show" {
         Write-Output "Task:     $TaskName"
         Write-Output "Runs:     daily at $At (local time), as $([Environment]::UserName), while signed in"
-        Write-Output "Command:  cmd.exe /c $command"
+        Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" `"$(Join-Path $out 'snapshot-run.cmd')`"  (which runs: $command)"
         Write-Output "Folder:   $out (git-ignored; never commit it)"
         Write-Output "Nothing was changed. Use -Action Register to register it."
     }
@@ -63,7 +63,13 @@ switch ($Action) {
             throw "$exe is missing: set up the backend first (see backend\README.md)."
         }
         New-Item -ItemType Directory -Force -Path $out | Out-Null
-        $taskAction = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$command`"" -WorkingDirectory $RepoRoot
+        # A .cmd file holds the command (quotes and redirection stay intact); wscript runs it with no window.
+        $cmdFile = Join-Path $out "snapshot-run.cmd"
+        if ($command -match '[^\x20-\x7E]') {
+            throw "A path holds a character outside plain ASCII, which the launcher file cannot keep: $command"
+        }
+        Set-Content -Path $cmdFile -Value @("@echo off", $command) -Encoding ASCII
+        $taskAction = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ("//B //Nologo `"" + (Join-Path $PSScriptRoot "hidden-launch.vbs") + "`" `"$cmdFile`"") -WorkingDirectory $RepoRoot
         $trigger = New-ScheduledTaskTrigger -Daily -At $At
         $settings = New-ScheduledTaskSettingsSet `
             -StartWhenAvailable `

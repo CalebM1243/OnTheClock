@@ -1,0 +1,245 @@
+"""The season transaction report card (docs/TRANSACTIONS.md). Read-only.
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/transactions``: a Sleeper league, read by
+  the server.
+* ``POST /api/v1/espn/leagues/{league_id}/transactions``: an ESPN league from the
+  history the extension read with the person's login; the card is kept (in memory) so
+  the League page can show it (``GET`` the same path).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from pydantic import Field
+
+from ontheclock.account_data import forget_if_deleted
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
+from ontheclock.api.espn import _body, _parse
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.domain.models import DomainModel
+from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, team_names
+from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.report import Card, card_of
+from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
+from ontheclock.transactions.store import CardStore
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["transactions"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+MAX_HISTORY_BYTES = 1_500_000
+BODY_SECONDS = 15.0
+"""How long a client may take to send a history: the grading slot is held meanwhile."""
+
+
+class CardSideOut(DomainModel):
+    team: int
+    gets: list[str]
+    gives: list[str]
+    gain: float
+    """Starting-lineup points this side gained from the move over the weeks counted
+    (negative: lost), against the same team had the move never happened."""
+    weeks: int
+
+
+class CardMoveOut(DomainModel):
+    kind: Literal["trade", "waiver", "free_agent"]
+    week: int
+    sides: list[CardSideOut]
+    winner: int | None
+    swing: float
+
+
+class CardTeamOut(DomainModel):
+    team: int
+    trades: float
+    waivers: float
+    total: float
+    moves: int
+
+
+class DropRegretOut(DomainModel):
+    player: str
+    points: float
+    """Points he scored for other teams after being dropped."""
+
+
+class ManagerProfileOut(DomainModel):
+    team: int
+    trades: int
+    trade_net: float
+    """Lineup points the team's trades added (negative: cost) over the weeks counted."""
+    pickups: int
+    pickup_hits: int
+    """Waiver and free-agent adds that added lineup points."""
+    hit_rate: float | None
+    drop_regret: DropRegretOut | None
+    lineup_efficiency: float | None
+    """Points started over the best lineup the roster allowed; ``None`` if unknown."""
+    bench_points: float
+    """Points left on the bench against the best lineup."""
+    weeks: int
+    badges: list[str]
+
+
+class TransactionCard(DomainModel):
+    moves: list[CardMoveOut]
+    """Biggest swing first."""
+    teams: list[CardTeamOut]
+    weeks_graded: int
+    profiles: list[ManagerProfileOut] = Field(default_factory=list)
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number (as text) to the name the platform shows; missing = "Team N"."""
+    read_at: datetime | None = None
+
+    @classmethod
+    def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
+        return cls(
+            moves=[
+                CardMoveOut(
+                    kind=m.kind.value,
+                    week=m.week,
+                    sides=[
+                        CardSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives),
+                                    gain=s.gain, weeks=s.weeks)
+                        for s in m.sides
+                    ],
+                    winner=m.winner,
+                    swing=m.swing,
+                )
+                for m in card.moves
+            ],
+            teams=[
+                CardTeamOut(team=t.team, trades=round(t.trades, 1), waivers=round(t.waivers, 1),
+                            total=round(t.total, 1), moves=t.moves)
+                for t in card.teams
+            ],
+            weeks_graded=card.weeks_graded,
+            profiles=[
+                ManagerProfileOut(
+                    team=p.team, trades=p.trades, trade_net=p.trade_net, pickups=p.pickups,
+                    pickup_hits=p.pickup_hits,
+                    hit_rate=None if p.hit_rate is None else round(p.hit_rate, 3),
+                    drop_regret=None if p.drop_regret is None else DropRegretOut(
+                        player=p.drop_regret.player, points=p.drop_regret.points),
+                    lineup_efficiency=None if p.lineup_efficiency is None
+                    else round(p.lineup_efficiency, 3),
+                    bench_points=p.bench_points, weeks=p.weeks, badges=list(p.badges),
+                )
+                for p in card.profiles
+            ],
+            team_names={str(k): v for k, v in card.team_names.items()},
+            read_at=read_at,
+        )  # fmt: skip
+
+
+def get_service(request: Request) -> TransactionService:
+    service: TransactionService | None = getattr(request.app.state, "transactions", None)
+    if service is None:
+        service = TransactionService(request.app.state.sleeper_client)
+        request.app.state.transactions = service
+    return service
+
+
+def grading_slot(app: FastAPI) -> asyncio.Semaphore:
+    slot: asyncio.Semaphore | None = getattr(app.state, "grading_slot", None)
+    if slot is None:
+        slot = asyncio.Semaphore(1)
+        app.state.grading_slot = slot
+    return slot
+
+
+def get_card_store_of(app: FastAPI) -> CardStore:
+    store: CardStore | None = getattr(app.state, "espn_transactions", None)
+    if store is None:
+        store = CardStore()
+        app.state.espn_transactions = store
+    return store
+
+
+def get_card_store(request: Request) -> CardStore:
+    return get_card_store_of(request.app)
+
+
+@router.get("/sleeper/leagues/{league_id}/transactions", response_model=TransactionCard)
+async def sleeper_transactions(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[TransactionService, Depends(get_service)],
+) -> TransactionCard:
+    try:
+        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TransactionsNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+@router.post("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+async def espn_transactions_from_history(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[CardStore, Depends(get_card_store)],
+) -> TransactionCard:
+    # One history is held and graded at a time: a second is turned away before its body
+    # is read, so queued requests can't pile up in memory.
+    slot = grading_slot(request.app)
+    if slot.locked():
+        raise HTTPException(
+            status_code=429,
+            detail="Another league is being graded. Try again in a few seconds.",
+            headers={"Retry-After": "10"},
+        )
+    await slot.acquire()  # not locked: takes it at once
+    try:
+        try:
+            async with asyncio.timeout(BODY_SECONDS):
+                raw = await _body(request, MAX_HISTORY_BYTES)
+        except TimeoutError:
+            raise HTTPException(status_code=408, detail="the history came too slowly") from None
+        snapshot = _parse(EspnHistorySnapshot, raw)
+        read_at = datetime.now(UTC)
+        try:
+            data, moves, names = espn_input(snapshot)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="unusable league history") from exc
+        if not data.rosters:
+            raise HTTPException(status_code=409, detail="no week has been played yet")
+        report = await asyncio.to_thread(grade_season, data, moves)
+    finally:
+        slot.release()
+    card = card_of(report, names, len(data.rosters), team_names(snapshot), data)
+    store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
+    return TransactionCard.of(card, read_at)
+
+
+@router.get("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+def espn_transactions_kept(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[CardStore, Depends(get_card_store)],
+) -> TransactionCard:
+    kept = store.get(_caller_key(request), league_id)
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
+        )
+    return TransactionCard.of(kept.card, kept.read_at)

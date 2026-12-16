@@ -101,6 +101,14 @@ jobs:
       - name: Run them
         timeout-minutes: 4
         run: npm run test:e2e
+      - name: The panel connects (and this check fails when it can't)
+        timeout-minutes: 3
+        run: |
+          node tests/e2e/connect.e2e.mjs
+          if OTC_E2E_BREAK=1 node tests/e2e/connect.e2e.mjs; then
+            echo "the connection check passed against a server that drops every connection"
+            exit 1
+          fi
 
   contract:
     name: types match the backend

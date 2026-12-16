@@ -1,0 +1,290 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { TransactionCard } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { Transactions, points, sideText } from "../src/league/Transactions";
+import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+
+const CARD: TransactionCard = {
+  weeksGraded: 9,
+  teamNames: {},
+  readAt: null,
+  profiles: [
+    {
+      team: 3,
+      trades: 1,
+      tradeNet: 28,
+      pickups: 2,
+      pickupHits: 1,
+      hitRate: 0.5,
+      dropRegret: { player: "Dropped Dan", points: 41.2 },
+      lineupEfficiency: 0.93,
+      benchPoints: 55.4,
+      weeks: 9,
+      badges: ["trade_shark", "mystery_code"],
+    },
+    {
+      team: 5,
+      trades: 0,
+      tradeNet: 0,
+      pickups: 0,
+      pickupHits: 0,
+      hitRate: null,
+      dropRegret: null,
+      lineupEfficiency: null,
+      benchPoints: 0,
+      weeks: 0,
+      badges: [],
+    },
+  ],
+  teams: [
+    { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 3 },
+    { team: 5, trades: -18, waivers: 0, total: -18, moves: 1 },
+  ],
+  moves: [
+    {
+      kind: "trade",
+      week: 4,
+      winner: 3,
+      swing: 46,
+      sides: [
+        {
+          team: 3,
+          gets: ["Star Back"],
+          gives: ["Bad One", "Bad Two", "Bad Three"],
+          gain: 28,
+          weeks: 8,
+        },
+        {
+          team: 5,
+          gets: ["Bad One", "Bad Two", "Bad Three"],
+          gives: ["Star Back"],
+          gain: -18,
+          weeks: 8,
+        },
+      ],
+    },
+    {
+      kind: "waiver",
+      week: 6,
+      winner: null,
+      swing: 12.5,
+      sides: [{ team: 3, gets: ["Cal Pickup"], gives: [], gain: 12.5, weeks: 6 }],
+    },
+  ],
+};
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+describe("transactions", () => {
+  it("asks the right route for each platform, with the key", async () => {
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      urls.push(`${url} ${init.headers.Authorization}`);
+      return Promise.resolve(answer(200, CARD));
+    };
+    const base = "https://example.test";
+    expect((await loadTransactions(fetch, base, TOKEN, "sleeper", LEAGUE)).kind).toBe("ok");
+    expect((await loadTransactions(fetch, base, TOKEN, "espn", "555")).kind).toBe("ok");
+    expect(urls).toEqual([
+      `${base}/api/v1/sleeper/leagues/${LEAGUE}/transactions Bearer ${TOKEN}`,
+      `${base}/api/v1/espn/leagues/555/transactions Bearer ${TOKEN}`,
+    ]);
+  });
+
+  it("explains each way it can fail", async () => {
+    const base = "https://example.test";
+    const give =
+      (status: number, body: unknown = {}): LeagueFetch =>
+      () =>
+        Promise.resolve(answer(status, body));
+    const read = (status: number, body?: unknown) =>
+      loadTransactions(give(status, body), base, TOKEN, "sleeper", LEAGUE);
+    expect(await read(401)).toMatchObject({ kind: "needs-key" });
+    expect(await read(409)).toMatchObject({ kind: "problem", message: /played yet/ });
+    expect(await read(404)).toMatchObject({ kind: "problem" });
+    const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
+    expect(espn404).toMatchObject({
+      kind: "problem",
+      message: expect.stringMatching(/npm run build:extension.*/),
+    });
+    expect((espn404 as { message: string }).message).toContain("after the server restarts");
+    expect((espn404 as { message: string }).message).toContain("built the extension yourself");
+    expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
+    const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
+    expect(await loadTransactions(offline, base, TOKEN, "sleeper", LEAGUE)).toMatchObject({
+      kind: "problem",
+    });
+    expect(looksLikeCard(CARD)).toBe(true);
+    expect(looksLikeCard(null)).toBe(false);
+  });
+
+  it("shows the trade, the pickups and the totals", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+    expect(await screen.findByText(/Team 3 won the trade/)).toBeTruthy();
+    expect(
+      screen.getByText(/Team 3 got Star Back for Bad One, Bad Two, Bad Three: \+28.0 pts/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Team 5 got Bad One, Bad Two, Bad Three for Star Back: -18.0 pts".replace(
+          "Team 5",
+          "Team 5",
+        ),
+        { exact: false },
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Team 3 got Cal Pickup")).toBeTruthy();
+    expect(screen.getByText("+32.5")).toBeTruthy();
+  });
+
+  it("shows the teams' own names, and Team N for one without a name", async () => {
+    const named = { ...CARD, teamNames: { "3": "Little Lambs" } };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+    expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
+    expect(screen.getByText("Little Lambs got Cal Pickup")).toBeTruthy();
+    expect(screen.getByText("Little Lambs")).toBeTruthy();
+    expect(screen.getByText("Team 5")).toBeTruthy();
+  });
+
+  it("shows a card per manager, with badges and plain words for gaps", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
+    expect(screen.getByText("Trade shark")).toBeTruthy();
+    expect(screen.queryByText("mystery_code")).toBeNull();
+    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
+    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
+    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
+    expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
+    expect(screen.getByText("Not known")).toBeTruthy();
+  });
+
+  it("says so when a card has no profiles", async () => {
+    const old = { ...CARD, profiles: undefined };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, old));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByText(/No manager profiles yet/)).toBeTruthy();
+  });
+
+  it("words one side and signs points", () => {
+    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 }, { "2": "Rams" })).toBe(
+      "Rams got nothing for A",
+    );
+    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 })).toBe(
+      "Team 2 got nothing for A",
+    );
+    expect(points(3)).toBe("+3.0");
+    expect(points(-3)).toBe("-3.0");
+    expect(points(0)).toBe("0.0");
+  });
+
+  it("is a tab of the league page, using the league picked on the waivers tab", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return Promise.resolve(answer(200, CARD));
+    };
+    render(
+      <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
+    await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
+    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
+  });
+
+  it("asks for a league first when none is picked", () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
+    render(
+      <LeagueApp
+        serverUrl="https://example.test"
+        storage={new Store()}
+        fetch={fetch}
+        now={() => 0}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
+    expect(screen.getByText(/Pick your Sleeper league/)).toBeTruthy();
+  });
+});
+
+describe("Transactions as the season recap", () => {
+  it("shows awards under the team names it was given", async () => {
+    const named = { ...CARD, teamNames: { "3": "Gridiron Gang" } };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="recap"
+      />,
+    );
+    expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+});
