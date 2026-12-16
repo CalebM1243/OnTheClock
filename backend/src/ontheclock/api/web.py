@@ -3,6 +3,7 @@
 The API answers JSON that only its own clients read, and the dashboard is a page that
 keeps an API key in its origin's storage, so both are locked down as far as they go:
 
+* every request: a body of at most 2 MB (:mod:`ontheclock.api.body_limit`);
 * every response: ``nosniff``, no referrer, never framed, and (in production, which is
   only ever served over https by the host) HSTS;
 * API responses: ``Cache-Control: no-store`` (advice is per account and changes every
@@ -23,6 +24,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+
+from ontheclock.api.body_limit import BodyLimit
 
 DASHBOARD_PATH = "/app"
 DASHBOARD_CSP = (
@@ -49,6 +52,9 @@ def _is_dashboard(path: str) -> bool:
 
 
 def add_security_headers(app: FastAPI, *, hsts: bool) -> None:
+    # The body ceiling first, so it runs inside the headers and a 413 carries them too.
+    app.add_middleware(BodyLimit)
+
     @app.middleware("http")
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
