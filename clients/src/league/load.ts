@@ -142,6 +142,14 @@ const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
 
+/** Why the trades card has nothing for an ESPN league, and what to do. */
+export const ESPN_HISTORY_404 =
+  "No season history from ESPN yet. The extension sends it after it reads your league on " +
+  "ESPN (open any page of the league while signed in to ESPN), and only a build from " +
+  "after 16 Dec 2026 does: update the extension (run npm run build:extension, it reloads " +
+  "itself within about half a minute) and open the league on ESPN again. The first read " +
+  "takes a minute; then press Try again.";
+
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
@@ -259,7 +267,7 @@ export function loadTransactions(
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<LoadedCard> {
   const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
-  const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_404;
+  const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedCard>(
     fetchFn,
     baseUrl,
