@@ -13,8 +13,10 @@ import { defineConfig } from "vite";
 // the user guide (guide/index.html, at /app/guide/, no script either; its pictures
 // come from scripts/guide-screenshots.mjs), the terms of use (terms/index.html, at
 // /app/terms/, no script) and the account page (account/index.html, at /app/account/:
-// see or delete what is kept for your account), and the practice draft
-// (practice/index.html, at /app/practice/: a draft against computer leaguemates).
+// see or delete what is kept for your account), the practice draft
+// (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
+// the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
+// the advice).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -38,6 +40,7 @@ export default defineConfig({
         terms: resolve(root, "terms/index.html"),
         account: resolve(root, "account/index.html"),
         practice: resolve(root, "practice/index.html"),
+        rewind: resolve(root, "rewind/index.html"),
       },
     },
   },

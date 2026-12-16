@@ -84,6 +84,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
     assert holders.names == (
+        "draft-rewinds",
         "espn-live-drafts",
         "espn-power-rankings",
         "espn-transactions",
@@ -108,6 +109,7 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
+        {"what": "Past drafts you rewound against the advice (server memory only)", "count": 0},
         {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
         {
             "what": "ESPN league weekly team points for the power rankings (server memory only)",

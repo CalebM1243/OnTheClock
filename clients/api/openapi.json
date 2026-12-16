@@ -1354,6 +1354,100 @@
     "title": "DraftReport",
     "type": "object"
    },
+   "DraftRewindOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fellBack": {
+      "title": "Fellback",
+      "type": "integer"
+     },
+     "gone": {
+      "title": "Gone",
+      "type": "integer"
+     },
+     "oddsNote": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddsnote"
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/RewindPickOut"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "rounds": {
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "scoring": {
+      "title": "Scoring",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "seat": {
+      "title": "Seat",
+      "type": "integer"
+     },
+     "strategy": {
+      "title": "Strategy",
+      "type": "string"
+     },
+     "substitutions": {
+      "title": "Substitutions",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "totals": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/RewindTotalsOut"
+      },
+      "title": "Totals",
+      "type": "object"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "teams",
+     "rounds",
+     "seat",
+     "strategy",
+     "oddsNote",
+     "scoring",
+     "picks",
+     "totals",
+     "substitutions",
+     "gone",
+     "fellBack"
+    ],
+    "title": "DraftRewindOut",
+    "type": "object"
+   },
    "DraftSettings": {
     "additionalProperties": false,
     "properties": {
@@ -4301,6 +4395,338 @@
      "newest"
     ],
     "title": "ResearchUsed",
+    "type": "object"
+   },
+   "RewindDraftOut": {
+    "additionalProperties": false,
+    "properties": {
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "draftType": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafttype"
+     },
+     "mock": {
+      "title": "Mock",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Problem"
+     },
+     "rounds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rounds"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "startedAt": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startedat"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "draftId",
+     "season",
+     "name",
+     "startedAt",
+     "week",
+     "draftType",
+     "mock",
+     "teams",
+     "rounds",
+     "problem"
+    ],
+    "title": "RewindDraftOut",
+    "type": "object"
+   },
+   "RewindPickOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advised": {
+      "$ref": "#/components/schemas/RewindPlayerOut"
+     },
+     "agreed": {
+      "title": "Agreed",
+      "type": "boolean"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "real": {
+      "$ref": "#/components/schemas/RewindPlayerOut"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "valueGap": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valuegap"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "real",
+     "advised",
+     "agreed",
+     "valueGap"
+    ],
+    "title": "RewindPickOut",
+    "type": "object"
+   },
+   "RewindPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "adviceValue": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advicevalue"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "seasonPoints": {
+      "title": "Seasonpoints",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "seasonPoints",
+     "adviceValue"
+    ],
+    "title": "RewindPlayerOut",
+    "type": "object"
+   },
+   "RewindTotalsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advisedPlace": {
+      "title": "Advisedplace",
+      "type": "number"
+     },
+     "advisedPlayoffs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advisedplayoffs"
+     },
+     "advisedPoints": {
+      "title": "Advisedpoints",
+      "type": "number"
+     },
+     "advisedTitle": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advisedtitle"
+     },
+     "advisedWinRate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advisedwinrate"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "gainPerWeek": {
+      "title": "Gainperweek",
+      "type": "number"
+     },
+     "lineups": {
+      "title": "Lineups",
+      "type": "string"
+     },
+     "realPlace": {
+      "title": "Realplace",
+      "type": "number"
+     },
+     "realPlayoffs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Realplayoffs"
+     },
+     "realPoints": {
+      "title": "Realpoints",
+      "type": "number"
+     },
+     "realTitle": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Realtitle"
+     },
+     "realWinRate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Realwinrate"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "lineups",
+     "weeks",
+     "realPoints",
+     "advisedPoints",
+     "gain",
+     "gainPerWeek",
+     "realPlace",
+     "advisedPlace",
+     "realWinRate",
+     "advisedWinRate",
+     "realPlayoffs",
+     "advisedPlayoffs",
+     "realTitle",
+     "advisedTitle"
+    ],
+    "title": "RewindTotalsOut",
     "type": "object"
    },
    "Role": {
@@ -7608,6 +8034,141 @@
     "summary": "Practice Players",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/rewind/sleeper/drafts": {
+   "get": {
+    "operationId": "rewind_drafts_api_v1_rewind_sleeper_drafts_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RewindDraftOut"
+         },
+         "title": "Response Rewind Drafts Api V1 Rewind Sleeper Drafts Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rewind Drafts",
+    "tags": [
+     "rewind"
+    ]
+   }
+  },
+  "/api/v1/rewind/{platform}/{draft_id}": {
+   "get": {
+    "operationId": "rewind_draft_api_v1_rewind__platform___draft_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn)$",
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "User"
+      }
+     },
+     {
+      "in": "query",
+      "name": "seat",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 20,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Seat"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftRewindOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rewind Draft",
+    "tags": [
+     "rewind"
     ]
    }
   },
