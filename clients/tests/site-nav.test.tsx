@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { SITE_PAGES, SiteNav, type SitePage } from "../src/ui/SiteNav";
+import { SITE_PAGES, SiteNav } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
