@@ -2994,6 +2994,134 @@
     "title": "Position",
     "type": "string"
    },
+   "PowerRankings": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueAveragePoints": {
+      "title": "Leagueaveragepoints",
+      "type": "number"
+     },
+     "leagueRecentPoints": {
+      "title": "Leaguerecentpoints",
+      "type": "number"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/PowerTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "leagueAveragePoints",
+     "leagueRecentPoints",
+     "teams"
+    ],
+    "title": "PowerRankings",
+    "type": "object"
+   },
+   "PowerTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "allPlayGames": {
+      "title": "Allplaygames",
+      "type": "integer"
+     },
+     "allPlayWins": {
+      "title": "Allplaywins",
+      "type": "number"
+     },
+     "averagePoints": {
+      "title": "Averagepoints",
+      "type": "number"
+     },
+     "blurb": {
+      "title": "Blurb",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "movement": {
+      "title": "Movement",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "previousRank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previousrank"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "number"
+     },
+     "recentPoints": {
+      "title": "Recentpoints",
+      "type": "number"
+     },
+     "streak": {
+      "title": "Streak",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "name",
+     "rank",
+     "previousRank",
+     "movement",
+     "rating",
+     "allPlayWins",
+     "allPlayGames",
+     "averagePoints",
+     "recentPoints",
+     "streak",
+     "history",
+     "blurb"
+    ],
+    "title": "PowerTeamOut",
+    "type": "object"
+   },
    "PracticePlayer": {
     "additionalProperties": false,
     "properties": {
@@ -6397,6 +6525,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/power": {
+   "get": {
+    "operationId": "espn_power_api_v1_espn_leagues__league_id__power_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PowerRankings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Power",
+    "tags": [
+     "power rankings"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/trade-analysis": {
    "post": {
     "operationId": "espn_trade_analysis_api_v1_espn_leagues__league_id__trade_analysis_post",
@@ -7750,6 +7921,49 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/power": {
+   "get": {
+    "operationId": "sleeper_power_api_v1_sleeper_leagues__league_id__power_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PowerRankings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Power",
+    "tags": [
+     "power rankings"
     ]
    }
   },

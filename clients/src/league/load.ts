@@ -39,7 +39,7 @@ export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
 }
 
-type Answer = { status: number; json(): Promise<unknown> };
+export type Answer = { status: number; json(): Promise<unknown> };
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */

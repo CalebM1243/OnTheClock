@@ -139,6 +139,32 @@ def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
     assert not any(p["name"].lstrip("-").isdigit() for p in mine["gives"] + mine["gets"])
 
 
+def test_the_real_league_gets_power_rankings(api: TestClient) -> None:
+    _post_both(api)
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/power")
+    assert response.status_code == 200, response.text
+    power = response.json()
+    assert _finite(power)
+    assert power["week"] == WEEKS
+    teams = power["teams"]
+    assert len(teams) == TEAMS
+    assert {t["name"] for t in teams} == {f"Team {t}" for t in range(1, TEAMS + 1)}
+    assert [t["rank"] for t in teams] == sorted(t["rank"] for t in teams)
+    assert teams[0]["rank"] == 1
+    assert [t["rating"] for t in teams] == sorted((t["rating"] for t in teams), reverse=True)
+    # Every pair of teams meets once a week in all-play: the wins add up to all the games.
+    pairs = TEAMS * (TEAMS - 1) // 2
+    assert sum(t["allPlayWins"] for t in teams) == pytest.approx(pairs * WEEKS, abs=0.6)
+    assert all(t["allPlayGames"] == (TEAMS - 1) * WEEKS for t in teams)
+    for team in teams:
+        assert len(team["history"]) == WEEKS
+        assert team["blurb"].endswith(".")
+        assert team["averagePoints"] > 0
+    # Somebody moved between weeks 13 and 14, and the moves cancel out.
+    assert any(t["movement"] != 0 for t in teams)
+    assert sum(t["movement"] for t in teams) == 0
+
+
 def test_the_real_league_draft_is_graded_against_its_season(api: TestClient) -> None:
     _post_both(api)
     response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/draft-report")

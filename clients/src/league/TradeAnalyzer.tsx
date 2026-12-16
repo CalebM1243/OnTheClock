@@ -9,7 +9,9 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TradeLeagueOut, TradePlayerOut, TradeSideOut, TradeTeamOut } from "../core/api.gen";
-import type { LeagueFetch, Platform } from "./load";
+import { ANALYZER_CSS } from "./analyzer.styles";
+import { loadChoice, type LeagueFetch, type Platform } from "./load";
+import { NoLeague, useChosenLeague } from "./Moves";
 import {
   analyzeTrade,
   loadTradeLeague,
@@ -17,6 +19,7 @@ import {
   type LoadedTrade,
   type LoadedTradeLeague,
 } from "./trade-load";
+import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
   readonly serverUrl: string;
@@ -292,3 +295,31 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
     </div>
   );
 }
+
+/** The tab: the analyzer for the league chosen on the Waivers tab (Sleeper) or the ESPN
+ * league the extension last sent. */
+function TradePanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (leagueId === undefined || leagueId === null) {
+    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+  }
+  const { serverUrl, fetch, token, platform, storage } = props;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  return (
+    <TradeAnalyzer
+      serverUrl={serverUrl}
+      fetch={fetch}
+      token={token}
+      platform={platform}
+      leagueId={leagueId}
+      username={username}
+    />
+  );
+}
+
+export const tradeTab: LeagueTab = {
+  id: "trade",
+  label: "Trade analyzer",
+  panel: (props) => <TradePanel {...props} />,
+  css: ANALYZER_CSS,
+};
