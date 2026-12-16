@@ -5,16 +5,16 @@ Only team-by-week points are kept, never rosters or players."""
 from __future__ import annotations
 
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.league_memory import MAX_CALLERS, MAX_LEAGUES_PER_CALLER, LeagueMemory
 from ontheclock.powerrank.service import LeagueWeeks
 
+__all__ = ["KEEP_SECONDS", "MAX_CALLERS", "MAX_LEAGUES_PER_CALLER", "KeptWeeks", "PowerStore"]
+
 KEEP_SECONDS = 7 * 24 * 3600.0
-MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
 
 
 @dataclass(frozen=True)
@@ -25,37 +25,11 @@ class KeptWeeks:
     at: float
 
 
-class PowerStore:
+class PowerStore(LeagueMemory[KeptWeeks]):
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
-        self._monotonic = monotonic
-        self._by_caller: OrderedDict[str, OrderedDict[str, KeptWeeks]] = OrderedDict()
+        super().__init__(KEEP_SECONDS, monotonic)
 
     def put(
         self, caller: str, league_id: str, season: int, league: LeagueWeeks, read_at: datetime
     ) -> None:
-        leagues = self._by_caller.setdefault(caller, OrderedDict())
-        self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptWeeks(league, season, read_at, self._monotonic())
-        leagues.move_to_end(league_id)
-        while len(leagues) > MAX_LEAGUES_PER_CALLER:
-            leagues.popitem(last=False)
-        while len(self._by_caller) > MAX_CALLERS:
-            self._by_caller.popitem(last=False)
-
-    def get(self, caller: str, league_id: str) -> KeptWeeks | None:
-        leagues = self._by_caller.get(caller)
-        if leagues is None:
-            return None
-        kept = leagues.get(league_id)
-        if kept is not None and self._monotonic() - kept.at >= KEEP_SECONDS:
-            del leagues[league_id]
-            if not leagues:
-                del self._by_caller[caller]
-            return None
-        return kept
-
-    def count(self, caller: str) -> int:
-        return len(self._by_caller.get(caller, {}))
-
-    def forget(self, caller: str) -> int:
-        return len(self._by_caller.pop(caller, {}))
+        self._keep(caller, league_id, KeptWeeks(league, season, read_at, self._now()))

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import random
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -27,11 +26,12 @@ from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.models import DraftContext, ExtensionModel
+from ontheclock.league_memory import MAX_CALLERS as MAX_CALLERS
+from ontheclock.league_memory import MAX_LEAGUES_PER_CALLER as MAX_LEAGUES_PER_CALLER
+from ontheclock.league_memory import LeagueMemory
 from ontheclock.practice.league import MIN_TEAMS, YOU, LeagueNotUsableError
 
 KEEP_SECONDS = 14 * 24 * 3600.0
-MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
 
 
 class EspnPracticeSnapshot(ExtensionModel):
@@ -56,50 +56,18 @@ class KeptLeague:
         return self.league.settings.name or f"ESPN league {self.league_id}"
 
 
-class EspnPracticeLeagues:
+class EspnPracticeLeagues(LeagueMemory[KeptLeague]):
     """The ESPN leagues each caller's extension sent, most recent first."""
 
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
-        self._monotonic = monotonic
-        self._by_caller: OrderedDict[str, OrderedDict[str, KeptLeague]] = OrderedDict()
+        super().__init__(KEEP_SECONDS, monotonic)
 
     def put(self, caller: str, league_id: str, snapshot: EspnPracticeSnapshot) -> KeptLeague:
         kept = KeptLeague(
-            league_id, snapshot.season, snapshot.team_id, snapshot.league, self._monotonic()
+            league_id, snapshot.season, snapshot.team_id, snapshot.league, self._now()
         )
-        leagues = self._by_caller.setdefault(caller, OrderedDict())
-        self._by_caller.move_to_end(caller)
-        leagues[league_id] = kept
-        leagues.move_to_end(league_id)
-        while len(leagues) > MAX_LEAGUES_PER_CALLER:
-            leagues.popitem(last=False)
-        while len(self._by_caller) > MAX_CALLERS:
-            self._by_caller.popitem(last=False)
+        self._keep(caller, league_id, kept)
         return kept
-
-    def leagues(self, caller: str) -> list[KeptLeague]:
-        self._expire(caller)
-        return list(reversed(self._by_caller.get(caller, OrderedDict()).values()))
-
-    def get(self, caller: str, league_id: str) -> KeptLeague | None:
-        self._expire(caller)
-        return self._by_caller.get(caller, OrderedDict()).get(league_id)
-
-    def count(self, caller: str) -> int:
-        return len(self.leagues(caller))
-
-    def forget(self, caller: str) -> int:
-        return len(self._by_caller.pop(caller, OrderedDict()))
-
-    def _expire(self, caller: str) -> None:
-        leagues = self._by_caller.get(caller)
-        if leagues is None:
-            return
-        now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
-            del leagues[league_id]
-        if not leagues:
-            del self._by_caller[caller]
 
 
 def espn_practice_context(
