@@ -23,8 +23,10 @@ the league's five closest games and five biggest blowouts.
 The extension reads the games in the person's browser (their ESPN login) on any page
 of the league, next to the report card's history (`clients/src/core/espn-rivalry.ts`):
 
-* This season and up to 5 earlier ones (`status.previousSeasons`), one request each:
-  `?view=mMatchupScore&view=mTeam&view=mSettings`. Games after
+* This season from the league views the reader already has (teams, owners, settings) and
+  the schedule the report card's history reads (`?view=mStandings`); up to 5 earlier
+  seasons (`status.previousSeasons`), one request each:
+  `?view=mStandings&view=mTeam&view=mSettings`. Games after
   `scheduleSettings.matchupPeriodCount` (playoffs) and 0-0 games are dropped.
 * A past season's teams are renumbered to this season's by the team's owner
   (`primaryOwner`), matched in the page; owner ids are never sent. Games with an owner
@@ -41,3 +43,11 @@ of the league, next to the report card's history (`clients/src/core/espn-rivalry
   streaks, closest and blowout lists).
 * `backend/src/ontheclock/rivalry/sleeper.py`, `espn.py`, `store.py`, `service.py`, `api/rivalries.py`.
 * `clients/src/league/rivalry.ts` (one team's view, nemesis/victim), `Rivalries.tsx`.
+
+## Real-league check
+
+`backend/tests/fixtures/espn/league/snapshots/rivalries.json` is what the extension sends
+for the real 12-team capture (docs/REAL-LEAGUE-TEST.md). `test_espn_league_real.py` posts
+it and checks 84 games (6 a week over 14 weeks), no games left out, a first-season league
+(one season), and that each team's head-to-head wins and losses add up to ESPN's own
+record for it.

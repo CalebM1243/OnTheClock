@@ -17,6 +17,34 @@ const CARD: TransactionCard = {
   weeksGraded: 9,
   teamNames: {},
   readAt: null,
+  profiles: [
+    {
+      team: 3,
+      trades: 1,
+      tradeNet: 28,
+      pickups: 2,
+      pickupHits: 1,
+      hitRate: 0.5,
+      dropRegret: { player: "Dropped Dan", points: 41.2 },
+      lineupEfficiency: 0.93,
+      benchPoints: 55.4,
+      weeks: 9,
+      badges: ["trade_shark", "mystery_code"],
+    },
+    {
+      team: 5,
+      trades: 0,
+      tradeNet: 0,
+      pickups: 0,
+      pickupHits: 0,
+      hitRate: null,
+      dropRegret: null,
+      lineupEfficiency: null,
+      benchPoints: 0,
+      weeks: 0,
+      badges: [],
+    },
+  ],
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 3 },
     { team: 5, trades: -18, waivers: 0, total: -18, moves: 1 },
@@ -34,6 +62,11 @@ const CARD: TransactionCard = {
           gives: ["Bad One", "Bad Two", "Bad Three"],
           gain: 28,
           weeks: 8,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+          trailWeeks: [4, 5],
         },
         {
           team: 5,
@@ -41,6 +74,11 @@ const CARD: TransactionCard = {
           gives: ["Star Back"],
           gain: -18,
           weeks: 8,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+          trailWeeks: [4, 5],
         },
       ],
     },
@@ -49,7 +87,20 @@ const CARD: TransactionCard = {
       week: 6,
       winner: null,
       swing: 12.5,
-      sides: [{ team: 3, gets: ["Cal Pickup"], gives: [], gain: 12.5, weeks: 6 }],
+      sides: [
+        {
+          team: 3,
+          gets: ["Cal Pickup"],
+          gives: [],
+          gain: 12.5,
+          weeks: 6,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+          trailWeeks: [4, 5],
+        },
+      ],
     },
   ],
 };
@@ -124,20 +175,42 @@ describe("transactions", () => {
       />,
     );
     expect(await screen.findByText(/Team 3 won the trade/)).toBeTruthy();
-    expect(
-      screen.getByText(/Team 3 got Star Back for Bad One, Bad Two, Bad Three: \+28.0 pts/),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Team 5 got Bad One, Bad Two, Bad Three for Star Back: -18.0 pts".replace(
-          "Team 5",
-          "Team 5",
-        ),
-        { exact: false },
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("Team 3 got Cal Pickup")).toBeTruthy();
-    expect(screen.getByText("+32.5")).toBeTruthy();
+    expect(screen.getAllByText("+28.0 pts").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("-18.0 pts").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Star Back").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cal Pickup").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("+32.5").length).toBeGreaterThan(0);
+    expect(screen.getByText("League leaderboard")).toBeTruthy();
+    expect(screen.getByText("Best trader")).toBeTruthy();
+    expect(screen.getByText(/Ranked by points above replacement/)).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: /Net starting/ }).length).toBe(1);
+  });
+
+  it("shows a picture when there is one and letters when it fails", async () => {
+    const photo = "https://sleepercdn.com/content/nfl/players/thumb/1.jpg";
+    const withPhoto: TransactionCard = {
+      ...CARD,
+      moves: CARD.moves.map((m) => ({
+        ...m,
+        sides: m.sides.map((s) => ({ ...s, getsPhotos: s.gets.map(() => photo) })),
+      })),
+    };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, withPhoto));
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+    await screen.findByText(/Team 3 won the trade/);
+    const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
+    expect(img.getAttribute("alt")).toBe("");
+    fireEvent.error(img);
+    await waitFor(() => expect(container.contains(img)).toBe(false));
   });
 
   it("shows the teams' own names, and Team N for one without a name", async () => {
@@ -154,18 +227,82 @@ describe("transactions", () => {
       />,
     );
     expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
-    expect(screen.getByText("Little Lambs got Cal Pickup")).toBeTruthy();
-    expect(screen.getByText("Little Lambs")).toBeTruthy();
-    expect(screen.getByText("Team 5")).toBeTruthy();
+    expect(screen.getAllByText("Little Lambs").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+
+  it("shows a card per manager, with badges and plain words for gaps", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
+    expect(screen.getByText("Trade shark")).toBeTruthy();
+    expect(screen.queryByText("mystery_code")).toBeNull();
+    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
+    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
+    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
+    expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
+    expect(screen.getByText("Not known")).toBeTruthy();
+  });
+
+  it("says so when a card has no profiles", async () => {
+    const old = { ...CARD, profiles: undefined };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, old));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByText(/No manager profiles yet/)).toBeTruthy();
   });
 
   it("words one side and signs points", () => {
-    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 }, { "2": "Rams" })).toBe(
-      "Rams got nothing for A",
-    );
-    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 })).toBe(
-      "Team 2 got nothing for A",
-    );
+    expect(
+      sideText(
+        {
+          team: 2,
+          gets: [],
+          gives: ["A"],
+          gain: 0,
+          weeks: 0,
+          firstWeek: 4,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [5, 12],
+          trailWeeks: [4, 5],
+        },
+        { "2": "Rams" },
+      ),
+    ).toBe("Rams got nothing for A");
+    expect(
+      sideText({
+        team: 2,
+        gets: [],
+        gives: ["A"],
+        gain: 0,
+        weeks: 0,
+        firstWeek: 4,
+        getsPhotos: [],
+        givesPhotos: [],
+        trail: [5, 12],
+        trailWeeks: [4, 5],
+      }),
+    ).toBe("Team 2 got nothing for A");
     expect(points(3)).toBe("+3.0");
     expect(points(-3)).toBe("-3.0");
     expect(points(0)).toBe("0.0");
@@ -219,5 +356,58 @@ describe("Transactions as the season recap", () => {
     );
     expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+});
+
+describe("every trade and pickup can be seen", () => {
+  // The real ESPN league snapshot (backend/tests/fixtures/espn/league/snapshots/
+  // history.json) grades to 31 trades; test_espn_league_real.py pins that count.
+  const many = (n: number, kind: "trade" | "waiver"): TransactionCard["moves"] =>
+    Array.from({ length: n }, (_, i) => ({
+      ...(CARD.moves[kind === "trade" ? 0 : 1] as TransactionCard["moves"][number]),
+      week: i + 1,
+      swing: 100 - i,
+      sides: (CARD.moves[kind === "trade" ? 0 : 1] as TransactionCard["moves"][number]).sides.map(
+        (s) => ({ ...s, gets: [`${kind} player ${i + 1}`] }),
+      ),
+    }));
+
+  const show = (card: TransactionCard) =>
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="espn"
+        leagueId="555"
+        onKey={() => undefined}
+      />,
+    );
+
+  it("shows the top 8 trades, then all 31 on request, and back", async () => {
+    const { container } = show({ ...CARD, moves: many(31, "trade") });
+    const button = await screen.findByRole("button", { name: "Show all 31 trades" });
+    const tradeRows = () => container.querySelectorAll(".otl-trade").length;
+    expect(tradeRows()).toBe(8);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(tradeRows()).toBe(31);
+    expect(screen.getAllByText("trade player 31").length).toBeGreaterThan(0);
+    const back = screen.getByRole("button", { name: "Show the top 8 trades" });
+    expect(back.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(back);
+    expect(tradeRows()).toBe(8);
+  });
+
+  it("lets every pickup be seen too", async () => {
+    const { container } = show({ ...CARD, moves: many(12, "waiver") });
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 12 pickups" }));
+    expect(container.querySelectorAll(".otl-pickup")).toHaveLength(12);
+  });
+
+  it("has no button when everything already fits", async () => {
+    show({ ...CARD, moves: many(8, "trade") });
+    await screen.findAllByText(/won the trade/);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

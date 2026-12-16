@@ -157,7 +157,7 @@ describe("ESPN rivalry games", () => {
   it("reads a season with its schedule, teams and settings", () => {
     expect(seasonGamesUrl({ leagueId: "1111", season: 2026 }, 2024)).toBe(
       "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2024/segments/0/leagues/1111" +
-        "?view=mMatchupScore&view=mTeam&view=mSettings",
+        "?view=mStandings&view=mTeam&view=mSettings",
     );
   });
 });

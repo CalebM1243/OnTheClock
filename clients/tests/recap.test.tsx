@@ -8,10 +8,11 @@ import { buildAwards, recapText } from "../src/league/recap";
 afterEach(cleanup);
 
 const CARD: TransactionCard = {
+  whatif: null,
   weeksGraded: 9,
   readAt: null,
-  whatif: null,
   teamNames: {},
+  profiles: [],
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 4 },
     { team: 5, trades: -18, waivers: 0, total: -18, moves: 1 },
@@ -23,8 +24,30 @@ const CARD: TransactionCard = {
       winner: 3,
       swing: 46,
       sides: [
-        { team: 3, gets: ["Star"], gives: ["A", "B"], gain: 28, weeks: 8 },
-        { team: 5, gets: ["A", "B"], gives: ["Star"], gain: -18, weeks: 8 },
+        {
+          team: 3,
+          gets: ["Star"],
+          gives: ["A", "B"],
+          gain: 28,
+          weeks: 8,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
+        {
+          team: 5,
+          gets: ["A", "B"],
+          gives: ["Star"],
+          gain: -18,
+          weeks: 8,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
       ],
     },
     {
@@ -32,7 +55,20 @@ const CARD: TransactionCard = {
       week: 2,
       winner: null,
       swing: 12,
-      sides: [{ team: 3, gets: ["Wire"], gives: [], gain: 12, weeks: 9 }],
+      sides: [
+        {
+          team: 3,
+          gets: ["Wire"],
+          gives: [],
+          gain: 12,
+          weeks: 9,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
+      ],
     },
   ],
 };
@@ -105,7 +141,18 @@ describe("Recap", () => {
   });
 });
 
-const side = (team: number, gain: number) => ({ team, gets: ["X"], gives: ["Y"], gain, weeks: 5 });
+const side = (team: number, gain: number) => ({
+  team,
+  gets: ["X"],
+  gives: ["Y"],
+  gain,
+  weeks: 5,
+  firstWeek: null,
+  getsPhotos: [],
+  givesPhotos: [],
+  trail: [],
+  trailWeeks: [],
+});
 const trade = (week: number, winner: number | null, a: number, b: number) => ({
   kind: "trade" as const,
   week,
@@ -117,10 +164,11 @@ const trade = (week: number, winner: number | null, a: number, b: number) => ({
 describe("trade award picking", () => {
   it("picks the worst side across all trades, not the biggest swing's loser", () => {
     const card: TransactionCard = {
+      whatif: null,
       weeksGraded: 5,
       readAt: null,
-      whatif: null,
       teamNames: {},
+      profiles: [],
       teams: [],
       moves: [trade(2, 1, 50, -5), trade(3, 2, 2, -30)],
     };
@@ -132,10 +180,11 @@ describe("trade award picking", () => {
 
   it("skips ties and trades where nobody lost or won", () => {
     const card: TransactionCard = {
+      whatif: null,
       weeksGraded: 5,
       readAt: null,
-      whatif: null,
       teamNames: {},
+      profiles: [],
       teams: [],
       moves: [trade(2, null, 40, -40), trade(3, 1, 4, 3)],
     };
@@ -149,10 +198,11 @@ describe("award thresholds", () => {
   const ids = (teams: TransactionCard["teams"], swing = 0): string[] =>
     buildAwards({
       transactions: {
+        whatif: null,
         weeksGraded: 1,
         readAt: null,
-        whatif: null,
         teamNames: {},
+        profiles: [],
         teams,
         moves: [{ kind: "waiver", week: 1, winner: null, swing, sides: [side(1, swing)] }],
       },
@@ -201,10 +251,11 @@ describe("Recap copy failures", () => {
 
 describe("recap boundaries", () => {
   const tradeCard = (a: number, b: number): TransactionCard => ({
+    whatif: null,
     weeksGraded: 1,
     readAt: null,
-    whatif: null,
     teamNames: {},
+    profiles: [],
     teams: [],
     moves: [trade(1, 1, a, b)],
   });
@@ -239,10 +290,11 @@ describe("recap boundaries", () => {
   it("writes zero without a plus and no trailing space for an empty detail", () => {
     const awards = buildAwards({
       transactions: {
+        whatif: null,
         weeksGraded: 1,
         readAt: null,
-        whatif: null,
         teamNames: {},
+        profiles: [],
         teams: [{ team: 1, trades: 0, waivers: 0, total: 0, moves: 3 }],
         moves: [],
       },

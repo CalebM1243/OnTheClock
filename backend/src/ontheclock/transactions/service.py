@@ -21,6 +21,16 @@ from ontheclock.transactions.season import season_input, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 
+
+def sleeper_photo(player: str) -> str:
+    """Sleeper's headshot for a player ("" for a defense, whose id is a team code)."""
+    return (
+        f"https://sleepercdn.com/content/nfl/players/thumb/{player}.jpg"
+        if player.isdecimal()
+        else ""
+    )
+
+
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 """A graded league is kept this long (a read is about 35 Sleeper calls)."""
@@ -112,7 +122,9 @@ class TransactionService:
         whatif = await asyncio.to_thread(
             whatif_of, data, moves_in, sleeper_schedule(league_season), names
         )
-        return card_of(report, names, len(data.rosters), whatif=whatif)
+        return card_of(
+            report, names, len(data.rosters), data=data, photo=sleeper_photo, whatif=whatif
+        )
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
         if self._names is None or self._names_season != season:

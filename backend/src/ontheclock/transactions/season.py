@@ -38,17 +38,21 @@ def season_input(
     rosters: dict[int, dict[int, frozenset[str]]] = {}
     points: dict[int, dict[str, float]] = {}
     replacement: dict[int, dict[Position, float]] = {}
+    starters: dict[int, dict[int, frozenset[str]]] = {}
     for week in season.weeks:
         played = [t for t in week.teams if any(p != EMPTY_SLOT for p in t.starters)]
         if not played:
             continue
         rosters[week.week] = {t.roster_id: frozenset(t.players) for t in played}
         points[week.week] = {p: v for t in played for p, v in t.player_points.items()}
+        starters[week.week] = {
+            t.roster_id: frozenset(p for p in t.starters if p != EMPTY_SLOT) for t in played
+        }
         replacement[week.week] = replacement_level(
             ((set(t.starters), t.player_points) for t in played), positions
         )
     data = SeasonData(
-        lineup_seats(season.roster_positions), positions, rosters, points, replacement
+        lineup_seats(season.roster_positions), positions, rosters, points, replacement, starters
     )
     moves = [m for week in season.weeks for t in week.transactions if (m := _move(t)) is not None]
     return data, moves

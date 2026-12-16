@@ -3,7 +3,9 @@
  * ESPN with the person's login (`POST /api/v1/espn/leagues/{league}/rivalries`,
  * docs/RIVALRIES.md): this season's and up to {@link MAX_RIVALRY_PAST} earlier ones.
  *
- * Each season is read with `?view=mMatchupScore&view=mTeam&view=mSettings`: the schedule
+ * This season comes from the league views the reader already has (teams, owners,
+ * settings) and the schedule the report card's history reads (`?view=mStandings`). An
+ * earlier season is read with `?view=mStandings&view=mTeam&view=mSettings`: the schedule
  * with each side's `totalPoints`, the teams and their owners, and
  * `scheduleSettings.matchupPeriodCount` (the regular season; playoff games are left
  * out). A past season's teams are renumbered to this season's by the team's owner,
@@ -43,7 +45,7 @@ function int(value: unknown): number | null {
 export function seasonGamesUrl(page: LeaguePage, season: number): string {
   return (
     `${READS}/${season}/segments/0/leagues/${page.leagueId}` +
-    "?view=mMatchupScore&view=mTeam&view=mSettings"
+    "?view=mStandings&view=mTeam&view=mSettings"
   );
 }
 

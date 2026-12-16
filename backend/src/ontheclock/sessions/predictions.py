@@ -578,6 +578,44 @@ class PredictionService:
             and any(kept is report for kept in draft.reports.values())
         )
 
+    # ------------------------------------------- for drafts the server plays itself
+
+    def predictor(self, context: DraftContext) -> LivePredictor:
+        """The predictor for ``context`` (what a practice draft's computer seats draft
+        from). Raises :class:`PredictionsNotSetUpError` on a server with no models, or
+        :class:`PredictionUnavailableError` for a draft the models don't cover."""
+        if self._predictor_for is None:
+            raise PredictionsNotSetUpError("this server has no pick models set up")
+        return self._predictor_for(context)
+
+    async def room_places(self, context: DraftContext) -> Mapping[str, float] | None:
+        """The room's own list for ``context`` (``None``: none can be read)."""
+        if self._room_list is None or self._closed:
+            return None
+        return await self._read_list(self._room_list, context)
+
+    async def starting_styles(self, context: DraftContext) -> tuple[Mapping[str, Array], str]:
+        """The managers' starting styles from their past drafts, and a one-line note on
+        what was used. ``({}, why)`` when nothing can be read: never raises. Waits its
+        turn with the reads of followed drafts and takes at most
+        ``history_timeout_seconds``."""
+        source = self._history
+        if source is None or self._closed:
+            return {}, "past drafts are not used on this server"
+        try:
+            async with self._reading_turn, asyncio.timeout(self.limits.history_timeout_seconds):
+                priors, report = await source(context)
+        except TimeoutError:
+            return {}, "reading past drafts took too long"
+        except Exception as exc:  # past drafts are never why a practice draft fails
+            return {}, f"past drafts could not be used ({type(exc).__name__})"
+        if not priors:
+            return {}, report.notes[0] if report.notes else "no past drafts were found"
+        return priors, (
+            f"{report.managers_matched} of {report.managers_total} leaguemates "
+            f"have past drafts ({report.drafts_used} drafts)"
+        )
+
     def __len__(self) -> int:
         return len(self._drafts)
 
