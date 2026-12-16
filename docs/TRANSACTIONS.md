@@ -18,6 +18,16 @@ A player who left every roster counts with 0 points after he left (free agents a
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
 
+## The page (12-16 redesign)
+
+The trades tab shows a leaderboard, two charts (net points per team; the running total week
+by week from each side's `trail`) and trade cards with player headshots. Headshots are
+loaded by the visitor's browser from `sleepercdn.com` (Sleeper ids) or `a.espncdn.com` (ESPN
+ids), the only hosts the dashboard's CSP `img-src` allows besides itself; pictures are sent
+with no referrer, are decorative (names are written beside them) and fall back to initials.
+Defenses have no picture. `tests/e2e/trades-fixture.mjs` holds an invented league used by the
+accessibility check.
+
 ## Manager profiles
 
 League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Profiles.tsx`): one card per team from the same data the moves are graded on. Trades (count and net lineup points), pickups (waiver and free-agent adds, and the share that added lineup points), biggest drop regret (a dropped player's points for other teams, at least 25), and lineup accuracy (started points over the best lineup the roster allowed each week, from `SeasonData.starters`; like with like: only starters of a known position count, negative points count as 0, capped at 100%; the points left on the bench). Badges (trade machine, trade shark, fleeced, wire hawk, waiver sniper, sharp lineups, lineup slips, drop regret) go only to a clear, untied leader past a minimum (3 trades, 4 pickups, 5 trade points, 25 regret points, a 50% hit rate for the sniper, 2 points of lineup efficiency from the median, which needs at least 4 teams with known lineups). Teams are labelled by team name only; no account or manager names are read or kept. Draft tendencies (PR 147's habits) are not here yet: they need the league's past drafts, which this card does not carry.

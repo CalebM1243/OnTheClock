@@ -130,10 +130,15 @@ export interface CardMoveOut {
 }
 
 export interface CardSideOut {
+  readonly firstWeek: number | null;
   readonly gain: number;
   readonly gets: readonly string[];
+  readonly getsPhotos: readonly string[];
   readonly gives: readonly string[];
+  readonly givesPhotos: readonly string[];
   readonly team: number;
+  readonly trail: readonly number[];
+  readonly trailWeeks: readonly number[];
   readonly weeks: number;
 }
 
