@@ -79,3 +79,28 @@ def test_a_team_twice_in_a_week_or_playing_itself_is_not_a_season() -> None:
     with pytest.raises(LuckInputError):
         luck_table([Game(1, 1, 1, 90, 80)])
     assert luck_of(Schedule(tuple(twice), 14, None)) is None
+
+
+def test_a_self_game_gives_no_table() -> None:
+    assert luck_of(Schedule((Game(1, 1, 1, 90, 80), Game(1, 2, 3, 70, 60)), 14, None)) is None
+
+
+def test_scores_a_hair_apart_are_a_tie_in_the_record_and_all_play() -> None:
+    games = [Game(1, 1, 2, 100.0, 100.0000000001), Game(1, 3, 4, 120, 50)]
+    teams = {t.team: t for t in luck_table(games).teams}
+    for team in (1, 2):
+        assert (teams[team].wins, teams[team].losses, teams[team].ties) == (0, 0, 1)
+        assert (teams[team].all_play_wins, teams[team].all_play_ties) == (1, 1)
+        assert teams[team].all_play_losses == 1
+
+
+def test_a_week_with_one_scored_team_adds_nothing() -> None:
+    from collections import defaultdict
+
+    from ontheclock.luck.compute import _all_play, _Totals
+
+    totals: defaultdict[int, _Totals] = defaultdict(_Totals)
+    _all_play(totals, {5: 99.0}, week=1)  # no other team: nothing to compare, no division
+    assert totals[5].expected == 0.0
+    assert totals[5].ap_wins == totals[5].ap_losses == totals[5].ap_ties == 0
+    assert totals[5].luck_by_week == {}
