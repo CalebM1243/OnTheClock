@@ -15,3 +15,5 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 **Where to open it**: the League page, `/app/league/` on the server (linked from the dashboard's footer), tab "Trades and pickups".
 
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
+
+Two trades between the same pair of teams in one week are shown as one trade (ESPN's trade records carry no players, so trades are found from who moved). Past 800 moves the oldest-listed pickups come first and later trades are cut.
