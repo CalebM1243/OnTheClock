@@ -17,7 +17,13 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from ontheclock.domain.enums import DraftStatus
-from ontheclock.domain.events import ContextLoaded, DraftEvent, PickMade, StatusChanged
+from ontheclock.domain.events import (
+    AuctionBlockChanged,
+    ContextLoaded,
+    DraftEvent,
+    PickMade,
+    StatusChanged,
+)
 from ontheclock.domain.models import DraftContext, DraftPick
 
 
@@ -51,6 +57,11 @@ class PracticeSource:
                 StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE)
             )
         self._done = self._done or last
+        self._poke()
+
+    def block(self, event: AuctionBlockChanged) -> None:
+        """In an auction: who is up for bids now (the panel's auction card follows it)."""
+        self._log.append(event)
         self._poke()
 
     def close(self) -> None:

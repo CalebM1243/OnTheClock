@@ -444,6 +444,73 @@
     "title": "AuctionOption",
     "type": "object"
    },
+   "AuctionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "block": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BlockOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "budgetLeft": {
+      "title": "Budgetleft",
+      "type": "integer"
+     },
+     "lastSale": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LastSaleOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxBid": {
+      "title": "Maxbid",
+      "type": "integer"
+     },
+     "phase": {
+      "anyOf": [
+       {
+        "enum": [
+         "nominate",
+         "bid"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phase"
+     },
+     "spotsLeft": {
+      "title": "Spotsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "budget",
+     "budgetLeft",
+     "maxBid",
+     "spotsLeft",
+     "phase",
+     "block",
+     "lastSale"
+    ],
+    "title": "AuctionOut",
+    "type": "object"
+   },
    "AuctionRow": {
     "additionalProperties": false,
     "properties": {
@@ -685,6 +752,61 @@
      "opponents"
     ],
     "title": "AvailabilityReport",
+    "type": "object"
+   },
+   "BlockOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "nominator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominator"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "nominator"
+    ],
+    "title": "BlockOut",
     "type": "object"
    },
    "CardMoveOut": {
@@ -1785,6 +1907,53 @@
     "title": "EspnLeagueKept",
     "type": "object"
    },
+   "EspnPracticeLeague": {
+    "additionalProperties": false,
+    "description": "An ESPN league the person's extension sent, to practice in.",
+    "properties": {
+     "draftType": {
+      "title": "Drafttype",
+      "type": "string"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "yourTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteam"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "season",
+     "teams",
+     "draftType",
+     "yourTeam"
+    ],
+    "title": "EspnPracticeLeague",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -2514,6 +2683,42 @@
     "title": "KeptOut",
     "type": "object"
    },
+   "LastSaleOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "price": {
+      "title": "Price",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "yourBid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourbid"
+     }
+    },
+    "required": [
+     "name",
+     "team",
+     "price",
+     "yourBid"
+    ],
+    "title": "LastSaleOut",
+    "type": "object"
+   },
    "LeagueFormat": {
     "additionalProperties": false,
     "description": "The calculator's league format, as read (same fields as the page's form).",
@@ -2662,6 +2867,17 @@
    "LeaguemateOut": {
     "additionalProperties": false,
     "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -2669,6 +2885,17 @@
      "slot": {
       "title": "Slot",
       "type": "integer"
+     },
+     "spotsLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spotsleft"
      }
     },
     "required": [
@@ -3880,6 +4107,16 @@
    "PracticeState": {
     "additionalProperties": false,
     "properties": {
+     "auction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "clock": {
       "anyOf": [
        {
@@ -4333,6 +4570,17 @@
        }
       ],
       "title": "Position"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
      },
      "round": {
       "title": "Round",
@@ -7308,6 +7556,50 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/practice": {
+   "post": {
+    "description": "An ESPN league's settings and teams, sent by the extension from a league page,\nfor practice drafts in it (docs/PRACTICE.md). Kept in memory only.",
+    "operationId": "espn_practice_snapshot_api_v1_espn_leagues__league_id__practice_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnPracticeLeague"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Practice Snapshot",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/transactions": {
    "get": {
     "operationId": "espn_transactions_kept_api_v1_espn_leagues__league_id__transactions_get",
@@ -7724,6 +8016,32 @@
     ]
    }
   },
+  "/api/v1/practice/espn-leagues": {
+   "get": {
+    "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
+    "operationId": "espn_practice_leagues_api_v1_practice_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnPracticeLeague"
+         },
+         "title": "Response Espn Practice Leagues Api V1 Practice Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",
@@ -7840,6 +8158,94 @@
      }
     },
     "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/bid": {
+   "post": {
+    "description": "In an auction: the most the person will pay for the player up (0 passes). He\ngoes to the highest bid at $1 over the next.",
+    "operationId": "practice_bid_api_v1_practice__draft_id__bid_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Bid",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/nominate": {
+   "post": {
+    "description": "In an auction, on the person's turn to put a player up: whom, and the most they\nwill pay. The room then bids, sells him, and goes on to the next sale that needs\nthe person.",
+    "operationId": "practice_nominate_api_v1_practice__draft_id__nominate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Nominate",
     "tags": [
      "practice"
     ]

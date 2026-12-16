@@ -19,6 +19,7 @@ from ontheclock.adapters.espn.history import EspnPastSeason
 from ontheclock.api.espn import FrameBatch, StartFeed
 from ontheclock.api.sleeper import SayPresence
 from ontheclock.domain.models import DomainModel, ExtensionModel
+from ontheclock.practice.espn import EspnPracticeSnapshot
 from ontheclock.transactions.espn import EspnHistorySnapshot
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 
@@ -28,6 +29,7 @@ SENT_BY_THE_EXTENSION: tuple[type[BaseModel], ...] = (
     SayPresence,  # PUT .../presence (ESPN and Sleeper)
     EspnHistorySnapshot,  # POST /espn/leagues/{id}/transactions
     EspnWaiverSnapshot,  # POST /espn/leagues/{id}/waivers
+    EspnPracticeSnapshot,  # POST /espn/leagues/{id}/practice
 )
 
 

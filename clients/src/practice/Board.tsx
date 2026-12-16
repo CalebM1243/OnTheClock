@@ -2,9 +2,13 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { AuctionBox, MostField } from "./Auction";
 import {
+  dollars,
   makePick,
+  nominate,
   playersLeft,
+  type Answer,
   type Client,
   type PracticePick,
   type PracticePlayer,
@@ -19,6 +23,13 @@ function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
     return (
       <div class="otp-status otp-done" role="status">
         Draft complete. Your grade and season odds are on the panel's Report tab.
+      </div>
+    );
+  }
+  if (draft.auction !== null) {
+    return (
+      <div class="otp-status" role="status">
+        Sale {draft.picksMade + 1} of {draft.totalPicks}
       </div>
     );
   }
@@ -69,6 +80,7 @@ function usePlayers(
 function PlayerList(props: {
   readonly players: readonly PracticePlayer[];
   readonly canPick: boolean;
+  readonly action: string;
   readonly onPick: (player: PracticePlayer) => void;
 }): JSX.Element {
   if (props.players.length === 0) return <p class="otp-empty">Nobody left that matches.</p>;
@@ -89,9 +101,9 @@ function PlayerList(props: {
             type="button"
             disabled={!props.canPick}
             onClick={() => props.onPick(player)}
-            aria-label={`Draft ${player.name}`}
+            aria-label={`${props.action} ${player.name}`}
           >
-            Draft
+            {props.action}
           </button>
         </li>
       ))}
@@ -112,7 +124,9 @@ function Picks(props: {
         {props.picks.map((pick) => (
           <li key={pick.pickNo} class={pick.isYou ? "otp-me" : ""}>
             <span class="otp-no" title={`Pick ${pick.pickNo} overall`}>
-              {pick.round}.{String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}
+              {pick.price === null
+                ? `${pick.round}.${String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}`
+                : `$${pick.price}`}
             </span>
             <span class="otp-pos" data-pos={pick.position ?? ""}>
               {pick.position ?? "?"}
@@ -128,6 +142,48 @@ function Picks(props: {
   );
 }
 
+/** Drafting a player in a snake draft, or putting him up in an auction (at the most
+ * the person typed). */
+function usePick(
+  api: Client,
+  draft: PracticeState,
+  onChange: (draft: PracticeState) => void,
+): {
+  readonly busy: boolean;
+  readonly problem: string | null;
+  readonly most: string;
+  readonly setMost: (most: string) => void;
+  readonly pick: (player: PracticePlayer) => void;
+} {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [most, setMost] = useState("");
+  const send = async (call: () => Promise<Answer<PracticeState>>): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const answer = await call();
+    setBusy(false);
+    if (answer.ok) {
+      setMost("");
+      onChange(answer.value);
+    } else setProblem(answer.message);
+  };
+  const pick = (player: PracticePlayer): void => {
+    const auction = draft.auction;
+    if (auction === null) {
+      void send(() => makePick(api, draft.draftId, player.playerId));
+      return;
+    }
+    const amount = dollars(most, auction.maxBid);
+    if (amount === null || amount < 1) {
+      setProblem(`First say the most you'll pay: $1 to $${auction.maxBid}.`);
+      return;
+    }
+    void send(() => nominate(api, draft.draftId, player.playerId, amount));
+  };
+  return { busy, problem, most, setMost, pick };
+}
+
 export function Board(props: {
   readonly api: Client;
   readonly draft: PracticeState;
@@ -137,17 +193,10 @@ export function Board(props: {
   const { api, draft } = props;
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [players, listProblem] = usePlayers(api, draft, query, position);
-  const pick = async (player: PracticePlayer): Promise<void> => {
-    setBusy(true);
-    setProblem(null);
-    const answer = await makePick(api, draft.draftId, player.playerId);
-    setBusy(false);
-    if (answer.ok) props.onChange(answer.value);
-    else setProblem(answer.message);
-  };
+  const { busy, problem, most, setMost, pick } = usePick(api, draft, props.onChange);
+  const auction = draft.auction;
+  const canPick = (auction === null ? draft.yourTurn : auction.phase === "nominate") && !busy;
   return (
     <section class="otp-board" aria-label="Practice draft">
       <header class="otp-head">
@@ -157,6 +206,9 @@ export function Board(props: {
         </button>
       </header>
       <Status draft={draft} />
+      {auction === null || draft.complete ? null : (
+        <AuctionBox api={api} draft={draft} auction={auction} onChange={props.onChange} />
+      )}
       {draft.notes.map((note) => (
         <p class="otp-note" key={note}>
           {note}
@@ -169,6 +221,9 @@ export function Board(props: {
       )}
       {draft.complete ? null : (
         <>
+          {auction?.phase === "nominate" ? (
+            <MostField value={most} most={auction.maxBid} onInput={setMost} />
+          ) : null}
           <div class="otp-filters">
             <input
               type="search"
@@ -194,8 +249,9 @@ export function Board(props: {
           </div>
           <PlayerList
             players={players}
-            canPick={draft.yourTurn && !busy}
-            onPick={(p) => void pick(p)}
+            canPick={canPick}
+            action={auction === null ? "Draft" : "Put up"}
+            onPick={pick}
           />
         </>
       )}

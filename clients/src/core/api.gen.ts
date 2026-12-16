@@ -83,6 +83,16 @@ export interface AuctionOption {
   readonly worth: number;
 }
 
+export interface AuctionOut {
+  readonly block: BlockOut | null;
+  readonly budget: number;
+  readonly budgetLeft: number;
+  readonly lastSale: LastSaleOut | null;
+  readonly maxBid: number;
+  readonly phase: "nominate" | "bid" | null;
+  readonly spotsLeft: number;
+}
+
 export interface AuctionRow {
   readonly auctions: number;
   readonly betterSeat: number;
@@ -119,6 +129,14 @@ export interface AvailabilityReport {
   readonly runs: number;
   readonly unknownPlayersDrafted: number;
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
+}
+
+export interface BlockOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly nominator: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
 }
 
 export interface CardMoveOut {
@@ -330,6 +348,18 @@ export interface EspnLeagueKept {
   readonly teams: number | null;
 }
 
+/**
+ * An ESPN league the person's extension sent, to practice in.
+ */
+export interface EspnPracticeLeague {
+  readonly draftType: string;
+  readonly leagueId: string;
+  readonly name: string;
+  readonly season: number;
+  readonly teams: number;
+  readonly yourTeam: string | null;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
@@ -474,6 +504,13 @@ export interface KeptOut {
   readonly what: string;
 }
 
+export interface LastSaleOut {
+  readonly name: string;
+  readonly price: number;
+  readonly team: string;
+  readonly yourBid: number | null;
+}
+
 /**
  * The calculator's league format, as read (same fields as the page's form).
  */
@@ -503,8 +540,10 @@ export interface LeagueReadOut {
 }
 
 export interface LeaguemateOut {
+  readonly budgetLeft: number | null;
   readonly name: string;
   readonly slot: number;
+  readonly spotsLeft: number | null;
 }
 
 export interface LikelyPick {
@@ -729,6 +768,7 @@ export interface PracticePlayers {
 }
 
 export interface PracticeState {
+  readonly auction: AuctionOut | null;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
@@ -817,6 +857,7 @@ export interface RecentPickOut {
   readonly name: string;
   readonly pickNo: number;
   readonly position: string | null;
+  readonly price: number | null;
   readonly round: number;
   readonly team: string;
 }
