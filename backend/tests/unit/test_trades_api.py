@@ -260,3 +260,36 @@ def test_the_store_keeps_expires_and_forgets() -> None:
     assert store.get(f"c{MAX_CALLERS}", "1") is league
     assert store.forget(f"c{MAX_CALLERS}") == 1
     assert store.forget("nobody") == 0
+
+
+def test_the_store_keeps_a_league_until_exactly_seven_days() -> None:
+    now = [0.0]
+    store = TradeLeagueStore(lambda: now[0])
+    league = make_league()
+    store.put("a", "1", league)
+    now[0] = KEEP_SECONDS - 0.001
+    assert store.get("a", "1") is league
+    now[0] = KEEP_SECONDS
+    assert store.get("a", "1") is None
+
+
+def test_a_caller_whose_leagues_all_expired_is_dropped() -> None:
+    now = [0.0]
+    store = TradeLeagueStore(lambda: now[0])
+    store.put("a", "1", make_league())
+    now[0] = KEEP_SECONDS
+    assert store.get("a", "1") is None
+    assert "a" not in store._by_caller  # no empty entry left taking a caller's place
+
+
+def test_the_store_holds_max_callers_and_evicts_the_least_recent() -> None:
+    store = TradeLeagueStore(lambda: 0.0)
+    league = make_league()
+    for n in range(MAX_CALLERS):
+        store.put(f"c{n}", "1", league)
+    assert store.get("c0", "1") is league  # exactly MAX_CALLERS: nobody evicted
+    store.put("c0", "2", league)  # c0 is now the most recent
+    store.put("new", "1", league)
+    assert store.count("c0") == 2
+    assert store.get("c1", "1") is None  # the least recent went
+    assert store.get("new", "1") is league

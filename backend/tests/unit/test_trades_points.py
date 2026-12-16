@@ -70,6 +70,28 @@ def test_playoffs_under_way_count_the_weeks_left() -> None:
     assert (9.0 - 30.0) * 2 < result.sides[0].delta < (9.0 - 30.0) * 1.5
 
 
+def test_the_last_regular_week_counts_only_itself() -> None:
+    league = make_league(week=14)
+    points = PlayerPoints(league)
+    assert points.window() == 1  # week 14 only, not the playoff weeks after it
+    assert points.of("star") == pytest.approx(30.0)
+    assert PlayerPoints(make_league(week=15)).window() == 2  # then the playoffs
+
+
+def test_the_last_week_of_the_season_can_still_be_analyzed() -> None:
+    league = make_league(week=16)
+    assert league.last_week == 16
+    assert _trade(league, ["star"], ["spare"]).weeks_counted == 1
+
+
+def test_ten_players_a_side_is_the_most_allowed() -> None:
+    names = [f"x{i}" for i in range(MAX_TRADE_PLAYERS)]
+    extra = {n: LivePlayer(n, n.upper(), Position.WR, "KC", None, 5.0, 5.0) for n in names}
+    rosters = {"1": tuple(names), "2": ("q2",)}
+    league = make_league(extra=extra, rosters=rosters)
+    assert len(_trade(league, names, ["q2"]).sides[0].gives) == MAX_TRADE_PLAYERS
+
+
 def test_an_unknown_player_counts_nothing() -> None:
     league = make_league(rosters={"1": ("ghost", "q1"), "2": ("q2",)})
     assert _trade(league, ["ghost"], ["q2"]).sides[0].points_given == 0.0
