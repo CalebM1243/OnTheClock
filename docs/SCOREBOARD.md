@@ -178,38 +178,46 @@ headline rule (measured per price band), paired against the advice above:
 ## In-season odds: playoff and title odds from the rosters
 
 The roster-based odds of issue #316 (`playoffodds/moves.py`): after week 4, 8 or 12 of
-a real 2025 Sleeper season, the rest of the season is played 2,000 times from each
-team's roster (expected points per game from the preseason projection and games so
-far, chance to play from the last game, NFL byes), on the league's real schedule. Only
-what was known then is read. Checked against who made the playoffs and who won the
-title by the league's rules. 40-league waiver crawl shard; `TALENT_SCALE` picked on
-the tune half (14 leagues), numbers below from the test half (15 leagues, run once);
-sealed leagues left out. Points-only = the weekly odds chart's model (PR 321).
+a real 2025 Sleeper season, the rest of the season is played 1,000-2,000 times from
+each team's roster (expected points per game from the preseason projection and games
+so far, chance to play from the last game, NFL byes), on the league's real schedule.
+Only what was known then is read. Checked against who made the playoffs and who won
+the title by the league's rules. `TALENT_SCALE` was picked on the tune half of a
+40-league shard; the numbers below are test-half leagues only, sealed leagues left out.
+Points-only = the weekly odds chart's model (PR 321).
+
+**Full 2025 crawl, test half: 1,979 leagues** (of 10,530 crawled; the 40 tune-shard
+leagues excluded; 21 not readable), 1,000 seasons each:
 
 | Odds | After week | Team-weeks | Brier: rosters | Brier: points-only | Brier: naive | Slope (1 = calibrated) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Playoffs | 4 | 172 | 0.174 | 0.177 | 0.241 | 1.02 |
-| Playoffs | 8 | 172 | 0.150 | 0.138 | 0.241 | 0.89 |
-| Playoffs | 12 | 150 | 0.070 | 0.066 | 0.240 | 1.02 |
-| Title | 4 | 172 | 0.076 | 0.074 | 0.080 | 0.92 |
-| Title | 8 | 172 | 0.072 | 0.071 | 0.080 | 1.01 |
-| Title | 12 | 150 | 0.073 | 0.074 | 0.079 | 0.82 |
-| Playoffs, all | | 494 | 0.134 | 0.130 | 0.240 | 0.98 |
-| Title, all | | 494 | 0.073 | 0.073 | 0.079 | 0.92 |
+| Playoffs | 4 | 21,790 | 0.178 | 0.180 | 0.242 | 0.97 |
+| Playoffs | 8 | 21,520 | 0.131 | 0.126 | 0.242 | 0.97 |
+| Playoffs | 12 | 20,856 | 0.064 | 0.064 | 0.242 | 1.01 |
+| Title | 4 | 21,790 | 0.077 | 0.078 | 0.082 | 1.00 |
+| Title | 8 | 21,520 | 0.074 | 0.075 | 0.082 | 1.01 |
+| Title | 12 | 20,856 | 0.071 | 0.071 | 0.082 | 1.05 |
+| Playoffs, all | | 64,166 | 0.1255 | 0.1243 | 0.2420 | 0.99 |
+| Title, all | | 64,166 | 0.0740 | 0.0748 | 0.0816 | 1.02 |
 
-* Calibrated: every slope is inside 0.8-1.2. About as accurate as the points-only odds
-  (no better): the rosters' value is that a move changes them, not sharper odds.
-* **Move deltas, not proven.** Test half, weeks 4/8/12: 365 team-weeks with a real
-  roster move; teams the odds said gained 1 point or more beat their odds by +0.021,
-  teams said to lose by +0.011 (slope of outcome - odds on the predicted change -0.28).
-  Widened to every week 2-13 on all 29 unsealed leagues (2,787 moves; team-weeks of one
-  team are not independent): said to gain +0.049 (518), said to lose -0.002 (554),
-  slope +0.52; but the odds after the move predict no better than before (Brier 0.1403
-  both, difference +0.00001, 95% CI -0.0009 to +0.0009). Suggestive, not shown. The
-  full 2025 crawl (thousands of leagues, on the PC) decides: `ontheclock backtest
-  waivers --odds --part test ...` (queueable since PR 330).
-* Code: branch claude/project-thread-yhx8il. Script and raw output:
-  `/mnt/project-files/playoff-odds/moves-1216/`.
+* Calibrated (slopes 0.97-1.05). Title odds a little sharper than points-only at every
+  week; playoff odds sharper early (week 4), a little worse at weeks 8-12, where the
+  record so far matters most.
+* **Move deltas point the right way.** 40,364 team-weeks with a real roster move
+  (pickups, drops, trades before the next week). Teams the odds said gained 1 point or
+  more beat their pre-move odds by +0.057 (5,807); teams said to lose, by +0.018
+  (8,212): a +0.039 difference (naive SE 0.007; a team counts up to three times, so
+  about 0.013 at worst). Slope of (outcome - pre-move odds) on the predicted change:
+  0.71, so the deltas are right in direction and somewhat too big. Paired Brier of the
+  odds after vs before the move: -0.00019 (95% CI -0.00047 to +0.00008): the deltas are
+  small, so the odds as a whole barely move. Movers beat their odds overall (active
+  managers), which is why both groups are above 0.
+* First check (40-league shard, test half, 365 moves): slope -0.28, too few to tell;
+  widened on the shard (2,787 moves): +0.049 vs -0.002, slope +0.52.
+* Code: branch claude/project-thread-yhx8il (PR 330). Scripts and raw output:
+  `/mnt/project-files/playoff-odds/moves-1216/` (full-crawl-test-2025.txt, worker.py,
+  merge.py). Re-run on the PC: `ontheclock backtest waivers --odds --part test ...`
+  (queueable); 2026 once that season's leagues are crawled (January).
 
 ## Sealed final test
 
