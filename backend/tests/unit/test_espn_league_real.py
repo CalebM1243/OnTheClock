@@ -120,6 +120,38 @@ def test_the_real_league_gets_power_rankings(api: TestClient) -> None:
     assert sum(t["movement"] for t in teams) == 0
 
 
+def test_the_real_league_draft_is_graded_against_its_season(api: TestClient) -> None:
+    _post_both(api)
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/draft-report")
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert _finite(report)
+    sent = _snapshot("history")["draft"]
+    assert len(sent) == 192  # 12 teams x 16 rounds, read from ?view=mDraftDetail
+    assert report["kind"] == "snake"
+    assert report["weeksGraded"] == WEEKS
+    assert [p["pickNo"] for p in report["picks"]] == list(range(1, len(sent) + 1))
+    # Every pick is named: one real pick (round 15) was dropped before week 1, so ESPN
+    # lists him on no roster; he is labelled, worth 0, and the rest have positions.
+    assert not any(p["name"] == "Unknown player" for p in report["picks"])
+    gone = [p for p in report["picks"] if p["name"] == "Dropped before week 1"]
+    assert [(p["pickNo"], p["value"]) for p in gone] == [(172, 0.0)]
+    assert all(p["position"] is not None for p in report["picks"] if p not in gone)
+    assert all(p["value"] >= 0 and p["expected"] >= 0 for p in report["picks"])
+    assert len({p["round"] for p in report["picks"]}) == 16
+    teams = report["teamDrafts"]
+    assert sorted(t["team"] for t in teams) == list(range(1, TEAMS + 1))
+    assert [t["rank"] for t in teams] == list(range(1, TEAMS + 1))
+    assert all(t["picks"] == 16 for t in teams)
+    assert {t["grade"] for t in teams} <= {"A+", "A", "A-", "B+", "B", "B-", "C+", "C", "D", "F"}
+    assert len({t["grade"] for t in teams}) > 2  # real drafts differ
+    assert report["teamNames"] == {str(t): f"Team {t}" for t in range(1, TEAMS + 1)}
+    assert report["steals"]
+    assert report["busts"]
+    assert len(report["roundBests"]) == 16
+    assert [c["slot"] for c in report["curve"]] == list(range(1, len(sent) + 1))
+
+
 def _league_get_routes(api: TestClient) -> list[str]:
     """Every GET route under an ESPN league, from the app's own OpenAPI document."""
     app: Any = api.app

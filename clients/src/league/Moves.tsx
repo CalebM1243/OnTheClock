@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { DraftVsReality } from "./DraftVsReality";
 import { loadChoice, loadEspnLeagues, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
@@ -54,7 +55,7 @@ export function NoLeague(props: {
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "whatif";
+    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
@@ -62,17 +63,9 @@ export function MovesPanel(
   if (leagueId === undefined || leagueId === null) {
     return <NoLeague leagueId={leagueId} platform={platform} />;
   }
-  return (
-    <Transactions
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      onKey={props.onKey}
-      as={props.as}
-    />
-  );
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  if (props.as === "draft") return <DraftVsReality {...shared} />;
+  return <Transactions {...shared} as={props.as} />;
 }
 
 export const movesTab: LeagueTab = {
