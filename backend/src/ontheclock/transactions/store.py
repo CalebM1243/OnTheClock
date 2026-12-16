@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.transactions.draft import DraftCard
 from ontheclock.transactions.report import Card
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -24,6 +25,7 @@ class KeptCard:
     card: Card
     read_at: datetime
     at: float
+    draft: DraftCard | None = None
 
 
 class CardStore:
@@ -31,10 +33,18 @@ class CardStore:
         self._monotonic = monotonic
         self._by_caller: OrderedDict[str, OrderedDict[str, KeptCard]] = OrderedDict()
 
-    def put(self, caller: str, league_id: str, season: int, card: Card, read_at: datetime) -> None:
+    def put(
+        self,
+        caller: str,
+        league_id: str,
+        season: int,
+        card: Card,
+        read_at: datetime,
+        draft: DraftCard | None = None,
+    ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptCard(league_id, season, card, read_at, self._monotonic())
+        leagues[league_id] = KeptCard(league_id, season, card, read_at, self._monotonic(), draft)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)

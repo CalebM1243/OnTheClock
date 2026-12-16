@@ -26,8 +26,11 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_draft_names,
+    espn_draft_picks,
     espn_input,
     espn_photo,
     espn_schedule,
@@ -321,12 +324,19 @@ async def espn_transactions_from_history(
             raise HTTPException(status_code=409, detail="no week has been played yet")
         report = await asyncio.to_thread(grade_season, data, moves)
         whatif = await asyncio.to_thread(whatif_of, data, moves, espn_schedule(snapshot), names)
+        drafted = await asyncio.to_thread(
+            grade_draft,
+            data,
+            espn_draft_picks(snapshot),
+            espn_draft_names(snapshot, names),
+            auction=snapshot.draft_auction,
+        )
     finally:
         slot.release()
     card = card_of(
         report, names, len(data.rosters), team_names(snapshot), data, espn_photo, whatif=whatif
     )
-    store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    store.put(_caller_key(request), league_id, snapshot.season, card, read_at, drafted)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 
