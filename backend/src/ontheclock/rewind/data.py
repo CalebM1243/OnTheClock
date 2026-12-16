@@ -141,6 +141,18 @@ def _rows(path: Path) -> list[SleeperStatRow]:
     return STAT_ROWS.validate_json(path.read_bytes())
 
 
+def _week_rows(path: Path) -> list[SleeperStatRow]:
+    """A week's rows as scoring reads them (:func:`~ontheclock.backtest.scoring.week_points`
+    uses only the id and the stats): without the player's details, and without the
+    rows it gives no points to (no ``pts_std`` and no game played). About a third of the
+    memory of the rows as read, for the same points."""
+    return [
+        SleeperStatRow.model_construct(player_id=row.player_id, stats=row.stats)
+        for row in _rows(path)
+        if "pts_std" in row.stats or row.stats.get("gp", 0.0) > 0
+    ]
+
+
 def leaks(projections: Sequence[SleeperStatRow], stats: Sequence[SleeperStatRow]) -> bool:
     """Whether the projections rank the season clearly better than their own ADP in two
     positions or more: a sign they were revised during the season (docs/BACKTEST.md)."""
@@ -162,6 +174,31 @@ def files_signature(folder: Path) -> tuple[tuple[str, int, int], ...]:
         info = path.stat()
         out.append((str(path.relative_to(folder)), info.st_size, info.st_mtime_ns))
     return tuple(out)
+
+
+def rewind_tables(tables: dict[str, Any], season: str) -> dict[str, Any]:
+    """Of a pack's ADP tables, the ones a rewind can be given: the whole-season tables,
+    and per format the latest week's table before each week of the season's rewind
+    window (what :meth:`~ontheclock.prediction.dataset.AdpBook.lookup` returns for a
+    draft of that week). The pack keeps every week; holding them all in memory took
+    about 80 MB for 2025."""
+    first, last = CLEAN_SEASONS[season]
+    year = first.split("-W")[0]
+    weeks = [f"{year}-W{n:02d}" for n in range(int(first[-2:]), int(last[-2:]) + 1)]
+    dated: dict[str, list[str]] = {}
+    keep = set()
+    for key in tables:
+        base, at, week = key.partition("@")
+        if at:
+            dated.setdefault(base, []).append(week)
+        else:
+            keep.add(key)
+    for base, have in dated.items():
+        for week in weeks:
+            earlier = [one for one in have if one < week]
+            if earlier:
+                keep.add(f"{base}@{max(earlier)}")
+    return {key: tables[key] for key in tables if key in keep}
 
 
 def load_season(root: Path, season: str) -> SeasonData:
@@ -191,8 +228,8 @@ def load_season(root: Path, season: str) -> SeasonData:
         path = week_file(root, season, week)
         if not path.is_file():
             break
-        weekly.append(_rows(path))
-    book = AdpBook.from_dict(json.loads(book_path.read_text()))
+        weekly.append(_week_rows(path))
+    book = AdpBook.from_dict(rewind_tables(json.loads(book_path.read_text()), season))
     model = max_rounds = team_range = split = None
     pack = folder / PACK
     if all((pack / name).is_file() for name in MODEL_FILES):

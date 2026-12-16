@@ -14,6 +14,9 @@ the caller's account.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import ctypes
+import gc
 import hashlib
 import logging
 import multiprocessing
@@ -63,6 +66,8 @@ FIRST_TIME_LIMIT_S = 60.0
 for 17 weeks of stats); it gets longer."""
 MAX_WAITING = 4
 CACHE_SIZE = 64
+IDLE_STOP_S = 600.0
+"""The worker process ends after this long without a job (it holds the seasons it read)."""
 RUNS = 300
 """Simulated drafts behind each pick's odds: what the fair backtests ran with
 (docs/BACKTEST.md, "Running it"), so a rewind equals ``backtest run --runs 300``."""
@@ -96,7 +101,8 @@ class RewindJob:
 
 
 _LOADED: dict[str, tuple[tuple[tuple[str, int, int], ...], SeasonData]] = {}
-"""In the worker: each season's data, with the files it was read from."""
+"""In the worker: the last season's data, with the files it was read from. One season
+only: each holds 130 to 270 MB in the worker (docs/REWIND.md), and the server has 512."""
 
 
 def run_job(job: RewindJob) -> str:
@@ -105,10 +111,21 @@ def run_job(job: RewindJob) -> str:
     signature = files_signature(season_dir(root, job.season))
     kept = _LOADED.get(job.season)
     if kept is None or kept[0] != signature:
+        _LOADED.clear()
+        _give_back_memory()
         _LOADED[job.season] = (signature, load_season(root, job.season))
     data = _LOADED[job.season][1]
     draft = CorpusDraft.model_validate_json(job.draft)
     return rewind_seat(draft, job.seat, data, rewind_config()).model_dump_json()
+
+
+def _give_back_memory() -> None:
+    """Returns the memory of the season just dropped to the system (glibc keeps freed
+    memory otherwise), so the worker's size is one season's, not the sum."""
+    gc.collect()
+    # Not glibc: the memory is reused, not returned.
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
 class Runner(Protocol):
@@ -124,21 +141,32 @@ def _lower_priority() -> None:
 
 
 class ProcessRunner:
-    """Runs jobs in one worker process; a job past its time ends the process."""
+    """Runs jobs in one worker process; a job past its time ends the process, and so
+    does :data:`IDLE_STOP_S` without a job. The worker keeps the seasons it read (its
+    memory is measured in docs/REWIND.md), so a server that served one rewind must not
+    keep paying for it through a draft."""
 
-    def __init__(self, work: Callable[[RewindJob], str] = run_job) -> None:
+    def __init__(
+        self, work: Callable[[RewindJob], str] = run_job, idle_stop_s: float = IDLE_STOP_S
+    ) -> None:
         self._work = work
+        self._idle_stop_s = idle_stop_s
         self._pool: ProcessPoolExecutor | None = None
         self._warm: set[str] = set()
+        self._running = 0
+        self._idle: asyncio.TimerHandle | None = None
 
     async def run(self, job: RewindJob, timeout_s: float) -> str:
+        self._cancel_idle()
         if self._pool is None:
             self._pool = ProcessPoolExecutor(
                 1, mp_context=multiprocessing.get_context("spawn"), initializer=_lower_priority
             )
         pool = self._pool
         limit = timeout_s if job.season in self._warm else max(timeout_s, FIRST_TIME_LIMIT_S)
-        future = asyncio.get_running_loop().run_in_executor(pool, self._work, job)
+        loop = asyncio.get_running_loop()
+        future = loop.run_in_executor(pool, self._work, job)
+        self._running += 1
         try:
             answer = await asyncio.wait_for(future, limit)
         except TimeoutError as exc:
@@ -150,10 +178,20 @@ class ProcessRunner:
             if getattr(pool, "_broken", False):
                 self._stop()
             raise
-        self._warm.add(job.season)
+        finally:
+            self._running -= 1
+            if self._running == 0 and self._pool is not None:
+                self._idle = loop.call_later(self._idle_stop_s, self._stop)
+        self._warm = {job.season}  # the worker keeps only the last season read
         return answer
 
+    def _cancel_idle(self) -> None:
+        if self._idle is not None:
+            self._idle.cancel()
+            self._idle = None
+
     def _stop(self) -> None:
+        self._cancel_idle()
         self._warm = set()  # a new worker reads every season afresh
         if self._pool is not None:
             stop_now(self._pool)

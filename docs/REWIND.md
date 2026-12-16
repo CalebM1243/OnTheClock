@@ -1,6 +1,6 @@
 # Draft rewind
 
-![The rewind on a phone](images/rewind/rewind-phone.png)
+![The rewind on a phone (a made-up draft: 2026 players picked by noisy ADP)](images/rewind/rewind-phone.png)
 
 Pick one of your past drafts, and see it replayed with OnTheClock's advice in your seat,
 pick by pick, with both teams scored on how the season really went. Page: `/app/rewind/`.
@@ -53,7 +53,23 @@ The replay runs in **one worker process** at low priority, one rewind at a time,
 the worker); past it the worker is ended and the request answers 504. Measured on one
 core: under 1 s without pick odds, 9 to 13 s with them for a 12-team, 15-round seat. Up
 to 4 more may wait; past that, 429. **No rewind starts while a live draft is under way**
-on the server (429, "try again later"): a pick must never wait for a rewind.
+on the server (429, "try again later"): a pick must never wait for a rewind. A rewind
+already running when a draft starts still finishes (up to about 13 s, at low priority).
+
+**Memory.** The worker keeps the last season it read, and only that one. It also ends
+after 10 minutes without a rewind, so a server that served one rewind doesn't carry it
+into a draft. The worker's resident memory, measured on real 2025 and 2026 data (12-16):
+
+| After | Worker RSS |
+|---|---|
+| a 2025 rewind (no odds) | 246 MB |
+| then a 2026 rewind with odds | 271 MB |
+| then a 2025 rewind again | 259 MB |
+
+Before the slimming below, the same sequence reached 697 MB. A week's stats keep only the
+rows that score, and only the id and stats of each row. Of the pack's ADP tables, the
+worker holds only those a draft of the rewind window can be given (80 MB down to 16 MB
+for 2025). When it switches season, the worker gives back the old season's memory.
 Answers are kept in memory (64 in all) per account until the season's files change, are
 listed on the account page and are dropped when the account is deleted. Nothing about the
 person is written to disk: the season files hold only Sleeper's public stats.

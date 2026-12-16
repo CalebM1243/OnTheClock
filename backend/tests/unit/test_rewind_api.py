@@ -3,12 +3,13 @@ routes, and that a rewind read from (fake) Sleeper equals the backtest harness."
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import time
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -20,12 +21,13 @@ from ontheclock.account_data import caller_key
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
 from ontheclock.backtest.rewind import DraftRewind, rewind_seat
-from ontheclock.backtest.run import ACTUAL, ADVICE_NO_ODDS, BacktestConfig, run_backtest
+from ontheclock.backtest.run import ACTUAL, ADVICE_NO_ODDS, BacktestConfig, SeasonData, run_backtest
 from ontheclock.config import Settings
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType
 from ontheclock.main import create_app
 from ontheclock.model_upload import UploadRejectedError
+from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import save_model
 from ontheclock.rewind import data as rewind_data
 from ontheclock.rewind.data import (
@@ -36,6 +38,7 @@ from ontheclock.rewind.data import (
     install_pack,
     leaks,
     load_season,
+    rewind_tables,
     week_file,
     zip_pack,
 )
@@ -586,6 +589,81 @@ async def test_a_rewind_past_its_time_ends_the_worker_and_the_next_one_runs() ->
     runner._work = _quick
     assert await runner.run(job, 20.0) == "2025"
     runner.close()
+
+
+async def test_an_idle_worker_is_stopped_and_the_next_job_starts_a_new_one() -> None:
+    runner = ProcessRunner(_quick, idle_stop_s=0.5)
+    job = RewindJob("/nowhere", "2025", "{}", 1)
+    assert await runner.run(job, 20.0) == "2025"
+    first = runner._pool
+    assert first is not None
+    assert runner._warm == {"2025"}
+    await asyncio.sleep(0.2)
+    assert runner._pool is first  # not idle long enough yet
+    await asyncio.sleep(1.0)
+    assert runner._pool is None
+    assert runner._warm == set()  # the next worker reads the season afresh
+    assert await runner.run(job, 20.0) == "2025"
+    assert runner._pool is not None
+    assert runner._pool is not first
+    runner.close()
+    assert runner._pool is None
+    assert runner._idle is None
+
+
+async def test_a_job_starting_cancels_the_idle_stop() -> None:
+    runner = ProcessRunner(_quick, idle_stop_s=0.6)
+    job = RewindJob("/nowhere", "2025", "{}", 1)
+    await runner.run(job, 20.0)
+    first = runner._pool
+    await asyncio.sleep(0.4)
+    await runner.run(job, 20.0)  # resets the idle clock
+    await asyncio.sleep(0.4)
+    assert runner._pool is first
+    await asyncio.sleep(0.6)
+    assert runner._pool is None
+    runner.close()
+
+
+def test_only_the_tables_a_rewind_can_be_given_are_kept() -> None:
+    weeks = [f"2025-W{n:02d}" for n in (20, 30, 32, 33, 35, 36, 37, 40)]
+    full = {
+        f"{base}@{week}": {"base": base, "week": week}
+        for base in ("2025/ppr", "2025")
+        for week in weeks
+    }
+    full |= {"2025/ppr": {}, "2025": {}, "2025/half@2025-W30": {}}
+    kept = rewind_tables(full, "2025")
+    assert set(kept) == {
+        "2025/ppr",
+        "2025",
+        # before W34 and W35: W33; before W36: W35; before W37: W36. Not W37 or later.
+        "2025/ppr@2025-W33",
+        "2025/ppr@2025-W35",
+        "2025/ppr@2025-W36",
+        "2025@2025-W33",
+        "2025@2025-W35",
+        "2025@2025-W36",
+        "2025/half@2025-W30",  # its latest before every week of the window
+    }
+    # Every draft of the window gets the same table from the kept ones.
+    whole, pruned = AdpBook(full), AdpBook(kept)  # type: ignore[arg-type]
+    for bucket in ("ppr", "half", "std"):
+        for n in range(34, 38):
+            week = f"2025-W{n}"
+            assert pruned.lookup("2025", bucket, week) == whole.lookup("2025", bucket, week)
+
+
+def test_the_worker_keeps_one_season_at_a_time(tmp_path: Path) -> None:
+    from ontheclock.rewind import service
+
+    _write_season(tmp_path)
+    draft = h.draft(draft_hash="one", teams=TEAMS)
+    service._LOADED.clear()
+    service._LOADED["2026"] = ((), cast("SeasonData", None))
+    run_job(RewindJob(str(tmp_path), "2025", draft.model_dump_json(), 3))
+    assert list(service._LOADED) == ["2025"]
+    service._LOADED.clear()
 
 
 def test_the_worker_job_gives_the_same_rewind_as_a_direct_call(tmp_path: Path) -> None:
