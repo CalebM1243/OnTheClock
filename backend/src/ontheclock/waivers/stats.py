@@ -57,14 +57,17 @@ class SeasonStats:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}
 
     def is_active(self, player_id: str, week: int) -> bool:
-        """Whether the player was active for his game in ``week``: on the gameday
-        active list or (where the list is missing) seen playing. Not whether he got
-        snaps: an active player who never saw the field still counts."""
-        if not 1 <= week <= self.weeks:
-            return False
-        if week <= len(self.active) and player_id in self.active[week - 1]:
-            return True
-        return player_id in self.points[week - 1]
+        """Whether the player was on the gameday active list for ``week`` (not whether
+        he got snaps: an active backup who never saw the field still counts)."""
+        return 1 <= week <= len(self.active) and player_id in self.active[week - 1]
+
+    @property
+    def has_active_lists(self) -> bool:
+        """Whether every week someone played has an active list (stats without
+        ``gms_active`` have none, and the ``inactives`` news mode needs them)."""
+        return len(self.active) == self.weeks and all(
+            listed or not played for listed, played in zip(self.active, self.points, strict=True)
+        )
 
     def snap_share(self, player_id: str, week: int) -> float | None:
         if not 1 <= week <= len(self.snap_shares):

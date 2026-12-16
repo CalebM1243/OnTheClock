@@ -60,16 +60,17 @@ MISSED_LAST = 0.25
 """... and for one who missed it."""
 NO_GAME_YET = 0.9
 """Week 1, or no game of his team seen yet: the preseason view."""
-ACTIVE_PLAYED_LAST = 0.95
+ACTIVE_PLAYED_LAST = 0.956
 """``inactives`` mode: chance to play for a player on this week's active list who
-played his team's last game. Fitted on 2024 Sleeper weekly stats (QB/RB/WR/TE: 0.950,
-n 5,770; 2025: 0.953)."""
-ACTIVE_DRESSED_LAST = 0.08
+played his team's last game. Fitted on 2024 Sleeper weekly stats with these very
+definitions (QB/RB/WR/TE whose team plays; his team's last game before the week):
+0.956, n 4,290; 2025: 0.957, n 4,944."""
+ACTIVE_DRESSED_LAST = 0.114
 """... who was active for his team's last game but never got on the field (a dressed
-backup: 0.079, n 4,123; 2025: 0.075)."""
-ACTIVE_BACK = 0.56
-"""... who was not active for his team's last game (back from injury, or new: 0.558,
-n 495; 2025: 0.572)."""
+backup: n 1,709; 2025: 0.095, n 2,439)."""
+ACTIVE_BACK = 0.729
+"""... who was not active for his team's last game (back from injury: n 665; 2025:
+0.692, n 897)."""
 RECOVERY_PER_WEEK = 0.15
 """How much a missing player's chance to play grows per week ahead, up to
 :data:`PLAYED_LAST`."""
@@ -136,6 +137,12 @@ class Knowledge:
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
         default_factory=dict, repr=False, compare=False
     )
+
+    def __post_init__(self) -> None:
+        if self.news is News.INACTIVES and not self.stats.has_active_lists:
+            raise ValueError(
+                "inactives news needs the gameday active list (gms_active) for every week"
+            )
 
     def per_game(self, player_id: str, week: int, *, later: bool = False) -> float:
         """Expected points in a game he plays, from the preseason projection and his

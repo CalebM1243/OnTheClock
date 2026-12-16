@@ -113,23 +113,51 @@ def test_chance_to_play_by_news_mode() -> None:
 
 
 def test_inactives_mode_reads_the_active_list_not_who_got_snaps() -> None:
-    """A back on the gameday active list who never saw the field counts as playing:
+    """A back on the gameday active list who never saw the field counts as active:
     the inactive list is news before kickoff, the snaps are a result."""
     stats = make_stats(missing={3: {"w1"}})
     assert Knowledge(stats, news=News.INACTIVES).plays("w1", 3) == 0.0
     listed = replace(
         stats,
         active=tuple(
-            frozenset({"w1"}) if w == 3 else frozenset() for w in range(1, stats.weeks + 1)
+            week | {"w1"} if number == 3 else week
+            for number, week in enumerate(stats.active, start=1)
         ),
     )
     assert listed.is_active("w1", 3)
     assert Knowledge(listed, news=News.INACTIVES).plays("w1", 3) == ACTIVE_PLAYED_LAST
     # Dressed in week 3 without playing: in week 4 he is a dressed backup.
-    benched = replace(listed, active=tuple(frozenset({"w1"}) for _ in range(stats.weeks)))
-    assert Knowledge(benched, news=News.INACTIVES).plays("w1", 4) == ACTIVE_DRESSED_LAST
+    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 4) == ACTIVE_DRESSED_LAST
     assert not listed.is_active("w1", 0)
     assert not listed.is_active("w1", stats.weeks + 1)
+
+
+def test_inactives_mode_refuses_stats_without_active_lists() -> None:
+    """Without ``gms_active`` the only stand-in is who played: the old leak."""
+    stats = make_stats()
+    assert stats.has_active_lists
+    unlisted = replace(stats, active=())
+    assert not unlisted.has_active_lists
+    assert not unlisted.is_active("w1", 1)  # no fall back to who played
+    with pytest.raises(ValueError, match="active list"):
+        Knowledge(unlisted, news=News.INACTIVES)
+    Knowledge(unlisted, news=News.RESULTS)  # results news never reads it
+    one_missing = replace(stats, active=(frozenset(), *stats.active[1:]))
+    assert not one_missing.has_active_lists
+    with pytest.raises(ValueError, match="active list"):
+        Knowledge(one_missing, news=News.INACTIVES)
+    nobody_played = replace(
+        stats,
+        points=(stats.points[0], {}, *stats.points[2:]),
+        active=(stats.active[0], frozenset(), *stats.active[2:]),
+    )
+    assert nobody_played.has_active_lists  # an empty week needs no list
+    config = WaiverBacktestConfig(news=News.INACTIVES)
+    seasons = [s for s in _seasons(4) if not is_sealed(_ByLeague(s.league_hash))]
+    report = run_waiver_backtest(seasons, lambda _: unlisted, [Helper()], config)
+    assert report.leagues == 0
+    assert sum(n for why, n in report.skipped.items() if "active list" in why) == len(seasons)
+    assert len(seasons) >= 2
 
 
 def test_no_game_no_points() -> None:
@@ -172,7 +200,8 @@ def test_season_stats_from_payload_rows() -> None:
     stats = SeasonStats.build(weekly, preseason, league_scoring(0.0))
     assert stats.weeks == 2
     assert stats.active == (frozenset(), frozenset())  # no gms_active in these rows
-    assert stats.is_active("1", 1)  # seen playing
+    assert not stats.is_active("1", 1)  # no list: not known active (no fall back)
+    assert not stats.has_active_lists
     assert stats.positions == {"1": Position.RB, "KC": Position.DEF}
     assert stats.week_points(1) == {"1": 10.0, "KC": 5.0}
     assert stats.week_points(9) == {}
