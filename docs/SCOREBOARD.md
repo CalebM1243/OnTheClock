@@ -9,7 +9,10 @@ The stats page (`/app/stats/` on the server) shows these numbers from
 Change that file in the same PR as this page: `tests/unit/test_showcase.py` fails when
 the two disagree.
 
-Last updated 2026-12-14, main at e7de469 (advice of PR 112 and later).
+Last updated 2026-12-14, main at e7de469 (advice of PR 112 and later). Checked
+2026-12-16: the snake advice (`recommend/team.py`, `picks.py`, `live.py`) has not
+changed since e7de469, so the snake rows still describe main; the auction rows are the
+advice of a528cc4 (below).
 
 ## Advice edge: points per season over the real manager
 
@@ -196,8 +199,9 @@ still there at my next pick" after calibration.
 ## Advice speed
 
 Timed replays of real mock drafts through the server, pinned to one CPU as on Railway
-(the CI job "real draft replay, timed" runs them on every push; budgets 6 s to the
-first advice, 12 s to advice on the board's own odds).
+(the CI job "real draft replay, timed" runs them on every backend change; its budgets
+are 3 s to the first advice and 5 s to advice on the board's own odds, and 6 s and
+12 s when the replays run among the other tests).
 
 | Replay | Turns | Slowest advice | Slowest on its own odds |
 | --- | ---: | ---: | ---: |
@@ -207,4 +211,6 @@ first advice, 12 s to advice on the board's own odds).
 | ESPN superflex keeper | 15 | 0.95 s | 0.95 s |
 
 Measured 2026-12-12 in a cloud container (one core); the time counts from the pick
-before the turn reaching the server.
+before the turn reaching the server. A second ESPN keeper replay (ESPN's default keeper
+rounds, `test_replay_espn_keeper_rounds.py`) joined the job later; every CI run writes
+each replay's times to its summary page.

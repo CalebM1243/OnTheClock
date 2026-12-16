@@ -135,7 +135,7 @@ How it is kept safe:
 
 - Thresholds: `MonitorLimits` in `backend/src/ontheclock/monitor.py`.
 - How often the server is checked: the wait timer of the `health-timer` environment
-  (below). The `cron` line in `.github/workflows/server-health.yml` is only a backup.
+  (above). The `cron` line in `.github/workflows/server-health.yml` is only a backup.
 - The server checked: the `OTC_URL` repository variable (the default is the
   production URL).
 - To pause alerts, disable the "server health" workflow in the Actions tab.
