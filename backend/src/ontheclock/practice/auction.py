@@ -188,7 +188,6 @@ class AuctionRoom:
             self.me.platform_id,
             self._room_bids(teams, list(left.values()), player, self.me.platform_id),
         )
-        self._advance_turn()
         self._sell(most)
         self.run()
 
@@ -197,7 +196,6 @@ class AuctionRoom:
         if self.phase != "bid" or self.sale is None:
             raise AuctionTurnError("nobody is up for bids")
         self._check_bid(self._teams(), most, opening=False)
-        self._advance_turn()
         self._sell(most)
         self.run()
 
@@ -273,6 +271,7 @@ class AuctionRoom:
             your_bid=yours,
         )
         self.sale, self.phase = None, None
+        self._advance_turn()  # the next seat puts a player up, as in a real room
         self.out.append(PickMade(pick=pick))
 
     def _show(self, sale: Sale | None) -> None:

@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, WebSocket
 from pydantic import Field, ValidationError
 
+from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.security import (
@@ -446,6 +447,10 @@ async def espn_practice_snapshot(
     if not any(t.id == snapshot.team_id for t in snapshot.league.teams):
         raise HTTPException(status_code=422, detail="the person's team is not in the league")
     kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
+    caller = getattr(request.state, "caller", None)
+    if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
+        # Deleted while this was sent (issue #226): the snapshot is dropped again.
+        raise HTTPException(status_code=401, detail="This account no longer exists.")
     mine = next(t for t in kept.league.teams if t.id == kept.team_id)
     return EspnPracticeLeague(
         league_id=league_id,

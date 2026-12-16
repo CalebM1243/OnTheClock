@@ -391,3 +391,31 @@ def test_an_accounts_espn_leagues_are_its_own_and_go_with_it(
         deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "first"}, headers=mine)
         assert deleted.status_code == 200, deleted.text
         assert held.count("account:1") == 0
+
+
+def test_an_espn_league_sent_while_the_account_is_deleted_is_not_kept(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """Review L1 on PR 346 (issue #226): the snapshot lands after the delete's last
+    drop; it is dropped again, not kept for 14 days under the dead account."""
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        account, key = store.create("first")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        app: Any = api.app
+        held = app.state.practice_drafts.espn_leagues
+        real = held.put
+
+        def delete_then_put(*args: Any) -> Any:
+            app.state.accounts.delete("first")
+            app.state.account_data.forget(account.id)  # the delete's last drop
+            return real(*args)  # the snapshot is kept after it
+
+        held.put = delete_then_put
+        sent = api.post(
+            "/api/v1/espn/leagues/424242/practice",
+            json=espn_snapshot(),
+            headers={"Authorization": f"Bearer {key}"},
+        )
+        assert sent.status_code == 401
+        assert held.count(f"account:{account.id}") == 0

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -244,3 +245,38 @@ def test_the_room_draws_its_heat_when_none_is_given() -> None:
     heats = {round(room(seed).heat, 6) for seed in range(5)}
     assert len(heats) == 5
     assert all(0.2 < h < 5 for h in heats)
+
+
+def test_the_turn_to_put_a_player_up_passes_after_every_sale() -> None:
+    """Review M1 on PR 346: once the person's roster is full the room sells without
+    asking them, and the turn must still pass to the next seat after each sale."""
+    sales = room(3)
+    seen: list[tuple[str, frozenset[str]]] = []
+    real = sales._sell
+
+    def record(yours: int | None) -> None:
+        assert sales.sale is not None
+        teams = sales._teams()
+        open_seats = frozenset(m for m, t in teams.items() if t.roster_spots_left)
+        seen.append((sales.sale.nominator, open_seats))
+        real(yours)
+
+    sales._sell = record  # type: ignore[method-assign]
+    sales.run()
+    while not sales.engine.is_complete():
+        most = sales._teams()["m1"].max_bid or 1
+        if sales.phase == "nominate":
+            sales.nominate(sales._left()[0].platform_id, most)
+        else:
+            sales.bid(most)  # the person spends all early and fills up first
+    full_at = next(i for i, (_, seats) in enumerate(seen) if "m1" not in seats)
+    after = seen[full_at:]
+    assert len(after) > 4
+    order = sales._order
+    for (before, _), (now, seats) in pairwise(after):
+        # The next seat in order that still has a spot, never the same one again
+        # while others wait.
+        step = 1
+        while order[(order.index(before) + step) % len(order)] not in seats:
+            step += 1
+        assert now == order[(order.index(before) + step) % len(order)]
