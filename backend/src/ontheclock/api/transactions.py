@@ -23,18 +23,24 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.powerrank.espn import weeks_from_espn
+from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_draft_names,
+    espn_draft_picks,
     espn_input,
     espn_photo,
     espn_schedule,
     team_names,
 )
 from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.regret import RegretCard, regret_of
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
@@ -224,6 +230,78 @@ class ManagerProfileOut(DomainModel):
     badges: list[str]
 
 
+class RegretWeekOut(DomainModel):
+    week: int
+    actual: float
+    best: float
+    regret: float
+    opponent: int | None
+    lost_win: bool
+
+
+class RegretTeamOut(DomainModel):
+    team: int
+    regret: float
+    """Points left on the bench over the season."""
+    actual: float
+    best: float
+    wins_lost: int
+    weeks: list[RegretWeekOut]
+
+
+class RegretBlunderOut(DomainModel):
+    team: int
+    week: int
+    regret: float
+    benched: list[str]
+    """Best-lineup players who sat, with their points."""
+    started: list[str]
+    """Started players who were not in the best lineup, with their points."""
+    lost_win: bool
+
+
+class RegretOut(DomainModel):
+    """Each team's real starting lineup against its best lineup in hindsight."""
+
+    teams: list[RegretTeamOut]
+    """Most points left on the bench first."""
+    blunders: list[RegretBlunderOut]
+    weeks: int
+    opponents_known: bool
+    """False when the schedule was not read: no lost wins are counted."""
+
+    @classmethod
+    def of(cls, r: RegretCard) -> RegretOut:
+        return cls(
+            teams=[
+                RegretTeamOut(
+                    team=t.team,
+                    regret=round(t.regret, 1),
+                    actual=round(t.actual, 1),
+                    best=round(t.best, 1),
+                    wins_lost=t.wins_lost,
+                    weeks=[
+                        RegretWeekOut(
+                            week=w.week, actual=round(w.actual, 1), best=round(w.best, 1),
+                            regret=round(w.regret, 1), opponent=w.opponent, lost_win=w.lost_win,
+                        )
+                        for w in t.weeks
+                    ],
+                )
+                for t in r.teams
+            ],
+            blunders=[
+                RegretBlunderOut(
+                    team=b.team, week=b.week, regret=b.regret, benched=list(b.benched),
+                    started=list(b.started), lost_win=b.lost_win,
+                )
+                for b in r.blunders
+            ],
+            weeks=r.weeks,
+            opponents_known=r.opponents_known,
+        )  # fmt: skip
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
@@ -238,6 +316,8 @@ class TransactionCard(DomainModel):
     whatif: WhatIfOut | None = None
     """The standings with and without each trade; absent when the league has no trades
     or its schedule is not known."""
+    regret: RegretOut | None = None
+    """Points each team left on its bench (the "Lineup regret" tab)."""
 
     @classmethod
     def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
@@ -283,6 +363,7 @@ class TransactionCard(DomainModel):
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
+            regret=None if card.regret is None else RegretOut.of(card.regret),
         )  # fmt: skip
 
 
@@ -367,6 +448,14 @@ async def espn_transactions_from_history(
         report = await asyncio.to_thread(grade_season, data, moves)
         schedule = espn_schedule(snapshot)
         whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
+        regret = await asyncio.to_thread(regret_of, data, names, schedule)
+        drafted = await asyncio.to_thread(
+            grade_draft,
+            data,
+            espn_draft_picks(snapshot),
+            espn_draft_names(snapshot, names),
+            auction=snapshot.draft_auction,
+        )
     finally:
         slot.release()
     card = card_of(
@@ -378,8 +467,13 @@ async def espn_transactions_from_history(
         espn_photo,
         whatif=whatif,
         luck=luck_of(schedule),
+        regret=regret,
     )
-    store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    store.put(_caller_key(request), league_id, snapshot.season, card, read_at, drafted)
+    # The power rankings tab reads the same upload (only team points per week are kept).
+    get_power_store_of(request.app).put(
+        _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
+    )
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 

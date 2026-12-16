@@ -22,6 +22,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { keepScreenOn } from "./wakelock";
 
@@ -189,6 +190,7 @@ function Setup(props: {
         <Logo size={28} />
         OnTheClock
       </h1>
+      <SiteNav current="panel" />
       <p>Follow a Sleeper draft from this device: who to take, and who will still be there.</p>
       <label>
         Draft link or number
@@ -217,6 +219,7 @@ function Setup(props: {
       )}
       <button type="submit">Follow the draft</button>
       <p class="otd-privacy">
+        <a href="/app/practice/">Practice a draft against your leaguemates</a>
         <a href="/app/league/">Waivers, trades and pickups</a>
         <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
         <a href="/app/guide/">How to use OnTheClock</a>
@@ -403,6 +406,7 @@ export function App(props: AppProps): JSX.Element {
     <LivePanel
       store={store}
       slot={slot}
+      keepersPage="keepers/"
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
@@ -413,12 +417,8 @@ export function App(props: AppProps): JSX.Element {
       }}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;
-        const where = {
-          draftId,
-          token: remembered.token,
-          current: () => opened.current === ticket,
-        };
-        sendPresence(props, store, where, team, presence);
+        const current = (): boolean => opened.current === ticket;
+        sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
       }}
       onRetry={() => client?.retry()}
       onOpenSettings={() => setFollowing(false)}

@@ -94,6 +94,64 @@ def test_the_real_league_gets_a_full_report_card(api: TestClient) -> None:
             assert not any(name.lstrip("-").isdigit() for name in side["gets"] + side["gives"])
 
 
+def test_the_real_league_gets_power_rankings(api: TestClient) -> None:
+    _post_both(api)
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/power")
+    assert response.status_code == 200, response.text
+    power = response.json()
+    assert _finite(power)
+    assert power["week"] == WEEKS
+    teams = power["teams"]
+    assert len(teams) == TEAMS
+    assert {t["name"] for t in teams} == {f"Team {t}" for t in range(1, TEAMS + 1)}
+    assert [t["rank"] for t in teams] == sorted(t["rank"] for t in teams)
+    assert teams[0]["rank"] == 1
+    assert [t["rating"] for t in teams] == sorted((t["rating"] for t in teams), reverse=True)
+    # Every pair of teams meets once a week in all-play: the wins add up to all the games.
+    pairs = TEAMS * (TEAMS - 1) // 2
+    assert sum(t["allPlayWins"] for t in teams) == pytest.approx(pairs * WEEKS, abs=0.6)
+    assert all(t["allPlayGames"] == (TEAMS - 1) * WEEKS for t in teams)
+    for team in teams:
+        assert len(team["history"]) == WEEKS
+        assert team["blurb"].endswith(".")
+        assert team["averagePoints"] > 0
+    # Somebody moved between weeks 13 and 14, and the moves cancel out.
+    assert any(t["movement"] != 0 for t in teams)
+    assert sum(t["movement"] for t in teams) == 0
+
+
+def test_the_real_league_draft_is_graded_against_its_season(api: TestClient) -> None:
+    _post_both(api)
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/draft-report")
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert _finite(report)
+    sent = _snapshot("history")["draft"]
+    assert len(sent) == 192  # 12 teams x 16 rounds, read from ?view=mDraftDetail
+    assert report["kind"] == "snake"
+    assert report["weeksGraded"] == WEEKS
+    assert [p["pickNo"] for p in report["picks"]] == list(range(1, len(sent) + 1))
+    # Every pick is named: one real pick (round 15) was dropped before week 1, so ESPN
+    # lists him on no roster; he is labelled, worth 0, and the rest have positions.
+    assert not any(p["name"] == "Unknown player" for p in report["picks"])
+    gone = [p for p in report["picks"] if p["name"] == "Dropped before week 1"]
+    assert [(p["pickNo"], p["value"]) for p in gone] == [(172, 0.0)]
+    assert all(p["position"] is not None for p in report["picks"] if p not in gone)
+    assert all(p["value"] >= 0 and p["expected"] >= 0 for p in report["picks"])
+    assert len({p["round"] for p in report["picks"]}) == 16
+    teams = report["teamDrafts"]
+    assert sorted(t["team"] for t in teams) == list(range(1, TEAMS + 1))
+    assert [t["rank"] for t in teams] == list(range(1, TEAMS + 1))
+    assert all(t["picks"] == 16 for t in teams)
+    assert {t["grade"] for t in teams} <= {"A+", "A", "A-", "B+", "B", "B-", "C+", "C", "D", "F"}
+    assert len({t["grade"] for t in teams}) > 2  # real drafts differ
+    assert report["teamNames"] == {str(t): f"Team {t}" for t in range(1, TEAMS + 1)}
+    assert report["steals"]
+    assert report["busts"]
+    assert len(report["roundBests"]) == 16
+    assert [c["slot"] for c in report["curve"]] == list(range(1, len(sent) + 1))
+
+
 def _league_get_routes(api: TestClient) -> list[str]:
     """Every GET route under an ESPN league, from the app's own OpenAPI document."""
     app: Any = api.app
@@ -184,3 +242,85 @@ def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestCl
     assert {team: (w, lost) for team, (w, lost, _) in mine.items()} == real
     # And with none, some records change (trades mattered in this league).
     assert _records(whatif, set(range(len(whatif["trades"])))) != mine
+
+
+def test_the_real_league_lineup_regret_matches_espn(api: TestClient) -> None:
+    """The Lineup regret tab (PR 301) on the real league: each team's started points over
+    the regular season are ESPN's own points-for, the best lineup never scores less, and
+    every lost win is a real loss that the best lineup's score would have won."""
+    _, card = _post_both(api)
+    regret = card["regret"]
+    assert regret is not None
+    assert (regret["weeks"], regret["opponentsKnown"]) == (WEEKS, True)
+    assert len(regret["teams"]) == TEAMS
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    points_for = {t["id"]: t["record"]["overall"]["pointsFor"] for t in league["teams"]}
+    games = {
+        (g["week"], team): (own, other)
+        for g in card["whatif"]["games"]
+        for team, own, other in (
+            (g["home"], g["homeScore"], g["awayScore"]),
+            (g["away"], g["awayScore"], g["homeScore"]),
+        )
+    }
+    lost_wins = 0
+    for team in regret["teams"]:
+        assert team["actual"] == pytest.approx(points_for[team["team"]], abs=0.15)
+        assert len(team["weeks"]) == WEEKS
+        assert team["regret"] == pytest.approx(team["best"] - team["actual"], abs=0.15)
+        for week in team["weeks"]:
+            assert week["best"] >= week["actual"] - 0.05
+            own, other = games[(week["week"], team["team"])]
+            assert week["actual"] == pytest.approx(own, abs=0.05)
+            if week["lostWin"]:
+                assert own < other < week["best"]
+                lost_wins += 1
+        assert team["winsLost"] == sum(w["lostWin"] for w in team["weeks"])
+    assert lost_wins > 0  # some managers really did bench the win in this league
+    # Most points left on the bench first; the costliest week names who sat and who started.
+    totals = [t["regret"] for t in regret["teams"]]
+    assert totals == sorted(totals, reverse=True)
+    top = regret["blunders"][0]
+    assert top["regret"] == max(w["regret"] for t in regret["teams"] for w in t["weeks"])
+    assert top["benched"]
+    assert top["started"]
+    assert not any(n.split()[0].lstrip("-").isdigit() for n in top["benched"] + top["started"])
+
+
+def test_the_real_league_luck_matches_espn_records(api: TestClient) -> None:
+    """The Luck tab (PR 302) on the real league: each team's real record and points are
+    ESPN's own, its all-play record covers every other team every week, expected wins come
+    from that all-play record, and luck (real minus expected) adds up to zero."""
+    _, card = _post_both(api)
+    luck = card["luck"]
+    assert luck is not None
+    assert luck["weeks"] == list(range(1, WEEKS + 1))
+    assert len(luck["teams"]) == TEAMS
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    espn = {t["id"]: t["record"]["overall"] for t in league["teams"]}
+    for team in luck["teams"]:
+        record = espn[team["team"]]
+        assert (team["wins"], team["losses"], team["ties"]) == (
+            record["wins"],
+            record["losses"],
+            record["ties"],
+        )
+        assert team["pointsFor"] == pytest.approx(record["pointsFor"], abs=0.15)
+        assert team["pointsAgainst"] == pytest.approx(record["pointsAgainst"], abs=0.15)
+        all_play = team["allPlayWins"] + team["allPlayLosses"] + team["allPlayTies"]
+        assert all_play == (TEAMS - 1) * WEEKS
+        expected = (team["allPlayWins"] + team["allPlayTies"] / 2) / (TEAMS - 1)
+        assert team["expectedWins"] == pytest.approx(expected, abs=0.01)
+        real = team["wins"] + team["ties"] / 2
+        assert team["luck"] == pytest.approx(real - team["expectedWins"], abs=0.01)
+        assert len(team["byWeek"]) == WEEKS
+        assert team["byWeek"][-1] == pytest.approx(team["luck"], abs=0.02)
+    assert sum(t["luck"] for t in luck["teams"]) == pytest.approx(0, abs=0.05)
+    assert sum(t["expectedWins"] for t in luck["teams"]) == pytest.approx(
+        TEAMS * WEEKS / 2, abs=0.05
+    )
+    order = [t["luck"] for t in luck["teams"]]
+    assert order == sorted(order, reverse=True)
+    assert order[0] > 0 > order[-1]  # a real schedule helps someone and hurts someone

@@ -31,6 +31,7 @@ const side = (
 const CARD: TransactionCard = {
   whatif: null,
   luck: null,
+  regret: null,
   weeksGraded: 4,
   teamNames: {},
   profiles: [],
@@ -65,6 +66,7 @@ describe("team series", () => {
       ...CARD,
       whatif: null,
       luck: null,
+      regret: null,
       weeksGraded: 3,
       moves: [
         { kind: "waiver", week: 1, winner: null, swing: 9, sides: [side(1, 9, 1, [5, 9], [1, 4])] },

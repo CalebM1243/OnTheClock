@@ -64,9 +64,9 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
       <TradeList whatif={whatif} names={names} undone={undone} onToggle={toggle} />
       <StandingsTable whatif={whatif} names={names} now={now} real={real} />
       <p class="otl-note">
-        {plural(whatif.games.length, "game")} replayed. Trades are inferred from roster moves, and a
-        team's lineup is its best one, so this estimates rather than reproduces what would have
-        happened.
+        {plural(whatif.games.length, "game")} replayed. A team's score without a trade uses its best
+        lineup from the roster it would have had, so this estimates rather than reproduces what
+        would have happened.
         {hasApproximate(whatif)
           ? " For a team with more than five trades, switching several off at once adds their " +
             "effects one by one, so that combination is approximate."

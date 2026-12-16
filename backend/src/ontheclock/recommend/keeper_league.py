@@ -1,0 +1,212 @@
+"""Reading a Sleeper keeper league for the keeper calculator: its format, your team's
+players, and what each would cost.
+
+Sleeper has no keeper prices of its own: leagues set their own rule. The most common one
+is used to fill the costs in, and the page lets the person change any of them: a player
+costs the round he was drafted in last season (in an auction, his price), less
+``rounds_earlier``; a player nobody drafted last season (a waiver pickup) has no cost
+filled in.
+
+"Last season's draft" is the newest complete draft of the league, or else of the league
+it was renewed from (``previous_league_id``), so the same reading works for a league
+before its new season starts and for the one renewed for next season.
+
+Nothing is kept. League, team and player ids only go to Sleeper.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable, Sequence
+from typing import Literal
+
+from pydantic import Field
+
+from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperLeague,
+    SleeperPick,
+    SleeperRoster,
+)
+from ontheclock.domain.models import DomainModel
+from ontheclock.recommend.keepers import MAX_KEEPERS
+
+MAX_LEAGUE_HOPS = 2
+"""How far back through renewed leagues to look for a complete draft."""
+Lineup = Literal["1qb", "sf", "2qb"]
+Scoring = Literal["ppr", "half", "std"]
+Kind = Literal["snake", "linear", "auction"]
+COMPLETE = "complete"
+
+
+class LeagueFormat(DomainModel):
+    """The calculator's league format, as read (same fields as the page's form)."""
+
+    teams: int
+    lineup: Lineup
+    scoring: Scoring
+    bench: int
+    flex: int
+    te_premium: float
+    kicker: bool
+    draft_type: Kind
+    reversal_round: int = 0
+    slot: int | None = None
+    budget: int = 200
+    max_keepers: int | None = None
+
+
+class ReadCandidate(DomainModel):
+    player_id: str
+    round: int | None = None
+    price: int | None = None
+    drafted: bool
+    """Whether he was drafted last season (else no cost is filled in)."""
+
+
+class LeagueRead(DomainModel):
+    format: LeagueFormat
+    candidates: tuple[ReadCandidate, ...]
+    cost_season: str | None = None
+    """The season of the draft the costs come from (``None``: none was found)."""
+    rounds_earlier: int = Field(default=0, ge=0)
+
+
+class NotYourLeagueError(Exception):
+    """The user has no team in the league."""
+
+
+def lineup_of(positions: Sequence[str]) -> tuple[Lineup, int, int, bool]:
+    """``(lineup, bench, flex, kicker)`` from Sleeper's ``roster_positions``."""
+    count = Counter(positions)
+    lineup: Lineup
+    if count["SUPER_FLEX"] > 0:
+        lineup = "sf"
+    elif count["QB"] >= 2:
+        lineup = "2qb"
+    else:
+        lineup = "1qb"
+    flex = count["FLEX"] + count["WRRB_FLEX"] + count["REC_FLEX"]
+    return lineup, count["BN"], min(flex, 3), count["K"] > 0
+
+
+def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
+    """``(scoring, te_premium)``: points per reception bucketed as the page offers it."""
+    ppr = scoring.get("rec", 0.0)
+    label: Scoring = "ppr" if ppr >= 0.75 else "half" if ppr >= 0.25 else "std"
+    return label, max(0.0, min(2.0, scoring.get("bonus_rec_te", 0.0)))
+
+
+def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str) -> LeagueFormat:
+    lineup, bench, flex, kicker = lineup_of(league.roster_positions)
+    scoring, te_premium = scoring_of(league.scoring_settings)
+    teams = league.total_rosters or league.settings.num_teams or 12
+    draft_type: Kind = "snake"
+    reversal = 0
+    slot = None
+    budget = 200
+    if upcoming is not None:
+        kinds: dict[str, Kind] = {"snake": "snake", "linear": "linear", "auction": "auction"}
+        draft_type = kinds.get(upcoming.type, "snake")
+        reversal = upcoming.settings.reversal_round or 0
+        slot = (upcoming.draft_order or {}).get(user_id)
+        budget = upcoming.settings.budget or 200
+    return LeagueFormat(
+        teams=max(2, min(20, teams)),
+        lineup=lineup,
+        scoring=scoring,
+        bench=min(bench, 30),
+        flex=flex,
+        te_premium=te_premium,
+        kicker=kicker,
+        draft_type=draft_type,
+        reversal_round=reversal,
+        slot=slot if slot is not None and 1 <= slot <= teams else None,
+        budget=max(1, min(1000, budget)),
+        max_keepers=(
+            max(1, min(MAX_KEEPERS, league.settings.max_keepers))
+            if league.settings.max_keepers
+            else None
+        ),
+    )
+
+
+def roster_of(rosters: Iterable[SleeperRoster], user_id: str) -> SleeperRoster:
+    for roster in rosters:
+        if roster.owner_id == user_id or user_id in (roster.co_owners or ()):
+            return roster
+    raise NotYourLeagueError("you have no team in this league")
+
+
+def costs_of(
+    players: Sequence[str],
+    picks: Sequence[SleeperPick],
+    auction: bool,
+    rounds_earlier: int,
+) -> tuple[ReadCandidate, ...]:
+    """Each player's cost from last season's picks (see the module docstring)."""
+    by_player = {pick.player_id: pick for pick in picks}
+    out = []
+    for player_id in players:
+        pick = by_player.get(player_id)
+        if pick is None:
+            out.append(ReadCandidate(player_id=player_id, drafted=False))
+        elif auction:
+            out.append(ReadCandidate(player_id=player_id, price=pick.metadata.amount, drafted=True))
+        else:
+            out.append(
+                ReadCandidate(
+                    player_id=player_id, round=max(1, pick.round - rounds_earlier), drafted=True
+                )
+            )
+    return tuple(out)
+
+
+def _newest(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft | None:
+    """The newest finished draft, or (``complete=False``) the newest one not finished
+    yet: the coming draft, before or while it runs."""
+    chosen = [d for d in drafts if (d.status == COMPLETE) == complete]
+    return max(chosen, key=lambda d: (d.season, d.start_time or 0), default=None)
+
+
+async def _last_complete(
+    client: SleeperClient, league: SleeperLeague, drafts: Sequence[SleeperDraft]
+) -> SleeperDraft | None:
+    found = _newest(drafts, complete=True)
+    previous = league.previous_league_id
+    for _ in range(MAX_LEAGUE_HOPS):
+        if found is not None or not previous:
+            break
+        try:
+            older = await client.get_league(previous)
+        except NotFoundError:
+            break
+        found = _newest(await client.get_league_drafts(previous), complete=True)
+        previous = older.previous_league_id
+    return found
+
+
+async def read_league(
+    client: SleeperClient, league_id: str, username: str, rounds_earlier: int = 0
+) -> LeagueRead:
+    """The league's format, the user's players and their costs (see the module
+    docstring). Raises ``NotFoundError`` for an unknown league or user and
+    :class:`NotYourLeagueError` when the user has no team in it."""
+    user = await client.get_user(username)
+    league = await client.get_league(league_id)
+    drafts = await client.get_league_drafts(league_id)
+    roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
+    upcoming = _newest(drafts, complete=False)
+    fmt = format_of(league, upcoming, user.user_id)
+    last = await _last_complete(client, league, drafts)
+    picks = await client.get_draft_picks(last.draft_id) if last is not None else []
+    auction = (last.type if last is not None else fmt.draft_type) == "auction"
+    players = list(dict.fromkeys(roster.players or ()))
+    return LeagueRead(
+        format=fmt,
+        candidates=costs_of(players, picks, auction, rounds_earlier),
+        cost_season=last.season if last is not None else None,
+        rounds_earlier=rounds_earlier,
+    )

@@ -16,7 +16,8 @@ from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_s
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import News
+from ontheclock.waivers.knowledge import Estimate, News
+from ontheclock.waivers.projection_check import check_projections
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
@@ -34,6 +35,7 @@ STRATEGIES: dict[str, Callable[[], Strategy]] = {
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    _add_projections_parser(commands)
     waivers = commands.add_parser(
         "waivers", help="replay real league seasons with waiver strategies vs real managers"
     )
@@ -80,6 +82,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="experiment: a team's second running back gains when the lead back is out "
         "(knowledge.HANDCUFF_SHARE of the lead's points per game)",
+    )
+    waivers.add_argument(
+        "--estimate",
+        choices=[e.value for e in Estimate],
+        default=Estimate.FORM.value,
+        help="how points per game and the chance to play are estimated (knowledge.Estimate)",
     )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
 
@@ -150,6 +158,69 @@ def _scoring(
     return total
 
 
+def _add_projections_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    check = commands.add_parser(
+        "projections",
+        help="score the in-season estimates (points per game, chance to play) on a season",
+    )
+    check.add_argument("--season", required=True, help="e.g. 2025")
+    check.add_argument(
+        "--weekly-stats",
+        type=Path,
+        required=True,
+        help="folder of weekly stats payloads named <season>-w01.json ...",
+    )
+    check.add_argument(
+        "--projections", type=Path, required=True, help="preseason season projections payload"
+    )
+    check.add_argument("--ppr", type=float, default=1.0, help="points per reception")
+    check.add_argument("--last-week", type=int, default=17, help="last week scored")
+    check.add_argument("--ahead", type=int, default=6, help="weeks ahead each estimate is scored")
+    check.add_argument(
+        "--estimates",
+        default="simple,form",
+        help="comma-separated, the first is the one the others are compared to",
+    )
+    check.add_argument("--out", type=Path, help="write the report as JSON")
+
+
+def run_projections(args: argparse.Namespace) -> int:
+    names = [n.strip() for n in args.estimates.split(",") if n.strip()]
+    known = {e.value for e in Estimate}
+    if not names or any(n not in known for n in names) or len(set(names)) != len(names):
+        raise SystemExit(f"--estimates: pick from {', '.join(sorted(known))}, each once")
+    if not 0.0 <= args.ppr <= 2.0:
+        raise SystemExit("--ppr must be between 0 and 2")
+    if not 2 <= args.last_week <= 18:
+        raise SystemExit("--last-week must be between 2 and 18")
+    stats = SeasonStats.build(
+        _weekly(args.weekly_stats, args.season),
+        _payload(args.projections),
+        league_scoring(args.ppr),
+    )
+    try:
+        report = check_projections(
+            stats, [Estimate(n) for n in names], last_week=args.last_week, ahead=args.ahead
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    print(f"{report.cases} player-weeks, {report.players} players, season {args.season}")
+    for score in report.scores:
+        print(f"{score.estimate}:")
+        for metric, error in score.errors.items():
+            diff = score.versus_first[metric]
+            print(
+                f"  {metric:9s} {error:8.3f}  vs {names[0]} {diff.mean:+.3f}"
+                f" [{diff.low:+.3f}, {diff.high:+.3f}]"
+            )
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report.to_json(), indent=2))
+    return 0
+
+
 def _strategies(text: str) -> list[Strategy]:
     names = [n.strip() for n in text.split(",") if n.strip()]
     unknown = [n for n in names if n not in STRATEGIES]
@@ -183,6 +254,7 @@ def run(args: argparse.Namespace) -> int:
             seed=args.seed,
             usage=1.0 if args.usage else 0.0,
             handcuff=1.0 if args.handcuff else 0.0,
+            estimate=Estimate(args.estimate),
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None

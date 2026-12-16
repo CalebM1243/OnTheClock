@@ -24,6 +24,7 @@ import httpx
 import pytest
 
 from tests.chaos.fake_sleeper import wait_until
+from tests.cpus import worker_cpu
 
 BACKEND = Path(__file__).resolve().parents[2]
 CLIENTS = BACKEND.parent / "clients"
@@ -69,6 +70,11 @@ class Server:
         cpus = (self.env or {}).get("OTC_CHAOS_SERVER_CPUS") or os.environ.get(
             "OTC_CHAOS_SERVER_CPUS"
         )
+        if cpus == "worker":
+            # Chaos runs side by side (pytest-xdist): each worker's server gets a CPU
+            # of its own, so no two servers share one.
+            cpu = worker_cpu()
+            cpus = None if cpu is None else str(cpu)
         pinned = ["taskset", "-c", cpus] if cpus else []
         with self.log.open("ab") as out:
             self.process = subprocess.Popen(  # noqa: S603 (our own launcher)

@@ -18,6 +18,7 @@ const CARD: TransactionCard = {
   teamNames: {},
   readAt: null,
   luck: null,
+  regret: null,
   profiles: [
     {
       team: 3,
@@ -357,5 +358,58 @@ describe("Transactions as the season recap", () => {
     );
     expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+});
+
+describe("every trade and pickup can be seen", () => {
+  // The real ESPN league snapshot (backend/tests/fixtures/espn/league/snapshots/
+  // history.json) grades to 31 trades; test_espn_league_real.py pins that count.
+  const many = (n: number, kind: "trade" | "waiver"): TransactionCard["moves"] =>
+    Array.from({ length: n }, (_, i) => ({
+      ...(CARD.moves[kind === "trade" ? 0 : 1] as TransactionCard["moves"][number]),
+      week: i + 1,
+      swing: 100 - i,
+      sides: (CARD.moves[kind === "trade" ? 0 : 1] as TransactionCard["moves"][number]).sides.map(
+        (s) => ({ ...s, gets: [`${kind} player ${i + 1}`] }),
+      ),
+    }));
+
+  const show = (card: TransactionCard) =>
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="espn"
+        leagueId="555"
+        onKey={() => undefined}
+      />,
+    );
+
+  it("shows the top 8 trades, then all 31 on request, and back", async () => {
+    const { container } = show({ ...CARD, moves: many(31, "trade") });
+    const button = await screen.findByRole("button", { name: "Show all 31 trades" });
+    const tradeRows = () => container.querySelectorAll(".otl-trade").length;
+    expect(tradeRows()).toBe(8);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(tradeRows()).toBe(31);
+    expect(screen.getAllByText("trade player 31").length).toBeGreaterThan(0);
+    const back = screen.getByRole("button", { name: "Show the top 8 trades" });
+    expect(back.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(back);
+    expect(tradeRows()).toBe(8);
+  });
+
+  it("lets every pickup be seen too", async () => {
+    const { container } = show({ ...CARD, moves: many(12, "waiver") });
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 12 pickups" }));
+    expect(container.querySelectorAll(".otl-pickup")).toHaveLength(12);
+  });
+
+  it("has no button when everything already fits", async () => {
+    show({ ...CARD, moves: many(8, "trade") });
+    await screen.findAllByText(/won the trade/);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

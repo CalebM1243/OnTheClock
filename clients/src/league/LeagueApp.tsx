@@ -7,6 +7,7 @@ import { useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadPlatform, savePlatform, type Platform } from "./load";
 import { TABS } from "./tabs";
 import type { LeagueAppProps } from "./types";
@@ -33,7 +34,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>waivers</span>
         </h1>
-        <a href="../">Open the draft panel</a>
+        <SiteNav current="league" />
       </header>
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (

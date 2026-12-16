@@ -51,6 +51,7 @@ const CARD: TransactionCard = {
   whatif: null,
   teamNames: { "7": "Little Lambs" },
   profiles: [],
+  regret: null,
 };
 
 function serving(body: unknown, status = 200): LeagueFetch {

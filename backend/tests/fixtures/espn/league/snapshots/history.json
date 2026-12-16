@@ -15883,5 +15883,1160 @@
    "id": 12,
    "name": "Team 12"
   }
- ]
+ ],
+ "draft": [
+  {
+   "pick": 1,
+   "round": 1,
+   "team": 5,
+   "player": 4430807
+  },
+  {
+   "pick": 2,
+   "round": 1,
+   "team": 9,
+   "player": 4429795
+  },
+  {
+   "pick": 3,
+   "round": 1,
+   "team": 1,
+   "player": 3117251
+  },
+  {
+   "pick": 4,
+   "round": 1,
+   "team": 6,
+   "player": 4362628
+  },
+  {
+   "pick": 5,
+   "round": 1,
+   "team": 4,
+   "player": 4426515
+  },
+  {
+   "pick": 6,
+   "round": 1,
+   "team": 11,
+   "player": 4430878
+  },
+  {
+   "pick": 7,
+   "round": 1,
+   "team": 2,
+   "player": 4242335
+  },
+  {
+   "pick": 8,
+   "round": 1,
+   "team": 8,
+   "player": 4374302
+  },
+  {
+   "pick": 9,
+   "round": 1,
+   "team": 3,
+   "player": 4429160
+  },
+  {
+   "pick": 10,
+   "round": 1,
+   "team": 12,
+   "player": 4262921
+  },
+  {
+   "pick": 11,
+   "round": 1,
+   "team": 7,
+   "player": 4241389
+  },
+  {
+   "pick": 12,
+   "round": 1,
+   "team": 10,
+   "player": 4379399
+  },
+  {
+   "pick": 13,
+   "round": 2,
+   "team": 10,
+   "player": 4426502
+  },
+  {
+   "pick": 14,
+   "round": 2,
+   "team": 7,
+   "player": 4890973
+  },
+  {
+   "pick": 15,
+   "round": 2,
+   "team": 12,
+   "player": 3929630
+  },
+  {
+   "pick": 16,
+   "round": 2,
+   "team": 3,
+   "player": 4870808
+  },
+  {
+   "pick": 17,
+   "round": 2,
+   "team": 8,
+   "player": 3043078
+  },
+  {
+   "pick": 18,
+   "round": 2,
+   "team": 2,
+   "player": 4567048
+  },
+  {
+   "pick": 19,
+   "round": 2,
+   "team": 11,
+   "player": 4361307
+  },
+  {
+   "pick": 20,
+   "round": 2,
+   "team": 4,
+   "player": 4362238
+  },
+  {
+   "pick": 21,
+   "round": 2,
+   "team": 6,
+   "player": 4685382
+  },
+  {
+   "pick": 22,
+   "round": 2,
+   "team": 1,
+   "player": 4432665
+  },
+  {
+   "pick": 23,
+   "round": 2,
+   "team": 9,
+   "player": 4428331
+  },
+  {
+   "pick": 24,
+   "round": 2,
+   "team": 5,
+   "player": 4361370
+  },
+  {
+   "pick": 25,
+   "round": 3,
+   "team": 5,
+   "player": 4431459
+  },
+  {
+   "pick": 26,
+   "round": 3,
+   "team": 9,
+   "player": 4427366
+  },
+  {
+   "pick": 27,
+   "round": 3,
+   "team": 1,
+   "player": 4569618
+  },
+  {
+   "pick": 28,
+   "round": 3,
+   "team": 6,
+   "player": 4258173
+  },
+  {
+   "pick": 29,
+   "round": 3,
+   "team": 4,
+   "player": 4047646
+  },
+  {
+   "pick": 30,
+   "round": 3,
+   "team": 11,
+   "player": 4361579
+  },
+  {
+   "pick": 31,
+   "round": 3,
+   "team": 2,
+   "player": 4595348
+  },
+  {
+   "pick": 32,
+   "round": 3,
+   "team": 8,
+   "player": 4426354
+  },
+  {
+   "pick": 33,
+   "round": 3,
+   "team": 3,
+   "player": 4685472
+  },
+  {
+   "pick": 34,
+   "round": 3,
+   "team": 12,
+   "player": 3918298
+  },
+  {
+   "pick": 35,
+   "round": 3,
+   "team": 7,
+   "player": 4430737
+  },
+  {
+   "pick": 36,
+   "round": 3,
+   "team": 10,
+   "player": 4047365
+  },
+  {
+   "pick": 37,
+   "round": 4,
+   "team": 10,
+   "player": 4723086
+  },
+  {
+   "pick": 38,
+   "round": 4,
+   "team": 7,
+   "player": 4567750
+  },
+  {
+   "pick": 39,
+   "round": 4,
+   "team": 12,
+   "player": 4239996
+  },
+  {
+   "pick": 40,
+   "round": 4,
+   "team": 3,
+   "player": 4429615
+  },
+  {
+   "pick": 41,
+   "round": 4,
+   "team": 8,
+   "player": 4372016
+  },
+  {
+   "pick": 42,
+   "round": 4,
+   "team": 2,
+   "player": 4241478
+  },
+  {
+   "pick": 43,
+   "round": 4,
+   "team": 11,
+   "player": 4685702
+  },
+  {
+   "pick": 44,
+   "round": 4,
+   "team": 4,
+   "player": 4696981
+  },
+  {
+   "pick": 45,
+   "round": 4,
+   "team": 6,
+   "player": 4596448
+  },
+  {
+   "pick": 46,
+   "round": 4,
+   "team": 1,
+   "player": 16800
+  },
+  {
+   "pick": 47,
+   "round": 4,
+   "team": 9,
+   "player": 4431299
+  },
+  {
+   "pick": 48,
+   "round": 4,
+   "team": 5,
+   "player": 4871023
+  },
+  {
+   "pick": 49,
+   "round": 5,
+   "team": 5,
+   "player": 3916387
+  },
+  {
+   "pick": 50,
+   "round": 5,
+   "team": 9,
+   "player": 3915416
+  },
+  {
+   "pick": 51,
+   "round": 5,
+   "team": 1,
+   "player": 4040715
+  },
+  {
+   "pick": 52,
+   "round": 5,
+   "team": 6,
+   "player": 4612826
+  },
+  {
+   "pick": 53,
+   "round": 5,
+   "team": 4,
+   "player": 4431452
+  },
+  {
+   "pick": 54,
+   "round": 5,
+   "team": 11,
+   "player": 4426348
+  },
+  {
+   "pick": 55,
+   "round": 5,
+   "team": 2,
+   "player": 3121422
+  },
+  {
+   "pick": 56,
+   "round": 5,
+   "team": 8,
+   "player": 4685512
+  },
+  {
+   "pick": 57,
+   "round": 5,
+   "team": 3,
+   "player": 4882093
+  },
+  {
+   "pick": 58,
+   "round": 5,
+   "team": 12,
+   "player": 4239993
+  },
+  {
+   "pick": 59,
+   "round": 5,
+   "team": 7,
+   "player": 4432710
+  },
+  {
+   "pick": 60,
+   "round": 5,
+   "team": 10,
+   "player": 4259545
+  },
+  {
+   "pick": 61,
+   "round": 6,
+   "team": 10,
+   "player": 3915511
+  },
+  {
+   "pick": 62,
+   "round": 6,
+   "team": 7,
+   "player": 5083076
+  },
+  {
+   "pick": 63,
+   "round": 6,
+   "team": 12,
+   "player": 4569173
+  },
+  {
+   "pick": 64,
+   "round": 6,
+   "team": 3,
+   "player": 4430027
+  },
+  {
+   "pick": 65,
+   "round": 6,
+   "team": 8,
+   "player": 2577417
+  },
+  {
+   "pick": 66,
+   "round": 6,
+   "team": 2,
+   "player": 4360248
+  },
+  {
+   "pick": 67,
+   "round": 6,
+   "team": 11,
+   "player": 4426388
+  },
+  {
+   "pick": 68,
+   "round": 6,
+   "team": 4,
+   "player": 4572680
+  },
+  {
+   "pick": 69,
+   "round": 6,
+   "team": 6,
+   "player": 4426338
+  },
+  {
+   "pick": 70,
+   "round": 6,
+   "team": 1,
+   "player": 4035538
+  },
+  {
+   "pick": 71,
+   "round": 6,
+   "team": 9,
+   "player": 4431611
+  },
+  {
+   "pick": 72,
+   "round": 6,
+   "team": 5,
+   "player": 4038815
+  },
+  {
+   "pick": 73,
+   "round": 7,
+   "team": 5,
+   "player": 4432708
+  },
+  {
+   "pick": 74,
+   "round": 7,
+   "team": 9,
+   "player": 16737
+  },
+  {
+   "pick": 75,
+   "round": 7,
+   "team": 1,
+   "player": 4429205
+  },
+  {
+   "pick": 76,
+   "round": 7,
+   "team": 6,
+   "player": 4685278
+  },
+  {
+   "pick": 77,
+   "round": 7,
+   "team": 4,
+   "player": 4432620
+  },
+  {
+   "pick": 78,
+   "round": 7,
+   "team": 11,
+   "player": 3128429
+  },
+  {
+   "pick": 79,
+   "round": 7,
+   "team": 2,
+   "player": 4248528
+  },
+  {
+   "pick": 80,
+   "round": 7,
+   "team": 8,
+   "player": 3040151
+  },
+  {
+   "pick": 81,
+   "round": 7,
+   "team": 3,
+   "player": 4047650
+  },
+  {
+   "pick": 82,
+   "round": 7,
+   "team": 12,
+   "player": 4035687
+  },
+  {
+   "pick": 83,
+   "round": 7,
+   "team": 7,
+   "player": 4432773
+  },
+  {
+   "pick": 84,
+   "round": 7,
+   "team": 10,
+   "player": 4360078
+  },
+  {
+   "pick": 85,
+   "round": 8,
+   "team": 10,
+   "player": 4360761
+  },
+  {
+   "pick": 86,
+   "round": 8,
+   "team": 7,
+   "player": 4361741
+  },
+  {
+   "pick": 87,
+   "round": 8,
+   "team": 12,
+   "player": 3121023
+  },
+  {
+   "pick": 88,
+   "round": 8,
+   "team": 3,
+   "player": 12483
+  },
+  {
+   "pick": 89,
+   "round": 8,
+   "team": 8,
+   "player": 3126486
+  },
+  {
+   "pick": 90,
+   "round": 8,
+   "team": 2,
+   "player": 4689114
+  },
+  {
+   "pick": 91,
+   "round": 8,
+   "team": 11,
+   "player": 4701936
+  },
+  {
+   "pick": 92,
+   "round": 8,
+   "team": 4,
+   "player": 3916148
+  },
+  {
+   "pick": 93,
+   "round": 8,
+   "team": 6,
+   "player": 4242355
+  },
+  {
+   "pick": 94,
+   "round": 8,
+   "team": 1,
+   "player": 5083315
+  },
+  {
+   "pick": 95,
+   "round": 8,
+   "team": 9,
+   "player": 15847
+  },
+  {
+   "pick": 96,
+   "round": 8,
+   "team": 5,
+   "player": 3916433
+  },
+  {
+   "pick": 97,
+   "round": 9,
+   "team": 5,
+   "player": 3953687
+  },
+  {
+   "pick": 98,
+   "round": 9,
+   "team": 9,
+   "player": 4360310
+  },
+  {
+   "pick": 99,
+   "round": 9,
+   "team": 1,
+   "player": 4683062
+  },
+  {
+   "pick": 100,
+   "round": 9,
+   "team": 6,
+   "player": 4678008
+  },
+  {
+   "pick": 101,
+   "round": 9,
+   "team": 4,
+   "player": 4569587
+  },
+  {
+   "pick": 102,
+   "round": 9,
+   "team": 11,
+   "player": 4371733
+  },
+  {
+   "pick": 103,
+   "round": 9,
+   "team": 2,
+   "player": 4569987
+  },
+  {
+   "pick": 104,
+   "round": 9,
+   "team": 8,
+   "player": 4608686
+  },
+  {
+   "pick": 105,
+   "round": 9,
+   "team": 3,
+   "player": 4241985
+  },
+  {
+   "pick": 106,
+   "round": 9,
+   "team": 12,
+   "player": 4373678
+  },
+  {
+   "pick": 107,
+   "round": 9,
+   "team": 7,
+   "player": 3116365
+  },
+  {
+   "pick": 108,
+   "round": 9,
+   "team": 10,
+   "player": 4685415
+  },
+  {
+   "pick": 109,
+   "round": 10,
+   "team": 10,
+   "player": 4241416
+  },
+  {
+   "pick": 110,
+   "round": 10,
+   "team": 7,
+   "player": 4362249
+  },
+  {
+   "pick": 111,
+   "round": 10,
+   "team": 12,
+   "player": 3055899
+  },
+  {
+   "pick": 112,
+   "round": 10,
+   "team": 3,
+   "player": 4362081
+  },
+  {
+   "pick": 113,
+   "round": 10,
+   "team": 8,
+   "player": 4036133
+  },
+  {
+   "pick": 114,
+   "round": 10,
+   "team": 2,
+   "player": 3139477
+  },
+  {
+   "pick": 115,
+   "round": 10,
+   "team": 11,
+   "player": 4688813
+  },
+  {
+   "pick": 116,
+   "round": 10,
+   "team": 4,
+   "player": 4429025
+  },
+  {
+   "pick": 117,
+   "round": 10,
+   "team": 6,
+   "player": -16034
+  },
+  {
+   "pick": 118,
+   "round": 10,
+   "team": 1,
+   "player": 3042519
+  },
+  {
+   "pick": 119,
+   "round": 10,
+   "team": 9,
+   "player": 4686361
+  },
+  {
+   "pick": 120,
+   "round": 10,
+   "team": 5,
+   "player": -16007
+  },
+  {
+   "pick": 121,
+   "round": 11,
+   "team": 5,
+   "player": 2976212
+  },
+  {
+   "pick": 122,
+   "round": 11,
+   "team": 9,
+   "player": 4038941
+  },
+  {
+   "pick": 123,
+   "round": 11,
+   "team": 1,
+   "player": 4870653
+  },
+  {
+   "pick": 124,
+   "round": 11,
+   "team": 6,
+   "player": 4568490
+  },
+  {
+   "pick": 125,
+   "round": 11,
+   "team": 4,
+   "player": 4575131
+  },
+  {
+   "pick": 126,
+   "round": 11,
+   "team": 11,
+   "player": 4697815
+  },
+  {
+   "pick": 127,
+   "round": 11,
+   "team": 2,
+   "player": -16023
+  },
+  {
+   "pick": 128,
+   "round": 11,
+   "team": 8,
+   "player": 3917315
+  },
+  {
+   "pick": 129,
+   "round": 11,
+   "team": 3,
+   "player": 4360569
+  },
+  {
+   "pick": 130,
+   "round": 11,
+   "team": 12,
+   "player": 4429096
+  },
+  {
+   "pick": 131,
+   "round": 11,
+   "team": 7,
+   "player": 4429059
+  },
+  {
+   "pick": 132,
+   "round": 11,
+   "team": 10,
+   "player": 4385690
+  },
+  {
+   "pick": 133,
+   "round": 12,
+   "team": 10,
+   "player": 3917792
+  },
+  {
+   "pick": 134,
+   "round": 12,
+   "team": 7,
+   "player": 4870795
+  },
+  {
+   "pick": 135,
+   "round": 12,
+   "team": 12,
+   "player": -16005
+  },
+  {
+   "pick": 136,
+   "round": 12,
+   "team": 3,
+   "player": 3116165
+  },
+  {
+   "pick": 137,
+   "round": 12,
+   "team": 8,
+   "player": 4426385
+  },
+  {
+   "pick": 138,
+   "round": 12,
+   "team": 2,
+   "player": 4361050
+  },
+  {
+   "pick": 139,
+   "round": 12,
+   "team": 11,
+   "player": -16014
+  },
+  {
+   "pick": 140,
+   "round": 12,
+   "team": 4,
+   "player": 3046779
+  },
+  {
+   "pick": 141,
+   "round": 12,
+   "team": 6,
+   "player": 4710714
+  },
+  {
+   "pick": 142,
+   "round": 12,
+   "team": 1,
+   "player": 3052587
+  },
+  {
+   "pick": 143,
+   "round": 12,
+   "team": 9,
+   "player": 3046439
+  },
+  {
+   "pick": 144,
+   "round": 12,
+   "team": 5,
+   "player": 4360689
+  },
+  {
+   "pick": 145,
+   "round": 13,
+   "team": 5,
+   "player": 4361529
+  },
+  {
+   "pick": 146,
+   "round": 13,
+   "team": 9,
+   "player": 4361432
+  },
+  {
+   "pick": 147,
+   "round": 13,
+   "team": 1,
+   "player": -16026
+  },
+  {
+   "pick": 148,
+   "round": 13,
+   "team": 6,
+   "player": 4036378
+  },
+  {
+   "pick": 149,
+   "round": 13,
+   "team": 4,
+   "player": 4366031
+  },
+  {
+   "pick": 150,
+   "round": 13,
+   "team": 11,
+   "player": 4832800
+  },
+  {
+   "pick": 151,
+   "round": 13,
+   "team": 2,
+   "player": 4695883
+  },
+  {
+   "pick": 152,
+   "round": 13,
+   "team": 8,
+   "player": -16021
+  },
+  {
+   "pick": 153,
+   "round": 13,
+   "team": 3,
+   "player": 3912547
+  },
+  {
+   "pick": 154,
+   "round": 13,
+   "team": 12,
+   "player": 3123076
+  },
+  {
+   "pick": 155,
+   "round": 13,
+   "team": 7,
+   "player": 4242512
+  },
+  {
+   "pick": 156,
+   "round": 13,
+   "team": 10,
+   "player": -16033
+  },
+  {
+   "pick": 157,
+   "round": 14,
+   "team": 10,
+   "player": 2473037
+  },
+  {
+   "pick": 158,
+   "round": 14,
+   "team": 7,
+   "player": 2971573
+  },
+  {
+   "pick": 159,
+   "round": 14,
+   "team": 12,
+   "player": 4574716
+  },
+  {
+   "pick": 160,
+   "round": 14,
+   "team": 3,
+   "player": 4032473
+  },
+  {
+   "pick": 161,
+   "round": 14,
+   "team": 8,
+   "player": 4034949
+  },
+  {
+   "pick": 162,
+   "round": 14,
+   "team": 2,
+   "player": 3054850
+  },
+  {
+   "pick": 163,
+   "round": 14,
+   "team": 11,
+   "player": 3925357
+  },
+  {
+   "pick": 164,
+   "round": 14,
+   "team": 4,
+   "player": 3929645
+  },
+  {
+   "pick": 165,
+   "round": 14,
+   "team": 6,
+   "player": 4428557
+  },
+  {
+   "pick": 166,
+   "round": 14,
+   "team": 1,
+   "player": 4567104
+  },
+  {
+   "pick": 167,
+   "round": 14,
+   "team": 9,
+   "player": 4362619
+  },
+  {
+   "pick": 168,
+   "round": 14,
+   "team": 5,
+   "player": 4241474
+  },
+  {
+   "pick": 169,
+   "round": 15,
+   "team": 5,
+   "player": 4241463
+  },
+  {
+   "pick": 170,
+   "round": 15,
+   "team": 9,
+   "player": 4373626
+  },
+  {
+   "pick": 171,
+   "round": 15,
+   "team": 1,
+   "player": 3117256
+  },
+  {
+   "pick": 172,
+   "round": 15,
+   "team": 6,
+   "player": 4430834
+  },
+  {
+   "pick": 173,
+   "round": 15,
+   "team": 4,
+   "player": -16017
+  },
+  {
+   "pick": 174,
+   "round": 15,
+   "team": 11,
+   "player": 4702555
+  },
+  {
+   "pick": 175,
+   "round": 15,
+   "team": 2,
+   "player": 4689936
+  },
+  {
+   "pick": 176,
+   "round": 15,
+   "team": 8,
+   "player": 4869645
+  },
+  {
+   "pick": 177,
+   "round": 15,
+   "team": 3,
+   "player": 4428718
+  },
+  {
+   "pick": 178,
+   "round": 15,
+   "team": 12,
+   "player": 4597500
+  },
+  {
+   "pick": 179,
+   "round": 15,
+   "team": 7,
+   "player": 4870847
+  },
+  {
+   "pick": 180,
+   "round": 15,
+   "team": 10,
+   "player": 4880281
+  },
+  {
+   "pick": 181,
+   "round": 16,
+   "team": 10,
+   "player": 4360516
+  },
+  {
+   "pick": 182,
+   "round": 16,
+   "team": 7,
+   "player": -16008
+  },
+  {
+   "pick": 183,
+   "round": 16,
+   "team": 12,
+   "player": 4432577
+  },
+  {
+   "pick": 184,
+   "round": 16,
+   "team": 3,
+   "player": -16024
+  },
+  {
+   "pick": 185,
+   "round": 16,
+   "team": 8,
+   "player": 4360939
+  },
+  {
+   "pick": 186,
+   "round": 16,
+   "team": 2,
+   "player": 4382466
+  },
+  {
+   "pick": 187,
+   "round": 16,
+   "team": 11,
+   "player": 17427
+  },
+  {
+   "pick": 188,
+   "round": 16,
+   "team": 4,
+   "player": 4697745
+  },
+  {
+   "pick": 189,
+   "round": 16,
+   "team": 6,
+   "player": 17372
+  },
+  {
+   "pick": 190,
+   "round": 16,
+   "team": 1,
+   "player": 4586312
+  },
+  {
+   "pick": 191,
+   "round": 16,
+   "team": 9,
+   "player": -16012
+  },
+  {
+   "pick": 192,
+   "round": 16,
+   "team": 5,
+   "player": 4570037
+  }
+ ],
+ "draftAuction": false
 }
