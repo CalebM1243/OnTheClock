@@ -17,3 +17,11 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two trades between the same pair of teams in one week are shown as one trade (ESPN's trade records carry no players, so trades are found from who moved). Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## What-if standings
+
+On the same tab, "What if the trades never happened?" replays the league's head-to-head schedule (`backend/src/ontheclock/transactions/whatif.py`, `clients/src/league/WhatIf.tsx`). Each week's score is the team's real score plus a per-trade effect: its best lineup from the roster with the trade undone minus its best lineup from the real roster, the same lineup method as the grades. With every trade on that is exactly the real score, so the real record falls out as a check; "No trades" takes every trade back; any trade can be switched off on its own. Each trade lists who it changed wins for and whether it moved anyone into or out of the playoffs (the top `playoffTeams` by wins, then points scored).
+
+For a team-week touched by trades the server sends a table of effects for every combination of undone trades (exact, since two trades can compete for one lineup slot; past 5 trades on one team in one week the extra ones always count as real), so toggling is arithmetic in the page with no new request. Regular season only (weeks up to `regularWeeks`); ties in the standings are broken by points scored, which may differ from the league's own tiebreaker.
+
+Schedule sources: Sleeper from the matchups already read (teams sharing a `matchup_id`, `playoff_week_start`, `playoff_teams`); ESPN from one extra extension read, `?view=mMatchupScore` (`schedule[]` with each side's `totalPoints`), plus `scheduleSettings.matchupPeriodCount` and `playoffTeamCount` from the settings already read, sent as `games`, `regularWeeks` and `playoffTeams` on the history. An older extension sends none of these and the section is left out.

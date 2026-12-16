@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
 export interface TransactionsProps {
@@ -96,6 +97,7 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
           star favors the star's team. Open spots count as a replacement-level pickup.
         </p>
       </section>
+      {card.whatif === null || card.whatif === undefined ? null : <WhatIf whatif={card.whatif} />}
       <section class="ots-card" aria-labelledby="otl-pickups-title">
         <h2 id="otl-pickups-title">Best waiver and free-agent pickups</h2>
         {best.length === 0 ? (

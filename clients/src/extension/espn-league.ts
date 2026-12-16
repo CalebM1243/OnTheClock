@@ -17,7 +17,9 @@
 import {
   historySnapshot,
   parseTransactions,
+  parseGames,
   rosterUrl,
+  scheduleUrl,
   teamWeeks,
   transactionsUrl,
   type HistorySnapshot,
@@ -182,7 +184,9 @@ export class LeagueReader {
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));
     }
-    const made = historySnapshot(page.season, league, weeks, transactions, known);
+    // The schedule is extra: a failed read only leaves the what-if standings out.
+    const games = parseGames(await this.json(scheduleUrl(page), {}));
+    const made = historySnapshot(page.season, league, weeks, transactions, known, games);
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.

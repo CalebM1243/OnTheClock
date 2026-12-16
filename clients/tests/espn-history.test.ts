@@ -4,6 +4,8 @@ import {
   type HistorySnapshot,
   historySnapshot,
   movesOf,
+  parseGames,
+  scheduleUrl,
   parseTransactions,
   rosterUrl,
   teamWeeks,
@@ -519,5 +521,63 @@ describe("the history in the reader and the worker", () => {
     expect(text).toBe("history: sent this league to OnTheClock");
     expect(snapshotMessage(message)).not.toBeNull();
     expect(snapshotMessage({ ...message, route: "../x" })).toBeNull();
+  });
+});
+
+describe("the schedule", () => {
+  const game = (over: Record<string, unknown> = {}) => ({
+    matchupPeriodId: 3,
+    home: { teamId: 1, totalPoints: 101.234 },
+    away: { teamId: 2, totalPoints: 90 },
+    ...over,
+  });
+
+  it("keeps scored games and drops byes, unplayed weeks and junk", () => {
+    const payload = {
+      schedule: [
+        game(),
+        game({ away: undefined }), // a bye
+        game({ home: { teamId: 1, totalPoints: 0 }, away: { teamId: 2, totalPoints: 0 } }),
+        game({ matchupPeriodId: 99 }),
+        game({ home: { teamId: 1, totalPoints: "9" } }),
+        game({ home: { teamId: 1, totalPoints: Number.NaN } }),
+        "nope",
+      ],
+    };
+    expect(parseGames(payload)).toEqual([
+      { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
+    ]);
+    expect(parseGames(null)).toEqual([]);
+  });
+
+  it("is read from one request and sent with the season split", () => {
+    expect(scheduleUrl(PAGE)).toContain("view=mMatchupScore");
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const games = parseGames({ schedule: [game()] });
+    const made = historySnapshot(2026, league, [{ period: 1, teams }], [], new Map(), games);
+    expect("snapshot" in made && made.snapshot).toMatchObject({
+      games: [{ week: 3 }],
+      regularWeeks: 14,
+      playoffTeams: 6,
+    });
+    const bare = historySnapshot(
+      2026,
+      {
+        settings: league.settings.rosterSettings
+          ? { rosterSettings: league.settings.rosterSettings }
+          : {},
+      },
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+    );
+    expect("snapshot" in bare && "games" in bare.snapshot).toBe(false);
+    expect("snapshot" in bare && "regularWeeks" in bare.snapshot).toBe(false);
   });
 });
