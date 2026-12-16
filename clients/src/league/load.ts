@@ -37,9 +37,9 @@ type Answer = { status: number; json(): Promise<unknown> };
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
-type Failure = Exclude<Loaded, { kind: "ok" }>;
+export type Failure = Exclude<Loaded, { kind: "ok" }>;
 
-async function request<R>(
+export async function request<R>(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
@@ -137,7 +137,7 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
   );
 }
 
-const SLEEPER_404 = "That league, or your team in it, wasn't found.";
+export const SLEEPER_404 = "That league, or your team in it, wasn't found.";
 const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
@@ -150,7 +150,7 @@ export const ESPN_HISTORY_404 =
   "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
   "npm run build:extension (it reloads itself within about half a minute).";
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status !== 200) return failure(answer.status, token, notFound);
@@ -160,7 +160,7 @@ async function readAnswer(answer: Answer, token: string, notFound: string): Prom
     : { kind: "problem", message: UNEXPECTED };
 }
 
-function failure(status: number, token: string, notFound: string): Failure {
+export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };

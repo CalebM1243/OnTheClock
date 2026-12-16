@@ -761,6 +761,55 @@ export interface ScoringSettings {
   readonly teReceptionBonus: number;
 }
 
+export interface SeasonDraftCurvePoint {
+  readonly expected: number;
+  readonly slot: number;
+}
+
+export interface SeasonDraftPick {
+  readonly amount: number | null;
+  readonly expected: number;
+  readonly keeper: boolean;
+  readonly name: string;
+  readonly over: number;
+  readonly pickNo: number;
+  readonly position: string | null;
+  readonly round: number;
+  readonly slot: number;
+  readonly team: number;
+  readonly value: number;
+}
+
+export interface SeasonDraftReport {
+  readonly busts: readonly SeasonDraftPick[];
+  readonly curve: readonly SeasonDraftCurvePoint[];
+  readonly kind: "snake" | "auction";
+  readonly picks: readonly SeasonDraftPick[];
+  readonly readAt: string | null;
+  readonly roundBests: readonly SeasonDraftRound[];
+  readonly steals: readonly SeasonDraftPick[];
+  readonly teamDrafts: readonly SeasonDraftTeam[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly teams: number;
+  readonly weeksGraded: number;
+}
+
+export interface SeasonDraftRound {
+  readonly best: SeasonDraftPick;
+  readonly round: number;
+}
+
+export interface SeasonDraftTeam {
+  readonly best: SeasonDraftPick | null;
+  readonly grade: string;
+  readonly over: number;
+  readonly picks: number;
+  readonly rank: number;
+  readonly team: number;
+  readonly value: number;
+  readonly worst: SeasonDraftPick | null;
+}
+
 /**
  * A head-to-head share for the advice and for the real manager it replaced, with
  * the 95% interval of the difference (advice minus manager, as a share).
