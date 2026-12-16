@@ -128,6 +128,12 @@ How it is kept safe:
 - **Doesn't hold back deploys.** The deploy waits for every check on the commit except
   those named `monitor:`, so a check waiting on its timer, or one that found the server
   down, never blocks the deploy that may fix it.
+- **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
+  nightly ESPN mock's first night never started, and the captures check ran 17 hours
+  late). Each link of the chain starts the nightly ESPN mock, the daily captures check
+  or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
+  equal to each workflow's `cron:` line).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 

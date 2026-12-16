@@ -3,6 +3,7 @@
 cron starts it (issue #355: GitHub started 1 of ~78 scheduled runs on 2026-12-15/16).
 
     health_chain.py next     # .github/workflows/server-health.yml, job "next"
+    health_chain.py overdue  # the same job: start daily/weekly checks cron skipped
 
 Each run of server-health.yml ends with a job that waits in the ``health-timer``
 environment (its wait timer holds no runner, so CI's runner queue is not slowed) and
@@ -19,6 +20,12 @@ workflow's own token start that event). Two guards stop it from going wrong:
 A chain that stops (GitHub outage, cancelled run) starts again at the next completed
 deploy on main (``workflow_run`` trigger), cron run or manual run.
 
+``overdue`` rides on the same chain for the other scheduled workflows (:data:`DAILY`),
+which GitHub's cron skipped too (12-16: the nightly ESPN mock's first 09:17 never
+started; the captures check's 14:23 ran at 07:02 the next day). Each time it runs, a
+workflow whose last due time passed more than ``LATE`` ago, with no cron or manual run
+on main since, is started once by hand. A run started this way counts as that day's.
+
 Needs ``GITHUB_TOKEN`` (actions: write), ``GITHUB_REPOSITORY`` and ``GITHUB_RUN_ID``.
 Standard library only.
 """
@@ -27,6 +34,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -40,6 +48,68 @@ ENVIRONMENT = "health-timer"
 MIN_WAIT = timedelta(minutes=10)
 # Events whose runs carry the chain. A pull request run only tests the scripts.
 CHAIN_EVENTS = frozenset({"schedule", "workflow_dispatch", "workflow_run"})
+
+
+@dataclass(frozen=True)
+class Scheduled:
+    """A workflow's cron time (UTC), kept equal to its ``cron:`` line by a test."""
+
+    workflow: str
+    hour: int
+    minute: int
+    weekday: int | None = None  # Monday 0; None: every day
+    months: frozenset[int] | None = None  # None: all year
+
+
+DAILY = (
+    Scheduled("espn-mock.yml", 9, 17),
+    Scheduled("captures-health.yml", 14, 23, months=frozenset({9, 10, 11, 12, 1})),
+    Scheduled("audit.yml", 13, 17, weekday=0),
+)
+LATE = timedelta(minutes=45)
+"""How late a run may start before it is started by hand (cron is often a few minutes
+late, and a manual start then would make two runs)."""
+STARTED_BY = frozenset({"schedule", "workflow_dispatch"})
+
+
+def last_due(job: Scheduled, now: datetime) -> datetime | None:
+    """The latest time ``job`` was due at or before ``now - LATE`` (eight days back)."""
+    latest = now - LATE
+    for back in range(9):
+        day = (latest - timedelta(days=back)).date()
+        due = datetime(day.year, day.month, day.day, job.hour, job.minute, tzinfo=UTC)
+        if due > latest:
+            continue
+        if job.weekday is not None and due.weekday() != job.weekday:
+            continue
+        if job.months is not None and due.month not in job.months:
+            continue
+        return due
+    return None
+
+
+def is_overdue(job: Scheduled, runs: list[dict[str, Any]], now: datetime) -> bool:
+    """Whether ``job`` missed its last due time: no cron or manual run on main since."""
+    due = last_due(job, now)
+    if due is None:
+        return False
+    since = due - timedelta(minutes=10)
+    return not any(
+        run.get("event") in STARTED_BY
+        and run.get("head_branch") == BRANCH
+        and stamp(run["created_at"]) >= since
+        for run in runs
+    )
+
+
+def start_overdue(github: GitHub, now: datetime) -> list[str]:
+    started = []
+    for job in DAILY:
+        found = github.call("GET", f"/actions/workflows/{job.workflow}/runs?per_page=20") or {}
+        if is_overdue(job, list(found.get("workflow_runs") or []), now):
+            github.call("POST", f"/actions/workflows/{job.workflow}/dispatches", {"ref": BRANCH})
+            started.append(job.workflow)
+    return started
 
 
 def stamp(text: str) -> datetime:
@@ -84,10 +154,14 @@ def next_run(github: GitHub, run_id: str, now: datetime) -> str:
 
 def main(argv: list[str], env: dict[str, str] | None = None) -> int:
     env = dict(os.environ) if env is None else env
-    if argv != ["next"]:
+    if argv not in (["next"], ["overdue"]):
         print(__doc__, file=sys.stderr)
         return 2
     github = GitHub(env["GITHUB_REPOSITORY"], env["GITHUB_TOKEN"])
+    if argv == ["overdue"]:
+        started = start_overdue(github, datetime.now(UTC))
+        print("started " + ", ".join(started) if started else "nothing overdue")
+        return 0
     print(next_run(github, env["GITHUB_RUN_ID"], datetime.now(UTC)))
     return 0
 
