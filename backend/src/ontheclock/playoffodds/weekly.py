@@ -43,11 +43,15 @@ __all__ = [
     "swing_weeks",
 ]
 
-PRIOR_WEEKS = 5.0
+PRIOR_WEEKS = 8.0
 """Weeks of league-average scoring blended into every team's own average."""
 
 PRIOR_SPREAD = 0.25
 """Prior weekly spread, as a share of the league's average team score."""
+
+MEAN_SPREAD = 1.0
+"""Scale of the uncertainty of each team's true level (1: the posterior spread of the
+shrunk average; 0: the average is taken as known)."""
 
 SIMULATIONS = 400
 """Seasons played out for each week's odds."""
@@ -147,7 +151,12 @@ def odds_after(
     known = games.points[:, :week]
     total = fmt.weeks
     mean, spread = _model(known)
-    drawn = rng.normal(mean[None, :, None], spread, size=(sims, teams, total - week))
+    # A team's true level is itself uncertain after a few weeks: each season drawn gets
+    # its own level per team (the posterior spread of the shrunk average), so a run of
+    # luck carries through the season instead of averaging out week by week.
+    level_spread = MEAN_SPREAD * spread / np.sqrt(week + PRIOR_WEEKS)
+    level = rng.normal(mean[None, :], level_spread, size=(sims, teams))
+    drawn = rng.normal(level[:, :, None], spread, size=(sims, teams, total - week))
     # A team's points can't go below zero in the odds (rare, and it keeps the draw sane).
     scored = np.concatenate(
         [np.broadcast_to(known, (sims, teams, week)), np.maximum(drawn, 0.0)], axis=2
