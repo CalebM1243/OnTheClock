@@ -31,6 +31,7 @@ from ontheclock.api import (
     channel,
     espn,
     imports,
+    practice,
     rewind,
     sheet,
     sleeper,
@@ -56,6 +57,7 @@ from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.rewind.service import RewindService
 from ontheclock.sealing import DataKey, SealError
@@ -65,6 +67,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     advice_cores,
+    current_seasons,
 )
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
@@ -200,25 +203,17 @@ def create_app(
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
             # platform calls; only matching their players reads Sleeper (once a day).
-            espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
-                settings,
-                predictions,
-                advice,
-                reports=reports,
-                gate=app.state.gate,
-                drafts=app.state.draft_allowance,
+            espn_feeds, espn_hub, espn_channels, sleeper_players = _start_espn(
+                app, settings, predictions, advice, reports
             )
-            app.state.espn_feeds = espn_feeds
-            advice.espn_places = _espn_places(espn_feeds)
-            app.state.espn_hub = espn_hub
-            app.state.espn_channels = espn_channels
-            app.state.sleeper_players = sleeper_players
+            practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
                 yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
+                await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
                 espn_feeds.close()
@@ -267,6 +262,8 @@ def create_app(
         espn.router,
         imports.router,
         espn.channel_router,
+        practice.router,
+        practice.channel_router,
         sheet.router,
     ):
         app.include_router(router)
@@ -285,6 +282,28 @@ def _data_key(settings: Settings) -> DataKey | None:
     if settings.data_key is None:
         return None
     return DataKey(settings.data_key.get_secret_value())
+
+
+def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """A practice draft keeps its board (and a league's names) in memory while held."""
+
+    def practice() -> PracticeDrafts | None:
+        return getattr(app.state, "practice_drafts", None)
+
+    def practice_count(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else len(held.of_client(caller_key(account_id)))
+
+    def practice_forget(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.end_client(caller_key(account_id))
+
+    holders.register(
+        "practice-drafts",
+        "Practice drafts being held (server memory only)",
+        count=practice_count,
+        forget=practice_forget,
+    )
 
 
 def _add_account_data(app: FastAPI) -> None:
@@ -332,6 +351,8 @@ def _add_account_data(app: FastAPI) -> None:
     def drafts_forget(account_id: int) -> int:
         live = feeds()
         return 0 if live is None else live.end_client(caller_key(account_id))
+
+    _add_practice_data(app, holders)
 
     holders.register(
         "espn-live-drafts",
@@ -888,6 +909,100 @@ def espn_parts(
         may_read=may_read,
     )
     return feeds, hub, channels, advice.players
+
+
+def _start_espn(
+    app: FastAPI,
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    reports: ReportService,
+) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
+    """ESPN drafts: fed by the extension in the draft room, so they cost no platform
+    calls; only matching their players reads Sleeper (once a day)."""
+    espn_feeds, espn_hub, espn_channels, sleeper_players = espn_parts(
+        settings,
+        predictions,
+        advice,
+        reports=reports,
+        gate=app.state.gate,
+        drafts=app.state.draft_allowance,
+    )
+    app.state.espn_feeds = espn_feeds
+    advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_hub = espn_hub
+    app.state.espn_channels = espn_channels
+    app.state.sleeper_players = sleeper_players
+    return espn_feeds, espn_hub, espn_channels, sleeper_players
+
+
+PracticeParts = tuple[PracticeDrafts, DraftHub, LiveChannels]
+
+
+def _start_practice(
+    app: FastAPI,
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    sleeper: SleeperClient,
+    reports: ReportService,
+) -> PracticeParts:
+    parts = practice_parts(
+        settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
+    )
+    app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    return parts
+
+
+async def _close_practice(parts: PracticeParts) -> None:
+    drafts, hub, channels = parts
+    await channels.close()
+    drafts.close()
+    await hub.close()
+
+
+def practice_parts(
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    sleeper: SleeperClient,
+    *,
+    gate: Gate,
+    reports: ReportService | None = None,
+) -> PracticeParts:
+    """The practice side of the server: the drafts the server holds and plays the
+    computer seats of, one hub following them (one session per draft, like Sleeper's),
+    and the live channel on that hub. ``sleeper`` reads a league's settings and
+    leaguemates when the person practices with one."""
+    limits = PracticeLimits(
+        max_drafts=settings.practice_max_drafts, per_client=settings.practice_per_client
+    )
+    drafts = PracticeDrafts(
+        predictions, sleeper, season=lambda: current_seasons()[1], limits=limits
+    )
+    hub = DraftHub(
+        drafts.source_for,
+        SessionLimits(
+            max_sessions=settings.practice_max_drafts,
+            idle_seconds=settings.live_idle_seconds,
+            ready_timeout_seconds=settings.live_ready_timeout_seconds,
+        ),
+    )
+
+    def may_read(caller: Caller, draft_id: str) -> bool:
+        draft = drafts.get(draft_id)
+        return draft is None or may_read_owned(draft.owner, caller)
+
+    channels = channels_for(
+        hub,
+        predictions,
+        gate,
+        _channel_limits(settings),
+        advice=advice,
+        reports=reports,
+        may_read=may_read,
+    )
+    return drafts, hub, channels
 
 
 app = create_app()

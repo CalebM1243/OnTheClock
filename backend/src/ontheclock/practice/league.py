@@ -1,0 +1,179 @@
+"""The league a practice draft is held in: chosen settings, or a Sleeper league read.
+
+Either way the result is a snake-draft :class:`~ontheclock.domain.models.DraftContext`
+on Sleeper's player ids (the ids the pick models and the advice are built on), still
+to be drafted: no keepers, no traded picks, and the draft id the practice draft was
+given.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.mapping import build_context
+from ontheclock.domain.enums import (
+    DraftStatus,
+    DraftType,
+    LeagueKind,
+    Platform,
+    RosterSlot,
+)
+from ontheclock.domain.models import (
+    DomainModel,
+    DraftContext,
+    DraftSettings,
+    Manager,
+    RosterRequirements,
+    ScoringSettings,
+)
+
+MIN_TEAMS = 4
+MAX_TEAMS = 16
+MAX_BENCH = 20
+PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
+LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
+YOU = "You"
+
+
+class PracticeSettings(DomainModel):
+    """What the person chooses for a practice draft."""
+
+    teams: int = Field(default=12, ge=MIN_TEAMS, le=MAX_TEAMS)
+    lineup: Literal["1qb", "sf", "2qb"] = "1qb"
+    scoring: Literal["ppr", "half", "std"] = "ppr"
+    bench: int = Field(default=6, ge=0, le=MAX_BENCH)
+    flex: int = Field(default=1, ge=0, le=3)
+    kicker: bool = True
+    te_premium: float = Field(default=0.0, ge=0.0, le=2.0)
+    slot: int | None = Field(default=None, ge=1, le=MAX_TEAMS)
+    """The person's place in the first round; ``None``: drawn at random."""
+    sleeper_league: str | None = Field(default=None, pattern=r"^\d{1,25}$")
+    """A Sleeper league to practice with: its settings and leaguemates replace the
+    ones above, and their past drafts make the computer seats draft like them."""
+    team: str | None = Field(default=None, max_length=40)
+    """With ``sleeper_league``: which team is the person's (a roster id from the
+    league's team list)."""
+
+    @model_validator(mode="after")
+    def _slot_fits(self) -> PracticeSettings:
+        if self.slot is not None and self.slot > self.teams and self.sleeper_league is None:
+            raise ValueError("slot is past the last team")
+        return self
+
+
+def manager_id(slot: int) -> str:
+    return f"m{slot}"
+
+
+def roster_for(settings: PracticeSettings) -> RosterRequirements:
+    slots = {
+        RosterSlot.QB: 2 if settings.lineup == "2qb" else 1,
+        RosterSlot.RB: 2,
+        RosterSlot.WR: 2,
+        RosterSlot.TE: 1,
+        RosterSlot.FLEX: settings.flex,
+        RosterSlot.DEF: 1,
+        RosterSlot.BENCH: settings.bench,
+    }
+    if settings.lineup == "sf":
+        slots[RosterSlot.SUPER_FLEX] = 1
+    if settings.kicker:
+        slots[RosterSlot.K] = 1
+    return RosterRequirements(slots={slot: n for slot, n in slots.items() if n})
+
+
+def context_for(
+    settings: PracticeSettings, *, draft_id: str, season: str, slot: int
+) -> DraftContext:
+    """The league ``settings`` describe, with the person in board column ``slot``."""
+    roster = roster_for(settings)
+    label = "2qb" if settings.lineup != "1qb" else LABEL[settings.scoring]
+    scoring = ScoringSettings(
+        points_per_reception=PPR[settings.scoring],
+        te_reception_bonus=settings.te_premium,
+        platform_label=label,
+    )
+    teams = settings.teams
+    return DraftContext(
+        platform=Platform.SLEEPER,
+        draft_id=draft_id,
+        league_id=None,
+        league_name="Practice draft",
+        season=season,
+        league_kind=LeagueKind.REDRAFT,
+        status=DraftStatus.DRAFTING,
+        settings=DraftSettings(draft_type=DraftType.SNAKE, teams=teams, rounds=roster.size),
+        managers=tuple(
+            Manager(
+                platform_id=manager_id(s),
+                draft_slot=s,
+                display_name=YOU if s == slot else f"Team {s}",
+            )
+            for s in range(1, teams + 1)
+        ),
+        slot_to_manager_id={s: manager_id(s) for s in range(1, teams + 1)},
+        roster=roster,
+        scoring=scoring,
+    )
+
+
+class LeagueNotUsableError(Exception):
+    """The Sleeper league can't be practiced with; the message says why."""
+
+
+async def read_sleeper_league(
+    client: SleeperClient, league_id: str, *, draft_id: str, season: str, rng: random.Random
+) -> DraftContext:
+    """A Sleeper league's draft settings and leaguemates, as a draft still to be held.
+
+    The settings come from the league's latest draft (every league has one, last
+    season's or the coming one). The board order is the one that draft had; a league
+    whose order isn't set yet gets a random one. Raises :class:`LeagueNotUsableError`
+    for a league that is not a snake redraft, and the client's own errors when
+    Sleeper can't be read."""
+    league = await client.get_league(league_id)
+    drafts = await client.get_league_drafts(league_id)
+    if not drafts:
+        raise LeagueNotUsableError("this league has no draft to read its settings from")
+    draft = max(drafts, key=lambda d: (d.start_time or 0, d.season))
+    if draft.type != "snake":
+        raise LeagueNotUsableError("only snake drafts can be practiced for now")
+    users = await client.get_league_users(league_id)
+    rosters = await client.get_league_rosters(league_id)
+    try:
+        read = build_context(draft, league=league, users=users, rosters=rosters)
+    except (ValueError, KeyError, UnexpectedPayloadError) as exc:
+        raise LeagueNotUsableError("this league's settings can't be read") from exc
+    if read.league_kind is LeagueKind.DYNASTY:
+        raise LeagueNotUsableError("dynasty leagues can't be practiced yet")
+    managers = [m for m in read.managers if m.platform_id]
+    if len(managers) < MIN_TEAMS or len(managers) != read.settings.teams:
+        raise LeagueNotUsableError("this league's teams can't be read")
+    slot_map = dict(read.slot_to_manager_id)
+    if sorted(slot_map) != list(range(1, len(managers) + 1)) or len(set(slot_map.values())) != len(
+        managers
+    ):
+        order = [m.platform_id for m in managers]
+        rng.shuffle(order)
+        slot_map = {slot: pid for slot, pid in enumerate(order, start=1)}
+    slot_of = {pid: slot for slot, pid in slot_map.items()}
+    return read.model_copy(
+        update={
+            "draft_id": draft_id,
+            "season": season,
+            "status": DraftStatus.DRAFTING,
+            "league_kind": LeagueKind.REDRAFT,
+            "keepers": (),
+            "traded_picks": (),
+            "start_time": None,
+            "slot_to_manager_id": slot_map,
+            "managers": tuple(
+                m.model_copy(update={"draft_slot": slot_of[m.platform_id]}) for m in managers
+            ),
+        }
+    )
