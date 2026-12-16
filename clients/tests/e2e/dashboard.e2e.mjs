@@ -25,6 +25,10 @@ const recorded = JSON.parse(
 const scoreboard = JSON.parse(
     readFileSync(join(root, "../backend/src/ontheclock/showcase/scoreboard.json"), "utf8"),
 );
+/** The strategies the backend serves (the strategies page's data). */
+const strategies = JSON.parse(
+    readFileSync(join(root, "../backend/src/ontheclock/showcase/strategies.json"), "utf8"),
+);
 const TOKEN = "e2e-token-0123456789";
 const WAIT = 20_000;
 /** The least height, in CSS pixels, of anything a thumb has to hit. */
@@ -47,6 +51,16 @@ async function fits(page) {
     );
 }
 
+/** Every player's second line (team and role, such as "Could start at FLEX") is
+ * shown whole: wrapped rather than cut off with an ellipsis. */
+async function uncut(page) {
+    return page.evaluate(() =>
+        [...document.querySelectorAll(".otc-player-sub")].every(
+            (e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1,
+        ),
+    );
+}
+
 /** The shortest of the elements matching `selector` that are shown. */
 async function shortest(page, selector) {
     return page.evaluate((s) => {
@@ -63,6 +77,7 @@ async function main() {
     const { server, hellos } = standInServer(recorded, {
         staticDir: dashboard,
         stats: { body: scoreboard, token: TOKEN },
+        strategies: { body: strategies, token: TOKEN },
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
@@ -163,6 +178,21 @@ async function main() {
                 (await shortest(page, '[role="tab"], .otc-icon-btn, select')) >= TOUCH,
             "the advice fits and the tabs and buttons are thumb-sized",
         );
+        check(await uncut(page), "every player's team and role line is shown whole");
+        // A live mock (12-16) showed a role line cut off ("NYG · Could start ...") at
+        // 390 wide. On a 360-wide phone it wraps instead.
+        await page.setViewportSize({ width: 360, height: 780 });
+        await page.evaluate(() => {
+            // As laid out once the odds are known: with the "there at" column.
+            const table = document.querySelector('.otc-table[data-cols^="options"]');
+            table.dataset.cols = "options";
+            table.querySelector(".otc-player-sub").textContent = "NYG · Could start at FLEX";
+        });
+        check(
+            (await fits(page)) && (await uncut(page)),
+            "on a 360-wide phone the advice fits and a long role line wraps, not cut off",
+        );
+        await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();
         await page.getByRole("table", { name: "Chance each player is still available" }).waitFor();
@@ -200,6 +230,15 @@ async function main() {
         check(
             (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 8,
             "the stats page uses the remembered key, draws its charts and fits a phone",
+        );
+        // The strategies page too: one card per strategy and its chart.
+        await page.goto(`${serverUrl}/strategies/index.html`);
+        await page.getByText("Points per season against the advice", { exact: true }).waitFor();
+        check(
+            (await fits(page)) &&
+                (await page.locator("svg.ots-chart").count()) === 1 &&
+                (await page.locator(".otg-card").count()) === strategies.strategies.length,
+            "the strategies page uses the remembered key, shows every strategy and fits a phone",
         );
         await page.goto(`${serverUrl}/?draft=123`);
         await page.getByText("You're on the clock").waitFor();

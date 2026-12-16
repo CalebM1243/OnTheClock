@@ -431,6 +431,8 @@ def run(args: argparse.Namespace) -> int:
         return _run(args)
     if args.command == "waivers":
         return waivers_cli.run(args)
+    if args.command == "projections":
+        return waivers_cli.run_projections(args)
     if args.command == "dynasty":
         return run_dynasty_command(args)
     if args.command == "rewind-pack":

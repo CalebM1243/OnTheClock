@@ -29,4 +29,5 @@ export const TRADES_CSS = `
 .otl-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .otl-players li { display: flex; align-items: center; gap: 10px; }
 .otl-gave, .otl-nothing { margin: 0 !important; color: #cfd6df; font-size: 14px; }
+.otl-show-all { margin-top: 12px; }
 `;
