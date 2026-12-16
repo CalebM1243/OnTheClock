@@ -11,3 +11,5 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 **Platforms**
 - Sleeper: `GET /api/v1/sleeper/leagues/{id}/transactions`, read by the server (about 2 calls per week, kept 10 minutes).
 - ESPN: `POST /api/v1/espn/leagues/{id}/transactions` takes a league history (who was on each team each week, points, completed moves; see `transactions/espn.py`), and `GET` returns the kept card. The extension reader that sends this history (ESPN `mTransactions2` and per-week `mRoster`) is not built yet: its shapes must first be checked on a real league.
+
+A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.

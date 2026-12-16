@@ -159,3 +159,27 @@ def test_service_keeps_a_card_for_a_while_and_bounds_what_it_keeps() -> None:
 
 def test_not_ready_error_is_a_value_error() -> None:
     assert issubclass(TransactionsNotReadyError, ValueError)
+
+
+def test_player_names_are_read_again_for_a_new_season() -> None:
+    class Row:
+        player_id = "p1"
+        player = None
+
+    class Client(_Client):
+        reads = 0
+
+        async def get_season_projections(self, season: str) -> list[Row]:
+            Client.reads += 1
+            return [Row()]
+
+    service = _service(Client({}))
+
+    async def run() -> None:
+        await service._players("2026")
+        await service._players("2026")
+        assert Client.reads == 1
+        await service._players("2027")
+        assert Client.reads == 2
+
+    asyncio.run(run())
