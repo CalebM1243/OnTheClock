@@ -8,22 +8,16 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after three minutes.
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, audit, check, serve } from "./audit.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const axeSource = readFileSync(
-    createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
-    "utf8",
-);
-const WAIT = 15_000;
 const STATES = [
     "mine",
     "waiting",
@@ -41,36 +35,10 @@ const STATES = [
 const TABS = ["advice", "odds", "opponents"];
 /** The tabs a state shows: the draft report only once the draft is over. */
 const tabsOf = (state) => (state === "report" ? [...TABS, "report"] : TABS);
-const TYPES = {
-    ".html": "text/html",
-    ".js": "text/javascript",
-    ".css": "text/css",
-    ".json": "application/json",
-};
-
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
     process.exit(2);
 }, 180_000);
-
-function check(ok, what) {
-    if (!ok) throw new Error(`e2e: ${what}`);
-    console.log(`ok: ${what}`);
-}
-
-/** A folder served as it is, with index.html for any path that is no file. */
-function serve(folder) {
-    const server = createServer((request, response) => {
-        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
-        let file = join(folder, path);
-        if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
-            file = join(folder, path.endsWith("/") ? path : "", "index.html");
-        if (!existsSync(file)) file = join(folder, "index.html");
-        response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-        response.end(readFileSync(file));
-    });
-    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
-}
 
 /** The account page's API answers, by state. */
 const ACCOUNT = {
@@ -187,82 +155,6 @@ const tradesShown = {
     },
 };
 
-const DESKTOP = { viewport: { width: 1440, height: 900 } };
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
-
-/** axe's findings on `url` (within `selector`, or the whole page), as lines.
- * `prepare(page)` runs before the page loads (to answer its API calls), `act(page)`
- * after (to fill in a form). A whole page must also fit the screen's width (nothing
- * to scroll sideways), and a fact on the account page must have room to be read. */
-async function audit(browser, url, device, selector, prepare = null, act = null) {
-    const page = await browser.newPage(device);
-    page.setDefaultTimeout(WAIT);
-    try {
-        if (prepare !== null) await prepare(page);
-        await page.goto(url);
-        await page.waitForTimeout(250);
-        if (act !== null) await act(page);
-        const layout = await page.evaluate(
-            (scope) => [
-                ...(scope === null &&
-                document.documentElement.scrollWidth > globalThis.innerWidth + 1
-                    ? [
-                          `layout: the page is ${document.documentElement.scrollWidth} px wide on a ${globalThis.innerWidth} px screen`,
-                      ]
-                    : []),
-                // Content pushed off the left edge can't be scrolled to at all.
-                ...[...document.querySelectorAll("body *")]
-                    .filter(
-                        (element) => scope === null && element.getBoundingClientRect().left < -1,
-                    )
-                    .slice(0, 3)
-                    .map(
-                        (element) =>
-                            `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
-                    ),
-                ...[...document.querySelectorAll(".ota-facts dd")]
-                    .filter((dd) => dd.getBoundingClientRect().width < 120)
-                    .map(
-                        (dd) =>
-                            `layout: "${dd.textContent.slice(0, 20)}" is squeezed to ${Math.round(dd.getBoundingClientRect().width)} px`,
-                    ),
-            ],
-            selector,
-        );
-        await page.addScriptTag({ content: axeSource });
-        const result = await page.evaluate(
-            (scope) =>
-                globalThis.axe.run(scope ? document.querySelector(scope) : document, {
-                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
-                }),
-            selector,
-        );
-        const found = result.violations.flatMap((violation) =>
-            violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
-        );
-        const small = await page.evaluate(
-            ({ scope, touch }) =>
-                [
-                    ...document.querySelectorAll(
-                        `${scope ?? "body"} :is(button, a, select, summary, input)`,
-                    ),
-                ]
-                    .map((element) => [element, element.getBoundingClientRect()])
-                    .filter(([, box]) => box.width > 0)
-                    .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
-                    .map(
-                        ([element, box]) =>
-                            `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 24)}" is ${Math.round(box.width)}x${Math.round(box.height)}`,
-                    ),
-            { scope: selector, touch: device === PHONE },
-        );
-        return [...layout, ...found, ...small.map((line) => `target-size: ${line}`)];
-    } finally {
-        await page.close();
-    }
-}
-
 async function main() {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
         check(existsSync(join(root, built)), `${built} has been built`);
@@ -290,6 +182,8 @@ async function main() {
             "/strategies/",
             "/league/",
             "/cheatsheet/",
+            "/keepers/",
+            "/practice/",
             "/privacy/",
             "/terms/",
             "/guide/",

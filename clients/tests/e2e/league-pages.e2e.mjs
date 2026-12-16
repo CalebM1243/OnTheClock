@@ -1,0 +1,215 @@
+// The dashboard's pages with real-looking data on them, in a real Chromium: every League
+// tab (with a made-up 12-team season, and again with the values charts find hardest),
+// the keeper page with a plan, a practice draft under way, and the stats and strategies
+// pages with the data the server serves. Each on a desktop, a phone and the smallest
+// common phone (360 px), checked as in a11y.e2e.mjs: WCAG 2.1 AA with axe-core, target
+// sizes, the page fitting the screen's width, and no chart label drawn over another or
+// cut off.
+//
+//   npm run build:dashboard && node tests/e2e/league-pages.e2e.mjs
+//
+// OTC_SHOTS=<folder> also saves a full-page screenshot of every screen there. Nothing
+// reaches the internet: the build is served from 127.0.0.1 and every API call and photo
+// is answered by the test. Every wait has a limit, and the whole run is stopped after
+// four minutes.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+import {
+    draftReport,
+    keeperLeague,
+    keeperPlan,
+    powerRankings,
+    practicePlayers,
+    practiceState,
+    transactionsCard,
+    waiverAdvice,
+} from "./league-fixture.mjs";
+import { SILHOUETTE } from "./trades-fixture.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const showcase = (name) =>
+    JSON.parse(readFileSync(join(root, "../backend/src/ontheclock/showcase", name), "utf8"));
+const SHOTS = process.env.OTC_SHOTS ?? null;
+const DEVICES = [
+    ["desktop", DESKTOP],
+    ["phone", PHONE],
+    ["360px", SMALL_PHONE],
+];
+const TABS = [
+    ["waivers", "Waivers", "Show waiver moves"],
+    ["moves", "Trades and pickups", "League leaderboard"],
+    ["whatif", "What if", null],
+    ["regret", "Lineup regret", "Points left on the bench"],
+    ["recap", "Season recap", null],
+    ["managers", "Managers", null],
+    ["draft", "Draft vs reality", null],
+    ["power", "Power rankings", null],
+];
+const LEAGUE = "1180208371531350016";
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after four minutes, giving up");
+    process.exit(2);
+}, 240_000);
+
+const json = (route, body, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+/** Answers every API call the pages make, from the fixtures. */
+async function answerAll(page, extremes) {
+    await page.route("https://sleepercdn.com/**", (route) =>
+        route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
+    );
+    await page.route("**/api/v1/**", (route) => {
+        const url = new URL(route.request().url());
+        const path = url.pathname;
+        if (path.includes("/sleeper/leagues/")) {
+            if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
+            if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
+            return json(route, waiverAdvice());
+        }
+        if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
+        if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));
+        if (path.startsWith("/api/v1/keepers/sleeper/")) return json(route, keeperLeague());
+        if (path === "/api/v1/keepers") return json(route, keeperPlan(extremes));
+        if (path.startsWith("/api/v1/keepers/players")) return json(route, { players: [] });
+        if (path.endsWith("/players") && path.startsWith("/api/v1/practice/"))
+            return json(route, practicePlayers());
+        if (path.startsWith("/api/v1/practice/")) return json(route, practiceState());
+        return json(route, { detail: "Not in this test." }, 404);
+    });
+}
+
+/** A key, a chosen Sleeper league and a practice draft remembered from before. */
+async function remember(page) {
+    await page.evaluate(
+        ({ league, draft }) => {
+            const store = globalThis.localStorage;
+            store.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            store.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: league, username: "someone" }),
+            );
+            store.setItem("ontheclock.practice.v1", draft);
+        },
+        { league: LEAGUE, draft: practiceState().draftId },
+    );
+    await page.reload();
+}
+
+/** The screens: a page, what to do on it, and what shows it has its data. */
+function screens() {
+    const list = [];
+    for (const extremes of [false, true])
+        for (const [id, label, shown] of TABS)
+            list.push({
+                name: `league-${id}${extremes ? "-extremes" : ""}`,
+                path: "/league/",
+                extremes,
+                act: async (page) => {
+                    await page.getByRole("button", { name: label, exact: true }).click();
+                    if (id === "waivers") {
+                        await page.getByRole("button", { name: shown }).click();
+                        await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
+                    } else {
+                        await page.locator(".ots-frame h2").first().waitFor();
+                        if (shown !== null) await page.getByRole("heading", { name: shown }).waitFor();
+                    }
+                },
+            });
+    for (const extremes of [false, true])
+        list.push({
+            name: `keepers${extremes ? "-extremes" : ""}`,
+            path: "/keepers/",
+            extremes,
+            act: async (page) => {
+                await page.getByLabel("League link or id").fill(LEAGUE);
+                await page.getByLabel("Your Sleeper username").fill("someone");
+                await page.getByRole("button", { name: "Read my league" }).click();
+                await page.getByRole("button", { name: "Compare my keepers" }).click();
+                await page.locator(".ots-frame h2").nth(1).waitFor();
+                await page.waitForTimeout(150);
+            },
+        });
+    list.push({
+        name: "practice",
+        path: "/practice/",
+        extremes: false,
+        act: (page) => page.getByRole("list", { name: "Players left" }).waitFor(),
+    });
+    for (const path of ["/stats/", "/strategies/"])
+        list.push({
+            name: path.replaceAll("/", ""),
+            path,
+            extremes: false,
+            act: (page) => page.locator(".ots-frame h2").first().waitFor(),
+        });
+    return list;
+}
+
+async function main() {
+    check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
+    if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
+    const server = await serve(join(root, "dist/dashboard"));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    try {
+        const problems = [];
+        let count = 0;
+        for (const screen of screens())
+            for (const [device, settings] of DEVICES) {
+                const page = await browser.newPage(settings);
+                page.setDefaultTimeout(WAIT);
+                const errors = [];
+                page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
+                try {
+                    await answerAll(page, screen.extremes);
+                    await page.goto(`${base}${screen.path}`);
+                    await remember(page);
+                    await screen.act(page);
+                    await page.waitForTimeout(200);
+                    const found = [...errors, ...(await pageProblems(page, null, settings))];
+                    if (process.env.OTC_WIDE && found.some((l) => l.includes("px wide")))
+                        console.log(screen.name, device, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !e.closest("svg")).slice(0, 6).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`))));
+                    for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
+                    if (SHOTS !== null)
+                        await page.screenshot({
+                            path: join(SHOTS, `${screen.name}-${device}.png`),
+                            fullPage: true,
+                        });
+                } catch (error) {
+                    problems.push(`${screen.name} ${device}: ${error.message.split("\n")[0]}`);
+                } finally {
+                    await page.close();
+                }
+                count += 1;
+            }
+        check(
+            problems.length === 0,
+            `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+        );
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

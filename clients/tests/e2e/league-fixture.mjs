@@ -1,0 +1,453 @@
+// A made-up 12-team league's season (invented teams and players) for the League page's
+// accessibility, phone-fit and chart checks: every tab's server answer, built from one
+// seeded generator so runs are identical. `extremes: true` gives the same league with
+// the values charts find hardest: very long team names, huge and tiny numbers, all of
+// one sign, ties and a team with nothing at all.
+import { TRADES_CARD } from "./trades-fixture.mjs";
+
+const NAMES = Object.values(TRADES_CARD.teamNames);
+const LONG_NAMES = [
+    "The Extraordinarily Long Team Name Club",
+    "Gridiron Gurus of the Greater Metro Area",
+    "Fourth and Long and Even Longer",
+    "W",
+    "The Blitzkrieg",
+    "Hail Marys Full of Grace and Field Goals",
+    "Bench Warmers Anonymous",
+    "Red Zone Kings",
+    "Punt Gods",
+    "Dynasty Dreamers Who Never Wake Up",
+    "Tackle Box",
+    "Pocket Presence",
+];
+const PLAYERS = [
+    ["Rivera Stone", "RB"],
+    ["Marcus Dell", "WR"],
+    ["Tyrell Hobbs", "WR"],
+    ["Devon Pryce", "RB"],
+    ["Aiden Cross", "QB"],
+    ["Jamal Frost", "TE"],
+    ["Colt Reyes", "WR"],
+    ["Nate Okafor", "RB"],
+    ["Silas Boone", "QB"],
+    ["Eli Marsh", "WR"],
+    ["Bartholomew Vanderhoeven-Fitzgerald", "WR"],
+    ["Jo Li", "K"],
+    ["Quincy Adeyemi", "TE"],
+    ["Rafael Okonkwo", "RB"],
+    ["Hollis Grant", "DEF"],
+];
+const TEAMS = 12;
+const WEEKS = 14;
+const ROUNDS = 15;
+
+/** A small seeded random: the same numbers every run. */
+function random(seed) {
+    let s = seed >>> 0;
+    return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 2 ** 32;
+    };
+}
+const tenth = (x) => Math.round(x * 10) / 10;
+
+function profiles(extremes, rnd) {
+    const codes = [
+        "trader",
+        "trade_shark",
+        "trade_victim",
+        "wire_hawk",
+        "sniper",
+        "sharp_lineups",
+        "sloppy_lineups",
+        "regret",
+    ];
+    return Array.from({ length: TEAMS }, (_, i) => ({
+        team: i + 1,
+        badges: extremes && i === 0 ? codes : i < codes.length ? [codes[i]] : [],
+        benchPoints: extremes && i === 1 ? 0 : tenth(150 + rnd() * 250),
+        dropRegret:
+            i % 3 === 0
+                ? {
+                      player: PLAYERS[(i + 10) % PLAYERS.length][0],
+                      points: extremes ? 412.6 : tenth(40 + rnd() * 90),
+                  }
+                : null,
+        hitRate: extremes && i === 2 ? null : extremes && i === 3 ? 1 : tenth(rnd()),
+        lineupEfficiency: extremes && i === 2 ? null : tenth(0.8 + rnd() * 0.19),
+        pickupHits: i,
+        pickups: extremes && i === 4 ? 87 : i + 3,
+        tradeNet: extremes ? (i === 0 ? 1234.5 : i === 1 ? -987.6 : 0) : tenth(rnd() * 80 - 40),
+        trades: extremes && i === 0 ? 23 : i % 4,
+        weeks: WEEKS,
+    }));
+}
+
+function regret(extremes, rnd) {
+    const teams = Array.from({ length: TEAMS }, (_, i) => {
+        const weeks = Array.from({ length: WEEKS }, (_, w) => {
+            const actual = tenth(85 + rnd() * 60);
+            const miss = extremes && i === 0 ? 95 : extremes && i === 1 ? 0 : tenth(rnd() * 25);
+            return {
+                week: w + 1,
+                actual,
+                best: tenth(actual + miss),
+                regret: miss,
+                opponent: ((i + w + 1) % TEAMS) + 1,
+                lostWin: miss > 18,
+            };
+        });
+        const actual = tenth(weeks.reduce((n, w) => n + w.actual, 0));
+        const best = tenth(weeks.reduce((n, w) => n + w.best, 0));
+        return {
+            team: i + 1,
+            actual,
+            best,
+            regret: tenth(best - actual),
+            winsLost: weeks.filter((w) => w.lostWin).length,
+            weeks,
+        };
+    }).sort((a, b) => b.regret - a.regret);
+    return {
+        weeks: WEEKS,
+        opponentsKnown: true,
+        teams,
+        blunders: teams.slice(0, 5).map((t, n) => ({
+            team: t.team,
+            week: n + 2,
+            regret: t.weeks[n + 1].regret,
+            benched: [
+                `${PLAYERS[n + 10][0]} ${extremes ? "48.9" : "24.1"}`,
+                ...(extremes ? [`${PLAYERS[n][0]} 31.2`, `${PLAYERS[n + 1][0]} 17.0`] : []),
+            ],
+            started: [`${PLAYERS[n + 2][0]} 2.6`],
+            lostWin: t.weeks[n + 1].lostWin,
+        })),
+    };
+}
+
+function whatif(extremes, rnd) {
+    const games = [];
+    for (let week = 1; week <= WEEKS; week += 1)
+        for (let g = 0; g < TEAMS / 2; g += 1) {
+            const home = ((g + week) % TEAMS) + 1;
+            const away = ((TEAMS - 1 - g + week) % TEAMS) + 1;
+            games.push({
+                week,
+                home,
+                away,
+                homeScore: tenth(80 + rnd() * 70),
+                awayScore: tenth(80 + rnd() * 70),
+            });
+        }
+    const trades = TRADES_CARD.moves
+        .filter((m) => m.kind === "trade")
+        .map((m) => ({
+            week: m.week,
+            sides: m.sides.map((s) => ({ team: s.team, gets: s.gets, gives: s.gives })),
+        }));
+    const cells = [];
+    trades.forEach((trade, index) => {
+        for (const side of trade.sides)
+            for (let week = trade.week; week <= WEEKS; week += 1) {
+                const effect = extremes ? (index % 2 ? -60 : 60) : tenth(rnd() * 16 - 8);
+                cells.push({
+                    team: side.team,
+                    week,
+                    trades: [index],
+                    effects: [0, effect],
+                    extraTrades: [],
+                    extraEffects: [],
+                });
+            }
+    });
+    return {
+        teams: Array.from({ length: TEAMS }, (_, i) => i + 1),
+        regularWeeks: WEEKS,
+        playoffTeams: 6,
+        trades,
+        games,
+        cells,
+    };
+}
+
+/** The graded moves card with every view's data on it. */
+export function transactionsCard(extremes = false) {
+    const rnd = random(7);
+    const card = structuredClone(TRADES_CARD);
+    if (extremes) {
+        card.teamNames = Object.fromEntries(LONG_NAMES.map((n, i) => [String(i + 1), n]));
+        card.teams = card.teams.map((t, i) => {
+            const total = i === 0 ? 1234.5 : i === 1 ? -987.6 : i === 2 ? 0.1 : i === 3 ? 0 : t.total;
+            return { ...t, total, trades: total, waivers: 0 };
+        });
+        for (const move of card.moves)
+            for (const side of move.sides) {
+                side.trail = side.trail.map((x, i) => (side.team === 1 ? x * 40 : side.team === 2 ? -i * 70 : x));
+                side.gain = side.trail[side.trail.length - 1];
+            }
+    }
+    return {
+        ...card,
+        profiles: profiles(extremes, rnd),
+        regret: regret(extremes, rnd),
+        whatif: whatif(extremes, rnd),
+    };
+}
+
+/** This season's draft graded against what the players scored. */
+export function draftReport(extremes = false) {
+    const rnd = random(11);
+    const names = extremes ? LONG_NAMES : NAMES;
+    const picks = [];
+    for (let round = 1; round <= ROUNDS; round += 1)
+        for (let k = 0; k < TEAMS; k += 1) {
+            const slot = round % 2 ? k + 1 : TEAMS - k;
+            const pickNo = (round - 1) * TEAMS + k + 1;
+            const expected = tenth(Math.max(5, 260 * Math.exp(-pickNo / 45)));
+            const swing = extremes && pickNo === 1 ? 900 : extremes && pickNo === 2 ? -expected : tenth((rnd() - 0.45) * expected * 1.6);
+            const value = tenth(Math.max(0, expected + swing));
+            const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
+            picks.push({
+                pickNo,
+                slot,
+                round,
+                team: slot,
+                name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
+                position,
+                amount: null,
+                keeper: pickNo === 30,
+                value,
+                expected,
+                over: tenth(value - expected),
+            });
+        }
+    const teamDrafts = Array.from({ length: TEAMS }, (_, i) => {
+        const mine = picks.filter((p) => p.team === i + 1);
+        const sorted = [...mine].sort((a, b) => b.over - a.over);
+        return {
+            team: i + 1,
+            picks: mine.length,
+            value: tenth(mine.reduce((n, p) => n + p.value, 0)),
+            over: tenth(mine.reduce((n, p) => n + p.over, 0)),
+            grade: "",
+            rank: 0,
+            best: sorted[0],
+            worst: sorted[sorted.length - 1],
+        };
+    })
+        .sort((a, b) => b.over - a.over)
+        .map((t, i) => ({ ...t, rank: i + 1, grade: ["A+", "A", "A-", "B+", "B", "B", "B-", "C+", "C", "C-", "D", "F"][i] }));
+    const byOver = [...picks].sort((a, b) => b.over - a.over);
+    return {
+        kind: "snake",
+        teams: TEAMS,
+        weeksGraded: WEEKS,
+        readAt: "2026-12-16T01:00:00Z",
+        teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
+        picks,
+        curve: picks.map((p) => ({ slot: p.pickNo, expected: p.expected })),
+        teamDrafts,
+        steals: byOver.slice(0, 5),
+        busts: byOver.slice(-5).reverse(),
+        roundBests: Array.from({ length: ROUNDS }, (_, r) => ({
+            round: r + 1,
+            best: [...picks.filter((p) => p.round === r + 1)].sort((a, b) => b.over - a.over)[0],
+        })),
+    };
+}
+
+/** This week's power rankings with how each team moved. */
+export function powerRankings(extremes = false) {
+    const rnd = random(13);
+    const names = extremes ? LONG_NAMES : NAMES;
+    const order = Array.from({ length: TEAMS }, (_, i) => i).sort(() => rnd() - 0.5);
+    return {
+        week: WEEKS,
+        leagueAveragePoints: 112.4,
+        leagueRecentPoints: 115.8,
+        readAt: "2026-12-16T01:00:00Z",
+        teams: order.map((i, r) => {
+            const history = Array.from({ length: WEEKS }, (_, w) =>
+                extremes && i === 0 ? (w % 2 ? 1 : TEAMS) : Math.max(1, Math.min(TEAMS, r + 1 + Math.round((rnd() - 0.5) * 6 * (1 - w / WEEKS)))),
+            );
+            history[WEEKS - 1] = r + 1;
+            const previous = history[WEEKS - 2];
+            return {
+                team: i + 1,
+                name: names[i],
+                rank: r + 1,
+                previousRank: extremes && r === 3 ? null : previous,
+                movement: extremes && r === 3 ? 0 : previous - (r + 1),
+                rating: tenth(1 - r / TEAMS),
+                allPlayWins: extremes && r === 0 ? 154 : Math.round((TEAMS - 1 - r) * WEEKS * 0.9),
+                allPlayGames: (TEAMS - 1) * WEEKS,
+                averagePoints: extremes && r === 0 ? 1234.5 : tenth(130 - r * 3 + rnd() * 4),
+                recentPoints: extremes && r === TEAMS - 1 ? 0 : tenth(128 - r * 2.5 + rnd() * 10),
+                streak: extremes && r === 0 ? 14 : extremes && r === TEAMS - 1 ? -14 : Math.round((rnd() - 0.5) * 6),
+                history,
+                blurb:
+                    extremes && r < 2
+                        ? "Has won every single week by an enormous margin and keeps climbing the all-play table while the rest of the league watches from far below."
+                        : `Scoring ${tenth(130 - r * 3)} a game, ${r < 6 ? "in" : "out of"} the playoff spots.`,
+            };
+        }),
+    };
+}
+
+/** The Waivers tab's moves (Sleeper), with a full roster and trending list. */
+export function waiverAdvice() {
+    const player = (i, extra = {}) => ({
+        playerId: String(i + 1),
+        name: PLAYERS[i % PLAYERS.length][0],
+        position: PLAYERS[i % PLAYERS.length][1],
+        team: "KC",
+        injury: null,
+        updatedAt: "2026-12-15T16:00:00Z",
+        perGame: tenth(6 + i),
+        projected: tenth(7 + i),
+        ...extra,
+    });
+    return {
+        week: 15,
+        budgetLeft: 74,
+        newsWindow: "waivers",
+        refreshSeconds: 900,
+        projectionsAt: "2026-12-15T16:00:00Z",
+        starters: ["1", "2", "3", "4", "5"],
+        roster: Array.from({ length: 15 }, (_, i) => player(i, i === 6 ? { injury: "Out", team: null } : {})),
+        moves: [0, 1, 2].map((i) => ({
+            add: player(i + 20),
+            drop: player(i + 10),
+            bid: [12, 3, 0][i],
+            gain: [8.25, 3.4, 0.6][i],
+        })),
+        trendingAt: "2026-12-15T17:30:00Z",
+        trending: [0, 1, 2, 3].map((i) => ({
+            player: player(i + 30),
+            adds: [12345, 4300, 900, 12][i],
+            gain: [4.5, 2.1, 1.2, 0][i],
+            worthClaim: i < 2,
+            drop: i < 2 ? player(i + 10) : null,
+        })),
+    };
+}
+
+/** A Sleeper keeper league read from the platform, and the keeper plan for it. */
+export function keeperLeague() {
+    return {
+        league: {
+            teams: 12,
+            lineup: "1qb",
+            scoring: "half",
+            bench: 6,
+            flex: 1,
+            tePremium: 0,
+            kicker: true,
+            draftType: "snake",
+            reversalRound: 0,
+            slot: 4,
+            budget: 200,
+            maxKeepers: 2,
+        },
+        players: PLAYERS.slice(0, 8).map(([name, position], i) => ({
+            playerId: String(i + 1),
+            name,
+            position,
+            team: "KC",
+            points: tenth(280 - i * 22),
+            round: i + 2,
+            price: null,
+            drafted: true,
+        })),
+        costSeason: "2026",
+        roundsEarlier: 1,
+    };
+}
+export function keeperPlan(extremes = false) {
+    const options = PLAYERS.slice(0, 8).map(([name, position], i) => {
+        const surplus = extremes ? [612.4, -480.2, 0, 0.1, 55, -3, 12, 1][i] : tenth(110 - i * 28);
+        return {
+            playerId: String(i + 1),
+            name,
+            position,
+            nflTeam: i === 6 ? null : "KC",
+            round: i === 5 ? 15 : i + 1,
+            price: null,
+            points: tenth(280 - i * 22),
+            value: tenth(160 - i * 15),
+            alternative: tenth(60 - i * 4),
+            surplus,
+            chanceThere: i === 2 ? null : tenth(i / 8),
+            pickNo: i === 2 ? null : 4 + i * 12,
+            keep: i < 2,
+            gain: surplus > 0 ? surplus : 0,
+        };
+    });
+    return {
+        unit: "points",
+        options,
+        best: { players: ["1", "2"], gain: extremes ? 1092.6 : 192 },
+        others: [
+            { players: ["1", "3"], gain: 170 },
+            { players: ["2", "3"], gain: 140.5 },
+        ],
+        leftOut: extremes ? ["Somebody Unknown", "Another Unmatched Name"] : [],
+        season: "2027",
+        source: "sleeper",
+        standsInFor: null,
+        research: false,
+        rounds: 15,
+    };
+}
+
+/** A practice draft in round 4 with the user on the clock. */
+export function practiceState() {
+    const recent = Array.from({ length: 10 }, (_, i) => {
+        const pickNo = 38 - i;
+        const [name, position] = PLAYERS[pickNo % PLAYERS.length];
+        return {
+            pickNo,
+            round: Math.ceil(pickNo / TEAMS),
+            team: NAMES[(pickNo - 1) % TEAMS],
+            isYou: (pickNo - 1) % TEAMS === 3,
+            name,
+            position,
+        };
+    });
+    return {
+        draftId: `practice-${"ab12".repeat(8)}`,
+        slot: 4,
+        managerId: "m4",
+        teams: TEAMS,
+        rounds: ROUNDS,
+        picksMade: 38,
+        totalPicks: TEAMS * ROUNDS,
+        complete: false,
+        yourTurn: true,
+        clock: { pickNo: 39, round: 4, roundPick: 3, slot: 4, managerId: "m4" },
+        clockTeam: "You",
+        recent,
+        mine: [4, 21, 28].map((pickNo, i) => ({
+            pickNo,
+            round: i + 1,
+            team: "You",
+            isYou: true,
+            name: PLAYERS[i + 2][0],
+            position: PLAYERS[i + 2][1],
+        })),
+        leaguemates: NAMES.map((name, i) => ({ name, slot: i + 1 })),
+        notes: ["Every computer seat starts from the average drafter."],
+    };
+}
+export function practicePlayers() {
+    return {
+        players: PLAYERS.map(([name, position], i) => ({
+            playerId: String(100 + i),
+            name,
+            position,
+            nflTeam: i === 3 ? null : "KC",
+            adp: tenth(39 + i * 1.7),
+        })),
+    };
+}
