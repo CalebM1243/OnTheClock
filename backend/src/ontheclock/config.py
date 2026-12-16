@@ -225,6 +225,10 @@ class Settings(BaseSettings):
     account's live drafts (``live_drafts_per_account``)."""
     espn_give_up_seconds: float = Field(default=1800.0, ge=120, le=86_400)
     """An ESPN feed whose draft room has said nothing for this long is ended."""
+    practice_max_drafts: int = Field(default=60, ge=1, le=2000)
+    """Practice drafts held at once (server memory only; they cost no platform calls)."""
+    practice_per_client: int = Field(default=2, ge=1, le=20)
+    """Practice drafts one account may have; a new one past this replaces its oldest."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players
