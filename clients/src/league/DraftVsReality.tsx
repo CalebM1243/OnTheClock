@@ -13,6 +13,7 @@ import type {
   SeasonDraftTeam,
 } from "../core/api.gen";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
+import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
 
 export interface DraftVsRealityProps {
@@ -39,6 +40,43 @@ export function signed(value: number): string {
 export function pickText(pick: SeasonDraftPick, auction: boolean): string {
   const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick ${pick.pickNo}`;
   return `${pick.name}${pick.position === null ? "" : ` (${pick.position})`}, ${where}`;
+}
+
+/** The picks as the season recap's draft awards take them (keepers left out). */
+export function recapDraft(report: SeasonDraftReport): DraftPickResult[] {
+  return report.picks
+    .filter((p) => !p.keeper)
+    .map((p) => ({
+      team: teamName(report.teamNames, p.team),
+      player: p.name,
+      round: p.round,
+      surplus: p.over,
+    }));
+}
+
+/** The league's draft for the recap: `undefined` while loading or when there is none
+ * (the recap then skips its draft awards). */
+export function useRecapDraft(
+  fetch: LeagueFetch,
+  serverUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  wanted: boolean,
+): DraftPickResult[] | undefined {
+  const [draft, setDraft] = useState<DraftPickResult[] | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    setDraft(undefined);
+    void loadDraftReport(fetch, serverUrl, token, platform, leagueId).then((result) => {
+      if (live && result.kind === "ok") setDraft(recapDraft(result.report));
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, wanted]);
+  return draft;
 }
 
 export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {

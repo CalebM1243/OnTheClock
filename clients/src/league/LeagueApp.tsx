@@ -45,7 +45,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves" | "draft">("waivers");
+  const [view, setView] = useState<"waivers" | "moves" | "recap" | "draft">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -77,12 +77,15 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
+        <button type="button" aria-pressed={view === "recap"} onClick={() => setView("recap")}>
+          Season recap
+        </button>
         <button type="button" aria-pressed={view === "draft"} onClick={() => setView("draft")}>
           Draft vs reality
         </button>
       </div>
-      {view === "moves" || view === "draft" ? (
-        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} view={view} />
+      {view !== "waivers" ? (
+        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} as={view} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
       ) : (
@@ -95,7 +98,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
  * the ESPN league the extension last sent. */
 function MovesPanel(
-  props: PanelProps & { readonly platform: Platform; readonly view: "moves" | "draft" },
+  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "recap" | "draft" },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
@@ -123,17 +126,9 @@ function MovesPanel(
       </p>
     );
   }
-  const Panel = props.view === "draft" ? DraftVsReality : Transactions;
-  return (
-    <Panel
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      onKey={props.onKey}
-    />
-  );
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  if (props.as === "draft") return <DraftVsReality {...shared} />;
+  return <Transactions {...shared} as={props.as} />;
 }
 
 interface PanelProps extends LeagueAppProps {

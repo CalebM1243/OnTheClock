@@ -10,6 +10,7 @@ import {
   ReportView,
   TeamBars,
   pickText,
+  recapDraft,
   signed,
   teamName,
 } from "../src/league/DraftVsReality";
@@ -247,5 +248,25 @@ describe("draft vs reality page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Draft vs reality" }));
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
+  });
+
+  it("feeds the season recap's draft awards, keepers left out", () => {
+    const named = { ...REPORT, teamNames: { "2": "Little Lambs" } };
+    expect(recapDraft(named)).toEqual([
+      { team: "Team 1", player: "Star Back", round: 1, surplus: 40 },
+      { team: "Little Lambs", player: "Cold Receiver", round: 2, surplus: -60 },
+    ]);
+  });
+
+  it("puts the draft steal and bust on the season recap", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const card = { moves: [], teams: [], weeksGraded: 9, readAt: null, teamNames: {} };
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
+    render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
+    fireEvent.click(screen.getByRole("button", { name: "Season recap" }));
+    expect(await screen.findByText("Draft steal")).toBeTruthy();
+    expect(screen.getByText("Draft bust")).toBeTruthy();
   });
 });
