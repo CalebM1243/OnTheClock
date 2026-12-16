@@ -185,9 +185,10 @@ class Settings(BaseSettings):
     """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
     Not set: not served. The Docker image sets it."""
     stats_public: bool = False
-    """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
-    without a key, so the page can be shown publicly. Off: it needs a key like the
-    rest of the API. Nothing else is opened."""
+    """Opens ``GET /api/v1/stats`` and ``GET /api/v1/strategies`` (the data of the
+    stats page, ``/app/stats/``, and the strategies page, ``/app/strategies/``) to
+    callers without a key, so the pages can be shown publicly. Off: they need a key
+    like the rest of the API. Nothing else is opened."""
     client_ip_header: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
     """The request header that holds the client's real address, set by the host's own
     proxy (on Railway, ``X-Real-IP``, which its edge always overwrites). When set and
@@ -225,6 +226,10 @@ class Settings(BaseSettings):
     account's live drafts (``live_drafts_per_account``)."""
     espn_give_up_seconds: float = Field(default=1800.0, ge=120, le=86_400)
     """An ESPN feed whose draft room has said nothing for this long is ended."""
+    practice_max_drafts: int = Field(default=60, ge=1, le=2000)
+    """Practice drafts held at once (server memory only; they cost no platform calls)."""
+    practice_per_client: int = Field(default=2, ge=1, le=20)
+    """Practice drafts one account may have; a new one past this replaces its oldest."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players
