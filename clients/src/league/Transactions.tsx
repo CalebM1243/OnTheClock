@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+import { Recap } from "./Recap";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
 export interface TransactionsProps {
@@ -15,6 +16,8 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
+  /** "recap" shows the season awards instead of the graded moves. */
+  readonly as?: "moves" | "recap";
 }
 
 const SHOWN = 8;
@@ -53,6 +56,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       </div>
     );
   }
+  if (props.as === "recap") return <Recap input={{ transactions: loaded.card }} />;
   return <CardView card={loaded.card} />;
 }
 
