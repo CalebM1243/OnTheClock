@@ -353,3 +353,89 @@ def test_a_finished_league_reads_every_week(fake_sleeper: Any) -> None:
         body = api.get(ROUTE).json()
         assert body["weeks"] == [1, 2, 3, 4, 5]
         assert body["inSeason"] is False
+
+
+# ------------------------------------------------------------------ odd league data
+
+
+def test_weeks_outside_the_nfl_season_are_refused() -> None:
+    """The season's arrays are sized by its weeks: a start far before week 1 or a
+    playoff start far past week 18 once sized them by the setting itself."""
+    with pytest.raises(NotASeasonError, match="outside the NFL season"):
+        games_of(_season(start_week=-100_000.0))
+    with pytest.raises(NotASeasonError, match="outside the NFL season"):
+        games_of(_season(playoff_week_start=1e12))
+    assert games_of(_season(start_week=1.0, playoff_week_start=19.0))[0].fmt.regular_weeks == 18
+
+
+def test_a_score_no_team_can_make_is_refused() -> None:
+    """A score of 1e300 once overflowed the odds' spread (a 500, not a 409)."""
+    season = _season(scored=3)
+    week = season.weeks[1]
+    odd = week.teams[0].model_copy(update={"points": 1e300})
+    weeks = list(season.weeks)
+    weeks[1] = week.model_copy(update={"teams": (odd, *week.teams[1:])})
+    with pytest.raises(NotASeasonError, match="out of range"):
+        games_of(season.model_copy(update={"weeks": tuple(weeks)}))
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    with pytest.raises(OddsNotReadyError):
+        report_of(
+            season.model_copy(update={"weeks": tuple(weeks)}),
+            through=None, divisions=None, sims=10, now=now,
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("start", [-1000, 19, 10**12])
+def test_a_league_start_week_outside_the_season_is_not_read_week_by_week(
+    fake_sleeper: Any, start: Any
+) -> None:
+    """Each week is one Sleeper call from the league's start week: a start of -1000
+    once made about a thousand calls."""
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["start_week"] = start
+    with _api() as api:
+        before = len(fake_sleeper.calls)
+        assert api.get(ROUTE).status_code == 409
+        assert len(fake_sleeper.calls) - before <= 3
+
+
+@pytest.mark.parametrize("start", ["x", [1], None])
+def test_a_start_week_that_is_not_a_number_counts_as_week_one(
+    fake_sleeper: Any, start: Any
+) -> None:
+    """It once gave a 500 (``int("x")``); a missing start was already week 1."""
+    _fake_league(fake_sleeper)
+    with _api() as api:
+        plain = api.get(ROUTE).json()
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["start_week"] = start
+    with _api() as api:
+        response = api.get(ROUTE)
+        assert response.status_code == 200, response.text
+        assert response.json()["weeks"] == plain["weeks"] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("start", ["x", 10**12, [6]])
+def test_a_playoff_start_that_is_not_a_week_is_refused(fake_sleeper: Any, start: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["playoff_week_start"] = start
+    for week in range(6, 19):  # weeks to come: Sleeper lists none yet
+        fake_sleeper.responses[f"/league/{LEAGUE}/matchups/{week}"] = []
+    with _api() as api:
+        assert api.get(ROUTE).status_code == 409
+
+
+def test_week_settings_sent_as_text_or_whole_floats_still_work(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    settings = fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]
+    settings["start_week"], settings["playoff_week_start"] = "1", 6.0
+    with _api() as api:
+        response = api.get(ROUTE)
+        assert response.status_code == 200, response.text
+        assert response.json()["weeks"] == [1, 2, 3]
+
+
+def test_a_huge_score_from_sleeper_is_a_409_not_a_500(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}/matchups/2"][0]["points"] = 1e300
+    with _api() as api:
+        assert api.get(ROUTE).status_code == 409

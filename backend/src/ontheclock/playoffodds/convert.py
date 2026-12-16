@@ -11,7 +11,13 @@ from ontheclock.backtest.season import SeasonFormat
 from ontheclock.inseason.seasons import LeagueSeason, TeamWeek
 from ontheclock.playoffodds.weekly import SeasonGames
 
-__all__ = ["NotASeasonError", "games_of", "played_weeks"]
+__all__ = ["MAX_TEAM_POINTS", "MAX_WEEK", "NotASeasonError", "games_of", "played_weeks"]
+
+MAX_WEEK = 18
+"""The last week of the NFL season: a league's weeks are all at or before it."""
+MAX_TEAM_POINTS = 10_000.0
+"""More than any team scores in a week: a score past it is bad data (and squared in the
+odds' spread it would overflow)."""
 
 
 class NotASeasonError(ValueError):
@@ -50,6 +56,9 @@ def games_of(
     playoff_teams = _setting(season, "playoff_teams")
     if playoff_start is None or playoff_teams is None or playoff_start <= start:
         raise NotASeasonError("the league's settings do not say when its playoffs start")
+    if not 1 <= start <= MAX_WEEK or playoff_start > MAX_WEEK + 1:
+        # The season's arrays are sized by these weeks: keep them to the NFL season.
+        raise NotASeasonError("the league's weeks are outside the NFL season")
     ids = sorted(r.roster_id for r in season.rosters)
     if len(ids) < 3:
         raise NotASeasonError("a league needs at least three teams")
@@ -79,6 +88,8 @@ def games_of(
         for team in week.teams:
             if team.roster_id not in index:
                 continue
+            if team.points is not None and not abs(team.points) <= MAX_TEAM_POINTS:
+                raise NotASeasonError("a team's score is out of range")
             points[index[team.roster_id], col] = team.points or 0.0
             if team.matchup_id is not None:
                 pairs.setdefault(team.matchup_id, []).append(index[team.roster_id])
