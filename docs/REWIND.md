@@ -56,9 +56,14 @@ to 4 more may wait; past that, 429. **No rewind starts while a live draft is und
 on the server (429, "try again later"): a pick must never wait for a rewind. A rewind
 already running when a draft starts still finishes (up to about 13 s, at low priority).
 
-**Memory.** The worker keeps the last season it read, and only that one. It also ends
-after 10 minutes without a rewind, so a server that served one rewind doesn't carry it
-into a draft. The worker's resident memory, measured on real 2025 and 2026 data (12-16):
+**Memory.** The worker keeps the last season it read, and only that one. It ends after 60 s
+without a rewind, and within 5 s of a live draft starting (once a rewind already running
+has finished), so a draft doesn't share the server's memory with it. It isn't started with less than 300 MB available (the machine's
+free memory or the container's room under its limit, the smaller): the rewind answers
+503, "short of memory, try again later". With the server at up to 225 MB
+([CAPACITY.md](CAPACITY.md)), a rewind brings the total to about 500 MB. **On the 512 MB
+plan, keep `ONTHECLOCK_ADVICE_WORKERS` at 1** (two advice workers measured +160 MB, PR 280).
+The worker's resident memory, measured on real 2025 and 2026 data (12-16):
 
 | After | Worker RSS |
 |---|---|
@@ -70,6 +75,7 @@ Before the slimming below, the same sequence reached 697 MB. A week's stats keep
 rows that score, and only the id and stats of each row. Of the pack's ADP tables, the
 worker holds only those a draft of the rewind window can be given (80 MB down to 16 MB
 for 2025). When it switches season, the worker gives back the old season's memory.
+
 Answers are kept in memory (64 in all) per account until the season's files change, are
 listed on the account page and are dropped when the account is deleted. Nothing about the
 person is written to disk: the season files hold only Sleeper's public stats.

@@ -43,9 +43,11 @@ from ontheclock.rewind.data import (
     zip_pack,
 )
 from ontheclock.rewind.service import (
+    WORKER_NEEDS_BYTES,
     InlineRunner,
     ProcessRunner,
     RewindJob,
+    RewindNoMemoryError,
     RewindService,
     RewindTimeoutError,
     _nfl_weeks,
@@ -578,7 +580,7 @@ def _quick(job: RewindJob) -> str:
 
 
 async def test_a_rewind_past_its_time_ends_the_worker_and_the_next_one_runs() -> None:
-    runner = ProcessRunner(_slow)
+    runner = ProcessRunner(_slow, available=lambda: None)
     job = RewindJob("/nowhere", "2025", "{}", 1)
     runner._warm.add("2025")  # no first-read allowance: the plain limit applies
     started = time.monotonic()
@@ -592,7 +594,7 @@ async def test_a_rewind_past_its_time_ends_the_worker_and_the_next_one_runs() ->
 
 
 async def test_an_idle_worker_is_stopped_and_the_next_job_starts_a_new_one() -> None:
-    runner = ProcessRunner(_quick, idle_stop_s=0.5)
+    runner = ProcessRunner(_quick, idle_stop_s=0.5, check_s=0.05, available=lambda: None)
     job = RewindJob("/nowhere", "2025", "{}", 1)
     assert await runner.run(job, 20.0) == "2025"
     first = runner._pool
@@ -612,7 +614,7 @@ async def test_an_idle_worker_is_stopped_and_the_next_job_starts_a_new_one() -> 
 
 
 async def test_a_job_starting_cancels_the_idle_stop() -> None:
-    runner = ProcessRunner(_quick, idle_stop_s=0.6)
+    runner = ProcessRunner(_quick, idle_stop_s=0.6, check_s=0.05, available=lambda: None)
     job = RewindJob("/nowhere", "2025", "{}", 1)
     await runner.run(job, 20.0)
     first = runner._pool
@@ -623,6 +625,61 @@ async def test_a_job_starting_cancels_the_idle_stop() -> None:
     await asyncio.sleep(0.6)
     assert runner._pool is None
     runner.close()
+
+
+async def test_a_live_draft_starting_stops_an_idle_worker_at_once() -> None:
+    live = [False]
+    runner = ProcessRunner(
+        _quick, idle_stop_s=600, check_s=0.05, busy=lambda: live[0], available=lambda: None
+    )
+    await runner.run(RewindJob("/nowhere", "2025", "{}", 1), 20.0)
+    await asyncio.sleep(0.2)
+    assert runner._pool is not None  # idle, but no draft and not idle long
+    live[0] = True
+    await asyncio.sleep(0.3)
+    assert runner._pool is None
+    runner.close()
+
+
+async def test_the_worker_isnt_started_short_of_memory() -> None:
+    free = [WORKER_NEEDS_BYTES - 1]
+    runner = ProcessRunner(_quick, available=lambda: free[0])
+    job = RewindJob("/nowhere", "2025", "{}", 1)
+    with pytest.raises(RewindNoMemoryError, match="short of memory"):
+        await runner.run(job, 20.0)
+    assert runner._pool is None
+    free[0] = WORKER_NEEDS_BYTES
+    assert await runner.run(job, 20.0) == "2025"
+    free[0] = 0  # a running worker is kept: the check is for starting one
+    assert await runner.run(job, 20.0) == "2025"
+    runner.close()
+
+
+def test_free_memory_is_the_smaller_of_the_machine_and_the_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.rewind import service
+
+    (tmp_path / "memory.max").write_text("536870912\n")
+    (tmp_path / "memory.current").write_text("400000000\n")
+    assert service._cgroup_free(tmp_path) == 536870912 - 400000000
+    (tmp_path / "memory.max").write_text("max\n")
+    assert service._cgroup_free(tmp_path) is None
+    assert service._cgroup_free(tmp_path / "missing") is None
+    monkeypatch.setattr(service, "free_bytes", lambda: 900)
+    monkeypatch.setattr(service, "_cgroup_free", lambda: 500)
+    assert service.available_bytes() == 500
+    monkeypatch.setattr(service, "_cgroup_free", lambda: None)
+    assert service.available_bytes() == 900
+    monkeypatch.setattr(service, "free_bytes", lambda: None)
+    assert service.available_bytes() is None
+
+
+def test_short_of_memory_answers_503(tmp_path: Path) -> None:
+    from ontheclock.api.rewind import _platform_error
+
+    answer = _platform_error(RewindNoMemoryError("The server is short of memory right now"))
+    assert answer.status_code == 503
 
 
 def test_only_the_tables_a_rewind_can_be_given_are_kept() -> None:

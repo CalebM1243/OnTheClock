@@ -35,6 +35,7 @@ from ontheclock.model_upload import UploadRejectedError
 from ontheclock.rewind.data import MAX_PACK_BYTES, SeasonNotReadyError, install_pack
 from ontheclock.rewind.service import (
     RewindBusyError,
+    RewindNoMemoryError,
     RewindNotFoundError,
     RewindService,
     RewindTimeoutError,
@@ -173,6 +174,8 @@ def _platform_error(exc: Exception) -> HTTPException:
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, RewindBusyError):
         return HTTPException(status_code=429, detail=str(exc))
+    if isinstance(exc, RewindNoMemoryError):
+        return HTTPException(status_code=503, detail=str(exc))
     if isinstance(exc, RewindTimeoutError):
         return HTTPException(status_code=504, detail="The rewind took too long and was stopped.")
     if isinstance(exc, UnexpectedPayloadError):
@@ -188,6 +191,7 @@ _HANDLED = (
     NotFoundError,
     SeasonNotReadyError,
     RewindBusyError,
+    RewindNoMemoryError,
     RewindTimeoutError,
     UnexpectedPayloadError,
     PlatformUnavailableError,

@@ -43,6 +43,7 @@ from ontheclock.backtest.rewind import (
     rewind_seat,
 )
 from ontheclock.backtest.run import BacktestConfig, SeasonData
+from ontheclock.jobs.memory import free_bytes
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.rewind.data import (
     WEEKS,
@@ -66,8 +67,13 @@ FIRST_TIME_LIMIT_S = 60.0
 for 17 weeks of stats); it gets longer."""
 MAX_WAITING = 4
 CACHE_SIZE = 64
-IDLE_STOP_S = 600.0
-"""The worker process ends after this long without a job (it holds the seasons it read)."""
+IDLE_STOP_S = 60.0
+"""The worker process ends after this long without a job (it holds the season it read)."""
+IDLE_CHECK_S = 5.0
+"""How often an idle worker checks whether to end (idle long enough, or a live draft)."""
+WORKER_NEEDS_BYTES = 300 * 1024 * 1024
+"""Memory a worker needs (measured up to 271 MB, docs/REWIND.md): it isn't started with
+less available, so a rewind can't push the server out of memory."""
 RUNS = 300
 """Simulated drafts behind each pick's odds: what the fair backtests ran with
 (docs/BACKTEST.md, "Running it"), so a rewind equals ``backtest run --runs 300``."""
@@ -85,6 +91,10 @@ class RewindNotFoundError(LookupError):
 
 class RewindBusyError(RuntimeError):
     """Too many rewinds are waiting."""
+
+
+class RewindNoMemoryError(RuntimeError):
+    """Too little memory is free to start the worker."""
 
 
 class RewindTimeoutError(RuntimeError):
@@ -140,29 +150,66 @@ def _lower_priority() -> None:
         os.nice(10)
 
 
+def _cgroup_free(folder: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The container's memory limit less what it uses (cgroup v2), if it has one."""
+    try:
+        limit = (folder / "memory.max").read_text().strip()
+        used = int((folder / "memory.current").read_text().strip())
+    except (OSError, ValueError):
+        return None
+    return int(limit) - used if limit.isdecimal() else None
+
+
+def available_bytes() -> int | None:
+    """Memory a new process can use now: the machine's free memory, or the container's
+    room under its limit when that is smaller. ``None`` when neither is known."""
+    known = [n for n in (free_bytes(), _cgroup_free()) if n is not None]
+    return min(known) if known else None
+
+
 class ProcessRunner:
-    """Runs jobs in one worker process; a job past its time ends the process, and so
-    does :data:`IDLE_STOP_S` without a job. The worker keeps the seasons it read (its
-    memory is measured in docs/REWIND.md), so a server that served one rewind must not
-    keep paying for it through a draft."""
+    """Runs jobs in one worker process; a job past its time ends the process.
+
+    The worker keeps the season it read (its memory is measured in docs/REWIND.md), so
+    it also ends after ``idle_stop_s`` without a job, and as soon as ``busy()`` says a
+    live draft is under way: a draft must not share the server's memory with it. It is
+    not started at all with less than :data:`WORKER_NEEDS_BYTES` available."""
 
     def __init__(
-        self, work: Callable[[RewindJob], str] = run_job, idle_stop_s: float = IDLE_STOP_S
+        self,
+        work: Callable[[RewindJob], str] = run_job,
+        idle_stop_s: float = IDLE_STOP_S,
+        *,
+        busy: Callable[[], bool] = lambda: False,
+        available: Callable[[], int | None] = available_bytes,
+        check_s: float = IDLE_CHECK_S,
     ) -> None:
         self._work = work
         self._idle_stop_s = idle_stop_s
+        self._busy = busy
+        self._available = available
+        self._check_s = check_s
         self._pool: ProcessPoolExecutor | None = None
         self._warm: set[str] = set()
         self._running = 0
         self._idle: asyncio.TimerHandle | None = None
+        self._idle_since = 0.0
 
-    async def run(self, job: RewindJob, timeout_s: float) -> str:
-        self._cancel_idle()
+    def _start(self) -> ProcessPoolExecutor:
         if self._pool is None:
+            free = self._available()
+            if free is not None and free < WORKER_NEEDS_BYTES:
+                raise RewindNoMemoryError(
+                    "The server is short of memory right now; try the rewind again later."
+                )
             self._pool = ProcessPoolExecutor(
                 1, mp_context=multiprocessing.get_context("spawn"), initializer=_lower_priority
             )
-        pool = self._pool
+        return self._pool
+
+    async def run(self, job: RewindJob, timeout_s: float) -> str:
+        self._cancel_idle()
+        pool = self._start()
         limit = timeout_s if job.season in self._warm else max(timeout_s, FIRST_TIME_LIMIT_S)
         loop = asyncio.get_running_loop()
         future = loop.run_in_executor(pool, self._work, job)
@@ -181,9 +228,17 @@ class ProcessRunner:
         finally:
             self._running -= 1
             if self._running == 0 and self._pool is not None:
-                self._idle = loop.call_later(self._idle_stop_s, self._stop)
+                self._idle_since = loop.time()
+                self._idle = loop.call_later(self._check_s, self._check_idle)
         self._warm = {job.season}  # the worker keeps only the last season read
         return answer
+
+    def _check_idle(self) -> None:
+        loop = asyncio.get_running_loop()
+        if self._busy() or loop.time() - self._idle_since >= self._idle_stop_s:
+            self._stop()
+        else:
+            self._idle = loop.call_later(self._check_s, self._check_idle)
 
     def _cancel_idle(self) -> None:
         if self._idle is not None:
@@ -275,7 +330,7 @@ class RewindService:
         starts while there are any."""
         self._client = client
         self._root = root
-        self._runner: Runner = runner or ProcessRunner()
+        self._runner: Runner = runner or ProcessRunner(busy=lambda: live_drafts() > 0)
         self._time_limit_s = time_limit_s
         self._clock = clock
         self._live_drafts = live_drafts
