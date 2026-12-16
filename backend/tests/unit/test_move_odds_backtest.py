@@ -150,6 +150,8 @@ def test_calibration_runs_and_scores_both_odds_and_moves() -> None:
     scores = result.roster[("playoffs", 3)]
     assert len(scores.predicted) == TEAMS * 3
     assert len(result.deltas) == 3  # team 1's pickup before week 4, in each league
+    assert len(result.title_deltas) == 3
+    assert "title change" in result.report()
     assert "Brier" in result.report()
 
 

@@ -212,6 +212,13 @@ leagues excluded; 21 not readable), 1,000 seasons each:
   odds after vs before the move: -0.00019 (95% CI -0.00047 to +0.00008): the deltas are
   small, so the odds as a whole barely move. Movers beat their odds overall (active
   managers), which is why both groups are above 0.
+* **Size not stable: deltas are not shown.** Split by league: the shrink fitted on
+  1,972 tune-half leagues (40,903 moves) is 0.58 for playoff odds (SE 0.06) and 0.56
+  for title odds (SE 0.11); on the 1,979 test-half leagues the shrunk deltas' slope is
+  1.23 (SE 0.10) and 1.69 (SE 0.21), outside 0.8-1.2 (raw test slopes 0.71 and 0.95).
+  The direction holds in both halves but the size doesn't carry over, so the League
+  page shows the odds only, not a change per move. Raw output and script:
+  `/mnt/project-files/playoff-odds/moves-1216/split-half/`.
 * First check (40-league shard, test half, 365 moves): slope -0.28, too few to tell;
   widened on the shard (2,787 moves): +0.049 vs -0.002, slope +0.52.
 * Code: branch claude/project-thread-yhx8il (PR 330). Scripts and raw output:

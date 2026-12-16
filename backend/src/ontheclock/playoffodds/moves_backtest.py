@@ -207,6 +207,8 @@ class MovesCalibration:
     deltas: list[tuple[float, float]] = field(default_factory=list)
     """(predicted change in playoff odds, outcome less week-``w`` odds) per team-week
     with a real move."""
+    title_deltas: list[tuple[float, float]] = field(default_factory=list)
+    """The same as :attr:`deltas` for title odds (won the title or not)."""
     paired: list[tuple[float, float]] = field(default_factory=list)
     """(squared error of the odds before the move, after it) per team-week with a real
     move: the odds after should be the better guess if the deltas carry information."""
@@ -253,6 +255,11 @@ class MovesCalibration:
             f"({_mean(self.lost):+.3f}); slope of (outcome - odds) on predicted change "
             f"{_slope([d for d, _ in self.deltas], [r for _, r in self.deltas]):.2f}"
         )
+        if self.title_deltas:
+            title = _slope([d for d, _ in self.title_deltas], [r for _, r in self.title_deltas])
+            lines.append(
+                f"moves: slope of (won the title - odds) on the predicted title change {title:.2f}"
+            )
         if self.paired:
             diff = np.array([after - before for before, after in self.paired])
             half = 1.96 * float(diff.std(ddof=1)) / np.sqrt(len(diff)) if len(diff) > 1 else 0.0
@@ -334,7 +341,9 @@ def calibrate_moves(
                 result._add(result.naive, "playoffs", week, fmt.playoff_teams / teams, made[t])
                 result._add(result.naive, "title", week, 1 / teams, winner == t)
             if moves:
-                _check_moves(result, season, found, knowledge, state, run, week, made, talent)
+                _check_moves(
+                    result, season, found, knowledge, state, run, week, made, winner, talent
+                )
     return result
 
 
@@ -347,6 +356,7 @@ def _check_moves(
     run: OddsRun,
     week: int,
     made: Sequence[bool],
+    winner: int,
     talent: float,
 ) -> None:
     now = found.start + week
@@ -367,6 +377,8 @@ def _check_moves(
         change = delta.playoffs_change
         residual = (1.0 if made[t] else 0.0) - delta.playoffs[0]
         result.deltas.append((change, residual))
+        won = 1.0 if winner == t else 0.0
+        result.title_deltas.append((delta.title_change, won - delta.title[0]))
         outcome = 1.0 if made[t] else 0.0
         result.paired.append(
             ((delta.playoffs[0] - outcome) ** 2, (delta.playoffs[1] - outcome) ** 2)
