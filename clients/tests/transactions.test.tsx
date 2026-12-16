@@ -16,7 +16,6 @@ const CARD: TransactionCard = {
   whatif: null,
   weeksGraded: 9,
   readAt: null,
-  whatif: null,
   regret: null,
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 3 },
