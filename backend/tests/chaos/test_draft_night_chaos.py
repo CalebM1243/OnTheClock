@@ -19,8 +19,10 @@ After each, the person's panel must show the true board and fresh advice for it 
 a time budget, and never advice for a player already taken. Every wait has a deadline
 and the whole test a timeout, so nothing here can hang CI.
 
-``OTC_CHAOS_SERVER_CPUS`` pins the server process to those CPUs (CI: one, as on
-Railway's free plan); ``OTC_CHAOS_SCALE`` stretches every budget on a slow machine.
+``OTC_CHAOS_SERVER_CPUS`` pins the server process to those CPUs (as on Railway's free
+plan, one), or with ``worker`` to its pytest-xdist worker's own CPU (CI runs the chaos
+tests side by side, each server on a CPU of its own); ``OTC_CHAOS_SCALE`` stretches
+every budget on a slow machine.
 
 Needs Node and the built client: CI builds it (``clients/scripts/build-chaos-client.mjs``)
 and passes its path in ``OTC_CHAOS_CLIENT``. Locally it is built on the fly when

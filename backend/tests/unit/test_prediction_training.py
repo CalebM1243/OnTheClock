@@ -99,23 +99,30 @@ def _dense(ex: Examples) -> np.ndarray:
     return dense
 
 
-def _all_utilities(ex: Examples, theta: np.ndarray) -> np.ndarray:
-    """(N, C) utilities under one weight vector, ``-inf`` for padding."""
-    u = _dense(ex) @ theta
+def _all_utilities(ex: Examples, theta: np.ndarray, dense: np.ndarray | None = None) -> np.ndarray:
+    """(N, C) utilities under one weight vector, ``-inf`` for padding (``dense``: the
+    examples' ``_dense`` features, when the caller already has them)."""
+    u = (_dense(ex) if dense is None else dense) @ theta
     u[~ex.valid()] = -np.inf
     return np.asarray(u)
 
 
 def _reference(
-    theta: np.ndarray, ex: Examples, sw: np.ndarray, hessian: bool = True
+    theta: np.ndarray,
+    ex: Examples,
+    sw: np.ndarray,
+    hessian: bool = True,
+    dense: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Loss (K,), gradient (K, F) and Hessian (K, F, F) straight from the definitions
-    (``hessian=False``: zeros in its place, for callers that only walk downhill)."""
-    x = _dense(ex)
+    (``hessian=False``: zeros in its place, for callers that only walk downhill).
+    ``dense`` is ``_dense(ex)`` for callers that ask many times about the same examples:
+    building it is most of the cost."""
+    x = _dense(ex) if dense is None else dense
     rows = np.arange(ex.n)
     nll, grad, hess = [], [], []
     for k in range(theta.shape[0]):
-        u = _all_utilities(ex, theta[k])
+        u = _all_utilities(ex, theta[k], x)
         logp = u - logsumexp(u, axis=1, keepdims=True)
         p = np.exp(logp)
         w = sw[:, k]
@@ -398,17 +405,19 @@ def test_fit_reaches_the_optimum_in_a_few_steps(monkeypatch: pytest.MonkeyPatch)
     assert np.abs(slope).max() < 2e-5
 
 
-# The general-purpose optimizer below calls the slow reference loss ~300 times: about 9 s
-# of pure CPU alone, which a loaded parallel CI run stretched past the default 30 s limit
-# (it timed out twice on 2026-12-15). It is its own test, with a limit sized for that.
+# The general-purpose optimizer below calls the slow reference loss ~300 times. Built
+# afresh each call, the dense features made that about 14 s of pure CPU, which a loaded
+# parallel CI run stretched past the default 30 s limit (it timed out twice on
+# 2026-12-15); they are built once now (12-16). The 180 s limit stays as a margin.
 @pytest.mark.timeout(180)
 def test_a_general_purpose_optimizer_ends_where_the_fit_does() -> None:
     ex = _sample_choices(_random_examples(800, c=8, seed=2), Weights.zeros(), seed=3)
     l2 = 1e-3
     fitted = fit_logit(ex, l2=l2).vector()
+    dense = _dense(ex)
 
     def exact(x: np.ndarray) -> tuple[float, np.ndarray]:
-        nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)), hessian=False)
+        nll, grad, _ = _reference(x[None, :], ex, np.ones((ex.n, 1)), hessian=False, dense=dense)
         return float(nll[0] / ex.n + 0.5 * l2 * x @ x), grad[0] / ex.n + l2 * x
 
     other = minimize(exact, np.zeros(N_FEATURES), jac=True, method="L-BFGS-B", tol=1e-12)

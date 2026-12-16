@@ -20,6 +20,7 @@ from ontheclock.inseason.seasons import (
     TransactionType,
 )
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
+from ontheclock.transactions.whatif import Schedule, schedule_of_weeks
 from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
 
 MIN_BENCH_SAMPLES = 4
@@ -37,17 +38,21 @@ def season_input(
     rosters: dict[int, dict[int, frozenset[str]]] = {}
     points: dict[int, dict[str, float]] = {}
     replacement: dict[int, dict[Position, float]] = {}
+    starters: dict[int, dict[int, frozenset[str]]] = {}
     for week in season.weeks:
         played = [t for t in week.teams if any(p != EMPTY_SLOT for p in t.starters)]
         if not played:
             continue
         rosters[week.week] = {t.roster_id: frozenset(t.players) for t in played}
         points[week.week] = {p: v for t in played for p, v in t.player_points.items()}
+        starters[week.week] = {
+            t.roster_id: frozenset(p for p in t.starters if p != EMPTY_SLOT) for t in played
+        }
         replacement[week.week] = replacement_level(
             ((set(t.starters), t.player_points) for t in played), positions
         )
     data = SeasonData(
-        lineup_seats(season.roster_positions), positions, rosters, points, replacement
+        lineup_seats(season.roster_positions), positions, rosters, points, replacement, starters
     )
     moves = [m for week in season.weeks for t in week.transactions if (m := _move(t)) is not None]
     return data, moves
@@ -91,3 +96,15 @@ def _move(t: Transaction) -> Move | None:
     if kind is not MoveKind.TRADE and len(sides) != 1:
         return None
     return Move(kind, t.week, sides)
+
+
+def sleeper_schedule(season: LeagueSeason) -> Schedule:
+    """The games of a Sleeper season (teams sharing a matchup id), split into regular
+    season and playoffs by the league's ``playoff_week_start``."""
+    start = season.settings.get("playoff_week_start")
+    teams = season.settings.get("playoff_teams")
+    return schedule_of_weeks(
+        {w.week: [(t.roster_id, t.matchup_id, t.points) for t in w.teams] for w in season.weeks},
+        regular_weeks=int(start) - 1 if start is not None and start > 1 else None,
+        playoff_teams=int(teams) if teams is not None and teams > 0 else None,
+    )

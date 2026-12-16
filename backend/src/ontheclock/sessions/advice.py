@@ -112,6 +112,7 @@ from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -642,6 +643,7 @@ class AdviceService:
         players: SleeperPlayerList | None = None,
         timed: Callable[[float], None] | None = None,
         espn_places: Callable[[DraftContext], Mapping[str, float] | None] | None = None,
+        news: NewsChecks | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
@@ -652,7 +654,11 @@ class AdviceService:
         ``players``: Sleeper's player list, for ages in dynasty drafts (none without
         it: the dynasty view then shows no ages).
         ``timed``: told how many seconds people waited for advice on a new board
-        (:meth:`waited`; the server's monitor, ``ontheclock.monitor``)."""
+        (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
+        ``news``: the live news checks between picks (:mod:`.news`), which the live
+        channel starts from the advice it sends and closed with this service. They
+        never hold the advice up."""
+        self.news = news
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
@@ -693,6 +699,10 @@ class AdviceService:
         it was worked out)."""
         if self._timed is not None:
             self._timed(seconds)
+
+    def today(self) -> date:
+        """The date that decides which seasons are advised on."""
+        return self._today()
 
     async def advice(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -1091,6 +1101,8 @@ class AdviceService:
             await self._projections.close()
         if self._findings is not None:
             await self._findings.close()
+        if self.news is not None:
+            await self.news.close()
         self._kept.clear()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)

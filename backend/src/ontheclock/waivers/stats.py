@@ -18,6 +18,7 @@ from ontheclock.backtest.scoring import points_by_player, week_points
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_position, normalize_team
+from ontheclock.waivers.form import opportunity_points
 
 GAMES_PER_SEASON = 17
 
@@ -39,6 +40,11 @@ class SeasonStats:
     offensive snaps, for those with a snap count (a result, like the points)."""
     points_per_reception: float = 0.0
     """The league's points per reception (scales the snap-share signal)."""
+    opportunity: tuple[Mapping[str, float], ...] = ()
+    """Week ``w`` is ``opportunity[w - 1]``: player id -> what his usage that week
+    (targets, carries, passes) is worth on average in the league's scoring
+    (:func:`~ontheclock.waivers.form.opportunity_points`), for those who played at a
+    position with a fit (a result, like the points)."""
     active: tuple[frozenset[str], ...] = ()
     """Week ``w`` is ``active[w - 1]``: players on that week's gameday active list
     (``gms_active`` over 0), as the inactive lists published before kickoff show it."""
@@ -64,6 +70,11 @@ class SeasonStats:
         if not 1 <= week <= len(self.snap_shares):
             return None
         return self.snap_shares[week - 1].get(player_id)
+
+    def opportunity_points(self, player_id: str, week: int) -> float | None:
+        if not 1 <= week <= len(self.opportunity):
+            return None
+        return self.opportunity[week - 1].get(player_id)
 
     def team_before(self, player_id: str, week: int) -> str | None:
         """The player's team as last seen before ``week`` (a trade shows only once he
@@ -97,13 +108,16 @@ class SeasonStats:
         _note_players(preseason, 0, positions, seen)
         points: list[dict[str, float]] = []
         snaps: list[dict[str, float]] = []
+        opportunity: list[dict[str, float]] = []
         active: list[frozenset[str]] = []
         playing: list[frozenset[str]] = []
+        scale = _scoring_scale(preseason, scoring)
         for number, rows in enumerate(weekly, start=1):
             _note_players(rows, number, positions, seen)
             week = week_points(rows, ppr=0.0, scoring=scoring)
             points.append(week)
             snaps.append(_snap_shares(rows))
+            opportunity.append(_opportunity(rows, week, positions, scoring, scale))
             active.append(
                 frozenset(r.player_id for r in rows if r.stats.get("gms_active", 0.0) > 0)
             )
@@ -120,8 +134,60 @@ class SeasonStats:
             per_game,
             tuple(snaps),
             scoring.points_per_reception,
+            tuple(opportunity),
             tuple(active),
         )
+
+
+def _plain(scoring: ScoringSettings) -> ScoringSettings:
+    """Standard scoring with the league's points per reception and TE bonus: what
+    :func:`~ontheclock.waivers.form.opportunity_points` is fitted in."""
+    return ScoringSettings(
+        points_per_reception=scoring.points_per_reception,
+        te_reception_bonus=scoring.te_reception_bonus,
+    )
+
+
+def _scoring_scale(
+    preseason: Sequence[SleeperStatRow], scoring: ScoringSettings
+) -> dict[Position, float]:
+    """Per position, the league's scoring over :func:`_plain` scoring, on the preseason
+    projections (known before the season): 1 for a league that scores like the plain
+    table, more where it pays more (say six points a passing touchdown)."""
+    if not scoring.raw or not preseason:
+        return {}
+    league = points_by_player(preseason, ppr=0.0, scoring=scoring)
+    plain = points_by_player(preseason, ppr=0.0, scoring=_plain(scoring))
+    totals: dict[Position, list[float]] = {}
+    for row in preseason:
+        position = normalize_position(row.player.position) if row.player is not None else None
+        mine, base = league.get(row.player_id), plain.get(row.player_id)
+        if position is None or mine is None or base is None or base <= 0:
+            continue
+        pair = totals.setdefault(position, [0.0, 0.0])
+        pair[0] += mine
+        pair[1] += base
+    return {pos: mine / base for pos, (mine, base) in totals.items() if base > 0 and mine > 0}
+
+
+def _opportunity(
+    rows: Sequence[SleeperStatRow],
+    played: Mapping[str, float],
+    positions: Mapping[str, Position],
+    scoring: ScoringSettings,
+    scale: Mapping[Position, float],
+) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for row in rows:
+        if row.player_id not in played or row.player_id in out:
+            continue
+        position = positions.get(row.player_id)
+        value = opportunity_points(
+            row.stats, position, scoring.points_per_reception, scoring.te_reception_bonus
+        )
+        if value is not None and position is not None:
+            out[row.player_id] = value * scale.get(position, 1.0)
+    return out
 
 
 def _snap_shares(rows: Sequence[SleeperStatRow]) -> dict[str, float]:
