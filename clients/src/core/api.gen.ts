@@ -130,10 +130,15 @@ export interface CardMoveOut {
 }
 
 export interface CardSideOut {
+  readonly firstWeek: number | null;
   readonly gain: number;
   readonly gets: readonly string[];
+  readonly getsPhotos: readonly string[];
   readonly gives: readonly string[];
+  readonly givesPhotos: readonly string[];
   readonly team: number;
+  readonly trail: readonly number[];
+  readonly trailWeeks: readonly number[];
   readonly weeks: number;
 }
 
@@ -143,6 +148,14 @@ export interface CardTeamOut {
   readonly total: number;
   readonly trades: number;
   readonly waivers: number;
+}
+
+export interface ClockOut {
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly round: number;
+  readonly roundPick: number;
+  readonly slot: number;
 }
 
 export interface DeleteRequest {
@@ -313,6 +326,8 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
+  readonly teams: number | null;
 }
 
 export interface FeedStarted {
@@ -387,6 +402,11 @@ export interface KeptOut {
 
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
+
+export interface LeaguemateOut {
+  readonly name: string;
+  readonly slot: number;
+}
 
 export interface LikelyPick {
   readonly name: string;
@@ -550,6 +570,45 @@ export interface PlayerRef {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface PracticePlayer {
+  readonly adp: number;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
+}
+
+export interface PracticePlayers {
+  readonly players: readonly PracticePlayer[];
+}
+
+export interface PracticeState {
+  readonly clock: ClockOut | null;
+  readonly clockTeam: string | null;
+  readonly complete: boolean;
+  readonly draftId: string;
+  readonly leaguemates: readonly LeaguemateOut[];
+  readonly managerId: string;
+  readonly mine: readonly RecentPickOut[];
+  readonly notes: readonly string[];
+  readonly picksMade: number;
+  readonly recent: readonly RecentPickOut[];
+  readonly rounds: number;
+  readonly slot: number;
+  readonly teams: number;
+  readonly totalPicks: number;
+  readonly yourTurn: boolean;
+}
+
+export interface PracticeTeam {
+  readonly name: string;
+  readonly teamId: string;
+}
+
+export interface PracticeTeams {
+  readonly teams: readonly PracticeTeam[];
+}
+
 export interface Prediction {
   readonly baselineName: string;
   readonly meaning: string;
@@ -591,6 +650,15 @@ export interface ProjectionsUsed {
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+}
+
+export interface RecentPickOut {
+  readonly isYou: boolean;
+  readonly name: string;
+  readonly pickNo: number;
+  readonly position: string | null;
+  readonly round: number;
+  readonly team: string;
 }
 
 /**
@@ -762,6 +830,47 @@ export interface SessionOut {
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly kind: string;
+}
+
+export interface Sheet {
+  readonly advice: ServedAdvice;
+  readonly availability: AvailabilityReport | null;
+  readonly board: readonly SheetPlayer[];
+  readonly noOddsBecause: string | null;
+  readonly snapshot: DraftSnapshot;
+}
+
+/**
+ * One player for the sheet's tiers: every projected player still on the board, not
+ * only the advice's best options (those leave out the kickers and most backups).
+ */
+export interface SheetPlayer {
+  readonly adp: number | null;
+  readonly bidUpTo: number | null;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: Position | null;
+  readonly price: number | null;
+  readonly value: number;
+}
+
+/**
+ * A league's settings, as the person enters them (or the page fills them in).
+ */
+export interface SheetSettings {
+  readonly auction: boolean;
+  readonly bench: number;
+  readonly flex: number;
+  readonly kicker: boolean;
+  readonly lineup: "1qb" | "sf" | "2qb";
+  readonly platform: "espn" | "sleeper";
+  readonly scoring: "ppr" | "half" | "std";
+  readonly slot: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
+  readonly tePremium: number;
+  readonly teams: number;
 }
 
 export interface SlotStrength {

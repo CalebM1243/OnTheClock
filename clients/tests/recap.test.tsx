@@ -23,8 +23,30 @@ const CARD: TransactionCard = {
       winner: 3,
       swing: 46,
       sides: [
-        { team: 3, gets: ["Star"], gives: ["A", "B"], gain: 28, weeks: 8 },
-        { team: 5, gets: ["A", "B"], gives: ["Star"], gain: -18, weeks: 8 },
+        {
+          team: 3,
+          gets: ["Star"],
+          gives: ["A", "B"],
+          gain: 28,
+          weeks: 8,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
+        {
+          team: 5,
+          gets: ["A", "B"],
+          gives: ["Star"],
+          gain: -18,
+          weeks: 8,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
       ],
     },
     {
@@ -32,7 +54,20 @@ const CARD: TransactionCard = {
       week: 2,
       winner: null,
       swing: 12,
-      sides: [{ team: 3, gets: ["Wire"], gives: [], gain: 12, weeks: 9 }],
+      sides: [
+        {
+          team: 3,
+          gets: ["Wire"],
+          gives: [],
+          gain: 12,
+          weeks: 9,
+          firstWeek: null,
+          getsPhotos: [],
+          givesPhotos: [],
+          trail: [],
+          trailWeeks: [],
+        },
+      ],
     },
   ],
 };
@@ -105,7 +140,18 @@ describe("Recap", () => {
   });
 });
 
-const side = (team: number, gain: number) => ({ team, gets: ["X"], gives: ["Y"], gain, weeks: 5 });
+const side = (team: number, gain: number) => ({
+  team,
+  gets: ["X"],
+  gives: ["Y"],
+  gain,
+  weeks: 5,
+  firstWeek: null,
+  getsPhotos: [],
+  givesPhotos: [],
+  trail: [],
+  trailWeeks: [],
+});
 const trade = (week: number, winner: number | null, a: number, b: number) => ({
   kind: "trade" as const,
   week,

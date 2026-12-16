@@ -1,0 +1,263 @@
+/** The practice page's first screen: the league to practice in. */
+import type { JSX } from "preact";
+import { useState } from "preact/hooks";
+
+import {
+  DEFAULT_SETTINGS,
+  leagueIdFromInput,
+  leagueTeams,
+  startPractice,
+  type Client,
+  type PracticeSettings,
+  type PracticeState,
+  type Team,
+} from "./load";
+
+type Mode = "settings" | "league";
+
+function Choice<T extends string | number>(props: {
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly (readonly [T, string])[];
+  readonly onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <label>
+      {props.label}
+      <select
+        value={String(props.value)}
+        onChange={(event) => {
+          const raw = event.currentTarget.value;
+          const found = props.options.find(([value]) => String(value) === raw);
+          if (found !== undefined) props.onChange(found[0]);
+        }}
+      >
+        {props.options.map(([value, text]) => (
+          <option key={String(value)} value={String(value)}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+function SettingsFields(props: {
+  readonly settings: PracticeSettings;
+  readonly onChange: (settings: PracticeSettings) => void;
+}): JSX.Element {
+  const s = props.settings;
+  const set = (change: Partial<PracticeSettings>): void => props.onChange({ ...s, ...change });
+  const slots: (readonly [number, string])[] = [
+    [0, "Random"],
+    ...range(1, s.teams).map((n) => [n, `Pick ${n}`] as const),
+  ];
+  return (
+    <div class="otp-grid">
+      <Choice
+        label="Teams"
+        value={s.teams}
+        options={range(8, 16).map((n) => [n, `${n}`] as const)}
+        onChange={(teams) =>
+          set({ teams, slot: s.slot !== null && s.slot > teams ? null : s.slot })
+        }
+      />
+      <Choice
+        label="Your draft spot"
+        value={s.slot ?? 0}
+        options={slots}
+        onChange={(slot) => set({ slot: slot === 0 ? null : slot })}
+      />
+      <Choice
+        label="Scoring"
+        value={s.scoring}
+        options={[
+          ["ppr", "PPR"],
+          ["half", "Half PPR"],
+          ["std", "Standard"],
+        ]}
+        onChange={(scoring) => set({ scoring })}
+      />
+      <Choice
+        label="Quarterbacks"
+        value={s.lineup}
+        options={[
+          ["1qb", "1 QB"],
+          ["sf", "Superflex"],
+          ["2qb", "2 QB"],
+        ]}
+        onChange={(lineup) => set({ lineup })}
+      />
+      <Choice
+        label="Flex spots"
+        value={s.flex}
+        options={range(0, 3).map((n) => [n, `${n}`] as const)}
+        onChange={(flex) => set({ flex })}
+      />
+      <Choice
+        label="Bench"
+        value={s.bench}
+        options={range(0, 12).map((n) => [n, `${n}`] as const)}
+        onChange={(bench) => set({ bench })}
+      />
+      <Choice
+        label="TE premium"
+        value={s.tePremium}
+        options={[
+          [0, "None"],
+          [0.5, "+0.5 per catch"],
+          [1, "+1 per catch"],
+        ]}
+        onChange={(tePremium) => set({ tePremium })}
+      />
+      <Choice
+        label="Kicker"
+        value={s.kicker ? "yes" : "no"}
+        options={[
+          ["yes", "Yes"],
+          ["no", "No kicker"],
+        ]}
+        onChange={(kicker) => set({ kicker: kicker === "yes" })}
+      />
+    </div>
+  );
+}
+
+function LeagueFields(props: {
+  readonly api: Client;
+  readonly onChoose: (league: string | null, team: string | null) => void;
+}): JSX.Element {
+  const [link, setLink] = useState("");
+  const [teams, setTeams] = useState<readonly Team[] | null>(null);
+  const [team, setTeam] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const find = async (): Promise<void> => {
+    const league = leagueIdFromInput(link);
+    if (league === null) {
+      setProblem("That is not a Sleeper league. Paste the league's link, or its number.");
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const answer = await leagueTeams(props.api, league);
+    setBusy(false);
+    if (!answer.ok) {
+      setProblem(answer.message);
+      return;
+    }
+    setTeams(answer.value);
+    setTeam(null);
+    props.onChoose(league, null);
+  };
+  return (
+    <div class="otp-league">
+      <label>
+        Sleeper league link or number
+        <input
+          value={link}
+          onInput={(e) => setLink(e.currentTarget.value)}
+          inputMode="url"
+          placeholder="https://sleeper.com/leagues/…"
+          autocomplete="off"
+          spellcheck={false}
+        />
+        <small>Your leaguemates' past drafts make each computer team draft like them.</small>
+      </label>
+      <button type="button" class="otp-secondary" disabled={busy} onClick={() => void find()}>
+        {busy ? "Reading the league…" : "Find my league's teams"}
+      </button>
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+      {teams === null ? null : (
+        <Choice
+          label="Which team is yours?"
+          value={team ?? ""}
+          options={[["", "Choose your team"], ...teams.map((t) => [t.teamId, t.name] as const)]}
+          onChange={(chosen) => {
+            setTeam(chosen === "" ? null : chosen);
+            props.onChoose(leagueIdFromInput(link), chosen === "" ? null : chosen);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function SetupForm(props: {
+  readonly api: Client;
+  readonly onStarted: (draft: PracticeState) => void;
+}): JSX.Element {
+  const [mode, setMode] = useState<Mode>("settings");
+  const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
+  const [league, setLeague] = useState<{ league: string | null; team: string | null }>({
+    league: null,
+    team: null,
+  });
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = mode === "settings" || (league.league !== null && league.team !== null);
+  const start = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const body: PracticeSettings =
+      mode === "settings"
+        ? settings
+        : { ...DEFAULT_SETTINGS, sleeperLeague: league.league ?? "", team: league.team ?? "" };
+    const answer = await startPractice(props.api, body);
+    setBusy(false);
+    if (answer.ok) props.onStarted(answer.value);
+    else setProblem(answer.message);
+  };
+  return (
+    <form
+      class="otd-setup otp-setup"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready && !busy) void start();
+      }}
+    >
+      <p>
+        Draft a whole league from your phone or computer. The other teams draft the way our pick
+        model expects people to, and the panel helps you just as it does live.
+      </p>
+      <div class="otp-modes" role="radiogroup" aria-label="League">
+        {(["settings", "league"] as const).map((m) => (
+          <button
+            type="button"
+            key={m}
+            role="radio"
+            aria-checked={mode === m}
+            class={mode === m ? "otp-mode otp-on" : "otp-mode"}
+            onClick={() => setMode(m)}
+          >
+            {m === "settings" ? "Choose settings" : "My Sleeper league"}
+          </button>
+        ))}
+      </div>
+      {mode === "settings" ? (
+        <SettingsFields settings={settings} onChange={setSettings} />
+      ) : (
+        <LeagueFields api={props.api} onChoose={(l, team) => setLeague({ league: l, team })} />
+      )}
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+      <button type="submit" disabled={!ready || busy}>
+        {busy ? "The other teams are drafting…" : "Start the practice draft"}
+      </button>
+      <p class="otd-privacy">
+        <a href="/app/">Back to a live draft</a>
+      </p>
+    </form>
+  );
+}

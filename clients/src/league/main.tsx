@@ -6,11 +6,12 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
 import { LEAGUE_CSS } from "./styles";
+import { tabsCss } from "./tabs";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + SITE_NAV_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + tabsCss() + SITE_NAV_CSS;
   document.head.append(style);
   render(
     <LeagueApp

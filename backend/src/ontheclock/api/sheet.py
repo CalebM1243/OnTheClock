@@ -1,0 +1,138 @@
+"""The printable cheat sheet's numbers, in one answer.
+
+* ``GET /api/v1/sleeper/drafts/{id}/sheet?slot=``: for a Sleeper draft the server
+  follows (as ``/live``, ``/advice`` and ``/availability`` would, plus the whole board).
+* ``POST /api/v1/sheet``: from league settings alone, for a league whose draft room
+  can't be read yet (ESPN's opens an hour before the draft) or that the dashboard
+  doesn't follow: a made-up draft of that league with nothing picked yet. See
+  :mod:`ontheclock.sessions.sheet`.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+
+from ontheclock.api.security import client_address, limit_client, require_token
+from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    ProjectionsUnavailableError,
+)
+from ontheclock.sessions.hub import DraftSession, SessionNotReadyError
+from ontheclock.sessions.predictions import PredictionBusyError
+from ontheclock.sessions.sheet import (
+    Sheet,
+    SheetSessions,
+    SheetSettings,
+    make_sheet,
+    sheet_context,
+)
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["sheet"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+def draft_season(today: date) -> str:
+    """The season a draft held around ``today`` is for: drafts run in late summer, so
+    from October on the next one is next year's."""
+    return str(today.year + 1 if today.month >= 10 else today.year)
+
+
+def get_sheet_sessions_of(app: FastAPI) -> SheetSessions:
+    sessions: SheetSessions | None = getattr(app.state, "sheet_sessions", None)
+    if sessions is None:
+        sessions = SheetSessions()
+        app.state.sheet_sessions = sessions
+    return sessions
+
+
+def get_sheet_sessions(request: Request) -> SheetSessions:
+    return get_sheet_sessions_of(request.app)
+
+
+Sessions = Annotated[SheetSessions, Depends(get_sheet_sessions)]
+
+
+RESPONSES: dict[int | str, dict[str, object]] = {
+    409: {"description": "There is no advice for this draft; the detail says why."},
+    503: {
+        "description": "Advice is not set up on this server, or (with `Retry-After`) "
+        "it is not ready yet or the projections can't be read."
+    },
+}
+
+
+async def _sheet(
+    request: Request,
+    advice: Advice,
+    predictions: Predictions,
+    session: DraftSession,
+    manager_id: str,
+) -> Sheet:
+    try:
+        return await make_sheet(advice, predictions, session, manager_id, client_address(request))
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except (AdviceBusyError, PredictionBusyError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+
+
+@router.post(
+    "/sheet",
+    response_model=Sheet,
+    responses={**RESPONSES, 422: {"description": "Not a league the server can draft."}},
+)
+async def sheet_from_settings(
+    request: Request,
+    body: SheetSettings,
+    sessions: Sessions,
+    advice: Advice,
+    predictions: Predictions,
+) -> Sheet:
+    """The cheat sheet for a league described by its settings."""
+    season = draft_season(advice.today())
+    try:
+        context = sheet_context(body, season)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    manager_id = context.slot_to_manager_id[body.slot]
+    try:
+        async with sessions.use(context) as session:
+            return await _sheet(request, advice, predictions, session, manager_id)
+    except SessionNotReadyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+
+
+@router.get(
+    "/sleeper/drafts/{draft_id}/sheet",
+    response_model=Sheet,
+    responses={**RESPONSES, 404: {"description": "No such draft, or no team in that slot."}},
+)
+async def sleeper_sheet(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    advice: Advice,
+    predictions: Predictions,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+) -> Sheet:
+    """The cheat sheet for the team in ``slot`` of a Sleeper draft, as it stands."""
+    session, engine = await followed(request, hub, draft_id)
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    return await _sheet(request, advice, predictions, session, manager_id)

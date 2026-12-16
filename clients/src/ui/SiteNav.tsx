@@ -1,11 +1,12 @@
 /**
  * The menu every dashboard page shares, so each page reaches every other one: the
- * draft panel, the league page, the stats page and the strategies page. Absolute
+ * draft panel, the league page, the stats page, the strategies page and the
+ * backup cheat sheet. Absolute
  * paths: the pages are all served under `/app/` on the server's own origin.
  */
 import type { JSX } from "preact";
 
-export type SitePage = "panel" | "league" | "stats" | "strategies";
+export type SitePage = "panel" | "league" | "stats" | "strategies" | "cheatsheet";
 
 export const SITE_PAGES: readonly {
   readonly page: SitePage;
@@ -16,6 +17,7 @@ export const SITE_PAGES: readonly {
   { page: "league", href: "/app/league/", label: "League" },
   { page: "stats", href: "/app/stats/", label: "Stats" },
   { page: "strategies", href: "/app/strategies/", label: "Strategies" },
+  { page: "cheatsheet", href: "/app/cheatsheet/", label: "Cheat sheet" },
 ];
 
 /** CSS for the menu; each page adds it to its own styles. */
