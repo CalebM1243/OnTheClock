@@ -17,6 +17,13 @@ export const CHEATSHEET_CSS = `
 .cs-settings input, .cs-settings select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
 .cs-settings button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #ffb224; color: #1a1408; font: inherit; font-weight: 700; cursor: pointer; }
 .cs-settings :focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
+.cs-slots { grid-column: 1 / -1; display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); border: 1px solid #2a323d; border-radius: 12px; padding: 10px 12px 12px; margin: 0; }
+.cs-slots legend { color: #cfd6df; font-size: 14px; padding: 0 6px; }
+.cs-slots legend small { color: #a7b1bf; }
+.cs-fill { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cs-fill p { margin: 0; color: #cfd6df; font-size: 14px; flex-basis: 100%; }
+.cs-settings .cs-fill button { background: transparent; color: #ffb224; border: 1px solid #5c4512; font-weight: 600; }
+.cs-settings button:disabled { opacity: 0.5; cursor: not-allowed; }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: 12px; padding: 16px 18px; font-size: 13px; line-height: 1.35; }
 .cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
@@ -53,6 +60,13 @@ export const CHEATSHEET_CSS = `
 .cs-settings input, .cs-settings select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
 .cs-settings button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #ffb224; color: #1a1408; font: inherit; font-weight: 700; cursor: pointer; }
 .cs-settings :focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
+.cs-slots { grid-column: 1 / -1; display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); border: 1px solid #2a323d; border-radius: 12px; padding: 10px 12px 12px; margin: 0; }
+.cs-slots legend { color: #cfd6df; font-size: 14px; padding: 0 6px; }
+.cs-slots legend small { color: #a7b1bf; }
+.cs-fill { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cs-fill p { margin: 0; color: #cfd6df; font-size: 14px; flex-basis: 100%; }
+.cs-settings .cs-fill button { background: transparent; color: #ffb224; border: 1px solid #5c4512; font-weight: 600; }
+.cs-settings button:disabled { opacity: 0.5; cursor: not-allowed; }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; padding: 0; border-radius: 0; font-size: 8.5pt; line-height: 1.2; }
   .cs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }

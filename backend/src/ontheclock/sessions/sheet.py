@@ -19,14 +19,15 @@ import math
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
-from typing import Literal
+from contextlib import asynccontextmanager
+from typing import Annotated, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.events import ContextLoaded, DraftEvent
-from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
+from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, RosterRequirements
 from ontheclock.engine import DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.auction import (
@@ -41,6 +42,25 @@ from ontheclock.sessions.advice import AdviceService, ServedAdvice, auction_list
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.valuation.value import Baseline
+
+SHEET_SLOTS = frozenset(
+    {
+        RosterSlot.QB,
+        RosterSlot.RB,
+        RosterSlot.WR,
+        RosterSlot.TE,
+        RosterSlot.FLEX,
+        RosterSlot.WRRB_FLEX,
+        RosterSlot.REC_FLEX,
+        RosterSlot.SUPER_FLEX,
+        RosterSlot.K,
+        RosterSlot.DEF,
+        RosterSlot.BENCH,
+    }
+)
+"""The slots a league's settings may set: what a redraft of offensive players fills."""
+MAX_STARTERS = 20
+MAX_PER_STARTING_SLOT = 10
 
 SHEET_DRAFT_PREFIX = "sheet-"
 """The draft id of a made-up draft: never a platform's id (those are numbers, or
@@ -64,13 +84,48 @@ class SheetSettings(DomainModel):
     """An auction with $200 a team (ESPN's and Sleeper's default) instead of a snake."""
     slot: int = Field(ge=1, le=MAX_TEAMS)
     """The person's place in the draft order (in an auction: any team; all start equal)."""
+    slots: dict[RosterSlot, Annotated[int, Field(ge=0, le=MAX_BENCH)]] | None = Field(
+        default=None, max_length=len(SHEET_SLOTS)
+    )
+    """The league's own lineup and bench, slot by slot (``None``: the usual one built from
+    ``lineup``, ``flex``, ``kicker`` and ``bench``, which are then ignored). Only the
+    offensive slots, flexes, K, DEF and the bench."""
+
+    @model_validator(mode="after")
+    def _check_slots(self) -> Self:
+        if self.slots is None:
+            return self
+        if any(slot not in SHEET_SLOTS for slot in self.slots):
+            raise ValueError("only offensive, flex, K, DEF and bench slots can be set")
+        starters = sum(n for slot, n in self.slots.items() if slot is not RosterSlot.BENCH)
+        if not 1 <= starters <= MAX_STARTERS:
+            raise ValueError(f"1 to {MAX_STARTERS} starting slots")
+        if any(
+            n > MAX_PER_STARTING_SLOT for s, n in self.slots.items() if s is not RosterSlot.BENCH
+        ):
+            raise ValueError(f"at most {MAX_PER_STARTING_SLOT} of one starting slot")
+        return self
+
+    def roster(self) -> RosterRequirements | None:
+        """The league's own lineup, if it was given."""
+        if self.slots is None:
+            return None
+        return RosterRequirements(slots={s: n for s, n in self.slots.items() if n > 0})
+
+    def _lineup(self) -> Literal["1qb", "sf", "2qb"]:
+        """The quarterback format, from the slots when given (it picks the ADP list)."""
+        if self.slots is None:
+            return self.lineup
+        if self.slots.get(RosterSlot.SUPER_FLEX, 0) > 0:
+            return "sf"
+        return "2qb" if self.slots.get(RosterSlot.QB, 0) >= 2 else "1qb"
 
     def league(self, season: str) -> League:
         if self.slot > self.teams:
             raise ValueError("the draft slot must be one of the teams")
         return League(
             teams=self.teams,
-            lineup=self.lineup,
+            lineup=self._lineup(),
             scoring=self.scoring,
             bench=self.bench,
             te_premium=self.te_premium,
@@ -92,7 +147,12 @@ def sheet_context(settings: SheetSettings, season: str) -> DraftContext:
     nothing picked."""
     league = settings.league(season)
     context = league.context(settings.draft_id(season))
-    return context.model_copy(update={"league_id": None})
+    update: dict[str, object] = {"league_id": None}
+    roster = settings.roster()
+    if roster is not None:
+        update["roster"] = roster
+        update["settings"] = context.settings.model_copy(update={"rounds": roster.size})
+    return context.model_copy(update=update)
 
 
 class SettingsSource:
@@ -123,7 +183,11 @@ class SettingsSource:
 
 
 class SheetSessions:
-    """The made-up drafts being asked about, the most recently asked last."""
+    """The made-up drafts being asked about, the most recently asked last.
+
+    A session is only stopped when nobody is using it (see :meth:`use`): more than
+    ``max_sessions`` may be kept for as long as requests are inside all of them, and
+    the extra ones go as soon as those requests are done."""
 
     def __init__(self, max_sessions: int = 6, ready_seconds: float = 5.0) -> None:
         if max_sessions < 1:
@@ -131,31 +195,51 @@ class SheetSessions:
         self.max_sessions = max_sessions
         self.ready_seconds = ready_seconds
         self._sessions: OrderedDict[str, DraftSession] = OrderedDict()
+        self._users: dict[str, int] = {}
         self._lock = asyncio.Lock()
         self._closed = False
 
     def __len__(self) -> int:
         return len(self._sessions)
 
-    async def session(self, context: DraftContext) -> DraftSession:
-        """The session for this made-up draft, started and read."""
+    @asynccontextmanager
+    async def use(self, context: DraftContext) -> AsyncIterator[DraftSession]:
+        """The session for this made-up draft, started and read, kept running while the
+        block runs. Raises the session's ``SessionNotReadyError`` if its first read
+        takes longer than ``ready_seconds`` (it can't: there is nothing to read)."""
+        draft_id = context.draft_id
         async with self._lock:
             if self._closed:
                 raise RuntimeError("the server is shutting down")
-            session = self._sessions.get(context.draft_id)
+            session = self._sessions.get(draft_id)
             if session is None:
-                session = DraftSession(
-                    context.draft_id, SettingsSource(context), monotonic=time.monotonic
-                )
+                session = DraftSession(draft_id, SettingsSource(context), monotonic=time.monotonic)
                 session.start()
-                self._sessions[context.draft_id] = session
-                while len(self._sessions) > self.max_sessions:
-                    _, old = self._sessions.popitem(last=False)
-                    await old.stop()
-            self._sessions.move_to_end(context.draft_id)
+                self._sessions[draft_id] = session
+            self._sessions.move_to_end(draft_id)
+            self._users[draft_id] = self._users.get(draft_id, 0) + 1
             session.touch()
-        await session.ready(self.ready_seconds)
-        return session
+        try:
+            await session.ready(self.ready_seconds)
+            yield session
+        finally:
+            async with self._lock:
+                left = self._users.get(draft_id, 1) - 1
+                if left > 0:
+                    self._users[draft_id] = left
+                else:
+                    self._users.pop(draft_id, None)
+                await self._trim()
+
+    async def _trim(self) -> None:
+        """Stop the least recently asked sessions nobody is using, while too many are
+        kept. (Called holding the lock.)"""
+        for draft_id in list(self._sessions):
+            if len(self._sessions) <= self.max_sessions:
+                return
+            if draft_id in self._users:
+                continue
+            await self._sessions.pop(draft_id).stop()
 
     async def close(self) -> None:
         async with self._lock:

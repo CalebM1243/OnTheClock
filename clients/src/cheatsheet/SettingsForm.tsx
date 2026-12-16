@@ -3,8 +3,15 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { SheetSettings } from "../core/api.gen";
-import { cleanSettings } from "./settings";
+import type { EspnLeagueKept, SheetSettings } from "../core/api.gen";
+import {
+  cleanSettings,
+  fromEspnLeague,
+  MAX_STARTERS,
+  SHEET_SLOTS,
+  startersIn,
+  type Slots,
+} from "./settings";
 
 type Field = keyof SheetSettings;
 
@@ -62,7 +69,8 @@ function LineupFields(props: {
   readonly set: (field: Field, value: unknown) => void;
 }): JSX.Element {
   const { s, set } = props;
-  const yesNo = (value: boolean): "yes" | "no" => (value ? "yes" : "no");
+  const slots: Slots = s.slots ?? {};
+  const starters = startersIn(slots);
   return (
     <>
       <Choice
@@ -76,29 +84,6 @@ function LineupFields(props: {
         ]}
         set={set}
       />
-      <Choice
-        label="Quarterbacks"
-        field="lineup"
-        value={s.lineup}
-        options={[
-          ["1qb", "One QB"],
-          ["sf", "Superflex"],
-          ["2qb", "Two QBs"],
-        ]}
-        set={set}
-      />
-      <NumberField label="Flex spots" field="flex" value={s.flex} min={0} max={3} set={set} />
-      <NumberField label="Bench spots" field="bench" value={s.bench} min={0} max={30} set={set} />
-      <Choice
-        label="Kicker"
-        field="kicker"
-        value={yesNo(s.kicker)}
-        options={[
-          ["yes", "Yes"],
-          ["no", "No"],
-        ]}
-        set={(field, value) => set(field, value === "yes")}
-      />
       <NumberField
         label="TE premium (per catch)"
         field="tePremium"
@@ -108,26 +93,75 @@ function LineupFields(props: {
         step={0.25}
         set={set}
       />
+      <fieldset class="cs-slots">
+        <legend>
+          Lineup and bench{" "}
+          <small>
+            ({starters} starters{starters < 1 || starters > MAX_STARTERS ? ": use 1 to 20" : ""})
+          </small>
+        </legend>
+        {SHEET_SLOTS.map(([slot, label]) => (
+          <label key={slot}>
+            {label}
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={slot === "BN" ? 30 : 10}
+              value={slots[slot] ?? 0}
+              onInput={(e) =>
+                set("slots", { ...slots, [slot]: Number((e.target as HTMLInputElement).value) })
+              }
+            />
+          </label>
+        ))}
+      </fieldset>
     </>
+  );
+}
+
+function EspnFill(props: {
+  readonly leagues: readonly EspnLeagueKept[];
+  readonly onFill: (league: EspnLeagueKept) => void;
+}): JSX.Element | null {
+  const usable = props.leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
+  if (usable.length === 0) return null;
+  return (
+    <div class="cs-fill">
+      <p>The extension has read your ESPN league. Fill in its size and lineup:</p>
+      {usable.map((league) => (
+        <button type="button" key={league.leagueId} onClick={() => props.onFill(league)}>
+          Use ESPN league {league.leagueId} ({league.season}
+          {league.teams !== null ? `, ${league.teams} teams` : ""})
+        </button>
+      ))}
+    </div>
   );
 }
 
 export function SettingsForm(props: {
   readonly initial: SheetSettings;
   readonly onMake: (settings: SheetSettings) => Promise<void>;
+  readonly espnLeagues?: readonly EspnLeagueKept[];
 }): JSX.Element {
   const [s, setS] = useState(props.initial);
   // Kept as typed: cleaned (in range, slot one of the teams) only when sent.
   const set = (field: Field, value: unknown): void => setS({ ...s, [field]: value });
   const yesNo = (value: boolean): "yes" | "no" => (value ? "yes" : "no");
+  const starters = startersIn(s.slots ?? {});
+  const fits = starters >= 1 && starters <= MAX_STARTERS;
   return (
     <form
       class="cs-settings"
       onSubmit={(event) => {
         event.preventDefault();
-        void props.onMake(cleanSettings(s));
+        if (fits) void props.onMake(cleanSettings(s));
       }}
     >
+      <EspnFill
+        leagues={props.espnLeagues ?? []}
+        onFill={(league) => setS(fromEspnLeague(s, league))}
+      />
       <Choice
         label="Platform scoring"
         field="platform"
@@ -158,7 +192,9 @@ export function SettingsForm(props: {
         set={set}
       />
       <LineupFields s={s} set={set} />
-      <button type="submit">Make my sheet</button>
+      <button type="submit" disabled={!fits}>
+        Make my sheet
+      </button>
     </form>
   );
 }

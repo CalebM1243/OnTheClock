@@ -1657,6 +1657,27 @@
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
      }
     },
     "required": [
@@ -3760,6 +3781,26 @@
       "minimum": 1.0,
       "title": "Slot",
       "type": "integer"
+     },
+     "slots": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "maximum": 30.0,
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        "maxProperties": 11,
+        "propertyNames": {
+         "$ref": "#/components/schemas/RosterSlot"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slots"
      },
      "tePremium": {
       "default": 0.0,

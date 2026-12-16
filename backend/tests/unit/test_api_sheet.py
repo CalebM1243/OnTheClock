@@ -7,8 +7,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from ontheclock.api.sheet import draft_season
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.sheet import (
@@ -61,23 +63,65 @@ def test_settings_make_a_draft_with_no_league_and_the_same_id_for_any_slot() -> 
 def test_the_source_never_ends_by_itself_and_the_sessions_are_bounded() -> None:
     async def run() -> None:
         sessions = SheetSessions(max_sessions=2, ready_seconds=2)
-        contexts = [sheet_context(SheetSettings(teams=n, slot=1), "2027") for n in (8, 10, 12)]
-        first = await sessions.session(contexts[0])
-        assert await sessions.session(contexts[0]) is first
-        assert first.engine.snapshot().picks == ()
-        await sessions.session(contexts[1])
-        await sessions.session(contexts[2])
+        contexts = [sheet_context(SheetSettings(teams=n, slot=1), "2027") for n in (8, 10, 12, 14)]
+        async with sessions.use(contexts[0]) as first:
+            async with sessions.use(contexts[0]) as again:
+                assert again is first
+            assert first.engine.snapshot().picks == ()
+        async with sessions.use(contexts[1]):
+            pass
+        async with sessions.use(contexts[2]):
+            pass
         assert len(sessions) == 2
-        assert first.ended  # the least recently asked was stopped
+        assert first.ended  # the least recently asked, unused, was stopped
         await sessions.close()
-        with pytest.raises(RuntimeError):
-            await sessions.session(contexts[0])
+        with pytest.raises(RuntimeError, match="shutting down"):
+            async with sessions.use(contexts[0]):
+                pass
         source = SettingsSource(contexts[0])
         assert not source.synced
         assert await source.fetch_picks(contexts[0]) == []
         assert await source.load_context() is contexts[0]
 
     asyncio.run(asyncio.wait_for(run(), 20))
+
+
+def test_a_session_in_use_is_never_stopped_to_make_room() -> None:
+    async def run() -> None:
+        sessions = SheetSessions(max_sessions=1, ready_seconds=2)
+        a, b, c = (sheet_context(SheetSettings(teams=n, slot=1), "2027") for n in (8, 10, 12))
+        async with sessions.use(a) as busy:
+            async with sessions.use(b) as other:
+                async with sessions.use(c) as third:
+                    assert len(sessions) == 3  # all in use: kept over the limit
+                assert third.ended  # done with and over the limit: stopped
+                assert not busy.ended
+                assert not other.ended
+                assert len(sessions) == 2
+            assert other.ended
+            assert not busy.ended  # still in use, though the oldest
+            assert len(sessions) == 1
+        assert not busy.ended  # within the limit: kept for the next request
+        await sessions.close()
+
+    asyncio.run(asyncio.wait_for(run(), 20))
+
+
+def test_a_session_that_is_never_ready_is_a_503_to_ask_again(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def never() -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(SettingsSource, "synced", property(lambda _self: False))
+    monkeypatch.setattr(SettingsSource, "wait_synced", lambda _self: never())
+    serve_projections(fake_sleeper)
+    with live_api(advice_projections="sleeper") as api:
+        api.app.state.sheet_sessions = SheetSessions(ready_seconds=0.05)  # type: ignore[attr-defined]
+        answer = api.post(SHEET, json={"teams": 8, "slot": 1})
+        assert answer.status_code == 503
+        assert answer.headers["Retry-After"] == "2"
+        assert "still being read" in answer.json()["detail"]
 
 
 def test_a_sheet_from_settings_has_advice_and_odds(
@@ -184,3 +228,51 @@ def test_a_followed_sleeper_draft_has_a_sheet_without_the_players_taken(
         assert not taken & {p["playerId"] for p in sheet["board"]}
         assert sheet["noOddsBecause"] == "predictions are not set up on this server"
         assert api.get(LIVE_SHEET, params={"slot": 40}).status_code == 404
+
+
+def test_a_leagues_own_lineup_sets_the_roster_rounds_and_qb_format() -> None:
+    slots = {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "FLEX": 2, "SUPER_FLEX": 1, "K": 0, "DEF": 1}
+    settings = SheetSettings.model_validate(
+        {"teams": 12, "slot": 2, "slots": {**slots, "BN": 6}, "kicker": True}
+    )
+    context = sheet_context(settings, "2027")
+    roster = context.roster.slots
+    assert roster[RosterSlot.WR] == 3
+    assert roster[RosterSlot.FLEX] == 2
+    assert RosterSlot.K not in roster  # a slot set to 0 is not there, whatever kicker says
+    assert context.settings.rounds == 1 + 2 + 3 + 1 + 2 + 1 + 1 + 6
+    assert context.roster.is_superflex
+    two = SheetSettings.model_validate({"teams": 12, "slot": 2, "slots": {"QB": 2, "RB": 1}})
+    assert two.league("2027").lineup == "2qb"
+    one = SheetSettings.model_validate({"teams": 12, "slot": 2, "slots": {"QB": 1, "RB": 1}})
+    assert one.league("2027").lineup == "1qb"
+    # Different lineups are different drafts.
+    assert sheet_context(two, "2027").draft_id != sheet_context(one, "2027").draft_id
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        {"BN": 6},  # no starters
+        {"QB": 11},  # too many of one
+        {"QB": 5, "RB": 5, "WR": 5, "TE": 5, "K": 1},  # too many starters
+        {"DL": 1, "QB": 1},  # not a slot the sheet drafts for
+        {"QB": -1, "RB": 2},
+    ],
+)
+def test_lineups_the_sheet_cant_draft_are_refused(slots: dict[str, int]) -> None:
+    with pytest.raises(ValidationError, match=r"slot|greater than or equal"):
+        SheetSettings.model_validate({"teams": 10, "slot": 1, "slots": slots})
+
+
+def test_a_sheet_with_the_leagues_own_lineup(fake_sleeper: FakeSleeperAPI) -> None:
+    serve_projections(fake_sleeper)
+    body = {"teams": 10, "slot": 1, "slots": {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "BN": 5}}
+    with live_api(advice_projections="sleeper") as api:
+        answer = api.post(SHEET, json=body)
+        assert answer.status_code == 200, answer.text
+        context = answer.json()["snapshot"]["context"]
+        assert context["roster"]["slots"] == {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "BN": 5}
+        assert context["settings"]["rounds"] == 12
+        bad = api.post(SHEET, json={**body, "slots": {"DL": 2}})
+        assert bad.status_code == 422

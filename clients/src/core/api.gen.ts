@@ -308,6 +308,8 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
+  readonly teams: number | null;
 }
 
 export interface FeedStarted {
@@ -773,6 +775,7 @@ export interface SheetSettings {
   readonly platform: "espn" | "sleeper";
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
   readonly tePremium: number;
   readonly teams: number;
 }

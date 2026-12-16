@@ -5,9 +5,15 @@
  * the server already works out for the draft panel.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
-import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
+import type {
+  DraftSnapshot,
+  EspnLeagueKept,
+  Sheet as SheetBody,
+  SheetSettings,
+} from "../core/api.gen";
+import { loadEspnLeagues } from "../league/load";
 import { draftIdFromInput } from "../core/sleeper";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
@@ -63,6 +69,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [text, setText] = useState(() => loadRemembered(storage).draftId ?? "");
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [mode, setMode] = useState<Mode>("settings");
+  const espn = useEspnLeagues(props, token);
   const server = (): Server => ({
     fetch: props.fetch,
     baseUrl: props.serverUrl,
@@ -126,9 +133,26 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           setStep({ kind: "idle" });
         }}
         onSettings={fromSettings}
+        espnLeagues={espn}
       />
     </div>
   );
+}
+
+/** The ESPN leagues the extension read, to fill the settings in from. Quietly none
+ * when there are none, or the server wants a key first. */
+function useEspnLeagues(props: CheatSheetProps, token: string): readonly EspnLeagueKept[] {
+  const [espn, setEspn] = useState<readonly EspnLeagueKept[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadEspnLeagues(props.fetch, props.serverUrl, token).then((loaded) => {
+      if (live && loaded.kind === "ok") setEspn(loaded.leagues);
+    });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  return espn;
 }
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
@@ -149,6 +173,7 @@ interface StepProps {
   readonly mode: Mode;
   readonly onMode: (mode: Mode) => void;
   readonly onSettings: (settings: SheetSettings) => Promise<void>;
+  readonly espnLeagues: readonly EspnLeagueKept[];
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -186,10 +211,14 @@ function StepView(props: StepProps): JSX.Element {
       {props.mode === "settings" ? (
         <>
           <p class="cs-hint">
-            The lineup is one or two QBs as chosen, 2 RB, 2 WR, a TE, the flex spots, D/ST and a
-            kicker. Players are ordered by Sleeper's ADP; an ESPN room's own list can differ.
+            Players are ordered by Sleeper's ADP for the format; an ESPN room's own list can differ.
           </p>
-          <SettingsForm initial={loadSettings(props.storage)} onMake={props.onSettings} />
+          <SettingsForm
+            key={props.espnLeagues.length}
+            initial={loadSettings(props.storage)}
+            onMake={props.onSettings}
+            espnLeagues={props.espnLeagues}
+          />
         </>
       ) : (
         <form

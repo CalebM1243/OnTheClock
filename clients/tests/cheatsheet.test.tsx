@@ -10,10 +10,14 @@ import type {
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
 import {
   cleanSettings,
+  cleanSlots,
   ESPN_DEFAULTS,
+  ESPN_SLOTS,
+  fromEspnLeague,
   loadSettings,
   saveSettings,
   SETTINGS_KEY,
+  startersIn,
 } from "../src/cheatsheet/settings";
 import {
   loadBoard,
@@ -403,12 +407,13 @@ describe("loading", () => {
         { status: 503, retry: "600" },
         { status: 503, retry: "-4" },
         { status: 503, retry: "soon" },
+        { status: 503, retry: "0" },
         { status: 200, body: SHEET_BODY },
       ],
     });
     expect((await loadSleeperSheet(server(ok.fn, { sleep }), DRAFT, 2)).kind).toBe("ok");
     // As asked, at most 10 s, and 2 s for a wait that is no number of seconds.
-    expect(sleeps).toEqual([3000, 10_000, 2000, 2000]);
+    expect(sleeps).toEqual([3000, 10_000, 2000, 2000, 2000]); // "0" is no instant retry
     const never = fetcher({ "/sheet": [{ status: 503, body: { detail: "busy" } }] });
     const answer = await loadSleeperSheet(server(never.fn, { sleep }), DRAFT, 2);
     expect(answer).toEqual({ kind: "problem", message: "busy" });
@@ -604,6 +609,24 @@ describe("the page", () => {
 });
 
 describe("league settings", () => {
+  it("keeps a lineup in range, and falls back to ESPN's when it has no starters", () => {
+    expect(cleanSlots({ QB: 2, RB: 0, WR: 11, BN: 31, DL: 2 })).toEqual({ QB: 2 });
+    expect(cleanSlots({ BN: 5 })).toEqual(ESPN_SLOTS);
+    expect(cleanSlots({ QB: 10, RB: 10, WR: 1 })).toEqual(ESPN_SLOTS); // 21 starters
+    expect(cleanSlots({ QB: 10, RB: 10 })).toEqual({ QB: 10, RB: 10 });
+    expect(cleanSlots("x")).toEqual(ESPN_SLOTS);
+    expect(startersIn({ QB: 1, RB: 2, BN: 9 })).toBe(3);
+  });
+  it("fills the size and lineup in from an ESPN league, keeping the scoring", () => {
+    const base = { ...ESPN_DEFAULTS, platform: "sleeper" as const, scoring: "half" as const };
+    const filled = fromEspnLeague(base, { teams: 12, slots: { QB: 1, RB: 2, WR: 3, BN: 6 } });
+    expect(filled).toMatchObject({ platform: "espn", teams: 12, scoring: "half" });
+    expect(filled.slots).toEqual({ QB: 1, RB: 2, WR: 3, BN: 6 });
+    expect(fromEspnLeague(base, { teams: null, slots: {} })).toMatchObject({
+      teams: 10,
+      slots: ESPN_SLOTS,
+    });
+  });
   it("keeps what is in range and drops the rest", () => {
     expect(cleanSettings(null)).toEqual(ESPN_DEFAULTS);
     const kept = cleanSettings({
@@ -700,27 +723,25 @@ describe("the page from league settings", () => {
     fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
     fireEvent.input(screen.getByLabelText("Your pick (draft slot)"), { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("Receptions"), { target: { value: "half" } });
-    fireEvent.change(screen.getByLabelText("Quarterbacks"), { target: { value: "sf" } });
-    fireEvent.change(screen.getByLabelText("Kicker"), { target: { value: "no" } });
+    fireEvent.input(screen.getByLabelText("Superflex (OP)"), { target: { value: "1" } });
+    fireEvent.input(screen.getByLabelText("K"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("Platform scoring"), { target: { value: "sleeper" } });
-    fireEvent.input(screen.getByLabelText("Flex spots"), { target: { value: "2" } });
-    fireEvent.input(screen.getByLabelText("Bench spots"), { target: { value: "6" } });
+    fireEvent.input(screen.getByLabelText("Flex (RB/WR/TE)"), { target: { value: "2" } });
+    fireEvent.input(screen.getByLabelText("Bench"), { target: { value: "6" } });
     fireEvent.input(screen.getByLabelText("TE premium (per catch)"), { target: { value: "0.5" } });
     fireEvent.click(screen.getByText("Make my sheet"));
     await screen.findByLabelText("Backup draft cheat sheet");
-    expect(sent[0]?.url).toBe("https://otc.example/api/v1/sheet");
-    expect(sent[0]?.method).toBe("POST");
-    expect(JSON.parse(sent[0]?.body ?? "{}")).toEqual({
+    const posted = sent.find((call) => call.method === "POST");
+    expect(posted?.url).toBe("https://otc.example/api/v1/sheet");
+    expect(JSON.parse(posted?.body ?? "{}")).toEqual({
+      ...ESPN_DEFAULTS,
       platform: "sleeper",
       teams: 12,
-      lineup: "sf",
       scoring: "half",
-      bench: 6,
-      flex: 2,
-      kicker: false,
       tePremium: 0.5,
       auction: true,
       slot: 4,
+      slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 2, SUPER_FLEX: 1, DEF: 1, BN: 6 },
     });
     expect(loadSettings(store).teams).toBe(12);
     expect(screen.getByText("Xavier Wide")).toBeTruthy();
@@ -729,6 +750,42 @@ describe("the page from league settings", () => {
     expect(screen.queryByText("Your picks: who should still be there")).toBeNull();
     fireEvent.click(screen.getByText("Change settings"));
     expect(await screen.findByLabelText("Teams")).toBeTruthy();
+  });
+
+  it("offers the ESPN league the extension read, and won't send a lineup with no starters", async () => {
+    const kept = [
+      {
+        leagueId: "123456",
+        season: 2026,
+        readAt: "2026-12-01T00:00:00Z",
+        teams: 12,
+        slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, DEF: 1, K: 1, BN: 6 },
+      },
+    ];
+    const posts: string[] = [];
+    const fn: SheetFetch = (url, init) => {
+      if (init.method === "POST") posts.push(init.body ?? "");
+      if (url.endsWith("/api/v1/espn/leagues")) {
+        return Promise.resolve({ status: 200, json: () => Promise.resolve(kept) });
+      }
+      return Promise.resolve({ status: 409, json: () => Promise.resolve({ detail: "later" }) });
+    };
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(await screen.findByText("Use ESPN league 123456", { exact: false }));
+    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("12");
+    expect(screen.getByLabelText<HTMLInputElement>("WR").value).toBe("3");
+    for (const slot of ["QB", "RB", "WR", "TE", "Flex (RB/WR/TE)", "D/ST", "K"]) {
+      fireEvent.input(screen.getByLabelText(slot), { target: { value: "0" } });
+    }
+    const make = screen.getByText<HTMLButtonElement>("Make my sheet");
+    expect(make.disabled).toBe(true);
+    expect(screen.getByText("0 starters: use 1 to 20", { exact: false })).toBeTruthy();
+    fireEvent.submit(make.closest("form") as HTMLFormElement);
+    expect(posts).toEqual([]);
+    fireEvent.input(screen.getByLabelText("QB"), { target: { value: "1" } });
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByRole("alert");
+    expect(JSON.parse(posts[0] ?? "{}")).toMatchObject({ teams: 12, slots: { QB: 1, BN: 6 } });
   });
 
   it("shows the server's reason when there is no sheet", async () => {

@@ -23,7 +23,7 @@ from ontheclock.sessions.advice import (
     AdviceNotSetUpError,
     ProjectionsUnavailableError,
 )
-from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.hub import DraftSession, SessionNotReadyError
 from ontheclock.sessions.predictions import PredictionBusyError
 from ontheclock.sessions.sheet import (
     Sheet,
@@ -109,9 +109,12 @@ async def sheet_from_settings(
         context = sheet_context(body, season)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    session = await sessions.session(context)
     manager_id = context.slot_to_manager_id[body.slot]
-    return await _sheet(request, advice, predictions, session, manager_id)
+    try:
+        async with sessions.use(context) as session:
+            return await _sheet(request, advice, predictions, session, manager_id)
+    except SessionNotReadyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
 
 
 @router.get(
