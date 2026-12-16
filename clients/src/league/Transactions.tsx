@@ -108,7 +108,7 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const names = card.teamNames;
   const trades = card.moves.filter((m) => m.kind === "trade");
   const pickups = card.moves.filter((m) => m.kind !== "trade");
-  const best = [...pickups].sort((a, b) => b.swing - a.swing).slice(0, SHOWN);
+  const best = [...pickups].sort((a, b) => b.swing - a.swing);
   return (
     <>
       <section class="ots-card otl-explain" aria-labelledby="otl-how-title">
@@ -122,26 +122,66 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
       </section>
       <Highlights card={card} />
       <Charts card={card} />
-      <section class="ots-card" aria-labelledby="otl-trades-title">
-        <h2 id="otl-trades-title">Trades, biggest gap first</h2>
-        {trades.length === 0 ? (
-          <p>No completed trades yet.</p>
-        ) : (
-          <ol class="otl-moves">
-            {trades.slice(0, SHOWN).map((move, index) => (
-              <TradeItem key={index} move={move} names={names} />
-            ))}
-          </ol>
-        )}
-        <p class="otl-note">
-          Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
-          lineup with the trade against the same roster without it, so three bad players for one
-          star favors the star's team. Open spots count as a replacement-level pickup.
-        </p>
-      </section>
+      <TradesSection card={card} trades={trades} />
       <Pickups moves={best} names={names} />
       <TeamsTable card={card} />
     </>
+  );
+}
+
+/** The first `SHOWN` rows, and a button to show every row (nothing stays hidden). */
+export function ShowAll<T>(props: {
+  readonly items: readonly T[];
+  readonly what: string;
+  readonly children: (shown: readonly T[]) => JSX.Element;
+}): JSX.Element {
+  const { items, what, children } = props;
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, SHOWN);
+  return (
+    <>
+      {children(shown)}
+      {items.length > SHOWN && (
+        <button
+          type="button"
+          class="otl-refresh otl-show-all"
+          aria-expanded={all}
+          onClick={() => setAll((open) => !open)}
+        >
+          {all ? `Show the top ${SHOWN} ${what}` : `Show all ${items.length} ${what}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+function TradesSection(props: {
+  readonly card: TransactionCard;
+  readonly trades: readonly CardMoveOut[];
+}): JSX.Element {
+  const { card, trades } = props;
+  return (
+    <section class="ots-card" aria-labelledby="otl-trades-title">
+      <h2 id="otl-trades-title">Trades, biggest gap first</h2>
+      {trades.length === 0 ? (
+        <p>No completed trades yet.</p>
+      ) : (
+        <ShowAll items={trades} what="trades">
+          {(shown) => (
+            <ol class="otl-moves">
+              {shown.map((move, index) => (
+                <TradeItem key={index} move={move} names={card.teamNames} />
+              ))}
+            </ol>
+          )}
+        </ShowAll>
+      )}
+      <p class="otl-note">
+        Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
+        lineup with the trade against the same roster without it, so three bad players for one star
+        favors the star's team. Open spots count as a replacement-level pickup.
+      </p>
+    </section>
   );
 }
 
@@ -161,24 +201,28 @@ function Pickups(props: {
       {best.length === 0 ? (
         <p>No pickups yet.</p>
       ) : (
-        <ol class="otl-moves">
-          {best.map((move, index) => {
-            const side = move.sides[0] as CardMoveOut["sides"][number];
-            return (
-              <li key={index} class="otl-move otl-pickup">
-                <Avatars names={side.gets} photos={side.getsPhotos} />
-                <div class="otl-pickup-text">
-                  <strong>{side.gets.length === 0 ? "A pickup" : side.gets.join(", ")}</strong>
-                  <span class="otl-why">
-                    {teamLabel(names, side.team)} · week {move.week}
-                    {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
-                  </span>
-                </div>
-                <span class={`otl-gain ${tone(move.swing)}`}>{points(move.swing)} pts</span>
-              </li>
-            );
-          })}
-        </ol>
+        <ShowAll items={best} what="pickups">
+          {(shown) => (
+            <ol class="otl-moves">
+              {shown.map((move, index) => {
+                const side = move.sides[0] as CardMoveOut["sides"][number];
+                return (
+                  <li key={index} class="otl-move otl-pickup">
+                    <Avatars names={side.gets} photos={side.getsPhotos} />
+                    <div class="otl-pickup-text">
+                      <strong>{side.gets.length === 0 ? "A pickup" : side.gets.join(", ")}</strong>
+                      <span class="otl-why">
+                        {teamLabel(names, side.team)} · week {move.week}
+                        {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
+                      </span>
+                    </div>
+                    <span class={`otl-gain ${tone(move.swing)}`}>{points(move.swing)} pts</span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </ShowAll>
       )}
     </section>
   );
