@@ -178,3 +178,17 @@ describe("avatars", () => {
     expect(none.container.childNodes).toHaveLength(0);
   });
 });
+
+describe("best pickup ranking", () => {
+  it("ranks by lineup gain above replacement, not raw points, losses last", () => {
+    const pick = (gain: number, name: string) => ({
+      kind: "waiver" as const,
+      week: 3,
+      winner: null,
+      swing: gain,
+      sides: [{ ...side(1, gain, 3, [gain]), gets: [name] }],
+    });
+    const card = { ...CARD, moves: [pick(-4, "Loser"), pick(15, "Starter"), pick(6, "Bench")] };
+    expect(leaderboard(card).bestPickup?.side.gets).toEqual(["Starter"]);
+  });
+});

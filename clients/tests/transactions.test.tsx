@@ -153,6 +153,7 @@ describe("transactions", () => {
     expect(screen.getAllByText("+32.5").length).toBeGreaterThan(0);
     expect(screen.getByText("League leaderboard")).toBeTruthy();
     expect(screen.getByText("Best trader")).toBeTruthy();
+    expect(screen.getByText(/Ranked by points above replacement/)).toBeTruthy();
     expect(screen.getAllByRole("img", { name: /Net starting/ }).length).toBe(1);
   });
 

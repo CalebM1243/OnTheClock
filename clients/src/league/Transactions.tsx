@@ -148,6 +148,11 @@ function Pickups(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-pickups-title">
       <h2 id="otl-pickups-title">Best waiver and free-agent pickups</h2>
+      <p class="otl-note otl-rank-note">
+        Ranked by points above replacement in the starting lineup, not by the player's own points: a
+        pickup who starts many weeks over the player he replaced beats one who scores more but sits
+        on the bench.
+      </p>
       {best.length === 0 ? (
         <p>No pickups yet.</p>
       ) : (
