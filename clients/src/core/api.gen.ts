@@ -854,6 +854,7 @@ export interface TradedPick {
 export interface TransactionCard {
   readonly moves: readonly CardMoveOut[];
   readonly readAt: string | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
 }

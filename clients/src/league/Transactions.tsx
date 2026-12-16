@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+import { Recap } from "./Recap";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
 export interface TransactionsProps {
@@ -15,6 +16,8 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
+  /** "recap" shows the season awards instead of the graded moves. */
+  readonly as?: "moves" | "recap";
 }
 
 const SHOWN = 8;
@@ -53,6 +56,15 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       </div>
     );
   }
+  if (props.as === "recap")
+    return (
+      <Recap
+        input={{
+          transactions: loaded.card,
+          teamName: (team) => teamLabel(loaded.card.teamNames, team),
+        }}
+      />
+    );
   return <CardView card={loaded.card} />;
 }
 
@@ -60,11 +72,22 @@ export function pickedUp(move: CardMoveOut): string {
   return move.sides.map((side) => side.gets.join(", ")).join(" / ");
 }
 
-/** One side of a move in words: "Team 3 got A, B for C". */
-export function sideText(side: CardMoveOut["sides"][number]): string {
+/** The team's own name where the platform gave one, else "Team 3". */
+export function teamLabel(
+  names: Readonly<Partial<Record<string, string>>> | undefined,
+  team: number,
+): string {
+  return names?.[String(team)] ?? `Team ${team}`;
+}
+
+/** One side of a move in words: "Little Lambs got A, B for C" ("Team 3 got ..." if unnamed). */
+export function sideText(
+  side: CardMoveOut["sides"][number],
+  names?: Readonly<Partial<Record<string, string>>>,
+): string {
   const got = side.gets.length === 0 ? "nothing" : side.gets.join(", ");
   const gave = side.gives.length === 0 ? "" : ` for ${side.gives.join(", ")}`;
-  return `Team ${side.team} got ${got}${gave}`;
+  return `${teamLabel(names, side.team)} got ${got}${gave}`;
 }
 
 export function points(value: number): string {
@@ -86,10 +109,15 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
         ) : (
           <ol class="otl-moves">
             {trades.slice(0, SHOWN).map((move, index) => (
-              <TradeItem key={index} move={move} />
+              <TradeItem key={index} move={move} names={card.teamNames} />
             ))}
           </ol>
         )}
+        <p class="otl-note">
+          Each number is starting-lineup points a team gained (or lost) from the move over the weeks
+          after it, compared with the same roster had the move never happened. "Apart" is how far
+          apart the two teams' numbers are.
+        </p>
         <p class="otl-note">
           Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
           lineup with the trade against the same roster without it, so three bad players for one
@@ -104,7 +132,9 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
           <ol class="otl-moves">
             {best.map((move, index) => (
               <li key={index} class="otl-move">
-                <strong>{sideText(move.sides[0] as CardMoveOut["sides"][number])}</strong>
+                <strong>
+                  {sideText(move.sides[0] as CardMoveOut["sides"][number], card.teamNames)}
+                </strong>
                 <span class="otl-gain">{points(move.swing)} pts</span>
                 <span class="otl-why">Week {move.week}</span>
               </li>
@@ -126,7 +156,7 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
           <tbody>
             {card.teams.map((team) => (
               <tr key={team.team}>
-                <td>Team {team.team}</td>
+                <td>{teamLabel(card.teamNames, team.team)}</td>
                 <td class="num">{points(team.trades)}</td>
                 <td class="num">{points(team.waivers)}</td>
                 <td class="num">{points(team.total)}</td>
@@ -140,18 +170,21 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   );
 }
 
-function TradeItem(props: { readonly move: CardMoveOut }): JSX.Element {
-  const { move } = props;
+function TradeItem(props: {
+  readonly move: CardMoveOut;
+  readonly names: Readonly<Partial<Record<string, string>>> | undefined;
+}): JSX.Element {
+  const { move, names } = props;
   return (
     <li class="otl-move">
       <strong>
-        {move.winner === null ? "Even trade" : `Team ${move.winner} won the trade`} · week{" "}
-        {move.week}
+        {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won the trade`} ·
+        week {move.week}
       </strong>
-      <span class="otl-gain">{points(move.swing)} swing</span>
+      <span class="otl-gain">{points(move.swing)} pts apart</span>
       {move.sides.map((side) => (
         <span key={side.team} class="otl-why">
-          {sideText(side)}: {points(side.gain)} pts
+          {sideText(side, names)}: {points(side.gain)} pts
         </span>
       ))}
     </li>
