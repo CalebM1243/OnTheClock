@@ -1,557 +1,557 @@
 {
-  "updated": "2026-12-16",
-  "method": "Each strategy is a forced change to the advice. It drafted one seat of real Sleeper redraft leagues (late-August drafts) in place of the real manager, against the league's real other teams, and was scored on the players' real weekly points with waiver-wire lineups. Results are the strategy's team minus the advice's team, seat by seat, with 95% bootstrap intervals, over about 630 seats a season (the sealed final-test drafts were left out). 2026 has 13 weeks of results so far. A verdict needs the interval to clear zero: 'helps' or 'hurts' in both seasons, 'leans' in one, 'noise' in neither.",
-  "source": "docs/STRATEGIES.md",
-  "strategies": [
+ "updated": "2026-12-16",
+ "method": "Each strategy is a forced change to the advice. It drafted one seat of real Sleeper redraft leagues (late-August drafts) in place of the real manager, against the league's real other teams, and was scored on the players' real weekly points with waiver-wire lineups. Results are the strategy's team minus the advice's team, seat by seat, with 95% bootstrap intervals, over about 630 seats a season (the sealed final-test drafts were left out). 2026 has 13 weeks of results so far. A verdict needs the interval to clear zero: 'helps' or 'hurts' in both seasons, 'leans' in one, 'noise' in neither.",
+ "source": "docs/STRATEGIES.md",
+ "strategies": [
+  {
+   "id": "robust-rb",
+   "name": "Robust RB",
+   "rule": "Take running backs with two of your first three picks.",
+   "verdict": "helps",
+   "finding": "The one strategy that beat the advice in both seasons, and it still did with pick odds on. The advice takes running backs a little too late; the fix belongs in its value calculation, not in a position rule.",
+   "results": [
     {
-      "id": "robust-rb",
-      "name": "Robust RB",
-      "rule": "Take running backs with two of your first three picks.",
-      "verdict": "helps",
-      "finding": "The one strategy that beat the advice in both seasons, and it still did with pick odds on. The advice takes running backs a little too late; the fix belongs in its value calculation, not in a position rule.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": 19.0,
-            "low": 9.7,
-            "high": 28.6
-          },
-          "playoffs": {
-            "value": 3.2,
-            "low": 1.2,
-            "high": 5.3
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": 22.3,
-            "low": 13.0,
-            "high": 31.7
-          },
-          "playoffs": {
-            "value": 4.3,
-            "low": 1.9,
-            "high": 6.8
-          }
-        }
-      ],
-      "withOdds": [
-        {
-          "season": "2025",
-          "seats": 506,
-          "weeks": 17,
-          "points": {
-            "value": 18.7,
-            "low": 8.2,
-            "high": 29.5
-          },
-          "playoffs": {
-            "value": 4.2,
-            "low": 2.0,
-            "high": 6.5
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 472,
-          "weeks": 13,
-          "points": {
-            "value": 12.2,
-            "low": 3.1,
-            "high": 21.3
-          },
-          "playoffs": {
-            "value": 2.4,
-            "low": 0.1,
-            "high": 4.7
-          }
-        }
-      ]
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": 19.0,
+      "low": 9.7,
+      "high": 28.6
+     },
+     "playoffs": {
+      "value": 3.2,
+      "low": 1.2,
+      "high": 5.3
+     }
     },
     {
-      "id": "bye-weeks",
-      "name": "Avoid bye-week clashes",
-      "rule": "Avoid starters at one position who share a bye week.",
-      "verdict": "too-small",
-      "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or the waiver wire fills the second hole almost as well as the first. Not worth giving up projected points for.",
-      "evidence": "Issue #306: measured on every real roster of the tune drafts",
-      "results": [],
-      "withOdds": []
-    },
-    {
-      "id": "breakout-picks",
-      "name": "Late-round breakout picks",
-      "rule": "In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection.",
-      "verdict": "noise",
-      "finding": "No signal beat plain ADP or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
-      "evidence": "Issue #314: breakout classifiers, fit on one season and tested on the other",
-      "results": [],
-      "withOdds": []
-    },
-    {
-      "id": "drain-nominations",
-      "name": "Nominate to drain budgets (auction)",
-      "rule": "In an auction, nominate players you do not need so that other teams spend on them.",
-      "verdict": "too-small",
-      "finding": "Drain-type nominations do sell about 2 to 3% above the usual price, but that moves under $1 for your seat over a draft, a point or two a season at most. The advice already drains on most of its nominations.",
-      "evidence": "Issue #313: 2,719 verified auction rooms, 2024 to 2026",
-      "results": [],
-      "withOdds": []
-    },
-    {
-      "id": "bench-wr",
-      "name": "Extra bench WR",
-      "rule": "Spend the fourth-to-last pick on one more wide receiver.",
-      "verdict": "noise",
-      "finding": "No effect: a last-rounds receiver rarely plays.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -0.6,
-            "low": -1.9,
-            "high": 0.6
-          },
-          "playoffs": {
-            "value": 0.2,
-            "low": -0.1,
-            "high": 0.6
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -0.0,
-            "low": -1.0,
-            "high": 1.0
-          },
-          "playoffs": {
-            "value": -0.3,
-            "low": -0.7,
-            "high": 0.1
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "stack",
-      "name": "QB-WR stack",
-      "rule": "Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.",
-      "verdict": "noise",
-      "finding": "No effect. A quarterback and his own top receiver do score together (weekly correlation about 0.27), but that only makes weeks swing more; it adds no expected points. For the above-median teams the advice builds, the extra swing is level or slightly negative for playoffs and titles. It helps only in best-ball tournaments, where only a top finish pays (issue #306).",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -0.9,
-            "low": -3.2,
-            "high": 1.4
-          },
-          "playoffs": {
-            "value": -0.4,
-            "low": -1.0,
-            "high": 0.1
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": 0.1,
-            "low": -2.7,
-            "high": 2.8
-          },
-          "playoffs": {
-            "value": -0.2,
-            "low": -0.9,
-            "high": 0.5
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "early-te",
-      "name": "Early tight end",
-      "rule": "Take a tight end by round 3.",
-      "verdict": "mixed",
-      "finding": "Helped in 2025 and hurt in 2026: it depends on the year's tight end class, not on the timing itself.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": 7.1,
-            "low": 2.3,
-            "high": 12.0
-          },
-          "playoffs": {
-            "value": 0.7,
-            "low": -0.5,
-            "high": 1.8
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -9.4,
-            "low": -14.4,
-            "high": -4.4
-          },
-          "playoffs": {
-            "value": -2.6,
-            "low": -4.0,
-            "high": -1.2
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "bench-rb",
-      "name": "Extra bench RB",
-      "rule": "Spend the fourth-to-last pick on one more running back.",
-      "verdict": "hurts",
-      "finding": "Slightly worse in both seasons (a few points): one more late running back takes a spot a better pick would have used.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -5.3,
-            "low": -7.4,
-            "high": -3.3
-          },
-          "playoffs": {
-            "value": -1.2,
-            "low": -1.8,
-            "high": -0.6
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -1.4,
-            "low": -2.8,
-            "high": -0.1
-          },
-          "playoffs": {
-            "value": -0.3,
-            "low": -0.9,
-            "high": 0.2
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "late-qb",
-      "name": "Late quarterback",
-      "rule": "No quarterback before round 8.",
-      "verdict": "leans-hurts",
-      "finding": "Level in 2025 and clearly worse in 2026: the advice already waits on quarterbacks about as long as pays.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": 0.6,
-            "low": -5.5,
-            "high": 6.5
-          },
-          "playoffs": {
-            "value": -0.5,
-            "low": -1.8,
-            "high": 0.8
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -8.4,
-            "low": -13.6,
-            "high": -3.0
-          },
-          "playoffs": {
-            "value": -3.1,
-            "low": -4.6,
-            "high": -1.7
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "hero-rb",
-      "name": "Hero RB",
-      "rule": "One running back by round 2, then none until round 6.",
-      "verdict": "noise",
-      "finding": "Slightly worse in 2025 and level in 2026, within noise: committing to a single early running back gives up the second one the advice would take.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -10.0,
-            "low": -20.0,
-            "high": 0.1
-          },
-          "playoffs": {
-            "value": -0.6,
-            "low": -2.8,
-            "high": 1.7
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -1.3,
-            "low": -9.2,
-            "high": 6.8
-          },
-          "playoffs": {
-            "value": -0.4,
-            "low": -2.3,
-            "high": 1.6
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "handcuff",
-      "name": "Draft handcuff",
-      "rule": "In the last six rounds, take the backup of your best running back: the next-highest preseason projection at running back on his NFL team.",
-      "verdict": "hurts",
-      "finding": "Costs points in both seasons. The pick spent on a backup replaces a better player, and the starter's injury that would make the backup worth it is too rare to pay that back.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -13.2,
-            "low": -17.0,
-            "high": -9.6
-          },
-          "playoffs": {
-            "value": -2.5,
-            "low": -3.5,
-            "high": -1.5
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -4.6,
-            "low": -7.6,
-            "high": -1.6
-          },
-          "playoffs": {
-            "value": -1.5,
-            "low": -2.4,
-            "high": -0.6
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "kdef-last2",
-      "name": "K and DEF last",
-      "rule": "Kicker and defense only in the last two rounds.",
-      "verdict": "leans-hurts",
-      "finding": "Worse in 2025 and level in 2026: waiting until the very end for a kicker and defense can leave the better ones gone, so the advice takes them a few rounds earlier.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -18.8,
-            "low": -22.6,
-            "high": -15.2
-          },
-          "playoffs": {
-            "value": -2.0,
-            "low": -2.9,
-            "high": -1.1
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -1.6,
-            "low": -4.2,
-            "high": 1.1
-          },
-          "playoffs": {
-            "value": -0.5,
-            "low": -1.4,
-            "high": 0.5
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "late-te",
-      "name": "Late tight end",
-      "rule": "No tight end before round 8.",
-      "verdict": "leans-hurts",
-      "finding": "Clearly worse in 2025 and level in 2026: in a strong tight end year, waiting cost a starter.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -26.7,
-            "low": -36.6,
-            "high": -17.1
-          },
-          "playoffs": {
-            "value": -5.8,
-            "low": -7.9,
-            "high": -3.7
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -2.4,
-            "low": -10.6,
-            "high": 5.9
-          },
-          "playoffs": {
-            "value": -1.6,
-            "low": -3.6,
-            "high": 0.5
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "early-qb",
-      "name": "Early quarterback",
-      "rule": "Take a quarterback by round 3.",
-      "verdict": "hurts",
-      "finding": "Costs a lot in both seasons: a quarterback in rounds 1 to 3 gives up a running back or receiver the team needs more.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -62.2,
-            "low": -71.9,
-            "high": -52.6
-          },
-          "playoffs": {
-            "value": -9.5,
-            "low": -11.7,
-            "high": -7.4
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -40.6,
-            "low": -47.6,
-            "high": -33.6
-          },
-          "playoffs": {
-            "value": -10.1,
-            "low": -12.1,
-            "high": -8.2
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "zero-rb",
-      "name": "Zero RB",
-      "rule": "No running back in rounds 1 to 4.",
-      "verdict": "hurts",
-      "finding": "The worst of the set in both seasons: running backs taken after round 4 scored far less than the ones given up.",
-      "results": [
-        {
-          "season": "2025",
-          "seats": 635,
-          "weeks": 17,
-          "points": {
-            "value": -100.5,
-            "low": -113.0,
-            "high": -88.4
-          },
-          "playoffs": {
-            "value": -19.6,
-            "low": -22.2,
-            "high": -17.1
-          }
-        },
-        {
-          "season": "2026",
-          "seats": 618,
-          "weeks": 13,
-          "points": {
-            "value": -26.2,
-            "low": -34.0,
-            "high": -18.6
-          },
-          "playoffs": {
-            "value": -6.1,
-            "low": -8.0,
-            "high": -4.2
-          }
-        }
-      ],
-      "withOdds": []
-    },
-    {
-      "id": "waiver-handcuff",
-      "name": "Waiver handcuff",
-      "rule": "Pick up your starting running back's backup off waivers instead of the usual best pickup.",
-      "verdict": "pending",
-      "finding": "Pending data: this needs the in-season waiver crawl, which is still being gathered.",
-      "results": [],
-      "withOdds": []
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": 22.3,
+      "low": 13.0,
+      "high": 31.7
+     },
+     "playoffs": {
+      "value": 4.3,
+      "low": 1.9,
+      "high": 6.8
+     }
     }
-  ]
+   ],
+   "withOdds": [
+    {
+     "season": "2025",
+     "seats": 506,
+     "weeks": 17,
+     "points": {
+      "value": 18.7,
+      "low": 8.2,
+      "high": 29.5
+     },
+     "playoffs": {
+      "value": 4.2,
+      "low": 2.0,
+      "high": 6.5
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 472,
+     "weeks": 13,
+     "points": {
+      "value": 12.2,
+      "low": 3.1,
+      "high": 21.3
+     },
+     "playoffs": {
+      "value": 2.4,
+      "low": 0.1,
+      "high": 4.7
+     }
+    }
+   ]
+  },
+  {
+   "id": "bye-weeks",
+   "name": "Avoid bye-week clashes",
+   "rule": "Avoid starters at one position who share a bye week.",
+   "verdict": "too-small",
+   "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or the waiver wire fills the second hole almost as well as the first. Not worth giving up projected points for.",
+   "evidence": "Issue #306: measured on every real roster of the tune drafts",
+   "results": [],
+   "withOdds": []
+  },
+  {
+   "id": "breakout-picks",
+   "name": "Late-round breakout picks",
+   "rule": "In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection.",
+   "verdict": "noise",
+   "finding": "No signal beat plain ADP or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
+   "evidence": "Issue #314: breakout classifiers, fit on one season and tested on the other",
+   "results": [],
+   "withOdds": []
+  },
+  {
+   "id": "drain-nominations",
+   "name": "Nominate to drain budgets (auction)",
+   "rule": "In an auction, nominate players you do not need so that other teams spend on them.",
+   "verdict": "too-small",
+   "finding": "Drain-type nominations do sell about 2 to 3% above the usual price, but that moves under $1 for your seat over a draft, a point or two a season at most. The advice already drains on most of its nominations.",
+   "evidence": "Issue #313: 2,719 verified auction rooms, 2024 to 2026",
+   "results": [],
+   "withOdds": []
+  },
+  {
+   "id": "bench-wr",
+   "name": "Extra bench WR",
+   "rule": "Spend the fourth-to-last pick on one more wide receiver.",
+   "verdict": "noise",
+   "finding": "No effect: a last-rounds receiver rarely plays.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -0.6,
+      "low": -1.9,
+      "high": 0.6
+     },
+     "playoffs": {
+      "value": 0.2,
+      "low": -0.1,
+      "high": 0.6
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -0.0,
+      "low": -1.0,
+      "high": 1.0
+     },
+     "playoffs": {
+      "value": -0.3,
+      "low": -0.7,
+      "high": 0.1
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "stack",
+   "name": "QB-WR stack",
+   "rule": "Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.",
+   "verdict": "noise",
+   "finding": "No effect. A quarterback and his own top receiver do score together (weekly correlation about 0.27), but that only makes weeks swing more; it adds no expected points. For the above-median teams the advice builds, the extra swing is level or slightly negative for playoffs and titles. It helps only in best-ball tournaments, where only a top finish pays (issue #306).",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -0.9,
+      "low": -3.2,
+      "high": 1.4
+     },
+     "playoffs": {
+      "value": -0.4,
+      "low": -1.0,
+      "high": 0.1
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": 0.1,
+      "low": -2.7,
+      "high": 2.8
+     },
+     "playoffs": {
+      "value": -0.2,
+      "low": -0.9,
+      "high": 0.5
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "early-te",
+   "name": "Early tight end",
+   "rule": "Take a tight end by round 3.",
+   "verdict": "mixed",
+   "finding": "Helped in 2025 and hurt in 2026: it depends on the year's tight end class, not on the timing itself.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": 7.1,
+      "low": 2.3,
+      "high": 12.0
+     },
+     "playoffs": {
+      "value": 0.7,
+      "low": -0.5,
+      "high": 1.8
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -9.4,
+      "low": -14.4,
+      "high": -4.4
+     },
+     "playoffs": {
+      "value": -2.6,
+      "low": -4.0,
+      "high": -1.2
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "bench-rb",
+   "name": "Extra bench RB",
+   "rule": "Spend the fourth-to-last pick on one more running back.",
+   "verdict": "hurts",
+   "finding": "Slightly worse in both seasons (a few points): one more late running back takes a spot a better pick would have used.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -5.3,
+      "low": -7.4,
+      "high": -3.3
+     },
+     "playoffs": {
+      "value": -1.2,
+      "low": -1.8,
+      "high": -0.6
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -1.4,
+      "low": -2.8,
+      "high": -0.1
+     },
+     "playoffs": {
+      "value": -0.3,
+      "low": -0.9,
+      "high": 0.2
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "late-qb",
+   "name": "Late quarterback",
+   "rule": "No quarterback before round 8.",
+   "verdict": "leans-hurts",
+   "finding": "Level in 2025 and clearly worse in 2026: the advice already waits on quarterbacks about as long as pays.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": 0.6,
+      "low": -5.5,
+      "high": 6.5
+     },
+     "playoffs": {
+      "value": -0.5,
+      "low": -1.8,
+      "high": 0.8
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -8.4,
+      "low": -13.6,
+      "high": -3.0
+     },
+     "playoffs": {
+      "value": -3.1,
+      "low": -4.6,
+      "high": -1.7
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "hero-rb",
+   "name": "Hero RB",
+   "rule": "One running back by round 2, then none until round 6.",
+   "verdict": "noise",
+   "finding": "Slightly worse in 2025 and level in 2026, within noise: committing to a single early running back gives up the second one the advice would take.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -10.0,
+      "low": -20.0,
+      "high": 0.1
+     },
+     "playoffs": {
+      "value": -0.6,
+      "low": -2.8,
+      "high": 1.7
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -1.3,
+      "low": -9.2,
+      "high": 6.8
+     },
+     "playoffs": {
+      "value": -0.4,
+      "low": -2.3,
+      "high": 1.6
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "handcuff",
+   "name": "Draft handcuff",
+   "rule": "In the last six rounds, take the backup of your best running back: the next-highest preseason projection at running back on his NFL team.",
+   "verdict": "hurts",
+   "finding": "Costs points in both seasons. The pick spent on a backup replaces a better player, and the starter's injury that would make the backup worth it is too rare to pay that back.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -13.2,
+      "low": -17.0,
+      "high": -9.6
+     },
+     "playoffs": {
+      "value": -2.5,
+      "low": -3.5,
+      "high": -1.5
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -4.6,
+      "low": -7.6,
+      "high": -1.6
+     },
+     "playoffs": {
+      "value": -1.5,
+      "low": -2.4,
+      "high": -0.6
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "kdef-last2",
+   "name": "K and DEF last",
+   "rule": "Kicker and defense only in the last two rounds.",
+   "verdict": "leans-hurts",
+   "finding": "Worse in 2025 and level in 2026: waiting until the very end for a kicker and defense can leave the better ones gone, so the advice takes them a few rounds earlier.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -18.8,
+      "low": -22.6,
+      "high": -15.2
+     },
+     "playoffs": {
+      "value": -2.0,
+      "low": -2.9,
+      "high": -1.1
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -1.6,
+      "low": -4.2,
+      "high": 1.1
+     },
+     "playoffs": {
+      "value": -0.5,
+      "low": -1.4,
+      "high": 0.5
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "late-te",
+   "name": "Late tight end",
+   "rule": "No tight end before round 8.",
+   "verdict": "leans-hurts",
+   "finding": "Clearly worse in 2025 and level in 2026: in a strong tight end year, waiting cost a starter.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -26.7,
+      "low": -36.6,
+      "high": -17.1
+     },
+     "playoffs": {
+      "value": -5.8,
+      "low": -7.9,
+      "high": -3.7
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -2.4,
+      "low": -10.6,
+      "high": 5.9
+     },
+     "playoffs": {
+      "value": -1.6,
+      "low": -3.6,
+      "high": 0.5
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "early-qb",
+   "name": "Early quarterback",
+   "rule": "Take a quarterback by round 3.",
+   "verdict": "hurts",
+   "finding": "Costs a lot in both seasons: a quarterback in rounds 1 to 3 gives up a running back or receiver the team needs more.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -62.2,
+      "low": -71.9,
+      "high": -52.6
+     },
+     "playoffs": {
+      "value": -9.5,
+      "low": -11.7,
+      "high": -7.4
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -40.6,
+      "low": -47.6,
+      "high": -33.6
+     },
+     "playoffs": {
+      "value": -10.1,
+      "low": -12.1,
+      "high": -8.2
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "zero-rb",
+   "name": "Zero RB",
+   "rule": "No running back in rounds 1 to 4.",
+   "verdict": "hurts",
+   "finding": "The worst of the set in both seasons: running backs taken after round 4 scored far less than the ones given up.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 635,
+     "weeks": 17,
+     "points": {
+      "value": -100.5,
+      "low": -113.0,
+      "high": -88.4
+     },
+     "playoffs": {
+      "value": -19.6,
+      "low": -22.2,
+      "high": -17.1
+     }
+    },
+    {
+     "season": "2026",
+     "seats": 618,
+     "weeks": 13,
+     "points": {
+      "value": -26.2,
+      "low": -34.0,
+      "high": -18.6
+     },
+     "playoffs": {
+      "value": -6.1,
+      "low": -8.0,
+      "high": -4.2
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
+   "id": "waiver-handcuff",
+   "name": "Waiver handcuff",
+   "rule": "Pick up your starting running back's backup off waivers instead of the usual best pickup.",
+   "verdict": "pending",
+   "finding": "Pending data: this needs the in-season waiver crawl, which is still being gathered.",
+   "results": [],
+   "withOdds": []
+  }
+ ]
 }

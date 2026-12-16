@@ -34,13 +34,13 @@ budget against what ESPN's draft page showed after each sale (46 sales).
   words the server reads). The bid clock ticks every second; only the first tick of
   each lot is kept. Each line carries the milliseconds since the line before.
 - What the room sends in an auction: `NOMINATION <team> <millis>`, `BID <team> <player>
-<bid> <timer> <left>` (a bid with under 10 s left puts the clock back to 10 s),
+  <bid> <timer> <left>` (a bid with under 10 s left puts the clock back to 10 s),
   `SOLD <team> <player> <slot> <price> 0`, and `CLOCK 2 <left> <team> <player> <bid>`
   (also `CLOCK 1` while a team chooses whom to put up, and `CLOCK 3` between lots). No
   `SELECTED` or `SELECTING`. The page also hears `PASSED` and `BID_ACK` for the user's
   own team; they are not forwarded.
 - The `INIT`'s pick records read `team, sale number, player, lineup slot, price,
-nominating team`, 45 bytes apart, one per roster spot of the whole auction.
+  nominating team`, 45 bytes apart, one per roster spot of the whole auction.
 - The room's league id is replaced by `424242`; no SWID, member id or names are kept.
 
 ## `replay/`

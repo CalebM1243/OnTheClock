@@ -52,10 +52,14 @@
   },
   {
     "co_owners": null,
-    "keepers": ["4984"],
+    "keepers": [
+      "4984"
+    ],
     "league_id": "1180000000000000001",
     "owner_id": "800000000000000004",
-    "players": ["4984"],
+    "players": [
+      "4984"
+    ],
     "reserve": null,
     "roster_id": 4,
     "settings": {

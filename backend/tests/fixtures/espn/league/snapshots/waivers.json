@@ -1,2721 +1,2890 @@
 {
-  "season": 2026,
-  "period": 15,
-  "teamId": 4,
-  "lineupSlotCounts": {
-    "0": 1,
-    "1": 0,
-    "2": 2,
-    "3": 0,
-    "4": 2,
-    "5": 0,
-    "6": 1,
-    "7": 0,
-    "8": 0,
-    "9": 0,
-    "10": 0,
-    "11": 0,
-    "12": 0,
-    "13": 0,
-    "14": 0,
-    "15": 0,
-    "16": 1,
-    "17": 1,
-    "18": 0,
-    "19": 0,
-    "20": 7,
-    "21": 1,
-    "22": 0,
-    "23": 1,
-    "24": 0
+ "season": 2026,
+ "period": 15,
+ "teamId": 4,
+ "lineupSlotCounts": {
+  "0": 1,
+  "1": 0,
+  "2": 2,
+  "3": 0,
+  "4": 2,
+  "5": 0,
+  "6": 1,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  "10": 0,
+  "11": 0,
+  "12": 0,
+  "13": 0,
+  "14": 0,
+  "15": 0,
+  "16": 1,
+  "17": 1,
+  "18": 0,
+  "19": 0,
+  "20": 7,
+  "21": 1,
+  "22": 0,
+  "23": 1,
+  "24": 0
+ },
+ "faabBudget": null,
+ "faabSpent": 0,
+ "teams": [
+  {
+   "id": 1,
+   "players": [
+    3117251,
+    16800,
+    4429205,
+    -16026,
+    4567104,
+    4361741,
+    4262921,
+    4427095,
+    4433970,
+    4832955,
+    -16024,
+    4243331,
+    3929630,
+    4036133,
+    4597500,
+    15683,
+    2473037
+   ],
+   "reserve": [
+    16800
+   ]
   },
-  "faabBudget": null,
-  "faabSpent": 0,
-  "teams": [
-    {
-      "id": 1,
-      "players": [
-        3117251, 16800, 4429205, -16026, 4567104, 4361741, 4262921, 4427095,
-        4433970, 4832955, -16024, 4243331, 3929630, 4036133, 4597500, 15683,
-        2473037
-      ],
-      "reserve": [16800]
-    },
-    {
-      "id": 2,
-      "players": [
-        4242335, 4567048, 4241478, 4360248, 4248528, 4569987, -16023, 4361050,
-        4695883, 3054850, 4689936, 3918298, 5082424, 3116165, -16002, 4427728
-      ],
-      "reserve": []
-    },
-    {
-      "id": 3,
-      "players": [
-        4870808, 4429615, 4360569, 4360310, 4870653, 4430737, 4685247, -16030,
-        4429096, 4871023, 4575131, 3150744, 5081397, 4567750, 4373626, 3116406
-      ],
-      "reserve": [4870808]
-    },
-    {
-      "id": 4,
-      "players": [
-        4686361, 4431459, 4361432, 4596448, 4362628, 4362238, -16027, 3139477,
-        3116389, 4879194, 4374302, 4688380, 4568490, 2576336, 4600981, 4912274
-      ],
-      "reserve": []
-    },
-    {
-      "id": 5,
-      "players": [
-        4430807, 4361370, 3916387, 4432708, 3916433, 3953687, -16007, 2976212,
-        4360689, 4373678, 12483, 4685472, 4430027, 4360438, 4890973, 3052587,
-        4869461
-      ],
-      "reserve": [3916387]
-    },
-    {
-      "id": 6,
-      "players": [
-        4258173, 4612826, -16034, 4036378, 17372, 4385690, 4711533, 3046439,
-        4426354, 3042519, 4426338, 4360698, 4038441, 4710855
-      ],
-      "reserve": []
-    },
-    {
-      "id": 7,
-      "players": [
-        4870795, 2971573, 4723086, 4882093, 4569618, 5081432, 4432620, 4696981,
-        3046779, -16009, 4360635, 4608686, -16005, 4682648, 4685504, 4682745
-      ],
-      "reserve": []
-    },
-    {
-      "id": 8,
-      "players": [
-        3043078, 2577417, 4569559, 4241416, 5083076, 4426502, 3917232, 4360078,
-        -16003, -16025, 4372016, 4427366, 3068267, 4241389, 4429084, -16013,
-        4685720
-      ],
-      "reserve": [4360078]
-    },
-    {
-      "id": 9,
-      "players": [
-        4429795, 4428331, 4431299, 4431611, 16737, 15847, 3116164, 15818,
-        4047365, 4259545, 14880, 4429059, 4366031, 4869748, -16004, 5081335
-      ],
-      "reserve": []
-    },
-    {
-      "id": 10,
-      "players": [
-        3915511, 4880281, 3915416, 4685382, 4239993, 4837248, 3124679, 4426385,
-        -16019, 3916148, 4432665
-      ],
-      "reserve": []
-    },
-    {
-      "id": 11,
-      "players": [
-        4430878, 4361307, 4361579, 4685702, 4426348, 4426388, 3128429, 4701936,
-        4688813, -16014, 4832800, 4702555, 3912547, 4571557, 2576925, 3124084,
-        4361529
-      ],
-      "reserve": [4685702]
-    },
-    {
-      "id": 12,
-      "players": [
-        4239996, 4569173, 4432577, -16016, 4685278, 4430539, 3126486, 4595348,
-        4869645, 3040151, 4379399, 4258620, 4047650, 4432762
-      ],
-      "reserve": []
-    }
-  ],
-  "players": [
-    {
-      "id": 3117251,
-      "fullName": "Christian McCaffrey",
-      "defaultPositionId": 2,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.43,
-      "seasonProjected": 84.64
-    },
-    {
-      "id": 16800,
-      "fullName": "Davante Adams",
-      "defaultPositionId": 3,
-      "proTeamId": 14,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 24.36
-    },
-    {
-      "id": 4429205,
-      "fullName": "Jordan Addison",
-      "defaultPositionId": 3,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.14,
-      "seasonProjected": 36.05
-    },
-    {
-      "id": -16026,
-      "fullName": "Seahawks D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 26,
-      "injuryStatus": null,
-      "projected": 9.3,
-      "seasonProjected": 32.09
-    },
-    {
-      "id": 4567104,
-      "fullName": "Will Reichard",
-      "defaultPositionId": 5,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.25,
-      "seasonProjected": 40.33
-    },
-    {
-      "id": 4361741,
-      "fullName": "Brock Purdy",
-      "defaultPositionId": 1,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 22.98,
-      "seasonProjected": 89.99
-    },
-    {
-      "id": 4262921,
-      "fullName": "Justin Jefferson",
-      "defaultPositionId": 3,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 20.3,
-      "seasonProjected": 80.05
-    },
-    {
-      "id": 4427095,
-      "fullName": "DeMario Douglas",
-      "defaultPositionId": 3,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.33,
-      "seasonProjected": 32.46
-    },
-    {
-      "id": 4433970,
-      "fullName": "J.J. McCarthy",
-      "defaultPositionId": 1,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.11,
-      "seasonProjected": 65.14
-    },
-    {
-      "id": 4832955,
-      "fullName": "Emmett Johnson",
-      "defaultPositionId": 2,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.1,
-      "seasonProjected": 24.62
-    },
-    {
-      "id": -16024,
-      "fullName": "Chargers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 24,
-      "injuryStatus": null,
-      "projected": 2.56,
-      "seasonProjected": 16.16
-    },
-    {
-      "id": 4243331,
-      "fullName": "Cade Otton",
-      "defaultPositionId": 4,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.2,
-      "seasonProjected": 35.58
-    },
-    {
-      "id": 3929630,
-      "fullName": "Saquon Barkley",
-      "defaultPositionId": 2,
-      "proTeamId": 21,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.3,
-      "seasonProjected": 40.23
-    },
-    {
-      "id": 4036133,
-      "fullName": "T.J. Hockenson",
-      "defaultPositionId": 4,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.66,
-      "seasonProjected": 46.15
-    },
-    {
-      "id": 4597500,
-      "fullName": "Adonai Mitchell",
-      "defaultPositionId": 3,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.06,
-      "seasonProjected": 37.57
-    },
-    {
-      "id": 15683,
-      "fullName": "Justin Tucker",
-      "defaultPositionId": 5,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.62,
-      "seasonProjected": 38.58
-    },
-    {
-      "id": 2473037,
-      "fullName": "Jason Myers",
-      "defaultPositionId": 5,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.75,
-      "seasonProjected": 33.35
-    },
-    {
-      "id": 4242335,
-      "fullName": "Jonathan Taylor",
-      "defaultPositionId": 2,
-      "proTeamId": 11,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.57,
-      "seasonProjected": 66.85
-    },
-    {
-      "id": 4567048,
-      "fullName": "Kenneth Walker III",
-      "defaultPositionId": 2,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 22.58,
-      "seasonProjected": 90.33
-    },
-    {
-      "id": 4241478,
-      "fullName": "DeVonta Smith",
-      "defaultPositionId": 3,
-      "proTeamId": 21,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.05,
-      "seasonProjected": 59.86
-    },
-    {
-      "id": 4360248,
-      "fullName": "Kyle Pitts Sr.",
-      "defaultPositionId": 4,
-      "proTeamId": 1,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.85,
-      "seasonProjected": 32.94
-    },
-    {
-      "id": 4248528,
-      "fullName": "Christian Watson",
-      "defaultPositionId": 3,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.62,
-      "seasonProjected": 64.08
-    },
-    {
-      "id": 4569987,
-      "fullName": "Jaylen Warren",
-      "defaultPositionId": 2,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.55,
-      "seasonProjected": 64.77
-    },
-    {
-      "id": -16023,
-      "fullName": "Steelers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 23,
-      "injuryStatus": null,
-      "projected": 7.42,
-      "seasonProjected": 29.58
-    },
-    {
-      "id": 4361050,
-      "fullName": "Isaiah Likely",
-      "defaultPositionId": 4,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.52,
-      "seasonProjected": 54.71
-    },
-    {
-      "id": 4695883,
-      "fullName": "Jalen Coker",
-      "defaultPositionId": 3,
-      "proTeamId": 29,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.72,
-      "seasonProjected": 49.72
-    },
-    {
-      "id": 3054850,
-      "fullName": "Alvin Kamara",
-      "defaultPositionId": 2,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 1.82,
-      "seasonProjected": 7.67
-    },
-    {
-      "id": 4689936,
-      "fullName": "Jake Bates",
-      "defaultPositionId": 5,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.59,
-      "seasonProjected": 37.1
-    },
-    {
-      "id": 3918298,
-      "fullName": "Josh Allen",
-      "defaultPositionId": 1,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.48,
-      "seasonProjected": 87.1
-    },
-    {
-      "id": 5082424,
-      "fullName": "Dominic Zvada",
-      "defaultPositionId": 5,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.73,
-      "seasonProjected": 36.38
-    },
-    {
-      "id": 3116165,
-      "fullName": "Chris Godwin Jr.",
-      "defaultPositionId": 3,
-      "proTeamId": 27,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 8.82,
-      "seasonProjected": 33.9
-    },
-    {
-      "id": -16002,
-      "fullName": "Bills D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 2,
-      "injuryStatus": null,
-      "projected": 5.29,
-      "seasonProjected": 23.43
-    },
-    {
-      "id": 4427728,
-      "fullName": "Bam Knight",
-      "defaultPositionId": 2,
-      "proTeamId": 22,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4870808,
-      "fullName": "Jeremiyah Love",
-      "defaultPositionId": 2,
-      "proTeamId": 22,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 11.01,
-      "seasonProjected": 47.49
-    },
-    {
-      "id": 4429615,
-      "fullName": "Zay Flowers",
-      "defaultPositionId": 3,
-      "proTeamId": 33,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.95,
-      "seasonProjected": 57.42
-    },
-    {
-      "id": 4360569,
-      "fullName": "Jordan Mason",
-      "defaultPositionId": 2,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 9,
-      "seasonProjected": 37.03
-    },
-    {
-      "id": 4360310,
-      "fullName": "Trevor Lawrence",
-      "defaultPositionId": 1,
-      "proTeamId": 30,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 16.43,
-      "seasonProjected": 71.87
-    },
-    {
-      "id": 4870653,
-      "fullName": "KC Concepcion",
-      "defaultPositionId": 3,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.06,
-      "seasonProjected": 47.77
-    },
-    {
-      "id": 4430737,
-      "fullName": "Kyren Williams",
-      "defaultPositionId": 2,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.34,
-      "seasonProjected": 45.03
-    },
-    {
-      "id": 4685247,
-      "fullName": "Braelon Allen",
-      "defaultPositionId": 2,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.01,
-      "seasonProjected": 40.13
-    },
-    {
-      "id": -16030,
-      "fullName": "Jaguars D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 30,
-      "injuryStatus": null,
-      "projected": 6.41,
-      "seasonProjected": 27.76
-    },
-    {
-      "id": 4429096,
-      "fullName": "Blake Corum",
-      "defaultPositionId": 2,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.46,
-      "seasonProjected": 59.86
-    },
-    {
-      "id": 4871023,
-      "fullName": "Carnell Tate",
-      "defaultPositionId": 3,
-      "proTeamId": 10,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.83,
-      "seasonProjected": 66.97
-    },
-    {
-      "id": 4575131,
-      "fullName": "Jacory Croskey-Merritt",
-      "defaultPositionId": 2,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.61,
-      "seasonProjected": 46.63
-    },
-    {
-      "id": 3150744,
-      "fullName": "Chase McLaughlin",
-      "defaultPositionId": 5,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.41,
-      "seasonProjected": 31.5
-    },
-    {
-      "id": 5081397,
-      "fullName": "Dylan Sampson",
-      "defaultPositionId": 2,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.81,
-      "seasonProjected": 34.83
-    },
-    {
-      "id": 4567750,
-      "fullName": "Emeka Egbuka",
-      "defaultPositionId": 3,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.85,
-      "seasonProjected": 45.47
-    },
-    {
-      "id": 4373626,
-      "fullName": "Tyler Allgeier",
-      "defaultPositionId": 2,
-      "proTeamId": 22,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.68,
-      "seasonProjected": 33.12
-    },
-    {
-      "id": 3116406,
-      "fullName": "Tyreek Hill",
-      "defaultPositionId": 3,
-      "proTeamId": 0,
-      "injuryStatus": "SUSPENSION",
-      "projected": null,
-      "seasonProjected": null
-    },
-    {
-      "id": 4686361,
-      "fullName": "Cam Little",
-      "defaultPositionId": 5,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.2,
-      "seasonProjected": 42.71
-    },
-    {
-      "id": 4431459,
-      "fullName": "Tyler Warren",
-      "defaultPositionId": 4,
-      "proTeamId": 11,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.23,
-      "seasonProjected": 36.06
-    },
-    {
-      "id": 4361432,
-      "fullName": "Romeo Doubs",
-      "defaultPositionId": 3,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.38,
-      "seasonProjected": 41.65
-    },
-    {
-      "id": 4596448,
-      "fullName": "Bucky Irving",
-      "defaultPositionId": 2,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.71,
-      "seasonProjected": 80.98
-    },
-    {
-      "id": 4362628,
-      "fullName": "Ja'Marr Chase",
-      "defaultPositionId": 3,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.54,
-      "seasonProjected": 82.42
-    },
-    {
-      "id": 4362238,
-      "fullName": "Chase Brown",
-      "defaultPositionId": 2,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.39,
-      "seasonProjected": 59.39
-    },
-    {
-      "id": -16027,
-      "fullName": "Buccaneers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 27,
-      "injuryStatus": null,
-      "projected": 7.89,
-      "seasonProjected": 24.01
-    },
-    {
-      "id": 3139477,
-      "fullName": "Patrick Mahomes",
-      "defaultPositionId": 1,
-      "proTeamId": 12,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 18.19,
-      "seasonProjected": 73.93
-    },
-    {
-      "id": 3116389,
-      "fullName": "Samaje Perine",
-      "defaultPositionId": 2,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.73,
-      "seasonProjected": 33.59
-    },
-    {
-      "id": 4879194,
-      "fullName": "Josh Cameron",
-      "defaultPositionId": 3,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.44,
-      "seasonProjected": 22.57
-    },
-    {
-      "id": 4374302,
-      "fullName": "Amon-Ra St. Brown",
-      "defaultPositionId": 3,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 17.56,
-      "seasonProjected": 73.93
-    },
-    {
-      "id": 4688380,
-      "fullName": "Cam Ward",
-      "defaultPositionId": 1,
-      "proTeamId": 10,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.09,
-      "seasonProjected": 70.29
-    },
-    {
-      "id": 4568490,
-      "fullName": "RJ Harvey",
-      "defaultPositionId": 2,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.07,
-      "seasonProjected": 45.83
-    },
-    {
-      "id": 2576336,
-      "fullName": "Ameer Abdullah",
-      "defaultPositionId": 2,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 0.03,
-      "seasonProjected": 0.12
-    },
-    {
-      "id": 4600981,
-      "fullName": "Pat Bryant",
-      "defaultPositionId": 3,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.7,
-      "seasonProjected": 44.34
-    },
-    {
-      "id": 4912274,
-      "fullName": "Sione Vaki",
-      "defaultPositionId": 2,
-      "proTeamId": 8,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 2.47,
-      "seasonProjected": 11
-    },
-    {
-      "id": 4430807,
-      "fullName": "Bijan Robinson",
-      "defaultPositionId": 2,
-      "proTeamId": 1,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.42,
-      "seasonProjected": 86.21
-    },
-    {
-      "id": 4361370,
-      "fullName": "Chris Olave",
-      "defaultPositionId": 3,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.66,
-      "seasonProjected": 62.42
-    },
-    {
-      "id": 3916387,
-      "fullName": "Lamar Jackson",
-      "defaultPositionId": 1,
-      "proTeamId": 33,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4432708,
-      "fullName": "Marvin Harrison Jr.",
-      "defaultPositionId": 3,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 9,
-      "seasonProjected": 39.57
-    },
-    {
-      "id": 3916433,
-      "fullName": "Jakobi Meyers",
-      "defaultPositionId": 3,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.26,
-      "seasonProjected": 43.16
-    },
-    {
-      "id": 3953687,
-      "fullName": "Brandon Aubrey",
-      "defaultPositionId": 5,
-      "proTeamId": 6,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.03,
-      "seasonProjected": 38.79
-    },
-    {
-      "id": -16007,
-      "fullName": "Broncos D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 7,
-      "injuryStatus": null,
-      "projected": 7.64,
-      "seasonProjected": 31.19
-    },
-    {
-      "id": 2976212,
-      "fullName": "Stefon Diggs",
-      "defaultPositionId": 3,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.12,
-      "seasonProjected": 41.12
-    },
-    {
-      "id": 4360689,
-      "fullName": "Tyler Shough",
-      "defaultPositionId": 1,
-      "proTeamId": 18,
-      "injuryStatus": "OUT",
-      "projected": 0,
-      "seasonProjected": 32.46
-    },
-    {
-      "id": 4373678,
-      "fullName": "Khalil Shakir",
-      "defaultPositionId": 3,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.5,
-      "seasonProjected": 46.6
-    },
-    {
-      "id": 12483,
-      "fullName": "Matthew Stafford",
-      "defaultPositionId": 1,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.63,
-      "seasonProjected": 45.63
-    },
-    {
-      "id": 4685472,
-      "fullName": "Tetairoa McMillan",
-      "defaultPositionId": 3,
-      "proTeamId": 29,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.65,
-      "seasonProjected": 57.29
-    },
-    {
-      "id": 4430027,
-      "fullName": "Sam LaPorta",
-      "defaultPositionId": 4,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.55,
-      "seasonProjected": 40.07
-    },
-    {
-      "id": 4360438,
-      "fullName": "Brandon Aiyuk",
-      "defaultPositionId": 3,
-      "proTeamId": 0,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.41,
-      "seasonProjected": 24.62
-    },
-    {
-      "id": 4890973,
-      "fullName": "Ashton Jeanty",
-      "defaultPositionId": 2,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.12,
-      "seasonProjected": 64.95
-    },
-    {
-      "id": 3052587,
-      "fullName": "Baker Mayfield",
-      "defaultPositionId": 1,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.04,
-      "seasonProjected": 65.36
-    },
-    {
-      "id": 4869461,
-      "fullName": "Trey Smack",
-      "defaultPositionId": 5,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.66,
-      "seasonProjected": 36.99
-    },
-    {
-      "id": 4258173,
-      "fullName": "Nico Collins",
-      "defaultPositionId": 3,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.25,
-      "seasonProjected": 53.33
-    },
-    {
-      "id": 4612826,
-      "fullName": "Ladd McConkey",
-      "defaultPositionId": 3,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.99,
-      "seasonProjected": 50.61
-    },
-    {
-      "id": -16034,
-      "fullName": "Texans D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 34,
-      "injuryStatus": null,
-      "projected": 4.79,
-      "seasonProjected": 23.68
-    },
-    {
-      "id": 4036378,
-      "fullName": "Jordan Love",
-      "defaultPositionId": 1,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 20.3,
-      "seasonProjected": 73.71
-    },
-    {
-      "id": 17372,
-      "fullName": "Chris Boswell",
-      "defaultPositionId": 5,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.94,
-      "seasonProjected": 39.67
-    },
-    {
-      "id": 4385690,
-      "fullName": "Dalton Kincaid",
-      "defaultPositionId": 4,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.77,
-      "seasonProjected": 31.48
-    },
-    {
-      "id": 4711533,
-      "fullName": "Ollie Gordon II",
-      "defaultPositionId": 2,
-      "proTeamId": 15,
-      "injuryStatus": "DOUBTFUL",
-      "projected": 13.58,
-      "seasonProjected": 53.53
-    },
-    {
-      "id": 3046439,
-      "fullName": "Hunter Henry",
-      "defaultPositionId": 4,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.95,
-      "seasonProjected": 30.36
-    },
-    {
-      "id": 4426354,
-      "fullName": "George Pickens",
-      "defaultPositionId": 3,
-      "proTeamId": 6,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.99,
-      "seasonProjected": 58.66
-    },
-    {
-      "id": 3042519,
-      "fullName": "Aaron Jones Sr.",
-      "defaultPositionId": 2,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.36,
-      "seasonProjected": 42.29
-    },
-    {
-      "id": 4426338,
-      "fullName": "Bo Nix",
-      "defaultPositionId": 1,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.91,
-      "seasonProjected": 67.32
-    },
-    {
-      "id": 4360698,
-      "fullName": "Joe Milton III",
-      "defaultPositionId": 1,
-      "proTeamId": 21,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.84,
-      "seasonProjected": 51.86
-    },
-    {
-      "id": 4038441,
-      "fullName": "Justice Hill",
-      "defaultPositionId": 2,
-      "proTeamId": 33,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.14,
-      "seasonProjected": 34.24
-    },
-    {
-      "id": 4710855,
-      "fullName": "Konata Mumpfield",
-      "defaultPositionId": 3,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.67,
-      "seasonProjected": 31.57
-    },
-    {
-      "id": 4870795,
-      "fullName": "Makai Lemon",
-      "defaultPositionId": 3,
-      "proTeamId": 21,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.14,
-      "seasonProjected": 30.85
-    },
-    {
-      "id": 2971573,
-      "fullName": "Ka'imi Fairbairn",
-      "defaultPositionId": 5,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.28,
-      "seasonProjected": 43.8
-    },
-    {
-      "id": 4723086,
-      "fullName": "Colston Loveland",
-      "defaultPositionId": 4,
-      "proTeamId": 3,
-      "injuryStatus": "OUT",
-      "projected": 0,
-      "seasonProjected": 28.66
-    },
-    {
-      "id": 4882093,
-      "fullName": "Bhayshul Tuten",
-      "defaultPositionId": 2,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.15,
-      "seasonProjected": 65.46
-    },
-    {
-      "id": 4569618,
-      "fullName": "Garrett Wilson",
-      "defaultPositionId": 3,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.26,
-      "seasonProjected": 49.84
-    },
-    {
-      "id": 5081432,
-      "fullName": "Antonio Williams",
-      "defaultPositionId": 3,
-      "proTeamId": 28,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 0,
-      "seasonProjected": 26.53
-    },
-    {
-      "id": 4432620,
-      "fullName": "Parker Washington",
-      "defaultPositionId": 3,
-      "proTeamId": 30,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 14.74,
-      "seasonProjected": 61.75
-    },
-    {
-      "id": 4696981,
-      "fullName": "Cam Skattebo",
-      "defaultPositionId": 2,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.92,
-      "seasonProjected": 43.39
-    },
-    {
-      "id": 3046779,
-      "fullName": "Jared Goff",
-      "defaultPositionId": 1,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.02,
-      "seasonProjected": 68.19
-    },
-    {
-      "id": -16009,
-      "fullName": "Packers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 9,
-      "injuryStatus": null,
-      "projected": 6.94,
-      "seasonProjected": 18.36
-    },
-    {
-      "id": 4360635,
-      "fullName": "Chig Okonkwo",
-      "defaultPositionId": 4,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.23,
-      "seasonProjected": 35.37
-    },
-    {
-      "id": 4608686,
-      "fullName": "Kyle Monangai",
-      "defaultPositionId": 2,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.6,
-      "seasonProjected": 39.23
-    },
-    {
-      "id": -16005,
-      "fullName": "Browns D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 5,
-      "injuryStatus": null,
-      "projected": 7.5,
-      "seasonProjected": 27.43
-    },
-    {
-      "id": 4682648,
-      "fullName": "Malachi Fields",
-      "defaultPositionId": 3,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.36,
-      "seasonProjected": 36.73
-    },
-    {
-      "id": 4685504,
-      "fullName": "Sam Roush",
-      "defaultPositionId": 4,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.51,
-      "seasonProjected": 12.45
-    },
-    {
-      "id": 4682745,
-      "fullName": "Jaylen Wright",
-      "defaultPositionId": 2,
-      "proTeamId": 15,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.19,
-      "seasonProjected": 16.45
-    },
-    {
-      "id": 3043078,
-      "fullName": "Derrick Henry",
-      "defaultPositionId": 2,
-      "proTeamId": 33,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.37,
-      "seasonProjected": 59.79
-    },
-    {
-      "id": 2577417,
-      "fullName": "Dak Prescott",
-      "defaultPositionId": 1,
-      "proTeamId": 6,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.6,
-      "seasonProjected": 75.19
-    },
-    {
-      "id": 4569559,
-      "fullName": "Devaughn Vele",
-      "defaultPositionId": 3,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.78,
-      "seasonProjected": 33.11
-    },
-    {
-      "id": 4241416,
-      "fullName": "Chuba Hubbard",
-      "defaultPositionId": 2,
-      "proTeamId": 29,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.95,
-      "seasonProjected": 82.25
-    },
-    {
-      "id": 5083076,
-      "fullName": "Harold Fannin Jr.",
-      "defaultPositionId": 4,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.66,
-      "seasonProjected": 46.34
-    },
-    {
-      "id": 4426502,
-      "fullName": "Drake London",
-      "defaultPositionId": 3,
-      "proTeamId": 1,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.15,
-      "seasonProjected": 63.56
-    },
-    {
-      "id": 3917232,
-      "fullName": "Tyler Bass",
-      "defaultPositionId": 5,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.46,
-      "seasonProjected": 37.88
-    },
-    {
-      "id": 4360078,
-      "fullName": "Alec Pierce",
-      "defaultPositionId": 3,
-      "proTeamId": 11,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": -16003,
-      "fullName": "Bears D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 3,
-      "injuryStatus": null,
-      "projected": 4.14,
-      "seasonProjected": 19.81
-    },
-    {
-      "id": -16025,
-      "fullName": "49ers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 25,
-      "injuryStatus": null,
-      "projected": 8.89,
-      "seasonProjected": 33.22
-    },
-    {
-      "id": 4372016,
-      "fullName": "Jaylen Waddle",
-      "defaultPositionId": 3,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.24,
-      "seasonProjected": 34.79
-    },
-    {
-      "id": 4427366,
-      "fullName": "Breece Hall",
-      "defaultPositionId": 2,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.81,
-      "seasonProjected": 51.43
-    },
-    {
-      "id": 3068267,
-      "fullName": "Austin Ekeler",
-      "defaultPositionId": 2,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.77,
-      "seasonProjected": 28.66
-    },
-    {
-      "id": 4241389,
-      "fullName": "CeeDee Lamb",
-      "defaultPositionId": 3,
-      "proTeamId": 6,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 20.36,
-      "seasonProjected": 85.15
-    },
-    {
-      "id": 4429084,
-      "fullName": "Anthony Richardson Sr.",
-      "defaultPositionId": 1,
-      "proTeamId": 11,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.92,
-      "seasonProjected": 63.18
-    },
-    {
-      "id": -16013,
-      "fullName": "Raiders D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 13,
-      "injuryStatus": null,
-      "projected": 3.4,
-      "seasonProjected": 12.17
-    },
-    {
-      "id": 4685720,
-      "fullName": "Bryce Young",
-      "defaultPositionId": 1,
-      "proTeamId": 29,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.99,
-      "seasonProjected": 64.81
-    },
-    {
-      "id": 4429795,
-      "fullName": "Jahmyr Gibbs",
-      "defaultPositionId": 2,
-      "proTeamId": 8,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 22.18,
-      "seasonProjected": 98.97
-    },
-    {
-      "id": 4428331,
-      "fullName": "Rashee Rice",
-      "defaultPositionId": 3,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.55,
-      "seasonProjected": 39.06
-    },
-    {
-      "id": 4431299,
-      "fullName": "Rome Odunze",
-      "defaultPositionId": 3,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.79,
-      "seasonProjected": 50.83
-    },
-    {
-      "id": 4431611,
-      "fullName": "Caleb Williams",
-      "defaultPositionId": 1,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.78,
-      "seasonProjected": 68.04
-    },
-    {
-      "id": 16737,
-      "fullName": "Mike Evans",
-      "defaultPositionId": 3,
-      "proTeamId": 25,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 14.39,
-      "seasonProjected": 56.19
-    },
-    {
-      "id": 15847,
-      "fullName": "Travis Kelce",
-      "defaultPositionId": 4,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.58,
-      "seasonProjected": 47.28
-    },
-    {
-      "id": 3116164,
-      "fullName": "Mike Gesicki",
-      "defaultPositionId": 4,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.87,
-      "seasonProjected": 26.46
-    },
-    {
-      "id": 15818,
-      "fullName": "Keenan Allen",
-      "defaultPositionId": 3,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.54,
-      "seasonProjected": 29.33
-    },
-    {
-      "id": 4047365,
-      "fullName": "Josh Jacobs",
-      "defaultPositionId": 2,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 17.71,
-      "seasonProjected": 66.94
-    },
-    {
-      "id": 4259545,
-      "fullName": "D'Andre Swift",
-      "defaultPositionId": 2,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.21,
-      "seasonProjected": 57.59
-    },
-    {
-      "id": 14880,
-      "fullName": "Kirk Cousins",
-      "defaultPositionId": 1,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.36,
-      "seasonProjected": 56.96
-    },
-    {
-      "id": 4429059,
-      "fullName": "Woody Marks",
-      "defaultPositionId": 2,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.05,
-      "seasonProjected": 42.17
-    },
-    {
-      "id": 4366031,
-      "fullName": "Tank Dell",
-      "defaultPositionId": 3,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.3,
-      "seasonProjected": 27.57
-    },
-    {
-      "id": 4869748,
-      "fullName": "Zavion Thomas",
-      "defaultPositionId": 3,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.07,
-      "seasonProjected": 14.42
-    },
-    {
-      "id": -16004,
-      "fullName": "Bengals D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 4,
-      "injuryStatus": null,
-      "projected": 4.85,
-      "seasonProjected": 24.17
-    },
-    {
-      "id": 5081335,
-      "fullName": "Drew Stevens",
-      "defaultPositionId": 5,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.83,
-      "seasonProjected": 40.66
-    },
-    {
-      "id": 3915511,
-      "fullName": "Joe Burrow",
-      "defaultPositionId": 1,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.88,
-      "seasonProjected": 82.53
-    },
-    {
-      "id": 4880281,
-      "fullName": "Jordyn Tyson",
-      "defaultPositionId": 3,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.23,
-      "seasonProjected": 35.22
-    },
-    {
-      "id": 3915416,
-      "fullName": "DJ Moore",
-      "defaultPositionId": 3,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.98,
-      "seasonProjected": 52.59
-    },
-    {
-      "id": 4685382,
-      "fullName": "Omarion Hampton",
-      "defaultPositionId": 2,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 11,
-      "seasonProjected": 45.02
-    },
-    {
-      "id": 4239993,
-      "fullName": "Tee Higgins",
-      "defaultPositionId": 3,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.02,
-      "seasonProjected": 57.45
-    },
-    {
-      "id": 4837248,
-      "fullName": "Fernando Mendoza",
-      "defaultPositionId": 1,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.4,
-      "seasonProjected": 66.63
-    },
-    {
-      "id": 3124679,
-      "fullName": "Jason Sanders",
-      "defaultPositionId": 5,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.2,
-      "seasonProjected": 50.79
-    },
-    {
-      "id": 4426385,
-      "fullName": "Zach Charbonnet",
-      "defaultPositionId": 2,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.76,
-      "seasonProjected": 72.5
-    },
-    {
-      "id": -16019,
-      "fullName": "Giants D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 19,
-      "injuryStatus": null,
-      "projected": 5.84,
-      "seasonProjected": 18.98
-    },
-    {
-      "id": 3916148,
-      "fullName": "Tony Pollard",
-      "defaultPositionId": 2,
-      "proTeamId": 10,
-      "injuryStatus": "ACTIVE",
-      "projected": 19.95,
-      "seasonProjected": 75.14
-    },
-    {
-      "id": 4432665,
-      "fullName": "Brock Bowers",
-      "defaultPositionId": 4,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.42,
-      "seasonProjected": 57.71
-    },
-    {
-      "id": 4430878,
-      "fullName": "Jaxon Smith-Njigba",
-      "defaultPositionId": 3,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 21.04,
-      "seasonProjected": 82.7
-    },
-    {
-      "id": 4361307,
-      "fullName": "Trey McBride",
-      "defaultPositionId": 4,
-      "proTeamId": 22,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.24,
-      "seasonProjected": 59.51
-    },
-    {
-      "id": 4361579,
-      "fullName": "Javonte Williams",
-      "defaultPositionId": 2,
-      "proTeamId": 6,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 15.51,
-      "seasonProjected": 68.74
-    },
-    {
-      "id": 4685702,
-      "fullName": "Quinshon Judkins",
-      "defaultPositionId": 2,
-      "proTeamId": 5,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 14.1,
-      "seasonProjected": 54.21
-    },
-    {
-      "id": 4426348,
-      "fullName": "Jayden Daniels",
-      "defaultPositionId": 1,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.89,
-      "seasonProjected": 68.16
-    },
-    {
-      "id": 4426388,
-      "fullName": "Jameson Williams",
-      "defaultPositionId": 3,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.25,
-      "seasonProjected": 51.93
-    },
-    {
-      "id": 3128429,
-      "fullName": "Courtland Sutton",
-      "defaultPositionId": 3,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.17,
-      "seasonProjected": 30.65
-    },
-    {
-      "id": 4701936,
-      "fullName": "Matthew Golden",
-      "defaultPositionId": 3,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.02,
-      "seasonProjected": 69.49
-    },
-    {
-      "id": 4688813,
-      "fullName": "Josh Downs",
-      "defaultPositionId": 3,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.74,
-      "seasonProjected": 39.76
-    },
-    {
-      "id": -16014,
-      "fullName": "Rams D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 14,
-      "injuryStatus": null,
-      "projected": 5.41,
-      "seasonProjected": 30.11
-    },
-    {
-      "id": 4832800,
-      "fullName": "Denzel Boston",
-      "defaultPositionId": 3,
-      "proTeamId": 5,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 11.03,
-      "seasonProjected": 43.69
-    },
-    {
-      "id": 4702555,
-      "fullName": "Jonah Coleman",
-      "defaultPositionId": 2,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 18.25,
-      "seasonProjected": 65.22
-    },
-    {
-      "id": 3912547,
-      "fullName": "Sam Darnold",
-      "defaultPositionId": 1,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.13,
-      "seasonProjected": 54.78
-    },
-    {
-      "id": 4571557,
-      "fullName": "Spencer Shrader",
-      "defaultPositionId": 5,
-      "proTeamId": 11,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.54,
-      "seasonProjected": 42.57
-    },
-    {
-      "id": 2576925,
-      "fullName": "Darren Waller",
-      "defaultPositionId": 4,
-      "proTeamId": 29,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 7.08,
-      "seasonProjected": 27.74
-    },
-    {
-      "id": 3124084,
-      "fullName": "Joey Slye",
-      "defaultPositionId": 5,
-      "proTeamId": 10,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.79,
-      "seasonProjected": 34.49
-    },
-    {
-      "id": 4361529,
-      "fullName": "Isiah Pacheco",
-      "defaultPositionId": 2,
-      "proTeamId": 8,
-      "injuryStatus": "ACTIVE",
-      "projected": 1.82,
-      "seasonProjected": 8.23
-    },
-    {
-      "id": 4239996,
-      "fullName": "Travis Etienne Jr.",
-      "defaultPositionId": 2,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.66,
-      "seasonProjected": 55.98
-    },
-    {
-      "id": 4569173,
-      "fullName": "Rhamondre Stevenson",
-      "defaultPositionId": 2,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.47,
-      "seasonProjected": 62.59
-    },
-    {
-      "id": 4432577,
-      "fullName": "C.J. Stroud",
-      "defaultPositionId": 1,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 15.32,
-      "seasonProjected": 75.12
-    },
-    {
-      "id": -16016,
-      "fullName": "Vikings D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 16,
-      "injuryStatus": null,
-      "projected": 5.08,
-      "seasonProjected": 24.09
-    },
-    {
-      "id": 4685278,
-      "fullName": "Luther Burden III",
-      "defaultPositionId": 3,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 12.34,
-      "seasonProjected": 49.31
-    },
-    {
-      "id": 4430539,
-      "fullName": "Brenton Strange",
-      "defaultPositionId": 4,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.72,
-      "seasonProjected": 28.12
-    },
-    {
-      "id": 3126486,
-      "fullName": "Deebo Samuel Sr.",
-      "defaultPositionId": 3,
-      "proTeamId": 25,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 14.33,
-      "seasonProjected": 56.19
-    },
-    {
-      "id": 4595348,
-      "fullName": "Malik Nabers",
-      "defaultPositionId": 3,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 13.72,
-      "seasonProjected": 60.22
-    },
-    {
-      "id": 4869645,
-      "fullName": "Caleb Douglas",
-      "defaultPositionId": 3,
-      "proTeamId": 15,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 10.89,
-      "seasonProjected": 43.65
-    },
-    {
-      "id": 3040151,
-      "fullName": "George Kittle",
-      "defaultPositionId": 4,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.09,
-      "seasonProjected": 55.05
-    },
-    {
-      "id": 4379399,
-      "fullName": "James Cook III",
-      "defaultPositionId": 2,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 17.84,
-      "seasonProjected": 70.66
-    },
-    {
-      "id": 4258620,
-      "fullName": "Andre Szmyt",
-      "defaultPositionId": 5,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.45,
-      "seasonProjected": 37.35
-    },
-    {
-      "id": 4047650,
-      "fullName": "DK Metcalf",
-      "defaultPositionId": 3,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 11.43,
-      "seasonProjected": 46.94
-    },
-    {
-      "id": 4432762,
-      "fullName": "Shedeur Sanders",
-      "defaultPositionId": 1,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 16.42,
-      "seasonProjected": 64.33
-    },
-    {
-      "id": 4572680,
-      "fullName": "Tucker Kraft",
-      "defaultPositionId": 4,
-      "proTeamId": 9,
-      "injuryStatus": "OUT",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4047646,
-      "fullName": "A.J. Brown",
-      "defaultPositionId": 3,
-      "proTeamId": 17,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4426515,
-      "fullName": "Puka Nacua",
-      "defaultPositionId": 3,
-      "proTeamId": 14,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4576297,
-      "fullName": "AJ Barner",
-      "defaultPositionId": 4,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.23,
-      "seasonProjected": 31.61
-    },
-    {
-      "id": 4431452,
-      "fullName": "Drake Maye",
-      "defaultPositionId": 1,
-      "proTeamId": 17,
-      "injuryStatus": "OUT",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4362081,
-      "fullName": "Cameron Dicker",
-      "defaultPositionId": 5,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.55,
-      "seasonProjected": 33.47
-    },
-    {
-      "id": 3121023,
-      "fullName": "Dallas Goedert",
-      "defaultPositionId": 4,
-      "proTeamId": 21,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 6.9,
-      "seasonProjected": 29.35
-    },
-    {
-      "id": -16012,
-      "fullName": "Chiefs D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 12,
-      "injuryStatus": null,
-      "projected": 8.34,
-      "seasonProjected": 31.54
-    },
-    {
-      "id": 4038815,
-      "fullName": "Rico Dowdle",
-      "defaultPositionId": 2,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.79,
-      "seasonProjected": 32.51
-    },
-    {
-      "id": 4035538,
-      "fullName": "David Montgomery",
-      "defaultPositionId": 2,
-      "proTeamId": 34,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4683062,
-      "fullName": "Xavier Worthy",
-      "defaultPositionId": 3,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.33,
-      "seasonProjected": 21.77
-    },
-    {
-      "id": 3116365,
-      "fullName": "Mark Andrews",
-      "defaultPositionId": 4,
-      "proTeamId": 33,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.49,
-      "seasonProjected": 18.42
-    },
-    {
-      "id": -16008,
-      "fullName": "Lions D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 8,
-      "injuryStatus": null,
-      "projected": 6,
-      "seasonProjected": 25.16
-    },
-    {
-      "id": -16021,
-      "fullName": "Eagles D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 21,
-      "injuryStatus": null,
-      "projected": 4.9,
-      "seasonProjected": 14.63
-    },
-    {
-      "id": 4362619,
-      "fullName": "Chris Rodriguez Jr.",
-      "defaultPositionId": 2,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4697815,
-      "fullName": "Rachaad White",
-      "defaultPositionId": 2,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 3.56,
-      "seasonProjected": 12.92
-    },
-    {
-      "id": 4241985,
-      "fullName": "J.K. Dobbins",
-      "defaultPositionId": 2,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.78,
-      "seasonProjected": 20.97
-    },
-    {
-      "id": 4371733,
-      "fullName": "Kenny Gainwell",
-      "defaultPositionId": 2,
-      "proTeamId": 27,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4685512,
-      "fullName": "Jadarian Price",
-      "defaultPositionId": 2,
-      "proTeamId": 26,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4432710,
-      "fullName": "TreVeyon Henderson",
-      "defaultPositionId": 2,
-      "proTeamId": 17,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": -16033,
-      "fullName": "Ravens D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 33,
-      "injuryStatus": null,
-      "projected": 5.32,
-      "seasonProjected": 20.04
-    },
-    {
-      "id": 4428718,
-      "fullName": "Tre Tucker",
-      "defaultPositionId": 3,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.33,
-      "seasonProjected": 32.13
-    },
-    {
-      "id": 4361411,
-      "fullName": "Pat Freiermuth",
-      "defaultPositionId": 4,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.62,
-      "seasonProjected": 31.3
-    },
-    {
-      "id": 17427,
-      "fullName": "Cairo Santos",
-      "defaultPositionId": 5,
-      "proTeamId": 3,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.44,
-      "seasonProjected": 38.7
-    },
-    {
-      "id": 3055899,
-      "fullName": "Harrison Butker",
-      "defaultPositionId": 5,
-      "proTeamId": 12,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4432773,
-      "fullName": "Brian Thomas Jr.",
-      "defaultPositionId": 3,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.67,
-      "seasonProjected": 19.71
-    },
-    {
-      "id": 4038941,
-      "fullName": "Justin Herbert",
-      "defaultPositionId": 1,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 14.16,
-      "seasonProjected": 55.91
-    },
-    {
-      "id": 4360761,
-      "fullName": "Michael Wilson",
-      "defaultPositionId": 3,
-      "proTeamId": 22,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4696044,
-      "fullName": "Kaelon Black",
-      "defaultPositionId": 2,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.99,
-      "seasonProjected": 23.82
-    },
-    {
-      "id": 4034949,
-      "fullName": "Eddy Pineiro",
-      "defaultPositionId": 5,
-      "proTeamId": 25,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.16,
-      "seasonProjected": 32.55
-    },
-    {
-      "id": 4035687,
-      "fullName": "Michael Pittman Jr.",
-      "defaultPositionId": 3,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 3.88,
-      "seasonProjected": 15.97
-    },
-    {
-      "id": 4887558,
-      "fullName": "Emanuel Wilson",
-      "defaultPositionId": 2,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.6,
-      "seasonProjected": 28.15
-    },
-    {
-      "id": 4569587,
-      "fullName": "Wan'Dale Robinson",
-      "defaultPositionId": 3,
-      "proTeamId": 10,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 3117256,
-      "fullName": "Dalton Schultz",
-      "defaultPositionId": 4,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.96,
-      "seasonProjected": 25.93
-    },
-    {
-      "id": -16017,
-      "fullName": "Patriots D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 17,
-      "injuryStatus": null,
-      "projected": 3.08,
-      "seasonProjected": 19.1
-    },
-    {
-      "id": 4685261,
-      "fullName": "Germie Bernard",
-      "defaultPositionId": 3,
-      "proTeamId": 23,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.89,
-      "seasonProjected": 28.36
-    },
-    {
-      "id": 3121422,
-      "fullName": "Terry McLaurin",
-      "defaultPositionId": 3,
-      "proTeamId": 28,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4242355,
-      "fullName": "Jake Ferguson",
-      "defaultPositionId": 4,
-      "proTeamId": 6,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 4.64,
-      "seasonProjected": 19.26
-    },
-    {
-      "id": -16029,
-      "fullName": "Panthers D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 29,
-      "injuryStatus": null,
-      "projected": 3.8,
-      "seasonProjected": 17.64
-    },
-    {
-      "id": 4429160,
-      "fullName": "De'Von Achane",
-      "defaultPositionId": 2,
-      "proTeamId": 15,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4686422,
-      "fullName": "Xavier Hutchinson",
-      "defaultPositionId": 3,
-      "proTeamId": 34,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.16,
-      "seasonProjected": 36
-    },
-    {
-      "id": 4723820,
-      "fullName": "Omar Cooper Jr.",
-      "defaultPositionId": 3,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.8,
-      "seasonProjected": 33.15
-    },
-    {
-      "id": 4678008,
-      "fullName": "Jonathon Brooks",
-      "defaultPositionId": 2,
-      "proTeamId": 29,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.76,
-      "seasonProjected": 21.68
-    },
-    {
-      "id": 4040715,
-      "fullName": "Jalen Hurts",
-      "defaultPositionId": 1,
-      "proTeamId": 21,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4040761,
-      "fullName": "Devin Singletary",
-      "defaultPositionId": 2,
-      "proTeamId": 19,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4360234,
-      "fullName": "Evan McPherson",
-      "defaultPositionId": 5,
-      "proTeamId": 4,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.77,
-      "seasonProjected": 34.39
-    },
-    {
-      "id": 3929645,
-      "fullName": "Juwan Johnson",
-      "defaultPositionId": 4,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.68,
-      "seasonProjected": 28.15
-    },
-    {
-      "id": 4685415,
-      "fullName": "Travis Hunter",
-      "defaultPositionId": 3,
-      "proTeamId": 30,
-      "injuryStatus": "ACTIVE",
-      "projected": 2.75,
-      "seasonProjected": 11.69
-    },
-    {
-      "id": 4429086,
-      "fullName": "Michael Mayer",
-      "defaultPositionId": 4,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.96,
-      "seasonProjected": 25.87
-    },
-    {
-      "id": 4249087,
-      "fullName": "Matt Gay",
-      "defaultPositionId": 5,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.38,
-      "seasonProjected": 38.93
-    },
-    {
-      "id": 5083754,
-      "fullName": "Ryan Flournoy",
-      "defaultPositionId": 3,
-      "proTeamId": 6,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.52,
-      "seasonProjected": 31.48
-    },
-    {
-      "id": -16028,
-      "fullName": "Commanders D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 28,
-      "injuryStatus": null,
-      "projected": 6.92,
-      "seasonProjected": 23.02
-    },
-    {
-      "id": 4429023,
-      "fullName": "MarShawn Lloyd",
-      "defaultPositionId": 2,
-      "proTeamId": 9,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4429025,
-      "fullName": "Quentin Johnston",
-      "defaultPositionId": 3,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.11,
-      "seasonProjected": 31.63
-    },
-    {
-      "id": 3917315,
-      "fullName": "Kyler Murray",
-      "defaultPositionId": 1,
-      "proTeamId": 16,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4689114,
-      "fullName": "Jaxson Dart",
-      "defaultPositionId": 1,
-      "proTeamId": 19,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4569682,
-      "fullName": "Audric Estime",
-      "defaultPositionId": 2,
-      "proTeamId": 18,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.13,
-      "seasonProjected": 23.09
-    },
-    {
-      "id": 4710714,
-      "fullName": "De'Zhaun Stribling",
-      "defaultPositionId": 3,
-      "proTeamId": 25,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4032473,
-      "fullName": "Rashid Shaheed",
-      "defaultPositionId": 3,
-      "proTeamId": 26,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 6.32,
-      "seasonProjected": 24.38
-    },
-    {
-      "id": 4362249,
-      "fullName": "Jayden Reed",
-      "defaultPositionId": 3,
-      "proTeamId": 9,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 2991662,
-      "fullName": "Mack Hollins",
-      "defaultPositionId": 3,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.78,
-      "seasonProjected": 34.75
-    },
-    {
-      "id": 4574716,
-      "fullName": "Harrison Mevis",
-      "defaultPositionId": 5,
-      "proTeamId": 0,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4697745,
-      "fullName": "Tyler Loop",
-      "defaultPositionId": 5,
-      "proTeamId": 33,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 6.99,
-      "seasonProjected": 29.5
-    },
-    {
-      "id": 4428557,
-      "fullName": "Tyjae Spears",
-      "defaultPositionId": 2,
-      "proTeamId": 10,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 15864,
-      "fullName": "Geno Smith",
-      "defaultPositionId": 1,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 17.06,
-      "seasonProjected": 58.63
-    },
-    {
-      "id": 2977187,
-      "fullName": "Cooper Kupp",
-      "defaultPositionId": 3,
-      "proTeamId": 26,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.86,
-      "seasonProjected": 22.82
-    },
-    {
-      "id": 4686658,
-      "fullName": "Mike Washington Jr.",
-      "defaultPositionId": 2,
-      "proTeamId": 13,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.31,
-      "seasonProjected": 23.36
-    },
-    {
-      "id": 2985659,
-      "fullName": "Wil Lutz",
-      "defaultPositionId": 5,
-      "proTeamId": 7,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.42,
-      "seasonProjected": 36.27
-    },
-    {
-      "id": 4596334,
-      "fullName": "Keaton Mitchell",
-      "defaultPositionId": 2,
-      "proTeamId": 24,
-      "injuryStatus": "ACTIVE",
-      "projected": 2.68,
-      "seasonProjected": 10.67
-    },
-    {
-      "id": -16020,
-      "fullName": "Jets D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 20,
-      "injuryStatus": null,
-      "projected": 7.61,
-      "seasonProjected": 24.58
-    },
-    {
-      "id": 5083315,
-      "fullName": "Kenyon Sadiq",
-      "defaultPositionId": 4,
-      "proTeamId": 20,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.61,
-      "seasonProjected": 17.48
-    },
-    {
-      "id": 4241474,
-      "fullName": "Brian Robinson Jr.",
-      "defaultPositionId": 2,
-      "proTeamId": 1,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4569603,
-      "fullName": "Malik Washington",
-      "defaultPositionId": 3,
-      "proTeamId": 15,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4241463,
-      "fullName": "Jerry Jeudy",
-      "defaultPositionId": 3,
-      "proTeamId": 5,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.45,
-      "seasonProjected": 21.64
-    },
-    {
-      "id": 4883647,
-      "fullName": "Elic Ayomanor",
-      "defaultPositionId": 3,
-      "proTeamId": 10,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.46,
-      "seasonProjected": 29.59
-    },
-    {
-      "id": 4635008,
-      "fullName": "Keon Coleman",
-      "defaultPositionId": 3,
-      "proTeamId": 2,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.61,
-      "seasonProjected": 18.75
-    },
-    {
-      "id": 3122840,
-      "fullName": "Deshaun Watson",
-      "defaultPositionId": 1,
-      "proTeamId": 5,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4431431,
-      "fullName": "Corey Kiner",
-      "defaultPositionId": 2,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 2.5,
-      "seasonProjected": 12.27
-    },
-    {
-      "id": 2578570,
-      "fullName": "Jacoby Brissett",
-      "defaultPositionId": 1,
-      "proTeamId": 33,
-      "injuryStatus": "ACTIVE",
-      "projected": 10.43,
-      "seasonProjected": 45.65
-    },
-    {
-      "id": 8439,
-      "fullName": "Aaron Rodgers",
-      "defaultPositionId": 1,
-      "proTeamId": 0,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4428850,
-      "fullName": "Dontayvion Wicks",
-      "defaultPositionId": 3,
-      "proTeamId": 21,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 2573401,
-      "fullName": "Tyler Higbee",
-      "defaultPositionId": 4,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.34,
-      "seasonProjected": 27.58
-    },
-    {
-      "id": 4363538,
-      "fullName": "Chad Ryland",
-      "defaultPositionId": 5,
-      "proTeamId": 22,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.3,
-      "seasonProjected": 32.74
-    },
-    {
-      "id": -16006,
-      "fullName": "Cowboys D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 6,
-      "injuryStatus": null,
-      "projected": 3.39,
-      "seasonProjected": 13.12
-    },
-    {
-      "id": 4715355,
-      "fullName": "Darius Cooper",
-      "defaultPositionId": 3,
-      "proTeamId": 21,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 7.35,
-      "seasonProjected": 31.3
-    },
-    {
-      "id": 3917792,
-      "fullName": "Daniel Jones",
-      "defaultPositionId": 1,
-      "proTeamId": 1,
-      "injuryStatus": "ACTIVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4567156,
-      "fullName": "Treylon Burks",
-      "defaultPositionId": 3,
-      "proTeamId": 28,
-      "injuryStatus": "ACTIVE",
-      "projected": 7.19,
-      "seasonProjected": 13.51
-    },
-    {
-      "id": 4831959,
-      "fullName": "Eli Raridon",
-      "defaultPositionId": 4,
-      "proTeamId": 17,
-      "injuryStatus": "ACTIVE",
-      "projected": 5.94,
-      "seasonProjected": 25.98
-    },
-    {
-      "id": 4242557,
-      "fullName": "Colby Parkinson",
-      "defaultPositionId": 4,
-      "proTeamId": 14,
-      "injuryStatus": "ACTIVE",
-      "projected": 8.19,
-      "seasonProjected": 27.22
-    },
-    {
-      "id": 4430834,
-      "fullName": "Jalen McMillan",
-      "defaultPositionId": 3,
-      "proTeamId": 27,
-      "injuryStatus": "ACTIVE",
-      "projected": 3.79,
-      "seasonProjected": 14.48
-    },
-    {
-      "id": 4367209,
-      "fullName": "Greg Dulcich",
-      "defaultPositionId": 4,
-      "proTeamId": 15,
-      "injuryStatus": "ACTIVE",
-      "projected": 6.9,
-      "seasonProjected": 27.7
-    },
-    {
-      "id": 4570037,
-      "fullName": "Terrance Ferguson",
-      "defaultPositionId": 4,
-      "proTeamId": 14,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": 4699354,
-      "fullName": "Harrison Wallace III",
-      "defaultPositionId": 3,
-      "proTeamId": 22,
-      "injuryStatus": "ACTIVE",
-      "projected": 9.31,
-      "seasonProjected": 35.62
-    },
-    {
-      "id": 4430968,
-      "fullName": "Kimani Vidal",
-      "defaultPositionId": 2,
-      "proTeamId": 24,
-      "injuryStatus": "DOUBTFUL",
-      "projected": 4.57,
-      "seasonProjected": 18.16
-    },
-    {
-      "id": 3050478,
-      "fullName": "Jake Elliott",
-      "defaultPositionId": 5,
-      "proTeamId": 21,
-      "injuryStatus": "ACTIVE",
-      "projected": 4.83,
-      "seasonProjected": 20.47
-    },
-    {
-      "id": 4360939,
-      "fullName": "Rashod Bateman",
-      "defaultPositionId": 3,
-      "proTeamId": 33,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 4.8,
-      "seasonProjected": 19.76
-    },
-    {
-      "id": 4360423,
-      "fullName": "Michael Penix Jr.",
-      "defaultPositionId": 1,
-      "proTeamId": 1,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 0,
-      "seasonProjected": 0
-    },
-    {
-      "id": -16011,
-      "fullName": "Colts D/ST",
-      "defaultPositionId": 16,
-      "proTeamId": 11,
-      "injuryStatus": null,
-      "projected": 4.05,
-      "seasonProjected": 16.72
-    },
-    {
-      "id": 4686468,
-      "fullName": "Seth McGowan",
-      "defaultPositionId": 2,
-      "proTeamId": 11,
-      "injuryStatus": "QUESTIONABLE",
-      "projected": 4.01,
-      "seasonProjected": 13.79
-    },
-    {
-      "id": 4242512,
-      "fullName": "Malik Willis",
-      "defaultPositionId": 1,
-      "proTeamId": 15,
-      "injuryStatus": "INJURY_RESERVE",
-      "projected": 13.7,
-      "seasonProjected": 55.57
-    }
-  ]
+  {
+   "id": 2,
+   "players": [
+    4242335,
+    4567048,
+    4241478,
+    4360248,
+    4248528,
+    4569987,
+    -16023,
+    4361050,
+    4695883,
+    3054850,
+    4689936,
+    3918298,
+    5082424,
+    3116165,
+    -16002,
+    4427728
+   ],
+   "reserve": []
+  },
+  {
+   "id": 3,
+   "players": [
+    4870808,
+    4429615,
+    4360569,
+    4360310,
+    4870653,
+    4430737,
+    4685247,
+    -16030,
+    4429096,
+    4871023,
+    4575131,
+    3150744,
+    5081397,
+    4567750,
+    4373626,
+    3116406
+   ],
+   "reserve": [
+    4870808
+   ]
+  },
+  {
+   "id": 4,
+   "players": [
+    4686361,
+    4431459,
+    4361432,
+    4596448,
+    4362628,
+    4362238,
+    -16027,
+    3139477,
+    3116389,
+    4879194,
+    4374302,
+    4688380,
+    4568490,
+    2576336,
+    4600981,
+    4912274
+   ],
+   "reserve": []
+  },
+  {
+   "id": 5,
+   "players": [
+    4430807,
+    4361370,
+    3916387,
+    4432708,
+    3916433,
+    3953687,
+    -16007,
+    2976212,
+    4360689,
+    4373678,
+    12483,
+    4685472,
+    4430027,
+    4360438,
+    4890973,
+    3052587,
+    4869461
+   ],
+   "reserve": [
+    3916387
+   ]
+  },
+  {
+   "id": 6,
+   "players": [
+    4258173,
+    4612826,
+    -16034,
+    4036378,
+    17372,
+    4385690,
+    4711533,
+    3046439,
+    4426354,
+    3042519,
+    4426338,
+    4360698,
+    4038441,
+    4710855
+   ],
+   "reserve": []
+  },
+  {
+   "id": 7,
+   "players": [
+    4870795,
+    2971573,
+    4723086,
+    4882093,
+    4569618,
+    5081432,
+    4432620,
+    4696981,
+    3046779,
+    -16009,
+    4360635,
+    4608686,
+    -16005,
+    4682648,
+    4685504,
+    4682745
+   ],
+   "reserve": []
+  },
+  {
+   "id": 8,
+   "players": [
+    3043078,
+    2577417,
+    4569559,
+    4241416,
+    5083076,
+    4426502,
+    3917232,
+    4360078,
+    -16003,
+    -16025,
+    4372016,
+    4427366,
+    3068267,
+    4241389,
+    4429084,
+    -16013,
+    4685720
+   ],
+   "reserve": [
+    4360078
+   ]
+  },
+  {
+   "id": 9,
+   "players": [
+    4429795,
+    4428331,
+    4431299,
+    4431611,
+    16737,
+    15847,
+    3116164,
+    15818,
+    4047365,
+    4259545,
+    14880,
+    4429059,
+    4366031,
+    4869748,
+    -16004,
+    5081335
+   ],
+   "reserve": []
+  },
+  {
+   "id": 10,
+   "players": [
+    3915511,
+    4880281,
+    3915416,
+    4685382,
+    4239993,
+    4837248,
+    3124679,
+    4426385,
+    -16019,
+    3916148,
+    4432665
+   ],
+   "reserve": []
+  },
+  {
+   "id": 11,
+   "players": [
+    4430878,
+    4361307,
+    4361579,
+    4685702,
+    4426348,
+    4426388,
+    3128429,
+    4701936,
+    4688813,
+    -16014,
+    4832800,
+    4702555,
+    3912547,
+    4571557,
+    2576925,
+    3124084,
+    4361529
+   ],
+   "reserve": [
+    4685702
+   ]
+  },
+  {
+   "id": 12,
+   "players": [
+    4239996,
+    4569173,
+    4432577,
+    -16016,
+    4685278,
+    4430539,
+    3126486,
+    4595348,
+    4869645,
+    3040151,
+    4379399,
+    4258620,
+    4047650,
+    4432762
+   ],
+   "reserve": []
+  }
+ ],
+ "players": [
+  {
+   "id": 3117251,
+   "fullName": "Christian McCaffrey",
+   "defaultPositionId": 2,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.43,
+   "seasonProjected": 84.64
+  },
+  {
+   "id": 16800,
+   "fullName": "Davante Adams",
+   "defaultPositionId": 3,
+   "proTeamId": 14,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 24.36
+  },
+  {
+   "id": 4429205,
+   "fullName": "Jordan Addison",
+   "defaultPositionId": 3,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.14,
+   "seasonProjected": 36.05
+  },
+  {
+   "id": -16026,
+   "fullName": "Seahawks D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 26,
+   "injuryStatus": null,
+   "projected": 9.3,
+   "seasonProjected": 32.09
+  },
+  {
+   "id": 4567104,
+   "fullName": "Will Reichard",
+   "defaultPositionId": 5,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.25,
+   "seasonProjected": 40.33
+  },
+  {
+   "id": 4361741,
+   "fullName": "Brock Purdy",
+   "defaultPositionId": 1,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 22.98,
+   "seasonProjected": 89.99
+  },
+  {
+   "id": 4262921,
+   "fullName": "Justin Jefferson",
+   "defaultPositionId": 3,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 20.3,
+   "seasonProjected": 80.05
+  },
+  {
+   "id": 4427095,
+   "fullName": "DeMario Douglas",
+   "defaultPositionId": 3,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.33,
+   "seasonProjected": 32.46
+  },
+  {
+   "id": 4433970,
+   "fullName": "J.J. McCarthy",
+   "defaultPositionId": 1,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.11,
+   "seasonProjected": 65.14
+  },
+  {
+   "id": 4832955,
+   "fullName": "Emmett Johnson",
+   "defaultPositionId": 2,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.1,
+   "seasonProjected": 24.62
+  },
+  {
+   "id": -16024,
+   "fullName": "Chargers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 24,
+   "injuryStatus": null,
+   "projected": 2.56,
+   "seasonProjected": 16.16
+  },
+  {
+   "id": 4243331,
+   "fullName": "Cade Otton",
+   "defaultPositionId": 4,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.2,
+   "seasonProjected": 35.58
+  },
+  {
+   "id": 3929630,
+   "fullName": "Saquon Barkley",
+   "defaultPositionId": 2,
+   "proTeamId": 21,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.3,
+   "seasonProjected": 40.23
+  },
+  {
+   "id": 4036133,
+   "fullName": "T.J. Hockenson",
+   "defaultPositionId": 4,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.66,
+   "seasonProjected": 46.15
+  },
+  {
+   "id": 4597500,
+   "fullName": "Adonai Mitchell",
+   "defaultPositionId": 3,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.06,
+   "seasonProjected": 37.57
+  },
+  {
+   "id": 15683,
+   "fullName": "Justin Tucker",
+   "defaultPositionId": 5,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.62,
+   "seasonProjected": 38.58
+  },
+  {
+   "id": 2473037,
+   "fullName": "Jason Myers",
+   "defaultPositionId": 5,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.75,
+   "seasonProjected": 33.35
+  },
+  {
+   "id": 4242335,
+   "fullName": "Jonathan Taylor",
+   "defaultPositionId": 2,
+   "proTeamId": 11,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.57,
+   "seasonProjected": 66.85
+  },
+  {
+   "id": 4567048,
+   "fullName": "Kenneth Walker III",
+   "defaultPositionId": 2,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 22.58,
+   "seasonProjected": 90.33
+  },
+  {
+   "id": 4241478,
+   "fullName": "DeVonta Smith",
+   "defaultPositionId": 3,
+   "proTeamId": 21,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.05,
+   "seasonProjected": 59.86
+  },
+  {
+   "id": 4360248,
+   "fullName": "Kyle Pitts Sr.",
+   "defaultPositionId": 4,
+   "proTeamId": 1,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.85,
+   "seasonProjected": 32.94
+  },
+  {
+   "id": 4248528,
+   "fullName": "Christian Watson",
+   "defaultPositionId": 3,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.62,
+   "seasonProjected": 64.08
+  },
+  {
+   "id": 4569987,
+   "fullName": "Jaylen Warren",
+   "defaultPositionId": 2,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.55,
+   "seasonProjected": 64.77
+  },
+  {
+   "id": -16023,
+   "fullName": "Steelers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 23,
+   "injuryStatus": null,
+   "projected": 7.42,
+   "seasonProjected": 29.58
+  },
+  {
+   "id": 4361050,
+   "fullName": "Isaiah Likely",
+   "defaultPositionId": 4,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.52,
+   "seasonProjected": 54.71
+  },
+  {
+   "id": 4695883,
+   "fullName": "Jalen Coker",
+   "defaultPositionId": 3,
+   "proTeamId": 29,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.72,
+   "seasonProjected": 49.72
+  },
+  {
+   "id": 3054850,
+   "fullName": "Alvin Kamara",
+   "defaultPositionId": 2,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 1.82,
+   "seasonProjected": 7.67
+  },
+  {
+   "id": 4689936,
+   "fullName": "Jake Bates",
+   "defaultPositionId": 5,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.59,
+   "seasonProjected": 37.1
+  },
+  {
+   "id": 3918298,
+   "fullName": "Josh Allen",
+   "defaultPositionId": 1,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.48,
+   "seasonProjected": 87.1
+  },
+  {
+   "id": 5082424,
+   "fullName": "Dominic Zvada",
+   "defaultPositionId": 5,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.73,
+   "seasonProjected": 36.38
+  },
+  {
+   "id": 3116165,
+   "fullName": "Chris Godwin Jr.",
+   "defaultPositionId": 3,
+   "proTeamId": 27,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 8.82,
+   "seasonProjected": 33.9
+  },
+  {
+   "id": -16002,
+   "fullName": "Bills D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 2,
+   "injuryStatus": null,
+   "projected": 5.29,
+   "seasonProjected": 23.43
+  },
+  {
+   "id": 4427728,
+   "fullName": "Bam Knight",
+   "defaultPositionId": 2,
+   "proTeamId": 22,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4870808,
+   "fullName": "Jeremiyah Love",
+   "defaultPositionId": 2,
+   "proTeamId": 22,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 11.01,
+   "seasonProjected": 47.49
+  },
+  {
+   "id": 4429615,
+   "fullName": "Zay Flowers",
+   "defaultPositionId": 3,
+   "proTeamId": 33,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.95,
+   "seasonProjected": 57.42
+  },
+  {
+   "id": 4360569,
+   "fullName": "Jordan Mason",
+   "defaultPositionId": 2,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 9,
+   "seasonProjected": 37.03
+  },
+  {
+   "id": 4360310,
+   "fullName": "Trevor Lawrence",
+   "defaultPositionId": 1,
+   "proTeamId": 30,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 16.43,
+   "seasonProjected": 71.87
+  },
+  {
+   "id": 4870653,
+   "fullName": "KC Concepcion",
+   "defaultPositionId": 3,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.06,
+   "seasonProjected": 47.77
+  },
+  {
+   "id": 4430737,
+   "fullName": "Kyren Williams",
+   "defaultPositionId": 2,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.34,
+   "seasonProjected": 45.03
+  },
+  {
+   "id": 4685247,
+   "fullName": "Braelon Allen",
+   "defaultPositionId": 2,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.01,
+   "seasonProjected": 40.13
+  },
+  {
+   "id": -16030,
+   "fullName": "Jaguars D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 30,
+   "injuryStatus": null,
+   "projected": 6.41,
+   "seasonProjected": 27.76
+  },
+  {
+   "id": 4429096,
+   "fullName": "Blake Corum",
+   "defaultPositionId": 2,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.46,
+   "seasonProjected": 59.86
+  },
+  {
+   "id": 4871023,
+   "fullName": "Carnell Tate",
+   "defaultPositionId": 3,
+   "proTeamId": 10,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.83,
+   "seasonProjected": 66.97
+  },
+  {
+   "id": 4575131,
+   "fullName": "Jacory Croskey-Merritt",
+   "defaultPositionId": 2,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.61,
+   "seasonProjected": 46.63
+  },
+  {
+   "id": 3150744,
+   "fullName": "Chase McLaughlin",
+   "defaultPositionId": 5,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.41,
+   "seasonProjected": 31.5
+  },
+  {
+   "id": 5081397,
+   "fullName": "Dylan Sampson",
+   "defaultPositionId": 2,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.81,
+   "seasonProjected": 34.83
+  },
+  {
+   "id": 4567750,
+   "fullName": "Emeka Egbuka",
+   "defaultPositionId": 3,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.85,
+   "seasonProjected": 45.47
+  },
+  {
+   "id": 4373626,
+   "fullName": "Tyler Allgeier",
+   "defaultPositionId": 2,
+   "proTeamId": 22,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.68,
+   "seasonProjected": 33.12
+  },
+  {
+   "id": 3116406,
+   "fullName": "Tyreek Hill",
+   "defaultPositionId": 3,
+   "proTeamId": 0,
+   "injuryStatus": "SUSPENSION",
+   "projected": null,
+   "seasonProjected": null
+  },
+  {
+   "id": 4686361,
+   "fullName": "Cam Little",
+   "defaultPositionId": 5,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.2,
+   "seasonProjected": 42.71
+  },
+  {
+   "id": 4431459,
+   "fullName": "Tyler Warren",
+   "defaultPositionId": 4,
+   "proTeamId": 11,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.23,
+   "seasonProjected": 36.06
+  },
+  {
+   "id": 4361432,
+   "fullName": "Romeo Doubs",
+   "defaultPositionId": 3,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.38,
+   "seasonProjected": 41.65
+  },
+  {
+   "id": 4596448,
+   "fullName": "Bucky Irving",
+   "defaultPositionId": 2,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.71,
+   "seasonProjected": 80.98
+  },
+  {
+   "id": 4362628,
+   "fullName": "Ja'Marr Chase",
+   "defaultPositionId": 3,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.54,
+   "seasonProjected": 82.42
+  },
+  {
+   "id": 4362238,
+   "fullName": "Chase Brown",
+   "defaultPositionId": 2,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.39,
+   "seasonProjected": 59.39
+  },
+  {
+   "id": -16027,
+   "fullName": "Buccaneers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 27,
+   "injuryStatus": null,
+   "projected": 7.89,
+   "seasonProjected": 24.01
+  },
+  {
+   "id": 3139477,
+   "fullName": "Patrick Mahomes",
+   "defaultPositionId": 1,
+   "proTeamId": 12,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 18.19,
+   "seasonProjected": 73.93
+  },
+  {
+   "id": 3116389,
+   "fullName": "Samaje Perine",
+   "defaultPositionId": 2,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.73,
+   "seasonProjected": 33.59
+  },
+  {
+   "id": 4879194,
+   "fullName": "Josh Cameron",
+   "defaultPositionId": 3,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.44,
+   "seasonProjected": 22.57
+  },
+  {
+   "id": 4374302,
+   "fullName": "Amon-Ra St. Brown",
+   "defaultPositionId": 3,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 17.56,
+   "seasonProjected": 73.93
+  },
+  {
+   "id": 4688380,
+   "fullName": "Cam Ward",
+   "defaultPositionId": 1,
+   "proTeamId": 10,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.09,
+   "seasonProjected": 70.29
+  },
+  {
+   "id": 4568490,
+   "fullName": "RJ Harvey",
+   "defaultPositionId": 2,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.07,
+   "seasonProjected": 45.83
+  },
+  {
+   "id": 2576336,
+   "fullName": "Ameer Abdullah",
+   "defaultPositionId": 2,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 0.03,
+   "seasonProjected": 0.12
+  },
+  {
+   "id": 4600981,
+   "fullName": "Pat Bryant",
+   "defaultPositionId": 3,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.7,
+   "seasonProjected": 44.34
+  },
+  {
+   "id": 4912274,
+   "fullName": "Sione Vaki",
+   "defaultPositionId": 2,
+   "proTeamId": 8,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 2.47,
+   "seasonProjected": 11
+  },
+  {
+   "id": 4430807,
+   "fullName": "Bijan Robinson",
+   "defaultPositionId": 2,
+   "proTeamId": 1,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.42,
+   "seasonProjected": 86.21
+  },
+  {
+   "id": 4361370,
+   "fullName": "Chris Olave",
+   "defaultPositionId": 3,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.66,
+   "seasonProjected": 62.42
+  },
+  {
+   "id": 3916387,
+   "fullName": "Lamar Jackson",
+   "defaultPositionId": 1,
+   "proTeamId": 33,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4432708,
+   "fullName": "Marvin Harrison Jr.",
+   "defaultPositionId": 3,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 9,
+   "seasonProjected": 39.57
+  },
+  {
+   "id": 3916433,
+   "fullName": "Jakobi Meyers",
+   "defaultPositionId": 3,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.26,
+   "seasonProjected": 43.16
+  },
+  {
+   "id": 3953687,
+   "fullName": "Brandon Aubrey",
+   "defaultPositionId": 5,
+   "proTeamId": 6,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.03,
+   "seasonProjected": 38.79
+  },
+  {
+   "id": -16007,
+   "fullName": "Broncos D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 7,
+   "injuryStatus": null,
+   "projected": 7.64,
+   "seasonProjected": 31.19
+  },
+  {
+   "id": 2976212,
+   "fullName": "Stefon Diggs",
+   "defaultPositionId": 3,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.12,
+   "seasonProjected": 41.12
+  },
+  {
+   "id": 4360689,
+   "fullName": "Tyler Shough",
+   "defaultPositionId": 1,
+   "proTeamId": 18,
+   "injuryStatus": "OUT",
+   "projected": 0,
+   "seasonProjected": 32.46
+  },
+  {
+   "id": 4373678,
+   "fullName": "Khalil Shakir",
+   "defaultPositionId": 3,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.5,
+   "seasonProjected": 46.6
+  },
+  {
+   "id": 12483,
+   "fullName": "Matthew Stafford",
+   "defaultPositionId": 1,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.63,
+   "seasonProjected": 45.63
+  },
+  {
+   "id": 4685472,
+   "fullName": "Tetairoa McMillan",
+   "defaultPositionId": 3,
+   "proTeamId": 29,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.65,
+   "seasonProjected": 57.29
+  },
+  {
+   "id": 4430027,
+   "fullName": "Sam LaPorta",
+   "defaultPositionId": 4,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.55,
+   "seasonProjected": 40.07
+  },
+  {
+   "id": 4360438,
+   "fullName": "Brandon Aiyuk",
+   "defaultPositionId": 3,
+   "proTeamId": 0,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.41,
+   "seasonProjected": 24.62
+  },
+  {
+   "id": 4890973,
+   "fullName": "Ashton Jeanty",
+   "defaultPositionId": 2,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.12,
+   "seasonProjected": 64.95
+  },
+  {
+   "id": 3052587,
+   "fullName": "Baker Mayfield",
+   "defaultPositionId": 1,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.04,
+   "seasonProjected": 65.36
+  },
+  {
+   "id": 4869461,
+   "fullName": "Trey Smack",
+   "defaultPositionId": 5,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.66,
+   "seasonProjected": 36.99
+  },
+  {
+   "id": 4258173,
+   "fullName": "Nico Collins",
+   "defaultPositionId": 3,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.25,
+   "seasonProjected": 53.33
+  },
+  {
+   "id": 4612826,
+   "fullName": "Ladd McConkey",
+   "defaultPositionId": 3,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.99,
+   "seasonProjected": 50.61
+  },
+  {
+   "id": -16034,
+   "fullName": "Texans D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 34,
+   "injuryStatus": null,
+   "projected": 4.79,
+   "seasonProjected": 23.68
+  },
+  {
+   "id": 4036378,
+   "fullName": "Jordan Love",
+   "defaultPositionId": 1,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 20.3,
+   "seasonProjected": 73.71
+  },
+  {
+   "id": 17372,
+   "fullName": "Chris Boswell",
+   "defaultPositionId": 5,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.94,
+   "seasonProjected": 39.67
+  },
+  {
+   "id": 4385690,
+   "fullName": "Dalton Kincaid",
+   "defaultPositionId": 4,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.77,
+   "seasonProjected": 31.48
+  },
+  {
+   "id": 4711533,
+   "fullName": "Ollie Gordon II",
+   "defaultPositionId": 2,
+   "proTeamId": 15,
+   "injuryStatus": "DOUBTFUL",
+   "projected": 13.58,
+   "seasonProjected": 53.53
+  },
+  {
+   "id": 3046439,
+   "fullName": "Hunter Henry",
+   "defaultPositionId": 4,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.95,
+   "seasonProjected": 30.36
+  },
+  {
+   "id": 4426354,
+   "fullName": "George Pickens",
+   "defaultPositionId": 3,
+   "proTeamId": 6,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.99,
+   "seasonProjected": 58.66
+  },
+  {
+   "id": 3042519,
+   "fullName": "Aaron Jones Sr.",
+   "defaultPositionId": 2,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.36,
+   "seasonProjected": 42.29
+  },
+  {
+   "id": 4426338,
+   "fullName": "Bo Nix",
+   "defaultPositionId": 1,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.91,
+   "seasonProjected": 67.32
+  },
+  {
+   "id": 4360698,
+   "fullName": "Joe Milton III",
+   "defaultPositionId": 1,
+   "proTeamId": 21,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.84,
+   "seasonProjected": 51.86
+  },
+  {
+   "id": 4038441,
+   "fullName": "Justice Hill",
+   "defaultPositionId": 2,
+   "proTeamId": 33,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.14,
+   "seasonProjected": 34.24
+  },
+  {
+   "id": 4710855,
+   "fullName": "Konata Mumpfield",
+   "defaultPositionId": 3,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.67,
+   "seasonProjected": 31.57
+  },
+  {
+   "id": 4870795,
+   "fullName": "Makai Lemon",
+   "defaultPositionId": 3,
+   "proTeamId": 21,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.14,
+   "seasonProjected": 30.85
+  },
+  {
+   "id": 2971573,
+   "fullName": "Ka'imi Fairbairn",
+   "defaultPositionId": 5,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.28,
+   "seasonProjected": 43.8
+  },
+  {
+   "id": 4723086,
+   "fullName": "Colston Loveland",
+   "defaultPositionId": 4,
+   "proTeamId": 3,
+   "injuryStatus": "OUT",
+   "projected": 0,
+   "seasonProjected": 28.66
+  },
+  {
+   "id": 4882093,
+   "fullName": "Bhayshul Tuten",
+   "defaultPositionId": 2,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.15,
+   "seasonProjected": 65.46
+  },
+  {
+   "id": 4569618,
+   "fullName": "Garrett Wilson",
+   "defaultPositionId": 3,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.26,
+   "seasonProjected": 49.84
+  },
+  {
+   "id": 5081432,
+   "fullName": "Antonio Williams",
+   "defaultPositionId": 3,
+   "proTeamId": 28,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 0,
+   "seasonProjected": 26.53
+  },
+  {
+   "id": 4432620,
+   "fullName": "Parker Washington",
+   "defaultPositionId": 3,
+   "proTeamId": 30,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 14.74,
+   "seasonProjected": 61.75
+  },
+  {
+   "id": 4696981,
+   "fullName": "Cam Skattebo",
+   "defaultPositionId": 2,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.92,
+   "seasonProjected": 43.39
+  },
+  {
+   "id": 3046779,
+   "fullName": "Jared Goff",
+   "defaultPositionId": 1,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.02,
+   "seasonProjected": 68.19
+  },
+  {
+   "id": -16009,
+   "fullName": "Packers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 9,
+   "injuryStatus": null,
+   "projected": 6.94,
+   "seasonProjected": 18.36
+  },
+  {
+   "id": 4360635,
+   "fullName": "Chig Okonkwo",
+   "defaultPositionId": 4,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.23,
+   "seasonProjected": 35.37
+  },
+  {
+   "id": 4608686,
+   "fullName": "Kyle Monangai",
+   "defaultPositionId": 2,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.6,
+   "seasonProjected": 39.23
+  },
+  {
+   "id": -16005,
+   "fullName": "Browns D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 5,
+   "injuryStatus": null,
+   "projected": 7.5,
+   "seasonProjected": 27.43
+  },
+  {
+   "id": 4682648,
+   "fullName": "Malachi Fields",
+   "defaultPositionId": 3,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.36,
+   "seasonProjected": 36.73
+  },
+  {
+   "id": 4685504,
+   "fullName": "Sam Roush",
+   "defaultPositionId": 4,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.51,
+   "seasonProjected": 12.45
+  },
+  {
+   "id": 4682745,
+   "fullName": "Jaylen Wright",
+   "defaultPositionId": 2,
+   "proTeamId": 15,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.19,
+   "seasonProjected": 16.45
+  },
+  {
+   "id": 3043078,
+   "fullName": "Derrick Henry",
+   "defaultPositionId": 2,
+   "proTeamId": 33,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.37,
+   "seasonProjected": 59.79
+  },
+  {
+   "id": 2577417,
+   "fullName": "Dak Prescott",
+   "defaultPositionId": 1,
+   "proTeamId": 6,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.6,
+   "seasonProjected": 75.19
+  },
+  {
+   "id": 4569559,
+   "fullName": "Devaughn Vele",
+   "defaultPositionId": 3,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.78,
+   "seasonProjected": 33.11
+  },
+  {
+   "id": 4241416,
+   "fullName": "Chuba Hubbard",
+   "defaultPositionId": 2,
+   "proTeamId": 29,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.95,
+   "seasonProjected": 82.25
+  },
+  {
+   "id": 5083076,
+   "fullName": "Harold Fannin Jr.",
+   "defaultPositionId": 4,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.66,
+   "seasonProjected": 46.34
+  },
+  {
+   "id": 4426502,
+   "fullName": "Drake London",
+   "defaultPositionId": 3,
+   "proTeamId": 1,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.15,
+   "seasonProjected": 63.56
+  },
+  {
+   "id": 3917232,
+   "fullName": "Tyler Bass",
+   "defaultPositionId": 5,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.46,
+   "seasonProjected": 37.88
+  },
+  {
+   "id": 4360078,
+   "fullName": "Alec Pierce",
+   "defaultPositionId": 3,
+   "proTeamId": 11,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": -16003,
+   "fullName": "Bears D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 3,
+   "injuryStatus": null,
+   "projected": 4.14,
+   "seasonProjected": 19.81
+  },
+  {
+   "id": -16025,
+   "fullName": "49ers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 25,
+   "injuryStatus": null,
+   "projected": 8.89,
+   "seasonProjected": 33.22
+  },
+  {
+   "id": 4372016,
+   "fullName": "Jaylen Waddle",
+   "defaultPositionId": 3,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.24,
+   "seasonProjected": 34.79
+  },
+  {
+   "id": 4427366,
+   "fullName": "Breece Hall",
+   "defaultPositionId": 2,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.81,
+   "seasonProjected": 51.43
+  },
+  {
+   "id": 3068267,
+   "fullName": "Austin Ekeler",
+   "defaultPositionId": 2,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.77,
+   "seasonProjected": 28.66
+  },
+  {
+   "id": 4241389,
+   "fullName": "CeeDee Lamb",
+   "defaultPositionId": 3,
+   "proTeamId": 6,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 20.36,
+   "seasonProjected": 85.15
+  },
+  {
+   "id": 4429084,
+   "fullName": "Anthony Richardson Sr.",
+   "defaultPositionId": 1,
+   "proTeamId": 11,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.92,
+   "seasonProjected": 63.18
+  },
+  {
+   "id": -16013,
+   "fullName": "Raiders D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 13,
+   "injuryStatus": null,
+   "projected": 3.4,
+   "seasonProjected": 12.17
+  },
+  {
+   "id": 4685720,
+   "fullName": "Bryce Young",
+   "defaultPositionId": 1,
+   "proTeamId": 29,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.99,
+   "seasonProjected": 64.81
+  },
+  {
+   "id": 4429795,
+   "fullName": "Jahmyr Gibbs",
+   "defaultPositionId": 2,
+   "proTeamId": 8,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 22.18,
+   "seasonProjected": 98.97
+  },
+  {
+   "id": 4428331,
+   "fullName": "Rashee Rice",
+   "defaultPositionId": 3,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.55,
+   "seasonProjected": 39.06
+  },
+  {
+   "id": 4431299,
+   "fullName": "Rome Odunze",
+   "defaultPositionId": 3,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.79,
+   "seasonProjected": 50.83
+  },
+  {
+   "id": 4431611,
+   "fullName": "Caleb Williams",
+   "defaultPositionId": 1,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.78,
+   "seasonProjected": 68.04
+  },
+  {
+   "id": 16737,
+   "fullName": "Mike Evans",
+   "defaultPositionId": 3,
+   "proTeamId": 25,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 14.39,
+   "seasonProjected": 56.19
+  },
+  {
+   "id": 15847,
+   "fullName": "Travis Kelce",
+   "defaultPositionId": 4,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.58,
+   "seasonProjected": 47.28
+  },
+  {
+   "id": 3116164,
+   "fullName": "Mike Gesicki",
+   "defaultPositionId": 4,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.87,
+   "seasonProjected": 26.46
+  },
+  {
+   "id": 15818,
+   "fullName": "Keenan Allen",
+   "defaultPositionId": 3,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.54,
+   "seasonProjected": 29.33
+  },
+  {
+   "id": 4047365,
+   "fullName": "Josh Jacobs",
+   "defaultPositionId": 2,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 17.71,
+   "seasonProjected": 66.94
+  },
+  {
+   "id": 4259545,
+   "fullName": "D'Andre Swift",
+   "defaultPositionId": 2,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.21,
+   "seasonProjected": 57.59
+  },
+  {
+   "id": 14880,
+   "fullName": "Kirk Cousins",
+   "defaultPositionId": 1,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.36,
+   "seasonProjected": 56.96
+  },
+  {
+   "id": 4429059,
+   "fullName": "Woody Marks",
+   "defaultPositionId": 2,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.05,
+   "seasonProjected": 42.17
+  },
+  {
+   "id": 4366031,
+   "fullName": "Tank Dell",
+   "defaultPositionId": 3,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.3,
+   "seasonProjected": 27.57
+  },
+  {
+   "id": 4869748,
+   "fullName": "Zavion Thomas",
+   "defaultPositionId": 3,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.07,
+   "seasonProjected": 14.42
+  },
+  {
+   "id": -16004,
+   "fullName": "Bengals D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 4,
+   "injuryStatus": null,
+   "projected": 4.85,
+   "seasonProjected": 24.17
+  },
+  {
+   "id": 5081335,
+   "fullName": "Drew Stevens",
+   "defaultPositionId": 5,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.83,
+   "seasonProjected": 40.66
+  },
+  {
+   "id": 3915511,
+   "fullName": "Joe Burrow",
+   "defaultPositionId": 1,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.88,
+   "seasonProjected": 82.53
+  },
+  {
+   "id": 4880281,
+   "fullName": "Jordyn Tyson",
+   "defaultPositionId": 3,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.23,
+   "seasonProjected": 35.22
+  },
+  {
+   "id": 3915416,
+   "fullName": "DJ Moore",
+   "defaultPositionId": 3,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.98,
+   "seasonProjected": 52.59
+  },
+  {
+   "id": 4685382,
+   "fullName": "Omarion Hampton",
+   "defaultPositionId": 2,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 11,
+   "seasonProjected": 45.02
+  },
+  {
+   "id": 4239993,
+   "fullName": "Tee Higgins",
+   "defaultPositionId": 3,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.02,
+   "seasonProjected": 57.45
+  },
+  {
+   "id": 4837248,
+   "fullName": "Fernando Mendoza",
+   "defaultPositionId": 1,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.4,
+   "seasonProjected": 66.63
+  },
+  {
+   "id": 3124679,
+   "fullName": "Jason Sanders",
+   "defaultPositionId": 5,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.2,
+   "seasonProjected": 50.79
+  },
+  {
+   "id": 4426385,
+   "fullName": "Zach Charbonnet",
+   "defaultPositionId": 2,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.76,
+   "seasonProjected": 72.5
+  },
+  {
+   "id": -16019,
+   "fullName": "Giants D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 19,
+   "injuryStatus": null,
+   "projected": 5.84,
+   "seasonProjected": 18.98
+  },
+  {
+   "id": 3916148,
+   "fullName": "Tony Pollard",
+   "defaultPositionId": 2,
+   "proTeamId": 10,
+   "injuryStatus": "ACTIVE",
+   "projected": 19.95,
+   "seasonProjected": 75.14
+  },
+  {
+   "id": 4432665,
+   "fullName": "Brock Bowers",
+   "defaultPositionId": 4,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.42,
+   "seasonProjected": 57.71
+  },
+  {
+   "id": 4430878,
+   "fullName": "Jaxon Smith-Njigba",
+   "defaultPositionId": 3,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 21.04,
+   "seasonProjected": 82.7
+  },
+  {
+   "id": 4361307,
+   "fullName": "Trey McBride",
+   "defaultPositionId": 4,
+   "proTeamId": 22,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.24,
+   "seasonProjected": 59.51
+  },
+  {
+   "id": 4361579,
+   "fullName": "Javonte Williams",
+   "defaultPositionId": 2,
+   "proTeamId": 6,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 15.51,
+   "seasonProjected": 68.74
+  },
+  {
+   "id": 4685702,
+   "fullName": "Quinshon Judkins",
+   "defaultPositionId": 2,
+   "proTeamId": 5,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 14.1,
+   "seasonProjected": 54.21
+  },
+  {
+   "id": 4426348,
+   "fullName": "Jayden Daniels",
+   "defaultPositionId": 1,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.89,
+   "seasonProjected": 68.16
+  },
+  {
+   "id": 4426388,
+   "fullName": "Jameson Williams",
+   "defaultPositionId": 3,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.25,
+   "seasonProjected": 51.93
+  },
+  {
+   "id": 3128429,
+   "fullName": "Courtland Sutton",
+   "defaultPositionId": 3,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.17,
+   "seasonProjected": 30.65
+  },
+  {
+   "id": 4701936,
+   "fullName": "Matthew Golden",
+   "defaultPositionId": 3,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.02,
+   "seasonProjected": 69.49
+  },
+  {
+   "id": 4688813,
+   "fullName": "Josh Downs",
+   "defaultPositionId": 3,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.74,
+   "seasonProjected": 39.76
+  },
+  {
+   "id": -16014,
+   "fullName": "Rams D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 14,
+   "injuryStatus": null,
+   "projected": 5.41,
+   "seasonProjected": 30.11
+  },
+  {
+   "id": 4832800,
+   "fullName": "Denzel Boston",
+   "defaultPositionId": 3,
+   "proTeamId": 5,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 11.03,
+   "seasonProjected": 43.69
+  },
+  {
+   "id": 4702555,
+   "fullName": "Jonah Coleman",
+   "defaultPositionId": 2,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 18.25,
+   "seasonProjected": 65.22
+  },
+  {
+   "id": 3912547,
+   "fullName": "Sam Darnold",
+   "defaultPositionId": 1,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.13,
+   "seasonProjected": 54.78
+  },
+  {
+   "id": 4571557,
+   "fullName": "Spencer Shrader",
+   "defaultPositionId": 5,
+   "proTeamId": 11,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.54,
+   "seasonProjected": 42.57
+  },
+  {
+   "id": 2576925,
+   "fullName": "Darren Waller",
+   "defaultPositionId": 4,
+   "proTeamId": 29,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 7.08,
+   "seasonProjected": 27.74
+  },
+  {
+   "id": 3124084,
+   "fullName": "Joey Slye",
+   "defaultPositionId": 5,
+   "proTeamId": 10,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.79,
+   "seasonProjected": 34.49
+  },
+  {
+   "id": 4361529,
+   "fullName": "Isiah Pacheco",
+   "defaultPositionId": 2,
+   "proTeamId": 8,
+   "injuryStatus": "ACTIVE",
+   "projected": 1.82,
+   "seasonProjected": 8.23
+  },
+  {
+   "id": 4239996,
+   "fullName": "Travis Etienne Jr.",
+   "defaultPositionId": 2,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.66,
+   "seasonProjected": 55.98
+  },
+  {
+   "id": 4569173,
+   "fullName": "Rhamondre Stevenson",
+   "defaultPositionId": 2,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.47,
+   "seasonProjected": 62.59
+  },
+  {
+   "id": 4432577,
+   "fullName": "C.J. Stroud",
+   "defaultPositionId": 1,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 15.32,
+   "seasonProjected": 75.12
+  },
+  {
+   "id": -16016,
+   "fullName": "Vikings D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 16,
+   "injuryStatus": null,
+   "projected": 5.08,
+   "seasonProjected": 24.09
+  },
+  {
+   "id": 4685278,
+   "fullName": "Luther Burden III",
+   "defaultPositionId": 3,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 12.34,
+   "seasonProjected": 49.31
+  },
+  {
+   "id": 4430539,
+   "fullName": "Brenton Strange",
+   "defaultPositionId": 4,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.72,
+   "seasonProjected": 28.12
+  },
+  {
+   "id": 3126486,
+   "fullName": "Deebo Samuel Sr.",
+   "defaultPositionId": 3,
+   "proTeamId": 25,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 14.33,
+   "seasonProjected": 56.19
+  },
+  {
+   "id": 4595348,
+   "fullName": "Malik Nabers",
+   "defaultPositionId": 3,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 13.72,
+   "seasonProjected": 60.22
+  },
+  {
+   "id": 4869645,
+   "fullName": "Caleb Douglas",
+   "defaultPositionId": 3,
+   "proTeamId": 15,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 10.89,
+   "seasonProjected": 43.65
+  },
+  {
+   "id": 3040151,
+   "fullName": "George Kittle",
+   "defaultPositionId": 4,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.09,
+   "seasonProjected": 55.05
+  },
+  {
+   "id": 4379399,
+   "fullName": "James Cook III",
+   "defaultPositionId": 2,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 17.84,
+   "seasonProjected": 70.66
+  },
+  {
+   "id": 4258620,
+   "fullName": "Andre Szmyt",
+   "defaultPositionId": 5,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.45,
+   "seasonProjected": 37.35
+  },
+  {
+   "id": 4047650,
+   "fullName": "DK Metcalf",
+   "defaultPositionId": 3,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 11.43,
+   "seasonProjected": 46.94
+  },
+  {
+   "id": 4432762,
+   "fullName": "Shedeur Sanders",
+   "defaultPositionId": 1,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 16.42,
+   "seasonProjected": 64.33
+  },
+  {
+   "id": 4572680,
+   "fullName": "Tucker Kraft",
+   "defaultPositionId": 4,
+   "proTeamId": 9,
+   "injuryStatus": "OUT",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4047646,
+   "fullName": "A.J. Brown",
+   "defaultPositionId": 3,
+   "proTeamId": 17,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4426515,
+   "fullName": "Puka Nacua",
+   "defaultPositionId": 3,
+   "proTeamId": 14,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4576297,
+   "fullName": "AJ Barner",
+   "defaultPositionId": 4,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.23,
+   "seasonProjected": 31.61
+  },
+  {
+   "id": 4431452,
+   "fullName": "Drake Maye",
+   "defaultPositionId": 1,
+   "proTeamId": 17,
+   "injuryStatus": "OUT",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4362081,
+   "fullName": "Cameron Dicker",
+   "defaultPositionId": 5,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.55,
+   "seasonProjected": 33.47
+  },
+  {
+   "id": 3121023,
+   "fullName": "Dallas Goedert",
+   "defaultPositionId": 4,
+   "proTeamId": 21,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 6.9,
+   "seasonProjected": 29.35
+  },
+  {
+   "id": -16012,
+   "fullName": "Chiefs D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 12,
+   "injuryStatus": null,
+   "projected": 8.34,
+   "seasonProjected": 31.54
+  },
+  {
+   "id": 4038815,
+   "fullName": "Rico Dowdle",
+   "defaultPositionId": 2,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.79,
+   "seasonProjected": 32.51
+  },
+  {
+   "id": 4035538,
+   "fullName": "David Montgomery",
+   "defaultPositionId": 2,
+   "proTeamId": 34,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4683062,
+   "fullName": "Xavier Worthy",
+   "defaultPositionId": 3,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.33,
+   "seasonProjected": 21.77
+  },
+  {
+   "id": 3116365,
+   "fullName": "Mark Andrews",
+   "defaultPositionId": 4,
+   "proTeamId": 33,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.49,
+   "seasonProjected": 18.42
+  },
+  {
+   "id": -16008,
+   "fullName": "Lions D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 8,
+   "injuryStatus": null,
+   "projected": 6,
+   "seasonProjected": 25.16
+  },
+  {
+   "id": -16021,
+   "fullName": "Eagles D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 21,
+   "injuryStatus": null,
+   "projected": 4.9,
+   "seasonProjected": 14.63
+  },
+  {
+   "id": 4362619,
+   "fullName": "Chris Rodriguez Jr.",
+   "defaultPositionId": 2,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4697815,
+   "fullName": "Rachaad White",
+   "defaultPositionId": 2,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 3.56,
+   "seasonProjected": 12.92
+  },
+  {
+   "id": 4241985,
+   "fullName": "J.K. Dobbins",
+   "defaultPositionId": 2,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.78,
+   "seasonProjected": 20.97
+  },
+  {
+   "id": 4371733,
+   "fullName": "Kenny Gainwell",
+   "defaultPositionId": 2,
+   "proTeamId": 27,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4685512,
+   "fullName": "Jadarian Price",
+   "defaultPositionId": 2,
+   "proTeamId": 26,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4432710,
+   "fullName": "TreVeyon Henderson",
+   "defaultPositionId": 2,
+   "proTeamId": 17,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": -16033,
+   "fullName": "Ravens D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 33,
+   "injuryStatus": null,
+   "projected": 5.32,
+   "seasonProjected": 20.04
+  },
+  {
+   "id": 4428718,
+   "fullName": "Tre Tucker",
+   "defaultPositionId": 3,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.33,
+   "seasonProjected": 32.13
+  },
+  {
+   "id": 4361411,
+   "fullName": "Pat Freiermuth",
+   "defaultPositionId": 4,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.62,
+   "seasonProjected": 31.3
+  },
+  {
+   "id": 17427,
+   "fullName": "Cairo Santos",
+   "defaultPositionId": 5,
+   "proTeamId": 3,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.44,
+   "seasonProjected": 38.7
+  },
+  {
+   "id": 3055899,
+   "fullName": "Harrison Butker",
+   "defaultPositionId": 5,
+   "proTeamId": 12,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4432773,
+   "fullName": "Brian Thomas Jr.",
+   "defaultPositionId": 3,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.67,
+   "seasonProjected": 19.71
+  },
+  {
+   "id": 4038941,
+   "fullName": "Justin Herbert",
+   "defaultPositionId": 1,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 14.16,
+   "seasonProjected": 55.91
+  },
+  {
+   "id": 4360761,
+   "fullName": "Michael Wilson",
+   "defaultPositionId": 3,
+   "proTeamId": 22,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4696044,
+   "fullName": "Kaelon Black",
+   "defaultPositionId": 2,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.99,
+   "seasonProjected": 23.82
+  },
+  {
+   "id": 4034949,
+   "fullName": "Eddy Pineiro",
+   "defaultPositionId": 5,
+   "proTeamId": 25,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.16,
+   "seasonProjected": 32.55
+  },
+  {
+   "id": 4035687,
+   "fullName": "Michael Pittman Jr.",
+   "defaultPositionId": 3,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 3.88,
+   "seasonProjected": 15.97
+  },
+  {
+   "id": 4887558,
+   "fullName": "Emanuel Wilson",
+   "defaultPositionId": 2,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.6,
+   "seasonProjected": 28.15
+  },
+  {
+   "id": 4569587,
+   "fullName": "Wan'Dale Robinson",
+   "defaultPositionId": 3,
+   "proTeamId": 10,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 3117256,
+   "fullName": "Dalton Schultz",
+   "defaultPositionId": 4,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.96,
+   "seasonProjected": 25.93
+  },
+  {
+   "id": -16017,
+   "fullName": "Patriots D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 17,
+   "injuryStatus": null,
+   "projected": 3.08,
+   "seasonProjected": 19.1
+  },
+  {
+   "id": 4685261,
+   "fullName": "Germie Bernard",
+   "defaultPositionId": 3,
+   "proTeamId": 23,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.89,
+   "seasonProjected": 28.36
+  },
+  {
+   "id": 3121422,
+   "fullName": "Terry McLaurin",
+   "defaultPositionId": 3,
+   "proTeamId": 28,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4242355,
+   "fullName": "Jake Ferguson",
+   "defaultPositionId": 4,
+   "proTeamId": 6,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 4.64,
+   "seasonProjected": 19.26
+  },
+  {
+   "id": -16029,
+   "fullName": "Panthers D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 29,
+   "injuryStatus": null,
+   "projected": 3.8,
+   "seasonProjected": 17.64
+  },
+  {
+   "id": 4429160,
+   "fullName": "De'Von Achane",
+   "defaultPositionId": 2,
+   "proTeamId": 15,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4686422,
+   "fullName": "Xavier Hutchinson",
+   "defaultPositionId": 3,
+   "proTeamId": 34,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.16,
+   "seasonProjected": 36
+  },
+  {
+   "id": 4723820,
+   "fullName": "Omar Cooper Jr.",
+   "defaultPositionId": 3,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.8,
+   "seasonProjected": 33.15
+  },
+  {
+   "id": 4678008,
+   "fullName": "Jonathon Brooks",
+   "defaultPositionId": 2,
+   "proTeamId": 29,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.76,
+   "seasonProjected": 21.68
+  },
+  {
+   "id": 4040715,
+   "fullName": "Jalen Hurts",
+   "defaultPositionId": 1,
+   "proTeamId": 21,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4040761,
+   "fullName": "Devin Singletary",
+   "defaultPositionId": 2,
+   "proTeamId": 19,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4360234,
+   "fullName": "Evan McPherson",
+   "defaultPositionId": 5,
+   "proTeamId": 4,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.77,
+   "seasonProjected": 34.39
+  },
+  {
+   "id": 3929645,
+   "fullName": "Juwan Johnson",
+   "defaultPositionId": 4,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.68,
+   "seasonProjected": 28.15
+  },
+  {
+   "id": 4685415,
+   "fullName": "Travis Hunter",
+   "defaultPositionId": 3,
+   "proTeamId": 30,
+   "injuryStatus": "ACTIVE",
+   "projected": 2.75,
+   "seasonProjected": 11.69
+  },
+  {
+   "id": 4429086,
+   "fullName": "Michael Mayer",
+   "defaultPositionId": 4,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.96,
+   "seasonProjected": 25.87
+  },
+  {
+   "id": 4249087,
+   "fullName": "Matt Gay",
+   "defaultPositionId": 5,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.38,
+   "seasonProjected": 38.93
+  },
+  {
+   "id": 5083754,
+   "fullName": "Ryan Flournoy",
+   "defaultPositionId": 3,
+   "proTeamId": 6,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.52,
+   "seasonProjected": 31.48
+  },
+  {
+   "id": -16028,
+   "fullName": "Commanders D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 28,
+   "injuryStatus": null,
+   "projected": 6.92,
+   "seasonProjected": 23.02
+  },
+  {
+   "id": 4429023,
+   "fullName": "MarShawn Lloyd",
+   "defaultPositionId": 2,
+   "proTeamId": 9,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4429025,
+   "fullName": "Quentin Johnston",
+   "defaultPositionId": 3,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.11,
+   "seasonProjected": 31.63
+  },
+  {
+   "id": 3917315,
+   "fullName": "Kyler Murray",
+   "defaultPositionId": 1,
+   "proTeamId": 16,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4689114,
+   "fullName": "Jaxson Dart",
+   "defaultPositionId": 1,
+   "proTeamId": 19,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4569682,
+   "fullName": "Audric Estime",
+   "defaultPositionId": 2,
+   "proTeamId": 18,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.13,
+   "seasonProjected": 23.09
+  },
+  {
+   "id": 4710714,
+   "fullName": "De'Zhaun Stribling",
+   "defaultPositionId": 3,
+   "proTeamId": 25,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4032473,
+   "fullName": "Rashid Shaheed",
+   "defaultPositionId": 3,
+   "proTeamId": 26,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 6.32,
+   "seasonProjected": 24.38
+  },
+  {
+   "id": 4362249,
+   "fullName": "Jayden Reed",
+   "defaultPositionId": 3,
+   "proTeamId": 9,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 2991662,
+   "fullName": "Mack Hollins",
+   "defaultPositionId": 3,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.78,
+   "seasonProjected": 34.75
+  },
+  {
+   "id": 4574716,
+   "fullName": "Harrison Mevis",
+   "defaultPositionId": 5,
+   "proTeamId": 0,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4697745,
+   "fullName": "Tyler Loop",
+   "defaultPositionId": 5,
+   "proTeamId": 33,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 6.99,
+   "seasonProjected": 29.5
+  },
+  {
+   "id": 4428557,
+   "fullName": "Tyjae Spears",
+   "defaultPositionId": 2,
+   "proTeamId": 10,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 15864,
+   "fullName": "Geno Smith",
+   "defaultPositionId": 1,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 17.06,
+   "seasonProjected": 58.63
+  },
+  {
+   "id": 2977187,
+   "fullName": "Cooper Kupp",
+   "defaultPositionId": 3,
+   "proTeamId": 26,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.86,
+   "seasonProjected": 22.82
+  },
+  {
+   "id": 4686658,
+   "fullName": "Mike Washington Jr.",
+   "defaultPositionId": 2,
+   "proTeamId": 13,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.31,
+   "seasonProjected": 23.36
+  },
+  {
+   "id": 2985659,
+   "fullName": "Wil Lutz",
+   "defaultPositionId": 5,
+   "proTeamId": 7,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.42,
+   "seasonProjected": 36.27
+  },
+  {
+   "id": 4596334,
+   "fullName": "Keaton Mitchell",
+   "defaultPositionId": 2,
+   "proTeamId": 24,
+   "injuryStatus": "ACTIVE",
+   "projected": 2.68,
+   "seasonProjected": 10.67
+  },
+  {
+   "id": -16020,
+   "fullName": "Jets D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 20,
+   "injuryStatus": null,
+   "projected": 7.61,
+   "seasonProjected": 24.58
+  },
+  {
+   "id": 5083315,
+   "fullName": "Kenyon Sadiq",
+   "defaultPositionId": 4,
+   "proTeamId": 20,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.61,
+   "seasonProjected": 17.48
+  },
+  {
+   "id": 4241474,
+   "fullName": "Brian Robinson Jr.",
+   "defaultPositionId": 2,
+   "proTeamId": 1,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4569603,
+   "fullName": "Malik Washington",
+   "defaultPositionId": 3,
+   "proTeamId": 15,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4241463,
+   "fullName": "Jerry Jeudy",
+   "defaultPositionId": 3,
+   "proTeamId": 5,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.45,
+   "seasonProjected": 21.64
+  },
+  {
+   "id": 4883647,
+   "fullName": "Elic Ayomanor",
+   "defaultPositionId": 3,
+   "proTeamId": 10,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.46,
+   "seasonProjected": 29.59
+  },
+  {
+   "id": 4635008,
+   "fullName": "Keon Coleman",
+   "defaultPositionId": 3,
+   "proTeamId": 2,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.61,
+   "seasonProjected": 18.75
+  },
+  {
+   "id": 3122840,
+   "fullName": "Deshaun Watson",
+   "defaultPositionId": 1,
+   "proTeamId": 5,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4431431,
+   "fullName": "Corey Kiner",
+   "defaultPositionId": 2,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 2.5,
+   "seasonProjected": 12.27
+  },
+  {
+   "id": 2578570,
+   "fullName": "Jacoby Brissett",
+   "defaultPositionId": 1,
+   "proTeamId": 33,
+   "injuryStatus": "ACTIVE",
+   "projected": 10.43,
+   "seasonProjected": 45.65
+  },
+  {
+   "id": 8439,
+   "fullName": "Aaron Rodgers",
+   "defaultPositionId": 1,
+   "proTeamId": 0,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4428850,
+   "fullName": "Dontayvion Wicks",
+   "defaultPositionId": 3,
+   "proTeamId": 21,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 2573401,
+   "fullName": "Tyler Higbee",
+   "defaultPositionId": 4,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.34,
+   "seasonProjected": 27.58
+  },
+  {
+   "id": 4363538,
+   "fullName": "Chad Ryland",
+   "defaultPositionId": 5,
+   "proTeamId": 22,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.3,
+   "seasonProjected": 32.74
+  },
+  {
+   "id": -16006,
+   "fullName": "Cowboys D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 6,
+   "injuryStatus": null,
+   "projected": 3.39,
+   "seasonProjected": 13.12
+  },
+  {
+   "id": 4715355,
+   "fullName": "Darius Cooper",
+   "defaultPositionId": 3,
+   "proTeamId": 21,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 7.35,
+   "seasonProjected": 31.3
+  },
+  {
+   "id": 3917792,
+   "fullName": "Daniel Jones",
+   "defaultPositionId": 1,
+   "proTeamId": 1,
+   "injuryStatus": "ACTIVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4567156,
+   "fullName": "Treylon Burks",
+   "defaultPositionId": 3,
+   "proTeamId": 28,
+   "injuryStatus": "ACTIVE",
+   "projected": 7.19,
+   "seasonProjected": 13.51
+  },
+  {
+   "id": 4831959,
+   "fullName": "Eli Raridon",
+   "defaultPositionId": 4,
+   "proTeamId": 17,
+   "injuryStatus": "ACTIVE",
+   "projected": 5.94,
+   "seasonProjected": 25.98
+  },
+  {
+   "id": 4242557,
+   "fullName": "Colby Parkinson",
+   "defaultPositionId": 4,
+   "proTeamId": 14,
+   "injuryStatus": "ACTIVE",
+   "projected": 8.19,
+   "seasonProjected": 27.22
+  },
+  {
+   "id": 4430834,
+   "fullName": "Jalen McMillan",
+   "defaultPositionId": 3,
+   "proTeamId": 27,
+   "injuryStatus": "ACTIVE",
+   "projected": 3.79,
+   "seasonProjected": 14.48
+  },
+  {
+   "id": 4367209,
+   "fullName": "Greg Dulcich",
+   "defaultPositionId": 4,
+   "proTeamId": 15,
+   "injuryStatus": "ACTIVE",
+   "projected": 6.9,
+   "seasonProjected": 27.7
+  },
+  {
+   "id": 4570037,
+   "fullName": "Terrance Ferguson",
+   "defaultPositionId": 4,
+   "proTeamId": 14,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": 4699354,
+   "fullName": "Harrison Wallace III",
+   "defaultPositionId": 3,
+   "proTeamId": 22,
+   "injuryStatus": "ACTIVE",
+   "projected": 9.31,
+   "seasonProjected": 35.62
+  },
+  {
+   "id": 4430968,
+   "fullName": "Kimani Vidal",
+   "defaultPositionId": 2,
+   "proTeamId": 24,
+   "injuryStatus": "DOUBTFUL",
+   "projected": 4.57,
+   "seasonProjected": 18.16
+  },
+  {
+   "id": 3050478,
+   "fullName": "Jake Elliott",
+   "defaultPositionId": 5,
+   "proTeamId": 21,
+   "injuryStatus": "ACTIVE",
+   "projected": 4.83,
+   "seasonProjected": 20.47
+  },
+  {
+   "id": 4360939,
+   "fullName": "Rashod Bateman",
+   "defaultPositionId": 3,
+   "proTeamId": 33,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 4.8,
+   "seasonProjected": 19.76
+  },
+  {
+   "id": 4360423,
+   "fullName": "Michael Penix Jr.",
+   "defaultPositionId": 1,
+   "proTeamId": 1,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 0,
+   "seasonProjected": 0
+  },
+  {
+   "id": -16011,
+   "fullName": "Colts D/ST",
+   "defaultPositionId": 16,
+   "proTeamId": 11,
+   "injuryStatus": null,
+   "projected": 4.05,
+   "seasonProjected": 16.72
+  },
+  {
+   "id": 4686468,
+   "fullName": "Seth McGowan",
+   "defaultPositionId": 2,
+   "proTeamId": 11,
+   "injuryStatus": "QUESTIONABLE",
+   "projected": 4.01,
+   "seasonProjected": 13.79
+  },
+  {
+   "id": 4242512,
+   "fullName": "Malik Willis",
+   "defaultPositionId": 1,
+   "proTeamId": 15,
+   "injuryStatus": "INJURY_RESERVE",
+   "projected": 13.7,
+   "seasonProjected": 55.57
+  }
+ ]
 }
