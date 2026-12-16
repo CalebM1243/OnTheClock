@@ -10,6 +10,8 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 
 **Platforms**
 - Sleeper: `GET /api/v1/sleeper/leagues/{id}/transactions`, read by the server (about 2 calls per week, kept 10 minutes).
-- ESPN: `POST /api/v1/espn/leagues/{id}/transactions` takes a league history (who was on each team each week, points, completed moves; see `transactions/espn.py`), and `GET` returns the kept card. The extension reader that sends this history (ESPN `mTransactions2` and per-week `mRoster`) is not built yet: its shapes must first be checked on a real league.
+- ESPN: `POST /api/v1/espn/leagues/{id}/transactions` takes a league history (who was on each team each week, points, completed moves; see `transactions/espn.py`), and `GET` returns the kept card. The extension (`espn-league.ts`, `core/espn-history.ts`) reads the history on any ESPN league page, at most every 6 hours: per finished week `?view=mRoster&scoringPeriodId=N` (rosters, slots, actual points) and `?view=mTransactions2&scoringPeriodId=N` (the default view lists only the last two periods). Waivers and free-agent adds come from `WAIVER`/`FREEAGENT` transactions with status `EXECUTED`; a trade shows as `TRADE_ACCEPT` with no items, so trades are found from who moved between teams in a period that has an accepted trade (players picked up on waivers are excluded). Shapes checked on a real league, 16 Dec 2026.
+
+**Where to open it**: the League page, `/app/league/` on the server (linked from the dashboard's footer), tab "Trades and pickups".
 
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.

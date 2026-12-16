@@ -15,6 +15,14 @@
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
 import {
+  historySnapshot,
+  parseTransactions,
+  rosterUrl,
+  teamWeeks,
+  transactionsUrl,
+  type HistorySnapshot,
+} from "../core/espn-history";
+import {
   freeAgentsRequest,
   leaguePageFromUrl,
   leagueViewsUrl,
@@ -28,11 +36,15 @@ export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
 export const REFRESH_MS = 30 * 60_000;
 export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
+/** The season's history changes slowly: read again after this long. */
+export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 
 export interface SnapshotMessage {
   readonly kind: typeof LEAGUE_MESSAGE;
   readonly leagueId: string;
-  readonly snapshot: WaiverSnapshot;
+  readonly snapshot: WaiverSnapshot | HistorySnapshot;
+  /** Where the server gets it: the waiver helper (default) or the report card. */
+  readonly route?: "waivers" | "transactions";
 }
 
 export type ReaderFetch = (
@@ -52,6 +64,8 @@ export interface ReaderDeps {
   readonly now: () => number;
   readonly log?: (text: string) => void;
   readonly today?: () => Date;
+  /** Also read the season's history for the report card (the page turns it on). */
+  readonly history?: boolean;
 }
 
 /** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
@@ -72,9 +86,11 @@ export function accountId(cookies: string): string | null {
 
 export class LeagueReader {
   private last: { leagueId: string; at: number } | null = null;
+  private lastHistory: { leagueId: string; at: number } | null = null;
   private busy = false;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
+  historyOutcome = "";
 
   constructor(private readonly deps: ReaderDeps) {}
 
@@ -115,14 +131,53 @@ export class LeagueReader {
     const freeAgents = await this.json(request.url, { "X-Fantasy-Filter": request.filter });
     const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season);
     if ("problem" in made) return `waivers: ${made.problem}`;
+    let result: string;
     try {
-      return await this.deps.send({
+      result = await this.deps.send({
         kind: LEAGUE_MESSAGE,
         leagueId: page.leagueId,
         snapshot: made.snapshot,
       });
     } catch {
       return "waivers: the extension's worker didn't answer";
+    }
+    if (this.deps.history === true) {
+      this.historyOutcome = await this.readHistory(page, league, period as number);
+      this.deps.log?.(this.historyOutcome);
+    }
+    return result;
+  }
+
+  /** The season so far (rosters, points, moves) for the transaction report card:
+   * read-only, one request per week for rosters and one for moves, at most every
+   * {@link HISTORY_REFRESH_MS}. */
+  private async readHistory(page: LeaguePage, league: unknown, period: number): Promise<string> {
+    const last = this.lastHistory;
+    if (last !== null && last.leagueId === page.leagueId) {
+      if (this.deps.now() - last.at < HISTORY_REFRESH_MS) return "history: kept";
+    }
+    this.lastHistory = { leagueId: page.leagueId, at: this.deps.now() };
+    const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
+    const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
+    const transactions: ReturnType<typeof parseTransactions> = [];
+    for (let week = 1; week < period; week++) {
+      const roster = await this.json(rosterUrl(page, week), {});
+      const moves = await this.json(transactionsUrl(page, week), {});
+      if (roster === null || moves === null) return "history: couldn't read a week from ESPN";
+      weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
+      transactions.push(...parseTransactions(moves));
+    }
+    const made = historySnapshot(page.season, league, weeks, transactions, known);
+    if ("problem" in made) return `history: ${made.problem}`;
+    try {
+      return await this.deps.send({
+        kind: LEAGUE_MESSAGE,
+        leagueId: page.leagueId,
+        snapshot: made.snapshot,
+        route: "transactions",
+      });
+    } catch {
+      return "history: the extension's worker didn't answer";
     }
   }
 
@@ -151,6 +206,9 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
   if (value.kind !== LEAGUE_MESSAGE) return null;
   if (typeof value.leagueId !== "string" || !/^\d{1,12}$/.test(value.leagueId)) return null;
   if (typeof value.snapshot !== "object" || value.snapshot === null) return null;
+  if (value.route !== undefined && value.route !== "waivers" && value.route !== "transactions") {
+    return null;
+  }
   return value as unknown as SnapshotMessage;
 }
 
@@ -166,11 +224,13 @@ export async function sendSnapshot(
   fetchFn: PostFetch,
   timeoutMs = READ_TIMEOUT_MS,
 ): Promise<string> {
-  if (!server.ok) return `waivers: ${server.problem}`;
+  const route = message.route ?? "waivers";
+  const label = route === "waivers" ? "waivers" : "history";
+  if (!server.ok) return `${label}: ${server.problem}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const reply = await fetchFn(`${server.url}/api/v1/espn/leagues/${message.leagueId}/waivers`, {
+    const reply = await fetchFn(`${server.url}/api/v1/espn/leagues/${message.leagueId}/${route}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -180,10 +240,10 @@ export async function sendSnapshot(
       signal: controller.signal,
     });
     return reply.status === 200
-      ? "waivers: sent this league to OnTheClock"
-      : `waivers: the server answered ${reply.status}`;
+      ? `${label}: sent this league to OnTheClock`
+      : `${label}: the server answered ${reply.status}`;
   } catch {
-    return "waivers: couldn't reach the server";
+    return `${label}: couldn't reach the server`;
   } finally {
     clearTimeout(timer);
   }
