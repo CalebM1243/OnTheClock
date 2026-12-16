@@ -4,7 +4,7 @@
  * (`POST .../trade-analysis`). Read-only: neither ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import type { TradeAnalysisOut, TradeLeagueOut, TradeRequest, TradeSideOut } from "../core/api.gen";
+import type { TradeAnalysisOut, TradeLeagueOut, TradeRequest } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
@@ -144,31 +144,8 @@ export function looksLikeAnalysis(body: unknown): body is TradeAnalysisOut {
   return Array.isArray(value.sides) && value.sides.length === 2 && typeof value.week === "number";
 }
 
-/** "48%" for a share. */
-export function percent(share: number): string {
-  return `${Math.round(share * 100)}%`;
-}
-
-/** "+13 pts" / "-4 pts" / "no change" for a change in percentage points. */
-export function oddsChange(before: number, after: number): string {
-  const change = Math.round((after - before) * 100);
-  if (change === 0) return "no change";
-  return `${change > 0 ? "+" : ""}${change} pts`;
-}
-
 /** "+12.5" / "-3.0": a points change with its sign. */
 export function signed(value: number): string {
   const rounded = value.toFixed(1);
   return value > 0 ? `+${rounded}` : rounded;
-}
-
-/** A sentence on how the trade's lineup effect differs from simply adding up the
- * players' points, or "" when the two roughly agree. */
-export function lineupNote(side: TradeSideOut): string {
-  const gap = side.delta - side.naiveDelta;
-  if (Math.abs(gap) < Math.max(5, 0.25 * Math.abs(side.naiveDelta))) return "";
-  const sum = signed(side.naiveDelta);
-  return gap < 0
-    ? `Adding up the players' points says ${sum}, but the starting lineup only changes by ${signed(side.delta)}: some of what comes in would sit on the bench.`
-    : `Adding up the players' points says ${sum}, but the starting lineup changes by ${signed(side.delta)}: some of what goes out was sitting on the bench.`;
 }

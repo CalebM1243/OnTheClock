@@ -6,12 +6,9 @@ import { TradeAnalyzer, teamName } from "../src/league/TradeAnalyzer";
 import type { LeagueFetch } from "../src/league/load";
 import {
   analyzeTrade,
-  lineupNote,
   loadTradeLeague,
   looksLikeAnalysis,
   looksLikeTradeLeague,
-  oddsChange,
-  percent,
   signed,
 } from "../src/league/trade-load";
 
@@ -56,13 +53,9 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
     label: "Little Lambs",
     gives: [p("r1", "Star Back", "RB", 120)],
     gets: [p("r2", "Other Back", "RB", 90)],
-    dropped: [],
-    pointsBefore: 600,
-    pointsAfter: 570,
+    pointsGiven: 120,
+    pointsGot: 90,
     delta: -30,
-    naiveDelta: -30,
-    oddsBefore: { playoffs: 0.81, title: 0.2 },
-    oddsAfter: { playoffs: 0.74, title: 0.15 },
     ...over,
   };
 }
@@ -70,7 +63,6 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
 const ANALYSIS: TradeAnalysisOut = {
   week: 9,
   weeksCounted: 6,
-  oddsNote: null,
   projectionsAt: null,
   sides: [
     side({}),
@@ -79,11 +71,9 @@ const ANALYSIS: TradeAnalysisOut = {
       label: "Rams",
       gives: [p("r2", "Other Back", "RB", 90)],
       gets: [p("r1", "Star Back", "RB", 120)],
-      dropped: [p("w2", "Hurt Guy", "WR", 0)],
+      pointsGiven: 90,
+      pointsGot: 120,
       delta: 30,
-      naiveDelta: 30,
-      oddsBefore: { playoffs: 0.3, title: 0.05 },
-      oddsAfter: { playoffs: 0.42, title: 0.08 },
     }),
   ],
 };
@@ -93,21 +83,11 @@ function answer(status: number, body: unknown = {}) {
 }
 
 describe("trade analyzer data", () => {
-  it("formats odds, points and team names", () => {
-    expect(percent(0.456)).toBe("46%");
-    expect(oddsChange(0.3, 0.42)).toBe("+12 pts");
-    expect(oddsChange(0.5, 0.46)).toBe("-4 pts");
-    expect(oddsChange(0.5, 0.501)).toBe("no change");
+  it("formats points and team names", () => {
     expect(signed(3)).toBe("+3.0");
     expect(signed(-2.25)).toBe("-2.3");
     expect(signed(0)).toBe("0.0");
     expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
-  });
-
-  it("says when adding up points would mislead", () => {
-    expect(lineupNote(side({ delta: -30, naiveDelta: -32 }))).toBe("");
-    expect(lineupNote(side({ delta: 10, naiveDelta: 60 }))).toContain("sit on the bench");
-    expect(lineupNote(side({ delta: -5, naiveDelta: -60 }))).toContain("was sitting on the bench");
   });
 
   it("checks the server's answers", () => {
@@ -262,10 +242,11 @@ describe("trade analyzer page", () => {
       bGives: ["r2"],
     });
     expect(screen.getByText("-30.0 pts", { exact: false })).toBeTruthy();
-    expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
-    expect(screen.getByText(/30% → 42%/)).toBeTruthy();
+    expect(screen.getByText("120 projected points in, 90 out")).toBeTruthy();
+    expect(screen.queryByText(/Playoffs|Best lineup|to fit the roster/)).toBeNull();
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
     expect(screen.getByText(/76 real 2025 Sleeper trades/)).toBeTruthy();
+    expect(screen.getByText(/66% of the time/)).toBeTruthy();
     expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
     expect(screen.queryByText(/gains \d+ more/)).toBeNull();
     // Changing a pick clears the old answer.

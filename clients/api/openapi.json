@@ -2569,25 +2569,6 @@
     "title": "MarketView",
     "type": "object"
    },
-   "OddsOut": {
-    "additionalProperties": false,
-    "properties": {
-     "playoffs": {
-      "title": "Playoffs",
-      "type": "number"
-     },
-     "title": {
-      "title": "Title",
-      "type": "number"
-     }
-    },
-    "required": [
-     "playoffs",
-     "title"
-    ],
-    "title": "OddsOut",
-    "type": "object"
-   },
    "OpponentOutlook": {
     "additionalProperties": false,
     "properties": {
@@ -4668,17 +4649,6 @@
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
-     "oddsNote": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Oddsnote"
-     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -4711,7 +4681,6 @@
      "week",
      "weeksCounted",
      "sides",
-     "oddsNote",
      "projectionsAt"
     ],
     "title": "TradeAnalysisOut",
@@ -4870,13 +4839,6 @@
       "title": "Delta",
       "type": "number"
      },
-     "dropped": {
-      "items": {
-       "$ref": "#/components/schemas/TradePlayerOut"
-      },
-      "title": "Dropped",
-      "type": "array"
-     },
      "gets": {
       "items": {
        "$ref": "#/components/schemas/TradePlayerOut"
@@ -4895,36 +4857,12 @@
       "title": "Label",
       "type": "string"
      },
-     "naiveDelta": {
-      "title": "Naivedelta",
+     "pointsGiven": {
+      "title": "Pointsgiven",
       "type": "number"
      },
-     "oddsAfter": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/OddsOut"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "oddsBefore": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/OddsOut"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "pointsAfter": {
-      "title": "Pointsafter",
-      "type": "number"
-     },
-     "pointsBefore": {
-      "title": "Pointsbefore",
+     "pointsGot": {
+      "title": "Pointsgot",
       "type": "number"
      },
      "teamId": {
@@ -4937,13 +4875,9 @@
      "label",
      "gives",
      "gets",
-     "dropped",
-     "pointsBefore",
-     "pointsAfter",
-     "delta",
-     "naiveDelta",
-     "oddsBefore",
-     "oddsAfter"
+     "pointsGiven",
+     "pointsGot",
+     "delta"
     ],
     "title": "TradeSideOut",
     "type": "object"

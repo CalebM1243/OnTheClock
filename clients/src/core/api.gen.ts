@@ -491,11 +491,6 @@ export interface MarketView {
   readonly unit: "picks" | "dollars";
 }
 
-export interface OddsOut {
-  readonly playoffs: number;
-  readonly title: number;
-}
-
 export interface OpponentOutlook {
   readonly autopickProbability: number | null;
   readonly managerId: string;
@@ -933,7 +928,6 @@ export interface TeamState {
 }
 
 export interface TradeAnalysisOut {
-  readonly oddsNote: string | null;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
   readonly week: number;
@@ -966,15 +960,11 @@ export interface TradeRequest {
 
 export interface TradeSideOut {
   readonly delta: number;
-  readonly dropped: readonly TradePlayerOut[];
   readonly gets: readonly TradePlayerOut[];
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
-  readonly naiveDelta: number;
-  readonly oddsAfter: OddsOut | null;
-  readonly oddsBefore: OddsOut | null;
-  readonly pointsAfter: number;
-  readonly pointsBefore: number;
+  readonly pointsGiven: number;
+  readonly pointsGot: number;
   readonly teamId: string;
 }
 

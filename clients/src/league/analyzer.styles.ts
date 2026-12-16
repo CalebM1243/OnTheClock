@@ -21,7 +21,4 @@ export const ANALYZER_CSS = `
 .ots-card .otl-trade-delta { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .otl-up { color: #5fd38d; }
 .otl-down { color: #ff8a7a; }
-.otl-trade-odds { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
-.otl-trade-odds dt { color: #a7b1bf; }
-.otl-trade-odds dd { margin: 0; }
 `;

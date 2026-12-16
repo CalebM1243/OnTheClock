@@ -5,9 +5,10 @@
   Sleeper is read by the server (``?user=`` marks the person's own team); ESPN is the
   league the extension last sent (the same snapshot as the waiver helper's, kept in
   memory).
-* ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-analysis``: what a swap of
-  players between two teams does to both: best-lineup points over the rest of the
-  regular season and playoff and title odds, before and after.
+* ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-analysis``: for a swap of
+  players between two teams, each side's players' expected points added up over the
+  rest of the regular season, gets minus gives (the only forecast that measured
+  better than a coin flip on real trades, docs/TRADES.md).
 """
 
 from __future__ import annotations
@@ -34,9 +35,8 @@ from ontheclock.trades.analysis import (
     TradeResult,
     analyze_trade,
 )
-from ontheclock.trades.engine import Valuer
 from ontheclock.trades.league import TradeLeague
-from ontheclock.trades.odds import Odds
+from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.live import LivePlayer
@@ -50,7 +50,7 @@ router = APIRouter(
 ANALYSIS_SECONDS = 30.0
 """The longest an analysis may take before the client is told to try again."""
 MAX_AT_ONCE = 2
-"""Analyses worked out at the same moment (each takes a fraction of a second of CPU)."""
+"""Analyses worked out at the same moment."""
 
 
 class TradePlayerOut(DomainModel):
@@ -89,99 +89,78 @@ class TradeRequest(DomainModel):
     b_gives: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=20)]
 
 
-class OddsOut(DomainModel):
-    playoffs: float
-    title: float
-
-
 class TradeSideOut(DomainModel):
     team_id: str
     label: str
     gives: list[TradePlayerOut]
     gets: list[TradePlayerOut]
-    dropped: list[TradePlayerOut]
-    """Players this side must drop to fit its roster after the trade."""
-    points_before: float
-    points_after: float
+    points_given: float
+    points_got: float
     delta: float
-    naive_delta: float
-    """What adding up the players' expected points says (no lineup): shown beside
-    ``delta`` so the page can say when the simple sum would mislead."""
-    odds_before: OddsOut | None
-    odds_after: OddsOut | None
+    """The players' expected points added up: gets minus gives."""
 
 
 class TradeAnalysisOut(DomainModel):
     week: int
     weeks_counted: int
     sides: list[TradeSideOut]
-    odds_note: str | None
     projections_at: datetime | None
 
 
-def _player(valuer: Valuer, player_id: str) -> TradePlayerOut:
-    known: LivePlayer | None = valuer.league.players.get(player_id)
+def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
+    known: LivePlayer | None = points.league.players.get(player_id)
     return TradePlayerOut(
         player_id=player_id,
         name=player_id if known is None else known.name,
         position=None if known is None or known.position is None else known.position.value,
         team=None if known is None else known.team,
         injury=None if known is None else known.injury,
-        ros_points=round(valuer.player_points(player_id), 1),
+        ros_points=round(points.of(player_id), 1),
     )
 
 
 def league_out(league: TradeLeague) -> TradeLeagueOut:
-    valuer = Valuer(league)
+    points = PlayerPoints(league)
     teams = []
     for team in league.teams:
         away = set(team.reserve)
-        ordered = sorted(team.players, key=lambda p: (p in away, -valuer.player_points(p), p))
+        ordered = sorted(team.players, key=lambda p: (p in away, -points.of(p), p))
         teams.append(
             TradeTeamOut(
                 team_id=team.team_id,
                 label=team.label,
                 mine=team.mine,
                 record=team.record,
-                players=[_player(valuer, p) for p in ordered],
+                players=[_player(points, p) for p in ordered],
                 reserve=sorted(away),
             )
         )
     return TradeLeagueOut(
         week=league.week,
-        weeks_counted=valuer.points_window(),
+        weeks_counted=points.window(),
         teams=teams,
         projections_at=league.projections_at,
     )
 
 
-def _odds(odds: Odds | None) -> OddsOut | None:
-    return None if odds is None else OddsOut(playoffs=odds.playoffs, title=odds.title)
-
-
 def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
-    valuer = Valuer(league)
+    points = PlayerPoints(league)
 
     def side(s: SideResult) -> TradeSideOut:
         return TradeSideOut(
             team_id=s.team_id,
             label=s.label,
-            gives=[_player(valuer, p) for p in s.gives],
-            gets=[_player(valuer, p) for p in s.gets],
-            dropped=[_player(valuer, p) for p in s.dropped],
-            points_before=round(s.points_before, 1),
-            points_after=round(s.points_after, 1),
+            gives=[_player(points, p) for p in s.gives],
+            gets=[_player(points, p) for p in s.gets],
+            points_given=round(s.points_given, 1),
+            points_got=round(s.points_got, 1),
             delta=round(s.delta, 1),
-            naive_delta=round(s.naive_delta, 1),
-            odds_before=_odds(s.odds_before),
-            odds_after=_odds(s.odds_after),
         )
 
     return TradeAnalysisOut(
         week=result.week,
         weeks_counted=result.weeks_counted,
         sides=[side(s) for s in result.sides],
-        odds_note=result.odds_note,
         projections_at=league.projections_at,
     )
 

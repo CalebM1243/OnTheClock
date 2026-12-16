@@ -111,8 +111,9 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     assert mine["gets"][0]["playerId"] == "r2"
     assert mine["delta"] > 0 > theirs["delta"]
     assert mine["delta"] == pytest.approx(-theirs["delta"], abs=0.2)
-    assert mine["oddsAfter"]["playoffs"] >= mine["oddsBefore"]["playoffs"]
-    assert body["oddsNote"] is None
+    assert mine["delta"] == pytest.approx(mine["pointsGot"] - mine["pointsGiven"], abs=0.11)
+    assert mine["pointsGot"] == theirs["pointsGiven"]
+    assert not {"oddsBefore", "pointsBefore", "dropped"} & mine.keys()  # sum only
     assert body["weeksCounted"] == 6
 
 

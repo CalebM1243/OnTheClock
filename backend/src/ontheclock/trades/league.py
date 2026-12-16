@@ -1,8 +1,9 @@
 """A league as the trade analyzer sees it: every team's roster and record, the lineup
 slots, and every player's projections, read once from Sleeper or from an ESPN snapshot.
 
-Both platforms are turned into this one shape, so the analysis (:mod:`engine`,
-:mod:`odds`) never knows which platform it is working on. Read-only: nothing here ever
+Both platforms are turned into this one shape, so the analysis (:mod:`points`) never
+knows which platform it is working on. Records, lineup slots and free agents are kept
+for lineup and odds work built on the same league (docs/TRADES.md). Read-only: nothing here ever
 proposes or sends a trade.
 """
 
