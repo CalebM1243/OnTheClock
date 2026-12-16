@@ -10,8 +10,8 @@ export type StatsFetch = (
   init: { headers: Record<string, string>; signal?: AbortSignal },
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
-export type Loaded =
-  | { readonly kind: "ok"; readonly board: Scoreboard }
+export type Loaded<T = Scoreboard> =
+  | { readonly kind: "ok"; readonly board: T }
   /** The server wants a key (none was sent, or it was wrong). */
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
@@ -32,14 +32,27 @@ export async function loadStats(
   token: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
+  return loadShowcase(fetchFn, baseUrl, token, STATS_PATH, looksLikeScoreboard, timeoutMs);
+}
+
+/** The same for any of the showcase pages' data: `path` on the server, accepted when
+ * `looksRight` says the body has the shape the page draws. */
+export async function loadShowcase<T>(
+  fetchFn: StatsFetch,
+  baseUrl: string,
+  token: string,
+  path: string,
+  looksRight: (body: unknown) => body is T,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Loaded<T>> {
   const secure = checkServerUrl(baseUrl).ok;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const answer = await fetchFn(baseUrl + STATS_PATH, { headers, signal: controller.signal });
-    const loaded = await readAnswer(answer, secure ? token : "");
+    const answer = await fetchFn(baseUrl + path, { headers, signal: controller.signal });
+    const loaded = await readAnswer(answer, secure ? token : "", looksRight);
     return loaded.kind === "needs-key" && !secure
       ? { kind: "problem", message: NEEDS_HTTPS }
       : loaded;
@@ -50,14 +63,15 @@ export async function loadStats(
   }
 }
 
-async function readAnswer(
+async function readAnswer<T>(
   answer: { status: number; json(): Promise<unknown> },
   token: string,
-): Promise<Loaded> {
+  looksRight: (body: unknown) => body is T,
+): Promise<Loaded<T>> {
   switch (answer.status) {
     case 200: {
       const body = await answer.json();
-      return looksLikeScoreboard(body)
+      return looksRight(body)
         ? { kind: "ok", board: body }
         : { kind: "problem", message: "The server's answer wasn't what this page expects." };
     }

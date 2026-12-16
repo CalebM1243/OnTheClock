@@ -17,6 +17,7 @@ import { loadEspnLeagues } from "../league/load";
 import { draftIdFromInput } from "../core/sleeper";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import {
   loadBoard,
   loadSheetFromSettings,
@@ -117,7 +118,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>cheat sheet</span>
         </h1>
-        <a href="../">Open the draft panel</a>
+        <SiteNav current="cheatsheet" />
       </header>
       <StepView
         step={step}
