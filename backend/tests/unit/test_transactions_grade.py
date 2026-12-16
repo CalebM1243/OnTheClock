@@ -1,0 +1,255 @@
+"""Transaction grading on tiny synthetic leagues whose answers are known by hand."""
+
+from __future__ import annotations
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.transactions.grade import (
+    Move,
+    MoveKind,
+    SeasonData,
+    Side,
+    grade_move,
+    grade_season,
+)
+
+SEATS = (RosterSlot.RB, RosterSlot.RB)
+POS = {
+    "star": Position.RB,
+    "bad1": Position.RB,
+    "bad2": Position.RB,
+    "bad3": Position.RB,
+    "mid": Position.RB,
+    "other": Position.RB,
+}
+
+
+def data(
+    rosters: dict[int, dict[int, set[str]]], points: dict[int, dict[str, float]], repl: float = 4.0
+) -> SeasonData:
+    weeks = rosters.keys()
+    return SeasonData(
+        SEATS,
+        POS,
+        {w: {t: frozenset(p) for t, p in r.items()} for w, r in rosters.items()},
+        points,
+        {w: {Position.RB: repl} for w in weeks},
+    )
+
+
+def trade(week: int = 1) -> Move:
+    # team 1 gives bad1,bad2,bad3 and gets star; team 2 the reverse.
+    return Move(
+        MoveKind.TRADE,
+        week,
+        (
+            Side(1, frozenset({"star"}), frozenset({"bad1", "bad2", "bad3"})),
+            Side(2, frozenset({"bad1", "bad2", "bad3"}), frozenset({"star"})),
+        ),
+    )
+
+
+def three_for_one() -> SeasonData:
+    pts = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
+    return data(
+        {
+            1: {1: {"bad1", "bad2", "bad3", "other"}, 2: {"star", "other"}},
+            2: {1: {"star", "other"}, 2: {"bad1", "bad2", "bad3", "other"}},
+            3: {1: {"star", "other"}, 2: {"bad1", "bad2", "bad3", "other"}},
+        },
+        {w: dict(pts) for w in (1, 2, 3)},
+    )
+
+
+def test_three_bad_for_one_star_favours_the_star_side() -> None:
+    # Team 1 (before: other 8 + bad1 6 = 14) now starts star 20 + other 8 = 28: +14/week.
+    # Team 2 (before: star 20 + other 8 = 28) now starts other 8 + bad1 6 = 14: -14/week.
+    # Team 1 got 1 player's points, team 2 got 16; raw totals would pick team 2.
+    grade = grade_move(three_for_one(), trade(1))
+    a, b = grade.sides
+    assert (a.team, b.team) == (1, 2)
+    assert a.first_week == 2
+    assert a.weeks == 2  # shows up on the roster in week 2
+    assert a.gain == 28.0
+    assert b.gain == -28.0
+    assert grade.winner == 1
+    assert grade.swing == 56.0
+
+
+def test_replacement_fills_the_freed_slot() -> None:
+    # Team 2 (gave the star for three) has only 2 starting slots; with replacement
+    # level 4 available in both worlds the bench players never beat the real starters.
+    d = data(
+        {1: {1: {"star"}, 2: {"bad1"}}, 2: {1: {"bad1"}, 2: {"star"}}},
+        {1: {"star": 20.0, "bad1": 2.0}, 2: {"star": 20.0, "bad1": 2.0}},
+        repl=4.0,
+    )
+    move = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset({"bad1"}), frozenset({"star"})),
+            Side(2, frozenset({"star"}), frozenset({"bad1"})),
+        ),
+    )
+    a, b = grade_move(d, move).sides
+    # Team 1 week 2 real: bad1 2 -> counts as replacement 4 (one slot) + 4 = 8;
+    # without the move: star 20 + replacement 4 = 24 -> -16. Team 2 mirror +16.
+    assert a.gain == -16.0
+    assert b.gain == 16.0
+    assert grade_move(d, move).winner == 2
+
+
+def test_waiver_pickup_gain_and_moves_before_effect_ignored() -> None:
+    rosters = {
+        1: {1: {"mid", "other"}},
+        2: {1: {"star", "other"}},
+        3: {1: {"star", "other"}},
+    }
+    pts = {w: {"star": 15.0, "mid": 6.0, "other": 9.0} for w in (1, 2, 3)}
+    move = Move(MoveKind.WAIVER, 1, (Side(1, frozenset({"star"}), frozenset({"mid"})),))
+    side = grade_move(data(rosters, pts), move).sides[0]
+    assert side.first_week == 2
+    assert side.gain == 2 * (15.0 - 6.0)
+
+
+def test_move_that_never_reaches_the_roster_is_zero() -> None:
+    rosters = {1: {1: {"mid", "other"}}, 2: {1: {"mid", "other"}}}
+    move = Move(MoveKind.WAIVER, 1, (Side(1, frozenset({"star"}), frozenset()),))
+    side = grade_move(data(rosters, {1: {}, 2: {}}), move).sides[0]
+    assert (side.gain, side.weeks, side.first_week) == (0.0, 0, None)
+
+
+def test_even_trade_has_no_winner_and_report_totals() -> None:
+    rosters = {
+        1: {1: {"mid", "other"}, 2: {"bad1", "star"}},
+        2: {1: {"bad1", "other"}, 2: {"mid", "star"}},
+    }
+    pts = {w: {"mid": 6.0, "bad1": 6.0, "other": 9.0, "star": 15.0} for w in (1, 2)}
+    move = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset({"bad1"}), frozenset({"mid"})),
+            Side(2, frozenset({"mid"}), frozenset({"bad1"})),
+        ),
+    )
+    grade = grade_move(data(rosters, pts), move)
+    assert grade.winner is None
+    assert grade.swing == 0.0
+    pickup = Move(MoveKind.FREE_AGENT, 1, (Side(2, frozenset({"mid"}), frozenset()),))
+    report = grade_season(data(rosters, pts), [move, pickup])
+    assert report.teams[0].team in (1, 2)
+    assert sum(t.moves for t in report.teams) == 3
+
+
+def _flat(rosters: dict[int, dict[int, set[str]]], pts: dict[str, float]) -> SeasonData:
+    return data(rosters, {w: dict(pts) for w in rosters})
+
+
+def test_a_side_that_only_gives_is_dated_by_the_players_leaving() -> None:
+    rosters = {1: {1: {"star", "other"}}, 2: {1: {"other"}}, 3: {1: {"other"}}}
+    move = Move(MoveKind.WAIVER, 2, (Side(1, frozenset(), frozenset({"star"})),))
+    side = grade_move(_flat(rosters, {"star": 15.0, "other": 9.0}), move).sides[0]
+    # He left for weeks 2 and 3: 9 + replacement 4 against 15 + 9 -> -11 a week.
+    assert (side.first_week, side.weeks, side.gain) == (2, 2, -22.0)
+
+
+def test_a_move_filed_a_week_after_it_took_effect_is_still_found() -> None:
+    rosters = {
+        1: {1: {"mid", "other"}},
+        2: {1: {"star", "other"}},
+        3: {1: {"star", "other"}},
+    }
+    pts = {"star": 15.0, "mid": 6.0, "other": 9.0}
+    move = Move(MoveKind.WAIVER, 3, (Side(1, frozenset({"star"}), frozenset({"mid"})),))
+    side = grade_move(_flat(rosters, pts), move).sides[0]
+    assert side.first_week == 2
+
+
+def test_an_earlier_holding_before_the_filing_week_is_not_the_move() -> None:
+    # He was already here in week 1 and again in week 3: only a change after the
+    # week before the filing counts, so a move filed in week 3 finds week 3.
+    rosters = {
+        1: {1: {"star", "other"}},
+        2: {1: {"mid", "other"}},
+        3: {1: {"mid", "star"}},
+    }
+    pts = {"star": 15.0, "mid": 6.0, "other": 9.0}
+    move = Move(MoveKind.FREE_AGENT, 4, (Side(1, frozenset({"star"}), frozenset()),))
+    assert grade_move(_flat(rosters, pts), move).sides[0].first_week == 3
+
+
+def _trade_with_gains(a: float, b: float) -> SeasonData:
+    # Team 1's gain is a, team 2's is b (one week, one slot): 1 gets x for y.
+    return SeasonData(
+        (RosterSlot.RB,),
+        {"x": Position.RB, "y": Position.RB},
+        {
+            1: {1: frozenset({"x"}), 2: frozenset({"y"})},
+            2: {1: frozenset({"x"}), 2: frozenset({"y"})},
+        },
+        {1: {"x": 0.0, "y": 0.0}, 2: {"x": 10.0 + a, "y": 10.0 - b}},
+        {1: {}, 2: {}},
+    )
+
+
+def _xy_trade() -> Move:
+    return Move(
+        MoveKind.TRADE,
+        1,
+        (Side(1, frozenset({"x"}), frozenset({"y"})), Side(2, frozenset({"y"}), frozenset({"x"}))),
+    )
+
+
+def test_trade_winner_boundaries() -> None:
+    # Team 1 starts x (10 + a) instead of y (10 - b); team 2 starts y instead of x.
+    big = grade_move(_trade_with_gains(0.5, 0.5), _xy_trade())
+    assert (big.winner, big.swing) == (1, 2.0)
+    even = grade_move(_trade_with_gains(0.25, 0.25), _xy_trade())
+    assert even.swing == 1.0
+    assert even.winner == 1  # a swing of exactly 1.0 is not "below" the even line
+    below = grade_move(_trade_with_gains(0.2, 0.2), _xy_trade())
+    assert below.winner is None
+
+
+def test_the_second_team_can_win_a_trade() -> None:
+    d = SeasonData(
+        (RosterSlot.RB,),
+        {"x": Position.RB, "y": Position.RB},
+        {
+            1: {1: frozenset({"x"}), 2: frozenset({"y"})},
+            2: {1: frozenset({"y"}), 2: frozenset({"x"})},
+        },
+        {1: {}, 2: {"x": 20.0, "y": 5.0}},
+        {1: {}, 2: {}},
+    )
+    swapped = Move(
+        MoveKind.TRADE,
+        1,
+        (Side(1, frozenset({"y"}), frozenset({"x"})), Side(2, frozenset({"x"}), frozenset({"y"}))),
+    )
+    grade = grade_move(d, swapped)
+    assert grade.winner == 2
+    assert grade.swing == 30.0
+
+
+def test_totals_keep_trades_and_waivers_apart() -> None:
+    d = three_for_one()
+    pickup = Move(MoveKind.WAIVER, 1, (Side(1, frozenset({"star"}), frozenset({"bad1"})),))
+    report = grade_season(d, [trade(1), pickup])
+    totals = {t.team: t for t in report.teams}
+    assert totals[1].trades == 28.0
+    assert totals[2].trades == -28.0
+    assert totals[2].waivers == 0.0
+    assert totals[1].moves == 2
+    assert totals[1].total == totals[1].trades + totals[1].waivers
+    assert report.teams[0].team == 1  # best total first
+
+
+def test_a_flex_seat_gets_its_own_replacement_player() -> None:
+    from ontheclock.transactions.grade import _lineup_points
+
+    seats = (RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
+    d = SeasonData(seats, {}, {1: {}}, {1: {}}, {1: {Position.RB: 4.0}})
+    # The RB seat and the FLEX seat can both take a replacement RB; the WR seat can't.
+    assert _lineup_points(d, 1, frozenset()) == 8.0

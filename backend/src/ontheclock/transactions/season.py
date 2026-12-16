@@ -1,0 +1,93 @@
+"""Build a grading input from a platform-free :class:`LeagueSeason`.
+
+Replacement level is estimated from what the league itself shows: for each week and
+position, the lower quartile of the points of rostered players who played and sat on a
+bench. A true waiver pickup scores about that (the free agents are not listed in a
+league's matchups), and it is a stable measure rather than the hindsight best pickup.
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Set
+
+from ontheclock.domain.enums import Position
+from ontheclock.inseason.seasons import (
+    LeagueSeason,
+    Transaction,
+    TransactionStatus,
+    TransactionType,
+)
+from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
+from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
+
+MIN_BENCH_SAMPLES = 4
+
+_KINDS = {
+    TransactionType.TRADE: MoveKind.TRADE,
+    TransactionType.WAIVER: MoveKind.WAIVER,
+    TransactionType.FREE_AGENT: MoveKind.FREE_AGENT,
+}
+
+
+def season_input(
+    season: LeagueSeason, positions: Mapping[str, Position]
+) -> tuple[SeasonData, list[Move]]:
+    rosters: dict[int, dict[int, frozenset[str]]] = {}
+    points: dict[int, dict[str, float]] = {}
+    replacement: dict[int, dict[Position, float]] = {}
+    for week in season.weeks:
+        played = [t for t in week.teams if any(p != EMPTY_SLOT for p in t.starters)]
+        if not played:
+            continue
+        rosters[week.week] = {t.roster_id: frozenset(t.players) for t in played}
+        points[week.week] = {p: v for t in played for p, v in t.player_points.items()}
+        replacement[week.week] = replacement_level(
+            ((set(t.starters), t.player_points) for t in played), positions
+        )
+    data = SeasonData(
+        lineup_seats(season.roster_positions), positions, rosters, points, replacement
+    )
+    moves = [m for week in season.weeks for t in week.transactions if (m := _move(t)) is not None]
+    return data, moves
+
+
+def replacement_level(
+    teams: Iterable[tuple[Set[str], Mapping[str, float]]], positions: Mapping[str, Position]
+) -> dict[Position, float]:
+    """One week's replacement level per position. ``teams``: each team's starters and
+    every rostered player's points."""
+    bench: dict[Position, list[float]] = defaultdict(list)
+    for started, scored in teams:
+        for player, value in scored.items():
+            position = positions.get(player)
+            if position is not None and player not in started and value != 0:
+                bench[position].append(value)
+    out: dict[Position, float] = {}
+    for position, values in bench.items():
+        if len(values) >= MIN_BENCH_SAMPLES:
+            out[position] = max(0.0, statistics.quantiles(values, n=4, method="inclusive")[0])
+    return out
+
+
+def _move(t: Transaction) -> Move | None:
+    kind = _KINDS.get(t.type)
+    if kind is None or t.status is not TransactionStatus.COMPLETE:
+        return None
+    teams = sorted({*t.adds.values(), *t.drops.values()})
+    if not teams or not (t.adds or t.drops):
+        return None
+    sides = tuple(
+        Side(
+            team,
+            frozenset(p for p, to in t.adds.items() if to == team),
+            frozenset(p for p, frm in t.drops.items() if frm == team),
+        )
+        for team in teams
+    )
+    if kind is MoveKind.TRADE and len(sides) != 2:
+        return None
+    if kind is not MoveKind.TRADE and len(sides) != 1:
+        return None
+    return Move(kind, t.week, sides)

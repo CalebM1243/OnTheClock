@@ -1,0 +1,274 @@
+/**
+ * A league's season so far, as the extension reads it from ESPN for the transaction
+ * report card (`POST /api/v1/espn/leagues/{league}/transactions`, docs/TRANSACTIONS.md):
+ * who was on each team each week and what they scored, and the completed trades,
+ * waiver claims and free-agent adds. No account ids and no team or manager names:
+ * teams are ESPN's team numbers, players their public ids and names.
+ *
+ * Shapes checked on a real league on 16 December 2026: `?view=mTransactions2
+ * &scoringPeriodId=N` lists that period's transactions (the default view only lists
+ * the last two); `WAIVER` and `FREEAGENT` with status `EXECUTED` carry `ADD`/`DROP`
+ * items; a trade shows as `TRADE_ACCEPT` whose items are empty (its proposal is not
+ * always listed), so completed trades are found from who moved between teams.
+ * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
+ * the player's actual points in `stats` (season, period, source 0, split 1).
+ */
+import { READS, type LeaguePage } from "./espn-waivers";
+
+export const BENCH_SLOT = 20;
+export const IR_SLOT = 21;
+export const MAX_MOVES = 800;
+export const MAX_WEEKS = 22;
+
+export interface HistoryTeamWeek {
+  readonly id: number;
+  readonly players: number[];
+  readonly starters: number[];
+  readonly points: Record<string, number>;
+}
+export interface HistoryMove {
+  readonly kind: "trade" | "waiver" | "free_agent";
+  readonly week: number;
+  readonly sides: { team: number; gets: number[]; gives: number[] }[];
+}
+export interface HistorySnapshot {
+  readonly season: number;
+  readonly lineupSlotCounts: Record<string, number>;
+  readonly weeks: { week: number; teams: HistoryTeamWeek[] }[];
+  readonly moves: HistoryMove[];
+  readonly players: { id: number; fullName: string; defaultPositionId: number }[];
+}
+
+type Json = Record<string, unknown>;
+
+function obj(value: unknown): Json {
+  return typeof value === "object" && value !== null ? (value as Json) : {};
+}
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+function int(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+export function rosterUrl(page: LeaguePage, period: number): string {
+  return (
+    `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
+    `?view=mRoster&scoringPeriodId=${period}`
+  );
+}
+
+export function transactionsUrl(page: LeaguePage, period: number): string {
+  return (
+    `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
+    `?view=mTransactions2&scoringPeriodId=${period}`
+  );
+}
+
+type Known = Map<number, { id: number; fullName: string; defaultPositionId: number }>;
+
+/** The player's real points in one period: season, period, source 0 (actual), split 1. */
+function periodPoints(player: Json, season: number, period: number): number | null {
+  for (const statRaw of list(player.stats)) {
+    const stat = obj(statRaw);
+    if (
+      stat.seasonId === season &&
+      stat.scoringPeriodId === period &&
+      stat.statSourceId === 0 &&
+      stat.statSplitTypeId === 1 &&
+      typeof stat.appliedTotal === "number" &&
+      Number.isFinite(stat.appliedTotal)
+    ) {
+      return Math.round(stat.appliedTotal * 100) / 100;
+    }
+  }
+  return null;
+}
+
+function noteName(playerId: number, player: Json, known: Known): void {
+  const position = int(player.defaultPositionId);
+  if (position === null || known.has(playerId)) return;
+  const name = typeof player.fullName === "string" ? player.fullName : "";
+  known.set(playerId, { id: playerId, fullName: name.slice(0, 80), defaultPositionId: position });
+}
+
+/** One period's teams: roster, starters and each player's points that period. */
+export function teamWeeks(
+  payload: unknown,
+  season: number,
+  period: number,
+  known: Known,
+): HistoryTeamWeek[] {
+  const out: HistoryTeamWeek[] = [];
+  for (const raw of list(obj(payload).teams)) {
+    const team = obj(raw);
+    const id = int(team.id);
+    if (id === null) continue;
+    const players: number[] = [];
+    const starters: number[] = [];
+    const points: Record<string, number> = {};
+    for (const entryRaw of list(obj(team.roster).entries)) {
+      const entry = obj(entryRaw);
+      const playerId = int(entry.playerId);
+      if (playerId === null) continue;
+      players.push(playerId);
+      const slot = int(entry.lineupSlotId);
+      if (slot !== null && slot !== BENCH_SLOT && slot !== IR_SLOT) starters.push(playerId);
+      const player = obj(obj(entry.playerPoolEntry).player);
+      noteName(playerId, player, known);
+      const scored = periodPoints(player, season, period);
+      if (scored !== null) points[String(playerId)] = scored;
+    }
+    out.push({ id, players, starters, points });
+  }
+  return out;
+}
+
+interface Transaction {
+  readonly id: string;
+  readonly type: string;
+  readonly status: string;
+  readonly period: number;
+  readonly team: number | null;
+  readonly items: { type: string; from: number; to: number; player: number }[];
+}
+
+export function parseTransactions(payload: unknown): Transaction[] {
+  const out: Transaction[] = [];
+  for (const raw of list(obj(payload).transactions)) {
+    const t = obj(raw);
+    if (typeof t.id !== "string") continue;
+    const items = list(t.items).flatMap((itemRaw) => {
+      const item = obj(itemRaw);
+      const player = int(item.playerId);
+      const from = int(item.fromTeamId);
+      const to = int(item.toTeamId);
+      return typeof item.type === "string" && player !== null && from !== null && to !== null
+        ? [{ type: item.type, from, to, player }]
+        : [];
+    });
+    out.push({
+      id: t.id,
+      type: String(t.type),
+      status: String(t.status),
+      period: int(t.scoringPeriodId) ?? 0,
+      team: int(t.teamId),
+      items,
+    });
+  }
+  return out;
+}
+
+/** A completed waiver claim or free-agent add, or null for anything else. */
+function pickupOf(t: Transaction): HistoryMove | null {
+  const pickup = t.type === "WAIVER" || t.type === "FREEAGENT";
+  if (!pickup || t.status !== "EXECUTED" || t.team === null) return null;
+  const gets = t.items.filter((i) => i.type === "ADD").map((i) => i.player);
+  const gives = t.items.filter((i) => i.type === "DROP").map((i) => i.player);
+  if (gets.length + gives.length === 0) return null;
+  return {
+    kind: t.type === "WAIVER" ? "waiver" : "free_agent",
+    week: t.period,
+    sides: [{ team: t.team, gets, gives }],
+  };
+}
+
+/** Completed waiver claims and free-agent adds, and (found from who moved between
+ * teams in a period that has an accepted trade) completed trades. */
+export function movesOf(
+  transactions: readonly Transaction[],
+  weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
+): HistoryMove[] {
+  const seen = new Set<string>();
+  const moves: HistoryMove[] = [];
+  const bought = new Map<number, Set<number>>();
+  const tradePeriods = new Set<number>();
+  for (const t of transactions) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    if (t.type === "TRADE_ACCEPT" && t.status === "EXECUTED") tradePeriods.add(t.period);
+    const move = pickupOf(t);
+    if (move === null) continue;
+    const set = bought.get(t.period) ?? new Set<number>();
+    move.sides.forEach((side) => side.gets.forEach((p) => set.add(p)));
+    bought.set(t.period, set);
+    moves.push(move);
+  }
+  for (let i = 1; i < weeks.length; i++) {
+    const now = weeks[i] as (typeof weeks)[number];
+    const before = weeks[i - 1] as (typeof weeks)[number];
+    if (!tradePeriods.has(now.week) && !tradePeriods.has(before.week)) continue;
+    moves.push(...tradesBetween(before, now, bought.get(now.week) ?? new Set()));
+  }
+  return moves.slice(0, MAX_MOVES);
+}
+
+function tradesBetween(
+  before: { week: number; teams: HistoryTeamWeek[] },
+  now: { week: number; teams: HistoryTeamWeek[] },
+  pickedUp: ReadonlySet<number>,
+): HistoryMove[] {
+  const had = new Map<number, Set<number>>();
+  for (const team of before.teams) had.set(team.id, new Set(team.players));
+  const sent = new Map<string, number[]>(); // "from>to" -> players
+  for (const team of now.teams) {
+    for (const player of team.players) {
+      if (pickedUp.has(player) || had.get(team.id)?.has(player)) continue;
+      for (const [other, players] of had) {
+        if (other !== team.id && players.has(player)) {
+          const key = `${other}>${team.id}`;
+          sent.set(key, [...(sent.get(key) ?? []), player]);
+        }
+      }
+    }
+  }
+  const moves: HistoryMove[] = [];
+  const done = new Set<string>();
+  for (const [key, players] of sent) {
+    const [from, to] = key.split(">").map(Number) as [number, number];
+    const pair = [from, to].sort((a, b) => a - b).join("-");
+    if (done.has(pair)) continue;
+    done.add(pair);
+    const back = sent.get(`${to}>${from}`) ?? [];
+    moves.push({
+      kind: "trade",
+      week: now.week,
+      sides: [
+        { team: to, gets: players, gives: back },
+        { team: from, gets: back, gives: players },
+      ],
+    });
+  }
+  return moves;
+}
+
+export function historySnapshot(
+  season: number,
+  league: unknown,
+  weekPayloads: readonly { period: number; teams: HistoryTeamWeek[] }[],
+  transactions: readonly Transaction[],
+  players: Known,
+): { snapshot: HistorySnapshot } | { problem: string } {
+  const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
+  const lineupSlotCounts: Record<string, number> = {};
+  for (const [key, count] of Object.entries(obj(slots))) {
+    if (/^\d+$/.test(key) && typeof count === "number" && count >= 0 && count <= 20) {
+      lineupSlotCounts[key] = count;
+    }
+  }
+  const weeks = weekPayloads
+    .filter((w) => w.teams.some((t) => t.starters.length > 0))
+    .slice(0, MAX_WEEKS)
+    .map((w) => ({ week: w.period, teams: w.teams }));
+  if (weeks.length === 0) return { problem: "no week has been played yet" };
+  if (Object.keys(lineupSlotCounts).length === 0) return { problem: "the league has no lineup" };
+  return {
+    snapshot: {
+      season,
+      lineupSlotCounts,
+      weeks,
+      moves: movesOf(transactions, weeks),
+      players: [...players.values()],
+    },
+  };
+}

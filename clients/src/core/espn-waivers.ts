@@ -39,7 +39,7 @@ export function leaguePageFromUrl(href: string, today: Date = new Date()): Leagu
   return { leagueId, season };
 }
 
-const READS = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons";
+export const READS = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons";
 
 export function leagueViewsUrl(page: LeaguePage): string {
   return (

@@ -3,7 +3,7 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
-import type { EspnLeagueKept, WaiverAdvice } from "../core/api.gen";
+import type { EspnLeagueKept, TransactionCard, WaiverAdvice } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
@@ -243,4 +243,48 @@ export function savePlatform(
   platform: Platform,
 ): void {
   store.setItem(PLATFORM_KEY, platform);
+}
+
+export type LoadedCard =
+  { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
+
+/** The season's trades and pickups, graded. Sleeper: read by the server; ESPN: as the
+ * server kept it from the extension's last read. Never throws. */
+export function loadTransactions(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedCard> {
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
+  const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_404;
+  return request<LoadedCard>(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    async (answer, sent) => {
+      if (answer.status === 409) {
+        return { kind: "problem", message: "No week of this league has been played yet." };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, notFound);
+      const body = await answer.json();
+      return looksLikeCard(body)
+        ? { kind: "ok", card: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+export function looksLikeCard(body: unknown): body is TransactionCard {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    Array.isArray(value.moves) &&
+    Array.isArray(value.teams) &&
+    typeof value.weeksGraded === "number"
+  );
 }

@@ -1,5 +1,5 @@
 /**
- * The waiver page: pick a Sleeper league and your username, then see this week's best
+ * The waiver page (and the season's graded trades and pickups): pick a Sleeper league and your username, then see this week's best
  * adds (with the drop and a FAAB bid), your expected lineup, and how old the
  * projections behind it are. Read-only: it never touches the league.
  */
@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { Transactions } from "./Transactions";
 import {
   ageText,
   leagueIdFromInput,
@@ -43,6 +44,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
+  const [view, setView] = useState<"waivers" | "moves">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -67,12 +69,63 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
           </button>
         ))}
       </div>
-      {platform === "sleeper" ? (
+      <div class="otl-platforms" role="group" aria-label="Section">
+        <button type="button" aria-pressed={view === "waivers"} onClick={() => setView("waivers")}>
+          Waivers
+        </button>
+        <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
+          Trades and pickups
+        </button>
+      </div>
+      {view === "moves" ? (
+        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} />
+      ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
       ) : (
         <EspnPanel {...props} token={token} onKey={useKey} />
       )}
     </div>
+  );
+}
+
+/** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
+ * the ESPN league the extension last sent. */
+function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.Element {
+  const { serverUrl, storage, fetch, token, platform } = props;
+  const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (platform !== "espn") return undefined;
+    let live = true;
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (!live) return;
+      const known = result.kind === "ok" ? result.leagues : [];
+      const kept = storage.getItem(ESPN_CHOICE_KEY);
+      setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, storage]);
+  const leagueId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : espnId;
+  if (leagueId === undefined) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagueId === null) {
+    return (
+      <p class="ots-status">
+        {platform === "sleeper"
+          ? "Pick your Sleeper league on the Waivers tab first."
+          : "No ESPN league yet: open your league on ESPN with the extension."}
+      </p>
+    );
+  }
+  return (
+    <Transactions
+      serverUrl={serverUrl}
+      fetch={fetch}
+      token={token}
+      platform={platform}
+      leagueId={leagueId}
+      onKey={props.onKey}
+    />
   );
 }
 

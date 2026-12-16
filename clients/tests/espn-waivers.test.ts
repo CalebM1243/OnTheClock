@@ -255,7 +255,7 @@ describe("LeagueReader", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.kind).toBe(LEAGUE_MESSAGE);
     expect(sent[0]?.leagueId).toBe("1249989");
-    expect(sent[0]?.snapshot.teamId).toBe(3);
+    expect((sent[0]?.snapshot as { teamId: number }).teamId).toBe(3);
     expect(r.outcome).toBe("sent");
   });
 

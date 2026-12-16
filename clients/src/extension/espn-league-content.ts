@@ -13,6 +13,7 @@ if (window.top === window) {
     clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     setInterval: (callback, ms) => setInterval(callback, ms),
     now: () => Date.now(),
+    history: true,
     log: (text) => console.info(`OnTheClock ${text}`),
   }).start();
 }
