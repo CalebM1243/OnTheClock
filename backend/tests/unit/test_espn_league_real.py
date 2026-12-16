@@ -314,3 +314,41 @@ def test_the_real_league_lineup_regret_matches_espn(api: TestClient) -> None:
     assert top["benched"]
     assert top["started"]
     assert not any(n.split()[0].lstrip("-").isdigit() for n in top["benched"] + top["started"])
+
+
+def test_the_real_league_luck_matches_espn_records(api: TestClient) -> None:
+    """The Luck tab (PR 302) on the real league: each team's real record and points are
+    ESPN's own, its all-play record covers every other team every week, expected wins come
+    from that all-play record, and luck (real minus expected) adds up to zero."""
+    _, card = _post_both(api)
+    luck = card["luck"]
+    assert luck is not None
+    assert luck["weeks"] == list(range(1, WEEKS + 1))
+    assert len(luck["teams"]) == TEAMS
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    espn = {t["id"]: t["record"]["overall"] for t in league["teams"]}
+    for team in luck["teams"]:
+        record = espn[team["team"]]
+        assert (team["wins"], team["losses"], team["ties"]) == (
+            record["wins"],
+            record["losses"],
+            record["ties"],
+        )
+        assert team["pointsFor"] == pytest.approx(record["pointsFor"], abs=0.15)
+        assert team["pointsAgainst"] == pytest.approx(record["pointsAgainst"], abs=0.15)
+        all_play = team["allPlayWins"] + team["allPlayLosses"] + team["allPlayTies"]
+        assert all_play == (TEAMS - 1) * WEEKS
+        expected = (team["allPlayWins"] + team["allPlayTies"] / 2) / (TEAMS - 1)
+        assert team["expectedWins"] == pytest.approx(expected, abs=0.01)
+        real = team["wins"] + team["ties"] / 2
+        assert team["luck"] == pytest.approx(real - team["expectedWins"], abs=0.01)
+        assert len(team["byWeek"]) == WEEKS
+        assert team["byWeek"][-1] == pytest.approx(team["luck"], abs=0.02)
+    assert sum(t["luck"] for t in luck["teams"]) == pytest.approx(0, abs=0.05)
+    assert sum(t["expectedWins"] for t in luck["teams"]) == pytest.approx(
+        TEAMS * WEEKS / 2, abs=0.05
+    )
+    order = [t["luck"] for t in luck["teams"]]
+    assert order == sorted(order, reverse=True)
+    assert order[0] > 0 > order[-1]  # a real schedule helps someone and hurts someone

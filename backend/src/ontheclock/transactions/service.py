@@ -19,6 +19,7 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
+from ontheclock.luck.compute import luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
@@ -179,6 +180,7 @@ class TransactionService:
             data=data,
             photo=sleeper_photo,
             whatif=whatif,
+            luck=luck_of(schedule),
             regret=regret,
         )
 

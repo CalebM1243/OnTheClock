@@ -1,4 +1,5 @@
 /** The league page's tabs, in button order. One line per tab: see `LeagueTab` in types.ts. */
+import { luckTab } from "./LuckTab";
 import { draftTab } from "./draft-tab";
 import { managersTab, movesTab, recapTab } from "./Moves";
 import { oddsTab } from "./Odds";
@@ -13,6 +14,7 @@ export const TABS: readonly LeagueTab[] = [
   movesTab,
   whatifTab,
   regretTab,
+  luckTab,
   recapTab,
   managersTab,
   oddsTab,
