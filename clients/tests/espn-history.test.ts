@@ -186,6 +186,56 @@ describe("espn history reading", () => {
     ]);
   });
 
+  it("reads only the trade items, lists the lower team first, and skips a three-team proposal", () => {
+    const item = (type: string, player: number, from: number, to: number) => ({
+      type,
+      fromTeamId: from,
+      toTeamId: to,
+      playerId: player,
+    });
+    const run = (items: ReturnType<typeof item>[]) =>
+      movesOf(
+        parseTransactions({
+          transactions: [
+            {
+              id: "p",
+              type: "TRADE_PROPOSAL",
+              status: "PENDING",
+              teamId: 9,
+              scoringPeriodId: 3,
+              items,
+            },
+            {
+              id: "a",
+              type: "TRADE_ACCEPT",
+              status: "EXECUTED",
+              teamId: 9,
+              scoringPeriodId: 4,
+              relatedTransactionId: "p",
+              items: [],
+            },
+          ],
+        }),
+        [],
+      );
+    // First item from the higher team, and a stray ADD that is not part of the trade.
+    expect(run([item("TRADE", 1, 7, 5), item("ADD", 99, 0, 5), item("TRADE", 2, 5, 7)])).toEqual([
+      {
+        kind: "trade",
+        week: 4,
+        sides: [
+          { team: 5, gets: [1], gives: [2] },
+          { team: 7, gets: [2], gives: [1] },
+        ],
+      },
+    ]);
+    // Three teams cannot be told as one swap, and a proposal with no trade items is no trade.
+    expect(run([item("TRADE", 1, 4, 5), item("TRADE", 2, 5, 6), item("TRADE", 3, 6, 4)])).toEqual(
+      [],
+    );
+    expect(run([item("ADD", 1, 0, 5)])).toEqual([]);
+  });
+
   it("leaves out a swap where one team got nothing back, and a three-team proposal", () => {
     const weeks = [
       { week: 2, teams: teamWeeks(rosters(2, [10, 11], [20]), 2026, 2, known()) },
