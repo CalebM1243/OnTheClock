@@ -157,7 +157,7 @@ function weekOfTrade(trade: ActivityTrade, transactions: readonly Transaction[])
   let best: { gap: number; week: number } | null = null;
   for (const t of transactions) {
     // A real league also lists accepts with no status for trades its feed shows as done.
-    const counts = t.status === "EXECUTED" || t.status === "undefined";
+    const counts = t.status === "EXECUTED" || t.status === null;
     if (t.type !== "TRADE_ACCEPT" || !counts || t.processed === null) continue;
     const gap = Math.abs(t.processed - trade.at);
     if (gap > MAX_ACCEPT_GAP_MS) continue;
@@ -228,7 +228,8 @@ export function teamWeeks(
 interface Transaction {
   readonly id: string;
   readonly type: string;
-  readonly status: string;
+  /** null: ESPN gave no status (a real league lists some trade accepts this way). */
+  readonly status: string | null;
   readonly period: number;
   readonly team: number | null;
   readonly processed: number | null;
@@ -254,7 +255,7 @@ export function parseTransactions(payload: unknown): Transaction[] {
     out.push({
       id: t.id,
       type: String(t.type),
-      status: String(t.status),
+      status: typeof t.status === "string" ? t.status : null,
       period: int(t.scoringPeriodId) ?? 0,
       team: int(t.teamId),
       // Most accepts on a real league carry only `proposedDate` (the moment it was

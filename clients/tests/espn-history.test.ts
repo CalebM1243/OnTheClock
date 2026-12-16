@@ -537,6 +537,40 @@ describe("espn history reading", () => {
     expect(movesOf(transactions, [], feed).map((m) => m.week)).toEqual([3]);
   });
 
+  it("dates a feed trade by an accept with only proposedDate, or with no status (real league)", () => {
+    const feed = parseActivity({
+      topics: [
+        {
+          date: 1_000_050,
+          messages: [
+            { messageTypeId: 244, from: 1, to: 2, targetId: 10 },
+            { messageTypeId: 244, from: 2, to: 1, targetId: 20 },
+          ],
+        },
+      ],
+    });
+    const accept = (extra: Record<string, unknown>) =>
+      parseTransactions({
+        transactions: [
+          {
+            id: "a",
+            type: "TRADE_ACCEPT",
+            teamId: 1,
+            scoringPeriodId: 6,
+            proposedDate: 1_000_000,
+            items: [],
+            ...extra,
+          },
+        ],
+      });
+    expect(accept({ status: "EXECUTED" })[0]?.processed).toBe(1_000_000);
+    expect(accept({ processDate: 2_000_000 })[0]?.processed).toBe(2_000_000);
+    expect(accept({})[0]?.status).toBeNull();
+    expect(movesOf(accept({ status: "EXECUTED" }), [], feed).map((m) => m.week)).toEqual([6]);
+    expect(movesOf(accept({}), [], feed).map((m) => m.week)).toEqual([6]);
+    expect(movesOf(accept({ status: "CANCELED" }), [], feed)).toEqual([]);
+  });
+
   it("names the teams as ESPN shows them", () => {
     const league = {
       teams: [
