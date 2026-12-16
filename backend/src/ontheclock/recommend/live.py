@@ -11,6 +11,7 @@ season points per player, in this league's scoring, keyed by our player key such
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from urllib.parse import urlsplit
@@ -29,6 +30,7 @@ from ontheclock.recommend.picks import (
     MAX_LINK_LENGTH,
     MAX_OPTION_FINDINGS,
     TOO_CLOSE,
+    OddsLean,
     Advice,
     AdviceSettings,
     Candidate,
@@ -155,6 +157,40 @@ def _explained(option: Option, one: Adjusted | None) -> Option:
     return option.model_copy(
         update={"nfl_team": one.baseline.nfl_team, "findings": option_findings(one)}
     )
+
+
+def _leaned(
+    players: Sequence[PlayerOdds], everyone: Mapping[str, Adjusted], lean: OddsLean
+) -> tuple[PlayerOdds, ...]:
+    """``players`` (best ADP first) with the chances of the first ``lean.board`` of them
+    corrected for how the projections rank them against ADP, within their position
+    (a player without a projection ranks last)."""
+    board = players[: lean.board]
+    by_position: dict[Position | None, list[int]] = {}
+    for n, one in enumerate(board):
+        by_position.setdefault(one.position, []).append(n)
+    tilt = [0.0] * len(board)
+    for group in by_position.values():
+
+        def projected(n: int) -> float:
+            known = everyone.get(f"{Platform.SLEEPER.value}:{board[n].player_id}")
+            return 0.0 if known is None else known.points
+
+        by_points = sorted(group, key=lambda n: -projected(n))  # (stable: ADP order on ties)
+        projection_rank = {n: rank for rank, n in enumerate(by_points)}
+        for adp_rank, n in enumerate(group):
+            tilt[n] = math.log((adp_rank + 1) / (projection_rank[n] + 1))
+    leaned = [
+        one.model_copy(
+            update={
+                "p_next": lean.lean(one.p_next, g),
+                "p_following": None if one.p_following is None else lean.lean(one.p_following, g),
+                "p_after": None if one.p_after is None else lean.lean(one.p_after, g),
+            }
+        )
+        for one, g in zip(board, tilt, strict=True)
+    ]
+    return (*leaned, *players[lean.board :])
 
 
 def _later(chance: PlayerOdds, paired: bool) -> float | None:
@@ -313,7 +349,10 @@ def advise_draft(
     if report is not None:
         # The odds name players by Sleeper id on every platform (the ADP tables are
         # Sleeper's), and so do the projections the candidates come from.
-        odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in report.players}
+        players = report.players
+        if settings.odds_lean is not None:
+            players = _leaned(players, everyone, settings.odds_lean)
+        odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in players}
     # Two picks back to back (either end of a snake draft's order) are one turn: nobody
     # can be lost between them, so what waiting costs is who is gone at the pick after
     # the pair. The first of the two is advised by that wait, as the second will be.

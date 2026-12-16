@@ -138,6 +138,48 @@ class Candidate:
 
 
 @dataclass(frozen=True)
+class OddsLean:
+    """A correction to the pick odds for how much a room leans on the projections it
+    sees: ``logit(p') = intercept + scale x logit(p) + gap x g`` per player of the first
+    ``board`` on the board by ADP, where ``g = ln((ADP rank + 1) / (projection rank + 1))``
+    within his position among them. A player the projections rank above his ADP (g > 0)
+    goes sooner than the ADP-based pick model says. The same shift is applied to every
+    chance of a player, so their order is kept."""
+
+    intercept: float
+    scale: float
+    gap: float
+    board: int = 120
+
+    def __post_init__(self) -> None:
+        for name in ("intercept", "scale", "gap"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{name} must be finite")
+        if not 0 < self.scale <= 2:
+            raise ValueError("scale must be in (0, 2]")
+        if self.board < 1:
+            raise ValueError("board must be >= 1")
+
+    def lean(self, chance: float, g: float) -> float:
+        """``chance`` corrected for a player with projection lean ``g``."""
+        p = min(max(chance, 1e-4), 1 - 1e-4)
+        z = self.intercept + self.scale * math.log(p / (1 - p)) + self.gap * g
+        if z >= 0:
+            return 1.0 / (1.0 + math.exp(-z))
+        e = math.exp(z)
+        return e / (1.0 + e)
+
+
+ODDS_LEAN = OddsLean(intercept=-0.130, scale=0.967, gap=-0.536)
+"""Fitted on 2025 and 2026 real drafts (tune part, about 350,000 player turns: every
+board player's chance to last to the team's next turn against the real room). Fitted on
+one season and scored on the other it cuts the log-loss of those chances by 0.0075
+(2026) and 0.0109 (2025), and by 0.014 and 0.019 on the options the advice lists, whose
+chances the pick model put too high: rooms take the players their projections like
+sooner than ADP says (issue 305, follow-up)."""
+
+
+@dataclass(frozen=True)
 class AdviceSettings:
     consider: int = 30
     """How many options (the best by team value) get the look ahead."""
@@ -157,6 +199,10 @@ class AdviceSettings:
     one that takes more now is the surer. The same for every later turn, however far
     off: counted per turn waited, a defense who was sure to last five turns lost a
     quarter of his worth by waiting, and went rounds before he had to."""
+
+    odds_lean: OddsLean | None = None
+    """A correction to the pick odds for the projections the room sees (applied where
+    the advice reads the odds; ``None``: the odds as the pick model gives them)."""
 
     too_close: float = 0.0
     """Scores nearer than this many season points are not told apart. Of bench
