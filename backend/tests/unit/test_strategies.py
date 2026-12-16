@@ -66,7 +66,9 @@ def _doc_rows() -> dict[str, list[str]]:
         (((1, 5, 9), (-6, -4, -2)), Verdict.MIXED),
         (((1, 5, 9), (-2, 3, 8)), Verdict.LEANS_HELPS),
         (((-9, -5, -1), (-8, -3, 2)), Verdict.LEANS_HURTS),
-        (((1, 5, 9), (-8, -3, 2)), Verdict.NOISE),
+        (((1, 5, 9), (-8, -3, 2)), Verdict.LEANS_HELPS),
+        # late-qb's shape: clearly worse one season, a small positive value the other
+        (((-6, 0.6, 7), (-14, -8, -3)), Verdict.LEANS_HURTS),
         (((-1, 0, 1), (-2, 1, 3)), Verdict.NOISE),
     ],
 )

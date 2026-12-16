@@ -16,12 +16,12 @@
      "weeks": 17,
      "points": {
       "value": 19.0,
-      "low": 9.5,
-      "high": 28.7
+      "low": 9.7,
+      "high": 28.6
      },
      "playoffs": {
       "value": 3.2,
-      "low": 1.1,
+      "low": 1.2,
       "high": 5.3
      }
     },
@@ -31,7 +31,7 @@
      "weeks": 13,
      "points": {
       "value": 22.3,
-      "low": 13.3,
+      "low": 13.0,
       "high": 31.7
      },
      "playoffs": {
@@ -48,13 +48,13 @@
      "weeks": 17,
      "points": {
       "value": 18.7,
-      "low": 8.0,
-      "high": 29.8
+      "low": 8.2,
+      "high": 29.5
      },
      "playoffs": {
       "value": 4.2,
-      "low": 2.1,
-      "high": 6.3
+      "low": 2.0,
+      "high": 6.5
      }
     },
     {
@@ -63,12 +63,12 @@
      "weeks": 13,
      "points": {
       "value": 12.2,
-      "low": 3.0,
-      "high": 21.0
+      "low": 3.1,
+      "high": 21.3
      },
      "playoffs": {
       "value": 2.4,
-      "low": 0.3,
+      "low": 0.1,
       "high": 4.7
      }
     }
@@ -118,12 +118,12 @@
      "points": {
       "value": -0.6,
       "low": -1.9,
-      "high": 0.5
+      "high": 0.6
      },
      "playoffs": {
       "value": 0.2,
       "low": -0.1,
-      "high": 0.7
+      "high": 0.6
      }
     },
     {
@@ -132,7 +132,7 @@
      "weeks": 13,
      "points": {
       "value": -0.0,
-      "low": -1.1,
+      "low": -1.0,
       "high": 1.0
      },
      "playoffs": {
@@ -172,8 +172,8 @@
      "weeks": 13,
      "points": {
       "value": 0.1,
-      "low": -2.6,
-      "high": 3.0
+      "low": -2.7,
+      "high": 2.8
      },
      "playoffs": {
       "value": -0.2,
@@ -197,8 +197,8 @@
      "weeks": 17,
      "points": {
       "value": 7.1,
-      "low": 2.4,
-      "high": 12.1
+      "low": 2.3,
+      "high": 12.0
      },
      "playoffs": {
       "value": 0.7,
@@ -212,13 +212,13 @@
      "weeks": 13,
      "points": {
       "value": -9.4,
-      "low": -14.3,
-      "high": -4.5
+      "low": -14.4,
+      "high": -4.4
      },
      "playoffs": {
       "value": -2.6,
       "low": -4.0,
-      "high": -1.1
+      "high": -1.2
      }
     }
    ],
@@ -237,7 +237,7 @@
      "weeks": 17,
      "points": {
       "value": -5.3,
-      "low": -7.5,
+      "low": -7.4,
       "high": -3.3
      },
      "playoffs": {
@@ -268,8 +268,8 @@
    "id": "late-qb",
    "name": "Late quarterback",
    "rule": "No quarterback before round 8.",
-   "verdict": "noise",
-   "finding": "No clear effect: about level in 2025 and a little worse in 2026. The advice already waits on quarterbacks about as long as pays.",
+   "verdict": "leans-hurts",
+   "finding": "Level in 2025 and clearly worse in 2026: the advice already waits on quarterbacks about as long as pays.",
    "results": [
     {
      "season": "2025",
@@ -277,13 +277,13 @@
      "weeks": 17,
      "points": {
       "value": 0.6,
-      "low": -5.3,
-      "high": 6.6
+      "low": -5.5,
+      "high": 6.5
      },
      "playoffs": {
       "value": -0.5,
-      "low": -1.9,
-      "high": 0.9
+      "low": -1.8,
+      "high": 0.8
      }
     },
     {
@@ -292,12 +292,12 @@
      "weeks": 13,
      "points": {
       "value": -8.4,
-      "low": -13.8,
-      "high": -2.8
+      "low": -13.6,
+      "high": -3.0
      },
      "playoffs": {
       "value": -3.1,
-      "low": -4.5,
+      "low": -4.6,
       "high": -1.7
      }
     }
@@ -308,8 +308,8 @@
    "id": "hero-rb",
    "name": "Hero RB",
    "rule": "One running back by round 2, then none until round 6.",
-   "verdict": "leans-hurts",
-   "finding": "Slightly worse in 2025 and level in 2026: committing to a single early running back gives up the second one the advice would take.",
+   "verdict": "noise",
+   "finding": "Slightly worse in 2025 and level in 2026, within noise: committing to a single early running back gives up the second one the advice would take.",
    "results": [
     {
      "season": "2025",
@@ -317,13 +317,13 @@
      "weeks": 17,
      "points": {
       "value": -10.0,
-      "low": -19.4,
-      "high": -0.2
+      "low": -20.0,
+      "high": 0.1
      },
      "playoffs": {
       "value": -0.6,
-      "low": -2.7,
-      "high": 1.5
+      "low": -2.8,
+      "high": 1.7
      }
     },
     {
@@ -332,12 +332,12 @@
      "weeks": 13,
      "points": {
       "value": -1.3,
-      "low": -9.5,
-      "high": 6.9
+      "low": -9.2,
+      "high": 6.8
      },
      "playoffs": {
       "value": -0.4,
-      "low": -2.4,
+      "low": -2.3,
       "high": 1.6
      }
     }
@@ -357,12 +357,12 @@
      "weeks": 17,
      "points": {
       "value": -13.2,
-      "low": -16.8,
-      "high": -9.5
+      "low": -17.0,
+      "high": -9.6
      },
      "playoffs": {
       "value": -2.5,
-      "low": -3.6,
+      "low": -3.5,
       "high": -1.5
      }
     },
@@ -372,8 +372,8 @@
      "weeks": 13,
      "points": {
       "value": -4.6,
-      "low": -7.5,
-      "high": -1.7
+      "low": -7.6,
+      "high": -1.6
      },
      "playoffs": {
       "value": -1.5,
@@ -397,12 +397,12 @@
      "weeks": 17,
      "points": {
       "value": -18.8,
-      "low": -22.7,
+      "low": -22.6,
       "high": -15.2
      },
      "playoffs": {
       "value": -2.0,
-      "low": -2.8,
+      "low": -2.9,
       "high": -1.1
      }
     },
@@ -413,7 +413,7 @@
      "points": {
       "value": -1.6,
       "low": -4.2,
-      "high": 1.0
+      "high": 1.1
      },
      "playoffs": {
       "value": -0.5,
@@ -437,12 +437,12 @@
      "weeks": 17,
      "points": {
       "value": -26.7,
-      "low": -36.7,
-      "high": -16.9
+      "low": -36.6,
+      "high": -17.1
      },
      "playoffs": {
       "value": -5.8,
-      "low": -8.0,
+      "low": -7.9,
       "high": -3.7
      }
     },
@@ -453,12 +453,12 @@
      "points": {
       "value": -2.4,
       "low": -10.6,
-      "high": 6.1
+      "high": 5.9
      },
      "playoffs": {
       "value": -1.6,
-      "low": -3.7,
-      "high": 0.6
+      "low": -3.6,
+      "high": 0.5
      }
     }
    ],
@@ -477,13 +477,13 @@
      "weeks": 17,
      "points": {
       "value": -62.2,
-      "low": -71.7,
-      "high": -52.1
+      "low": -71.9,
+      "high": -52.6
      },
      "playoffs": {
       "value": -9.5,
-      "low": -11.6,
-      "high": -7.3
+      "low": -11.7,
+      "high": -7.4
      }
     },
     {
@@ -492,8 +492,8 @@
      "weeks": 13,
      "points": {
       "value": -40.6,
-      "low": -47.7,
-      "high": -33.9
+      "low": -47.6,
+      "high": -33.6
      },
      "playoffs": {
       "value": -10.1,
@@ -517,13 +517,13 @@
      "weeks": 17,
      "points": {
       "value": -100.5,
-      "low": -112.1,
-      "high": -88.6
+      "low": -113.0,
+      "high": -88.4
      },
      "playoffs": {
       "value": -19.6,
-      "low": -22.3,
-      "high": -17.2
+      "low": -22.2,
+      "high": -17.1
      }
     },
     {
@@ -532,13 +532,13 @@
      "weeks": 13,
      "points": {
       "value": -26.2,
-      "low": -34.2,
-      "high": -19.1
+      "low": -34.0,
+      "high": -18.6
      },
      "playoffs": {
       "value": -6.1,
-      "low": -8.1,
-      "high": -4.1
+      "low": -8.0,
+      "high": -4.2
      }
     }
    ],

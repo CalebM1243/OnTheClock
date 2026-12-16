@@ -25,37 +25,37 @@ Each strategy is a forced change to the advice. It drafted one seat of real Slee
 
 ## Results
 
-Strategy minus advice, per seat, 95% bootstrap intervals. Points are season points;
+Strategy minus advice, per seat, 95% percentile bootstrap intervals (10,000 resamples of
+seats, seed 20261216, made by `mkjson.py` from the replay output; nothing is edited by hand). Points are season points;
 playoffs are percentage points of playoff rate. Verdicts: helps or hurts = the points
-interval clears 0 in both seasons; leans = in one season only, same direction in the
-other; mixed = opposite directions; noise = neither; pending = not measured yet.
+interval clears 0 in both seasons; leans = in one season only, the other holds 0; mixed = opposite directions; noise = neither; pending = not measured yet.
 Rows without numbers were measured another way (see the rules below): too-small =
 real but too small to change a draft.
 
 | Strategy | Verdict | 2025 points | 2025 playoffs (pp) | 2026 points | 2026 playoffs (pp) |
 | --- | --- | --- | --- | --- | --- |
-| Robust RB | helps | +18.7 [+8.0, +29.8] | +4.2 [+2.1, +6.3] | +12.2 [+3.0, +21.0] | +2.4 [+0.3, +4.7] |
+| Robust RB | helps | +18.7 [+8.2, +29.5] | +4.2 [+2.0, +6.5] | +12.2 [+3.1, +21.3] | +2.4 [+0.1, +4.7] |
 | Avoid bye-week clashes | too-small | | | | |
 | Late-round breakout picks | noise | | | | |
 | Nominate to drain budgets (auction) | too-small | | | | |
-| Extra bench WR | noise | -0.6 [-1.9, +0.5] | +0.2 [-0.1, +0.7] | -0.0 [-1.1, +1.0] | -0.3 [-0.7, +0.1] |
-| QB-WR stack | noise | -0.9 [-3.2, +1.4] | -0.4 [-1.0, +0.1] | +0.1 [-2.6, +3.0] | -0.2 [-0.9, +0.5] |
-| Early tight end | mixed | +7.1 [+2.4, +12.1] | +0.7 [-0.5, +1.8] | -9.4 [-14.3, -4.5] | -2.6 [-4.0, -1.1] |
-| Extra bench RB | hurts | -5.3 [-7.5, -3.3] | -1.2 [-1.8, -0.6] | -1.4 [-2.8, -0.1] | -0.3 [-0.9, +0.2] |
-| Late quarterback | noise | +0.6 [-5.3, +6.6] | -0.5 [-1.9, +0.9] | -8.4 [-13.8, -2.8] | -3.1 [-4.5, -1.7] |
-| Hero RB | leans-hurts | -10.0 [-19.4, -0.2] | -0.6 [-2.7, +1.5] | -1.3 [-9.5, +6.9] | -0.4 [-2.4, +1.6] |
-| Draft handcuff | hurts | -13.2 [-16.8, -9.5] | -2.5 [-3.6, -1.5] | -4.6 [-7.5, -1.7] | -1.5 [-2.4, -0.6] |
-| K and DEF last | leans-hurts | -18.8 [-22.7, -15.2] | -2.0 [-2.8, -1.1] | -1.6 [-4.2, +1.0] | -0.5 [-1.4, +0.5] |
-| Late tight end | leans-hurts | -26.7 [-36.7, -16.9] | -5.8 [-8.0, -3.7] | -2.4 [-10.6, +6.1] | -1.6 [-3.7, +0.6] |
-| Early quarterback | hurts | -62.2 [-71.7, -52.1] | -9.5 [-11.6, -7.3] | -40.6 [-47.7, -33.9] | -10.1 [-12.1, -8.2] |
-| Zero RB | hurts | -100.5 [-112.1, -88.6] | -19.6 [-22.3, -17.2] | -26.2 [-34.2, -19.1] | -6.1 [-8.1, -4.1] |
+| Extra bench WR | noise | -0.6 [-1.9, +0.6] | +0.2 [-0.1, +0.6] | -0.0 [-1.0, +1.0] | -0.3 [-0.7, +0.1] |
+| QB-WR stack | noise | -0.9 [-3.2, +1.4] | -0.4 [-1.0, +0.1] | +0.1 [-2.7, +2.8] | -0.2 [-0.9, +0.5] |
+| Early tight end | mixed | +7.1 [+2.3, +12.0] | +0.7 [-0.5, +1.8] | -9.4 [-14.4, -4.4] | -2.6 [-4.0, -1.2] |
+| Extra bench RB | hurts | -5.3 [-7.4, -3.3] | -1.2 [-1.8, -0.6] | -1.4 [-2.8, -0.1] | -0.3 [-0.9, +0.2] |
+| Late quarterback | leans-hurts | +0.6 [-5.5, +6.5] | -0.5 [-1.8, +0.8] | -8.4 [-13.6, -3.0] | -3.1 [-4.6, -1.7] |
+| Hero RB | noise | -10.0 [-20.0, +0.1] | -0.6 [-2.8, +1.7] | -1.3 [-9.2, +6.8] | -0.4 [-2.3, +1.6] |
+| Draft handcuff | hurts | -13.2 [-17.0, -9.6] | -2.5 [-3.5, -1.5] | -4.6 [-7.6, -1.6] | -1.5 [-2.4, -0.6] |
+| K and DEF last | leans-hurts | -18.8 [-22.6, -15.2] | -2.0 [-2.9, -1.1] | -1.6 [-4.2, +1.1] | -0.5 [-1.4, +0.5] |
+| Late tight end | leans-hurts | -26.7 [-36.6, -17.1] | -5.8 [-7.9, -3.7] | -2.4 [-10.6, +5.9] | -1.6 [-3.6, +0.5] |
+| Early quarterback | hurts | -62.2 [-71.9, -52.6] | -9.5 [-11.7, -7.4] | -40.6 [-47.6, -33.6] | -10.1 [-12.1, -8.2] |
+| Zero RB | hurts | -100.5 [-113.0, -88.4] | -19.6 [-22.2, -17.1] | -26.2 [-34.0, -18.6] | -6.1 [-8.0, -4.2] |
 | Waiver handcuff | pending | | | | |
 
 Robust RB without pick odds (the same test as every other row):
 
 | Strategy | 2025 points | 2025 playoffs (pp) | 2026 points | 2026 playoffs (pp) |
 | --- | --- | --- | --- | --- |
-| Robust RB | +19.0 [+9.5, +28.7] | +3.2 [+1.1, +5.3] | +22.3 [+13.3, +31.7] | +4.3 [+1.9, +6.8] |
+| Robust RB | +19.0 [+9.7, +28.6] | +3.2 [+1.2, +5.3] | +22.3 [+13.0, +31.7] | +4.3 [+1.9, +6.8] |
 
 ## The rules
 

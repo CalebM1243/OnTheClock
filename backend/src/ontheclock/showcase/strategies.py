@@ -44,7 +44,8 @@ class Verdict(StrEnum):
     HURTS = "hurts"
     """Below 0 in every season."""
     LEANS_HELPS = "leans-helps"
-    """Above 0 in some season, the others' intervals hold 0 but their gain is above 0."""
+    """Above 0 in some season, every other season's interval holds 0 (whatever the
+    sign of its point value)."""
     LEANS_HURTS = "leans-hurts"
     MIXED = "mixed"
     """Clearly better in one season and clearly worse in another."""
@@ -94,9 +95,10 @@ def verdict_of(results: tuple[SeasonResult, ...]) -> Verdict:
         return Verdict.HURTS
     if {1, -1} <= signs:
         return Verdict.MIXED
-    clear = 1 if 1 in signs else -1 if -1 in signs else 0
-    if clear and all((result.points.value > 0) == (clear > 0) for result in results):
-        return Verdict.LEANS_HELPS if clear > 0 else Verdict.LEANS_HURTS
+    if 1 in signs:
+        return Verdict.LEANS_HELPS
+    if -1 in signs:
+        return Verdict.LEANS_HURTS
     return Verdict.NOISE
 
 
