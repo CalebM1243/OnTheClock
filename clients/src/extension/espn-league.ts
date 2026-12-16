@@ -144,6 +144,7 @@ export class LeagueReader {
       return "waivers: the extension's worker didn't answer";
     }
     if (this.deps.history === true) {
+      this.deps.log?.(result); // the waivers read is done: say so before the slower history
       this.historyOutcome = await this.readHistory(page, league, period as number);
       this.deps.log?.(this.historyOutcome);
     }
@@ -165,9 +166,12 @@ export class LeagueReader {
     const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
     const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
     const transactions: ReturnType<typeof parseTransactions> = [];
+    this.deps.log?.(`history: reading ${period - 1} weeks from ESPN (about a minute)`);
     for (let week = 1; week < period; week++) {
-      const roster = await this.json(rosterUrl(page, week), {});
-      const moves = await this.json(transactionsUrl(page, week), {});
+      const [roster, moves] = await Promise.all([
+        this.json(rosterUrl(page, week), {}),
+        this.json(transactionsUrl(page, week), {}),
+      ]);
       if (roster === null || moves === null) return "history: couldn't read a week from ESPN";
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));

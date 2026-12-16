@@ -305,7 +305,12 @@ describe("the history in the reader and the worker", () => {
 
   function run(
     history: boolean,
-    opts: { failWeeks?: () => boolean; reply?: () => string; href?: () => string } = {},
+    opts: {
+      failWeeks?: () => boolean;
+      reply?: () => string;
+      href?: () => string;
+      log?: (text: string) => void;
+    } = {},
   ) {
     const urls: string[] = [];
     const sent: SnapshotMessage[] = [];
@@ -338,6 +343,7 @@ describe("the history in the reader and the worker", () => {
       now: () => now,
       today: () => new Date("2026-12-15T00:00:00Z"),
       history,
+      ...(opts.log === undefined ? {} : { log: opts.log }),
     });
     const reads = () => urls.filter((u) => u.includes("mRoster&scoringPeriodId")).length;
     return { reader, urls, sent, reads, tick: (ms: number) => (now += ms) };
@@ -408,6 +414,18 @@ describe("the history in the reader and the worker", () => {
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
     expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("says what it is doing, the waivers result first and then the history", async () => {
+    const lines: string[] = [];
+    const { reader } = run(true, { log: (t) => lines.push(t) });
+    await reader.check();
+    expect(lines).toEqual([
+      "sent",
+      "history: reading 2 weeks from ESPN (about a minute)",
+      HISTORY_SENT,
+      "sent",
+    ]);
   });
 
   it("does not read the history unless asked", async () => {
