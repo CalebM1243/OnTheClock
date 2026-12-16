@@ -229,9 +229,10 @@ export const PANEL_CSS = `
 .otc-spot[data-tone="strong"] b { color: var(--good); }
 .otc-spot[data-tone="weak"] b { color: var(--low); }
 .otc-lineup { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.otc-lineup th, .otc-lineup td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.otc-lineup th, .otc-lineup td { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line-soft); }
 .otc-lineup thead th { font-size: 11px; font-weight: 600; color: var(--muted); }
-.otc-lineup tbody th { font-weight: 600; white-space: nowrap; }
+.otc-lineup tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.otc-lineup td:nth-child(2) { overflow-wrap: anywhere; }
 .otc-lineup td.num { white-space: nowrap; }
 .otc-lineup tr[data-tone="strong"] th { color: var(--good); }
 .otc-lineup tr[data-tone="weak"] th { color: var(--low); }
