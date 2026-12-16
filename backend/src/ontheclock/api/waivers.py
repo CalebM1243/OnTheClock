@@ -30,6 +30,8 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.sessions.sheet import SHEET_SLOTS
+from ontheclock.trades.espn import espn_trade_league
+from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -287,8 +289,21 @@ async def espn_waivers_from_snapshot(
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
     )
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at, shape)
+    _keep_for_trades(request.app, _caller_key(request), league_id, snapshot, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return WaiverAdvice.of(advice)
+
+
+def _keep_for_trades(
+    app: FastAPI, caller: str, league_id: str, snapshot: EspnWaiverSnapshot, read_at: datetime
+) -> None:
+    """Keep the league for the trade analyzer too (in memory, like the advice); a
+    snapshot it can't seat a lineup from is left out rather than failing the waivers."""
+    try:
+        league = espn_trade_league(snapshot, read_at)
+    except ValueError:
+        return
+    get_trade_store_of(app).put(caller, league_id, league)
 
 
 @router.get("/espn/leagues", response_model=list[EspnLeagueKept])
