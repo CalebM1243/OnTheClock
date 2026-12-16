@@ -1389,6 +1389,7 @@ export const Verdict_VALUES = [
 export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
+  readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
@@ -1399,6 +1400,20 @@ export interface WaiverAdvice {
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
+}
+
+/**
+ * News that changes a player's value (docs/WAIVERS.md).
+ */
+export interface WaiverAlert {
+  readonly action: "sit" | "replace" | "watch" | "claim";
+  readonly adds: number | null;
+  readonly inLineup: boolean;
+  readonly kind: "injury" | "rising";
+  readonly player: WaiverPlayer;
+  readonly pointsAtStake: number;
+  readonly replacement: WaiverMove | null;
+  readonly weeks: number;
 }
 
 export interface WaiverMove {
