@@ -100,7 +100,7 @@ def espn_photo(player: str) -> str:
     """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
     return (
         f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
-        if player.isdigit()
+        if player.isdecimal()
         else ""
     )
 
