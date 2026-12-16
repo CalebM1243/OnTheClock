@@ -68,11 +68,36 @@ class CardTeamOut(DomainModel):
     moves: int
 
 
+class DropRegretOut(DomainModel):
+    player: str
+    points: float
+    """Points he scored for other teams after being dropped."""
+
+
+class ManagerProfileOut(DomainModel):
+    team: int
+    trades: int
+    trade_net: float
+    """Lineup points the team's trades added (negative: cost) over the weeks counted."""
+    pickups: int
+    pickup_hits: int
+    """Waiver and free-agent adds that added lineup points."""
+    hit_rate: float | None
+    drop_regret: DropRegretOut | None
+    lineup_efficiency: float | None
+    """Points started over the best lineup the roster allowed; ``None`` if unknown."""
+    bench_points: float
+    """Points left on the bench against the best lineup."""
+    weeks: int
+    badges: list[str]
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
+    profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
@@ -100,6 +125,19 @@ class TransactionCard(DomainModel):
                 for t in card.teams
             ],
             weeks_graded=card.weeks_graded,
+            profiles=[
+                ManagerProfileOut(
+                    team=p.team, trades=p.trades, trade_net=p.trade_net, pickups=p.pickups,
+                    pickup_hits=p.pickup_hits,
+                    hit_rate=None if p.hit_rate is None else round(p.hit_rate, 3),
+                    drop_regret=None if p.drop_regret is None else DropRegretOut(
+                        player=p.drop_regret.player, points=p.drop_regret.points),
+                    lineup_efficiency=None if p.lineup_efficiency is None
+                    else round(p.lineup_efficiency, 3),
+                    bench_points=p.bench_points, weeks=p.weeks, badges=list(p.badges),
+                )
+                for p in card.profiles
+            ],
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
         )  # fmt: skip
@@ -186,7 +224,7 @@ async def espn_transactions_from_history(
         report = await asyncio.to_thread(grade_season, data, moves)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters), team_names(snapshot))
+    card = card_of(report, names, len(data.rosters), team_names(snapshot), data)
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
