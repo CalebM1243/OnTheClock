@@ -303,7 +303,10 @@ describe("the history in the reader and the worker", () => {
     teams: [{ id: 1, owners: ["{11111111-1111-4111-8111-111111111111}"], roster: { entries: [] } }],
   };
 
-  function run(history: boolean, opts: { failWeeks?: () => boolean; reply?: () => string } = {}) {
+  function run(
+    history: boolean,
+    opts: { failWeeks?: () => boolean; reply?: () => string; href?: () => string } = {},
+  ) {
     const urls: string[] = [];
     const sent: SnapshotMessage[] = [];
     let now = 0;
@@ -320,7 +323,7 @@ describe("the history in the reader and the worker", () => {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     };
     const reader = new LeagueReader({
-      href: () => "https://fantasy.espn.com/football/team?leagueId=1111",
+      href: opts.href ?? (() => "https://fantasy.espn.com/football/team?leagueId=1111"),
       cookies: () => "SWID={11111111-1111-4111-8111-111111111111}",
       fetch,
       send: (m) => {
@@ -366,6 +369,21 @@ describe("the history in the reader and the worker", () => {
     await reader.check();
     expect(reads()).toBeGreaterThan(first);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("never sends one league's kept history under another league", async () => {
+    let league = "1111";
+    const { reader, reads, sent } = run(true, {
+      href: () => `https://fantasy.espn.com/football/team?leagueId=${league}`,
+    });
+    await reader.check();
+    const first = reads();
+    league = "2222";
+    await reader.check();
+    expect(reads()).toBeGreaterThan(first); // read fresh from ESPN, not re-sent
+    const history = sent.filter((m) => m.route === "transactions");
+    expect(history.map((m) => m.leagueId)).toEqual(["1111", "2222"]);
+    expect(history[1]?.snapshot).not.toBe(history[0]?.snapshot);
   });
 
   it("sends the kept history again every half hour and reads ESPN again after six hours", async () => {
