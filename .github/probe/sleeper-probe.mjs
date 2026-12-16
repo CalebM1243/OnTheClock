@@ -14,9 +14,10 @@ const page = await browser.newPage();
 const frames = [];
 page.on("websocket", (ws) => {
     out("WS open", ws.url().replace(/token=[^&]+/, "token=x"));
-    ws.on("framereceived", (f) => frames.push(String(f.payload).slice(0, 160).replace(/\d{15,}/g, "<id>")));
+    ws.on("framereceived", (f) => frames.push("IN  " + String(f.payload).slice(0, 160).replace(/\d{15,}/g, "<id>")));
+    ws.on("framesent", (f) => frames.push("OUT " + String(f.payload).slice(0, 200).replace(/\d{15,}/g, "<id>")));
 });
-for (const url of ["https://sleeper.com/draft/nfl/" + (ids[0] ?? "1"), "https://sleeper.com/draftboards"]) {
+for (const url of ["https://sleeper.com/draft/nfl/" + (ids[1] ?? "1")]) {
     try {
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
         await page.waitForTimeout(12000);
@@ -25,5 +26,7 @@ for (const url of ["https://sleeper.com/draft/nfl/" + (ids[0] ?? "1"), "https://
     } catch (e) { out("PAGE", url, "ERR", String(e).slice(0, 200)); }
 }
 out("FRAMES", frames.length);
-for (const f of frames.slice(0, 25)) out("  ", f);
+for (const f of frames.filter((f) => f.startsWith("OUT")).slice(0, 30)) out("  ", f);
+for (const f of frames.filter((f) => /draft/.test(f)).slice(0, 20)) out("  D", f);
+out("DOM", await page.evaluate(() => [...new Set([...document.querySelectorAll("[class]")].flatMap((e) => [...e.classList]))].filter((c) => /draft|pick|board|cell/i.test(c)).slice(0, 60).join(" ")));
 await browser.close();
