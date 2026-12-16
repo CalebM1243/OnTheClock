@@ -1,0 +1,320 @@
+"""Practice drafts: the limits, the view, the person's picks and the league practice."""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+
+import pytest
+
+from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.practice.drafts import (
+    AVAILABLE_MAX,
+    PlayerUnavailableError,
+    PracticeDraft,
+    PracticeDrafts,
+    PracticeError,
+    PracticeLimits,
+)
+from ontheclock.practice.league import YOU, PracticeSettings
+from ontheclock.prediction.live import LivePredictor
+from ontheclock.sessions.predictions import PredictionLimits, PredictionService
+from tests.conftest import FakeSleeperAPI
+from tests.prediction_helpers import follower, make_table
+
+SETTINGS = PracticeSettings(teams=4, bench=6, slot=2)
+LEAGUE = "1180000000000000001"
+
+
+def service(players: int = 300, strength: float = 6.0) -> PredictionService:
+    table = make_table(players, key="2027/ppr")
+    model = follower(strength)
+
+    def predictor_for(_context: object) -> LivePredictor:
+        return LivePredictor(model, table, runs=50, max_rounds=None, team_range=None)
+
+    return PredictionService(predictor_for, PredictionLimits(runs=50, workers=1))
+
+
+def drafts(
+    predictions: PredictionService | None = None,
+    sleeper: SleeperClient | None = None,
+    **kwargs: object,
+) -> PracticeDrafts:
+    values: dict[str, object] = {"season": lambda: "2027", "seed": 7, **kwargs}
+    held = predictions if predictions is not None else service()  # an empty service is falsy
+    return PracticeDrafts(held, sleeper, **values)  # type: ignore[arg-type]
+
+
+async def take_best(draft: PracticeDraft) -> None:
+    (best,) = await draft.available(limit=1)
+    await draft.pick(best.player_id)
+
+
+# ------------------------------------------------------------------- the limits
+
+
+def test_the_limits_by_default() -> None:
+    limits = PracticeLimits()
+    assert limits.max_drafts == 60
+    assert limits.per_client == 2
+    assert limits.idle_seconds == 3 * 3600
+    assert limits.max_seconds == 12 * 3600
+    assert limits.cpu_seconds == 20
+    assert limits.room_shift == 0.25
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"max_drafts": 0},
+        {"per_client": 0},
+        {"idle_seconds": 0},
+        {"max_seconds": 0},
+        {"cpu_seconds": 0},
+        {"cpu_seconds": -1},
+        {"room_shift": -0.01},
+    ],
+)
+def test_limits_that_cant_work_are_refused(bad: dict[str, float]) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        PracticeLimits(**bad)  # type: ignore[arg-type]
+
+
+def test_the_smallest_limits_are_allowed() -> None:
+    limits = PracticeLimits(
+        max_drafts=1, per_client=1, idle_seconds=0.1, max_seconds=0.1, cpu_seconds=0.1
+    )
+    assert (limits.max_drafts, limits.per_client) == (1, 1)
+    assert PracticeLimits(room_shift=0).room_shift == 0
+
+
+async def test_one_draft_a_client_replaces_the_last() -> None:
+    held = drafts(limits=PracticeLimits(per_client=1, max_drafts=2))
+    first = await held.create(SETTINGS, owner=None, client="c")
+    second = await held.create(SETTINGS, owner=None, client="c")
+    assert held.get(first.draft_id) is None
+    assert held.get(second.draft_id) is second
+    assert len(held) == 1
+
+
+# ------------------------------------------------------------- the players left
+
+
+async def test_the_list_of_players_left_is_sixty_long_by_default_and_at_least_one() -> None:
+    draft = await drafts().create(SETTINGS, owner=None, client="c")
+    assert len(await draft.available()) == 60
+    assert len(await draft.available(limit=0)) == 1
+    assert len(await draft.available(limit=-5)) == 1
+
+
+async def test_the_list_of_players_left_holds_at_most_three_hundred() -> None:
+    big = PracticeSettings(teams=16, bench=6, slot=1)  # 240 picks: a 400-player board
+    draft = await drafts(service(players=500)).create(big, owner=None, client="c")
+    assert len(await draft.available(limit=10_000)) == AVAILABLE_MAX == 300
+
+
+async def test_the_adp_shown_is_the_public_one_for_the_leagues_size_to_one_decimal() -> None:
+    draft = await drafts(limits=PracticeLimits(room_shift=0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    shown = {p.player_id: p for p in await draft.available(limit=300)}
+    # ADP 5 of a 12-team table is pick 5 * 4 / 12 of a 4-team draft; never before pick 1.
+    assert shown["p004"].adp == 1.7
+    assert shown["p010"].adp == 3.7
+    assert shown["p001"].adp == 1.0
+    assert shown["p004"].name == "Player 4"
+    assert shown["p004"].position == "K"
+
+
+# --------------------------------------------------------------------- the view
+
+
+async def test_the_view_names_the_teams_and_shows_the_last_twelve_picks() -> None:
+    draft = await drafts().create(SETTINGS, owner=None, client="c")
+    await take_best(draft)
+    view = await draft.view()
+    picks = draft.engine.picks
+    assert view.picks_made == len(picks) == 6  # the person is on the clock at pick 7
+    assert [r.pick_no for r in view.recent] == list(range(1, 7))
+    for _ in range(3):
+        await take_best(draft)
+    view = await draft.view()
+    picks = draft.engine.picks
+    assert len(picks) > 12
+    assert len(view.recent) == 12
+    assert [r.pick_no for r in view.recent] == [p.pick_no for p in picks[-12:]]
+    for shown, pick in zip(view.recent, picks[-12:], strict=True):
+        mine = pick.manager.platform_id == "m2"
+        assert shown.is_you is mine
+        assert shown.team == (YOU if mine else f"Team {pick.manager.platform_id[1:]}")
+        assert shown.name == pick.player.name
+    assert [r.pick_no for r in view.mine] == [p.pick_no for p in picks if p.draft_slot == 2]
+    assert [(m.slot, m.name) for m in view.leaguemates] == [
+        (1, "Team 1"),
+        (2, YOU),
+        (3, "Team 3"),
+        (4, "Team 4"),
+    ]
+    assert view.manager_id == "m2"
+    assert view.clock is not None
+    assert view.clock_team == YOU
+
+
+# ------------------------------------------------------------- the person's turn
+
+
+async def test_the_person_may_take_the_best_player_on_the_board() -> None:
+    first = PracticeSettings(teams=4, bench=6, slot=1)
+    draft = await drafts(limits=PracticeLimits(room_shift=0)).create(first, owner=None, client="c")
+    assert not draft.engine.picks
+    assert draft._live.universe.player_ids[0] == "p000"
+    with pytest.raises(PlayerUnavailableError):
+        await draft.pick("nobody")  # not the player at the top of the board
+    assert not draft.engine.picks
+    view = await draft.pick("p000")
+    assert view.mine[0].name == "Player 0"
+
+
+async def test_a_draft_the_person_starts_is_not_over_before_it_begins() -> None:
+    first = PracticeSettings(teams=4, bench=6, slot=1)
+    draft = await drafts().create(first, owner=None, client="c")
+    seen: list[object] = []
+
+    async def read() -> None:
+        async for event in draft.source.events():
+            seen.append(event)
+
+    reader = asyncio.create_task(read())
+    await asyncio.sleep(0.05)
+    assert not reader.done(), "nobody has picked: the source must keep following"
+    assert len(seen) == 1
+    reader.cancel()
+
+
+async def test_a_random_slot_can_be_any_of_the_teams() -> None:
+    slots = set()
+    for seed in range(16):
+        held = drafts(seed=seed)
+        draft = await held.create(PracticeSettings(teams=4), owner=None, client="c")
+        slots.add((await draft.view()).slot)
+    assert slots == {1, 2, 3, 4}
+
+
+# ----------------------------------------------------------- the computer seats
+
+
+async def test_the_computer_seats_are_cut_off_only_past_their_time() -> None:
+    """Drawn from the model (here: the worst player left) while the clock reads exactly
+    the cut-off; the best player left only once it is past."""
+
+    def held(after: float) -> PracticeDrafts:
+        # created_at and the cut-off are read at 0; every later look at the clock reads
+        # ``after``.
+        calls = itertools.count()
+        predictions = service(strength=-8.0)
+        limits = PracticeLimits(cpu_seconds=1.0, room_shift=0)
+        return drafts(
+            predictions, limits=limits, monotonic=lambda: 0.0 if next(calls) < 2 else after
+        )
+
+    on_time = await held(1.0).create(SETTINGS, owner=None, client="c")
+    (drawn,) = on_time.engine.picks
+    assert int(drawn.player.platform_id.removeprefix("p")) > 100
+    late = await held(1.001).create(SETTINGS, owner=None, client="c")
+    (hurried,) = late.engine.picks
+    assert hurried.player.platform_id == "p000"
+
+
+async def test_a_room_with_a_full_spread_of_taste_drafts_from_its_own_board() -> None:
+    draft = await drafts(limits=PracticeLimits(room_shift=1.0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    room = draft._live.universe.player_ids
+    assert list(room) != sorted(room)
+
+
+async def test_a_board_that_runs_out_ends_the_draft_with_an_error() -> None:
+    ended: list[str] = []
+    held = drafts(service(players=2), on_end=lambda d: ended.append(d.draft_id))
+    last = PracticeSettings(teams=4, bench=6, slot=4)  # three computer picks, two players
+    with pytest.raises(PracticeError, match="no players are left"):
+        await held.create(last, owner=None, client="c")
+    assert len(held) == 0
+    assert len(ended) == 1
+
+
+# ----------------------------------------------------------------- the registry
+
+
+async def test_the_hub_gets_the_source_of_a_draft_being_held_only() -> None:
+    held = drafts()
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    assert held.source_for(draft.draft_id) is draft.source
+    held.end(draft.draft_id)
+    with pytest.raises(NotFoundError):
+        held.source_for(draft.draft_id)
+    with pytest.raises(NotFoundError):
+        held.source_for("practice-" + "0" * 32)
+
+
+# ------------------------------------------------------------- a Sleeper league
+
+
+async def test_a_league_cant_be_read_without_a_sleeper_client() -> None:
+    with pytest.raises(PracticeError, match="can't be read on this server"):
+        await drafts().peek_league(LEAGUE)
+
+
+async def test_a_league_practice_needs_the_persons_team_and_one_in_the_league(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    held = drafts(sleeper=sleeper_client)
+    with pytest.raises(PracticeError, match="which team is yours"):
+        await held.create(PracticeSettings(sleeper_league=LEAGUE), owner=None, client="c")
+    with pytest.raises(PracticeError, match="not in this league"):
+        await held.create(
+            PracticeSettings(sleeper_league=LEAGUE, team="99"), owner=None, client="c"
+        )
+    assert len(held) == 0
+
+
+async def test_a_league_that_cant_be_practiced_says_why(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = []
+    held = drafts(sleeper=sleeper_client)
+    with pytest.raises(PracticeError, match="no draft"):
+        await held.peek_league(LEAGUE)
+    with pytest.raises(PracticeError, match="no draft"):
+        await held.create(PracticeSettings(sleeper_league=LEAGUE, team="5"), owner=None, client="c")
+
+
+async def test_a_league_is_practiced_in_its_board_order_with_its_names(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    held = drafts(sleeper=sleeper_client)
+    teams = dict(await held.peek_league(LEAGUE))
+    assert sorted(teams) == sorted(str(n) for n in range(1, 13))
+    assert teams["12"] == "Team 12"  # a team nobody owns has no name of its own
+    draft = await held.create(
+        PracticeSettings(sleeper_league=LEAGUE, team="5"), owner=None, client="c"
+    )
+    view = await draft.view()
+    assert view.slot == 9  # roster 5 drafts ninth in this league
+    assert view.manager_id == "5"
+    assert view.your_turn
+    assert view.picks_made == 8
+    mates = view.leaguemates
+    assert [m.slot for m in mates] == list(range(1, 13))
+    names = {m.slot: m.name for m in mates}
+    assert names[9] == YOU
+    assert [m.name for m in mates].count(YOU) == 1
+    assert names[6] == "Team 6"  # roster 12, nobody's: named by its board column
+    assert names[1] == teams["9"]
+    assert all(r.team == names[r.pick_no] for r in view.recent)
+    assert "past drafts are not used on this server" in view.notes
