@@ -58,6 +58,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
+from ontheclock.scouting.store import ReportStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -312,6 +313,20 @@ def _add_account_data(app: FastAPI) -> None:
         "ESPN league trades and pickups graded (server memory only)",
         count=card_count,
         forget=card_forget,
+    )
+    app.state.espn_scouting = ReportStore()
+
+    def scouting_count(account_id: int) -> int:
+        return scouting.get_report_store_of(app).count(caller_key(account_id))
+
+    def scouting_forget(account_id: int) -> int:
+        return scouting.get_report_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-scouting",
+        "ESPN leagues' scouting reports (server memory only)",
+        count=scouting_count,
+        forget=scouting_forget,
     )
     holders.register(
         "espn-waivers",

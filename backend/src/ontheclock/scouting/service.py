@@ -47,6 +47,12 @@ KEEP_SECONDS = 30 * 60
 MAX_KEPT = 64
 EARLY_SECONDS = 30.0
 """Longest the round 1-2 simulation may take; past it the report goes out without."""
+OFF = "Past drafts are turned off on this server."
+UNREADABLE = "Past drafts can't be used right now (the opt-out list is unreadable)."
+ESPN_EARLY = (
+    "Predicted picks for ESPN leagues are shown in the draft room's panel, "
+    "once the draft order is set."
+)
 
 Loaded = Callable[[], tuple[PickModel, AdpBook, int | None]]
 PredictorFor = Callable[[DraftContext], LivePredictor]
@@ -156,8 +162,7 @@ class ScoutingService:
             context = await source.load_context()
             mates = leaguemates(context)
             if self._history is None:
-                note = "Past drafts are turned off on this server."
-                return build_report("sleeper", mates, (), None, notes=(note,))
+                return build_report("sleeper", mates, (), None, notes=(OFF,))
             try:
                 history = await load_league_history(
                     self._client,
@@ -168,25 +173,13 @@ class ScoutingService:
                 drafts, notes = list(history.drafts), list(history.notes)
             except AdapterError as exc:
                 drafts, notes = [], [f"Past seasons could not be read ({type(exc).__name__})."]
-        accounts = {m.user_id for m in context.managers if m.user_id}
-        accounts |= {a for d in drafts for a in d.team_managers.values() if a}
-        try:
-            excluded = await asyncio.to_thread(self._excluded, self._history, accounts)
-        except (OSError, ValueError) as exc:
-            log.warning("scouting: exclusion list unreadable (%s)", type(exc).__name__)
-            note = "Past drafts can't be used right now (the opt-out list is unreadable)."
-            return build_report("sleeper", mates, (), None, notes=(note,))
+        excluded = await self._excluded(self._history, mates, drafts)
+        if excluded is None:
+            return build_report("sleeper", mates, (), None, notes=(UNREADABLE,))
         early, early_note = await self._early(context, drafts, excluded)
         if early_note:
             notes.append(early_note)
-        book = None
-        if self._models is not None:
-            try:
-                _, book, _ = await asyncio.to_thread(self._models.loaded)
-            except PredictionUnavailableError:
-                book = None
-        if book is None:
-            notes.append("No ADP tables on this server: the ADP habit is left out.")
+        book = await self._book(notes)
         return await asyncio.to_thread(
             build_report,
             "sleeper",
@@ -199,10 +192,52 @@ class ScoutingService:
             notes=notes,
         )
 
+    async def espn(
+        self, mates: Sequence[Leaguemate], drafts: Sequence[CorpusDraft], notes: Sequence[str]
+    ) -> ScoutingReport:
+        """The report for an ESPN league from the past drafts the extension read with
+        the person's login (``account`` = owner key). No predicted picks: the coming
+        draft's order and settings are read only in the draft room."""
+        if self._history is None:
+            return build_report("espn", mates, (), None, notes=(OFF,))
+        excluded = await self._excluded(self._history, mates, drafts)
+        if excluded is None:
+            return build_report("espn", mates, (), None, notes=(UNREADABLE,))
+        notes = [*notes, ESPN_EARLY]
+        book = await self._book(notes)
+        return await asyncio.to_thread(
+            build_report, "espn", mates, drafts, book, excluded=excluded, notes=notes
+        )
+
+    async def _book(self, notes: list[str]) -> AdpBook | None:
+        book = None
+        if self._models is not None:
+            try:
+                _, book, _ = await asyncio.to_thread(self._models.loaded)
+            except PredictionUnavailableError:
+                book = None
+        if book is None:
+            notes.append("No ADP tables on this server: the ADP habit is left out.")
+        return book
+
     @staticmethod
-    def _excluded(settings: HistorySettings, accounts: set[str]) -> frozenset[str]:
-        exclusions = ExclusionList.load(settings.exclusions_file, salt_file=settings.salt_file)
-        return exclusions.excluded(accounts)
+    async def _excluded(
+        settings: HistorySettings, mates: Sequence[Leaguemate], drafts: Sequence[CorpusDraft]
+    ) -> frozenset[str] | None:
+        """The accounts that asked not to be profiled; ``None`` when the list can't be
+        read (then no past draft may be used)."""
+        accounts = {m.account for m in mates if m.account}
+        accounts |= {a for d in drafts for a in d.team_managers.values() if a}
+
+        def load() -> frozenset[str]:
+            exclusions = ExclusionList.load(settings.exclusions_file, salt_file=settings.salt_file)
+            return exclusions.excluded(accounts)
+
+        try:
+            return await asyncio.to_thread(load)
+        except (OSError, ValueError) as exc:
+            log.warning("scouting: exclusion list unreadable (%s)", type(exc).__name__)
+            return None
 
     async def _early(
         self, context: DraftContext, drafts: Sequence[CorpusDraft], excluded: frozenset[str]

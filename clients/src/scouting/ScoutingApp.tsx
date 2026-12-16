@@ -1,14 +1,26 @@
 /**
- * The pre-draft scouting report: paste a Sleeper league, see each leaguemate's draft
- * habits from the league's past drafts (only the ones that repeat year to year) and
- * who the model expects them to take in rounds 1-2. Read-only.
+ * The pre-draft scouting report: paste a Sleeper league (or pick an ESPN league the
+ * extension sent from its league page), see each leaguemate's draft habits from the
+ * league's past drafts (only the ones that repeat year to year) and, for Sleeper, who
+ * the model expects them to take in rounds 1-2. Read-only.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { EarlyPick, LeaguemateReport, LikelyPick, ScoutingReport } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { leagueIdFromInput, loadChoice, type LeagueFetch } from "../league/load";
+import {
+  ageText,
+  ESPN_CHOICE_KEY,
+  leagueIdFromInput,
+  loadChoice,
+  loadEspnLeagues,
+  loadPlatform,
+  savePlatform,
+  type LeagueFetch,
+  type LoadedLeagues,
+  type Platform,
+} from "../league/load";
 import { Logo } from "../ui/Panel";
 import { loadScouting, shareText, type Scouted } from "./load";
 
@@ -16,6 +28,8 @@ export interface ScoutingAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** Milliseconds since 1970 (tests pass a fixed clock). */
+  readonly now?: () => number;
 }
 
 const CHOICE_KEY = "ontheclock.scouting.v1";
@@ -28,32 +42,16 @@ export function rememberedLeague(storage: TextStore): string | null {
 }
 
 export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
-  const { storage, fetch, serverUrl } = props;
+  const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [leagueId, setLeagueId] = useState<string | null>(() => rememberedLeague(storage));
-  const [scouted, setScouted] = useState<Scouted | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (leagueId === null) return undefined;
-    let live = true;
-    setScouted(null);
-    void loadScouting(fetch, serverUrl, token, leagueId).then((result) => {
-      if (live) setScouted(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, leagueId, attempt]);
-
-  const choose = (id: string): void => {
-    storage.setItem(CHOICE_KEY, id);
-    setLeagueId(id);
-    setAttempt((n) => n + 1);
-  };
+  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
+  };
+  const pick = (next: Platform): void => {
+    savePlatform(storage, next);
+    setPlatform(next);
   };
   return (
     <div class="ots-frame">
@@ -66,11 +64,158 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           <a href="../">Draft panel</a>
         </nav>
       </header>
-      <LeagueForm leagueId={leagueId} onChoose={choose} />
-      {leagueId !== null && (
-        <Body scouted={scouted} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+      <div class="otl-platforms" role="group" aria-label="Platform">
+        {(["sleeper", "espn"] as const).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={platform === name}
+            onClick={() => pick(name)}
+          >
+            {name === "sleeper" ? "Sleeper" : "ESPN"}
+          </button>
+        ))}
+      </div>
+      {platform === "sleeper" ? (
+        <SleeperScouting {...props} token={token} onKey={useKey} />
+      ) : (
+        <EspnScouting {...props} token={token} onKey={useKey} />
       )}
     </div>
+  );
+}
+
+interface PartProps extends ScoutingAppProps {
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+}
+
+/** One league's report, read again when the league or key changes. */
+function useScouting(
+  props: PartProps,
+  platform: Platform,
+  leagueId: string | null,
+  attempt: number,
+): Scouted | null {
+  const { fetch, serverUrl, token } = props;
+  const [scouted, setScouted] = useState<Scouted | null>(null);
+  useEffect(() => {
+    if (leagueId === null) return undefined;
+    let live = true;
+    setScouted(null);
+    void loadScouting(fetch, serverUrl, token, leagueId, undefined, platform).then((result) => {
+      if (live) setScouted(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  return scouted;
+}
+
+function SleeperScouting(props: PartProps): JSX.Element {
+  const { storage } = props;
+  const [leagueId, setLeagueId] = useState<string | null>(() => rememberedLeague(storage));
+  const [attempt, setAttempt] = useState(0);
+  const scouted = useScouting(props, "sleeper", leagueId, attempt);
+  const choose = (id: string): void => {
+    storage.setItem(CHOICE_KEY, id);
+    setLeagueId(id);
+    setAttempt((n) => n + 1);
+  };
+  return (
+    <>
+      <LeagueForm leagueId={leagueId} onChoose={choose} />
+      {leagueId !== null && (
+        <Body
+          scouted={scouted}
+          waiting="Reading the league's past drafts… the first look can take half a minute."
+          onKey={props.onKey}
+          onRetry={() => setAttempt((n) => n + 1)}
+          now={props.now}
+        />
+      )}
+    </>
+  );
+}
+
+/** An ESPN league the extension sent from its league page (ESPN answers only with the
+ * person's own login, so the server can't read it). */
+function EspnScouting(props: PartProps): JSX.Element {
+  const { fetch, serverUrl, token, storage } = props;
+  const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
+  const [chosen, setChosen] = useState<string | null>(() => storage.getItem(ESPN_CHOICE_KEY));
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLeagues(null);
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (live) setLeagues(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, attempt]);
+  const known = leagues?.kind === "ok" ? leagues.leagues : [];
+  const league = known.find((k) => k.leagueId === chosen) ?? known[0] ?? null;
+  const scouted = useScouting(props, "espn", league?.leagueId ?? null, attempt);
+  const retry = (): void => setAttempt((n) => n + 1);
+  if (leagues === null) {
+    return (
+      <p class="ots-status" role="status">
+        Looking for your ESPN leagues…
+      </p>
+    );
+  }
+  if (leagues.kind !== "ok") {
+    const failed: Scouted =
+      leagues.kind === "needs-key"
+        ? { kind: "needs-key", wrongKey: leagues.wrongKey }
+        : { kind: "problem", message: leagues.message };
+    return <Body scouted={failed} waiting="" onKey={props.onKey} onRetry={retry} />;
+  }
+  if (league === null) {
+    return (
+      <section class="ots-card osc-summary">
+        <p>
+          No ESPN league yet. Open your league's page on ESPN with the extension: it sends the
+          league's past drafts here (read with your own ESPN login), then look again.
+        </p>
+        <button type="button" class="otl-refresh" onClick={retry}>
+          Look again
+        </button>
+      </section>
+    );
+  }
+  return (
+    <>
+      {known.length > 1 && (
+        <label class="otl-pick">
+          ESPN league
+          <select
+            value={league.leagueId}
+            onChange={(event) => {
+              const next = (event.target as HTMLSelectElement).value;
+              storage.setItem(ESPN_CHOICE_KEY, next);
+              setChosen(next);
+            }}
+          >
+            {known.map((k) => (
+              <option key={k.leagueId} value={k.leagueId}>
+                League {k.leagueId} ({k.season})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Body
+        scouted={scouted}
+        waiting="Loading the report…"
+        onKey={props.onKey}
+        onRetry={retry}
+        now={props.now}
+      />
+    </>
   );
 }
 
@@ -116,14 +261,16 @@ function LeagueForm(props: {
 
 function Body(props: {
   readonly scouted: Scouted | null;
+  readonly waiting: string;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  readonly now?: (() => number) | undefined;
 }): JSX.Element {
   const { scouted } = props;
   if (scouted === null) {
     return (
       <p class="ots-status" role="status">
-        Reading the league's past drafts… the first look can take half a minute.
+        {props.waiting}
       </p>
     );
   }
@@ -142,7 +289,14 @@ function Body(props: {
       </div>
     );
   }
-  return <Report report={scouted.report} />;
+  return <Report report={scouted.report} now={(props.now ?? Date.now)()} />;
+}
+
+/** "Read from ESPN 3 h ago" for a report the extension sent; "" for Sleeper. */
+export function freshnessText(report: ScoutingReport, now: number): string {
+  const age = ageText(report.readAt, now);
+  if (age === "") return "";
+  return `Sent by the extension from the ESPN league page (${age}). Open the league on ESPN again to refresh it.`;
 }
 
 export function seasonsText(report: ScoutingReport): string {
@@ -152,13 +306,18 @@ export function seasonsText(report: ScoutingReport): string {
   return `Read ${seasons.length} past ${noun} of this league (${seasons.join(", ")}).`;
 }
 
-export function Report(props: { readonly report: ScoutingReport }): JSX.Element {
+export function Report(props: {
+  readonly report: ScoutingReport;
+  readonly now?: number;
+}): JSX.Element {
   const { report } = props;
+  const fresh = freshnessText(report, props.now ?? Date.now());
   return (
     <>
       <section class="ots-card osc-summary" aria-labelledby="osc-summary-title">
         <h2 id="osc-summary-title">Before the draft</h2>
         <p>{seasonsText(report)}</p>
+        {fresh !== "" && <p class="otl-note">{fresh}</p>}
         <p class="otl-note">{report.method}</p>
         {report.notes.length > 0 && (
           <ul class="osc-notes">

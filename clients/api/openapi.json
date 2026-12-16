@@ -3412,6 +3412,18 @@
       "title": "Platform",
       "type": "string"
      },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
      "seasonsRead": {
       "items": {
        "type": "string"
@@ -4922,6 +4934,90 @@
     "summary": "Espn Leagues Kept",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/scouting": {
+   "get": {
+    "operationId": "espn_scouting_kept_api_v1_espn_leagues__league_id__scouting_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoutingReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Scouting Kept",
+    "tags": [
+     "scouting"
+    ]
+   },
+   "post": {
+    "operationId": "espn_scouting_from_snapshot_api_v1_espn_leagues__league_id__scouting_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoutingReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Scouting From Snapshot",
+    "tags": [
+     "scouting"
     ]
    }
   },

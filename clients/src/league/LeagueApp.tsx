@@ -17,6 +17,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   loadEspnLeagues,
+  ESPN_CHOICE_KEY,
   loadPlatform,
   newsWindowText,
   saveChoice,
@@ -208,8 +209,6 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
   if (advice.newsWindow === null || advice.refreshSeconds === null) return null;
   return Math.max(60, advice.refreshSeconds) * 1000;
 }
-
-const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 
 function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
   return (

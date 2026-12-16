@@ -182,3 +182,97 @@ describe("ScoutingApp", () => {
     expect(await screen.findByText(notes[0] ?? "")).toBeTruthy();
   });
 });
+
+describe("ESPN leagues", () => {
+  const ESPN = "123456";
+  const KEPT = [
+    { leagueId: "999", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+    { leagueId: ESPN, season: 2026, readAt: "2026-12-15T00:00:00Z" },
+  ];
+  const READ_AT = "2026-12-16T00:00:00Z";
+  const NOW = Date.parse("2026-12-16T03:00:00Z");
+
+  function server(scouting: (id: string) => { status: number; body: unknown }, leagues = KEPT) {
+    return vi.fn((url: string) => {
+      const answer = url.endsWith("/api/v1/espn/leagues")
+        ? { status: 200, body: leagues }
+        : scouting(/espn\/leagues\/(\d+)\/scouting/.exec(url)?.[1] ?? "");
+      return Promise.resolve({ status: answer.status, json: () => Promise.resolve(answer.body) });
+    });
+  }
+
+  it("reads the report the extension sent for the league picked on the League page", async () => {
+    const storage = memory({
+      "ontheclock.league.platform.v1": "espn",
+      "ontheclock.league.espn.v1": ESPN,
+    });
+    const fetchFn = server(() => ({
+      status: 200,
+      body: { ...REPORT, platform: "espn", earlyRounds: 0, readAt: READ_AT },
+    }));
+    render(
+      <ScoutingApp
+        serverUrl={SERVER}
+        storage={storage}
+        fetch={fetchFn as LeagueFetch}
+        now={() => NOW}
+      />,
+    );
+    await screen.findByRole("heading", { name: "Before the draft" });
+    expect(
+      screen.getByText(/Sent by the extension from the ESPN league page \(3 h old\)/),
+    ).toBeTruthy();
+    const urls = fetchFn.mock.calls.map((call) => call[0]);
+    expect(urls).toContain(`${SERVER}/api/v1/espn/leagues/${ESPN}/scouting`);
+    // No Sleeper form on the ESPN side; the other league can be picked.
+    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
+    fireEvent.change(screen.getByLabelText("ESPN league"), { target: { value: "999" } });
+    await waitFor(() =>
+      expect(fetchFn.mock.calls.map((call) => call[0])).toContain(
+        `${SERVER}/api/v1/espn/leagues/999/scouting`,
+      ),
+    );
+    expect(storage.getItem("ontheclock.league.espn.v1")).toBe("999");
+  });
+
+  it("says how to send a league when none was sent, or when its drafts weren't", async () => {
+    const storage = memory({ "ontheclock.league.platform.v1": "espn" });
+    const none = server(() => ({ status: 404, body: {} }), []);
+    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={none as LeagueFetch} />);
+    expect(await screen.findByText(/No ESPN league yet/)).toBeTruthy();
+    cleanup();
+    const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
+    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /No ESPN read of this league's past drafts yet/,
+    );
+  });
+
+  it("switches platform and remembers it", async () => {
+    const storage = memory();
+    const fetchFn = server(() => ({ status: 404, body: {} }), []);
+    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn as LeagueFetch} />);
+    expect(screen.getByLabelText("Sleeper league link or ID")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    expect(await screen.findByText(/No ESPN league yet/)).toBeTruthy();
+    expect(storage.getItem("ontheclock.league.platform.v1")).toBe("espn");
+  });
+
+  it("asks for a key before listing ESPN leagues", async () => {
+    const storage = memory({ "ontheclock.league.platform.v1": "espn" });
+    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={answering(401, {})} />);
+    expect(await screen.findByLabelText("Access key")).toBeTruthy();
+  });
+
+  it("loads an ESPN report from its own path", async () => {
+    const fetchFn = answering(404, {});
+    const result = await loadScouting(fetchFn, SERVER, "k", ESPN, undefined, "espn");
+    expect(fetchFn.mock.calls[0]?.[0]).toBe(`${SERVER}/api/v1/espn/leagues/${ESPN}/scouting`);
+    expect(result.kind === "problem" && result.message).toMatch(/Open the league on ESPN/);
+    const down = await loadScouting(answering(503, {}), SERVER, "k", ESPN, undefined, "espn");
+    expect(down).toEqual({
+      kind: "problem",
+      message: "The server is unavailable. Try again soon.",
+    });
+  });
+});

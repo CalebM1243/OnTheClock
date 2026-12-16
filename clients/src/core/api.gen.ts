@@ -698,6 +698,7 @@ export interface ScoutingReport {
   readonly method: string;
   readonly notes: readonly string[];
   readonly platform: string;
+  readonly readAt: string | null;
   readonly seasonsRead: readonly string[];
   readonly teams: number;
 }

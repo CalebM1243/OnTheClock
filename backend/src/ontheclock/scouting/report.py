@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cache
 from importlib import resources
 from typing import Literal
@@ -91,6 +92,9 @@ class ScoutingReport(DomainModel):
     """Rounds of predicted picks (0: none, see ``notes``)."""
     notes: tuple[str, ...] = ()
     method: str = ""
+    read_at: datetime | None = None
+    """When the extension sent the league (ESPN only: Sleeper reports are made on
+    request)."""
 
 
 @dataclass(frozen=True)

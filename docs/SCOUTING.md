@@ -77,8 +77,25 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 - Reports are kept in server memory for 30 minutes per league (at most 64): public
   Sleeper data, nothing per account, nothing on disk.
 
-## Not yet
+## ESPN leagues
 
-- **ESPN**: past ESPN drafts reach the server only with a draft feed (PR 144). A
-  follow-up has the extension send them from the league page so the report works
-  before the draft.
+ESPN answers a private league's past seasons only with the member's own login, so the
+server can't read them. The extension does, on the ESPN league page (the same reader as
+the League page's waivers and history, `clients/src/extension/espn-scouting.ts`):
+
+- It reads this season's league (its draft counts once finished) and up to three earlier
+  seasons with their drafted players, the same way the draft room does (PR 144).
+- Teams are sent with their **name** and **owner key** (the hash made in the page); an
+  ESPN account id never leaves the page, and the server drops any value that isn't a key.
+- `POST /api/v1/espn/leagues/{id}/scouting` makes the report (habits only: the coming
+  draft's order is read only in the draft room, where the panel predicts picks), keeps
+  the drafts for the account like the draft room's (`keep_history`: exclusion list,
+  encryption, deletable on the account page), and keeps the report in server memory for
+  7 days, at most 10 leagues per person (`scouting/store.py`, registered as account
+  data `espn-scouting`). `GET` the same path returns it.
+- ESPN is read again at most every 6 hours; in between the kept snapshot is sent again
+  (the server forgets reports at each deploy).
+- The page's ESPN tab lists the leagues the extension sent (`GET /api/v1/espn/leagues`)
+  and shows how old the report is.
+
+The extension must be rebuilt and reloaded for this to start.

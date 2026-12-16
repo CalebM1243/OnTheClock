@@ -474,7 +474,11 @@ describe("the history in the reader and the worker", () => {
       send: (m) => {
         sent.push(m);
         return Promise.resolve(
-          m.route === "transactions" ? (opts.reply?.() ?? HISTORY_SENT) : "sent",
+          m.route === "transactions"
+            ? (opts.reply?.() ?? HISTORY_SENT)
+            : m.route === "scouting"
+              ? "scouting"
+              : "sent",
         );
       },
       setTimeout: () => 0,
@@ -552,7 +556,7 @@ describe("the history in the reader and the worker", () => {
     await reader.check();
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
-    expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
+    expect(sent.map((m) => m.route)).toEqual([undefined, "transactions", "scouting"]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
   });
 
@@ -564,6 +568,8 @@ describe("the history in the reader and the worker", () => {
       "sent",
       "history: reading 2 weeks from ESPN (about a minute)",
       HISTORY_SENT,
+      // The league's past drafts for the scouting report come last.
+      "scouting",
     ]);
   });
 
