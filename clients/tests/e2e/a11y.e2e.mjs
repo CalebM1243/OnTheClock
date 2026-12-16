@@ -287,6 +287,7 @@ async function main() {
         for (const path of [
             "/",
             "/stats/",
+            "/strategies/",
             "/league/",
             "/cheatsheet/",
             "/privacy/",

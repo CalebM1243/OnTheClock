@@ -10,6 +10,7 @@ import { Avatar, Avatars } from "./Avatars";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
 import { Profiles } from "./Profiles";
+import { useRecapDraft } from "./DraftVsReality";
 import { Recap } from "./Recap";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
@@ -38,6 +39,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const draft = useRecapDraft(fetch, serverUrl, token, platform, leagueId, props.as === "recap");
   useEffect(() => {
     let live = true;
     setLoaded(null);
@@ -93,6 +95,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       <Recap
         input={{
           transactions: loaded.card,
+          ...(draft === undefined ? {} : { draft }),
           teamName: (team) => teamLabel(loaded.card.teamNames, team),
         }}
       />
