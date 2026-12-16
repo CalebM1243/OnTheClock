@@ -2,13 +2,16 @@
 
 The League page's **Trade analyzer** tab (`/app/league/`) tests a proposed trade before
 anyone sends it: pick the players each of two teams would give, and see for both teams
-the players' expected points over the rest of the regular season **added up**: what
-each gets minus what it gives.
+one number over the rest of the regular season, the trade's **value** to that team:
 
-That is the only number shown, because it is the only one measured to help (below):
-a best-lineup view with playoff and title odds was built and measured worse, so it is
-kept off the page until it beats the sum (where its code is: end of this file). The
-page says the number is an estimate and not advice on whether to accept.
+**value = change in best starting-lineup points + 0.25 x players' points added up**
+(gets minus gives),
+
+with both parts shown under it, and any players a side would have to drop to fit its
+roster. The blend is shown because it is the forecast measured best on real trades
+(below). Playoff and title odds were built too but never measured, so they stay off
+the page (end of this file). The page says the number is an estimate and not advice on
+whether to accept.
 
 It is read-only: nothing is ever proposed, sent or changed on Sleeper or ESPN. Every
 number is an estimate from this week's projections, and the page says so.
@@ -34,35 +37,75 @@ account id. Teams of an older extension that sends no names show as "Team N".
 
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
-got (each with expected points), `pointsGiven`, `pointsGot` and `delta` (got minus given).
+got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsDelta`,
+`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (with `sumWeight`, 0.25).
 
 ## How the numbers are made
 
-`trades/points.py`. For each week from now to the end of the regular season (the playoff
-weeks when it is over), each player's expected points that week: the waiver helper's
-numbers (`waivers/live.py`: this week's projection with the injury status, next week's
-schedule, then the season projection per game with a recovering chance to play). A
-side's number is the sum over the players it gets minus the sum over those it gives, as
-if each started every week. It does not look at who would start, the roster limit or
-playoff odds.
+**Players' points** (`trades/points.py`). For each week from now to the end of the
+regular season (the playoff weeks when it is over), each player's expected points that
+week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
+injury status, next week's schedule, then the season projection per game with a
+recovering chance to play). Added up over the players a side gets, minus those it gives.
+
+**Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
+roster can field (flex and superflex slots included), from the same numbers, with two
+more things:
+
+* **Missed games.** Each week is played 16 times with each player in or out at random,
+  as often as his expected points say, and the best lineups are averaged. So a bench
+  player is worth the starts he really gets, not zero. The random draws are fixed per
+  player, so two rosters differ only by who is on them.
+* **The wire.** Any slot the roster can't fill better is filled at replacement level:
+  the average of the 10 best free agents at that position that week. Losing a starter
+  costs what he is worth above that.
+
+A side with more players than its roster allows drops, one at a time, the player its
+lineup misses least.
+
+**Value** (`trades/analysis.py`): lineup change + `SUM_WEIGHT` (0.25) x points added up.
 
 ## How far to trust it: the real-trade check
 
 `ontheclock backtest trades` replays every completed two-team trade in crawled Sleeper
 league seasons (`sleeper seasons`). For each side, from the week the trade first shows
-in the rosters, it compares two numbers over the regular-season weeks left:
-
-* the players' expected points added up (gets minus gives), with only what was known
-  that week (`waivers/knowledge.py`: preseason projection and games so far),
+in the rosters, it compares three forecasts over the regular-season weeks left, each with
+only what was known that week (`waivers/knowledge.py`: preseason projection and games
+so far): the lineup change, the players' points added up, and the blend the page shows,
 * what the trade really did: the report card's grade (`transactions/grade.py`, best
   lineup by real points with the trade against the same roster without it).
 
-The lineup view's two settings (16 missed-game draws; wire depth 10) were chosen on the
-tune part of the split; the test part was run once per candidate. Sealed leagues are
-never read. Today's command reports the sum only; the lineup rows come from the saved
-lineup code (below).
+against
 
-2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
+* what the trade really did: the report card's grade (`transactions/grade.py`, best
+  lineup by real points with the trade against the same roster without it).
+
+The lineup view's two settings (16 missed-game draws; wire depth 10) and the blend
+weight 0.25 were chosen on the tune part of the split; the test part was run once per
+candidate. Sealed leagues are never read.
+
+**Full 2025 crawl (16 Dec 2026)**, with the in-season "form" estimate
+(`Estimate.FORM`, now the default), scripts and per-trade rows in
+`/mnt/project-files/trade-analyzer/form-retest-1216/`. Winner rates bootstrapped by
+league; this code reproduces those rows exactly:
+
+| Part | Trades with a clear winner | Forecast | Correlation with real | Names the real winner |
+|---|---|---|---|---|
+| tune | 9,114 | lineup | +0.34 | 60.6% |
+| tune | 9,114 | points added up | +0.28 | 61.0% |
+| tune | 9,114 | blend (0.25) | +0.36 | 62.0% |
+| **test** | **13,403** | **lineup** | **+0.30** | **62.0%** |
+| **test** | **13,403** | **points added up** | **+0.22** | **61.7%** |
+| **test** | **13,403** | **blend (0.25)** | **+0.30** | **63.2%** |
+
+Blend minus sum on test: **+1.6 points [+1.0, +2.2]**. With the older "simple" estimate
+the blend also beats the sum (60.6% -> 61.8%, +1.2 [+0.5, +1.9]), so the gain does not
+hang on one projection method. Lineup alone vs sum: +0.3 [-0.5, +1.2], no clear gain.
+Tune weights: 0.1 +0.5, 0.25 +1.0, 0.5 +1.1, 1.0 +0.9 (points over the sum); 0.25 was
+kept from the earlier small check. One gap: these use projections rebuilt from past
+games, while the live page uses Sleeper's weekly projections and injury tags.
+
+First check, 2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
 2025, preseason projections 2025, 16 Dec 2026:
 
 | Part | Trades | Forecast | Correlation with real | Names the real winner |
@@ -76,10 +119,10 @@ lineup code (below).
 team had that week.)
 
 Before the two settings (no missed-game draws, wire depth 3) the lineup view had +0.15 and
-52% on test. A blend (lineup + 0.25 x sum, picked on tune) reached +0.32 but 61% on test,
-so it was not adopted.
+52% on test. The blend (lineup + 0.25 x sum) reached +0.32 but 61% on test. On 76 trades
+none of this was significant; the full crawl above settled it.
 
-Why the lineup view loses (checked 16 Dec on tune, then test once):
+What was tried on that small check (tune, then test once):
 
 * **The method is right when the inputs are.** Given each player's real weekly points
   instead of projections, the lineup view matches the judge almost perfectly (test
@@ -94,14 +137,9 @@ Why the lineup view loses (checked 16 Dec on tune, then test once):
 * **Injuries.** Missed-game draws (in the saved lineup code) took test from +0.15 / 52% to
   the numbers above; still short of the plain sum.
 
-**Verdict: the lineup view does not beat simply adding up the players' points at
-foreseeing what a trade really does, so the page shows only the sum.** It names no
-winner, says it is not advice on whether to accept, and quotes the 66%. The lineup
-view's playoff and title odds were built on its lineup values and never measured on
-their own, so they are off the page too. Even the sum is weak (real results depend on
-injuries and on the managers' later moves). 76
-trades is a small sample; re-run on a bigger crawl (2025 full crawl, 2026 once complete)
-before claiming more.
+**Verdict: the blend names the real winner more often than either part alone, so it is
+the page's number** (63% on held-out trades). All three are weak forecasts: real results
+depend on injuries and on the managers' later moves.
 
 Run it:
 
@@ -110,11 +148,10 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections> --part test
 ```
 
-## The lineup and odds view (kept off the page)
+## Playoff and title odds (kept off the page)
 
-The full version (best-lineup points with missed-game draws and a replacement-level
-wire, roster-limit drops, Monte Carlo playoff and title odds, and the backtest that
-compares it with the sum) is commit `db7639d` on the PR 329 branch, also saved as the git
-bundle `trade-analyzer/lineup-odds-full.bundle` in the project files
-(`git fetch <bundle> HEAD`). Bring it back only when a re-run of the real-trade check
-shows it beating the sum on the test part, for example after better weekly projections.
+Monte Carlo playoff and title odds from the lineup values were built and never measured
+on their own (a sibling check on roster moves found odds sizes off by 1.2-1.7x on
+held-out leagues, issue #316). They are commit `db7639d` on the PR 329 branch, also the
+git bundle `trade-analyzer/lineup-odds-full.bundle` in the project files
+(`git fetch <bundle> HEAD`). Bring them back only with a held-out check of their own.

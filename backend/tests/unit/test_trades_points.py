@@ -1,16 +1,23 @@
-"""The trade analyzer: each side's players' expected points added up, and input checks."""
+"""The trade analyzer: players' points, best lineups, the blended value, input checks."""
 
 from __future__ import annotations
 
 import pytest
 
-from ontheclock.domain.enums import Position
-from ontheclock.trades.analysis import MAX_TRADE_PLAYERS, TradeError, TradeResult, analyze_trade
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.trades.analysis import (
+    MAX_TRADE_PLAYERS,
+    SUM_WEIGHT,
+    TradeError,
+    TradeResult,
+    analyze_trade,
+)
 from ontheclock.trades.backtest import SideCheck, TradeBacktest, TradeCheck, pearson, winner_rate
 from ontheclock.trades.league import TradeLeague
+from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.live import LivePlayer
-from tests.trade_helpers import make_league
+from tests.trade_helpers import make_league, player
 
 
 def _trade(league: TradeLeague, a_gives: list[str], b_gives: list[str]) -> TradeResult:
@@ -26,8 +33,8 @@ def test_a_star_for_a_scrub_moves_the_points_both_ways() -> None:
     # This week at full value, later weeks a little less (games he may yet miss).
     assert 30.0 * 6 < a.points_given == points.of("star") < 30.0 * 7
     assert a.points_got == points.of("spare")
-    assert a.delta == pytest.approx(points.of("spare") - points.of("star"))
-    assert b.delta == pytest.approx(-a.delta)
+    assert a.points_delta == pytest.approx(points.of("spare") - points.of("star"))
+    assert b.points_delta == pytest.approx(-a.points_delta)
     assert (a.gives, a.gets) == (("star",), ("spare",))
     assert (b.gives, b.gets) == (("spare",), ("star",))
 
@@ -39,8 +46,8 @@ def test_unequal_player_counts_add_up_every_player() -> None:
     points = PlayerPoints(league)
     assert taker.gets == ("r5", "star")
     assert taker.gives == ()
-    assert taker.delta == pytest.approx(points.of("star") + points.of("r5"))
-    assert giver.delta == pytest.approx(-taker.delta)
+    assert taker.points_delta == pytest.approx(points.of("star") + points.of("r5"))
+    assert giver.points_delta == pytest.approx(-taker.points_delta)
 
 
 def test_a_player_who_is_out_is_worth_little() -> None:
@@ -51,9 +58,10 @@ def test_a_player_who_is_out_is_worth_little() -> None:
     )
     # Out this week and a falling chance after that: far below 25 a game for 7 weeks.
     out = _trade(league, ["hurt"], [])
-    assert 0 < out.sides[1].delta < 0.9 * 25.0 * 7
+    assert 0 < out.sides[1].points_delta < 0.9 * 25.0 * 7
     points = PlayerPoints(league)
-    assert points.of("hurt") == pytest.approx(out.sides[1].delta)
+    assert points.of("hurt") == pytest.approx(out.sides[1].points_delta)
+    assert points.weekly("hurt")[0] == 0.0  # out this week
 
 
 def test_a_bye_next_week_costs_that_week() -> None:
@@ -67,7 +75,7 @@ def test_a_bye_next_week_costs_that_week() -> None:
 def test_playoffs_under_way_count_the_weeks_left() -> None:
     result = _trade(make_league(week=15), ["star"], ["spare"])
     assert result.weeks_counted == 2  # weeks 15 and 16
-    assert (9.0 - 30.0) * 2 < result.sides[0].delta < (9.0 - 30.0) * 1.5
+    assert (9.0 - 30.0) * 2 < result.sides[0].points_delta < (9.0 - 30.0) * 1.5
 
 
 def test_the_last_regular_week_counts_only_itself() -> None:
@@ -120,7 +128,7 @@ def test_bad_trades_are_refused(
 
 
 def _check(forecast: float, real: float) -> SideCheck:
-    return SideCheck("league", 5, 9, forecast, real)
+    return SideCheck("league", 5, 9, forecast, 0.0, real)
 
 
 def test_the_backtest_scores_the_forecast_against_the_real_result() -> None:
@@ -135,4 +143,93 @@ def test_the_backtest_scores_the_forecast_against_the_real_result() -> None:
     out.skip("sealed")
     summary = out.summary()
     assert "trades: 3 (6 sides); left out: {'sealed': 1}" in summary
+    assert "blend  correlation" in summary
+    assert "lineup correlation with real" in summary
     assert "winner right 50.0%" in summary
+    assert winner_rate([right], "sum") == 0.0  # sum is 0 on both sides: no winner named
+    assert _check(10, 0).blend == 10
+    assert SideCheck("l", 1, 1, 2.0, 8.0, 0.0).blend == pytest.approx(2.0 + SUM_WEIGHT * 8.0)
+
+
+def test_the_value_is_the_lineup_change_plus_a_quarter_of_the_sum() -> None:
+    result = _trade(make_league(), ["star"], ["spare"])
+    a, b = result.sides
+    assert a.lineup_delta < -50 < 50 < b.lineup_delta
+    for side in (a, b):
+        assert side.value == pytest.approx(side.lineup_delta + SUM_WEIGHT * side.points_delta)
+    assert (a.dropped, b.dropped) == ((), ())
+
+
+def test_the_lineup_counts_not_the_sum() -> None:
+    """Team 2 already starts good RBs: a third RB adds far less than his points say."""
+    league = make_league(
+        extra={"rb3": player("rb3", Position.RB, 20.0)},
+        rosters={
+            "1": ("q1", "r1", "w1", "star"),
+            "2": ("q2", "r2", "r6", "rb3", "w2"),
+            "3": ("q3", "r3", "w3"),
+            "4": ("q4", "r4", "w4"),
+        },
+    )
+    giver, taker = _trade(league, ["star"], []).sides
+    assert taker.points_delta == pytest.approx(-giver.points_delta)
+    assert 0 < taker.lineup_delta < 0.65 * taker.points_delta  # only the flex improves
+
+
+def test_more_players_than_the_roster_holds_means_drops() -> None:
+    result = _trade(make_league(cap=5), ["star", "r5"], ["spare"])
+    _giver, taker = result.sides
+    assert len(taker.gets) == 2
+    assert len(taker.dropped) == 1
+    assert taker.dropped[0] != "star"  # the star is never the drop
+
+
+def test_two_for_one_leaves_the_giver_filling_from_the_wire() -> None:
+    giver, taker = _trade(make_league(), ["star", "r5"], []).sides
+    assert giver.dropped == ()
+    assert giver.lineup_delta < 0 < taker.lineup_delta
+
+
+def test_superflex_lets_a_second_quarterback_start() -> None:
+    rosters = {
+        "1": ("q1", "r1", "w1"), "2": ("q2", "r2", "w2"),
+        "3": ("q3", "r3", "w3"), "4": ("q4", "r4", "w4"),
+    }  # fmt: skip
+    seats = (RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.SUPER_FLEX)
+    superflex = _trade(make_league(seats=seats, rosters=rosters), [], ["q2"])
+    plain = _trade(make_league(rosters=rosters), [], ["q2"])
+    assert superflex.sides[0].lineup_delta > plain.sides[0].lineup_delta + 20
+
+
+def test_the_wire_sets_what_a_lost_starter_costs() -> None:
+    """A wire as good as the starter makes losing him nearly free."""
+    deep = {f"fa{i}": player(f"fa{i}", Position.RB, 15.0) for i in range(3)}
+    rich = _trade(make_league(extra=deep), ["r1"], [])
+    poor = _trade(make_league(), ["r1"], [])
+    assert rich.sides[0].lineup_delta > poor.sides[0].lineup_delta
+    assert rich.sides[0].lineup_delta > -20
+
+
+def test_dropping_is_deterministic_on_ties() -> None:
+    lineups = Lineups(PlayerPoints(make_league(cap=3)), draws=0)
+    kept, dropped = lineups.fit({"r5", "r6", "r7", "q1", "w1"}, 3)
+    assert dropped[:2] == sorted(dropped[:2])  # equal scrubs go in id order
+    assert len(kept) == 3
+    assert {"q1", "w1"} <= kept
+
+
+def test_missed_games_make_a_backup_worth_something() -> None:
+    """In expectation alone a third RB never starts; with missed games he fills in."""
+    league = make_league()
+    roster = {"q1", "r1", "r2", "w1", "w2"}
+    for draws, worth_more in ((0, False), (16, True)):
+        lineups = Lineups(PlayerPoints(league), draws=draws)
+        gain = lineups.points(roster | {"r5"}) - lineups.points(roster)
+        assert (gain > 0.1) is worth_more
+
+
+def test_the_draws_are_the_same_every_time() -> None:
+    league = make_league()
+    first = Lineups(PlayerPoints(league)).points({"q1", "r1", "star", "w1"})
+    again = Lineups(PlayerPoints(league)).points({"star", "w1", "q1", "r1"})
+    assert first == again

@@ -6,9 +6,9 @@
   league the extension last sent (the same snapshot as the waiver helper's, kept in
   memory).
 * ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-analysis``: for a swap of
-  players between two teams, each side's players' expected points added up over the
-  rest of the regular season, gets minus gives (the only forecast that measured
-  better than a coin flip on real trades, docs/TRADES.md).
+  players between two teams, each side's value over the rest of the regular season:
+  the change in its best-lineup points plus a quarter of the players' expected points
+  added up (the blend measured best on real trades, docs/TRADES.md), with both parts.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from ontheclock.api.waivers import _caller_key, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.trades.analysis import (
     MAX_TRADE_PLAYERS,
+    SUM_WEIGHT,
     SideResult,
     TradeError,
     TradeResult,
@@ -94,10 +95,18 @@ class TradeSideOut(DomainModel):
     label: str
     gives: list[TradePlayerOut]
     gets: list[TradePlayerOut]
+    dropped: list[TradePlayerOut]
+    """Players this side must drop to fit its roster after the trade."""
     points_given: float
     points_got: float
-    delta: float
+    points_delta: float
     """The players' expected points added up: gets minus gives."""
+    lineup_before: float
+    lineup_after: float
+    lineup_delta: float
+    """Change in best-lineup points over the weeks counted."""
+    value: float
+    """The side's number: ``lineupDelta`` + ``sumWeight`` x ``pointsDelta``."""
 
 
 class TradeAnalysisOut(DomainModel):
@@ -105,6 +114,7 @@ class TradeAnalysisOut(DomainModel):
     weeks_counted: int
     sides: list[TradeSideOut]
     projections_at: datetime | None
+    sum_weight: float = SUM_WEIGHT
 
 
 def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
@@ -152,9 +162,14 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             label=s.label,
             gives=[_player(points, p) for p in s.gives],
             gets=[_player(points, p) for p in s.gets],
+            dropped=[_player(points, p) for p in s.dropped],
             points_given=round(s.points_given, 1),
             points_got=round(s.points_got, 1),
-            delta=round(s.delta, 1),
+            points_delta=round(s.points_delta, 1),
+            lineup_before=round(s.lineup_before, 1),
+            lineup_after=round(s.lineup_after, 1),
+            lineup_delta=round(s.lineup_delta, 1),
+            value=round(s.value, 1),
         )
 
     return TradeAnalysisOut(

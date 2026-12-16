@@ -5201,6 +5201,11 @@
       "title": "Sides",
       "type": "array"
      },
+     "sumWeight": {
+      "default": 0.25,
+      "title": "Sumweight",
+      "type": "number"
+     },
      "week": {
       "title": "Week",
       "type": "integer"
@@ -5368,9 +5373,12 @@
    "TradeSideOut": {
     "additionalProperties": false,
     "properties": {
-     "delta": {
-      "title": "Delta",
-      "type": "number"
+     "dropped": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Dropped",
+      "type": "array"
      },
      "gets": {
       "items": {
@@ -5390,6 +5398,22 @@
       "title": "Label",
       "type": "string"
      },
+     "lineupAfter": {
+      "title": "Lineupafter",
+      "type": "number"
+     },
+     "lineupBefore": {
+      "title": "Lineupbefore",
+      "type": "number"
+     },
+     "lineupDelta": {
+      "title": "Lineupdelta",
+      "type": "number"
+     },
+     "pointsDelta": {
+      "title": "Pointsdelta",
+      "type": "number"
+     },
      "pointsGiven": {
       "title": "Pointsgiven",
       "type": "number"
@@ -5401,6 +5425,10 @@
      "teamId": {
       "title": "Teamid",
       "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
      }
     },
     "required": [
@@ -5408,9 +5436,14 @@
      "label",
      "gives",
      "gets",
+     "dropped",
      "pointsGiven",
      "pointsGot",
-     "delta"
+     "pointsDelta",
+     "lineupBefore",
+     "lineupAfter",
+     "lineupDelta",
+     "value"
     ],
     "title": "TradeSideOut",
     "type": "object"

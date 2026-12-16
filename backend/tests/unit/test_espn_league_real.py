@@ -134,7 +134,14 @@ def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
     assert [p["playerId"] for p in mine["gets"]] == gets
     assert mine["pointsGiven"] > 0
     assert mine["pointsGot"] > 0
-    assert mine["delta"] == pytest.approx(-theirs["delta"], abs=0.11)
+    assert mine["pointsDelta"] == pytest.approx(-theirs["pointsDelta"], abs=0.11)
+    assert mine["lineupBefore"] > 0
+    assert mine["lineupAfter"] > 0
+    assert mine["value"] == pytest.approx(
+        mine["lineupDelta"] + result["sumWeight"] * mine["pointsDelta"], abs=0.11
+    )
+    assert len(theirs["gets"]) == 2  # a two-for-one: the receiver may have to drop someone
+    assert all(not p["name"].lstrip("-").isdigit() for p in theirs["dropped"])
     # Names, never bare ESPN ids (D/ST ids are negative).
     assert not any(p["name"].lstrip("-").isdigit() for p in mine["gives"] + mine["gets"])
 

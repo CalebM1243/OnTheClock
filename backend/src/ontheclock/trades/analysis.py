@@ -1,4 +1,9 @@
-"""Analyze one proposed trade between two teams of a league (docs/TRADES.md)."""
+"""Analyze one proposed trade between two teams of a league (docs/TRADES.md).
+
+A side's number (``value``) is the change in its best-lineup points over the weeks
+counted (:mod:`lineup`) plus :data:`SUM_WEIGHT` times the players' points added up,
+gets minus gives (:mod:`points`). On held-out real trades this named the side that
+really gained more more often than either part alone (docs/TRADES.md)."""
 
 from __future__ import annotations
 
@@ -6,10 +11,15 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 
 MAX_TRADE_PLAYERS = 10
 """Most players one side may give: a trade bigger than this is a typo."""
+SUM_WEIGHT = 0.25
+"""Weight of the players' points added up in a side's value, next to its lineup change.
+Picked on the tune part of the 2025 trade check; held-out test (13,403 trades): 63.2%
+winners named, against 61.7% for the sum alone and 62.0% for the lineup alone."""
 
 
 class TradeError(ValueError):
@@ -22,14 +32,28 @@ class SideResult:
     label: str
     gives: tuple[str, ...]
     gets: tuple[str, ...]
+    dropped: tuple[str, ...]
+    """Players the team has to drop to fit its roster after the trade."""
     points_given: float
     """Expected points of the players given, over the weeks counted."""
     points_got: float
+    lineup_before: float
+    """Best-lineup points over the weeks counted, before and after the trade."""
+    lineup_after: float
 
     @property
-    def delta(self) -> float:
+    def points_delta(self) -> float:
         """The players' expected points added up: gets minus gives."""
         return self.points_got - self.points_given
+
+    @property
+    def lineup_delta(self) -> float:
+        return self.lineup_after - self.lineup_before
+
+    @property
+    def value(self) -> float:
+        """The side's number: lineup change plus :data:`SUM_WEIGHT` x points added up."""
+        return self.lineup_delta + SUM_WEIGHT * self.points_delta
 
 
 @dataclass(frozen=True)
@@ -55,15 +79,22 @@ def analyze_trade(
     if not give_a and not give_b:
         raise TradeError("pick at least one player to trade")
     points = PlayerPoints(league)
+    lineups = Lineups(points)
 
     def side(team: TradeTeam, gives: frozenset[str], gets: frozenset[str]) -> SideResult:
+        active = frozenset(team.active)
+        limit = max(league.roster_cap, len(active))
+        after, dropped = lineups.fit((active - gives) | gets, limit)
         return SideResult(
             team.team_id,
             team.label,
             tuple(sorted(gives)),
             tuple(sorted(gets)),
+            tuple(dropped),
             sum(points.of(p) for p in gives),
             sum(points.of(p) for p in gets),
+            lineups.points(active),
+            lineups.points(after),
         )
 
     return TradeResult(

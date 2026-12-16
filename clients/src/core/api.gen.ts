@@ -1032,6 +1032,7 @@ export interface TeamState {
 export interface TradeAnalysisOut {
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
+  readonly sumWeight: number;
   readonly week: number;
   readonly weeksCounted: number;
 }
@@ -1061,13 +1062,18 @@ export interface TradeRequest {
 }
 
 export interface TradeSideOut {
-  readonly delta: number;
+  readonly dropped: readonly TradePlayerOut[];
   readonly gets: readonly TradePlayerOut[];
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
+  readonly lineupAfter: number;
+  readonly lineupBefore: number;
+  readonly lineupDelta: number;
+  readonly pointsDelta: number;
   readonly pointsGiven: number;
   readonly pointsGot: number;
   readonly teamId: string;
+  readonly value: number;
 }
 
 export interface TradeTeamOut {

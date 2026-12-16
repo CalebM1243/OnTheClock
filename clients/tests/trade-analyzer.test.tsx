@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { TradeAnalysisOut, TradeLeagueOut, TradeSideOut } from "../src/core/api.gen";
-import { TradeAnalyzer, teamName } from "../src/league/TradeAnalyzer";
+import { TradeAnalyzer, fraction, teamName } from "../src/league/TradeAnalyzer";
 import type { LeagueFetch } from "../src/league/load";
 import {
   analyzeTrade,
@@ -53,9 +53,14 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
     label: "Little Lambs",
     gives: [p("r1", "Star Back", "RB", 120)],
     gets: [p("r2", "Other Back", "RB", 90)],
+    dropped: [],
     pointsGiven: 120,
     pointsGot: 90,
-    delta: -30,
+    pointsDelta: -30,
+    lineupBefore: 600,
+    lineupAfter: 570,
+    lineupDelta: -30,
+    value: -37.5,
     ...over,
   };
 }
@@ -64,6 +69,7 @@ const ANALYSIS: TradeAnalysisOut = {
   week: 9,
   weeksCounted: 6,
   projectionsAt: null,
+  sumWeight: 0.25,
   sides: [
     side({}),
     side({
@@ -71,9 +77,14 @@ const ANALYSIS: TradeAnalysisOut = {
       label: "Rams",
       gives: [p("r2", "Other Back", "RB", 90)],
       gets: [p("r1", "Star Back", "RB", 120)],
+      dropped: [p("w2", "Hurt Guy", "WR", 0)],
       pointsGiven: 90,
       pointsGot: 120,
-      delta: 30,
+      pointsDelta: 30,
+      lineupBefore: 500,
+      lineupAfter: 530,
+      lineupDelta: 30,
+      value: 37.5,
     }),
   ],
 };
@@ -88,6 +99,8 @@ describe("trade analyzer data", () => {
     expect(signed(-2.25)).toBe("-2.3");
     expect(signed(0)).toBe("0.0");
     expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
+    expect(fraction(0.25)).toBe("a quarter");
+    expect(fraction(0.4)).toBe("0.4 times");
   });
 
   it("checks the server's answers", () => {
@@ -241,12 +254,15 @@ describe("trade analyzer page", () => {
       aGives: ["r1"],
       bGives: ["r2"],
     });
-    expect(screen.getByText("-30.0 pts", { exact: false })).toBeTruthy();
-    expect(screen.getByText("120 projected points in, 90 out")).toBeTruthy();
-    expect(screen.queryByText(/Playoffs|Best lineup|to fit the roster/)).toBeNull();
+    expect(screen.getByText("Players' points: 120 in, 90 out")).toBeTruthy();
+    expect(screen.getByText("-37.5 pts")).toBeTruthy();
+    expect(screen.getByText(/Best lineup 600 → 570/)).toBeTruthy();
+    expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
+    expect(screen.getByText(/plus a quarter of the/)).toBeTruthy();
+    expect(screen.queryByText(/Playoffs|Title/)).toBeNull();
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
-    expect(screen.getByText(/76 real 2025 Sleeper trades/)).toBeTruthy();
-    expect(screen.getByText(/66% of the time/)).toBeTruthy();
+    expect(screen.getByText(/13,403 real 2025 Sleeper trades/)).toBeTruthy();
+    expect(screen.getByText(/63% of the time/)).toBeTruthy();
     expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
     expect(screen.queryByText(/gains \d+ more/)).toBeNull();
     // Changing a pick clears the old answer.

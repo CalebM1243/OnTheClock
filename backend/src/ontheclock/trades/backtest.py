@@ -3,20 +3,22 @@
 For every completed two-team trade in crawled league seasons (``sleeper seasons``),
 both sides are looked at from the week the trade first shows in the rosters:
 
-* **Forecast** (what the page shows): the players' expected points added up, gets minus
-  gives, over the regular-season weeks left (:class:`~ontheclock.trades.points.
-  PlayerPoints`), with only what was known when the trade was made
+* **Forecasts**, with only what was known when the trade was made
   (:class:`~ontheclock.waivers.knowledge.Knowledge`: the preseason projection and the
-  games before that week, the schedule).
+  games before that week, the schedule), over the regular-season weeks left:
+  ``lineup``, the change in best-lineup points (:class:`~ontheclock.trades.lineup.
+  Lineups`); ``sum``, the players' expected points added up, gets minus gives; and
+  ``blend``, what the page shows (lineup + :data:`~ontheclock.trades.analysis.
+  SUM_WEIGHT` x sum).
 * **Real**: what the trade really did over the same weeks, by the report card's
   method (:func:`ontheclock.transactions.grade.grade_move`: best lineup by real points
   with the trade against the same roster without it).
 
-The measure is how well the forecast tracks the real result: the correlation across
+The measure is how well each forecast tracks the real result: the correlation across
 trade sides, and how often it names the side that really gained more (trades whose real
-gap is under :data:`CLEAR_WINNER` points are left out of that rate). The test part of
-the split is the reported number (docs/TRADES.md). A best-lineup forecast with playoff
-odds was measured worse and is kept off the page (docs/TRADES.md says where its code is).
+gap is under :data:`CLEAR_WINNER` points are left out of that rate). Settings were
+chosen on the tune part of the split; the test part is the reported number
+(docs/TRADES.md).
 """
 
 from __future__ import annotations
@@ -27,7 +29,9 @@ from dataclasses import dataclass, field
 
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.trades.analysis import SUM_WEIGHT
 from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, grade_move
 from ontheclock.transactions.season import season_input
@@ -38,6 +42,7 @@ from ontheclock.waivers.stats import SeasonStats
 MIN_WEEKS_LEFT = 2
 """A trade made with fewer regular-season weeks left than this is left out: its result
 is mostly one week's luck."""
+FORECASTS = ("lineup", "sum", "blend")
 CLEAR_WINNER = 5.0
 """Real point gaps under this count as no clear winner (left out of the winner rate)."""
 
@@ -47,8 +52,13 @@ class SideCheck:
     league: str
     week: int
     weeks: int
-    forecast: float
+    lineup: float
+    sum: float
     real: float
+
+    @property
+    def blend(self) -> float:
+        return self.lineup + SUM_WEIGHT * self.sum
 
 
 @dataclass(frozen=True)
@@ -70,11 +80,12 @@ class TradeBacktest:
         if len(sides) < 3:
             return "\n".join(lines)
         real = [s.real for s in sides]
-        guess = [s.forecast for s in sides]
-        lines.append(
-            f"points added up: correlation with real {pearson(guess, real):+.3f}, "
-            f"winner right {winner_rate(self.trades):.1%}"
-        )
+        for name in FORECASTS:
+            guess = [getattr(s, name) for s in sides]
+            lines.append(
+                f"{name:6s} correlation with real {pearson(guess, real):+.3f}, "
+                f"winner right {winner_rate(self.trades, name):.1%}"
+            )
         return "\n".join(lines)
 
 
@@ -87,7 +98,7 @@ def pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
     return 0.0 if sxx == 0 or syy == 0 else sxy / math.sqrt(sxx * syy)
 
 
-def winner_rate(trades: Sequence[TradeCheck]) -> float:
+def winner_rate(trades: Sequence[TradeCheck], name: str = "blend") -> float:
     """Share of trades with a clear real winner whose winner the forecast named."""
     right = total = 0
     for trade in trades:
@@ -96,7 +107,7 @@ def winner_rate(trades: Sequence[TradeCheck]) -> float:
         if abs(gap) < CLEAR_WINNER:
             continue
         total += 1
-        right += (a.forecast - b.forecast) * gap > 0
+        right += (getattr(a, name) - getattr(b, name)) * gap > 0
     return right / total if total else 0.0
 
 
@@ -148,7 +159,7 @@ def check_season(season: LeagueSeason, stats: SeasonStats, news: News, out: Trad
     for move in moves:
         if move.kind is not MoveKind.TRADE:
             continue
-        check = _check_trade(season, regular_data, regular, cap, knowledge, move)
+        check = _check_trade(season, regular_data, regular, cap, knowledge, stats, move)
         if isinstance(check, str):
             out.skip(check)
         else:
@@ -161,6 +172,7 @@ def _check_trade(
     regular: int,
     cap: int,
     knowledge: Knowledge,
+    stats: SeasonStats,
     move: Move,
 ) -> TradeCheck | str:
     grade = grade_move(data, move)
@@ -171,6 +183,10 @@ def _check_trade(
     if regular - week + 1 < MIN_WEEKS_LEFT:
         return "too late in the season"
     rosters = data.rosters[week]
+    before = {s.team: (rosters.get(s.team, frozenset()) - s.gets) | s.gives for s in move.sides}
+    on_teams = frozenset(p for r in rosters.values() for p in r) | frozenset(
+        p for r in before.values() for p in r
+    )
     league = TradeLeague(
         week=week,
         regular_weeks=regular,
@@ -179,12 +195,19 @@ def _check_trade(
         seats=lineup_seats(season.roster_positions),
         roster_cap=cap,
         players={},
-        teams=tuple(TradeTeam(str(t), f"Team {t}", tuple(sorted(r))) for t, r in rosters.items()),
-        free=frozenset(),
+        teams=tuple(
+            TradeTeam(str(t), f"Team {t}", tuple(sorted(before.get(t, r))))
+            for t, r in sorted(rosters.items())
+        ),
+        free=frozenset(stats.positions) - on_teams,
     )
     points = PlayerPoints(league, knowledge)
+    lineups = Lineups(points, stats.positions)
     sides = []
     for side, graded in zip(move.sides, grade.sides, strict=True):
-        forecast = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
-        sides.append(SideCheck(season.league_hash, week, graded.weeks, forecast, graded.gain))
+        start = before[side.team]
+        after, _dropped = lineups.fit((start - side.gives) | side.gets, max(cap, len(start)))
+        lineup = lineups.points(after) - lineups.points(start)
+        added = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
+        sides.append(SideCheck(season.league_hash, week, graded.weeks, lineup, added, graded.gain))
     return TradeCheck((sides[0], sides[1]))
