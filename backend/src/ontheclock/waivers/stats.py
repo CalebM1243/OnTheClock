@@ -39,6 +39,9 @@ class SeasonStats:
     offensive snaps, for those with a snap count (a result, like the points)."""
     points_per_reception: float = 0.0
     """The league's points per reception (scales the snap-share signal)."""
+    active: tuple[frozenset[str], ...] = ()
+    """Week ``w`` is ``active[w - 1]``: players on that week's gameday active list
+    (``gms_active`` over 0), as the inactive lists published before kickoff show it."""
 
     @property
     def weeks(self) -> int:
@@ -46,6 +49,16 @@ class SeasonStats:
 
     def week_points(self, week: int) -> Mapping[str, float]:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}
+
+    def is_active(self, player_id: str, week: int) -> bool:
+        """Whether the player was active for his game in ``week``: on the gameday
+        active list or (where the list is missing) seen playing. Not whether he got
+        snaps: an active player who never saw the field still counts."""
+        if not 1 <= week <= self.weeks:
+            return False
+        if week <= len(self.active) and player_id in self.active[week - 1]:
+            return True
+        return player_id in self.points[week - 1]
 
     def snap_share(self, player_id: str, week: int) -> float | None:
         if not 1 <= week <= len(self.snap_shares):
@@ -84,12 +97,16 @@ class SeasonStats:
         _note_players(preseason, 0, positions, seen)
         points: list[dict[str, float]] = []
         snaps: list[dict[str, float]] = []
+        active: list[frozenset[str]] = []
         playing: list[frozenset[str]] = []
         for number, rows in enumerate(weekly, start=1):
             _note_players(rows, number, positions, seen)
             week = week_points(rows, ppr=0.0, scoring=scoring)
             points.append(week)
             snaps.append(_snap_shares(rows))
+            active.append(
+                frozenset(r.player_id for r in rows if r.stats.get("gms_active", 0.0) > 0)
+            )
             teams = {t for r in rows if r.player_id in week and (t := _team(r)) is not None}
             playing.append(frozenset(teams))
         season = points_by_player(preseason, ppr=0.0, scoring=scoring) if preseason else {}
@@ -103,6 +120,7 @@ class SeasonStats:
             per_game,
             tuple(snaps),
             scoring.points_per_reception,
+            tuple(active),
         )
 
 

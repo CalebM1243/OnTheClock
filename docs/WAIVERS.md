@@ -99,9 +99,12 @@ play. Two news modes:
 
 * `results` (default): the chance to play comes only from games (0.92 if he played
   his team's last game, 0.25 if he missed it, 0 on a bye).
-* `inactives`: the strategy knows who plays this week, as if all injury and role news
-  were read at once. Real news is noisier, so `inactives - results` is an upper bound
-  on what reacting fast to news is worth.
+* `inactives`: the strategy knows this week's gameday active list (Sleeper's
+  `gms_active`), as if all injury news were read at once. It does not know who gets
+  snaps: an active backup who never sees the field still counts as playing. (Before
+  12-16 this mode read who actually played, which leaked results; numbers below from
+  before then are marked.) Real news is noisier, so `inactives - results` is an upper
+  bound on what reacting fast to news is worth.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that

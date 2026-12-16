@@ -6,9 +6,11 @@ Fair by construction: every estimate for week ``w`` reads results from weeks bef
 
 * ``results``: news only as games show it. A player who played his last game is very
   likely to play; one who missed it (hurt, benched, inactive) is unlikely to.
-* ``inactives``: the strategy also knows who plays this week, as if every injury and
-  role report were read the moment it came out. Real news is noisier than this, so the
-  gap between the two modes is an upper bound on what reacting fast to news is worth.
+* ``inactives``: the strategy also knows this week's gameday active list (who is
+  dressed, :meth:`SeasonStats.is_active`), as if every injury report were read the
+  moment it came out. Not who gets snaps: an active backup who never plays still
+  counts as playing. Real news is noisier than this, so the gap between the two modes
+  is an upper bound on what reacting fast to news is worth.
 """
 
 from __future__ import annotations
@@ -155,7 +157,7 @@ class Knowledge:
         if not self.stats.has_game(player_id, week):
             return 0.0
         if self.news is News.INACTIVES:
-            return 1.0 if player_id in self.stats.week_points(week) else 0.0
+            return 1.0 if self.stats.is_active(player_id, week) else 0.0
         for w in range(week - 1, 0, -1):
             if self.stats.has_game(player_id, w):
                 return PLAYED_LAST if player_id in self.stats.week_points(w) else MISSED_LAST

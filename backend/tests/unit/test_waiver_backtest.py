@@ -101,6 +101,23 @@ def test_chance_to_play_by_news_mode() -> None:
     assert inactives.plays("r1", 3) == 1.0
 
 
+def test_inactives_mode_reads_the_active_list_not_who_got_snaps() -> None:
+    """A back on the gameday active list who never saw the field counts as playing:
+    the inactive list is news before kickoff, the snaps are a result."""
+    stats = make_stats(missing={3: {"w1"}})
+    assert Knowledge(stats, news=News.INACTIVES).plays("w1", 3) == 0.0
+    listed = replace(
+        stats,
+        active=tuple(
+            frozenset({"w1"}) if w == 3 else frozenset() for w in range(1, stats.weeks + 1)
+        ),
+    )
+    assert listed.is_active("w1", 3)
+    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 3) == 1.0
+    assert not listed.is_active("w1", 0)
+    assert not listed.is_active("w1", stats.weeks + 1)
+
+
 def test_no_game_no_points() -> None:
     stats = make_stats()
     bye = replace(
@@ -109,6 +126,23 @@ def test_no_game_no_points() -> None:
     knowledge = Knowledge(bye)
     assert knowledge.expected("q1", 3) == 0.0
     assert knowledge.plays("q1", 4) == PLAYED_LAST  # looks back past the bye
+
+
+def test_season_stats_keep_the_gameday_active_list() -> None:
+    def row(pid: str, stats: dict[str, float]) -> dict[str, object]:
+        return {"player_id": pid, "week": 1, "stats": stats,
+                "player": {"position": "RB", "team": "KC"}}  # fmt: skip
+
+    weekly = [STAT_ROWS.validate_python([
+        row("starter", {"pts_std": 12, "gp": 1, "gms_active": 1}),
+        row("dressed", {"gp": 0, "gms_active": 1}),  # active, never on the field
+        row("out", {"gp": 0, "gms_active": 0}),
+    ])]  # fmt: skip
+    stats = SeasonStats.build(weekly, [], league_scoring(0.0))
+    assert stats.active == (frozenset({"starter", "dressed"}),)
+    assert "dressed" not in stats.week_points(1)
+    assert stats.is_active("dressed", 1)
+    assert not stats.is_active("out", 1)
 
 
 def test_season_stats_from_payload_rows() -> None:
@@ -123,6 +157,8 @@ def test_season_stats_from_payload_rows() -> None:
     preseason = STAT_ROWS.validate_python([row("1", "RB", "KC", 170, None)])
     stats = SeasonStats.build(weekly, preseason, league_scoring(0.0))
     assert stats.weeks == 2
+    assert stats.active == (frozenset(), frozenset())  # no gms_active in these rows
+    assert stats.is_active("1", 1)  # seen playing
     assert stats.positions == {"1": Position.RB, "KC": Position.DEF}
     assert stats.week_points(1) == {"1": 10.0, "KC": 5.0}
     assert stats.week_points(9) == {}
