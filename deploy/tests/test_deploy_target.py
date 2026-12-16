@@ -7,6 +7,8 @@ keeps moving. Nothing here reaches GitHub; git is not run.
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -213,6 +215,62 @@ class FromGitHub(unittest.TestCase):
         self.assertEqual(sum(A in c for c in github.calls), 2)  # once
         self.assertEqual(sum(B in c for c in github.calls), 6)  # every look
         self.assertEqual(sum(C in c for c in github.calls), 1)  # no checks asked
+
+
+class MainCommitsFromGit(unittest.TestCase):
+    """main_commits against a real repository: only main's own line of merges, not the
+    commits of the branches merged into it (a PR branch's commits never ran main's
+    checks, so they must never be deployed)."""
+
+    def git(self, cwd: Path, *args: str) -> str:
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        }
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+
+    def test_follows_main_and_skips_branch_commits(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            origin, work, clone = root / "origin.git", root / "work", root / "clone"
+            self.git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+            self.git(root, "clone", "-q", str(origin), str(work))
+            self.git(work, "checkout", "-q", "-b", "main")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "first")
+            first = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "checkout", "-q", "-b", "feature")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "branch one")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "branch two")
+            branch = self.git(work, "rev-list", f"{first}..feature").split()
+            self.git(work, "checkout", "-q", "main")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "on main meanwhile")
+            meanwhile = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "merge", "-q", "--no-ff", "--no-edit", "feature")
+            merge = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "push", "-q", "origin", "main")
+            self.git(root, "clone", "-q", str(origin), str(clone))
+
+            here = os.getcwd()
+            os.chdir(clone)
+            try:
+                commits = dt.main_commits()
+                limited = dt.main_commits(limit=2)
+            finally:
+                os.chdir(here)
+        self.assertEqual(commits, [merge, meanwhile, first])
+        self.assertFalse(set(branch) & set(commits))
+        self.assertEqual(limited, [merge, meanwhile])
 
 
 class Main(unittest.TestCase):
