@@ -1,0 +1,175 @@
+name: espn mock draft
+
+# Every night, the built extension joins a live ESPN mock draft in a real Chromium,
+# against this commit's server run on the runner, and checks that every pick on ESPN's
+# page reaches our board quickly and as the same player, that the panel says when it
+# is our turn and gives advice, and that our team matches ESPN's. ESPN publishes no
+# draft API: the extension listens to the draft page itself, so a change on ESPN's side
+# shows up here the next morning instead of on someone's draft night (issue #309,
+# docs/ESPN_MOCK_TEST.md).
+#
+# Joining a mock room needs a signed-in ESPN account: a free test account whose two
+# cookies are the secrets ESPN_TEST_S2 and ESPN_TEST_SWID. Without them the live part
+# says "skipped" and changes nothing. Before that, every run (and every pull request
+# that touches the pieces involved) rehearses the whole test on a recorded ESPN mock
+# played by a stand-in ESPN, and checks that two injected ESPN breakages make it fail.
+#
+# Alerts: one GitHub issue labelled espn-mock-alert, opened only after two drafting
+# runs in a row failed (ESPN's own page is flaky now and then), closed by a pass
+# (deploy/server_alert.py espn-mock). Free: the repository is public.
+
+on:
+  schedule:
+    # 09:17 UTC: 3:17 AM Central in winter, 4:17 AM in summer. One mock a night.
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/espn-mock.yml"
+      - "clients/src/extension/espn-*.ts"
+      - "clients/src/core/espn.ts"
+      - "clients/src/extension/manifest.json"
+      - "clients/tests/espn-live/**"
+      - "clients/tests/e2e/panel.mjs"
+      - "backend/src/ontheclock/adapters/espn/**"
+      - "backend/src/ontheclock/api/espn.py"
+      - "backend/tests/espn_live/**"
+      - "deploy/server_alert.py"
+
+permissions:
+  contents: read
+  issues: write
+  # The alert reads earlier runs' step results to tell a second failure from a first.
+  actions: read
+
+concurrency:
+  group: espn-mock-${{ github.event_name == 'pull_request' && github.ref || 'nightly' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mock:
+    name: rehearse, then draft a live ESPN mock
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/espn-mock-out
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install the server
+        working-directory: backend
+        timeout-minutes: 5
+        run: uv sync --locked
+      - name: Install the clients
+        working-directory: clients
+        timeout-minutes: 5
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: clients
+        timeout-minutes: 6
+        run: |
+          # As in clients.yml: leave out a package source this job needs nothing from.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+          npx playwright-core install --with-deps chromium
+      - name: Build the extension
+        working-directory: clients
+        timeout-minutes: 3
+        run: npm run build:extension
+      - name: The alert script's own tests
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
+      - name: Write the rehearsal (a recorded ESPN mock)
+        working-directory: backend
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          uv run python -m tests.espn_live.bundle "$RUNNER_TEMP/bundle.json"
+      - name: Rehearsal on a stand-in ESPN passes
+        working-directory: clients
+        timeout-minutes: 8
+        env:
+          OTC_BUNDLE: ${{ runner.temp }}/bundle.json
+          OTC_REHEARSAL_PICKS: "96"
+        run: |
+          OTC_OUT="$OUT/rehearsal" node tests/espn-live/nightly.mjs rehearsal
+          python3 - "$OUT/rehearsal/result.json" <<'EOF'
+          import json, sys
+          result = json.load(open(sys.argv[1]))
+          print(json.dumps(result["stats"]))
+          assert result["result"] == "ok", f"the rehearsal must pass: {result['problems']}"
+          EOF
+      - name: Injected ESPN breakages make it fail loudly
+        working-directory: clients
+        timeout-minutes: 8
+        env:
+          OTC_BUNDLE: ${{ runner.temp }}/bundle.json
+          OTC_REHEARSAL_PICKS: "24"
+        run: |
+          # "selected": ESPN renames its pick line; "css": ESPN restyles its board.
+          for breakage in selected:Board css:Room; do
+            name="${breakage%%:*}" kind="${breakage##*:}"
+            OTC_ESPN_BREAK="$name" OTC_OUT="$OUT/break-$name" node tests/espn-live/nightly.mjs rehearsal
+            python3 - "$OUT/break-$name/result.json" "$kind" <<'EOF'
+          import json, sys
+          result = json.load(open(sys.argv[1]))
+          kind = sys.argv[2]
+          print(result["problems"][:3])
+          assert result["result"] == "failed", "an ESPN breakage must fail the test"
+          assert any(p.startswith(kind + ":") for p in result["problems"]), f"expected a {kind}: line"
+          EOF
+          done
+      - name: Live mock draft
+        id: live
+        # A pull request only rehearses: one live mock a night is plenty for ESPN.
+        if: github.event_name != 'pull_request'
+        working-directory: clients
+        timeout-minutes: 26
+        env:
+          ESPN_TEST_S2: ${{ secrets.ESPN_TEST_S2 }}
+          ESPN_TEST_SWID: ${{ secrets.ESPN_TEST_SWID }}
+        run: |
+          OTC_OUT="$OUT/live" node tests/espn-live/nightly.mjs live
+          result=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"])' "$OUT/live/result.json")
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          python3 - "$OUT/live/result.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"## Live ESPN mock draft: {r['summary']}\n")
+          for p in r["problems"]:
+              print(f"- {p}")
+          print(f"\n`{json.dumps(r['stats'])}`")
+          EOF
+          if [ "$result" = failed ]; then
+            echo "::warning::The live ESPN mock draft failed; an issue opens if the next drafting run fails too."
+          fi
+      - name: "Mark: the live mock draft failed"
+        if: steps.live.outputs.result == 'failed'
+        run: echo "failed"
+      - name: "Mark: the live mock draft passed"
+        if: steps.live.outputs.result == 'ok'
+        run: echo "passed"
+      - name: Open, update or close the alert issue
+        if: always() && steps.live.outputs.result != ''
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.live.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py espn-mock "$RESULT" "$RUN_URL" "$OUT/live/problems.txt"
+      - name: Keep what the runs saw (7 days)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: espn-mock
+          path: ${{ env.OUT }}
+          retention-days: 7
+          if-no-files-found: ignore

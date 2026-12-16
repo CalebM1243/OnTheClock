@@ -150,6 +150,14 @@ export interface CardTeamOut {
   readonly waivers: number;
 }
 
+export interface ClockOut {
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly round: number;
+  readonly roundPick: number;
+  readonly slot: number;
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -395,6 +403,11 @@ export interface KeptOut {
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
+export interface LeaguemateOut {
+  readonly name: string;
+  readonly slot: number;
+}
+
 export interface LikelyPick {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -581,6 +594,45 @@ export interface PowerTeamOut {
   readonly team: number;
 }
 
+export interface PracticePlayer {
+  readonly adp: number;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
+}
+
+export interface PracticePlayers {
+  readonly players: readonly PracticePlayer[];
+}
+
+export interface PracticeState {
+  readonly clock: ClockOut | null;
+  readonly clockTeam: string | null;
+  readonly complete: boolean;
+  readonly draftId: string;
+  readonly leaguemates: readonly LeaguemateOut[];
+  readonly managerId: string;
+  readonly mine: readonly RecentPickOut[];
+  readonly notes: readonly string[];
+  readonly picksMade: number;
+  readonly recent: readonly RecentPickOut[];
+  readonly rounds: number;
+  readonly slot: number;
+  readonly teams: number;
+  readonly totalPicks: number;
+  readonly yourTurn: boolean;
+}
+
+export interface PracticeTeam {
+  readonly name: string;
+  readonly teamId: string;
+}
+
+export interface PracticeTeams {
+  readonly teams: readonly PracticeTeam[];
+}
+
 export interface Prediction {
   readonly baselineName: string;
   readonly meaning: string;
@@ -622,6 +674,15 @@ export interface ProjectionsUsed {
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+}
+
+export interface RecentPickOut {
+  readonly isYou: boolean;
+  readonly name: string;
+  readonly pickNo: number;
+  readonly position: string | null;
+  readonly round: number;
+  readonly team: string;
 }
 
 /**

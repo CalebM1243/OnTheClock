@@ -854,6 +854,40 @@
     "title": "CardTeamOut",
     "type": "object"
    },
+   "ClockOut": {
+    "additionalProperties": false,
+    "properties": {
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "roundPick": {
+      "title": "Roundpick",
+      "type": "integer"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "roundPick",
+     "slot",
+     "managerId"
+    ],
+    "title": "ClockOut",
+    "type": "object"
+   },
    "DeleteRequest": {
     "additionalProperties": false,
     "properties": {
@@ -2055,6 +2089,25 @@
     "title": "LeagueKind",
     "type": "string"
    },
+   "LeaguemateOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "slot",
+     "name"
+    ],
+    "title": "LeaguemateOut",
+    "type": "object"
+   },
    "LikelyPick": {
     "additionalProperties": false,
     "properties": {
@@ -3069,6 +3122,216 @@
     "title": "PowerTeamOut",
     "type": "object"
    },
+   "PracticePlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "adp"
+    ],
+    "title": "PracticePlayer",
+    "type": "object"
+   },
+   "PracticePlayers": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PracticePlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players"
+    ],
+    "title": "PracticePlayers",
+    "type": "object"
+   },
+   "PracticeState": {
+    "additionalProperties": false,
+    "properties": {
+     "clock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClockOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "clockTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clockteam"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "leaguemates": {
+      "items": {
+       "$ref": "#/components/schemas/LeaguemateOut"
+      },
+      "title": "Leaguemates",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "mine": {
+      "items": {
+       "$ref": "#/components/schemas/RecentPickOut"
+      },
+      "title": "Mine",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "picksMade": {
+      "title": "Picksmade",
+      "type": "integer"
+     },
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/RecentPickOut"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "rounds": {
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "totalPicks": {
+      "title": "Totalpicks",
+      "type": "integer"
+     },
+     "yourTurn": {
+      "title": "Yourturn",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draftId",
+     "slot",
+     "managerId",
+     "teams",
+     "rounds",
+     "picksMade",
+     "totalPicks",
+     "complete",
+     "yourTurn",
+     "clock",
+     "clockTeam",
+     "recent",
+     "mine",
+     "leaguemates",
+     "notes"
+    ],
+    "title": "PracticeState",
+    "type": "object"
+   },
+   "PracticeTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamId",
+     "name"
+    ],
+    "title": "PracticeTeam",
+    "type": "object"
+   },
+   "PracticeTeams": {
+    "additionalProperties": false,
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeTeam"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams"
+    ],
+    "title": "PracticeTeams",
+    "type": "object"
+   },
    "Prediction": {
     "additionalProperties": false,
     "properties": {
@@ -3263,6 +3526,52 @@
      "standardStatsUnpaid"
     ],
     "title": "ProjectionsUsed",
+    "type": "object"
+   },
+   "RecentPickOut": {
+    "additionalProperties": false,
+    "properties": {
+     "isYou": {
+      "title": "Isyou",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "team",
+     "isYou",
+     "name",
+     "position"
+    ],
+    "title": "RecentPickOut",
     "type": "object"
    },
    "ResearchUsed": {
@@ -5543,6 +5852,277 @@
     "summary": "Delete Import",
     "tags": [
      "imports"
+    ]
+   }
+  },
+  "/api/v1/practice": {
+   "post": {
+    "description": "Start a practice draft; the answer is its state at the person's first turn.",
+    "operationId": "start_practice_api_v1_practice_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Start Practice",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/leagues/{league_id}": {
+   "get": {
+    "description": "A Sleeper league's teams, to choose which is yours.",
+    "operationId": "practice_league_api_v1_practice_leagues__league_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeTeams"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice League",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}": {
+   "delete": {
+    "operationId": "practice_end_api_v1_practice__draft_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice End",
+    "tags": [
+     "practice"
+    ]
+   },
+   "get": {
+    "operationId": "practice_state_api_v1_practice__draft_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/pick": {
+   "post": {
+    "description": "The person's pick. The computer seats then draft to the person's next turn.",
+    "operationId": "practice_pick_api_v1_practice__draft_id__pick_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Pick",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/players": {
+   "get": {
+    "description": "The players still on the board, best by ADP first.",
+    "operationId": "practice_players_api_v1_practice__draft_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 40,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(QB|RB|WR|TE|K|DEF)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 300,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticePlayers"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Players",
+    "tags": [
+     "practice"
     ]
    }
   },
