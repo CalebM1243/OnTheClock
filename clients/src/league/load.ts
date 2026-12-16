@@ -18,6 +18,8 @@ export type Loaded =
   | { readonly kind: "problem"; readonly message: string };
 
 export const LOAD_TIMEOUT_MS = 30_000;
+/** Where the page remembers which ESPN league it shows. */
+export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;

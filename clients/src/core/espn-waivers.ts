@@ -127,11 +127,13 @@ export interface WaiverSnapshot {
   readonly lineupSlotCounts: Record<string, number>;
   readonly faabBudget: number | null;
   readonly faabSpent: number;
-  readonly teams: { id: number; players: number[]; reserve: number[] }[];
+  readonly teams: { id: number; players: number[]; reserve: number[]; starters: number[] }[];
   readonly players: SnapshotPlayer[];
 }
 
 const IR_SLOT = 21;
+/** Slots that are not starting seats: punter, head coach, bench, IR, and ESPN's unknown 22. */
+const OFF_LINEUP = new Set([18, 19, 20, IR_SLOT, 22]);
 
 /** ESPN's projection in the league's scoring for one period (0: the season). */
 function projection(player: Json, season: number, period: number): number | null {
@@ -184,7 +186,34 @@ interface Teams {
   readonly faabSpent: number;
 }
 
-/** Every team's roster (IR slots marked) and the players on them. */
+interface TeamRoster {
+  readonly ids: number[];
+  readonly reserve: number[];
+  readonly starters: number[];
+}
+
+/** One team's players, with those in IR and in starting slots marked. */
+function rosterOf(
+  team: Json,
+  season: number,
+  period: number,
+  players: Map<number, SnapshotPlayer>,
+): TeamRoster {
+  const out: TeamRoster = { ids: [], reserve: [], starters: [] };
+  for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
+    const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
+    const player = playerFrom(pool.player, season, period);
+    if (player === null) continue;
+    players.set(player.id, player);
+    out.ids.push(player.id);
+    const slot = int((entry as Json).lineupSlotId);
+    if (slot === IR_SLOT) out.reserve.push(player.id);
+    if (slot !== null && !OFF_LINEUP.has(slot)) out.starters.push(player.id);
+  }
+  return out;
+}
+
+/** Every team's roster (IR and starting slots marked) and the players on them. */
 function teamsFrom(league: Json, teamId: number, season: number, period: number): Teams {
   const players = new Map<number, SnapshotPlayer>();
   const teams: WaiverSnapshot["teams"] = [];
@@ -192,17 +221,8 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
   for (const team of list(league.teams).slice(0, 32)) {
     const id = isObject(team) ? int(team.id) : null;
     if (id === null || !isObject(team)) continue;
-    const ids: number[] = [];
-    const reserve: number[] = [];
-    for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
-      const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
-      const player = playerFrom(pool.player, season, period);
-      if (player === null) continue;
-      players.set(player.id, player);
-      ids.push(player.id);
-      if ((entry as Json).lineupSlotId === IR_SLOT) reserve.push(player.id);
-    }
-    teams.push({ id, players: ids, reserve });
+    const { ids, reserve, starters } = rosterOf(team, season, period, players);
+    teams.push({ id, players: ids, reserve, starters });
     if (id === teamId) {
       const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
       faabSpent = Math.max(0, int(counter.acquisitionBudgetSpent) ?? 0);

@@ -44,6 +44,7 @@ const ADVICE: WaiverAdvice = {
   budgetLeft: 74,
   projectionsAt: "2026-10-14T16:00:00Z",
   starters: ["1"],
+  startSit: null,
   roster: [player("1", "Ann Starter"), player("2", "Ben Bench", { injury: "Out", team: null })],
   moves: [
     {

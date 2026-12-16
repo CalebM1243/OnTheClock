@@ -133,6 +133,7 @@ class WaiverService:
             budget_left=_budget_left(settings, obj(team.get("settings"))),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
+            set_lineup=_set_lineup(team),
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
@@ -204,6 +205,12 @@ def _players(roster: Mapping[str, Any], key: str = "players") -> list[str]:
     return (
         [str(p) for p in players if isinstance(p, str | int)] if isinstance(players, list) else []
     )
+
+
+def _set_lineup(roster: Mapping[str, Any]) -> list[str] | None:
+    """Who the team has in its starting slots (``"0"``: an empty slot), or ``None`` when
+    Sleeper doesn't list starters (a league that hasn't set a lineup yet)."""
+    return _players(roster, "starters") if isinstance(roster.get("starters"), list) else None
 
 
 def _active(roster: Mapping[str, Any]) -> list[str]:

@@ -173,8 +173,9 @@ describe("ESPN league pages", () => {
       faabBudget: 1000,
       faabSpent: 120,
       teams: [
-        { id: 3, players: [1, 2, 6], reserve: [6] },
-        { id: 5, players: [11], reserve: [] },
+        // Only player 2 is in a starting slot (RB); 1 is on the bench and 6 on IR.
+        { id: 3, players: [1, 2, 6], reserve: [6], starters: [2] },
+        { id: 5, players: [11], reserve: [], starters: [] },
       ],
     });
     expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);

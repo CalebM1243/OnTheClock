@@ -761,6 +761,16 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+/**
+ * One advised starter and what sitting him would cost.
+ */
+export interface StartSitCall {
+  readonly close: boolean;
+  readonly instead: string | null;
+  readonly margin: number;
+  readonly playerId: string;
+}
+
 export interface TeamPresence {
   readonly presence: Presence;
   readonly slot: number;
@@ -842,6 +852,7 @@ export interface WaiverAdvice {
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly roster: readonly WaiverPlayer[];
+  readonly startSit: WaiverStartSit | null;
   readonly starters: readonly string[];
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
@@ -864,6 +875,21 @@ export interface WaiverPlayer {
   readonly projected: number;
   readonly team: string | null;
   readonly updatedAt: string | null;
+}
+
+/**
+ * This week's lineup advice (docs/WAIVERS.md); player ids are the roster's.
+ */
+export interface WaiverStartSit {
+  readonly calls: readonly StartSitCall[];
+  readonly confident: boolean;
+  readonly gain: number;
+  readonly setLineup: readonly string[] | null;
+  readonly setTotal: number | null;
+  readonly sit: readonly string[];
+  readonly start: readonly string[];
+  readonly starters: readonly string[];
+  readonly total: number;
 }
 
 /**

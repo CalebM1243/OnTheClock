@@ -23,6 +23,8 @@ from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.startsit import StartSit
+from ontheclock.waivers.startsit import start_sit as plan_start_sit
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 STATUS_CHANCE: Mapping[str, float] = {
@@ -196,6 +198,8 @@ class LiveAdvice:
     refresh_seconds: int | None = None
     """How old this week's projections may get before the next ask reads them again
     (``None`` when the server doesn't read them, as for ESPN)."""
+    start_sit: StartSit | None = None
+    """This week's lineup advice against the lineup set now (:mod:`.startsit`)."""
 
 
 def advise(
@@ -209,6 +213,7 @@ def advise(
     projections_at: datetime | None,
     trending: Trending | None = None,
     helper: Helper = HELPER,
+    set_lineup: Sequence[str] | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered)."""
@@ -238,6 +243,7 @@ def advise(
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at,
+        start_sit=plan_start_sit(seats, sorted(roster), positions, worth, set_lineup),
     )  # fmt: skip
 
 

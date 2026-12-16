@@ -18,6 +18,7 @@ from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_ch
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import News
 from ontheclock.waivers.replay import Strategy
+from ontheclock.waivers.startsit_backtest import run_startsit_backtest
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
 
@@ -80,6 +81,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="experiment: a team's second running back gains when the lead back is out "
         "(knowledge.HANDCUFF_SHARE of the lead's points per game)",
+    )
+    waivers.add_argument(
+        "--lineups",
+        action="store_true",
+        help="test start/sit instead of waiver moves: each week's advised lineup from the "
+        "players the team really held vs the lineup the real manager set (--strategies unused)",
     )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
 
@@ -187,7 +194,10 @@ def run(args: argparse.Namespace) -> int:
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     print(_scoring(seasons, stats_for).summary(), file=sys.stderr)
-    report = run_waiver_backtest(seasons, stats_for, strategies, config)
+    if args.lineups:
+        report = run_startsit_backtest(seasons, stats_for, config)
+    else:
+        report = run_waiver_backtest(seasons, stats_for, strategies, config)
     print(report.summary())
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

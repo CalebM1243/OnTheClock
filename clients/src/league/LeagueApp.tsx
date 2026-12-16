@@ -10,7 +10,9 @@ import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../cor
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
 import { Transactions } from "./Transactions";
+import { StartSitPanel } from "./StartSit";
 import {
+  ESPN_CHOICE_KEY,
   ageText,
   leagueIdFromInput,
   loadAdvice,
@@ -44,7 +46,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves">("waivers");
+  const [view, setView] = useState<"waivers" | "startsit" | "moves">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -73,11 +75,27 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "waivers"} onClick={() => setView("waivers")}>
           Waivers
         </button>
+        <button
+          type="button"
+          aria-pressed={view === "startsit"}
+          onClick={() => setView("startsit")}
+        >
+          Start/sit
+        </button>
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
       </div>
-      {view === "moves" ? (
+      {view === "startsit" ? (
+        <StartSitPanel
+          serverUrl={props.serverUrl}
+          storage={storage}
+          fetch={props.fetch}
+          now={props.now}
+          token={token}
+          platform={platform}
+        />
+      ) : view === "moves" ? (
         <MovesPanel {...props} platform={platform} token={token} onKey={useKey} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
@@ -199,8 +217,6 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
   if (advice.newsWindow === null || advice.refreshSeconds === null) return null;
   return Math.max(60, advice.refreshSeconds) * 1000;
 }
-
-const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 
 function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
   return (

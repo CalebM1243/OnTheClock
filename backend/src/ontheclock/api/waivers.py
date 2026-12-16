@@ -30,6 +30,7 @@ from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
+from ontheclock.waivers.startsit import StartSit
 
 router = APIRouter(
     prefix="/api/v1",
@@ -73,6 +74,59 @@ class WaiverTrend(DomainModel):
     """Whether the gain clears the helper's floor for a move (the page says so)."""
 
 
+class StartSitCall(DomainModel):
+    """One advised starter and what sitting him would cost."""
+
+    player_id: str
+    margin: float
+    """Points the lineup loses without him, projected."""
+    instead: str | None
+    """Who would start in his place (a roster player's id); ``None``: nobody can."""
+    close: bool
+    """Whether the margin is within what one week's projection error can flip."""
+
+
+class WaiverStartSit(DomainModel):
+    """This week's lineup advice (docs/WAIVERS.md); player ids are the roster's."""
+
+    starters: list[str]
+    """The advised lineup, best projected first."""
+    total: float
+    set_lineup: list[str] | None
+    """Who is in the starting slots now; ``None`` when the platform didn't say."""
+    set_total: float | None
+    start: list[str]
+    """Players to move into the lineup."""
+    sit: list[str]
+    """Players to take out of it."""
+    gain: float
+    """Projected points the changes add (0 when the lineup set is as good)."""
+    confident: bool
+    """Whether the gain is big enough to follow plainly; smaller changes did not beat
+    managers' own lineups on past seasons (docs/WAIVERS.md)."""
+    calls: list[StartSitCall]
+    """Every advised starter, closest call first."""
+
+    @classmethod
+    def of(cls, plan: StartSit) -> WaiverStartSit:
+        return cls(
+            starters=list(plan.starters),
+            total=round(plan.total, 1),
+            set_lineup=None if plan.set_lineup is None else list(plan.set_lineup),
+            set_total=None if plan.set_total is None else round(plan.set_total, 1),
+            start=list(plan.start),
+            sit=list(plan.sit),
+            gain=round(plan.gain, 1),
+            confident=plan.confident,
+            calls=[
+                StartSitCall(
+                    player_id=c.player, margin=round(c.margin, 1), instead=c.instead, close=c.close
+                )
+                for c in plan.calls
+            ],
+        )
+
+
 class WaiverAdvice(DomainModel):
     week: int
     starters: list[str]
@@ -91,6 +145,7 @@ class WaiverAdvice(DomainModel):
     refresh_seconds: int | None = None
     """How old this week's projections may get before the server reads them again:
     the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
+    start_sit: WaiverStartSit | None = None
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -122,6 +177,7 @@ class WaiverAdvice(DomainModel):
             trending_at=advice.trending_at,
             news_window=advice.news_window,
             refresh_seconds=advice.refresh_seconds,
+            start_sit=None if advice.start_sit is None else WaiverStartSit.of(advice.start_sit),
         )
 
 

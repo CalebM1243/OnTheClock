@@ -32,4 +32,5 @@ export const LEAGUE_CSS = `
 .otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
 .otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
 .otl-pick select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
+.ots-card .otl-verdict { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
 `;

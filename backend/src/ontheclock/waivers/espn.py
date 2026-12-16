@@ -51,6 +51,9 @@ class EspnSnapshotTeam(DomainModel):
     reserve: Annotated[list[int], Field(default_factory=list, max_length=MAX_ROSTER)]
     """Players of ``players`` in an IR slot: still on the team (never free), but
     neither in the lineup nor offered as a drop."""
+    starters: Annotated[list[int] | None, Field(max_length=MAX_ROSTER)] = None
+    """Players of ``players`` in a starting slot now (the lineup the person has set);
+    ``None`` from an extension that doesn't send it."""
 
 
 class EspnSnapshotPlayer(DomainModel):
@@ -151,4 +154,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         players=players,
         budget_left=budget,
         projections_at=read_at,
+        set_lineup=None if mine.starters is None else [str(p) for p in mine.starters],
     )

@@ -3684,6 +3684,43 @@
     "title": "SpeedRow",
     "type": "object"
    },
+   "StartSitCall": {
+    "additionalProperties": false,
+    "description": "One advised starter and what sitting him would cost.",
+    "properties": {
+     "close": {
+      "title": "Close",
+      "type": "boolean"
+     },
+     "instead": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instead"
+     },
+     "margin": {
+      "title": "Margin",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "margin",
+     "instead",
+     "close"
+    ],
+    "title": "StartSitCall",
+    "type": "object"
+   },
    "TeamPresence": {
     "additionalProperties": false,
     "properties": {
@@ -4179,6 +4216,16 @@
       "title": "Roster",
       "type": "array"
      },
+     "startSit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverStartSit"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "starters": {
       "items": {
        "type": "string"
@@ -4339,6 +4386,90 @@
      "perGame"
     ],
     "title": "WaiverPlayer",
+    "type": "object"
+   },
+   "WaiverStartSit": {
+    "additionalProperties": false,
+    "description": "This week's lineup advice (docs/WAIVERS.md); player ids are the roster's.",
+    "properties": {
+     "calls": {
+      "items": {
+       "$ref": "#/components/schemas/StartSitCall"
+      },
+      "title": "Calls",
+      "type": "array"
+     },
+     "confident": {
+      "title": "Confident",
+      "type": "boolean"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "setLineup": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Setlineup"
+     },
+     "setTotal": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settotal"
+     },
+     "sit": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sit",
+      "type": "array"
+     },
+     "start": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Start",
+      "type": "array"
+     },
+     "starters": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Starters",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "starters",
+     "total",
+     "setLineup",
+     "setTotal",
+     "start",
+     "sit",
+     "gain",
+     "confident",
+     "calls"
+    ],
+    "title": "WaiverStartSit",
     "type": "object"
    },
    "WaiverTrend": {

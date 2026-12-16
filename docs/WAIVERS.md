@@ -243,6 +243,40 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+## Start/sit
+
+The League page's **Start/sit** tab (Sleeper and ESPN) shows, for the person's team this
+week: the best lineup from this week's projections (`waivers/startsit.py`: the same
+lineup search as the helper, so flex and superflex seats take the best player of any
+eligible position; a player ruled out counts as 0), the changes from the lineup set now
+(Sleeper's roster `starters`; for ESPN, players the extension saw in starting slots,
+`teams[].starters` in the snapshot), what they add, and every starter's margin: the
+points lost if he sits, with the whole lineup searched again, and who would start
+instead. Margins under 2 points are listed as close calls. A set lineup within 0.05
+points of the best is kept (no churn), and changes under 8 points are shown as too small
+to trust (`confident: false`). Read-only: it never sets a lineup. Kickoff times are not
+in the data, so it can't tell a player whose game is over from one still to play.
+Answer field: `startSit` on both waiver routes.
+
+**Backtest** (`ontheclock backtest waivers --lineups ...`, `waivers/startsit_backtest.py`):
+each seat-week, the advice picks a lineup from the players the team really held that
+week (Knowledge estimates, as for waivers) and keeps the real lineup unless it expects 8+
+more points; both lineups score the week's real points. 40 crawled 2025 Sleeper leagues
+(`sleeper-seasons-test2`), leagues resampled for 95% intervals:
+
+| news known | part | advice - real managers, pts/week |
+| --- | --- | --- |
+| results only (no news from the week itself) | tune / test | -11.5 [-13.6, -9.5] / -10.4 [-11.9, -9.1] |
+| the week's inactives (game-day news) | tune / test | +0.6 [-0.0, +1.4] / +0.3 [-0.2, +1.2] |
+
+Floors tried on the tune part (inactives): 0.05 -> -0.6, 2 -> -0.1, 4 -> +0.3, 8 -> +0.6,
+12 -> +0.6 pts/week; 8 chosen. Without the week's injury news the estimates lose badly to
+managers, who know who is out; with it, the advice comes out about even (no proven
+gain). The live page uses Sleeper's or ESPN's own weekly projections with injury status,
+which this test can't replay (past weekly projections weren't kept; the hourly captures
+start with the 2026 season), so the page calls the advice a second opinion. Re-run on
+the full 2025 crawl and on 2026 once those seasons are in.
+
 ## ESPN leagues
 
 ESPN needs the person's own login for a private league, so the server never reads ESPN
