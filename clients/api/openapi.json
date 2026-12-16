@@ -3193,6 +3193,42 @@
     "title": "SeasonRate",
     "type": "object"
    },
+   "SeasonResult": {
+    "additionalProperties": false,
+    "properties": {
+     "playoffs": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "points": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "season": {
+      "pattern": "^\\d{4}$",
+      "title": "Season",
+      "type": "string"
+     },
+     "seats": {
+      "minimum": 1.0,
+      "title": "Seats",
+      "type": "integer"
+     },
+     "weeks": {
+      "maximum": 18.0,
+      "minimum": 1.0,
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "seats",
+     "weeks",
+     "points",
+     "playoffs"
+    ],
+    "title": "SeasonResult",
+    "type": "object"
+   },
    "SeasonSettings": {
     "additionalProperties": false,
     "description": "How the league's season runs after the draft, as the platform states it.",
@@ -3559,6 +3595,92 @@
      "slowestOwnOdds"
     ],
     "title": "SpeedRow",
+    "type": "object"
+   },
+   "Strategies": {
+    "additionalProperties": false,
+    "description": "What ``GET /api/v1/strategies`` answers.",
+    "properties": {
+     "method": {
+      "title": "Method",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "strategies": {
+      "items": {
+       "$ref": "#/components/schemas/Strategy"
+      },
+      "minItems": 1,
+      "title": "Strategies",
+      "type": "array"
+     },
+     "updated": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Updated",
+      "type": "string"
+     }
+    },
+    "required": [
+     "updated",
+     "method",
+     "source",
+     "strategies"
+    ],
+    "title": "Strategies",
+    "type": "object"
+   },
+   "Strategy": {
+    "additionalProperties": false,
+    "properties": {
+     "finding": {
+      "title": "Finding",
+      "type": "string"
+     },
+     "id": {
+      "pattern": "^[a-z0-9-]{1,40}$",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 60,
+      "title": "Name",
+      "type": "string"
+     },
+     "results": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/SeasonResult"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "rule": {
+      "title": "Rule",
+      "type": "string"
+     },
+     "verdict": {
+      "$ref": "#/components/schemas/Verdict"
+     },
+     "withOdds": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/SeasonResult"
+      },
+      "title": "Withodds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "rule",
+     "verdict",
+     "finding"
+    ],
+    "title": "Strategy",
     "type": "object"
    },
    "TeamPresence": {
@@ -3951,6 +4073,19 @@
     ],
     "title": "ValidationError",
     "type": "object"
+   },
+   "Verdict": {
+    "enum": [
+     "helps",
+     "hurts",
+     "leans-helps",
+     "leans-hurts",
+     "mixed",
+     "noise",
+     "pending"
+    ],
+    "title": "Verdict",
+    "type": "string"
    },
    "WaiverAdvice": {
     "additionalProperties": false,
@@ -5393,6 +5528,28 @@
      }
     },
     "summary": "Stats",
+    "tags": [
+     "stats"
+    ]
+   }
+  },
+  "/api/v1/strategies": {
+   "get": {
+    "description": "Draft strategies tested on real drafts, best first, each with its verdict.",
+    "operationId": "strategies_api_v1_strategies_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Strategies"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Strategies",
     "tags": [
      "stats"
     ]

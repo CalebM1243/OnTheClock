@@ -75,7 +75,7 @@ function Body(props: {
   );
 }
 
-function KeyForm(props: {
+export function KeyForm(props: {
   readonly wrongKey: boolean;
   readonly onKey: (key: string) => void;
 }): JSX.Element {

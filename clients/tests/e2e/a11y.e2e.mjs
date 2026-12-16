@@ -250,7 +250,15 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/terms/", "/guide/"])
+        for (const path of [
+            "/",
+            "/stats/",
+            "/strategies/",
+            "/league/",
+            "/privacy/",
+            "/terms/",
+            "/guide/",
+        ])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],

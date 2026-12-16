@@ -179,9 +179,10 @@ class Settings(BaseSettings):
     """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
     Not set: not served. The Docker image sets it."""
     stats_public: bool = False
-    """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
-    without a key, so the page can be shown publicly. Off: it needs a key like the
-    rest of the API. Nothing else is opened."""
+    """Opens ``GET /api/v1/stats`` and ``GET /api/v1/strategies`` (the data of the
+    stats page, ``/app/stats/``, and the strategies page, ``/app/strategies/``) to
+    callers without a key, so the pages can be shown publicly. Off: they need a key
+    like the rest of the API. Nothing else is opened."""
     client_ip_header: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
     """The request header that holds the client's real address, set by the host's own
     proxy (on Railway, ``X-Real-IP``, which its edge always overwrites). When set and

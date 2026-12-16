@@ -661,6 +661,14 @@ export interface SeasonRate {
   readonly manager: number;
 }
 
+export interface SeasonResult {
+  readonly playoffs: Interval;
+  readonly points: Interval;
+  readonly season: string;
+  readonly seats: number;
+  readonly weeks: number;
+}
+
 /**
  * How the league's season runs after the draft, as the platform states it.
  */
@@ -737,6 +745,26 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+/**
+ * What `GET /api/v1/strategies` answers.
+ */
+export interface Strategies {
+  readonly method: string;
+  readonly source: string;
+  readonly strategies: readonly Strategy[];
+  readonly updated: string;
+}
+
+export interface Strategy {
+  readonly finding: string;
+  readonly id: string;
+  readonly name: string;
+  readonly results: readonly SeasonResult[];
+  readonly rule: string;
+  readonly verdict: Verdict;
+  readonly withOdds: readonly SeasonResult[];
+}
+
 export interface TeamPresence {
   readonly presence: Presence;
   readonly slot: number;
@@ -803,6 +831,17 @@ export interface UpcomingPickOutlook {
   readonly pickNo: number;
   readonly teamSlot: number;
 }
+
+export const Verdict_VALUES = [
+  "helps",
+  "hurts",
+  "leans-helps",
+  "leans-hurts",
+  "mixed",
+  "noise",
+  "pending",
+] as const;
+export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
   readonly budgetLeft: number | null;
