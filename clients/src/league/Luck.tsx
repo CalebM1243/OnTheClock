@@ -5,6 +5,7 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
+import { fitName } from "./bar-names";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
  * read the ESPN schedule. */
@@ -123,14 +124,17 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
 }
 
 const ROW = 30;
-const LABEL = 132;
-const LABEL_CHARS = 16;
+/** Team names in the first LABEL px, then room for a value label on each side of the
+ * bars, so the longest bar's label never lands on a name. */
+export const LABEL = 180;
+export const VALUE_ROOM = 44;
+const WIDTH = 640;
+const HALF = (WIDTH - LABEL - 2 * VALUE_ROOM) / 2;
 
 /** A name short enough for the chart's label column (the table has it whole). */
 export function shortName(name: string): string {
-  return name.length <= LABEL_CHARS ? name : `${name.slice(0, LABEL_CHARS - 1).trimEnd()}…`;
+  return fitName(name, LABEL - 10);
 }
-const WIDTH = 640;
 
 /** Horizontal bars of luck per team, zero in the middle. */
 export function LuckBars(props: {
@@ -140,8 +144,8 @@ export function LuckBars(props: {
   const { teams } = props;
   const teamLabel = props.label ?? plain;
   const reach = Math.max(0.5, ...teams.map((t) => Math.abs(t.luck)));
-  const zero = LABEL + (WIDTH - LABEL - 40) / 2;
-  const scale = (WIDTH - LABEL - 40) / 2 / reach;
+  const zero = LABEL + VALUE_ROOM + HALF;
+  const scale = HALF / reach;
   const height = teams.length * ROW + 8;
   return (
     <svg
