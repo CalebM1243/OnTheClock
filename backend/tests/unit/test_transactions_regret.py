@@ -108,3 +108,13 @@ def test_regret_of_uses_the_schedule_and_stops_at_the_regular_season() -> None:
     assert card.opponents_known
     assert {t.team: t.wins_lost for t in card.teams} == {1: 1, 2: 0}
     assert all(w.week <= 2 for t in card.teams for w in t.weeks)
+
+
+def test_a_starter_missing_from_the_roster_list_still_counts() -> None:
+    # The platform listed rb2 as started but left him out of the roster: the best lineup
+    # must still be able to start him, or it would score below the real one.
+    data = season({"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}, {1: {"rb2", "wr1"}})
+    rosters = {1: {1: frozenset({"rb1", "wr1", "wr2"})}}
+    data = SeasonData(data.seats, data.positions, rosters, data.points, {}, data.starters)
+    (team,) = lineup_regret(data, NAMES).teams
+    assert (team.actual, team.best, team.regret) == (15.0, 21.0, 6.0)

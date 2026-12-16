@@ -739,6 +739,17 @@
    "CardSideOut": {
     "additionalProperties": false,
     "properties": {
+     "firstWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Firstweek"
+     },
      "gain": {
       "title": "Gain",
       "type": "number"
@@ -750,6 +761,13 @@
       "title": "Gets",
       "type": "array"
      },
+     "getsPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Getsphotos",
+      "type": "array"
+     },
      "gives": {
       "items": {
        "type": "string"
@@ -757,9 +775,30 @@
       "title": "Gives",
       "type": "array"
      },
+     "givesPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Givesphotos",
+      "type": "array"
+     },
      "team": {
       "title": "Team",
       "type": "integer"
+     },
+     "trail": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Trail",
+      "type": "array"
+     },
+     "trailWeeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Trailweeks",
+      "type": "array"
      },
      "weeks": {
       "title": "Weeks",
@@ -771,7 +810,12 @@
      "gets",
      "gives",
      "gain",
-     "weeks"
+     "weeks",
+     "getsPhotos",
+     "givesPhotos",
+     "firstWeek",
+     "trail",
+     "trailWeeks"
     ],
     "title": "CardSideOut",
     "type": "object"
@@ -808,6 +852,40 @@
      "moves"
     ],
     "title": "CardTeamOut",
+    "type": "object"
+   },
+   "ClockOut": {
+    "additionalProperties": false,
+    "properties": {
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "roundPick": {
+      "title": "Roundpick",
+      "type": "integer"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "roundPick",
+     "slot",
+     "managerId"
+    ],
+    "title": "ClockOut",
     "type": "object"
    },
    "DeleteRequest": {
@@ -1456,6 +1534,25 @@
     "title": "DraftType",
     "type": "string"
    },
+   "DropRegretOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "title": "Player",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     }
+    },
+    "required": [
+     "player",
+     "points"
+    ],
+    "title": "DropRegretOut",
+    "type": "object"
+   },
    "DynastyDraftKind": {
     "enum": [
      "startup",
@@ -1657,6 +1754,27 @@
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
      }
     },
     "required": [
@@ -1971,6 +2089,25 @@
     "title": "LeagueKind",
     "type": "string"
    },
+   "LeaguemateOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "slot",
+     "name"
+    ],
+    "title": "LeaguemateOut",
+    "type": "object"
+   },
    "LikelyPick": {
     "additionalProperties": false,
     "properties": {
@@ -2136,6 +2273,93 @@
      "platformId"
     ],
     "title": "Manager",
+    "type": "object"
+   },
+   "ManagerProfileOut": {
+    "additionalProperties": false,
+    "properties": {
+     "badges": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Badges",
+      "type": "array"
+     },
+     "benchPoints": {
+      "title": "Benchpoints",
+      "type": "number"
+     },
+     "dropRegret": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DropRegretOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hitRate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hitrate"
+     },
+     "lineupEfficiency": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lineupefficiency"
+     },
+     "pickupHits": {
+      "title": "Pickuphits",
+      "type": "integer"
+     },
+     "pickups": {
+      "title": "Pickups",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "tradeNet": {
+      "title": "Tradenet",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "trades",
+     "tradeNet",
+     "pickups",
+     "pickupHits",
+     "hitRate",
+     "dropRegret",
+     "lineupEfficiency",
+     "benchPoints",
+     "weeks",
+     "badges"
+    ],
+    "title": "ManagerProfileOut",
     "type": "object"
    },
    "ManagerStart": {
@@ -2770,6 +2994,216 @@
     "title": "Position",
     "type": "string"
    },
+   "PracticePlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "adp"
+    ],
+    "title": "PracticePlayer",
+    "type": "object"
+   },
+   "PracticePlayers": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PracticePlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players"
+    ],
+    "title": "PracticePlayers",
+    "type": "object"
+   },
+   "PracticeState": {
+    "additionalProperties": false,
+    "properties": {
+     "clock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClockOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "clockTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clockteam"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "draftId": {
+      "title": "Draftid",
+      "type": "string"
+     },
+     "leaguemates": {
+      "items": {
+       "$ref": "#/components/schemas/LeaguemateOut"
+      },
+      "title": "Leaguemates",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "mine": {
+      "items": {
+       "$ref": "#/components/schemas/RecentPickOut"
+      },
+      "title": "Mine",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "picksMade": {
+      "title": "Picksmade",
+      "type": "integer"
+     },
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/RecentPickOut"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "rounds": {
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "totalPicks": {
+      "title": "Totalpicks",
+      "type": "integer"
+     },
+     "yourTurn": {
+      "title": "Yourturn",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draftId",
+     "slot",
+     "managerId",
+     "teams",
+     "rounds",
+     "picksMade",
+     "totalPicks",
+     "complete",
+     "yourTurn",
+     "clock",
+     "clockTeam",
+     "recent",
+     "mine",
+     "leaguemates",
+     "notes"
+    ],
+    "title": "PracticeState",
+    "type": "object"
+   },
+   "PracticeTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamId",
+     "name"
+    ],
+    "title": "PracticeTeam",
+    "type": "object"
+   },
+   "PracticeTeams": {
+    "additionalProperties": false,
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeTeam"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams"
+    ],
+    "title": "PracticeTeams",
+    "type": "object"
+   },
    "Prediction": {
     "additionalProperties": false,
     "properties": {
@@ -2964,6 +3398,52 @@
      "standardStatsUnpaid"
     ],
     "title": "ProjectionsUsed",
+    "type": "object"
+   },
+   "RecentPickOut": {
+    "additionalProperties": false,
+    "properties": {
+     "isYou": {
+      "title": "Isyou",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "team",
+     "isYou",
+     "name",
+     "position"
+    ],
+    "title": "RecentPickOut",
     "type": "object"
    },
    "RegretBlunderOut": {
@@ -3735,6 +4215,242 @@
     "title": "SessionOut",
     "type": "object"
    },
+   "Sheet": {
+    "additionalProperties": false,
+    "properties": {
+     "advice": {
+      "$ref": "#/components/schemas/ServedAdvice"
+     },
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AvailabilityReport"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "board": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/SheetPlayer"
+      },
+      "title": "Board",
+      "type": "array"
+     },
+     "noOddsBecause": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nooddsbecause"
+     },
+     "snapshot": {
+      "$ref": "#/components/schemas/DraftSnapshot"
+     }
+    },
+    "required": [
+     "snapshot",
+     "advice",
+     "availability"
+    ],
+    "title": "Sheet",
+    "type": "object"
+   },
+   "SheetPlayer": {
+    "additionalProperties": false,
+    "description": "One player for the sheet's tiers: every projected player still on the board, not\nonly the advice's best options (those leave out the kickers and most backups).",
+    "properties": {
+     "adp": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adp"
+     },
+     "bidUpTo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bidupto"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "points",
+     "value"
+    ],
+    "title": "SheetPlayer",
+    "type": "object"
+   },
+   "SheetSettings": {
+    "additionalProperties": false,
+    "description": "A league's settings, as the person enters them (or the page fills them in).",
+    "properties": {
+     "auction": {
+      "default": false,
+      "title": "Auction",
+      "type": "boolean"
+     },
+     "bench": {
+      "default": 7,
+      "maximum": 30.0,
+      "minimum": 0.0,
+      "title": "Bench",
+      "type": "integer"
+     },
+     "flex": {
+      "default": 1,
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Flex",
+      "type": "integer"
+     },
+     "kicker": {
+      "default": true,
+      "title": "Kicker",
+      "type": "boolean"
+     },
+     "lineup": {
+      "default": "1qb",
+      "enum": [
+       "1qb",
+       "sf",
+       "2qb"
+      ],
+      "title": "Lineup",
+      "type": "string"
+     },
+     "platform": {
+      "default": "espn",
+      "enum": [
+       "espn",
+       "sleeper"
+      ],
+      "title": "Platform",
+      "type": "string"
+     },
+     "scoring": {
+      "default": "ppr",
+      "enum": [
+       "ppr",
+       "half",
+       "std"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "slot": {
+      "maximum": 16.0,
+      "minimum": 1.0,
+      "title": "Slot",
+      "type": "integer"
+     },
+     "slots": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "maximum": 30.0,
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        "maxProperties": 11,
+        "propertyNames": {
+         "$ref": "#/components/schemas/RosterSlot"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slots"
+     },
+     "tePremium": {
+      "default": 0.0,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Tepremium",
+      "type": "number"
+     },
+     "teams": {
+      "maximum": 16.0,
+      "minimum": 2.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teams",
+     "slot"
+    ],
+    "title": "SheetSettings",
+    "type": "object"
+   },
    "SlotStrength": {
     "additionalProperties": false,
     "properties": {
@@ -4135,6 +4851,13 @@
       "title": "Moves",
       "type": "array"
      },
+     "profiles": {
+      "items": {
+       "$ref": "#/components/schemas/ManagerProfileOut"
+      },
+      "title": "Profiles",
+      "type": "array"
+     },
      "readAt": {
       "anyOf": [
        {
@@ -4156,6 +4879,13 @@
         "type": "null"
        }
       ]
+     },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
      },
      "teams": {
       "items": {
@@ -4579,6 +5309,20 @@
        "type": "number"
       },
       "title": "Effects",
+      "type": "array"
+     },
+     "extraEffects": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Extraeffects",
+      "type": "array"
+     },
+     "extraTrades": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Extratrades",
       "type": "array"
      },
      "team": {
@@ -5324,6 +6068,318 @@
     ]
    }
   },
+  "/api/v1/practice": {
+   "post": {
+    "description": "Start a practice draft; the answer is its state at the person's first turn.",
+    "operationId": "start_practice_api_v1_practice_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Start Practice",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/leagues/{league_id}": {
+   "get": {
+    "description": "A Sleeper league's teams, to choose which is yours.",
+    "operationId": "practice_league_api_v1_practice_leagues__league_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeTeams"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice League",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}": {
+   "delete": {
+    "operationId": "practice_end_api_v1_practice__draft_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice End",
+    "tags": [
+     "practice"
+    ]
+   },
+   "get": {
+    "operationId": "practice_state_api_v1_practice__draft_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/pick": {
+   "post": {
+    "description": "The person's pick. The computer seats then draft to the person's next turn.",
+    "operationId": "practice_pick_api_v1_practice__draft_id__pick_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Pick",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/players": {
+   "get": {
+    "description": "The players still on the board, best by ADP first.",
+    "operationId": "practice_players_api_v1_practice__draft_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 40,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(QB|RB|WR|TE|K|DEF)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 300,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticePlayers"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Players",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/sheet": {
+   "post": {
+    "description": "The cheat sheet for a league described by its settings.",
+    "operationId": "sheet_from_settings_api_v1_sheet_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SheetSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Sheet"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no advice for this draft; the detail says why."
+     },
+     "422": {
+      "description": "Not a league the server can draft."
+     },
+     "503": {
+      "description": "Advice is not set up on this server, or (with `Retry-After`) it is not ready yet or the projections can't be read."
+     }
+    },
+    "summary": "Sheet From Settings",
+    "tags": [
+     "sheet"
+    ]
+   }
+  },
   "/api/v1/sleeper/drafts/{draft_id}/advice": {
    "get": {
     "description": "Who the team in ``slot`` should take at its next pick: every player left, by\nwhat he adds to this team now plus what the team can expect from its following\npick if he is taken. It uses projected season points in the league's own scoring\nand, when the draft can be predicted, the chances from ``/availability``. Without\nthem players are ranked by what they add today and ``noOddsBecause`` says why.",
@@ -5882,6 +6938,72 @@
     "summary": "Draft Report",
     "tags": [
      "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/sheet": {
+   "get": {
+    "description": "The cheat sheet for the team in ``slot`` of a Sleeper draft, as it stands.",
+    "operationId": "sleeper_sheet_api_v1_sleeper_drafts__draft_id__sheet_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Sheet"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "No such draft, or no team in that slot."
+     },
+     "409": {
+      "description": "There is no advice for this draft; the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Advice is not set up on this server, or (with `Retry-After`) it is not ready yet or the projections can't be read."
+     }
+    },
+    "summary": "Sleeper Sheet",
+    "tags": [
+     "sheet"
     ]
    }
   },

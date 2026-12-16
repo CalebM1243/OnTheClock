@@ -326,6 +326,61 @@ describe("the dashboard", () => {
     }
   });
 
+  it("keeps the screen on while following, and lets it sleep once the draft is over", async () => {
+    const held = new Set<object>();
+    const request = vi.fn(() => {
+      const sentinel = {
+        release: () => {
+          held.delete(sentinel);
+          return Promise.resolve();
+        },
+        addEventListener: () => undefined,
+      };
+      held.add(sentinel);
+      return Promise.resolve(sentinel);
+    });
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    try {
+      const { last } = show();
+      await follow("123");
+      await waitFor(() => expect(held.size).toBe(1));
+      last().feed({ slot: 7 });
+      expect(held.size).toBe(1); // a draft under way: still on
+      const [live] = demoMessages(demo({ slot: 7, version: 999 }));
+      last().options.onMessage({ ...live, snapshot: { ...live.snapshot, status: "complete" } });
+      expect(held.size).toBe(0);
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "wakeLock");
+    }
+  });
+
+  it("lets the screen sleep when the person leaves the draft", async () => {
+    const held = new Set<object>();
+    const request = vi.fn(() => {
+      const sentinel = {
+        release: () => {
+          held.delete(sentinel);
+          return Promise.resolve();
+        },
+        addEventListener: () => undefined,
+      };
+      held.add(sentinel);
+      return Promise.resolve(sentinel);
+    });
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    try {
+      show();
+      await follow("123");
+      await waitFor(() => expect(held.size).toBe(1));
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      await screen.findByRole("button", { name: "Follow the draft" });
+      expect(held.size).toBe(0);
+    } finally {
+      Reflect.deleteProperty(navigator, "wakeLock");
+    }
+  });
+
   it("tries at once when the phone's network comes back", async () => {
     const { last } = show();
     await follow("123");

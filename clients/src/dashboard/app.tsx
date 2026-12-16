@@ -23,6 +23,7 @@ import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
+import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
 
@@ -216,7 +217,9 @@ function Setup(props: {
       )}
       <button type="submit">Follow the draft</button>
       <p class="otd-privacy">
+        <a href="/app/practice/">Practice a draft against your leaguemates</a>
         <a href="/app/league/">Waivers, trades and pickups</a>
+        <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
         <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>
         <a href="/app/account/">See or delete your data</a>
@@ -272,8 +275,9 @@ function openChannel(
  * the phone says its network is back, or when the page is looked at again: a phone
  * that slept in a pocket drops the connection, and a browser slows a hidden page's
  * timers, so the board could still be the old one when the person looks to pick.
- * Returns what stops all of it. */
-function run(client: ClientLike): () => void {
+ * The screen is kept on meanwhile (a locked phone drops the connection too), until
+ * `store` hears that the draft is over. Returns what stops all of it. */
+function run(client: ClientLike, store: DraftStore): () => void {
   client.start();
   const online = (): void => client.online();
   const shown = (): void => {
@@ -281,7 +285,17 @@ function run(client: ClientLike): () => void {
   };
   window.addEventListener("online", online);
   document.addEventListener("visibilitychange", shown);
+  let releaseScreen: (() => void) | null = keepScreenOn();
+  const letScreenSleep = (): void => {
+    releaseScreen?.();
+    releaseScreen = null;
+  };
+  const unsubscribe = store.subscribe((state) => {
+    if (state.live?.snapshot.status === "complete") letScreenSleep();
+  });
   return () => {
+    unsubscribe();
+    letScreenSleep();
     window.removeEventListener("online", online);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
@@ -366,7 +380,7 @@ export function App(props: AppProps): JSX.Element {
     );
     if (made === null) return undefined;
     setClient(made);
-    const stop = run(made);
+    const stop = run(made, store);
     return () => {
       stop();
       setClient(null);

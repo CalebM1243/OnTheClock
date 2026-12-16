@@ -4,63 +4,23 @@
  * against the lineup it really started, plus the wins that gap cost.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 
 import type { RegretBlunderOut, RegretOut, RegretTeamOut } from "../core/api.gen";
-import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
-export interface RegretProps {
-  readonly serverUrl: string;
-  readonly fetch: LeagueFetch;
-  readonly token: string;
-  readonly platform: Platform;
-  readonly leagueId: string;
-}
-
-export function Regret(props: RegretProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
-  const [loaded, setLoaded] = useState<LoadedCard | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadTransactions(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Checking every lineup…</p>;
-  if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
-  }
-  if (loaded.kind === "problem") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-  const { regret } = loaded.card;
-  if (regret === null || regret.teams.length === 0) {
+/** The tab's panel, given the graded card's regret (``null``: nothing scored yet). */
+export function RegretPanel(props: {
+  readonly regret: RegretOut | null | undefined;
+  /** A team's name as the page shows it. */
+  readonly label: Label;
+}): JSX.Element {
+  const { regret } = props;
+  if (regret === null || regret === undefined || regret.teams.length === 0) {
     return <p class="ots-status">No lineups to compare yet: no week has been scored.</p>;
   }
-  return <RegretView regret={regret} />;
+  return <RegretView regret={regret} label={props.label} />;
 }
 
-export function teamLabel(team: number): string {
-  return `Team ${team}`;
-}
+type Label = (team: number) => string;
 
 /** The share of the best lineup's points the team really scored, as a whole percent. */
 export function efficiency(team: Pick<RegretTeamOut, "actual" | "best">): number {
@@ -76,20 +36,20 @@ export function heat(value: number, worst: number): number {
   return worst <= 0 ? 0 : Math.min(1, Math.max(0, value / worst));
 }
 
-function RegretView(props: { readonly regret: RegretOut }): JSX.Element {
-  const { regret } = props;
+function RegretView(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
   return (
     <>
-      <Leaderboard regret={regret} />
-      <WeekGrid regret={regret} />
-      <section class="ots-card" aria-labelledby="otr-blunders-title">
-        <h2 id="otr-blunders-title">Costliest weeks</h2>
+      <Leaderboard regret={regret} label={label} />
+      <WeekGrid regret={regret} label={label} />
+      <section class="ots-card" aria-labelledby="otb-blunders-title">
+        <h2 id="otb-blunders-title">Costliest weeks</h2>
         {regret.blunders.length === 0 ? (
           <p>Every lineup was the best one. Nothing to show.</p>
         ) : (
           <ol class="otl-moves">
             {regret.blunders.map((b, index) => (
-              <BlunderItem key={index} blunder={b} />
+              <BlunderItem key={index} blunder={b} label={label} />
             ))}
           </ol>
         )}
@@ -102,9 +62,9 @@ function RegretView(props: { readonly regret: RegretOut }): JSX.Element {
   );
 }
 
-function lead(regret: RegretOut): string {
+function lead(regret: RegretOut, label: Label): string {
   const worst = regret.teams[0] as RegretTeamOut;
-  const head = `${teamLabel(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${regret.weeks} weeks.`;
+  const head = `${label(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${regret.weeks} weeks.`;
   if (!regret.opponentsKnown) return head;
   const lost = regret.teams.reduce((n, t) => n + t.winsLost, 0);
   if (lost === 0) return `${head} No team lost a game it could have won with its best lineup.`;
@@ -112,22 +72,22 @@ function lead(regret: RegretOut): string {
   return `${head} Across the league, ${lost} ${what} with the best lineup.`;
 }
 
-function Leaderboard(props: { readonly regret: RegretOut }): JSX.Element {
-  const { regret } = props;
+function Leaderboard(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
   const most = Math.max(...regret.teams.map((t) => t.regret), 1);
   return (
-    <section class="ots-card" aria-labelledby="otr-title">
-      <h2 id="otr-title">Points left on the bench</h2>
-      <p class="otr-lead">{lead(regret)}</p>
-      <ol class="otr-board">
+    <section class="ots-card" aria-labelledby="otb-title">
+      <h2 id="otb-title">Points left on the bench</h2>
+      <p class="otb-lead">{lead(regret, label)}</p>
+      <ol class="otb-board">
         {regret.teams.map((team) => (
-          <li key={team.team} class="otr-row">
-            <span class="otr-name">{teamLabel(team.team)}</span>
-            <span class="otr-bar" aria-hidden="true">
-              <span class="otr-fill" style={{ width: `${(team.regret / most) * 100}%` }} />
+          <li key={team.team} class="otb-row">
+            <span class="otb-name">{label(team.team)}</span>
+            <span class="otb-bar" aria-hidden="true">
+              <span class="otb-fill" style={{ width: `${(team.regret / most) * 100}%` }} />
             </span>
-            <span class="otr-num">{team.regret.toFixed(1)} pts</span>
-            <span class="otr-sub">
+            <span class="otb-num">{team.regret.toFixed(1)} pts</span>
+            <span class="otb-sub">
               {efficiency(team)}% of its best lineup · {perWeek(team).toFixed(1)} a week
               {regret.opponentsKnown
                 ? ` · ${team.winsLost} lost ${team.winsLost === 1 ? "win" : "wins"}`
@@ -140,18 +100,18 @@ function Leaderboard(props: { readonly regret: RegretOut }): JSX.Element {
   );
 }
 
-function WeekGrid(props: { readonly regret: RegretOut }): JSX.Element {
-  const { regret } = props;
+function WeekGrid(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
   const teams = regret.teams;
   const weeks = [...new Set(teams.flatMap((t) => t.weeks.map((w) => w.week)))].sort(
     (a, b) => a - b,
   );
   const worstCell = Math.max(...teams.flatMap((t) => t.weeks.map((w) => w.regret)), 1);
   return (
-    <section class="ots-card" aria-labelledby="otr-weeks-title">
-      <h2 id="otr-weeks-title">Week by week</h2>
-      <div class="otr-scroll">
-        <table class="otr-grid">
+    <section class="ots-card" aria-labelledby="otb-weeks-title">
+      <h2 id="otb-weeks-title">Week by week</h2>
+      <div class="otb-scroll">
+        <table class="otb-grid">
           <thead>
             <tr>
               <th scope="col">Team</th>
@@ -164,7 +124,7 @@ function WeekGrid(props: { readonly regret: RegretOut }): JSX.Element {
           </thead>
           <tbody>
             {teams.map((team) => (
-              <GridRow key={team.team} team={team} weeks={weeks} worst={worstCell} />
+              <GridRow key={team.team} team={team} weeks={weeks} worst={worstCell} label={label} />
             ))}
           </tbody>
         </table>
@@ -183,23 +143,24 @@ function GridRow(props: {
   readonly team: RegretTeamOut;
   readonly weeks: readonly number[];
   readonly worst: number;
+  readonly label: Label;
 }): JSX.Element {
-  const { team, weeks, worst } = props;
+  const { team, weeks, worst, label } = props;
   const byWeek = new Map(team.weeks.map((w) => [w.week, w]));
   return (
     <tr>
-      <th scope="row">{teamLabel(team.team)}</th>
+      <th scope="row">{label(team.team)}</th>
       {weeks.map((w) => {
         const cell = byWeek.get(w);
-        if (cell === undefined) return <td key={w} class="otr-empty" />;
+        if (cell === undefined) return <td key={w} class="otb-empty" />;
         const shade = (0.08 + 0.72 * heat(cell.regret, worst)).toFixed(2);
         const note = cell.lostWin ? ", cost a win" : "";
         return (
           <td
             key={w}
-            class={cell.lostWin ? "otr-cell otr-lost" : "otr-cell"}
+            class={cell.lostWin ? "otb-cell otb-lost" : "otb-cell"}
             style={{ backgroundColor: `rgba(214, 140, 26, ${shade})` }}
-            title={`${teamLabel(team.team)}, week ${w}: ${cell.regret.toFixed(1)} left on the bench (${cell.actual.toFixed(1)} of ${cell.best.toFixed(1)})${note}`}
+            title={`${label(team.team)}, week ${w}: ${cell.regret.toFixed(1)} left on the bench (${cell.actual.toFixed(1)} of ${cell.best.toFixed(1)})${note}`}
           >
             {cell.regret < 0.5 ? "·" : Math.round(cell.regret)}
           </td>
@@ -209,12 +170,15 @@ function GridRow(props: {
   );
 }
 
-function BlunderItem(props: { readonly blunder: RegretBlunderOut }): JSX.Element {
-  const { blunder } = props;
+function BlunderItem(props: {
+  readonly blunder: RegretBlunderOut;
+  readonly label: Label;
+}): JSX.Element {
+  const { blunder, label } = props;
   return (
     <li class="otl-move">
       <strong>
-        {teamLabel(blunder.team)} · week {blunder.week}
+        {label(blunder.team)} · week {blunder.week}
         {blunder.lostWin ? " · cost a win" : ""}
       </strong>
       <span class="otl-gain">{blunder.regret.toFixed(1)} pts</span>

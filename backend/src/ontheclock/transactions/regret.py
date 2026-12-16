@@ -121,8 +121,8 @@ def lineup_regret(
         actual = {team: sum(points.get(p, 0.0) for p in lineup) for team, lineup in started.items()}
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
-            if team in started:
-                best[team] = _best(data, week, roster)
+            if team in started:  # a starter missing from the roster list still counts
+                best[team] = _best(data, week, roster | started[team])
         for team, (best_points, best_set) in best.items():
             real = actual[team]
             regret = max(0.0, best_points - real)

@@ -24,7 +24,7 @@ export const LEAGUE_CSS = `
 .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 15px; }
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
-.otl-table th:nth-child(3), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-table th:not(:first-child), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .otl-hurt { color: #ff8a7a; font-weight: 600; }
 .ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
 .otl-platforms { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
@@ -32,20 +32,4 @@ export const LEAGUE_CSS = `
 .otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
 .otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
 .otl-pick select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
-.otr-lead { font-size: 16px; }
-.otr-board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.otr-row { display: grid; grid-template-columns: minmax(80px, 150px) 1fr auto; gap: 2px 12px; align-items: center; }
-.otr-name { font-weight: 600; overflow-wrap: anywhere; }
-.otr-bar { height: 14px; border-radius: 7px; background: #0f1318; border: 1px solid #2a323d; overflow: hidden; }
-.otr-fill { display: block; height: 100%; background: #d68c1a; border-radius: 7px; }
-.otr-num { font-variant-numeric: tabular-nums; font-weight: 700; color: #ffb224; text-align: right; }
-.otr-sub { grid-column: 1 / -1; color: #a7b1bf; font-size: 13px; }
-@media (max-width: 520px) { .otr-row { grid-template-columns: 1fr auto; } .otr-bar { grid-column: 1 / -1; grid-row: 2; } .otr-sub { grid-row: 3; } }
-.otr-scroll { overflow-x: auto; }
-.otr-grid { border-collapse: separate; border-spacing: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.otr-grid th { font-weight: 600; color: #a7b1bf; padding: 2px 4px; text-align: center; white-space: nowrap; }
-.otr-grid th[scope="row"] { text-align: left; color: #eef1f5; padding-right: 10px; }
-.otr-cell { min-width: 30px; height: 28px; text-align: center; border-radius: 5px; color: #fff; }
-.otr-empty { background: #0f1318; border-radius: 5px; }
-.otr-lost { outline: 2px solid #fff; outline-offset: -2px; }
 `;

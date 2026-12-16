@@ -1,0 +1,258 @@
+"""The practice routes: start, pick, who is left, the live channel, who may use it."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from ontheclock.accounts import AccountStore
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+from tests.prediction_helpers import add_adp_season, write_sleeper_models
+
+PRACTICE = "/api/v1/practice"
+LEAGUE = "1180000000000000001"
+
+
+@pytest.fixture(autouse=True)
+def season(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontheclock.main.current_seasons", lambda: ("2026", "2027"))
+
+
+def practice_api(tmp_path: Path, **settings: object) -> TestClient:
+    models = write_sleeper_models(tmp_path / "models")
+    add_adp_season(models, "2027/ppr")
+    values = {
+        "environment": "test",
+        "api_requests_per_minute": 100_000,
+        "models_dir": models,
+        "prediction_runs": 100,
+        **settings,
+    }
+    return TestClient(create_app(Settings(**values)))  # type: ignore[arg-type]
+
+
+def until[T](get: Callable[[], T], wanted: Callable[[T], bool]) -> T:
+    for _ in range(400):
+        answer = get()
+        if wanted(answer):
+            return answer
+    raise AssertionError("never got there")
+
+
+def start(api: TestClient, **body: object) -> dict[str, Any]:
+    response = api.post(PRACTICE, json={"teams": 8, "slot": 3, **body})
+    assert response.status_code == 201, response.text
+    state: dict[str, Any] = response.json()
+    return state
+
+
+def test_a_draft_from_start_to_finish(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        draft_id = state["draftId"]
+        assert draft_id.startswith("practice-")
+        assert state["slot"] == 3
+        assert state["yourTurn"]
+        assert state["picksMade"] == 2
+        assert state["clock"]["slot"] == 3
+        assert [m["name"] for m in state["leaguemates"]] == [
+            "Team 1",
+            "Team 2",
+            "You",
+            *[f"Team {n}" for n in range(4, 9)],
+        ]
+        while not state["complete"]:
+            players = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+            best = players["players"][0]["playerId"]
+            answer = api.post(f"{PRACTICE}/{draft_id}/pick", json={"playerId": best})
+            assert answer.status_code == 200, answer.text
+            state = answer.json()
+        assert state["picksMade"] == state["totalPicks"] == 8 * state["rounds"]
+        assert len(state["mine"]) == state["rounds"]
+        assert api.get(f"{PRACTICE}/{draft_id}").json()["complete"] is True
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"top": 5})
+            live = until(socket.receive_json, lambda m: m["type"] == "live")
+            assert live["snapshot"]["status"] == "complete"
+        assert api.delete(f"{PRACTICE}/{draft_id}").status_code == 204
+        assert api.get(f"{PRACTICE}/{draft_id}").status_code == 404
+
+
+def test_a_bad_pick_is_a_conflict(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with practice_api(tmp_path) as api:
+        draft_id = start(api)["draftId"]
+        assert api.post(f"{PRACTICE}/{draft_id}/pick", json={"playerId": "nope"}).status_code == 409
+        assert api.post(f"{PRACTICE}/{draft_id}/pick", json={}).status_code == 422
+        too_big = {"playerId": "x" * 10_000}
+        assert api.post(f"{PRACTICE}/{draft_id}/pick", json=too_big).status_code == 413
+
+
+def test_settings_that_cant_be_drafted_are_refused(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        assert api.post(PRACTICE, json={"teams": 2}).status_code == 422
+        assert api.post(PRACTICE, json={"lineup": "3qb"}).status_code == 422
+        assert api.post(PRACTICE, json={"surprise": 1}).status_code == 422
+        assert api.get(f"{PRACTICE}/practice-{'0' * 32}").status_code == 404
+        assert api.get(f"{PRACTICE}/not-an-id").status_code == 422
+
+
+def test_no_models_means_no_practice(fake_sleeper: FakeSleeperAPI) -> None:
+    with TestClient(create_app(Settings(environment="test"))) as api:
+        answer = api.post(PRACTICE, json={"teams": 8})
+        assert answer.status_code == 422
+        assert "model" in answer.json()["detail"]
+
+
+def test_the_live_channel_serves_the_board_and_advice(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        draft_id = state["draftId"]
+        url = f"{PRACTICE}/drafts/{draft_id}/channel"
+        with api.websocket_connect(url) as socket:
+            socket.send_json({"slot": 3, "top": 20})
+            seen = {}
+            for _ in range(60):
+                message = socket.receive_json()
+                seen[message["type"]] = message
+                if "availability" in seen and "live" in seen:
+                    break
+            assert seen["live"]["snapshot"]["picksMade"] == 2
+            assert seen["availability"]["report"]["onTheClock"] is True
+            best = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+            api.post(
+                f"{PRACTICE}/{draft_id}/pick", json={"playerId": best["players"][0]["playerId"]}
+            )
+            # The rest of round one (picks 4-8) and round two's slots 8 to 4: ten
+            # computer picks, then the person again at pick 14.
+            moved = until(
+                socket.receive_json,
+                lambda m: m["type"] == "live" and m["snapshot"]["picksMade"] == 3 + 10,
+            )
+            assert moved["snapshot"]["onTheClock"]["slot"] == 3
+
+
+def test_a_league_is_practiced_with_its_leaguemates(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with practice_api(tmp_path) as api:
+        teams = api.get(f"{PRACTICE}/leagues/{LEAGUE}")
+        assert teams.status_code == 200, teams.text
+        listed = teams.json()["teams"]
+        assert len(listed) == 12
+        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[4]["teamId"]})
+        assert answer.status_code == 201, answer.text
+        state = answer.json()
+        assert state["teams"] == 12
+        assert state["rounds"] == 16
+        assert [m["name"] for m in state["leaguemates"]].count("You") == 1
+        assert state["yourTurn"]
+        # The league's own name and ids never reach the practice draft's answer.
+        assert LEAGUE not in json.dumps(state)
+
+
+def test_a_league_that_isnt_a_snake_draft_is_refused(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    with practice_api(tmp_path) as api:
+        answer = api.get(f"{PRACTICE}/leagues/1180000000000000003")
+        assert answer.status_code == 422
+        assert "snake" in answer.json()["detail"]
+        assert (
+            api.post(
+                PRACTICE, json={"sleeperLeague": "1180000000000000003", "team": "1"}
+            ).status_code
+            == 422
+        )
+
+
+def test_only_the_account_that_started_a_draft_may_use_it(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        _, first = store.create("first")
+        _, second = store.create("second")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        mine = {"Authorization": f"Bearer {first}"}
+        theirs = {"Authorization": f"Bearer {second}"}
+        started = api.post(PRACTICE, json={"teams": 8, "slot": 3}, headers=mine)
+        assert started.status_code == 201, started.text
+        draft_id = started.json()["draftId"]
+        assert api.get(f"{PRACTICE}/{draft_id}", headers=mine).status_code == 200
+        assert api.get(f"{PRACTICE}/{draft_id}", headers=theirs).status_code == 404
+        assert api.delete(f"{PRACTICE}/{draft_id}", headers=theirs).status_code == 404
+        assert api.get(f"{PRACTICE}/{draft_id}/players", headers=theirs).status_code == 404
+        assert (
+            api.post(
+                f"{PRACTICE}/{draft_id}/pick", json={"playerId": "p001"}, headers=theirs
+            ).status_code
+            == 404
+        )
+        # The live channel too: another account's hello is answered as for no draft.
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"token": second})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4404
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"token": first, "top": 5})
+            live = until(socket.receive_json, lambda m: m["type"] == "live")
+            assert live["snapshot"]["picks"]
+
+
+def test_accounts_on_one_address_keep_their_own_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The per-person limit counts accounts, not addresses: friends at one draft party
+    don't end each other's drafts."""
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        _, first = store.create("first")
+        _, second = store.create("second")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        mine = {"Authorization": f"Bearer {first}"}
+        theirs = {"Authorization": f"Bearer {second}"}
+        kept = [
+            api.post(PRACTICE, json={"teams": 8}, headers=mine).json()["draftId"] for _ in range(2)
+        ]
+        for _ in range(3):  # past their own limit of 2: their oldest goes, never mine
+            assert api.post(PRACTICE, json={"teams": 8}, headers=theirs).status_code == 201
+        for draft_id in kept:
+            assert api.get(f"{PRACTICE}/{draft_id}", headers=mine).status_code == 200
+
+
+def test_openapi_lists_the_practice_routes(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with practice_api(tmp_path) as api:
+        paths = json.loads(api.get("/openapi.json").text)["paths"]
+    for path in (PRACTICE, f"{PRACTICE}/{{draft_id}}", f"{PRACTICE}/{{draft_id}}/pick"):
+        assert path in paths
+
+
+def test_deleting_the_account_ends_its_practice_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        _, key = store.create("solo")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        mine = {"Authorization": f"Bearer {key}"}
+        draft_id = api.post(PRACTICE, json={"teams": 8}, headers=mine).json()["draftId"]
+        kept = api.get("/api/v1/account", headers=mine).json()["kept"]
+        assert {"what": "Practice drafts being held (server memory only)", "count": 1} in kept
+        deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "solo"}, headers=mine)
+        assert deleted.status_code == 200, deleted.text
+        assert api.app.state.practice_drafts.get(draft_id) is None  # type: ignore[attr-defined]

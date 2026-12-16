@@ -10,8 +10,11 @@ exactly the real score, and the real record falls out as a check.
 Everything the page needs to switch trades on and off without asking the server again
 is sent: the real games, and for every team-week touched by trades a table of effects
 for each combination of undone trades (an exact answer, not a sum of one-trade effects,
-since two trades can compete for one lineup slot). Past :data:`MAX_TRADES_PER_WEEK`
-trades on one team in one week the extra ones are always counted as real.
+since two trades can compete for one lineup slot). A team-week with more than
+:data:`MAX_TRADES_PER_WEEK` trades in play (every trade the team made up to that week
+counts, since an undone trade still changes the roster) gets the exact table for the
+ones that move its lineup most and each other trade's own effect, added to the table
+when switched off: every trade can still be switched, the combination is approximate.
 """
 
 from __future__ import annotations
@@ -24,12 +27,12 @@ from ontheclock.transactions.grade import (
     MoveKind,
     SeasonData,
     Side,
-    _effective_week,
     _lineup_points,
+    effective_week,
 )
 
 MAX_TRADES_PER_WEEK = 5
-"""One team-week table has up to 2**5 entries."""
+"""One team-week's exact table covers up to this many trades (2**5 entries)."""
 DEFAULT_REGULAR_WEEKS = 14
 
 
@@ -75,6 +78,10 @@ class Cell:
     week: int
     trades: tuple[int, ...]
     effects: tuple[float, ...]
+    extra_trades: tuple[int, ...] = ()
+    """Trades past the exact table (more than :data:`MAX_TRADES_PER_WEEK` in play)."""
+    extra_effects: tuple[float, ...] = ()
+    """Each extra trade's own effect, added when it is switched off."""
 
 
 @dataclass(frozen=True)
@@ -114,11 +121,7 @@ def whatif_of(
                 continue
             if (week, team) not in real:
                 real[(week, team)] = _lineup_points(data, week, roster)
-            effects = []
-            for mask in range(1 << len(active)):
-                alt = _undo(roster, [trades[i].sides for i in active], team, mask)
-                effects.append(round(_lineup_points(data, week, alt) - real[(week, team)], 2))
-            cells.append(Cell(team, week, tuple(active), tuple(effects)))
+            cells.append(_cell(data, trades, team, week, roster, active, real[(week, team)]))
     return WhatIf(
         tuple(teams),
         tuple(_trade(t, names) for t in trades),
@@ -126,6 +129,39 @@ def whatif_of(
         tuple(cells),
         schedule.regular_weeks,
         schedule.playoff_teams,
+    )
+
+
+def _cell(
+    data: SeasonData,
+    trades: Sequence[Move],
+    team: int,
+    week: int,
+    roster: frozenset[str],
+    active: Sequence[int],
+    real: float,
+) -> Cell:
+    def effect(chosen: Sequence[int], mask: int) -> float:
+        alt = _undo(roster, [trades[i].sides for i in chosen], team, mask)
+        return round(_lineup_points(data, week, alt) - real, 2)
+
+    exact = list(active)
+    extra: list[tuple[int, float]] = []
+    if len(active) > MAX_TRADES_PER_WEEK:
+        alone = {i: effect([i], 1) for i in active}
+        # The trades that move this week's lineup most get the exact table; the newest
+        # first among equals.
+        ranked = sorted(active, key=lambda i: (-abs(alone[i]), -i))
+        exact = sorted(ranked[:MAX_TRADES_PER_WEEK])
+        extra = [(i, alone[i]) for i in sorted(ranked[MAX_TRADES_PER_WEEK:])]
+    effects = tuple(effect(exact, mask) for mask in range(1 << len(exact)))
+    return Cell(
+        team,
+        week,
+        tuple(exact),
+        effects,
+        tuple(i for i, _ in extra),
+        tuple(v for _, v in extra),
     )
 
 
@@ -143,11 +179,11 @@ def _active(
             continue
         key = (index, team)
         if key not in first:
-            first[key] = _effective_week(data, trade, side)
+            first[key] = effective_week(data, trade, side)
         start = first[key]
         if start is not None and start <= week:
             out.append(index)
-    return out[:MAX_TRADES_PER_WEEK]
+    return out
 
 
 def _undo(

@@ -140,6 +140,13 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         assert trade["winner"] == 1
         assert {s["team"]: s["gain"] for s in trade["sides"]} == {1: 18.0, 2: -17.0}
         assert api.get(url).json()["moves"][0]["winner"] == 1
+        # Each team's profile: the trade counts for both, and lineups were known.
+        profiles = {p["team"]: p for p in response.json()["profiles"]}
+        assert profiles[1]["trades"] == profiles[2]["trades"] == 1
+        assert profiles[1]["tradeNet"] == 18.0
+        assert profiles[2]["tradeNet"] == -17.0
+        assert profiles[1]["lineupEfficiency"] is not None
+        assert profiles[1]["dropRegret"] is None
 
 
 def test_the_espn_history_carries_the_what_if_schedule() -> None:
@@ -181,6 +188,16 @@ def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
     with _api() as api:
         response = api.post("/api/v1/espn/leagues/555/transactions", json=_history() | change)
         assert response.status_code == 422
+
+
+def test_espn_team_names_come_back_on_the_card() -> None:
+    history = _history() | {"teams": [{"id": 1, "name": " Little Lambs "}, {"id": 2, "name": ""}]}
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).json()["teamNames"] == {"1": "Little Lambs"}
+        assert api.get(url).json()["teamNames"] == {"1": "Little Lambs"}
+        # An older extension sends no names: the card still works.
+        assert api.post(url, json=_history()).json()["teamNames"] == {}
 
 
 def test_an_espn_defense_has_a_negative_id() -> None:
