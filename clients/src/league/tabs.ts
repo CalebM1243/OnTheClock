@@ -2,6 +2,7 @@
 import { luckTab } from "./LuckTab";
 import { draftTab } from "./draft-tab";
 import { managersTab, movesTab, recapTab } from "./Moves";
+import { oddsTab } from "./Odds";
 import { regretTab } from "./RegretTab";
 import { powerTab } from "./PowerRankings";
 import type { LeagueTab } from "./types";
@@ -16,6 +17,7 @@ export const TABS: readonly LeagueTab[] = [
   luckTab,
   recapTab,
   managersTab,
+  oddsTab,
   draftTab,
   powerTab,
 ];

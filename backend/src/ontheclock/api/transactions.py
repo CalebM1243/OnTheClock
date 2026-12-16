@@ -23,6 +23,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
@@ -474,6 +475,8 @@ async def espn_transactions_from_history(
     get_power_store_of(request.app).put(
         _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
     )
+    odds = await asyncio.to_thread(espn_report, snapshot, read_at)
+    keep_espn_odds(request.app, _caller_key(request), league_id, snapshot.season, odds)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 
