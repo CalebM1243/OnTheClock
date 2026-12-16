@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, TeamTotal
+from ontheclock.transactions.whatif import WhatIf
 
 MAX_NAMES_PER_SIDE = 12
 
@@ -34,16 +35,20 @@ class Card:
     """Biggest swing first."""
     teams: tuple[TeamTotal, ...]
     weeks_graded: int
+    whatif: WhatIf | None = None
+    """The standings with and without each trade (:mod:`.whatif`), when the schedule is known."""
 
 
-def card_of(report: Report, names: Mapping[str, str], weeks_graded: int) -> Card:
+def card_of(
+    report: Report, names: Mapping[str, str], weeks_graded: int, whatif: WhatIf | None = None
+) -> Card:
     moves = tuple(
         sorted(
             (_move(grade, names) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    return Card(moves, report.teams, weeks_graded)
+    return Card(moves, report.teams, weeks_graded, whatif)
 
 
 def _move(grade: MoveGrade, names: Mapping[str, str]) -> CardMove:

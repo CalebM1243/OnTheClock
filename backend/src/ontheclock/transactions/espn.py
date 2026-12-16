@@ -17,6 +17,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
+from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, Game, Schedule
 from ontheclock.waivers.espn import roster_positions
 from ontheclock.waivers.live import MAX_SEATS
 from ontheclock.waivers.replay import lineup_seats
@@ -72,6 +73,14 @@ class HistoryPlayer(DomainModel):
     default_position_id: int
 
 
+class HistoryGame(DomainModel):
+    week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
+    home: Annotated[int, Field(ge=0, le=1000)]
+    away: Annotated[int, Field(ge=0, le=1000)]
+    home_score: Points
+    away_score: Points
+
+
 class EspnHistorySnapshot(DomainModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     lineup_slot_counts: Annotated[
@@ -80,6 +89,12 @@ class EspnHistorySnapshot(DomainModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    games: Annotated[list[HistoryGame], Field(max_length=MAX_WEEKS * MAX_TEAMS // 2)] = Field(
+        default_factory=list
+    )
+    """Head-to-head games so far (absent from older extensions: no what-if standings)."""
+    regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
+    playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -127,3 +142,15 @@ def espn_input(
         for m in snapshot.moves
     ]
     return data, moves, names
+
+
+def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
+    return Schedule(
+        tuple(
+            Game(g.week, g.home, g.away, g.home_score, g.away_score)
+            for g in snapshot.games
+            if not (g.home_score == 0 and g.away_score == 0)
+        ),
+        snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
+        snapshot.playoff_teams,
+    )
