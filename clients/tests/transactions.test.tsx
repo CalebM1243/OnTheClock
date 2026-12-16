@@ -14,6 +14,7 @@ const LEAGUE = "1180208371531350016";
 
 const CARD: TransactionCard = {
   weeksGraded: 9,
+  teamNames: {},
   readAt: null,
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 3 },
@@ -138,7 +139,29 @@ describe("transactions", () => {
     expect(screen.getByText("+32.5")).toBeTruthy();
   });
 
+  it("shows the teams' own names, and Team N for one without a name", async () => {
+    const named = { ...CARD, teamNames: { "3": "Little Lambs" } };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+    expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
+    expect(screen.getByText("Little Lambs got Cal Pickup")).toBeTruthy();
+    expect(screen.getByText("Little Lambs")).toBeTruthy();
+    expect(screen.getByText("Team 5")).toBeTruthy();
+  });
+
   it("words one side and signs points", () => {
+    expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 }, { "2": "Rams" })).toBe(
+      "Rams got nothing for A",
+    );
     expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 })).toBe(
       "Team 2 got nothing for A",
     );

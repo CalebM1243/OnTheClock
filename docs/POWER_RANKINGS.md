@@ -69,7 +69,7 @@ numbers.
   trades card (`POST .../transactions`). A team's week is the sum of its starters'
   points. Only team points per week are kept, in server memory, per account (dropped
   with the account, listed on the account page); a restart forgets them until the
-  extension sends the league again. ESPN team names arrive with the team-names change
-  to the history upload; until then ESPN teams show as "Team N".
+  extension sends the league again. Team names come with the same upload (an older
+  extension sends none: "Team N").
 
 Nothing here logs league ids or team names.

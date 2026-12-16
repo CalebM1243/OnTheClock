@@ -293,6 +293,7 @@ def _history() -> dict[str, Any]:
             {"week": 3, "teams": [{"id": 1, "players": [], "starters": [], "points": {}}]},
         ],
         "moves": [],
+        "teams": [{"id": 1, "name": "Ann's Aces"}],
         "players": [{"id": i, "fullName": f"P{i}", "defaultPositionId": 2} for i in (1, 2)],
     }
 
@@ -305,7 +306,8 @@ def test_the_espn_upload_feeds_the_power_rankings() -> None:
         body = api.get(url).json()
         assert body["week"] == 2
         assert [(t["team"], t["rank"]) for t in body["teams"]] == [(1, 1), (2, 2)]
-        assert body["teams"][0]["name"] == "Team 1"
+        assert body["teams"][0]["name"] == "Ann's Aces"
+        assert body["teams"][1]["name"] == "Team 2"
         assert api.get("/api/v1/espn/leagues/556/power").status_code == 404
 
 

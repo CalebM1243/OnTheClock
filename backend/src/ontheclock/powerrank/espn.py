@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from ontheclock.powerrank.service import LeagueWeeks
-from ontheclock.transactions.espn import EspnHistorySnapshot
+from ontheclock.transactions.espn import EspnHistorySnapshot, team_names
 
 
 def weeks_from_espn(snapshot: EspnHistorySnapshot) -> LeagueWeeks:
     """A team's week is the sum of its starters' points; a week with no starters (not
-    played yet) is left out."""
+    played yet) is left out. Team names as ESPN shows them (older extensions send none)."""
     weekly: dict[int, dict[int, float]] = {}
     for week in snapshot.weeks:
         scores = {
@@ -18,4 +18,4 @@ def weeks_from_espn(snapshot: EspnHistorySnapshot) -> LeagueWeeks:
         }
         if scores:
             weekly[week.week] = scores
-    return LeagueWeeks(weekly, {})
+    return LeagueWeeks(weekly, team_names(snapshot))

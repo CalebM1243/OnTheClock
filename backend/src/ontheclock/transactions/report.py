@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, TeamTotal
 
@@ -34,16 +34,23 @@ class Card:
     """Biggest swing first."""
     teams: tuple[TeamTotal, ...]
     weeks_graded: int
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Real team names where the platform gave them; others show as "Team N"."""
 
 
-def card_of(report: Report, names: Mapping[str, str], weeks_graded: int) -> Card:
+def card_of(
+    report: Report,
+    names: Mapping[str, str],
+    weeks_graded: int,
+    team_names: Mapping[int, str] | None = None,
+) -> Card:
     moves = tuple(
         sorted(
             (_move(grade, names) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    return Card(moves, report.teams, weeks_graded)
+    return Card(moves, report.teams, weeks_graded, dict(team_names or {}))
 
 
 def _move(grade: MoveGrade, names: Mapping[str, str]) -> CardMove:
