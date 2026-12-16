@@ -49,6 +49,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
+from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
@@ -220,7 +221,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
-                await _close_advice(advice, reports)
+                await _close_advice(app, advice, reports)
                 await predictions.close()
                 espn_feeds.close()
                 await espn_hub.close()
@@ -815,10 +816,24 @@ def _advice_parts(
     reports = ReportService(advice)
     app.state.advice = advice
     app.state.reports = reports
+    # The prep board's daily ADP copy, from the projections advice already holds.
+    app.state.adp_snapshots = (
+        None
+        if projections is None
+        else asyncio.create_task(
+            AdpSnapshotLoop(advice, lambda: getattr(app.state, "adp_history", None)).run(),
+            name="adp-snapshots",
+        )
+    )
     return advice, reports
 
 
-async def _close_advice(advice: AdviceService, reports: ReportService) -> None:
+async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    task: asyncio.Task[None] | None = getattr(app.state, "adp_snapshots", None)
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     await reports.close()
     await advice.close()
 

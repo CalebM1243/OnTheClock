@@ -15,8 +15,10 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
   format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
 * **ADP movers.** The server keeps one dated copy of the list a day (top 400 of each ADP
-  field, 45 days, `adp_history.json` beside the accounts file) whenever a board is
-  served, and compares the newest copy with the one about a week older. Public data,
+  field, 45 days, `adp_history.json` beside the accounts file). A background job
+  (`board/snapshots.py`) checks once an hour and keeps today's copy from the projections
+  advice already holds, so no page visit is needed and no extra Sleeper reads are made;
+  serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
 * **My notes.** A tag (Target, Avoid, My sleeper, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,

@@ -2,11 +2,12 @@
 who is rising and who is falling.
 
 Sleeper's projections payload carries today's ADP only. The server reads that payload
-every few hours anyway, so each time the board is asked for it keeps one dated copy of
-the places (the top ``KEEP_PLAYERS`` of each list): public data, nothing about any
-account. History is kept ``KEEP_DAYS`` days, in one small JSON file beside the accounts
-file (memory only on a server without one). A restart or a missed day only makes the
-history shorter; the board says how many days it has.
+every few hours anyway, so once a day (:mod:`.snapshots`, and again whenever the board
+is asked for) it keeps one dated copy of the places (the top ``KEEP_PLAYERS`` of each
+list): public data, nothing about any account. History is kept ``KEEP_DAYS`` days, in
+one small JSON file beside the accounts file (memory only on a server without one). A
+restart or a missed day only makes the history shorter; the board says how many days
+it has.
 """
 
 from __future__ import annotations
@@ -105,6 +106,10 @@ class AdpHistory:
             os.replace(temp, self._path)
         except OSError:
             log.warning("the ADP history could not be saved")
+
+    def has_day(self, season: str, day: date) -> bool:
+        with self._lock:
+            return day.isoformat() in self._data.get(season, {})
 
     def days_kept(self, season: str) -> int:
         with self._lock:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -13,9 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
-from ontheclock.board import tiers
+from ontheclock.board import snapshots, tiers
 from ontheclock.board.adp_history import KEEP_DAYS, AdpHistory
 from ontheclock.board.notes import MAX_NOTE, MAX_NOTES_PER_ACCOUNT, NoteLimitError, NoteStore
+from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
@@ -249,6 +251,19 @@ def test_a_bad_format_is_refused_and_a_far_season_has_no_board(
         assert api.get("/api/v1/board", params={"season": "2031"}).status_code == 409
 
 
+def test_the_server_runs_the_daily_copy_only_with_projections(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    serve_projections(fake_sleeper, _board_rows())
+    with _api() as api:
+        task = api.app.state.adp_snapshots  # type: ignore[attr-defined]
+        assert isinstance(task, asyncio.Task)
+        assert not task.done()
+    assert task.cancelled()  # stopped with the server
+    with _api(advice_projections="off") as api:
+        assert api.app.state.adp_snapshots is None  # type: ignore[attr-defined]
+
+
 def test_without_projections_the_board_says_so() -> None:
     with _api(advice_projections="off") as api:
         assert api.get("/api/v1/board").status_code == 503
@@ -273,3 +288,76 @@ def test_notes_through_the_api() -> None:
         )
         assert api.delete("/api/v1/board/notes/sleeper:p001").status_code == 204
         assert api.get("/api/v1/board/notes").json() == []
+
+
+# ---------------------------------------------------------------- daily ADP copy
+
+
+class _Payload:
+    def __init__(self, season: str, rows: Any) -> None:
+        self.season = season
+        self.rows = rows
+
+
+class _Inputs:
+    def __init__(self, payload: _Payload) -> None:
+        self.payload = payload
+
+
+class _Advice:
+    """The two things the loop asks of the advice service."""
+
+    def __init__(self, places: dict[str, float], fail: int = 0) -> None:
+        self.places = places
+        self.fail = fail
+        self.asked = 0
+
+    def default_season(self) -> str:
+        return "2027"
+
+    async def season_inputs(self, season: str) -> _Inputs:
+        self.asked += 1
+        if self.fail:
+            self.fail -= 1
+            raise RuntimeError("projections can't be read")
+        return _Inputs(_Payload(season, _rows(self.places)))
+
+
+async def test_the_daily_copy_is_kept_once_a_day_without_any_visit() -> None:
+    history = AdpHistory(None)
+    day = [date(2027, 7, 1)]
+    loop = AdpSnapshotLoop(_Advice({"a": 3.0}), lambda: history, today=lambda: day[0])  # type: ignore[arg-type]
+    assert await loop.tick()
+    assert not await loop.tick()  # today's copy is there: nothing written again
+    day[0] += timedelta(days=7)
+    assert await loop.tick()
+    assert history.days_kept("2027") == 2
+    assert history.moves("2027", "adp_ppr", day[0])["sleeper:a"].days == 7
+    assert loop.kept == 2
+
+
+async def test_without_a_history_the_loop_does_nothing() -> None:
+    advice = _Advice({"a": 3.0})
+    loop = AdpSnapshotLoop(advice, lambda: None)  # type: ignore[arg-type]
+    assert not await loop.tick()
+    assert advice.asked == 0
+
+
+async def test_a_failed_read_does_not_end_the_loop() -> None:
+    history = AdpHistory(None)
+    advice = _Advice({"a": 3.0}, fail=2)
+    loop = AdpSnapshotLoop(
+        advice,  # type: ignore[arg-type]
+        lambda: history,
+        interval_seconds=0.001,
+        first_delay_seconds=0,
+    )
+    async with snapshots.running(loop):
+        for _ in range(500):  # bounded: fails the test instead of hanging
+            if history.days_kept("2027"):
+                break
+            await asyncio.sleep(0.005)
+    assert history.days_kept("2027") == 1
+    assert advice.asked >= 3
+    async with snapshots.running(None):
+        pass  # no loop: nothing runs
