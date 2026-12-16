@@ -306,3 +306,56 @@ def test_the_trail_is_capped_for_a_long_season() -> None:
     card = card_of(Report((grade,), (TeamTotal(1),)), {}, 30)
     assert len(card.moves[0].sides[0].trail) == MAX_TRAIL
     assert len(card.moves[0].sides[0].trail_weeks) == MAX_TRAIL
+
+
+def test_the_card_caps_are_twelve_names_and_twenty_two_weeks() -> None:
+    assert (MAX_NAMES_PER_SIDE, MAX_TRAIL) == (12, 22)
+    many = frozenset(f"p{i:02}" for i in range(13))
+    move = Move(MoveKind.TRADE, 1, (Side(1, many, many),))
+    long = tuple(float(i) for i in range(23))
+    grade = MoveGrade(move, (SideGrade(1, 1.0, 23, 1, long, tuple(range(1, 24))),), 1, 6.04)
+    (card_move,) = card_of(Report((grade,), (TeamTotal(1),)), {}, 23).moves
+    side = card_move.sides[0]
+    assert len(side.gets) == len(side.gives) == len(side.gets_photos) == 12
+    assert side.trail == long[:22]
+    assert side.trail_weeks == tuple(range(1, 23))
+    assert card_move.swing == 6.0  # rounded to a tenth
+
+
+def test_store_keeps_a_card_for_a_week() -> None:
+    clock = [0.0]
+    store = CardStore(monotonic=lambda: clock[0])
+    store.put("a", "1", 2026, _card(), NOW)
+    clock[0] = 7 * 24 * 3600.0 - 0.5
+    assert store.count("a") == 1
+    clock[0] = 7 * 24 * 3600.0
+    assert store.count("a") == 0
+
+
+def test_store_keeps_ten_leagues_and_a_thousand_callers() -> None:
+    assert (MAX_LEAGUES_PER_CALLER, MAX_CALLERS) == (10, 1000)
+    store = CardStore()
+    for i in range(10):
+        store.put("a", str(i), 2026, _card(), NOW)
+    assert store.count("a") == 10
+    store.put("a", "10", 2026, _card(), NOW)
+    assert store.get("a", "0") is None
+    assert store.get("a", "1") is not None
+    for i in range(1, 1000):  # with "a": exactly a thousand callers
+        store.put(f"c{i}", "1", 2026, _card(), NOW)
+    assert store.count("a") == 10
+    store.put("c1000", "1", 2026, _card(), NOW)
+    assert store.count("a") == 0  # the caller seen longest ago goes
+    assert store.count("c1") == 1
+
+
+def test_store_put_again_refreshes_a_league_and_its_caller() -> None:
+    clock = [0.0]
+    store = CardStore(monotonic=lambda: clock[0])
+    store.put("a", "1", 2026, _card(), NOW)
+    clock[0] = 7 * 24 * 3600.0 - 1
+    store.put("a", "1", 2027, _card(), NOW)
+    clock[0] = 7 * 24 * 3600.0 + 1
+    kept = store.get("a", "1")
+    assert kept is not None
+    assert kept.season == 2027
