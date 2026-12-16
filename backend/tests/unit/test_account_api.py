@@ -110,11 +110,11 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["sessions"] == []
     assert body["kept"] == [
         {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
-        {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league weekly team points for the power rankings (server memory only)",
             "count": 0,
         },
+        {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league trades and pickups graded (server memory only)",
             "count": 0,
