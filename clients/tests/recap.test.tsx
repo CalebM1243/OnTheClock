@@ -10,6 +10,7 @@ afterEach(cleanup);
 const CARD: TransactionCard = {
   weeksGraded: 9,
   readAt: null,
+  teamNames: {},
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 4 },
     { team: 5, trades: -18, waivers: 0, total: -18, moves: 1 },
@@ -117,6 +118,7 @@ describe("trade award picking", () => {
     const card: TransactionCard = {
       weeksGraded: 5,
       readAt: null,
+      teamNames: {},
       teams: [],
       moves: [trade(2, 1, 50, -5), trade(3, 2, 2, -30)],
     };
@@ -130,6 +132,7 @@ describe("trade award picking", () => {
     const card: TransactionCard = {
       weeksGraded: 5,
       readAt: null,
+      teamNames: {},
       teams: [],
       moves: [trade(2, null, 40, -40), trade(3, 1, 4, 3)],
     };
@@ -145,6 +148,7 @@ describe("award thresholds", () => {
       transactions: {
         weeksGraded: 1,
         readAt: null,
+        teamNames: {},
         teams,
         moves: [{ kind: "waiver", week: 1, winner: null, swing, sides: [side(1, swing)] }],
       },
