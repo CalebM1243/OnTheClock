@@ -22,9 +22,11 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
@@ -184,6 +186,10 @@ async def espn_transactions_from_history(
         slot.release()
     card = card_of(report, names, len(data.rosters))
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    # The power rankings tab reads the same upload (only team points per week are kept).
+    get_power_store_of(request.app).put(
+        _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
+    )
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 

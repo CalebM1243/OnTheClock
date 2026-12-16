@@ -531,6 +531,30 @@ export interface PlayerRef {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface PowerRankings {
+  readonly leagueAveragePoints: number;
+  readonly leagueRecentPoints: number;
+  readonly readAt: string | null;
+  readonly teams: readonly PowerTeamOut[];
+  readonly week: number;
+}
+
+export interface PowerTeamOut {
+  readonly allPlayGames: number;
+  readonly allPlayWins: number;
+  readonly averagePoints: number;
+  readonly blurb: string;
+  readonly history: readonly number[];
+  readonly movement: number;
+  readonly name: string;
+  readonly previousRank: number | null;
+  readonly rank: number;
+  readonly rating: number;
+  readonly recentPoints: number;
+  readonly streak: number;
+  readonly team: number;
+}
+
 export interface Prediction {
   readonly baselineName: string;
   readonly meaning: string;
