@@ -87,6 +87,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-live-drafts",
         "espn-playoff-odds",
         "espn-power-rankings",
+        "espn-trades",
         "espn-transactions",
         "espn-waivers",
         "league-imports",
@@ -116,6 +117,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "ESPN league weekly team points for the power rankings (server memory only)",
             "count": 0,
         },
+        {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league trades and pickups graded (server memory only)",
             "count": 0,

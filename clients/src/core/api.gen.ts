@@ -176,6 +176,17 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+/**
+ * How often real trades this lopsided went the way the number says.
+ */
+export interface ConfidenceOut {
+  readonly bandHigh: number | null;
+  readonly bandLow: number;
+  readonly favoured: string;
+  readonly gap: number;
+  readonly rate: number;
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -1265,6 +1276,63 @@ export interface TeamState {
   readonly openStarters: number;
   readonly positionCounts: Readonly<Partial<Record<Position, number>>>;
   readonly rosterSpotsLeft: number;
+}
+
+export interface TradeAnalysisOut {
+  readonly confidence: ConfidenceOut;
+  readonly projectionsAt: string | null;
+  readonly sides: readonly TradeSideOut[];
+  readonly sumWeight: number;
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradeLeagueOut {
+  readonly maxPlayers: number;
+  readonly projectionsAt: string | null;
+  readonly teams: readonly TradeTeamOut[];
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradePlayerOut {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly rosPoints: number;
+  readonly team: string | null;
+}
+
+export interface TradeRequest {
+  readonly aGives: readonly string[];
+  readonly bGives: readonly string[];
+  readonly teamA: string;
+  readonly teamB: string;
+}
+
+export interface TradeSideOut {
+  readonly dropped: readonly TradePlayerOut[];
+  readonly gets: readonly TradePlayerOut[];
+  readonly gives: readonly TradePlayerOut[];
+  readonly label: string;
+  readonly lineupAfter: number;
+  readonly lineupBefore: number;
+  readonly lineupDelta: number;
+  readonly pointsDelta: number;
+  readonly pointsGiven: number;
+  readonly pointsGot: number;
+  readonly teamId: string;
+  readonly value: number;
+}
+
+export interface TradeTeamOut {
+  readonly label: string;
+  readonly mine: boolean;
+  readonly players: readonly TradePlayerOut[];
+  readonly record: string;
+  readonly reserve: readonly string[];
+  readonly teamId: string;
 }
 
 /**
