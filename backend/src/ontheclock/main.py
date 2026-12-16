@@ -32,6 +32,7 @@ from ontheclock.api import (
     espn,
     imports,
     rewind,
+    sheet,
     sleeper,
     stats,
     transactions,
@@ -266,6 +267,7 @@ def create_app(
         espn.router,
         imports.router,
         espn.channel_router,
+        sheet.router,
     ):
         app.include_router(router)
     stats.add_routes(app)
@@ -816,6 +818,8 @@ def _advice_parts(
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
     """The advice, the draft reports and the draft rewinds' worker process."""
+    # The cheat sheet's made-up drafts first: they are advised like the others.
+    await sheet.get_sheet_sessions_of(app).close()
     await reports.close()
     await advice.close()
     rewind.close_service(app)

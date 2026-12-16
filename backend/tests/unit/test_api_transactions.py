@@ -129,6 +129,13 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         assert trade["winner"] == 1
         assert {s["team"]: s["gain"] for s in trade["sides"]} == {1: 18.0, 2: -17.0}
         assert api.get(url).json()["moves"][0]["winner"] == 1
+        # Each team's profile: the trade counts for both, and lineups were known.
+        profiles = {p["team"]: p for p in response.json()["profiles"]}
+        assert profiles[1]["trades"] == profiles[2]["trades"] == 1
+        assert profiles[1]["tradeNet"] == 18.0
+        assert profiles[2]["tradeNet"] == -17.0
+        assert profiles[1]["lineupEfficiency"] is not None
+        assert profiles[1]["dropRegret"] is None
 
 
 def test_espn_team_names_come_back_on_the_card() -> None:

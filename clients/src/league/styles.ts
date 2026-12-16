@@ -24,7 +24,15 @@ export const LEAGUE_CSS = `
 .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 15px; }
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
-.otl-table th:nth-child(3), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-table th:not(:first-child), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-profiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.otl-profile h2 { margin: 0 0 8px; font-size: 18px; }
+.otl-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; min-height: 0; }
+.otl-badges:empty { display: none; }
+.otl-badge { padding: 4px 10px; border-radius: 999px; background: #2a2110; border: 1px solid #5c4512; color: #ffd27a; font-size: 13px; font-weight: 600; }
+.otl-stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.otl-stats dt { color: #a7b1bf; }
+.otl-stats dd { margin: 0; color: #eef1f5; }
 .otl-hurt { color: #ff8a7a; font-weight: 600; }
 .ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
 .otl-platforms { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
@@ -32,6 +40,35 @@ export const LEAGUE_CSS = `
 .otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
 .otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
 .otl-pick select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
+.otl-explain { border-left: 4px solid #ffb224; }
+.otl-up { color: #4ade80 !important; }
+.otl-down { color: #ff8a7a !important; }
+.otl-flat { color: #a7b1bf !important; }
+.otl-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.otl-tile { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 14px; border-radius: 14px; background: linear-gradient(145deg, #1a2330, #0f1318); border: 1px solid #2f3b4b; }
+.otl-tile .otl-gain { text-align: left; font-size: 18px; }
+.otl-tile strong { font-size: 17px; }
+.otl-tile-label { color: #ffd27a; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.otl-chart { width: 100%; height: auto; display: block; }
+.otl-avatars { display: inline-flex; }
+.otl-avatars .otl-avatar + .otl-avatar { margin-left: -12px; }
+.otl-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: top; background: #2a323d; border: 2px solid #0f1318; flex: none; }
+.otl-avatar-text { display: inline-flex; align-items: center; justify-content: center; color: #eef1f5; font-size: 14px; font-weight: 700; box-sizing: border-box; }
+.otl-pickup { grid-template-columns: auto 1fr auto; align-items: center; }
+.otl-pickup-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.otl-trade { grid-template-columns: 1fr; gap: 10px; }
+.otl-trade-head { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: baseline; }
+.otl-gap { color: #ffd27a; font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-sides { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 640px) { .otl-sides { grid-template-columns: 1fr; } }
+.otl-side { padding: 10px; border-radius: 10px; background: #151b23; border: 1px solid #2a323d; }
+.otl-side.otl-won { border-color: #2f7d4f; background: #12211a; }
+.otl-side-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.otl-team { font-weight: 700; }
+.otl-side-label { margin: 6px 0 4px !important; color: #a7b1bf; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.otl-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.otl-players li { display: flex; align-items: center; gap: 10px; }
+.otl-gave, .otl-nothing { margin: 0 !important; color: #cfd6df; font-size: 14px; }
 .otr-recap h2 { font-size: 24px; margin: 0 0 14px; }
 .otr-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .otr-award { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; border: 1px solid var(--tone-line); background: linear-gradient(145deg, var(--tone-bg), #0f1318 75%); }

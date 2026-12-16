@@ -542,6 +542,26 @@ def test_the_operator_uploads_a_pack_with_the_models_token(tmp_path: Path) -> No
         assert api.post(url, content=zipped, headers=plain).status_code == 415
 
 
+def test_a_pack_over_the_general_body_ceiling_reaches_the_upload_route(tmp_path: Path) -> None:
+    """Packs run past the 2 MB ceiling on request bodies (api/body_limit.py): the
+    rewind upload has its own, larger allowance and reads the body itself."""
+    from ontheclock.api.body_limit import DEFAULT_LIMIT
+
+    settings = Settings(
+        environment="test",
+        rewind_dir=tmp_path / "root",
+        models_token=SecretStr("m" * 40),
+        api_requests_per_minute=100_000,
+    )
+    big = b"x" * (DEFAULT_LIMIT + 1_000_000)
+    auth = {"Content-Type": "application/zip", "Authorization": f"Bearer {'m' * 40}"}
+    with TestClient(create_app(settings)) as api:
+        response = api.post("/api/v1/admin/rewind/2025", content=big, headers=auth)
+    # The route itself answers (not a zip), not the ceiling's 413.
+    assert response.status_code == 422, response.text
+    assert "zip" in response.json()["detail"]
+
+
 # ----------------------------------------------------------- the worker process
 
 

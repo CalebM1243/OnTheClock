@@ -96,6 +96,15 @@ class EspnHistorySnapshot(DomainModel):
         return self
 
 
+def espn_photo(player: str) -> str:
+    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
+    return (
+        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
+        if player.isdecimal()
+        else ""
+    )
+
+
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
     return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
 
@@ -113,17 +122,19 @@ def espn_input(
     rosters: dict[int, dict[int, frozenset[str]]] = {}
     points: dict[int, dict[str, float]] = {}
     replacement: dict[int, dict[Position, float]] = {}
+    starters: dict[int, dict[int, frozenset[str]]] = {}
     for week in sorted(snapshot.weeks, key=lambda w: w.week):
         played = [t for t in week.teams if t.starters]
         if not played:
             continue
         rosters[week.week] = {t.id: frozenset(str(p) for p in t.players) for t in played}
         points[week.week] = {p: v for t in played for p, v in t.points.items()}
+        starters[week.week] = {t.id: frozenset(str(p) for p in t.starters) for t in played}
         replacement[week.week] = replacement_level(
             ((set(str(p) for p in t.starters), t.points) for t in played), positions
         )
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    data = SeasonData(seats, positions, rosters, points, replacement)
+    data = SeasonData(seats, positions, rosters, points, replacement, starters)
     moves = [
         Move(
             MoveKind(m.kind),
