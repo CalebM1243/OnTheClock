@@ -9,7 +9,12 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.js", "scripts/*.mjs", "tests/e2e/*.mjs"],
+          allowDefaultProject: [
+            "eslint.config.js",
+            "scripts/*.mjs",
+            "tests/e2e/*.mjs",
+            "tests/espn-live/*.mjs",
+          ],
           // The default is 8; the scripts and e2e files above are a few more than that.
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 24,
         },
@@ -69,7 +74,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.mjs", "tests/e2e/*.mjs", "eslint.config.js"],
+    files: ["scripts/**/*.mjs", "tests/e2e/*.mjs", "tests/espn-live/*.mjs", "eslint.config.js"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       globals: {
@@ -81,6 +86,9 @@ export default tseslint.config(
         clearTimeout: "readonly",
         document: "readonly",
         history: "readonly",
+        fetch: "readonly",
+        AbortSignal: "readonly",
+        window: "readonly",
       },
     },
   },
