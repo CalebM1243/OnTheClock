@@ -209,6 +209,7 @@ def test_the_board_tiers_every_projected_player(fake_sleeper: FakeSleeperAPI) ->
         assert {p["position"] for p in players} >= {"QB", "RB", "WR", "TE"}
         assert body["historyDays"] == 1
         assert body["adpDays"] is None  # one day: no movers yet
+        assert not [p for p in players if p["position"] in ("K", "DEF") and p["label"]]
         listed = [p for p in players if p["adp"] is not None]
         assert listed
         assert all(p["adpGap"] is not None for p in listed)

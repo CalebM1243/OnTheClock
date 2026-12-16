@@ -11,7 +11,7 @@ a long one both come out as a handful of tiers, and no tier is longer than ``MAX
 autopick, draft by). ``gap = ADP - value rank``: positive means the room takes him
 later than the model would (a *sleeper*), negative earlier (*overvalued*). A gap only
 counts when it is both big in picks and big relative to where he goes, because 8 picks
-is a lot at pick 20 and nothing at pick 120.
+is a lot at pick 20 and nothing at pick 120. Kickers and defenses get no label.
 """
 
 from __future__ import annotations
@@ -32,6 +32,10 @@ MIN_PICKS = 10
 """A sleeper/overvalued label needs a gap of at least this many picks..."""
 MIN_SHARE = 0.2
 """...and at least this share of the player's ADP."""
+NO_LABEL_FOR = frozenset({"K", "DEF"})
+"""Kickers and defenses get no sleeper/overvalued label: everyone drafts them last
+whatever they are worth, so a kicker 200 picks "late" says nothing useful (on the real
+2026 payload, they were most of the sleepers list without this)."""
 MAX_ROWS = 220
 """Players on the board: more than any draft reaches."""
 
@@ -105,6 +109,8 @@ def build_rows(
     for n, player in enumerate(top):
         place = adp.get(player.player_id)
         gap, label = adp_label(place, n + 1)
+        if player.position is not None and player.position.value in NO_LABEL_FOR:
+            label = None
         rows.append(
             Row(
                 player_id=player.player_id,
