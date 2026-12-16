@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type HistorySnapshot,
   historySnapshot,
+  teamNames,
   movesOf,
   parseTransactions,
   rosterUrl,
@@ -193,6 +194,28 @@ describe("espn history reading", () => {
     ).toEqual([]);
   });
 
+  it("names the teams as ESPN shows them", () => {
+    const league = {
+      teams: [
+        { id: 1, name: "  Little Lambs " },
+        { id: 2, location: "Austin", nickname: "Armadillos" },
+        { id: 3, name: "x".repeat(90) },
+        { id: 4 },
+        { id: "5", name: "Not a number" },
+        { name: "No id" },
+      ],
+    };
+    expect(teamNames(league)).toEqual([
+      { id: 1, name: "Little Lambs" },
+      { id: 2, name: "Austin Armadillos" },
+      { id: 3, name: "x".repeat(60) },
+    ]);
+    expect(teamNames(null)).toEqual([]);
+    expect(
+      teamNames({ teams: Array.from({ length: 40 }, (_, i) => ({ id: i, name: "T" })) }),
+    ).toHaveLength(32);
+  });
+
   it("makes the snapshot, or says why not", () => {
     const names = known();
     const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
@@ -202,6 +225,7 @@ describe("espn history reading", () => {
     const made = historySnapshot(2026, league, [{ period: 1, teams }], [], names);
     expect("snapshot" in made && made.snapshot.lineupSlotCounts).toEqual({ "2": 1, "20": 6 });
     expect("snapshot" in made && made.snapshot.players).toHaveLength(3);
+    expect("snapshot" in made && made.snapshot.teams).toEqual([]);
     expect(historySnapshot(2026, league, [{ period: 1, teams: [] }], [], names)).toEqual({
       problem: "no week has been played yet",
     });

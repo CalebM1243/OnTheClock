@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -25,7 +26,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input
+from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, team_names
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -72,6 +73,8 @@ class TransactionCard(DomainModel):
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
 
     @classmethod
@@ -97,6 +100,7 @@ class TransactionCard(DomainModel):
                 for t in card.teams
             ],
             weeks_graded=card.weeks_graded,
+            team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
         )  # fmt: skip
 
@@ -182,7 +186,7 @@ async def espn_transactions_from_history(
         report = await asyncio.to_thread(grade_season, data, moves)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters))
+    card = card_of(report, names, len(data.rosters), team_names(snapshot))
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)

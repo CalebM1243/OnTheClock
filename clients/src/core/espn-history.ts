@@ -37,6 +37,8 @@ export interface HistorySnapshot {
   readonly weeks: { week: number; teams: HistoryTeamWeek[] }[];
   readonly moves: HistoryMove[];
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
+  /** Team names as ESPN shows them (kept in the browser and the server's memory only). */
+  readonly teams: { id: number; name: string }[];
 }
 
 type Json = Record<string, unknown>;
@@ -242,6 +244,22 @@ function tradesBetween(
   return moves;
 }
 
+/** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
+export function teamNames(league: unknown): { id: number; name: string }[] {
+  const out: { id: number; name: string }[] = [];
+  for (const raw of list(obj(league).teams).slice(0, 32)) {
+    const team = obj(raw);
+    const id = int(team.id);
+    if (id === null) continue;
+    const given = typeof team.name === "string" ? team.name.trim() : "";
+    const place = typeof team.location === "string" ? team.location.trim() : "";
+    const nick = typeof team.nickname === "string" ? team.nickname.trim() : "";
+    const name = (given !== "" ? given : `${place} ${nick}`.trim()).slice(0, 60);
+    if (name !== "") out.push({ id, name });
+  }
+  return out;
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -269,6 +287,7 @@ export function historySnapshot(
       weeks,
       moves: movesOf(transactions, weeks),
       players: [...players.values()],
+      teams: teamNames(league),
     },
   };
 }
