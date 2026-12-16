@@ -25,3 +25,16 @@ On the same tab, "What if the trades never happened?" replays the league's head-
 For a team-week touched by trades the server sends a table of effects for every combination of undone trades (exact, since two trades can compete for one lineup slot). Every trade a team made up to a week stays in play for that week, since undoing it still changes the roster; when that is more than 5, the 5 that move the week's lineup most get the exact table and each other one's own effect is added when it is switched off, so every trade can be switched but such combinations are approximate (the page says so), so toggling is arithmetic in the page with no new request. Undoing a trade assumes the players a team gave would have stayed on its roster, even if the other team later traded or dropped them. Regular season only (weeks up to `regularWeeks`); ties in the standings are broken by points scored, which may differ from the league's own tiebreaker.
 
 Schedule sources: Sleeper from the matchups already read (teams sharing a `matchup_id`, `playoff_week_start`, `playoff_teams`); ESPN from one extra extension read, `?view=mMatchupScore` (`schedule[]` with each side's `totalPoints`), plus `scheduleSettings.matchupPeriodCount` and `playoffTeamCount` from the settings already read, sent as `games`, `regularWeeks` and `playoffTeams` on the history. An older extension sends none of these and the section is left out.
+
+## Season recap (league page, "Season recap" button)
+
+`clients/src/league/recap.ts` turns optional section data into award cards (`buildAwards`),
+and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Each input is optional and an award with no data is skipped:
+
+- `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
+- `bench`: `{team, pointsLeft, winsCost}[]` (most points left on the bench).
+- `luck`: `{team, wins, expectedWins}[]` (luckiest and unluckiest).
+- `draft`: `{team, player, round, surplus}[]` (steal and bust; surplus = points vs slot expectation).
+- `teamName(n)`: display name for a transaction card team number.
+- The recap names teams with the card's own `teamNames` (PR 291), falling back to "Team N". Best and worst trade are the highest and lowest single-side gain across all trades.
