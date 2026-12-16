@@ -6,18 +6,23 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
+import type { FoundPlayer, KeeperOption, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
 import {
   DEFAULT_FORMAT,
   findPlayers,
   formatFromLink,
+  fromRead,
+  keepersFromLink,
+  leagueIdFrom,
   loadFormat,
   loadPlan,
   MAX_CANDIDATES,
   parseCost,
+  readLeague,
   requestBody,
+  resolveLinked,
   saveFormat,
   type Candidate,
   type Failure,
@@ -50,6 +55,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
     saveFormat(storage, next);
     setFormat(next);
   };
+  useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
       <header class="ots-header">
@@ -66,6 +72,16 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
           Players you keep together are weighed together: two quarterbacks fill one starting spot.
         </p>
       </section>
+      <LeagueLoad
+        {...props}
+        token={token}
+        format={format}
+        onRead={(next, read) => {
+          change(next);
+          setCandidates(read);
+        }}
+        onKeyProblem={setNeedsKey}
+      />
       <FormatForm format={format} onChange={change} />
       <Candidates
         {...props}
@@ -135,28 +151,42 @@ function Pick<T extends string>(props: {
   );
 }
 
-/** Your spot in a snake draft, or the budget in an auction. */
+/** Your spot and the reversal round in a snake draft, or the budget in an auction. */
 function CostField(props: {
   readonly format: Format;
   readonly set: (patch: Partial<Format>) => void;
 }): JSX.Element {
   const { format, set } = props;
-  return format.draftType === "snake" ? (
-    <NumberField
-      label="Your draft spot (blank: not known)"
-      value={format.slot}
-      min={1}
-      max={format.teams}
-      onChange={(slot) => set({ slot })}
-    />
-  ) : (
-    <NumberField
-      label="Budget ($)"
-      value={format.budget}
-      min={1}
-      max={1000}
-      onChange={(budget) => set({ budget })}
-    />
+  if (format.draftType === "auction") {
+    return (
+      <NumberField
+        label="Budget ($)"
+        value={format.budget}
+        min={1}
+        max={1000}
+        onChange={(budget) => set({ budget })}
+      />
+    );
+  }
+  return (
+    <>
+      <NumberField
+        label="Your draft spot (blank: not known)"
+        value={format.slot}
+        min={1}
+        max={format.teams}
+        onChange={(slot) => set({ slot })}
+      />
+      {format.draftType === "snake" && (
+        <NumberField
+          label="Reversal round (blank: none)"
+          value={format.reversalRound}
+          min={1}
+          max={40}
+          onChange={(reversalRound) => set({ reversalRound })}
+        />
+      )}
+    </>
   );
 }
 
@@ -175,6 +205,7 @@ function FormatForm(props: {
           value={format.draftType}
           options={[
             ["snake", "Snake (keepers cost a round)"],
+            ["linear", "Linear (same order every round)"],
             ["auction", "Auction (keepers cost money)"],
           ]}
           onChange={(draftType) => set({ draftType })}
@@ -214,6 +245,13 @@ function FormatForm(props: {
           onChange={(bench) => set({ bench })}
         />
         <NumberField
+          label="Flex spots"
+          value={format.flex}
+          min={0}
+          max={3}
+          onChange={(flex) => set({ flex })}
+        />
+        <NumberField
           label="Most keepers"
           value={format.maxKeepers}
           min={1}
@@ -236,7 +274,7 @@ function Candidates(
   },
 ): JSX.Element {
   const { format, candidates, onChange } = props;
-  const snake = format.draftType === "snake";
+  const snake = format.draftType !== "auction";
   const setCost = (id: string, cost: string): void =>
     onChange(candidates.map((c) => (c.playerId === id ? { ...c, cost } : c)));
   return (
@@ -385,7 +423,7 @@ function Compare(
     void loadPlan(fetch, serverUrl, token, body).then((loaded) => {
       if (loaded.kind === "ok") {
         props.onKeyProblem(null);
-        setResult({ state: "ok", plan: loaded.value, snake: format.draftType === "snake" });
+        setResult({ state: "ok", plan: loaded.value, snake: format.draftType !== "auction" });
       } else if (loaded.kind === "needs-key") {
         props.onKeyProblem(loaded);
         setResult({ state: "idle" });
@@ -403,7 +441,7 @@ function Compare(
       {body === null && (
         <p class="otl-note">
           Add at least one player and give each a{" "}
-          {format.draftType === "snake" ? "round (1 to 40)" : "price in dollars"}.
+          {format.draftType === "auction" ? "price in dollars" : "round (1 to 40)"}.
         </p>
       )}
       {result.state === "problem" && (
@@ -506,8 +544,124 @@ function notes(plan: KeeperPlanOut, snake: boolean): string {
     plan.research ? " with our research applied" : ""
   }${plan.standsInFor !== null ? ` (the ${plan.season} season stands in: next season is not projected yet)` : ""}.`;
   return snake
-    ? `Surplus is in season points: what he adds to your lineup, less the best player you would expect to take with that pick (from where each player usually goes, a draft spot in the middle of the round if not given). ${base}`
+    ? `Surplus is in season points: what he adds to your lineup, less what that pick is worth. A pick's worth is the best player you could expect to still be there, from how far players really go from their ADP and what keeper-league picks really returned (fitted on 7,900 past Sleeper drafts). Without a draft spot, the middle of the round is used. ${base}`
     : `Surplus is in dollars: what a room would pay for him, less his keeper price. ${base}`;
+}
+
+/** Keepers the draft panel's link names: looked up and listed once, on opening. */
+function useLinkedKeepers(
+  props: KeepersAppProps,
+  token: string,
+  set: (candidates: readonly Candidate[]) => void,
+): void {
+  const { fetch, serverUrl, search } = props;
+  useEffect(() => {
+    const linked = keepersFromLink(search ?? "");
+    if (linked.length === 0) return;
+    void resolveLinked(linked, (name) => findPlayers(fetch, serverUrl, token, name)).then(
+      (found) => {
+        if (found.length > 0) set(found);
+      },
+    );
+    // Only on opening: the link doesn't change.
+  }, []);
+}
+
+const USER_KEY = "ontheclock.keepers.sleeperUser.v1";
+
+/** Fill the form in from a Sleeper league: its format, your players and their costs. */
+function LeagueLoad(
+  props: KeepersAppProps & {
+    readonly token: string;
+    readonly format: Format;
+    readonly onRead: (format: Format, candidates: readonly Candidate[]) => void;
+    readonly onKeyProblem: (failure: Failure | null) => void;
+  },
+): JSX.Element {
+  const { fetch, serverUrl, token, storage } = props;
+  const [league, setLeague] = useState("");
+  const [user, setUser] = useState(() => storage.getItem(USER_KEY) ?? "");
+  const [earlier, setEarlier] = useState(0);
+  const [said, setSaid] = useState<{ text: string; problem: boolean } | null>(null);
+  const id = leagueIdFrom(league);
+  const run = (): void => {
+    if (id === null || user.trim() === "") return;
+    storage.setItem(USER_KEY, user.trim());
+    setSaid({ text: "Reading your league…", problem: false });
+    void readLeague(fetch, serverUrl, token, id, user, earlier).then((loaded) => {
+      if (loaded.kind === "needs-key") {
+        props.onKeyProblem(loaded);
+        setSaid(null);
+      } else if (loaded.kind === "problem") {
+        setSaid({ text: loaded.message, problem: true });
+      } else {
+        const filled = fromRead(loaded.value, props.format);
+        props.onRead(filled.format, filled.candidates);
+        setSaid({ text: readSummary(loaded.value, filled.candidates), problem: false });
+      }
+    });
+  };
+  return (
+    <section class="ots-card otk-format" aria-labelledby="otk-read">
+      <h2 id="otk-read">Fill in from your Sleeper league</h2>
+      <div class="otk-grid">
+        <TextField label="League link or id" value={league} max={200} onChange={setLeague} />
+        <TextField label="Your Sleeper username" value={user} max={40} onChange={setUser} />
+        <NumberField
+          label="Keepers cost rounds earlier"
+          value={earlier}
+          min={0}
+          max={5}
+          onChange={setEarlier}
+        />
+      </div>
+      <button type="button" class="otl-refresh" disabled={id === null || user === ""} onClick={run}>
+        Read my league
+      </button>
+      {said !== null && (
+        <p
+          class={said.problem ? "otd-problem" : "otl-note"}
+          role={said.problem ? "alert" : undefined}
+        >
+          {said.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TextField(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly max: number;
+  readonly onChange: (value: string) => void;
+}): JSX.Element {
+  return (
+    <label>
+      {props.label}
+      <input
+        autocomplete="off"
+        maxLength={props.max}
+        value={props.value}
+        onInput={(event) => props.onChange((event.target as HTMLInputElement).value)}
+      />
+    </label>
+  );
+}
+
+export function readSummary(read: LeagueReadOut, candidates: readonly Candidate[]): string {
+  const blank = candidates.filter((c) => c.cost === "").length;
+  const from =
+    read.costSeason === null
+      ? "No finished draft was found for this league, so fill in each cost."
+      : `Costs are from the ${read.costSeason} draft${
+          read.roundsEarlier > 0 ? `, ${read.roundsEarlier} round(s) earlier` : ""
+        }: change any your league prices differently.`;
+  const undrafted =
+    blank > 0 && read.costSeason !== null
+      ? ` ${blank} weren't drafted then (waiver pickups): give them your league's cost.`
+      : "";
+  return `Read ${candidates.length} of your players. ${from}${undrafted}`;
 }
 
 function KeyForm(props: {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from typing import Any
 
@@ -10,11 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.api import keepers as keepers_api
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
-from tests.conftest import FakeSleeperAPI
+from tests.conftest import FakeSleeperAPI, load_sleeper
 
 POSITIONS = ["QB", "RB", "WR", "TE"]
 
@@ -119,3 +121,77 @@ def test_players_are_found_by_name(fake_sleeper: FakeSleeperAPI) -> None:
         assert api.get("/api/v1/keepers/players", params={"q": "u"}).status_code == 422
         none = api.get("/api/v1/keepers/players", params={"q": "zzzz"}).json()
         assert none == []
+
+
+def test_a_reversal_round_moves_the_pick(fake_sleeper: FakeSleeperAPI) -> None:
+    body = {"league": LEAGUE, "candidates": [{"playerId": "9040", "round": 3}]}
+    third = {**body, "league": {**LEAGUE, "reversalRound": 3}}
+    linear = {**body, "league": {**LEAGUE, "draftType": "linear"}}
+    with _api(fake_sleeper) as api:
+        picks = [
+            api.post("/api/v1/keepers", json=b).json()["options"][0]["pickNo"]
+            for b in (body, third, linear)
+        ]
+    # Ten teams, slot 3, round 3: 23 in a snake, 28 with the third-round reversal
+    # (round 3 runs 10 -> 1), 23 in a linear draft too (every round 1 -> 10).
+    assert picks == [23, 28, 23]
+
+
+def test_a_busy_calculator_answers_503_instead_of_waiting(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(keepers_api, "SLOT_WAIT", 0.05)
+    body = {"league": LEAGUE, "candidates": [{"playerId": "9005", "round": 9}]}
+    with _api(fake_sleeper) as api:
+        api.app.state.keeper_slot = asyncio.Semaphore(0)  # type: ignore[attr-defined]
+        answer = api.post("/api/v1/keepers", json=body)
+        assert answer.status_code == 503
+        assert answer.headers["Retry-After"] == "2"
+        api.app.state.keeper_slot = asyncio.Semaphore(1)  # type: ignore[attr-defined]
+        assert api.post("/api/v1/keepers", json=body).status_code == 200
+
+
+LEAGUE_ID = "1180000000000000001"
+ME = "800000000000000003"
+
+
+def _league_setup(fake: FakeSleeperAPI) -> None:
+    fake.load_scenario("league_snake_3rr")
+    fake.add_past_season(
+        "league_snake_3rr",
+        league_id="1050000000000000001",
+        season="2026",
+        current_league_id=LEAGUE_ID,
+    )
+    rosters = load_sleeper("league_snake_3rr", "rosters")
+    for roster in rosters:
+        if roster["owner_id"] == ME:
+            roster["players"] = ["5002", "9001", "9030"]
+    fake.responses[f"/league/{LEAGUE_ID}/rosters"] = rosters
+    fake.responses["/user/tacotuesday"] = {"user_id": ME, "username": "tacotuesday"}
+
+
+def test_a_sleeper_league_is_read_with_names_and_costs(fake_sleeper: FakeSleeperAPI) -> None:
+    _league_setup(fake_sleeper)
+    url = f"/api/v1/keepers/sleeper/{LEAGUE_ID}"
+    with _api(fake_sleeper) as api:
+        answer = api.get(url, params={"user": "tacotuesday", "roundsEarlier": 1})
+        assert answer.status_code == 200, answer.text
+        read = answer.json()
+        assert read["league"]["teams"] == 12
+        assert read["league"]["lineup"] == "sf"
+        assert read["league"]["slot"] == 4
+        assert read["league"]["reversalRound"] == 3
+        assert read["costSeason"] == "2026"
+        by_id = {p["playerId"]: p for p in read["players"]}
+        # Projected players first, with names; 5002 was drafted (round 1) but isn't
+        # projected; 9001 and 9030 weren't drafted last season, so no cost.
+        assert [p["playerId"] for p in read["players"]] == ["9001", "9030", "5002"]
+        assert by_id["9001"]["name"] == "Made Up1"
+        assert by_id["9001"]["round"] is None
+        assert by_id["9001"]["drafted"] is False
+        assert by_id["5002"] == {**by_id["5002"], "round": 1, "drafted": True, "name": None}
+        stranger = api.get(url, params={"user": "nobodyhere"})
+        assert stranger.status_code == 404
+        assert api.get(url, params={"user": "bad name!"}).status_code == 422
+        assert api.get("/api/v1/keepers/sleeper/abc", params={"user": "x"}).status_code == 422

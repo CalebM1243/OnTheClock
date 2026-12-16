@@ -402,11 +402,12 @@ export interface KeeperCandidate {
 export interface KeeperLeague {
   readonly bench: number;
   readonly budget: number;
-  readonly draftType: "snake" | "auction";
+  readonly draftType: "snake" | "linear" | "auction";
   readonly flex: number;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number;
+  readonly reversalRound: number;
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number | null;
   readonly tePremium: number;
@@ -453,8 +454,33 @@ export interface KeptOut {
   readonly what: string;
 }
 
+/**
+ * The calculator's league format, as read (same fields as the page's form).
+ */
+export interface LeagueFormat {
+  readonly bench: number;
+  readonly budget: number;
+  readonly draftType: "snake" | "linear" | "auction";
+  readonly flex: number;
+  readonly kicker: boolean;
+  readonly lineup: "1qb" | "sf" | "2qb";
+  readonly maxKeepers: number | null;
+  readonly reversalRound: number;
+  readonly scoring: "ppr" | "half" | "std";
+  readonly slot: number | null;
+  readonly tePremium: number;
+  readonly teams: number;
+}
+
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
+
+export interface LeagueReadOut {
+  readonly costSeason: string | null;
+  readonly league: LeagueFormat;
+  readonly players: readonly ReadPlayer[];
+  readonly roundsEarlier: number;
+}
 
 export interface LikelyPick {
   readonly name: string;
@@ -645,6 +671,20 @@ export interface ProjectionsUsed {
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+}
+
+/**
+ * One of your players as read from the league, with what he would cost.
+ */
+export interface ReadPlayer {
+  readonly drafted: boolean;
+  readonly name: string | null;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string | null;
+  readonly price: number | null;
+  readonly round: number | null;
+  readonly team: string | null;
 }
 
 /**

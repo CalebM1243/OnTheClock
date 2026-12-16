@@ -3,7 +3,7 @@
  * and what the page remembers of the league's format. No browser globals here: the
  * page passes its own `fetch` and storage.
  */
-import type { FoundPlayer, KeeperPlanOut } from "../core/api.gen";
+import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
@@ -31,9 +31,16 @@ export interface Format {
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly scoring: "ppr" | "half" | "std";
   readonly bench: number;
-  readonly draftType: "snake" | "auction";
-  /** Your place in the first round (snake); 0: not known. */
+  readonly flex: number;
+  /** Extra points per tight end catch and whether a kicker starts: only a league read
+   * sets these (the form leaves them as read). */
+  readonly tePremium: number;
+  readonly kicker: boolean;
+  readonly draftType: "snake" | "linear" | "auction";
+  /** Your place in the first round (snake or linear); 0: not known. */
   readonly slot: number;
+  /** A snake draft's reversal round (Sleeper's "third round reversal" is 3); 0: none. */
+  readonly reversalRound: number;
   readonly budget: number;
   readonly maxKeepers: number;
 }
@@ -43,8 +50,12 @@ export const DEFAULT_FORMAT: Format = {
   lineup: "1qb",
   scoring: "ppr",
   bench: 6,
+  flex: 1,
+  tePremium: 0,
+  kicker: true,
   draftType: "snake",
   slot: 0,
+  reversalRound: 0,
   budget: 200,
   maxKeepers: 3,
 };
@@ -54,7 +65,7 @@ export interface Candidate {
   readonly name: string;
   readonly position: string | null;
   readonly team: string | null;
-  /** The round (snake) or price (auction) as typed; "" until filled in. */
+  /** The round (snake, linear) or price (auction) as typed; "" until filled in. */
   readonly cost: string;
 }
 
@@ -64,8 +75,10 @@ function failure(status: number, sent: string, detail: string | null): Failure {
   switch (status) {
     case 401:
       return { kind: "needs-key", wrongKey: sent !== "" };
+    case 404:
     case 409:
     case 422:
+    case 502:
     case 503:
       return { kind: "problem", message: detail ?? `The server answered ${status}.` };
     case 429:
@@ -129,16 +142,23 @@ export function requestBody(format: Format, candidates: readonly Candidate[]): o
     lineup: format.lineup,
     scoring: format.scoring,
     bench: format.bench,
+    flex: format.flex,
+    tePremium: format.tePremium,
+    kicker: format.kicker,
     draftType: format.draftType,
     maxKeepers: format.maxKeepers,
   };
-  if (format.draftType === "snake" && format.slot > 0) league.slot = format.slot;
-  if (format.draftType === "auction") league.budget = format.budget;
+  const auction = format.draftType === "auction";
+  if (!auction && format.slot > 0) league.slot = format.slot;
+  if (format.draftType === "snake" && format.reversalRound > 0) {
+    league.reversalRound = format.reversalRound;
+  }
+  if (auction) league.budget = format.budget;
   return {
     league,
     candidates: candidates.map((c, n) => ({
       playerId: c.playerId,
-      [format.draftType === "snake" ? "round" : "price"]: costs[n],
+      [auction ? "price" : "round"]: costs[n],
     })),
   };
 }
@@ -146,7 +166,7 @@ export function requestBody(format: Format, candidates: readonly Candidate[]): o
 export function parseCost(text: string, draftType: Format["draftType"]): number | null {
   if (!/^\d{1,4}$/.test(text.trim())) return null;
   const value = Number(text);
-  if (draftType === "snake") return value >= 1 && value <= 40 ? value : null;
+  if (draftType !== "auction") return value >= 1 && value <= 40 ? value : null;
   return value <= 1000 ? value : null;
 }
 
@@ -167,6 +187,111 @@ export function findPlayers(
 ): Promise<Loaded<readonly FoundPlayer[]>> {
   const path = `/api/v1/keepers/players?q=${encodeURIComponent(query.trim())}`;
   return call(fetchFn, baseUrl, token, path, undefined, looksLikePlayers);
+}
+
+/** A Sleeper league id from what was typed: the id itself or a link with it. */
+export function leagueIdFrom(text: string): string | null {
+  const found = /(?:^|\/leagues?\/)(\d{6,24})(?:\/|$|\?)/.exec(text.trim());
+  if (found !== null) return found[1] ?? null;
+  return /^\d{6,24}$/.test(text.trim()) ? text.trim() : null;
+}
+
+/** Your Sleeper keeper league's format, players and their costs (last season's round,
+ * less `roundsEarlier`; last season's price in an auction). */
+export function readLeague(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  user: string,
+  roundsEarlier: number,
+): Promise<Loaded<LeagueReadOut>> {
+  const query = new URLSearchParams({ user: user.trim(), roundsEarlier: String(roundsEarlier) });
+  const path = `/api/v1/keepers/sleeper/${encodeURIComponent(leagueId)}?${query.toString()}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeRead);
+}
+
+export function looksLikeRead(body: unknown): body is LeagueReadOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return typeof value.league === "object" && value.league !== null && Array.isArray(value.players);
+}
+
+/** The format and candidates a league read fills in: the players with a projection,
+ * the most projected first, each with the cost read ("" where none was). */
+export function fromRead(
+  read: LeagueReadOut,
+  base: Format,
+): { format: Format; candidates: Candidate[] } {
+  const l = read.league;
+  const format = formatFrom({
+    ...base,
+    teams: l.teams,
+    lineup: l.lineup,
+    scoring: l.scoring,
+    bench: l.bench,
+    flex: l.flex,
+    tePremium: l.tePremium,
+    kicker: l.kicker,
+    draftType: l.draftType,
+    slot: l.slot ?? 0,
+    reversalRound: l.reversalRound,
+    budget: l.budget,
+    maxKeepers: l.maxKeepers ?? base.maxKeepers,
+  });
+  const auction = format.draftType === "auction";
+  const candidates = read.players
+    .filter((p) => p.name !== null)
+    .slice(0, MAX_CANDIDATES)
+    .map((p) => {
+      const cost = auction ? p.price : p.round;
+      return {
+        playerId: p.playerId,
+        name: p.name ?? p.playerId,
+        position: p.position,
+        team: p.team,
+        cost: cost === null ? "" : String(cost),
+      };
+    });
+  return { format, candidates };
+}
+
+/** A keeper the draft panel's link names (`k=cost|name` or `k=cost|name|sleeperId`). */
+export interface LinkedKeeper {
+  readonly cost: string;
+  readonly name: string;
+  readonly playerId: string | null;
+}
+
+export function keepersFromLink(search: string): LinkedKeeper[] {
+  const out: LinkedKeeper[] = [];
+  for (const value of new URLSearchParams(search).getAll("k").slice(0, MAX_CANDIDATES)) {
+    const [cost = "", name = "", id = ""] = value.split("|");
+    if (!/^\d{1,4}$/.test(cost) || name.trim().length < 2 || name.length > 60) continue;
+    out.push({ cost, name: name.trim(), playerId: /^\d{1,12}$/.test(id) ? id : null });
+  }
+  return out;
+}
+
+/** The linked keepers as candidates: a Sleeper id is used as it is, a name is looked
+ * up (the player whose name matches, ignoring case; else the first found). */
+export async function resolveLinked(
+  linked: readonly LinkedKeeper[],
+  find: (name: string) => Promise<Loaded<readonly FoundPlayer[]>>,
+): Promise<Candidate[]> {
+  const out: Candidate[] = [];
+  for (const k of linked) {
+    if (k.playerId !== null) {
+      out.push({ playerId: k.playerId, name: k.name, position: null, team: null, cost: k.cost });
+      continue;
+    }
+    const found = await find(k.name);
+    if (found.kind !== "ok" || found.value.length === 0) continue;
+    const want = k.name.toLowerCase();
+    const best = found.value.find((p) => p.name.toLowerCase() === want) ?? found.value[0];
+    if (best !== undefined) out.push({ ...best, cost: k.cost });
+  }
+  return out;
 }
 
 export function looksLikePlan(body: unknown): body is KeeperPlanOut {
@@ -214,8 +339,15 @@ export function formatFrom(raw: unknown): Format {
     lineup: LINEUPS.find((l) => l === v.lineup) ?? d.lineup,
     scoring: SCORINGS.find((s) => s === v.scoring) ?? d.scoring,
     bench: within(v.bench, 0, 30, d.bench),
-    draftType: v.draftType === "auction" ? "auction" : "snake",
+    flex: within(v.flex, 0, 3, d.flex),
+    tePremium:
+      typeof v.tePremium === "number" && v.tePremium >= 0 && v.tePremium <= 2
+        ? v.tePremium
+        : d.tePremium,
+    kicker: typeof v.kicker === "boolean" ? v.kicker : d.kicker,
+    draftType: v.draftType === "auction" || v.draftType === "linear" ? v.draftType : "snake",
     slot: within(v.slot, 0, 20, d.slot),
+    reversalRound: within(v.reversalRound, 0, 40, d.reversalRound),
     budget: within(v.budget, 1, 1000, d.budget),
     maxKeepers: within(v.maxKeepers, 1, 6, d.maxKeepers),
   };
@@ -233,7 +365,7 @@ export function saveFormat(store: { setItem(k: string, v: string): void }, forma
   store.setItem(FORMAT_KEY, JSON.stringify(format));
 }
 
-/** The format a link names (`?teams=10&lineup=sf&type=auction&slot=3...`) on top of
+/** The format a link names (`?teams=10&lineup=sf&type=snake&slot=3&rr=3...`) on top of
  * `base`: the draft panel links here with the draft's own settings. */
 export function formatFromLink(search: string, base: Format): Format {
   const q = new URLSearchParams(search);
@@ -246,6 +378,7 @@ export function formatFromLink(search: string, base: Format): Format {
     teams: num("teams") ?? base.teams,
     bench: num("bench") ?? base.bench,
     slot: num("slot") ?? base.slot,
+    reversalRound: num("rr") ?? (q.has("type") ? 0 : base.reversalRound),
     budget: num("budget") ?? base.budget,
     lineup: q.get("lineup") ?? base.lineup,
     scoring: q.get("scoring") ?? base.scoring,

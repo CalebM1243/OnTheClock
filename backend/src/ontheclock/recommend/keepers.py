@@ -7,14 +7,17 @@ what that pick, or that money, would have brought. That difference is his *surpl
 **Snake.** The player's value is what he adds to this team's strength
 (:class:`~ontheclock.recommend.team.TeamModel`, in this league's lineup, against the
 league's replacement levels before the draft): the same value the pick advice uses.
-The pick he costs is worth the best player the team would expect to be able to take
-there. Every player on the board has a chance of still being there at that pick,
-from where the league's ADP list puts him (:func:`chance_there`, a normal curve round
-his place, wider the later he goes), and the expected best is taken over them the way
-the pick advice takes it: the best player lasts with his chance, the next best with
-his chance if the best is gone, and so on; a player sure to last is worth taking
-at the pick, so he is worth no surplus kept there. The candidate is on the board too:
-a player who would last to his own cost round anyway has no surplus.
+The pick he costs is worth the best player the team can expect to take there. Every
+player has a chance of still being on the board at that pick, from where the league
+format's ADP list puts him (:data:`PLAYER_ODDS`, fitted on real drafts), and the
+expected best is taken the way the pick advice takes it: the best player lasts with
+his chance, the next best with his chance if the best is gone, and so on. That sum
+treats players as lasting independently, which they do not (when one falls, others
+went instead), and real keeper-league boards differ from the ADP list (other teams'
+keepers are gone, keeper rooms draft differently), so it is then calibrated against
+the best player really left at that pick in real keeper-league drafts
+(:data:`WORTH_SCALE`, :data:`WORTH_BASE`). The candidate is on the board too: a
+player who would last to his own cost round anyway has little surplus.
 
 **Together.** Keepers are not worth their separate surpluses added up: two backs and
 one starting back slot, and the lineup takes one of them as a starter and the other as
@@ -46,7 +49,8 @@ from dataclasses import dataclass, field
 
 from pydantic import Field
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.draft_order import pick_no_for
+from ontheclock.domain.enums import DraftType, Position
 from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.recommend.auction import money_shares, price_decay
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
@@ -62,12 +66,56 @@ MAX_KEEPERS = 6
 MAX_TEAMS = 20
 MAX_ROUNDS = 40
 MAX_BUDGET = 1_000
-ODDS_BASE = 2.0
-ODDS_RATE = 0.12
-"""How far from his ADP place a player is taken, in picks (one standard deviation):
-``ODDS_BASE + ODDS_RATE * place``. A judgement shaped by the real spread of drafts:
-the first picks hold to their order, the middle rounds wander by a round or two. To be
-tuned against the pick predictions' own chances."""
+
+
+@dataclass(frozen=True)
+class Odds:
+    """A player's draft pick as normal round his ADP place: ``place + shift`` with a
+    spread, both growing with the place."""
+
+    sd_base: float
+    sd_rate: float
+    shift_base: float = 0.0
+    shift_rate: float = 0.0
+
+    def __post_init__(self) -> None:
+        values = (self.sd_base, self.sd_rate, self.shift_base, self.shift_rate)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError("odds must be numbers")
+        if self.sd_base <= 0 or self.sd_rate < 0:
+            raise ValueError("odds need sd_base > 0 and sd_rate >= 0")
+
+    def sd(self, place: float) -> float:
+        return self.sd_base + self.sd_rate * place
+
+    def chance(self, place: float, pick_no: int) -> float:
+        """The chance a player on ADP ``place`` is still on the board when ``pick_no``
+        is made."""
+        mean = place + self.shift_base + self.shift_rate * place
+        return 1.0 - _normal_cdf((pick_no - 0.5 - mean) / self.sd(place))
+
+
+PLAYER_ODDS = Odds(sd_base=7.9447, sd_rate=0.1601, shift_base=1.0129, shift_rate=0.029)
+"""Fitted by ``ontheclock keepers fit`` (report: docs/KEEPERS.md) on the 2024 and 2025
+Sleeper snake drafts of the crawled corpus (4,904 complete drafts) against Sleeper's ADP
+list for each draft's format, by the log loss of "still on the board at pick n" for
+listed players within 60 places of sampled picks. Checked on 2026's 3,023 drafts (2.2
+million examples): log loss 0.411 against 0.501 for the first guess (sd 2 + 0.12 x
+place, which was far too narrow), and within 0.04 of what happened in every band of
+predicted chance; on 2026's keeper-league drafts alone, log loss 0.430 and within 0.03.
+Players go slightly later than their place (1 + 0.03 x place) and the spread is 10
+picks at place 12, 18 at 60 and 27 at 120."""
+WORTH_SCALE = 0.763
+WORTH_BASE = 23.59
+"""A pick's worth is ``WORTH_SCALE * expected best + WORTH_BASE``: the least-squares line
+from the expected best to the value of the best player really left (not kept, not
+taken before) at sampled picks of the 2024 and 2025 keeper-league drafts, fitted by
+``ontheclock keepers fit``. Checked on 2026's keeper-league drafts (888 picks of 111
+drafts): mean error -5.9 points raw, +4.1 calibrated. Keeper rooms leave good players
+longer than the ADP list says: from round 10 on the best player left was worth 45.6
+points, 30.6 expected raw, 47.0 calibrated. Rounds 1-2 come out high (126 calibrated
+against 114 left; 112 picks), so first-round keepers' surpluses are somewhat low. This
+line is for keeper leagues only."""
 POOL = 300
 """Players on the board compared at each pick (the best by their value)."""
 MIN_AUCTION_PRICE = 1
@@ -86,18 +134,19 @@ class KeeperCandidate(DomainModel):
 @dataclass(frozen=True)
 class KeeperSettings:
     max_keepers: int = 3
-    odds_base: float = ODDS_BASE
-    odds_rate: float = ODDS_RATE
+    odds: Odds = PLAYER_ODDS
+    worth_scale: float = WORTH_SCALE
+    worth_base: float = WORTH_BASE
     pool: int = POOL
     team: TeamSettings = field(default_factory=TeamSettings)
 
     def __post_init__(self) -> None:
         if not 1 <= self.max_keepers <= MAX_KEEPERS:
             raise ValueError(f"max_keepers must be 1..{MAX_KEEPERS}")
-        if not (math.isfinite(self.odds_base) and self.odds_base > 0):
-            raise ValueError("odds_base must be a number > 0")
-        if not (math.isfinite(self.odds_rate) and self.odds_rate >= 0):
-            raise ValueError("odds_rate must be a number >= 0")
+        if not (math.isfinite(self.worth_scale) and self.worth_scale > 0):
+            raise ValueError("worth_scale must be a number > 0")
+        if not math.isfinite(self.worth_base):
+            raise ValueError("worth_base must be a number")
         if self.pool < 10:
             raise ValueError("pool must be at least 10")
 
@@ -161,17 +210,25 @@ def chance_there(place: float | None, pick_no: int, settings: KeeperSettings) ->
     made: 1 for a player on no list."""
     if place is None:
         return 1.0
-    sd = settings.odds_base + settings.odds_rate * place
-    return 1.0 - _normal_cdf((pick_no - 0.5 - place) / sd)
+    return settings.odds.chance(place, pick_no)
 
 
-def pick_number(round_no: int, teams: int, slot: int | None) -> int:
-    """The overall pick of ``slot`` in a snake draft's round ``round_no``; the middle of
-    the round when the slot is not known."""
+def pick_number(
+    round_no: int,
+    teams: int,
+    slot: int | None,
+    *,
+    draft_type: DraftType = DraftType.SNAKE,
+    reversal_round: int = 0,
+) -> int:
+    """The overall pick of ``slot`` in round ``round_no`` (a snake draft, with a
+    third-round reversal or any other from ``reversal_round``, or a linear one); the
+    middle of the round when the slot is not known."""
     if slot is None:
         return (round_no - 1) * teams + (teams + 1) // 2
-    place = slot if round_no % 2 == 1 else teams + 1 - slot
-    return (round_no - 1) * teams + place
+    return pick_no_for(
+        round_no, slot, teams=teams, draft_type=draft_type, reversal_round=reversal_round
+    )
 
 
 def expected_best(values: Sequence[tuple[float, float]]) -> float:
@@ -237,6 +294,18 @@ def _board(
     chosen = set(ranked[: settings.pool]) | {k for k in wanted if k in assets}
     solo = {k: model.strength([assets[k]], spots) - empty for k in sorted(chosen)}
     return _Board(model, assets, everyone, solo, spots, empty)
+
+
+def team_values(
+    baselines: Sequence[Baseline],
+    roster: RosterRequirements,
+    teams: int,
+    settings: KeeperSettings | None = None,
+) -> dict[str, float]:
+    """What each of the best ``settings.pool`` players adds to a team in this league
+    before the draft (the calculator's value): for fitting and checking it."""
+    settings = settings or KeeperSettings()
+    return dict(_board(baselines, (), roster, teams, settings, None, ()).solo)
 
 
 # ------------------------------------------------------------------- the candidates
@@ -321,6 +390,8 @@ def plan_snake(
     findings: Iterable[Finding] = (),
     settings: KeeperSettings | None = None,
     combining: CombineSettings | None = None,
+    draft_type: DraftType = DraftType.SNAKE,
+    reversal_round: int = 0,
 ) -> KeeperPlan:
     """Which candidates to keep in a snake draft: each one's surplus against the pick
     he costs, and the best set together (see the module docstring). ``places`` is the
@@ -337,7 +408,12 @@ def plan_snake(
     board = _board(
         baselines, findings, roster, teams, settings, combining, [c.player_id for c in costed]
     )
-    pick_of = {c.player_id: pick_number(c.round or 1, teams, slot) for c in costed}
+    pick_of = {
+        c.player_id: pick_number(
+            c.round or 1, teams, slot, draft_type=draft_type, reversal_round=reversal_round
+        )
+        for c in costed
+    }
     worth = {n: _pick_worth(board, places, n, settings) for n in set(pick_of.values())}
     keys = [c.player_id for c in costed]
     group = {c.player_id: c.round for c in costed}
@@ -364,10 +440,11 @@ def plan_snake(
 def _pick_worth(
     board: _Board, places: Mapping[str, float], pick_no: int, settings: KeeperSettings
 ) -> float:
-    """What the pick is worth: the expected best of the players there."""
-    return expected_best(
+    """What the pick is worth: the expected best of the players there, calibrated."""
+    raw = expected_best(
         [(v, chance_there(places.get(k), pick_no, settings)) for k, v in board.solo.items()]
     )
+    return settings.worth_scale * raw + settings.worth_base
 
 
 def _option(

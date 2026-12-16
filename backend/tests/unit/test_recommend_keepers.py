@@ -7,16 +7,20 @@ list in order of points.
 
 from __future__ import annotations
 
+import math
 import time
 
 import pytest
 
-from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.recommend.keepers import (
+    MAX_CANDIDATES,
+    PLAYER_ODDS,
     KeeperCandidate,
     KeeperError,
     KeeperSettings,
+    Odds,
     chance_there,
     expected_best,
     pick_number,
@@ -73,13 +77,49 @@ def test_pick_number_snakes() -> None:
     assert pick_number(2, 10, None) == 15
 
 
+def test_pick_number_follows_linear_drafts_and_the_reversal_round() -> None:
+    linear = [pick_number(r, 10, 4, draft_type=DraftType.LINEAR) for r in (1, 2, 3)]
+    assert linear == [4, 14, 24]
+    # Third-round reversal: round 3 runs like round 2 (10 -> 1), so slot 4 picks 27th.
+    third = [pick_number(r, 10, 4, reversal_round=3) for r in (1, 2, 3, 4)]
+    assert third == [4, 17, 27, 34]
+
+
 def test_chance_there_falls_as_the_pick_passes_his_place() -> None:
     settings = KeeperSettings()
-    chances = [chance_there(30.0, pick, settings) for pick in (10, 25, 30, 35, 60)]
+    chances = [chance_there(30.0, pick, settings) for pick in (10, 25, 30, 35, 80)]
     assert chances == sorted(chances, reverse=True)
-    assert chances[0] > 0.99
+    assert chances[0] > 0.95
     assert chances[-1] < 0.01
     assert chance_there(None, 5, settings) == 1.0
+
+
+def _normal_above(z: float) -> float:
+    return 0.5 * math.erfc(z / math.sqrt(2))
+
+
+def test_chance_there_is_pinned_with_the_half_pick_correction() -> None:
+    plain = KeeperSettings(odds=Odds(sd_base=1.0, sd_rate=0.0, shift_base=0.0, shift_rate=0.0))
+    # Taken at pick n when his pick lands below n - 0.5: still there at his own place
+    # with chance P(Z > -0.5).
+    assert chance_there(10.0, 10, plain) == pytest.approx(_normal_above(-0.5))
+    assert chance_there(10.0, 12, plain) == pytest.approx(_normal_above(1.5))
+    # The fitted odds: place 30 -> mean 30 + 1.0129 + 0.029 * 30, sd 7.9447 + 0.1601 * 30.
+    mean = 30 + 1.0129 + 0.029 * 30
+    sd = 7.9447 + 0.1601 * 30
+    assert PLAYER_ODDS.sd(30.0) == pytest.approx(sd)
+    assert chance_there(30.0, 40, KeeperSettings()) == pytest.approx(
+        _normal_above((39.5 - mean) / sd)
+    )
+
+
+def test_odds_refuse_nonsense() -> None:
+    with pytest.raises(ValueError, match="sd_base > 0"):
+        Odds(sd_base=0.0, sd_rate=0.1, shift_base=0.0, shift_rate=0.0)
+    with pytest.raises(ValueError, match="sd_rate >= 0"):
+        Odds(sd_base=1.0, sd_rate=-0.1, shift_base=0.0, shift_rate=0.0)
+    with pytest.raises(ValueError, match="must be numbers"):
+        Odds(sd_base=1.0, sd_rate=0.1, shift_base=math.nan, shift_rate=0.0)
 
 
 def test_expected_best_counts_the_best_who_is_there() -> None:
@@ -87,6 +127,8 @@ def test_expected_best_counts_the_best_who_is_there() -> None:
     assert expected_best([(100.0, 0.5), (60.0, 1.0)]) == pytest.approx(50 + 30)
     assert expected_best([(100.0, 0.0)]) == 0.0
     assert expected_best([(-5.0, 1.0)]) == 0.0
+    # A player worth nothing adds nothing, however sure he is to be there.
+    assert expected_best([(100.0, 0.5), (0.0, 1.0)]) == pytest.approx(50.0)
 
 
 # ------------------------------------------------------------------------- snake
@@ -113,7 +155,7 @@ def test_keeping_at_the_round_he_goes_is_worth_less_than_a_round_later() -> None
 
 def test_a_second_passer_adds_less_kept_together_than_alone() -> None:
     # One quarterback starts: the second is a bench player once the first is kept.
-    plan = _snake([_c("QB0", 9), _c("QB1", 10)], slot=None)
+    plan = _snake([_c("QB0", 13), _c("QB1", 14)], slot=None)
     by_id = {o.player_id: o for o in plan.options}
     assert set(plan.best.players) == {"sleeper:QB0", "sleeper:QB1"}
     alone = by_id["sleeper:QB1"].surplus + by_id["sleeper:QB0"].surplus
@@ -169,8 +211,41 @@ def test_errors() -> None:
         _snake([_c("RB3", 8)], slot=11)
     with pytest.raises(ValueError, match="max_keepers"):
         KeeperSettings(max_keepers=0)
-    with pytest.raises(ValueError, match="odds_base"):
-        KeeperSettings(odds_base=0)
+    with pytest.raises(ValueError, match="worth_scale"):
+        KeeperSettings(worth_scale=0)
+    # Two teams is the smallest league.
+    assert _snake([_c("RB3", 8)], teams=2, slot=1).options
+
+
+def test_others_are_exactly_the_next_three_sets() -> None:
+    plan = _snake([_c("RB3", 8), _c("WR3", 9), _c("QB2", 10), _c("TE1", 11)])
+    shown = [plan.best, *plan.others]
+    assert len(plan.others) == 3
+    gains = [s.gain for s in shown]
+    assert gains == sorted(gains, reverse=True)
+    assert len({s.players for s in shown}) == 4
+
+
+def test_a_candidate_in_the_last_round_is_still_compared() -> None:
+    plan = _snake([_c("RB3", 14)])
+    assert plan.options[0].round == 14
+    assert plan.options[0].pick_no == pick_number(14, 10, 4)
+    assert plan.left_out == ()
+
+
+def test_the_sixteenth_candidate_is_kept_and_the_seventeenth_left_out() -> None:
+    names = [f"{p}{i}" for p in ("RB", "WR", "QB", "TE") for i in range(5)][: MAX_CANDIDATES + 1]
+    plan = _snake([_c(n, 2 + k % 12) for k, n in enumerate(names)])
+    compared = {o.player_id for o in plan.options}
+    assert f"sleeper:{names[MAX_CANDIDATES - 1]}" in compared
+    assert f"sleeper:{names[MAX_CANDIDATES]}" not in compared
+    assert plan.left_out == (f"sleeper:{names[MAX_CANDIDATES]}: more than 16 candidates",)
+
+
+def test_a_deep_candidate_outside_the_pool_is_still_on_the_board() -> None:
+    small = KeeperSettings(pool=10)
+    plan = _snake([_c("TE29", 14)], settings=small)
+    assert [o.player_id for o in plan.options] == ["sleeper:TE29"]
 
 
 def test_no_adp_list_treats_everyone_as_sure_to_last() -> None:
@@ -237,6 +312,19 @@ def test_auction_second_quarterback_is_worth_less_than_the_first() -> None:
     if len(best.players) == 2:
         # kept together, the second adds less than he would alone
         assert best.gain < by_id["sleeper:QB0"].surplus + by_id["sleeper:QB1"].surplus
+
+
+def test_auction_market_price_shares_the_money_above_a_dollar_a_spot() -> None:
+    baselines, places = _league()
+    plan = _auction([_c(b.name, price=1) for b in baselines[:16]])
+    # 10 teams x ($200 - 14 spots x $1) is the money above $1 a spot.
+    spare = 10 * (200 - ROSTER.size)
+    assert all(o.alternative is not None and o.alternative >= 1.0 for o in plan.options)
+    assert sum((o.alternative or 0) - 1 for o in plan.options) <= spare
+    # A player on no ADP list gets the $1 floor.
+    unlisted = {k: v for k, v in places.items() if k != "sleeper:TE29"}
+    alone = _auction([_c("TE29", price=1)], places=unlisted).options[0]
+    assert alone.alternative == 1.0
 
 
 def test_auction_needs_prices_and_a_sane_budget() -> None:
