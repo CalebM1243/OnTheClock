@@ -37,7 +37,8 @@ NO_LABEL_FOR = frozenset({"K", "DEF"})
 whatever they are worth, so a kicker 200 picks "late" says nothing useful (on the real
 2026 payload, they were most of the sleepers list without this)."""
 MAX_ROWS = 220
-"""Players on the board: more than any draft reaches."""
+"""Players on the board by value (more than any draft reaches), plus anyone the room
+drafts inside this many picks."""
 
 Label = Literal["sleeper", "overvalued"]
 
@@ -95,7 +96,14 @@ def build_rows(
     """The board's rows, best value first. ``players`` are in value order (a
     :class:`~ontheclock.valuation.value.ValueBoard`'s); ``adp`` and ``teams`` are by
     player id."""
-    top = list(players[:limit])
+    # The best ``limit`` by value, and anyone the room drafts inside ``limit`` picks
+    # however low he values: those are the most overvalued players of all.
+    top = [
+        p
+        for n, p in enumerate(players)
+        if n < limit or (p.player_id in adp and adp[p.player_id] <= limit)
+    ]
+    rank_of = {p.player_id: n + 1 for n, p in enumerate(players)}
     overall = tier_breaks([p.value for p in top])
     by_position: dict[str | None, list[int]] = {}
     for n, player in enumerate(top):
@@ -108,7 +116,7 @@ def build_rows(
     rows = []
     for n, player in enumerate(top):
         place = adp.get(player.player_id)
-        gap, label = adp_label(place, n + 1)
+        gap, label = adp_label(place, rank_of[player.player_id])
         if player.position is not None and player.position.value in NO_LABEL_FOR:
             label = None
         rows.append(
@@ -119,7 +127,7 @@ def build_rows(
                 team=teams.get(player.player_id),
                 points=player.adjusted_points,
                 value=player.value,
-                value_rank=n + 1,
+                value_rank=rank_of[player.player_id],
                 overall_tier=overall[n],
                 position_tier=position_tier[n],
                 adp=place,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -14,14 +15,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
-from ontheclock.board import snapshots, tiers
+from ontheclock.board import adp_history, snapshots, tiers
 from ontheclock.board.adp_history import KEEP_DAYS, AdpHistory
 from ontheclock.board.notes import MAX_NOTE, MAX_NOTES_PER_ACCOUNT, NoteLimitError, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import advice as advice_module
+from ontheclock.valuation.replacement import Demand
+from ontheclock.valuation.value import Baseline, value_board
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api import serve_projections
 
@@ -361,3 +365,68 @@ async def test_a_failed_read_does_not_end_the_loop() -> None:
     assert advice.asked >= 3
     async with snapshots.running(None):
         pass  # no loop: nothing runs
+
+
+# ------------------------------------------------------------- review boundaries
+
+
+def test_a_drop_of_exactly_the_gap_starts_a_new_tier() -> None:
+    assert tiers.tier_breaks([10.0, 7.0]) == [1, 2]  # span 3, gap 3: a drop of 3 breaks
+    assert tiers.tier_breaks([10.0, 7.01]) == [1, 1]
+
+
+def test_a_gap_of_exactly_a_fifth_of_adp_is_labelled() -> None:
+    assert tiers.adp_label(50.0, 40) == (10.0, "sleeper")
+    assert tiers.adp_label(51.0, 41) == (10.0, None)  # 10 < 20% of 51
+
+
+def test_the_history_keeps_at_most_three_seasons() -> None:
+    history = AdpHistory(None)
+    for season in ("2025", "2026", "2027", "2028"):
+        history.record(season, _rows({"a": 1.0}), date(2027, 7, 1))
+    assert history.days_kept("2025") == 0
+    assert [history.days_kept(s) for s in ("2026", "2027", "2028")] == [1, 1, 1]
+
+
+def test_an_oversized_history_file_is_not_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "h.json"
+    AdpHistory(path).record("2027", _rows({"a": 1.0}), date(2027, 7, 1))
+    assert AdpHistory(path).days_kept("2027") == 1
+    monkeypatch.setattr(adp_history, "MAX_FILE_BYTES", path.stat().st_size - 1)
+    assert AdpHistory(path).days_kept("2027") == 0
+
+
+def test_a_player_drafted_early_but_valued_past_the_board_is_still_overvalued() -> None:
+    baselines = [
+        Baseline(player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.WR, points=300.0 - n)
+        for n in range(40)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.WR: 10})).players
+    adp = {"sleeper:p35": 3.0}  # the room takes the 36th-best at pick 3
+    rows = tiers.build_rows(valued, adp, {}, limit=20)
+    by_id = {r.player_id: r for r in rows}
+    assert len(rows) == 21
+    assert by_id["sleeper:p35"].value_rank == 36
+    assert by_id["sleeper:p35"].label == "overvalued"
+
+
+async def test_a_raising_tick_is_logged_with_its_cause(caplog: pytest.LogCaptureFixture) -> None:
+    history = AdpHistory(None)
+    loop = AdpSnapshotLoop(
+        _Advice({"a": 3.0}, fail=1),  # type: ignore[arg-type]
+        lambda: history,
+        interval_seconds=0.001,
+        first_delay_seconds=0,
+    )
+    with caplog.at_level(logging.WARNING, logger="ontheclock.board.snapshots"):
+        async with snapshots.running(loop):
+            for _ in range(500):
+                if history.days_kept("2027"):
+                    break
+                await asyncio.sleep(0.005)
+    failed = [r for r in caplog.records if "could not keep" in r.getMessage()]
+    assert failed
+    assert failed[0].exc_info is not None
+    assert history.days_kept("2027") == 1  # it went on after the failure

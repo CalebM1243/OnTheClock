@@ -70,7 +70,9 @@ class AdpSnapshotLoop:
             try:
                 await self.tick()
             except Exception:  # an outage or a bug must not end the loop
-                log.warning("could not keep today's ADP copy; trying again in an hour")
+                log.warning(
+                    "could not keep today's ADP copy; trying again in an hour", exc_info=True
+                )
             await asyncio.sleep(self.interval_seconds)
 
 

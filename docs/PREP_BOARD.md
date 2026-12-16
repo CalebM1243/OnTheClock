@@ -10,7 +10,8 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
   plus upside; checked research findings applied when the server has them). A new tier
   starts where value drops by more than 8% of the list's range (at least 3 points), and a
   tier holds at most 10 players. Overall tiers when every position shows, a position's own
-  tiers when one is picked. Top 220 players.
+  tiers when one is picked. The top 220 players by value, plus anyone the room drafts
+  inside 220 picks however low we value him (so the most overvalued players are on it).
 * **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
   format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
