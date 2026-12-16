@@ -374,13 +374,12 @@ function Nominate(props: {
   // Nothing drains the others (they are short of money): put up a player you want.
   return (
     <section class="otc-nominate" aria-label="Players to nominate">
-      <span class="otc-label">
-        Nominate to buy: nobody left to drain, so put up who you want most
-      </span>
+      <span class="otc-label">Nominate: nobody left to drain, so put up who you want most</span>
       <div class="otc-chips">
         {props.putUp.map((row) => (
           <span class="otc-chip num" key={row.playerId} title={row.name}>
             {row.name} · worth ${row.worth} to you, likely ${row.price}
+            {row.price > row.bidUpTo ? " (likely over your bid)" : ""}
           </span>
         ))}
       </div>

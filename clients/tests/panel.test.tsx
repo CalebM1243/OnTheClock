@@ -219,9 +219,12 @@ describe("Panel", () => {
   it("with nothing to drain, suggests the players worth most to put up and buy", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText(/^Nominate to buy/)).toBeTruthy();
+    expect(within(nominate).getByText(/^Nominate: nobody left to drain/)).toBeTruthy();
     expect(within(nominate).getByText("Player a1 · worth $60 to you, likely $48")).toBeTruthy();
-    expect(within(nominate).queryByText(/likely \$35, worth/)).toBeNull();
+    // Listed by worth, but a player the room likely pays more for says so.
+    expect(
+      within(nominate).getByText("Player a2 · worth $30 to you, likely $35 (likely over your bid)"),
+    ).toBeTruthy();
   });
 
   it("shows no nomination section when no player is worth anything to the team", () => {
