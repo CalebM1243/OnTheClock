@@ -16,7 +16,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 
-from ontheclock.domain.events import ContextLoaded, DraftEvent, PickMade
+from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.events import ContextLoaded, DraftEvent, PickMade, StatusChanged
 from ontheclock.domain.models import DraftContext, DraftPick
 
 
@@ -44,6 +45,11 @@ class PracticeSource:
     def add(self, pick: DraftPick, *, last: bool = False) -> None:
         """One more pick, in pick order. ``last``: the board is full."""
         self._log.append(PickMade(pick=pick))
+        if last and not self._done:
+            # The board is full: the draft is over, as a platform would say.
+            self._log.append(
+                StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE)
+            )
         self._done = self._done or last
         self._poke()
 

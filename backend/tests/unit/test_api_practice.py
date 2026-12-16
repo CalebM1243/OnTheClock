@@ -77,6 +77,10 @@ def test_a_draft_from_start_to_finish(fake_sleeper: FakeSleeperAPI, tmp_path: Pa
         assert state["picksMade"] == state["totalPicks"] == 8 * state["rounds"]
         assert len(state["mine"]) == state["rounds"]
         assert api.get(f"{PRACTICE}/{draft_id}").json()["complete"] is True
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"top": 5})
+            live = until(socket.receive_json, lambda m: m["type"] == "live")
+            assert live["snapshot"]["status"] == "complete"
         assert api.delete(f"{PRACTICE}/{draft_id}").status_code == 204
         assert api.get(f"{PRACTICE}/{draft_id}").status_code == 404
 

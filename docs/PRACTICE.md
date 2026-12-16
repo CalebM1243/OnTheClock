@@ -1,0 +1,25 @@
+# Practice drafts
+
+`/app/practice/` runs a whole draft against computer leaguemates, on the server.
+
+- **The league**: settings chosen on the page (8 to 16 teams, the range the pick models
+  were fitted on), or a Sleeper league read by its id: its draft settings and its
+  teams, with the person choosing which team is theirs. Snake only for now; dynasty and
+  auction leagues are refused with a reason.
+- **The computer seats** draft as the pick model expects people to: each pick is one draw
+  from the simulation the availability odds come from (one run, one pick), with each
+  seat's style belief updated pick by pick. With a Sleeper league, every leaguemate
+  starts from the style their own past drafts show (the same starting points the live
+  predictions use, exclusion list and caps included). Without one, everyone starts from
+  the population.
+- **The person** picks from the player list; the panel on the page is the live one on the
+  draft's channel (`WS /api/v1/practice/drafts/{id}/channel`): advice, who lasts,
+  opponents, and the draft report when the board is full.
+- **Caveat**: the other seats draft exactly the way the model believes, so the odds shown
+  fit them better than they fit real people.
+
+Limits (`practice/drafts.py`): 60 drafts held, 2 per account (a third replaces the
+oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its own lock and
+a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing
+is written, and deleting the account ends its drafts. A league's id and names never
+leave the person's own draft.

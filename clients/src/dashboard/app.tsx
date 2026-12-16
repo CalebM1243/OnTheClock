@@ -216,6 +216,7 @@ function Setup(props: {
       )}
       <button type="submit">Follow the draft</button>
       <p class="otd-privacy">
+        <a href="/app/practice/">Practice a draft against your leaguemates</a>
         <a href="/app/league/">Waivers, trades and pickups</a>
         <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>

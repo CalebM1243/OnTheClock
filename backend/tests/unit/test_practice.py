@@ -7,7 +7,8 @@ from collections import Counter
 
 import pytest
 
-from ontheclock.domain.events import ContextLoaded, PickMade
+from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.events import ContextLoaded, PickMade, StatusChanged
 from ontheclock.practice.drafts import (
     NotYourTurnError,
     PlayerUnavailableError,
@@ -124,8 +125,11 @@ async def test_the_source_replays_every_event_each_time() -> None:
         return [event async for event in source.events()]
 
     one, two = await read(draft.source), await read(draft.source)
-    assert len(one) == 1 + draft.context.settings.total_picks == len(two)
+    assert len(one) == 1 + draft.context.settings.total_picks + 1 == len(two)
     assert isinstance(one[0], ContextLoaded)
+    # A full board ends with the draft over, as a platform says it.
+    assert isinstance(one[-1], StatusChanged)
+    assert one[-1].current is DraftStatus.COMPLETE
     assert [e.pick.pick_no for e in one[1:] if isinstance(e, PickMade)] == list(
         range(1, draft.context.settings.total_picks + 1)
     )
