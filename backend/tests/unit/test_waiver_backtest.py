@@ -20,6 +20,9 @@ from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_wai
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import (
+    ACTIVE_BACK,
+    ACTIVE_DRESSED_LAST,
+    ACTIVE_PLAYED_LAST,
     HANDCUFF_PREDICTED_SHARE,
     HANDCUFF_SHARE,
     MISSED_LAST,
@@ -98,7 +101,9 @@ def test_chance_to_play_by_news_mode() -> None:
     assert results.plays("w1", 3) == PLAYED_LAST  # his week-3 absence isn't known yet
     inactives = Knowledge(stats, news=News.INACTIVES)
     assert inactives.plays("w1", 3) == 0.0
-    assert inactives.plays("r1", 3) == 1.0
+    assert inactives.plays("r1", 3) == ACTIVE_BACK  # missed week 2, active again
+    assert inactives.plays("w1", 2) == ACTIVE_PLAYED_LAST
+    assert inactives.plays("r1", 1) == NO_GAME_YET
 
 
 def test_inactives_mode_reads_the_active_list_not_who_got_snaps() -> None:
@@ -113,7 +118,10 @@ def test_inactives_mode_reads_the_active_list_not_who_got_snaps() -> None:
         ),
     )
     assert listed.is_active("w1", 3)
-    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 3) == 1.0
+    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 3) == ACTIVE_PLAYED_LAST
+    # Dressed in week 3 without playing: in week 4 he is a dressed backup.
+    benched = replace(listed, active=tuple(frozenset({"w1"}) for _ in range(stats.weeks)))
+    assert Knowledge(benched, news=News.INACTIVES).plays("w1", 4) == ACTIVE_DRESSED_LAST
     assert not listed.is_active("w1", 0)
     assert not listed.is_active("w1", stats.weeks + 1)
 
@@ -315,15 +323,19 @@ def test_the_second_back_gains_when_the_lead_is_out_that_week() -> None:
     lead = plain.per_game("star", 4)
     assert lead == pytest.approx(30.0)
     assert cuffed.expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + HANDCUFF_SHARE * lead
+        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * HANDCUFF_SHARE * lead
     )
     assert Knowledge(stats, News.INACTIVES, handcuff=2.0).expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + 2 * HANDCUFF_SHARE * lead
+        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * 2 * HANDCUFF_SHARE * lead
     )
     assert cuffed.expected("r2", 4) == plain.expected("r2", 4)  # the third back: nothing
     assert cuffed.expected("star", 4) == 0.0
     assert cuffed.expected("w1", 4) == plain.expected("w1", 4)  # running backs only
     assert cuffed.expected("r1", 3) == plain.expected("r1", 3)  # the lead plays week 3
+    healthy = make_stats()  # the lead is on week 4's active list: nothing for r1
+    assert Knowledge(healthy, News.INACTIVES, handcuff=1.0).expected("r1", 4) == (
+        Knowledge(healthy, News.INACTIVES).expected("r1", 4)
+    )
     assert Knowledge(stats, News.INACTIVES).expected("r1", 4) == plain.expected("r1", 4)
 
 
