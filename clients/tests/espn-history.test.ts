@@ -85,6 +85,7 @@ describe("espn history reading", () => {
       players: [10, 20, 30],
       starters: [10],
       points: { "10": 1, "20": 2, "30": 3 },
+      tradedAt: {},
     });
     expect(names.get(10)).toEqual({ id: 10, fullName: "Player 10", defaultPositionId: 2 });
     expect(teamWeeks(null, 2026, 3, names)).toEqual([]);
@@ -258,6 +259,50 @@ describe("espn history reading", () => {
     expect(
       trades.flatMap((m) => m.sides.filter((x) => x.team === 1).flatMap((x) => x.gets)),
     ).toEqual([]);
+  });
+
+  it("pairs trades by ESPN's acquisition time, even two in one week", () => {
+    const stamp = (r: ReturnType<typeof rosters>, at: Record<number, number>) => {
+      for (const t of r.teams) {
+        for (const e of t.roster.entries as Record<string, unknown>[]) {
+          const when = at[e.playerId as number];
+          if (when !== undefined)
+            Object.assign(e, { acquisitionType: "TRADE", acquisitionDate: when });
+        }
+      }
+      return r;
+    };
+    // Teams 1 and 2 swap 10 for 20 at time 111; 11 and 21 move at time 222 (same two teams).
+    const weeks = [
+      { week: 2, teams: teamWeeks(rosters(2, [10, 11, 12], [20, 21, 22]), 2026, 2, known()) },
+      {
+        week: 3,
+        teams: teamWeeks(
+          stamp(rosters(3, [20, 21, 12], [10, 11, 22]), { 20: 111, 10: 111, 21: 222, 11: 222 }),
+          2026,
+          3,
+          known(),
+        ),
+      },
+    ];
+    const accepted = parseTransactions({
+      transactions: [
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          items: [],
+        },
+      ],
+    });
+    const trades = movesOf(accepted, weeks).filter((m) => m.kind === "trade");
+    expect(trades).toHaveLength(2);
+    const key = (m: (typeof trades)[number]) => m.sides.find((s) => s.team === 1)?.gets[0];
+    expect(trades.map(key).sort()).toEqual([20, 21]);
+    for (const m of trades)
+      expect(m.sides.every((s) => s.gets.length === 1 && s.gives.length === 1)).toBe(true);
   });
 
   it("names the teams as ESPN shows them", () => {
