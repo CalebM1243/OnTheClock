@@ -13,7 +13,7 @@ import type {
 } from "./api.gen";
 import { blockFromServer, type BlockNews } from "./auction-block";
 import type { ChannelStatus } from "./channel";
-import type { ChannelMessage, LiveMessage } from "./messages";
+import type { ChannelMessage, LiveMessage, NewsFlag } from "./messages";
 
 export interface DraftState {
   readonly connection: ChannelStatus;
@@ -50,6 +50,9 @@ export interface DraftState {
    * keeps close to Sleeper's). Each figure also counts the trip, so the smallest is
    * the best. */
   readonly sleeperLag: readonly number[];
+  /** What the server's live news checks found, by player id (empty on a server
+   * without them). About the players, not the team: it stays when the team changes. */
+  readonly news: Readonly<Record<string, NewsFlag>>;
 }
 
 /** Socket news kept for the clock: enough that one late or stale frame doesn't
@@ -71,6 +74,7 @@ export const EMPTY_STATE: DraftState = {
   sayProblem: null,
   block: null,
   sleeperLag: [],
+  news: {},
 };
 
 export type StateEvent =
@@ -103,6 +107,7 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
         block: state.block,
         sleeperLag: state.sleeperLag,
         draftReport: state.draftReport,
+        news: state.news,
       };
     case "status":
       return { ...state, connection: event.status };
@@ -171,7 +176,11 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   const restarted =
     before !== undefined &&
     (before.context.draftId !== after.context.draftId || after.version < before.version);
-  if (restarted) return { ...state, live: message, report: null, advice: null };
+  if (restarted) {
+    const otherDraft = before?.context.draftId !== after.context.draftId;
+    const news = otherDraft ? {} : state.news;
+    return { ...state, live: message, report: null, advice: null, news };
+  }
   return { ...state, live: message };
 }
 
@@ -205,6 +214,11 @@ function applyMessage(
       return state.draftReport !== null ? state : { ...state, noDraftReport: message.detail };
     case "block":
       return blockHeard(state, blockFromServer(message), heardAt, Date.parse(message.sentAt));
+    case "news":
+      return {
+        ...state,
+        news: Object.fromEntries(message.flags.map((flag) => [flag.playerId, flag])),
+      };
   }
 }
 

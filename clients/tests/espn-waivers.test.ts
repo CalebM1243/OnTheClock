@@ -11,6 +11,8 @@ import {
 import {
   accountId,
   LEAGUE_MESSAGE,
+  PRACTICE_SENT,
+  type PracticeSnapshot,
   LeagueReader,
   REFRESH_MS,
   sendSnapshot,
@@ -252,11 +254,53 @@ describe("LeagueReader", () => {
       "view=kona_player_info&scoringPeriodId=14",
     ]);
     expect(calls[1]?.headers["X-Fantasy-Filter"]).toContain("FREEAGENT");
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.kind).toBe(LEAGUE_MESSAGE);
-    expect(sent[0]?.leagueId).toBe("1249989");
-    expect((sent[0]?.snapshot as { teamId: number }).teamId).toBe(3);
+    expect(sent.map((m) => m.route)).toEqual(["practice", undefined]);
+    const waivers = sent[1];
+    expect(waivers?.kind).toBe(LEAGUE_MESSAGE);
+    expect(waivers?.leagueId).toBe("1249989");
+    expect((waivers?.snapshot as { teamId: number }).teamId).toBe(3);
     expect(r.outcome).toBe("sent");
+  });
+
+  it("sends the league's settings and teams for practice drafts, without account ids", async () => {
+    const { r, sent } = reader(TEAM_PAGE);
+    await r.check();
+    const practice = sent[0];
+    expect(practice?.route).toBe("practice");
+    expect(practice?.leagueId).toBe("1249989");
+    const snapshot = practice?.snapshot as PracticeSnapshot;
+    expect(snapshot.teamId).toBe(3);
+    expect(snapshot.season).toBeGreaterThan(2000);
+    const league = snapshot.league as { settings: object; teams: unknown[] };
+    expect(league.settings).toBeTruthy();
+    expect(league.teams.length).toBeGreaterThan(1);
+    expect(JSON.stringify(snapshot)).not.toMatch(/\{[0-9A-F]{8}-/i);
+    expect(r.practiceOutcome).toBe("sent");
+  });
+
+  it("posts a practice snapshot to the practice route", async () => {
+    const posted: string[] = [];
+    const answer = await sendSnapshot(
+      { ok: true, url: "https://otc.example", token: "k" },
+      {
+        kind: LEAGUE_MESSAGE,
+        leagueId: "42",
+        route: "practice",
+        snapshot: { season: 2026, teamId: 1, league: {} },
+      },
+      (url) => {
+        posted.push(url);
+        return Promise.resolve({ status: 200 });
+      },
+    );
+    expect(posted).toEqual(["https://otc.example/api/v1/espn/leagues/42/practice"]);
+    expect(answer).toBe(PRACTICE_SENT);
+    expect(
+      snapshotMessage({ kind: LEAGUE_MESSAGE, leagueId: "42", route: "practice", snapshot: {} }),
+    ).not.toBeNull();
+    expect(
+      snapshotMessage({ kind: LEAGUE_MESSAGE, leagueId: "42", route: "other", snapshot: {} }),
+    ).toBeNull();
   });
 
   it("reads again only after half an hour, or for another league", async () => {

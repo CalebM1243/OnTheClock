@@ -67,6 +67,8 @@ class SeasonData:
     """Week -> player -> points scored in the league's scoring (rostered players)."""
     replacement: Mapping[int, Mapping[Position, float]]
     """Week -> position -> what a replacement-level player scored."""
+    starters: Mapping[int, Mapping[int, frozenset[str]]] = field(default_factory=dict)
+    """Week -> team -> the players the team really started (empty slots left out)."""
 
     @property
     def weeks(self) -> list[int]:
@@ -80,6 +82,10 @@ class SideGrade:
     """Points of starting lineup added over the weeks counted (negative: lost)."""
     weeks: int
     first_week: int | None
+    trail: tuple[float, ...] = ()
+    """Running total of the gain after each week counted (for a chart)."""
+    trail_weeks: tuple[int, ...] = ()
+    """The week of each ``trail`` value (weeks not counted are skipped, not zero)."""
 
 
 @dataclass(frozen=True)
@@ -141,10 +147,12 @@ def grade_move(
 def _grade_side(
     data: SeasonData, move: Move, side: Side, real_cache: dict[tuple[int, int], float]
 ) -> SideGrade:
-    first = _effective_week(data, move, side)
+    first = effective_week(data, move, side)
     if first is None:
         return SideGrade(side.team, 0.0, 0, None)
     gain, weeks = 0.0, 0
+    trail: list[float] = []
+    trail_weeks: list[int] = []
     for week in data.weeks:
         roster = data.rosters[week].get(side.team)
         if week < first or roster is None:
@@ -156,10 +164,12 @@ def _grade_side(
         without = _lineup_points(data, week, (roster - side.gets) | side.gives)
         gain += real - without
         weeks += 1
-    return SideGrade(side.team, gain, weeks, first)
+        trail.append(gain)
+        trail_weeks.append(week)
+    return SideGrade(side.team, gain, weeks, first, tuple(trail), tuple(trail_weeks))
 
 
-def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
+def effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
     """The first week the move shows in the team's roster, found from the real
     rosters (platforms file a move under different weeks than its first game)."""
     weeks = data.weeks
@@ -180,6 +190,14 @@ def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
         ):
             return week
     return None
+
+
+def best_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
+    """What the best legal lineup of ``roster`` scored that week, in hindsight and with
+    no replacement-level fill (only players really on the roster)."""
+    points = data.points.get(week, {})
+    players = [(data.positions.get(p), points.get(p, 0.0)) for p in sorted(roster)]
+    return float(sum(players[i][1] for i, _ in _assign(data.seats, players)))
 
 
 def _lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
