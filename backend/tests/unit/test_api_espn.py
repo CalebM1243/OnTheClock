@@ -488,3 +488,26 @@ def test_the_advice_service_is_given_espns_ranking_of_a_feeds_players(
             "4984": 10.0,
         }
         assert places(SimpleNamespace(draft_id="espn-missing")) is None
+
+
+def test_a_newer_extension_can_start_feed_and_say_presence(fake_sleeper: FakeSleeperAPI) -> None:
+    """Fields a newer extension adds are read past, not refused with a 422."""
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    with espn_api() as api:
+        response = api.post(FEEDS, json=start_body() | {"extensionVersion": "9.9.9"})
+        assert response.status_code == 201, response.text
+        started = response.json()
+        feed_id, key, context = started["feedId"], started["writeKey"], started["context"]
+        line = owner_line(context, 1, 4429795)
+        body = {"writeKey": key, "lines": [line], "sentAt": 1765000000000}
+        pushed = api.post(f"{FEEDS}/{feed_id}/frames", json=body)
+        assert pushed.status_code == 200, pushed.text
+        assert pushed.json()["picks"] == 1
+        said = api.put(
+            f"{FEEDS}/{feed_id}/presence?slot=1", json={"presence": "autopick", "why": "clock"}
+        )
+        assert said.status_code == 200, said.text
+        # A missing or wrong field is still refused.
+        assert api.post(f"{FEEDS}/{feed_id}/frames", json={"lines": [line]}).status_code == 422
+        bad = api.put(f"{FEEDS}/{feed_id}/presence?slot=1", json={"presence": "maybe"})
+        assert bad.status_code == 422

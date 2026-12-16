@@ -32,6 +32,8 @@ from ontheclock.api import (
     draft_report,
     espn,
     imports,
+    keepers,
+    playoff_odds,
     powerrank,
     practice,
     sheet,
@@ -79,6 +81,7 @@ from ontheclock.sessions.history import (
     PlatformHistory,
     SleeperHistory,
 )
+from ontheclock.sessions.news import checks_from_settings
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -260,6 +263,8 @@ def create_app(
         sleeper.router,
         waivers.router,
         transactions.router,
+        keepers.router,
+        playoff_odds.router,
         powerrank.router,
         draft_report.router,
         trades.router,
@@ -268,6 +273,7 @@ def create_app(
         imports.router,
         espn.channel_router,
         practice.router,
+        practice.espn_router,
         practice.channel_router,
         sheet.router,
     ):
@@ -321,11 +327,42 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
         held = practice()
         return 0 if held is None else held.end_client(caller_key(account_id))
 
+    def leagues_count(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.count(caller_key(account_id))
+
+    def leagues_forget(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.forget(caller_key(account_id))
+
     holders.register(
         "practice-drafts",
         "Practice drafts being held (server memory only)",
         count=practice_count,
         forget=practice_forget,
+    )
+    holders.register(
+        "practice-espn-leagues",
+        "ESPN leagues sent for practice drafts (server memory only)",
+        count=leagues_count,
+        forget=leagues_forget,
+    )
+
+
+def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN leagues' weekly playoff odds, kept in memory per person and league."""
+
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
     )
 
 
@@ -372,6 +409,7 @@ def _add_account_data(app: FastAPI) -> None:
         count=card_count,
         forget=card_forget,
     )
+
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",
@@ -392,6 +430,7 @@ def _add_account_data(app: FastAPI) -> None:
         return 0 if live is None else live.end_client(caller_key(account_id))
 
     _add_practice_data(app, holders)
+    _add_odds_data(app, holders)
 
     holders.register(
         "espn-live-drafts",
@@ -479,9 +518,17 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether managers start from their past drafts (league history and
             # profiles): off when no exclusion list is configured or seasons is 0.
             "history": "on" if _history_on(settings) else "off",
+            # Live news checks between picks (#307): "on" only while they may spend.
+            "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
         }
+
+
+def _live_news(app: FastAPI) -> str:
+    advice = getattr(app.state, "advice", None)
+    news = advice.news if advice is not None else None
+    return "on" if news is not None and news.on else "off"
 
 
 def _may_see_health_details(request: Request, settings: Settings) -> bool:
@@ -827,6 +874,7 @@ def _advice_service(
         else None,
         players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
         timed=timed,
+        news=checks_from_settings(settings),
     )
 
 

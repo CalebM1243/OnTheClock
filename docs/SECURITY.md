@@ -167,3 +167,25 @@ tool PRs (300-333).
   public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
   per-client limit and the background Sleeper share bound it. Revisit before open
   sign-up.
+
+## Live news checks between picks (money)
+
+When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news
+checks between picks"), every draft a client asks advice for can spend the owner's
+API money.
+
+* **What bounds it.** Per draft $0.25 and 8 checks, per account $0.50 a day, per day
+  $2, per month $20 (UTC), enforced before each call is sent; the day's, the month's
+  and each account's day spend survives restarts.
+* **Per account.** A check counts against the day cap of whoever's advice asked for it:
+  the caller's key on the channel (`account:<id>`, or the client address for the
+  operator's shared token). Opening new mock drafts doesn't help: one account stops at
+  $0.50 a day (about two drafts' checks), so it can use at most a quarter of the day's
+  $2. The spend file keeps accounts under an HMAC of that key, not the id or address.
+  Its key is random, made once and kept beside it in `spend.json.salt` (mode 600), so
+  the spend file alone can't be turned back into addresses by trying them all; someone
+  who can read both files can.
+* **What's left.** Five or more busy accounts on one day can still use the whole $2
+  between them, so later ones get no checks that day. Money stays within the owner's
+  caps either way. Raise `ONTHECLOCK_LIVE_NEWS_DAY_CAP` (or lower
+  `_ACCOUNT_DAY_CAP`) if many people draft on the same day.

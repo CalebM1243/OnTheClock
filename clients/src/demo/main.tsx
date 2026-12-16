@@ -18,6 +18,7 @@ import {
   demoDraftReport,
   demoDynasty,
   demoMessages,
+  demoNews,
 } from "./scenario";
 
 const params = new URLSearchParams(location.search);
@@ -106,6 +107,8 @@ function feed(): void {
               : advice,
         },
   );
+  // Made-up news from the checks between picks (servers with them on only).
+  if (state === "news") store.dispatch({ kind: "message", message: demoNews(advice) });
 }
 
 function drawBoard(): void {
