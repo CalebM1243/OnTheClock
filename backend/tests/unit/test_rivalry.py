@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.rivalry.compute import Game, rivalries
-from ontheclock.rivalry.sleeper import games_of_week, regular_weeks
+from ontheclock.rivalry.sleeper import MAX_SEASONS, games_of_week, owners, regular_weeks
 from tests.conftest import FakeSleeperAPI
 
 
@@ -48,6 +48,17 @@ def test_streak_is_the_run_the_latest_games_ended_in_whatever_order_they_come() 
     assert streaks[(1, 2)] == -1
     assert streaks[(1, 3)] == 0
     assert streaks[(2, 3)] == 2
+
+
+def test_a_float_noise_difference_is_a_tie() -> None:
+    result = rivalries([Game(2026, 1, 1, 2, 100.0, 100.0000000001)])
+    assert (result.pairs[0].wins_a, result.pairs[0].wins_b, result.pairs[0].ties) == (0, 0, 1)
+    assert result.closest == ()
+
+
+def test_equal_blowouts_list_the_newest_season_first() -> None:
+    games = [Game(2024, 1, 1, 2, 150.0, 50.0), Game(2026, 1, 1, 2, 150.0, 50.0)]
+    assert [g.season for g in rivalries(games).blowouts] == [2026, 2024]
 
 
 def test_closest_skips_ties_and_blowouts_lead_with_the_biggest() -> None:
@@ -98,11 +109,27 @@ def test_a_week_pairs_by_matchup_id_and_skips_unplayed_odd_and_unknown() -> None
     assert games_of_week(2026, 1, "not a list", {}) == ([], 0)
 
 
+def test_owners_skip_team_zero_and_teams_without_a_manager() -> None:
+    rosters = [
+        {"roster_id": 0, "owner_id": "zero"},
+        {"roster_id": 1, "owner_id": "a"},
+        {"roster_id": 2, "owner_id": None},
+        {"roster_id": True, "owner_id": "bool"},
+        "junk",
+    ]
+    assert owners(rosters) == {1: "a"}
+    assert owners("not a list") == {}
+
+
 def test_regular_season_stops_before_the_playoffs() -> None:
     assert regular_weeks({"settings": {"playoff_week_start": 15, "last_scored_leg": 17}}) == 14
     assert regular_weeks({"settings": {"last_scored_leg": 9}}) == 9
     assert regular_weeks({"settings": {"playoff_week_start": 15, "last_scored_leg": 6}}) == 6
     assert regular_weeks({}) == 18
+    # A playoff start of 19 means all 18 weeks are regular; past that it is ignored.
+    assert regular_weeks({"settings": {"playoff_week_start": 19, "last_scored_leg": 18}}) == 18
+    assert regular_weeks({"settings": {"playoff_week_start": 25, "last_scored_leg": 17}}) == 17
+    assert regular_weeks({"settings": {"playoff_week_start": 1, "last_scored_leg": 17}}) == 17
 
 
 NOW, BEFORE = "1180000000000000001", "1180000000000000002"
@@ -239,3 +266,23 @@ def test_espn_with_no_game_played_is_409_and_bad_bodies_are_422() -> None:
         bad_score = _espn(seasons=[{"season": 2026, "games": [_game(1, 1, 2, 1e9, 0)]}])
         assert api.post(ESPN, json=bad_score).status_code == 422
         assert api.post("/api/v1/espn/leagues/abc/rivalries", json=_espn()).status_code == 422
+
+
+def test_a_long_chain_is_read_back_six_seasons_and_no_more(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    ids = [f"11800000000000001{n:02d}" for n in range(MAX_SEASONS + 1)]
+    r = fake_sleeper.responses
+    for n, league_id in enumerate(ids):
+        previous = ids[n + 1] if n + 1 < len(ids) else "0"
+        r[f"/league/{league_id}"] = _league(str(2026 - n), previous, weeks=1)
+        r[f"/league/{league_id}/rosters"] = [
+            {"roster_id": 1, "owner_id": "a"},
+            {"roster_id": 2, "owner_id": "b"},
+        ]
+        r[f"/league/{league_id}/matchups/1"] = [_entry(1, 1, 100), _entry(2, 1, 90)]
+    with _api() as api:
+        body = api.get(f"/api/v1/sleeper/leagues/{ids[0]}/rivalries").json()
+    assert body["seasons"] == MAX_SEASONS == 6
+    assert body["games"] == MAX_SEASONS
+    assert f"/league/{ids[-1]}" not in fake_sleeper.calls

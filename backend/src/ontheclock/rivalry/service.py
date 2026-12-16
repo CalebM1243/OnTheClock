@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.rivalry.compute import Rivalries, rivalries
 from ontheclock.rivalry.sleeper import read_games
@@ -61,7 +62,10 @@ class RivalryService:
             future.exception()  # seen: nobody else may be waiting
             raise
         except BaseException:
-            future.cancel()  # the reader was cancelled: waiters must not hang
+            # The reader was cancelled (its browser went away): the callers sharing its
+            # read get an error of their own rather than a cancellation, and none hangs.
+            future.set_exception(PlatformUnavailableError("the read was interrupted; try again"))
+            future.exception()  # seen: nobody else may be waiting
             raise
         finally:
             del self._reading[league_id]
