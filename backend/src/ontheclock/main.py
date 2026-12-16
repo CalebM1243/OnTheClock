@@ -32,6 +32,7 @@ from ontheclock.api import (
     espn,
     imports,
     practice,
+    sheet,
     sleeper,
     stats,
     transactions,
@@ -211,7 +212,7 @@ def create_app(
                 await channels.close()
                 await espn_channels.close()
                 await _close_practice(practice)
-                await _close_advice(advice, reports)
+                await _close_advice(app, advice, reports)
                 await predictions.close()
                 espn_feeds.close()
                 await espn_hub.close()
@@ -260,6 +261,7 @@ def create_app(
         espn.channel_router,
         practice.router,
         practice.channel_router,
+        sheet.router,
     ):
         app.include_router(router)
     stats.add_routes(app)
@@ -804,7 +806,9 @@ def _advice_parts(
     return advice, reports
 
 
-async def _close_advice(advice: AdviceService, reports: ReportService) -> None:
+async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    # The cheat sheet's made-up drafts first: they are advised like the others.
+    await sheet.get_sheet_sessions_of(app).close()
     await reports.close()
     await advice.close()
 
