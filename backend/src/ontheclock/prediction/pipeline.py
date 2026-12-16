@@ -73,6 +73,7 @@ from ontheclock.prediction.seats import (
     unit_log_likelihood,
     unit_priors,
 )
+from ontheclock.prediction.stacks import fit_stacks
 from ontheclock.prediction.switching import (
     FIXED,
     Sequences,
@@ -137,6 +138,10 @@ class PipelineConfig:
     """Fit where seats no account holds start (their share on autopick for the whole
     draft), and use it if it predicts the validation picks better (needs
     ``autopick``)."""
+    stacks: bool = True
+    """Fit same-team stack offsets for the styles on the set-aside drafts, and use them
+    if a cross-fit on those drafts shows a gain (see
+    :mod:`ontheclock.prediction.stacks`; needs ``calibration_drafts``)."""
     baseline_picks: int = 600
     baseline_sim_drafts: int = 20
     """Training drafts used to fit the baseline's simulation spread."""
@@ -192,6 +197,15 @@ class PipelineResult:
             self.corrections,
             late_bands=self.info.get("availability_late_bands") or {},
         )
+        stacks = self.info.get("stacks")
+        if isinstance(stacks, Mapping):
+            low, high = stacks.get("cross_fit_interval", (0.0, 0.0))
+            table += (
+                f"\nsame-team stacks: {'ADOPTED' if stacks.get('adopted') else 'not adopted'}, "
+                f"cross-fit log-loss change per pick {stacks.get('cross_fit_change_per_pick'):+.4f}"
+                f" [{low:+.4f}, {high:+.4f}] on {stacks.get('drafts')} set-aside drafts, "
+                f"offsets {stacks.get('fitted')}"
+            )
         sealed = self.info.get("sealed_drafts_left_out")
         if not isinstance(sealed, Mapping):
             return table
@@ -486,6 +500,17 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         archetypes, fitted_on_fit[best_k], examples, (fit_ex, val_ex), config
     )
 
+    # 3c. Same-team stacks, on the drafts set aside (the styles held as they are).
+    # Before the availability correction, which must see the odds as they will run.
+    stacks_info: dict[str, Any] | None = None
+    if config.stacks and calibration_prep:
+        stack_fit = fit_stacks(archetypes, calibration_prep, seed=config.seed)
+        stacks_info = stack_fit.to_dict()
+        log.info("stacks: %s", stacks_info)
+        archetypes.stacks = stack_fit.stacks
+        if fixed is not None:
+            fixed.stacks = stack_fit.stacks
+
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
     if fixed is not None:
@@ -579,6 +604,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "autopick_share": float(archetypes.shares[-1]) if config.autopick else None,
         "empty_seats": seats_info,
         "switching": switching_info,
+        "stacks": stacks_info,
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info, corrections)

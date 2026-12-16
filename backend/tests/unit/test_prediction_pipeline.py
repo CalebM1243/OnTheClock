@@ -574,3 +574,25 @@ def test_reports_say_whether_the_seal_was_kept() -> None:
     with pytest.raises(ValueError, match="does not say which drafts were held out"):
         Split.from_info({"split_plan": {**new.to_dict(), "sealed_out": "yes"}})
     assert pipeline_module.plan_split(Counter({"2025": 3, "2026": 3}), PipelineConfig()).sealed_out
+
+
+def test_stacks_are_fitted_on_the_set_aside_drafts_and_reported(
+    corrected: PipelineResult,
+) -> None:
+    # Synthetic drafts carry no NFL teams: nothing is a stack, so nothing is adopted.
+    stacks = corrected.info["stacks"]
+    assert stacks["adopted"] is False
+    assert stacks["drafts"] == 3
+    assert stacks["stack_picks"] == 0
+    archetypes = corrected.models["archetypes"]
+    assert isinstance(archetypes, LogitMixture)
+    assert archetypes.stacks is None
+    assert "same-team stacks: not adopted" in corrected.report()
+
+
+def test_no_stacks_without_set_aside_drafts_or_when_turned_off() -> None:
+    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+    assert without.info["stacks"] is None
+    assert "same-team stacks" not in without.report()
+    off = run_pipeline(lambda: small_drafts(), _config(stacks=False))
+    assert off.info["stacks"] is None

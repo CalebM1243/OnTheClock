@@ -154,6 +154,11 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="start seats no account holds like every other seat",
     )
+    parser.add_argument(
+        "--no-stacks",
+        action="store_true",
+        help="fit no same-team stack offsets (QB with his receivers, and so on)",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--workers",
@@ -289,6 +294,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         autopick=not args.no_autopick,
         switching=not args.no_switching,
         empty_seats=not args.no_empty_seats,
+        stacks=not getattr(args, "no_stacks", False),
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
         workers=args.workers,
