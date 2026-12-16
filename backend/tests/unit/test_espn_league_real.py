@@ -18,6 +18,7 @@ import gzip
 import json
 import math
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ from fastapi.testclient import TestClient
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.trades.espn import espn_trade_league
+from ontheclock.waivers.espn import EspnWaiverSnapshot
 
 DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
 LEAGUE = "11111111"
@@ -92,6 +95,57 @@ def test_the_real_league_gets_a_full_report_card(api: TestClient) -> None:
             assert side["gets"] or side["gives"], move
             # Players are named, never shown as bare ESPN ids.
             assert not any(name.lstrip("-").isdigit() for name in side["gets"] + side["gives"])
+
+
+def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
+    """Trade analyzer (PR 329): the league's 12 teams with their real records, the
+    league's own season shape, and a real two-for-one trade with finite numbers."""
+    _post_both(api)
+    sent = _snapshot("waivers")
+    league = api.get(f"/api/v1/espn/leagues/{LEAGUE}/trade-league")
+    assert league.status_code == 200, league.text
+    body = league.json()
+    assert _finite(body)
+    records = {str(t["id"]): f"{t['wins']}-{t['losses']}" for t in sent["teams"]}
+    assert {t["teamId"]: (t["label"], t["record"]) for t in body["teams"]} == {
+        str(t): (f"Team {t}", records[str(t)]) for t in range(1, TEAMS + 1)
+    }
+    assert [t["teamId"] for t in body["teams"] if t["mine"]] == [str(sent["teamId"])]
+    # The season shape comes from the league's settings, not the defaults.
+    shape = espn_trade_league(EspnWaiverSnapshot.model_validate(sent), datetime.now(UTC))
+    assert (shape.regular_weeks, shape.playoff_teams) == (
+        sent["regularWeeks"],
+        sent["playoffTeams"],
+    )
+    assert body["week"] == sent["period"]
+    assert body["weeksCounted"] == shape.last_week - sent["period"] + 1  # playoffs under way
+
+    teams = {t["teamId"]: t for t in body["teams"]}
+    a, b = "1", "2"
+    gives = [p["playerId"] for p in teams[a]["players"][:2]]
+    gets = [teams[b]["players"][0]["playerId"]]
+    trade = {"teamA": a, "teamB": b, "aGives": gives, "bGives": gets}
+    analysis = api.post(f"/api/v1/espn/leagues/{LEAGUE}/trade-analysis", json=trade)
+    assert analysis.status_code == 200, analysis.text
+    result = analysis.json()
+    assert _finite(result)
+    mine, theirs = result["sides"]
+    assert [p["playerId"] for p in mine["gives"]] == sorted(gives)
+    assert [p["playerId"] for p in mine["gets"]] == gets
+    assert mine["pointsGiven"] > 0
+    assert mine["pointsGot"] > 0
+    assert mine["pointsDelta"] == pytest.approx(-theirs["pointsDelta"], abs=0.11)
+    assert mine["lineupBefore"] > 0
+    assert mine["lineupAfter"] > 0
+    assert mine["value"] == pytest.approx(
+        mine["lineupDelta"] + result["sumWeight"] * mine["pointsDelta"], abs=0.11
+    )
+    assert result["confidence"]["favoured"] in {a, b}
+    assert 0.5 <= result["confidence"]["rate"] <= 0.75
+    assert len(theirs["gets"]) == 2  # a two-for-one: the receiver may have to drop someone
+    assert all(not p["name"].lstrip("-").isdigit() for p in theirs["dropped"])
+    # Names, never bare ESPN ids (D/ST ids are negative).
+    assert not any(p["name"].lstrip("-").isdigit() for p in mine["gives"] + mine["gets"])
 
 
 def test_the_real_league_gets_power_rankings(api: TestClient) -> None:
