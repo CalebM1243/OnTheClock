@@ -31,7 +31,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.domain.enums import Presence
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
-from ontheclock.domain.models import DomainModel, DraftContext, DraftPick
+from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, ExtensionModel
 from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -371,7 +371,7 @@ async def draft_availability(
 # ------------------------------------------------- the user's word on a team
 
 
-class SayPresence(DomainModel):
+class SayPresence(ExtensionModel):
     """Who is making a team's picks, as the user sees it."""
 
     presence: Presence

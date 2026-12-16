@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import ExtensionModel
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
 from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, Game, Schedule
@@ -35,7 +35,7 @@ PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
 """ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
 
 
-class HistoryTeamWeek(DomainModel):
+class HistoryTeamWeek(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     players: Annotated[list[PlayerId], Field(max_length=MAX_ROSTER)]
     """Everyone on the roster that week (lineup, bench and IR)."""
@@ -44,18 +44,18 @@ class HistoryTeamWeek(DomainModel):
     """Player id -> points that week in the league's scoring."""
 
 
-class HistoryWeek(DomainModel):
+class HistoryWeek(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     teams: Annotated[list[HistoryTeamWeek], Field(max_length=MAX_TEAMS)]
 
 
-class HistorySide(DomainModel):
+class HistorySide(ExtensionModel):
     team: Annotated[int, Field(ge=0, le=1000)]
     gets: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
     gives: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
 
 
-class HistoryMove(DomainModel):
+class HistoryMove(ExtensionModel):
     kind: Literal["trade", "waiver", "free_agent"]
     week: Annotated[int, Field(ge=0, le=MAX_WEEKS)]
     sides: Annotated[list[HistorySide], Field(min_length=1, max_length=2)]
@@ -67,18 +67,18 @@ class HistoryMove(DomainModel):
         return self
 
 
-class HistoryPlayer(DomainModel):
+class HistoryPlayer(ExtensionModel):
     id: PlayerId
     full_name: Annotated[str, Field(max_length=80)]
     default_position_id: int
 
 
-class HistoryTeam(DomainModel):
+class HistoryTeam(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     name: Annotated[str, Field(max_length=60)]
 
 
-class HistoryGame(DomainModel):
+class HistoryGame(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     home: Annotated[int, Field(ge=0, le=1000)]
     away: Annotated[int, Field(ge=0, le=1000)]
@@ -86,7 +86,7 @@ class HistoryGame(DomainModel):
     away_score: Points
 
 
-class EspnHistorySnapshot(DomainModel):
+class EspnHistorySnapshot(ExtensionModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     lineup_slot_counts: Annotated[
         dict[int, Annotated[int, Field(ge=0, le=20)]], Field(max_length=40)
