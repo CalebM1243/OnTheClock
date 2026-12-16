@@ -1,19 +1,27 @@
 /** The practice page's first screen: the league to practice in. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import {
   DEFAULT_SETTINGS,
+  espnLeagues,
   leagueIdFromInput,
   leagueTeams,
   startPractice,
   type Client,
+  type EspnLeague,
   type PracticeSettings,
   type PracticeState,
   type Team,
 } from "./load";
 
-type Mode = "settings" | "league";
+type Mode = "settings" | "league" | "espn";
+
+const MODES: readonly (readonly [Mode, string])[] = [
+  ["settings", "Choose settings"],
+  ["league", "My Sleeper league"],
+  ["espn", "My ESPN league"],
+];
 
 function Choice<T extends string | number>(props: {
   readonly label: string;
@@ -126,6 +134,35 @@ function SettingsFields(props: {
   );
 }
 
+/** Snake or auction, and an auction's money. */
+function KindFields(props: {
+  readonly settings: PracticeSettings;
+  readonly onChange: (settings: PracticeSettings) => void;
+}): JSX.Element {
+  const s = props.settings;
+  return (
+    <div class="otp-grid">
+      <Choice
+        label="Draft type"
+        value={s.draftType}
+        options={[
+          ["snake", "Snake"],
+          ["auction", "Auction"],
+        ]}
+        onChange={(draftType) => props.onChange({ ...s, draftType })}
+      />
+      {s.draftType === "auction" ? (
+        <Choice
+          label="Budget"
+          value={s.budget}
+          options={[100, 200, 300, 500, 1000].map((n) => [n, `$${n}`] as const)}
+          onChange={(budget) => props.onChange({ ...s, budget })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function LeagueFields(props: {
   readonly api: Client;
   readonly onChoose: (league: string | null, team: string | null) => void;
@@ -165,7 +202,10 @@ function LeagueFields(props: {
           autocomplete="off"
           spellcheck={false}
         />
-        <small>Your leaguemates' past drafts make each computer team draft like them.</small>
+        <small>
+          Your leaguemates' past drafts make each computer team draft like them. An auction league
+          practices as an auction.
+        </small>
       </label>
       <button type="button" class="otp-secondary" disabled={busy} onClick={() => void find()}>
         {busy ? "Reading the league…" : "Find my league's teams"}
@@ -190,6 +230,75 @@ function LeagueFields(props: {
   );
 }
 
+/** The ESPN leagues the extension sent: private leagues can only be read with the
+ * person's own ESPN login, which only their browser has. */
+function EspnFields(props: {
+  readonly api: Client;
+  readonly chosen: string | null;
+  readonly onChoose: (league: string | null) => void;
+}): JSX.Element {
+  const [leagues, setLeagues] = useState<readonly EspnLeague[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { api, onChoose } = props;
+  useEffect(() => {
+    let live = true;
+    void espnLeagues(api).then((answer) => {
+      if (!live) return;
+      if (!answer.ok) {
+        setProblem(answer.message);
+        return;
+      }
+      setLeagues(answer.value);
+      onChoose(answer.value[0]?.leagueId ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onChoose]);
+  if (problem !== null) {
+    return (
+      <div class="otd-problem" role="alert">
+        {problem}
+      </div>
+    );
+  }
+  if (leagues === null) return <p class="otp-note">Looking for your ESPN leagues…</p>;
+  if (leagues.length === 0) {
+    return (
+      <p class="otp-note">
+        No ESPN league yet. Open your league on fantasy.espn.com in the browser where the OnTheClock
+        extension is on. It sends the league's settings and teams here (not your login). Then come
+        back and choose it.
+      </p>
+    );
+  }
+  return (
+    <Choice
+      label="Which ESPN league?"
+      value={props.chosen ?? ""}
+      options={leagues.map(
+        (l) =>
+          [
+            l.leagueId,
+            `${l.name} (${l.teams} teams, ${l.draftType}${l.yourTeam === null ? "" : `, you: ${l.yourTeam}`})`,
+          ] as const,
+      )}
+      onChange={(league) => onChoose(league === "" ? null : league)}
+    />
+  );
+}
+
+function bodyFor(
+  mode: Mode,
+  settings: PracticeSettings,
+  league: { league: string | null; team: string | null },
+  espn: string | null,
+): PracticeSettings {
+  if (mode === "settings") return settings;
+  if (mode === "espn") return { ...DEFAULT_SETTINGS, espnLeague: espn ?? "" };
+  return { ...DEFAULT_SETTINGS, sleeperLeague: league.league ?? "", team: league.team ?? "" };
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState) => void;
@@ -200,17 +309,16 @@ export function SetupForm(props: {
     league: null,
     team: null,
   });
+  const [espn, setEspn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = mode === "settings" || (league.league !== null && league.team !== null);
+  const ready =
+    mode === "settings" ||
+    (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);
   const start = async (): Promise<void> => {
     setBusy(true);
     setProblem(null);
-    const body: PracticeSettings =
-      mode === "settings"
-        ? settings
-        : { ...DEFAULT_SETTINGS, sleeperLeague: league.league ?? "", team: league.team ?? "" };
-    const answer = await startPractice(props.api, body);
+    const answer = await startPractice(props.api, bodyFor(mode, settings, league, espn));
     setBusy(false);
     if (answer.ok) props.onStarted(answer.value);
     else setProblem(answer.message);
@@ -225,11 +333,12 @@ export function SetupForm(props: {
       }}
     >
       <p>
-        Draft a whole league from your phone or computer. The other teams draft the way our pick
-        model expects people to, and the panel helps you just as it does live.
+        Draft a whole league from your phone or computer, snake or auction. The other teams draft
+        the way our pick model expects people to (in an auction, they bid the way real rooms pay),
+        and the panel helps you just as it does live.
       </p>
       <div class="otp-modes" role="radiogroup" aria-label="League">
-        {(["settings", "league"] as const).map((m) => (
+        {MODES.map(([m, label]) => (
           <button
             type="button"
             key={m}
@@ -238,14 +347,19 @@ export function SetupForm(props: {
             class={mode === m ? "otp-mode otp-on" : "otp-mode"}
             onClick={() => setMode(m)}
           >
-            {m === "settings" ? "Choose settings" : "My Sleeper league"}
+            {label}
           </button>
         ))}
       </div>
       {mode === "settings" ? (
-        <SettingsFields settings={settings} onChange={setSettings} />
-      ) : (
+        <>
+          <KindFields settings={settings} onChange={setSettings} />
+          <SettingsFields settings={settings} onChange={setSettings} />
+        </>
+      ) : mode === "league" ? (
         <LeagueFields api={props.api} onChoose={(l, team) => setLeague({ league: l, team })} />
+      ) : (
+        <EspnFields api={props.api} chosen={espn} onChoose={setEspn} />
       )}
       {problem === null ? null : (
         <div class="otd-problem" role="alert">
