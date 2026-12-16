@@ -283,6 +283,29 @@ def test_a_history_that_is_sent_too_slowly_is_cut_off(monkeypatch: pytest.Monkey
         assert api.post(url, json=_history()).status_code == 200  # the slot was given back
 
 
+def test_the_card_counts_points_left_on_the_bench() -> None:
+    history = _history()
+    # Week 1, team 2 holds only player 20 (starts him): no regret. Team 1 holds 1, 2, 3 and
+    # starts the best two (3, 2): none. Week 2, team 1 starts 20 and 3 (best); team 2 starts
+    # 1 and 2 (best). Force a bad lineup: team 1 starts 1 and 2 in week 1.
+    history["weeks"][0]["teams"][0]["starters"] = [1, 2]
+    history["games"] = [
+        {"week": 1, "home": 1, "away": 2, "homeScore": 3.0, "awayScore": 4.0},
+        {"week": 2, "home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0},
+    ]
+    history["regularWeeks"] = 2
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=history)
+        assert response.status_code == 200, response.text
+        regret = response.json()["regret"]
+        assert regret["opponentsKnown"] is True
+        assert regret["weeks"] == 2
+        top = regret["teams"][0]
+        assert (top["team"], top["regret"], top["winsLost"]) == (1, 2.0, 0)
+        assert regret["blunders"][0]["benched"] == ["P3 3.0"]
+        assert api.get("/api/v1/espn/leagues/555/transactions").json()["regret"] == regret
+
+
 def test_a_history_from_a_newer_extension_is_graded_the_same() -> None:
     """The extension and the server update apart. Fields this server doesn't know yet,
     at the top and deep inside, are read past: the card is the one the known fields give

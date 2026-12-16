@@ -242,3 +242,47 @@ def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestCl
     assert {team: (w, lost) for team, (w, lost, _) in mine.items()} == real
     # And with none, some records change (trades mattered in this league).
     assert _records(whatif, set(range(len(whatif["trades"])))) != mine
+
+
+def test_the_real_league_lineup_regret_matches_espn(api: TestClient) -> None:
+    """The Lineup regret tab (PR 301) on the real league: each team's started points over
+    the regular season are ESPN's own points-for, the best lineup never scores less, and
+    every lost win is a real loss that the best lineup's score would have won."""
+    _, card = _post_both(api)
+    regret = card["regret"]
+    assert regret is not None
+    assert (regret["weeks"], regret["opponentsKnown"]) == (WEEKS, True)
+    assert len(regret["teams"]) == TEAMS
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    points_for = {t["id"]: t["record"]["overall"]["pointsFor"] for t in league["teams"]}
+    games = {
+        (g["week"], team): (own, other)
+        for g in card["whatif"]["games"]
+        for team, own, other in (
+            (g["home"], g["homeScore"], g["awayScore"]),
+            (g["away"], g["awayScore"], g["homeScore"]),
+        )
+    }
+    lost_wins = 0
+    for team in regret["teams"]:
+        assert team["actual"] == pytest.approx(points_for[team["team"]], abs=0.15)
+        assert len(team["weeks"]) == WEEKS
+        assert team["regret"] == pytest.approx(team["best"] - team["actual"], abs=0.15)
+        for week in team["weeks"]:
+            assert week["best"] >= week["actual"] - 0.05
+            own, other = games[(week["week"], team["team"])]
+            assert week["actual"] == pytest.approx(own, abs=0.05)
+            if week["lostWin"]:
+                assert own < other < week["best"]
+                lost_wins += 1
+        assert team["winsLost"] == sum(w["lostWin"] for w in team["weeks"])
+    assert lost_wins > 0  # some managers really did bench the win in this league
+    # Most points left on the bench first; the costliest week names who sat and who started.
+    totals = [t["regret"] for t in regret["teams"]]
+    assert totals == sorted(totals, reverse=True)
+    top = regret["blunders"][0]
+    assert top["regret"] == max(w["regret"] for t in regret["teams"] for w in t["weeks"])
+    assert top["benched"]
+    assert top["started"]
+    assert not any(n.split()[0].lstrip("-").isdigit() for n in top["benched"] + top["started"])

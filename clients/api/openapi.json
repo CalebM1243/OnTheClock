@@ -4234,6 +4234,175 @@
     "title": "RecentPickOut",
     "type": "object"
    },
+   "RegretBlunderOut": {
+    "additionalProperties": false,
+    "properties": {
+     "benched": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Benched",
+      "type": "array"
+     },
+     "lostWin": {
+      "title": "Lostwin",
+      "type": "boolean"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "started": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Started",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "week",
+     "regret",
+     "benched",
+     "started",
+     "lostWin"
+    ],
+    "title": "RegretBlunderOut",
+    "type": "object"
+   },
+   "RegretOut": {
+    "additionalProperties": false,
+    "description": "Each team's real starting lineup against its best lineup in hindsight.",
+    "properties": {
+     "blunders": {
+      "items": {
+       "$ref": "#/components/schemas/RegretBlunderOut"
+      },
+      "title": "Blunders",
+      "type": "array"
+     },
+     "opponentsKnown": {
+      "title": "Opponentsknown",
+      "type": "boolean"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/RegretTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teams",
+     "blunders",
+     "weeks",
+     "opponentsKnown"
+    ],
+    "title": "RegretOut",
+    "type": "object"
+   },
+   "RegretTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "actual": {
+      "title": "Actual",
+      "type": "number"
+     },
+     "best": {
+      "title": "Best",
+      "type": "number"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/RegretWeekOut"
+      },
+      "title": "Weeks",
+      "type": "array"
+     },
+     "winsLost": {
+      "title": "Winslost",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "regret",
+     "actual",
+     "best",
+     "winsLost",
+     "weeks"
+    ],
+    "title": "RegretTeamOut",
+    "type": "object"
+   },
+   "RegretWeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "actual": {
+      "title": "Actual",
+      "type": "number"
+     },
+     "best": {
+      "title": "Best",
+      "type": "number"
+     },
+     "lostWin": {
+      "title": "Lostwin",
+      "type": "boolean"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "actual",
+     "best",
+     "regret",
+     "opponent",
+     "lostWin"
+    ],
+    "title": "RegretWeekOut",
+    "type": "object"
+   },
    "ResearchUsed": {
     "additionalProperties": false,
     "description": "What research is behind an advice, or why none is.",
@@ -5892,6 +6061,16 @@
        }
       ],
       "title": "Readat"
+     },
+     "regret": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RegretOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "teamNames": {
       "additionalProperties": {
