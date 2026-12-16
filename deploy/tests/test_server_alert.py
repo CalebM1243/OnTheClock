@@ -34,6 +34,8 @@ class FakeGitHub(sa.GitHub):
         self.comments: dict[int, list[str]] = {}
         self.labels: set[str] = set()
         self.calls: list[tuple[str, str]] = []
+        # Earlier runs of the ESPN mock workflow, newest first: (event, marker step).
+        self.runs: list[tuple[str, str | None]] = []
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         self.calls.append((method, path))
@@ -48,6 +50,24 @@ class FakeGitHub(sa.GitHub):
             return [
                 i for i in self.issues.values() if i["state"] == "open" and label in i["labels"]
             ] + [{"number": 999, "pull_request": {}, "state": "open", "labels": [label]}]
+        if method == "GET" and path.startswith(f"/actions/workflows/{sa.ESPN_WORKFLOW}/runs?"):
+            look = int(path.split("per_page=")[1])
+            return {
+                "workflow_runs": [
+                    {"id": 100 + i, "event": event} for i, (event, _) in enumerate(self.runs)
+                ][:look]
+            }
+        if method == "GET" and path.startswith("/actions/runs/"):
+            _, marker = self.runs[int(path.split("/")[3]) - 100]
+            steps = [
+                {"name": "Install", "conclusion": "success"},
+                {
+                    "name": sa.MARK_FAILED,
+                    "conclusion": "success" if marker == "failed" else "skipped",
+                },
+                {"name": sa.MARK_PASSED, "conclusion": "success" if marker == "ok" else "skipped"},
+            ]
+            return {"jobs": [{"steps": steps}]}
         if method == "POST" and path == "/issues":
             number = len(self.issues) + 1
             self.issues[number] = {"number": number, "state": "open", **body}
@@ -185,6 +205,70 @@ class OneIssuePerKind(unittest.TestCase):
             sa.sync(Broken(), sa.SERVER, ["Down: x"], "d", NOW)
 
 
+class EspnMock(unittest.TestCase):
+    PROBLEMS: ClassVar[list[str]] = ["Board: pick 14 is missing from the panel."]
+
+    def test_a_first_failure_opens_nothing(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", "ok")]
+        done = sa.espn_mock(github, "failed", "run", self.PROBLEMS, NOW)
+        self.assertIn("first failure", done)
+        self.assertEqual(github.issues, {})
+
+    def test_a_second_failure_in_a_row_opens_one_issue(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", "failed"), ("schedule", "ok")]
+        self.assertEqual(sa.espn_mock(github, "failed", "run/2", self.PROBLEMS, NOW), "opened")
+        issue = github.issues[1]
+        self.assertEqual(issue["labels"], ["espn-mock-alert"])
+        self.assertEqual(issue["title"], "ESPN mock alert: Board")
+        self.assertIn("Failed two runs in a row. Run: run/2", issue["body"])
+        # The third night, the same trouble: quiet.
+        self.assertEqual(sa.espn_mock(github, "failed", "run/3", self.PROBLEMS, NOW), "unchanged")
+
+    def test_skipped_nights_and_pull_requests_do_not_break_the_chain(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", None), ("pull_request", "ok"), ("schedule", None)]
+        github.runs.append(("workflow_dispatch", "failed"))
+        self.assertEqual(sa.espn_mock(github, "failed", "run", self.PROBLEMS, NOW), "opened")
+
+    def test_nothing_drafted_lately_counts_as_a_first_failure(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", None)] * 9 + [("schedule", "failed")]
+        self.assertIsNone(sa.previous_live_result(github))
+        self.assertIn("first failure", sa.espn_mock(github, "failed", "r", self.PROBLEMS, NOW))
+
+    def test_an_open_issue_is_updated_on_any_failure(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", "failed")]
+        sa.espn_mock(github, "failed", "r", self.PROBLEMS, NOW)
+        github.runs = [("schedule", "ok")]  # not possible in life; the open issue rules
+        clock = ["Clock: the panel never said it was our turn."]
+        self.assertEqual(sa.espn_mock(github, "failed", "r", clock, NOW), "updated")
+
+    def test_a_pass_closes_it_and_a_skip_changes_nothing(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("schedule", "failed")]
+        sa.espn_mock(github, "failed", "r", self.PROBLEMS, NOW)
+        self.assertIn("nothing changes", sa.espn_mock(github, "skipped", "r", [], NOW))
+        self.assertEqual(github.issues[1]["state"], "open")
+        self.assertEqual(sa.espn_mock(github, "ok", "r", [], NOW), "closed")
+        self.assertEqual(github.issues[1]["state"], "closed")
+
+    def test_problem_lines_are_read_and_capped(self) -> None:
+        self.assertIn("without saying why", sa.read_problems(None)[0])
+        self.assertIn("without saying why", sa.read_problems("/no/such/file")[0])
+        path = Path(__file__).parent / "_problems.tmp"
+        try:
+            path.write_text("\n".join(f"Board: line {i} " + "x" * 400 for i in range(20)))
+            lines = sa.read_problems(str(path))
+        finally:
+            path.unlink()
+        self.assertEqual(len(lines), sa.MAX_PROBLEMS + 1)
+        self.assertTrue(all(len(line) <= 300 for line in lines))
+        self.assertEqual(lines[-1], "And 8 more (see the run).")
+
+
 class Commands(unittest.TestCase):
     ENV: ClassVar[dict[str, str]] = {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "t"}
 
@@ -221,11 +305,18 @@ class Commands(unittest.TestCase):
         github = self.run_main(["deploy", "ok", "https://run/2"])
         self.assertEqual(github.issues, {})  # a fresh fake: nothing to close
 
+    def test_espn_mock_command(self) -> None:
+        github = self.run_main(["espn-mock", "skipped", "https://run/1"])
+        self.assertEqual(github.calls, [])
+        github = self.run_main(["espn-mock", "ok", "https://run/1"])
+        self.assertEqual(github.issues, {})
+
     def test_nonsense_arguments(self) -> None:
         stderr, sys.stderr = sys.stderr, io.StringIO()
         try:
             self.assertEqual(sa.main(["deploy", "maybe", "x"], self.ENV), 2)
             self.assertEqual(sa.main([], self.ENV), 2)
+            self.assertEqual(sa.main(["espn-mock", "maybe", "x"], self.ENV), 2)
         finally:
             sys.stderr = stderr
 
