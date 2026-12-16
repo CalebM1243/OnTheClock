@@ -173,17 +173,12 @@ interface StepProps {
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
   const button = (mode: Mode, text: string): JSX.Element => (
-    <button
-      type="button"
-      aria-pressed={props.mode === mode}
-      class={props.mode === mode ? "cs-on" : ""}
-      onClick={() => props.onMode(mode)}
-    >
+    <button type="button" aria-pressed={props.mode === mode} onClick={() => props.onMode(mode)}>
       {text}
     </button>
   );
   return (
-    <div class="cs-modes" role="group" aria-label="Make the sheet from">
+    <div class="ot-seg cs-modes" role="group" aria-label="Make the sheet from">
       {button("settings", "League settings (ESPN or any league)")}
       {button("sleeper", "A Sleeper draft")}
     </div>

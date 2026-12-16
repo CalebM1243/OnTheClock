@@ -23,7 +23,9 @@ html, body { height: 100%; }
 .otd-key summary { cursor: pointer; color: var(--ot-muted); font-size: 14px; min-height: 32px; }
 .otd-key label { margin-top: 10px; }
 .otd-who { color: var(--ot-text) !important; }
-.otd-privacy { margin: 4px 0 0; display: flex; flex-direction: column; align-items: center; }
-.otd-privacy a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ot-link); font-size: 14px; font-weight: 600; }
+.otd-privacy { margin: 8px 0 0; display: flex; flex-direction: column; border-top: 1px solid var(--ot-line); }
+.otd-privacy a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: 15px; font-weight: 500; text-decoration: none; }
+.otd-privacy a::after { content: "›" / ""; color: var(--ot-faint); font-size: 20px; line-height: 1; }
+.otd-privacy a:hover { color: var(--ot-text); background: var(--ot-raised); }
 .otd-setup .otd-link { height: auto; padding: 0; background: none; color: var(--ot-link); font-weight: 600; text-decoration: underline; border-radius: 0; min-height: 24px; }
 `;

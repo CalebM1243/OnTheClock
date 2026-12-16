@@ -4,11 +4,11 @@
  * instead of hex values, so one change here restyles every page the same way.
  *
  * The draft panel (ui/styles.ts) keeps its own variables on `.otc`, because in the
- * extension it lives in a shadow root that `:root` can't reach; its values are the
- * values for the same roles are the same.
+ * extension it lives in a shadow root that `:root` can't reach. It uses the same
+ * values for the same roles.
  *
  * Contrast (WCAG AA): every text colour here, `--ot-faint` included, is at least
- * 4.5:1 on `--ot-bg`, `--ot-surface`, `--ot-raised` and `--ot-accent-bg`
+ * 4.5:1 on `--ot-bg`, `--ot-surface`, `--ot-raised` and `--ot-inset`
  * (tests/site-tokens.test.ts checks it), and `--ot-accent-ink` on amber is 10:1.
  */
 
