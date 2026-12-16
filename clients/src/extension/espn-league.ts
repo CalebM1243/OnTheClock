@@ -93,6 +93,8 @@ export class LeagueReader {
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
   historyOutcome = "";
+  /** The waivers result was already logged (before the history read began). */
+  private loggedEarly = false;
 
   constructor(private readonly deps: ReaderDeps) {}
 
@@ -111,12 +113,13 @@ export class LeagueReader {
       this.deps.now() - this.last.at < REFRESH_MS;
     if (fresh) return;
     this.busy = true;
+    this.loggedEarly = false;
     try {
       this.outcome = await this.read(page);
     } finally {
       this.busy = false;
     }
-    this.deps.log?.(this.outcome);
+    if (!this.loggedEarly) this.deps.log?.(this.outcome);
   }
 
   private async read(page: LeaguePage): Promise<string> {
@@ -144,6 +147,8 @@ export class LeagueReader {
       return "waivers: the extension's worker didn't answer";
     }
     if (this.deps.history === true) {
+      this.deps.log?.(result); // the waivers read is done: say so before the slower history
+      this.loggedEarly = true;
       this.historyOutcome = await this.readHistory(page, league, period as number);
       this.deps.log?.(this.historyOutcome);
     }
@@ -165,9 +170,14 @@ export class LeagueReader {
     const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
     const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
     const transactions: ReturnType<typeof parseTransactions> = [];
+    if (period > 1) {
+      this.deps.log?.(`history: reading ${period - 1} weeks from ESPN (about a minute)`);
+    }
     for (let week = 1; week < period; week++) {
-      const roster = await this.json(rosterUrl(page, week), {});
-      const moves = await this.json(transactionsUrl(page, week), {});
+      const [roster, moves] = await Promise.all([
+        this.json(rosterUrl(page, week), {}),
+        this.json(transactionsUrl(page, week), {}),
+      ]);
       if (roster === null || moves === null) return "history: couldn't read a week from ESPN";
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));

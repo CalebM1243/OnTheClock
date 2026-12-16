@@ -305,7 +305,12 @@ describe("the history in the reader and the worker", () => {
 
   function run(
     history: boolean,
-    opts: { failWeeks?: () => boolean; reply?: () => string; href?: () => string } = {},
+    opts: {
+      failWeeks?: () => boolean;
+      reply?: () => string;
+      href?: () => string;
+      log?: (text: string) => void;
+    } = {},
   ) {
     const urls: string[] = [];
     const sent: SnapshotMessage[] = [];
@@ -338,6 +343,7 @@ describe("the history in the reader and the worker", () => {
       now: () => now,
       today: () => new Date("2026-12-15T00:00:00Z"),
       history,
+      ...(opts.log === undefined ? {} : { log: opts.log }),
     });
     const reads = () => urls.filter((u) => u.includes("mRoster&scoringPeriodId")).length;
     return { reader, urls, sent, reads, tick: (ms: number) => (now += ms) };
@@ -408,6 +414,86 @@ describe("the history in the reader and the worker", () => {
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
     expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("says what it is doing, the waivers result first and then the history", async () => {
+    const lines: string[] = [];
+    const { reader } = run(true, { log: (t) => lines.push(t) });
+    await reader.check();
+    expect(lines).toEqual([
+      "sent",
+      "history: reading 2 weeks from ESPN (about a minute)",
+      HISTORY_SENT,
+    ]);
+  });
+
+  it("asks for a week's roster and moves together, not one after the other", async () => {
+    const waiting = new Map<number, (() => void)[]>();
+    const fetch: ReaderFetch = (url) => {
+      const week = Number(url.split("scoringPeriodId=")[1]);
+      const isWeek = url.includes("mRoster&scoringPeriodId") || url.includes("mTransactions2");
+      const body = url.includes("mRoster&scoringPeriodId")
+        ? rosters(week, [10, 11], [20])
+        : url.includes("mTransactions2")
+          ? { transactions: [] }
+          : LEAGUE;
+      if (!isWeek) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+      }
+      // Answers only once both of the week's requests have been asked.
+      return new Promise((resolve) => {
+        const queue = [
+          ...(waiting.get(week) ?? []),
+          () => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }),
+        ];
+        waiting.set(week, queue);
+        if (queue.length === 2) queue.forEach((release) => release());
+      });
+    };
+    const sent: SnapshotMessage[] = [];
+    const reader = new LeagueReader({
+      href: () => "https://fantasy.espn.com/football/team?leagueId=1111",
+      cookies: () => "SWID={11111111-1111-4111-8111-111111111111}",
+      fetch,
+      send: (m) => {
+        sent.push(m);
+        return Promise.resolve(HISTORY_SENT);
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      history: true,
+    });
+    await Promise.race([
+      reader.check(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("deadlocked")), 1000)),
+    ]);
+    expect(sent.some((m) => m.route === "transactions")).toBe(true);
+  });
+
+  it("says nothing about reading weeks when none has been played", async () => {
+    const lines: string[] = [];
+    const first = { ...LEAGUE, scoringPeriodId: 1 };
+    const fetch: ReaderFetch = () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(first) });
+    const reader = new LeagueReader({
+      href: () => "https://fantasy.espn.com/football/team?leagueId=1111",
+      cookies: () => "SWID={11111111-1111-4111-8111-111111111111}",
+      fetch,
+      send: () => Promise.resolve("sent"),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      history: true,
+      log: (t) => lines.push(t),
+    });
+    await reader.check();
+    expect(lines.some((l) => l.includes("reading 0 weeks"))).toBe(false);
+    expect(reader.historyOutcome).toBe("history: no week has been played yet");
   });
 
   it("does not read the history unless asked", async () => {
