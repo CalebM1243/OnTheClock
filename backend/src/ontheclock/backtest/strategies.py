@@ -101,6 +101,7 @@ class AdviceDrafter:
         rng: np.random.Generator | None = None,
         settings: AdviceSettings | None = None,
         team: TeamSettings | None = None,
+        keep_turns: bool = False,
     ) -> None:
         self.baselines = baselines
         self.players = players
@@ -115,6 +116,10 @@ class AdviceDrafter:
         """Per player taken on the advice's word (platform id): the chance the advice
         was told he would still be there at the team's next turn (see ``Option.stays``).
         Without odds, nothing."""
+        self.turns: list[dict[str, float]] | None = [] if keep_turns else None
+        """With ``keep_turns``: per pick, in order, what each option the advice listed
+        would add to the team (``Option.team_value``, by platform id). Empty when the
+        advice had no option. The draft rewind shows these beside the real picks."""
 
     def choose(
         self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
@@ -128,6 +133,10 @@ class AdviceDrafter:
         advice = advise_draft(
             engine, manager, baselines, report=report, settings=self.settings, team=self.team
         )
+        if self.turns is not None:
+            self.turns.append(
+                {o.player_id.removeprefix("sleeper:"): o.team_value for o in advice.advice.options}
+            )
         for option in advice.advice.options:
             player = self.players.get(option.player_id.removeprefix("sleeper:"))
             if player is not None:
