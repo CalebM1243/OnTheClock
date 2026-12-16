@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+import { Profiles } from "./Profiles";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
 export interface TransactionsProps {
@@ -15,6 +16,8 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
+  /** Which tab of the graded card to show (default: the trades and pickups). */
+  readonly view?: "moves" | "managers";
 }
 
 const SHOWN = 8;
@@ -52,6 +55,10 @@ export function Transactions(props: TransactionsProps): JSX.Element {
         </button>
       </div>
     );
+  }
+  if (props.view === "managers") {
+    const names = loaded.card.teamNames;
+    return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
   }
   return <CardView card={loaded.card} />;
 }

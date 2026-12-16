@@ -25,6 +25,14 @@ export const LEAGUE_CSS = `
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
 .otl-table th:nth-child(3), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-profiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.otl-profile h2 { margin: 0 0 8px; font-size: 18px; }
+.otl-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; min-height: 0; }
+.otl-badges:empty { display: none; }
+.otl-badge { padding: 4px 10px; border-radius: 999px; background: #2a2110; border: 1px solid #5c4512; color: #ffd27a; font-size: 13px; font-weight: 600; }
+.otl-stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.otl-stats dt { color: #a7b1bf; }
+.otl-stats dd { margin: 0; color: #eef1f5; }
 .otl-hurt { color: #ff8a7a; font-weight: 600; }
 .ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
 .otl-platforms { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
