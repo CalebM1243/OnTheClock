@@ -96,9 +96,12 @@ jobs:
           fi
           deadline=$((SECONDS + 30 * 60))
           while :; do
-            # Every check run on the commit except this job's own.
+            # Every check run on the commit except this job's own and the server health
+            # check's ("monitor:", server-health.yml): those run on main's newest commit
+            # all day, wait 13 minutes on a timer, and fail when the server is down,
+            # which a deploy may be what fixes (#355).
             runs="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
-              --jq '.check_runs[] | select(.name | startswith("deploy:") | not) | "\(.status)\t\(.conclusion)\t\(.name)"')"
+              --jq '.check_runs[] | select(.name | (startswith("deploy:") or startswith("monitor:")) | not) | "\(.status)\t\(.conclusion)\t\(.name)"')"
             pending="$(awk -F'\t' '$1 != "completed"' <<<"$runs")"
             bad="$(awk -F'\t' '$1 == "completed" && $2 != "success" && $2 != "skipped" && $2 != "neutral"' <<<"$runs")"
             if [ -n "$bad" ]; then

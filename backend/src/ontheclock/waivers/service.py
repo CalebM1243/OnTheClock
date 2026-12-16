@@ -27,6 +27,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
+    LivePlayer,
     Trending,
     advise,
     live_players,
@@ -82,6 +83,27 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
+
+    @property
+    def client(self) -> SleeperClient:
+        return self._client
+
+    async def league_players(
+        self, league: Mapping[str, Any], season: str, week: int
+    ) -> tuple[dict[str, LivePlayer], datetime | None]:
+        """Everyone this week's projections list, in the league's scoring, and when the
+        projections were read (the kept copies, as for advice)."""
+        this_week = await self._rows(season, week)
+        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
+        season_rows = await self._rows(season, 0)
+        scoring = finite_numbers(league.get("scoring_settings"))
+        table = league_scoring(
+            scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
+        )
+        players = live_players(
+            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
+        )
+        return players, this_week.read_at
 
     async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's

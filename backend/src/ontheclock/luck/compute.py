@@ -1,0 +1,162 @@
+"""Schedule luck from a season's finished games (docs/LUCK.md).
+
+A team's *all-play* record is its record had it played every other team every week:
+in a week with ``n`` teams it beats the teams that scored less, loses to those that
+scored more and ties equals. Its *expected wins* are its all-play wins (a tie is half a
+win) divided by ``n - 1`` each week, summed. *Luck* is real wins minus expected wins:
+positive means the schedule handed it more wins than its scores earned.
+
+Platform-free: a platform's reader turns its matchups into :class:`Game` and the
+numbers are the same whatever the league.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from ontheclock.transactions.whatif import Game, Schedule
+
+TIE_MARGIN = 1e-9
+"""Scores closer than this are a tie (floating-point noise, not a real difference)."""
+
+
+@dataclass(frozen=True)
+class TeamLuck:
+    team: int
+    wins: int
+    losses: int
+    ties: int
+    all_play_wins: int
+    all_play_losses: int
+    all_play_ties: int
+    expected_wins: float
+    luck: float
+    """Real wins (a tie is half) minus expected wins."""
+    points_for: float
+    points_against: float
+    by_week: tuple[float, ...]
+    """Cumulative luck after each of the league's weeks, in week order."""
+
+
+@dataclass(frozen=True)
+class LuckTable:
+    weeks: tuple[int, ...]
+    teams: tuple[TeamLuck, ...]
+    """Luckiest first."""
+
+
+class LuckInputError(ValueError):
+    """The games can't be a season (a team playing twice in a week, itself, ...)."""
+
+
+def luck_of(schedule: Schedule) -> LuckTable | None:
+    """The regular season's luck table, or ``None`` when no game was played."""
+    games = [g for g in schedule.games if g.week <= schedule.regular_weeks]
+    if not games:
+        return None
+    try:
+        return luck_table(games)
+    except LuckInputError:
+        return None  # an odd schedule (a team twice in a week): no luck table, not a failed card
+
+
+def luck_table(games: Iterable[Game]) -> LuckTable:
+    by_week: dict[int, list[Game]] = defaultdict(list)
+    for game in games:
+        if game.home == game.away:
+            raise LuckInputError("a team can't play itself")
+        by_week[game.week].append(game)
+    weeks = tuple(sorted(by_week))
+    totals: dict[int, _Totals] = defaultdict(_Totals)
+    for week in weeks:
+        scores = _scores(by_week[week])
+        for game in by_week[week]:
+            _record(totals, game)
+        _all_play(totals, scores, week)
+    teams = tuple(
+        sorted(
+            (_team(team, t, weeks) for team, t in totals.items()),
+            key=lambda t: (-t.luck, t.team),
+        )
+    )
+    return LuckTable(weeks, teams)
+
+
+class _Totals:
+    def __init__(self) -> None:
+        self.wins = self.losses = self.ties = 0
+        self.ap_wins = self.ap_losses = self.ap_ties = 0
+        self.expected = 0.0
+        self.points_for = self.points_against = 0.0
+        self.luck_by_week: dict[int, float] = {}
+        self.real_by_week: dict[int, float] = {}
+
+
+def _scores(games: list[Game]) -> dict[int, float]:
+    scores: dict[int, float] = {}
+    for game in games:
+        for team, score in ((game.home, game.home_score), (game.away, game.away_score)):
+            if team in scores:
+                raise LuckInputError("a team played twice in one week")
+            scores[team] = score
+    return scores
+
+
+def _record(totals: dict[int, _Totals], game: Game) -> None:
+    home, away = totals[game.home], totals[game.away]
+    home.points_for += game.home_score
+    home.points_against += game.away_score
+    away.points_for += game.away_score
+    away.points_against += game.home_score
+    margin = game.home_score - game.away_score
+    gain = {game.home: 0.5, game.away: 0.5}
+    if margin > TIE_MARGIN:
+        home.wins, away.losses = home.wins + 1, away.losses + 1
+        gain = {game.home: 1.0, game.away: 0.0}
+    elif margin < -TIE_MARGIN:
+        away.wins, home.losses = away.wins + 1, home.losses + 1
+        gain = {game.home: 0.0, game.away: 1.0}
+    else:
+        home.ties, away.ties = home.ties + 1, away.ties + 1
+    for team, value in gain.items():
+        totals[team].real_by_week[game.week] = value
+
+
+def _all_play(totals: dict[int, _Totals], scores: dict[int, float], week: int) -> None:
+    others = len(scores) - 1
+    if others < 1:
+        return
+    for team, score in scores.items():
+        t = totals[team]
+        wins = sum(1 for o, s in scores.items() if o != team and score - s > TIE_MARGIN)
+        losses = sum(1 for o, s in scores.items() if o != team and s - score > TIE_MARGIN)
+        ties = others - wins - losses
+        t.ap_wins, t.ap_losses, t.ap_ties = t.ap_wins + wins, t.ap_losses + losses, t.ap_ties + ties
+        expected = (wins + ties / 2) / others
+        t.expected += expected
+        t.luck_by_week[week] = t.real_by_week.get(week, 0.0) - expected
+
+
+def _team(team: int, t: _Totals, weeks: tuple[int, ...]) -> TeamLuck:
+    running = 0.0
+    series: list[float] = []
+    for week in weeks:
+        running += t.luck_by_week.get(week, 0.0)
+        series.append(round(running, 3))
+    real = t.wins + t.ties / 2
+    return TeamLuck(
+        team=team,
+        wins=t.wins,
+        losses=t.losses,
+        ties=t.ties,
+        all_play_wins=t.ap_wins,
+        all_play_losses=t.ap_losses,
+        all_play_ties=t.ap_ties,
+        expected_wins=round(t.expected, 2),
+        luck=round(real - t.expected, 2),
+        points_for=round(t.points_for, 1),
+        points_against=round(t.points_against, 1),
+        by_week=tuple(series),
+    )
